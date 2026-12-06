@@ -611,3 +611,31 @@
 .geodata-page .gd-source-panel .gd-source-vide{padding:10px;border:1px dashed var(--gd-ligne);border-radius:6px}
 .geodata-page .gd-source-panel .gd-source-diagnostic{margin:8px 0;padding:8px;border-left:3px solid var(--gd-ligne)}
 .geodata-page .gd-source-panel .gd-source-diagnostic ul{margin:4px 0 4px 18px;padding:0}
+/* Matrice de disponibilité (SU-4) : chaque état a un motif ET une couleur des variables du module (lisible sans couleur),
+   et son libellé écrit à côté. « Inconnu » : contour tireté et point d'interrogation, jamais une case vide d'absence. */
+.geodata-page .gd-dispo-pastille{display:inline-block;width:14px;height:14px;flex:0 0 14px;vertical-align:-2px;border:1.5px solid var(--gd-encre);border-radius:3px;box-sizing:border-box;background:var(--surface);font-size:10px;line-height:11px;text-align:center;font-weight:700}
+.geodata-page .gd-dispo-pastille[data-etat="publie"]{background:var(--gd-succes);border-color:var(--gd-succes)}
+.geodata-page .gd-dispo-pastille[data-etat="verifie"]{border-color:var(--gd-succes);background:repeating-linear-gradient(45deg,var(--gd-succes) 0 2px,var(--surface) 2px 4px)}
+.geodata-page .gd-dispo-pastille[data-etat="declare"]{border-color:var(--gd-accent);background:repeating-linear-gradient(90deg,var(--gd-accent) 0 2px,var(--surface) 2px 5px)}
+.geodata-page .gd-dispo-pastille[data-etat="candidat"]{border-color:var(--gd-cat-rural);background:radial-gradient(circle,var(--gd-cat-rural) 1.5px,transparent 2px) 0 0/5px 5px,var(--surface)}
+.geodata-page .gd-dispo-pastille[data-etat="aucun"]{border-style:dashed}
+.geodata-page .gd-dispo-pastille[data-etat="aucun"]::after{content:"?"}
+.geodata-page .gd-dispo-pastille[data-etat="hors-territoire"]{border-style:dotted;opacity:.6}
+.geodata-page .gd-dispo-legende{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.geodata-page .gd-dispo-legende li{display:flex;align-items:center;gap:6px}
+.geodata-page .gd-dispo-nombre{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.geodata-page .gd-dispo-note{font-size:12px;color:var(--muted);margin:0 0 8px}
+.geodata-page .gd-dispo-comptes{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:6px;font-weight:400;font-size:12px}
+.geodata-page .gd-dispo-compte{display:inline-flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
+.geodata-page .gd-dispo-arbre{margin-top:8px}
+.geodata-page .gd-dispo-arbre details{padding:6px 0}
+.geodata-page .gd-dispo-famille{margin-left:12px}
+.geodata-page .gd-dispo-cellules{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px}
+.geodata-page .gd-dispo-cellules button{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;min-height:36px;text-align:left;background:none;border:1px solid transparent;border-radius:4px;padding:4px 6px;color:inherit;cursor:pointer}
+.geodata-page .gd-dispo-cellules button[aria-pressed="true"]{border-color:var(--gd-accent)}
+.geodata-page .gd-dispo-etat{margin-left:auto;font-size:12px;color:var(--muted)}
+.geodata-page .gd-dispo-fiche{margin:10px 0;padding:10px;border:1px solid var(--gd-accent);border-radius:6px;background:var(--surface)}
+.geodata-page .gd-dispo-fiche h3{margin:0 0 6px;font-size:1rem}
+.geodata-page .gd-dispo-sources{margin:6px 0;padding-left:18px}
+.geodata-page .gd-dispo-sources li{padding:6px 0;border-bottom:1px solid var(--gd-ligne)}
+.geodata-page .gd-dispo-sources [data-gd-dispo-commercial="refusee"],.geodata-page .gd-dispo-sources [data-gd-dispo-commercial="non-evaluee"]{color:var(--gd-alerte)}

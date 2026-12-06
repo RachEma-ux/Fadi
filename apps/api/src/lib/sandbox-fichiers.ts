@@ -18,21 +18,32 @@ export type Executeur = Pick<PoolClient, "query">;
 export const BORNES_ARCHIVE = { texte: 200_000, octets: 800_000, nom: 80, corps: "1200kb" } as const;
 
 /**
+ * F17, lot 6 (validation n° 104, 5 décembre 2026) : bornes propres aux fichiers météo EPW de la Planche (identifiant
+ * réservé `planche-meteo`) — un fichier annuel fait 1,5 à 1,8 Mo ; borne de 2,5 Mo, corps de requête à l'avenant. Leur
+ * source, saisie par l'utilisateur, est obligatoire et rangée avec le fichier (colonne `source`, migration 0030).
+ */
+export const BORNES_METEO = { texte: 2_500_000, octets: 2_500_000, nom: 80, corps: "3600kb" } as const;
+/** Longueur de la source rangée avec un fichier (caractères). */
+export const LONGUEUR_SOURCE_ARCHIVE = 500;
+/** Bornes d'un identifiant d'archive : celles des fichiers météo pour `planche-meteo`, sinon celles du protocole 1.2. */
+export const bornesArchive = (extension: string): { readonly texte: number; readonly octets: number } => (extension === "planche-meteo" ? BORNES_METEO : BORNES_ARCHIVE);
+
+/**
  * Octets reçus en base 64, contrôlés : base 64 stricte, UTF-8 valide, bornes. Rend les octets tels quels (marque
  * d'ordre comprise) ou le motif du refus ; le texte décodé ne sert qu'à compter les caractères.
  */
-export function lireOctetsArchive(v: unknown): { readonly ok: true; readonly octets: Buffer } | { readonly ok: false; readonly statut: 400 | 413; readonly detail: string } {
+export function lireOctetsArchive(v: unknown, bornes: { readonly texte: number; readonly octets: number } = BORNES_ARCHIVE): { readonly ok: true; readonly octets: Buffer } | { readonly ok: false; readonly statut: 400 | 413; readonly detail: string } {
   if (typeof v !== "string" || v.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v)) return { ok: false, statut: 400, detail: "contenu : octets du fichier en base 64" };
-  if ((v.length / 4) * 3 > BORNES_ARCHIVE.octets + 2) return { ok: false, statut: 413, detail: `${BORNES_ARCHIVE.octets} octets au plus` };
+  if ((v.length / 4) * 3 > bornes.octets + 2) return { ok: false, statut: 413, detail: `${bornes.octets} octets au plus` };
   const octets = Buffer.from(v, "base64");
-  if (octets.length > BORNES_ARCHIVE.octets) return { ok: false, statut: 413, detail: `${BORNES_ARCHIVE.octets} octets au plus` };
+  if (octets.length > bornes.octets) return { ok: false, statut: 413, detail: `${bornes.octets} octets au plus` };
   let texte: string;
   try {
     texte = new TextDecoder("utf-8", { fatal: true }).decode(octets);
   } catch {
     return { ok: false, statut: 400, detail: "contenu : texte UTF-8 attendu" };
   }
-  if (texte.length > BORNES_ARCHIVE.texte) return { ok: false, statut: 413, detail: `${BORNES_ARCHIVE.texte} caractères au plus` };
+  if (texte.length > bornes.texte) return { ok: false, statut: 413, detail: `${bornes.texte} caractères au plus` };
   return { ok: true, octets };
 }
 
@@ -44,6 +55,8 @@ export interface ArchiveRangee {
   readonly taille: number;
   readonly empreinte: string;
   readonly ajouteLe: string;
+  /** Source du fichier saisie par l'utilisateur (fichiers météo) ; `null` sinon. */
+  readonly source: string | null;
 }
 
 interface Ligne extends QueryResultRow {
@@ -54,25 +67,34 @@ interface Ligne extends QueryResultRow {
   taille: number;
   empreinte: string;
   ajoute_le: Date;
+  source: string | null;
 }
 
-const versArchive = (l: Ligne): ArchiveRangee => ({ id: l.id, extension: l.extension_id, version: l.version_extension, nom: l.nom, taille: l.taille, empreinte: l.empreinte, ajouteLe: l.ajoute_le.toISOString() });
-const COLONNES = "id, extension_id, version_extension, nom, taille, empreinte, ajoute_le";
+const versArchive = (l: Ligne): ArchiveRangee => ({ id: l.id, extension: l.extension_id, version: l.version_extension, nom: l.nom, taille: l.taille, empreinte: l.empreinte, ajouteLe: l.ajoute_le.toISOString(), source: l.source ?? null });
+const COLONNES = "id, extension_id, version_extension, nom, taille, empreinte, ajoute_le, source";
 
 /** Nom de fichier simple (ni chemin ni caractère de commande), comme ceux que la Planche rend aux extensions. */
 export const estNomArchive = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= BORNES_ARCHIVE.nom && !/[\\/\u0000-\u001f]/.test(v) && !v.startsWith(".");
 
-/** Range les octets du fichier tels quels ; rend l'archive, et `deja` si ce même fichier était déjà rangé pour ce compte. */
-export async function archiverFichierExtension(compte: string, extension: string, version: string, nom: string, contenu: Buffer, ex: Executeur = pool): Promise<{ readonly archive: ArchiveRangee; readonly deja: boolean }> {
+/**
+ * Range les octets du fichier tels quels ; rend l'archive, et `deja` si ce même fichier était déjà rangé pour ce compte.
+ * (F17, lot 6) Une source donnée est rangée avec le fichier ; si le même fichier est rangé de nouveau avec une autre
+ * source, la dernière saisie est gardée (le fichier, lui, n'est jamais modifié).
+ */
+export async function archiverFichierExtension(compte: string, extension: string, version: string, nom: string, contenu: Buffer, ex: Executeur = pool, source: string | null = null): Promise<{ readonly archive: ArchiveRangee; readonly deja: boolean }> {
   const empreinte = createHash("sha256").update(contenu).digest("hex");
   const insere = await ex.query<Ligne>(
-    `INSERT INTO sandbox_fichiers_extensions (id, proprietaire_id, extension_id, version_extension, nom, taille, empreinte, contenu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO sandbox_fichiers_extensions (id, proprietaire_id, extension_id, version_extension, nom, taille, empreinte, contenu, source)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (proprietaire_id, extension_id, empreinte) DO NOTHING
      RETURNING ${COLONNES}`,
-    [newId("sbxfic"), compte, extension, version, nom, contenu.length, empreinte, contenu],
+    [newId("sbxfic"), compte, extension, version, nom, contenu.length, empreinte, contenu, source],
   );
   if (insere.rows[0]) return { archive: versArchive(insere.rows[0]), deja: false };
+  if (source !== null) {
+    const maj = await ex.query<Ligne>(`UPDATE sandbox_fichiers_extensions SET source = $4 WHERE proprietaire_id = $1 AND extension_id = $2 AND empreinte = $3 RETURNING ${COLONNES}`, [compte, extension, empreinte, source]);
+    if (maj.rows[0]) return { archive: versArchive(maj.rows[0]), deja: true };
+  }
   const existante = await ex.query<Ligne>(`SELECT ${COLONNES} FROM sandbox_fichiers_extensions WHERE proprietaire_id = $1 AND extension_id = $2 AND empreinte = $3`, [compte, extension, empreinte]);
   return { archive: versArchive(existante.rows[0]!), deja: true };
 }

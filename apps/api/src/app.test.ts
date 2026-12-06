@@ -3323,6 +3323,32 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`)).body.texte).toBe(texte);
       });
 
+      it("fichier météo EPW (F17, lot 6) : rangé tel quel sous « planche-meteo » avec sa source obligatoire, borne de 2,5 Mo", async () => {
+        const user = await account("fichiers-meteo");
+        // Fichier synthétique (valeurs inventées), de la taille d'un vrai fichier annuel : 1,6 Mo.
+        const texte = `LOCATION,Lieu fictif,XX,Pays fictif,Synthétique,000000,45,0,0,400\n${"2001,1,1,1,60,x,0,0,0,0,0,0,0,0,0,0\n".repeat(45_000)}`;
+        const contenu = Buffer.from(texte, "utf8").toString("base64");
+        const corps = { extension: "planche-meteo", nom: "exemple-fictif.epw", contenu };
+        // Source absente, vide ou trop longue : 400.
+        for (const mauvais of [corps, { ...corps, source: "  " }, { ...corps, source: 3 }, { ...corps, source: "x".repeat(501) }]) expect((await user.a.post("/sandbox/preferences/fichiers").send(mauvais)).status).toBe(400);
+        const r = await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, source: " Jeu fictif du test " });
+        expect(r.status).toBe(201);
+        expect(r.body.archive).toMatchObject({ extension: "planche-meteo", version: "fadi-meteo/1", nom: "exemple-fictif.epw", source: "Jeu fictif du test", taille: Buffer.byteLength(texte) });
+        // Le même fichier avec une autre source : une seule archive, la dernière source saisie est gardée.
+        const encore = await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, source: "Autre source" });
+        expect(encore.status).toBe(200);
+        expect(encore.body.archive).toMatchObject({ id: r.body.archive.id, source: "Autre source" });
+        const liste = await user.a.get("/sandbox/preferences/fichiers?extension=planche-meteo");
+        expect(liste.body.archives).toHaveLength(1);
+        expect((await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`)).body.texte).toBe(texte);
+        // Au-delà de 2,5 Mo : 413 ; la borne des autres identifiants ne change pas.
+        expect((await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, source: "s", contenu: Buffer.from("x".repeat(2_500_001)).toString("base64") })).status).toBe(413);
+        expect((await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-gabarit", nom: "g.json", contenu })).status).toBe(413);
+        // Source facultative ailleurs, rangée si elle est donnée.
+        const gabarit = await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-gabarit", nom: "g.json", contenu: Buffer.from("{}").toString("base64") });
+        expect(gabarit.body.archive.source).toBeNull();
+      });
+
       it("fichier de composant d'agence (cas 2, lot 8) : rangé tel quel sous « planche-composant »", async () => {
         const user = await account("fichiers-composant");
         const texte = JSON.stringify({ format: "fadi-composant/1", source: "Agence (essai)", nom: "Fenêtre bois", genre: "fenetre", cadre: { largeur: 0.06, profondeur: 0.07 } });

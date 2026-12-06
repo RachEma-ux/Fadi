@@ -9,8 +9,9 @@
  * reste au fil principal, en un pas d'annulation.
  * Lot 5 (validation n° 103) : l'ombre ajoutée sur les voisins (`genre: "voisins"`), qui reprend le moteur du lot 3 deux
  * fois par période (avant, après), passe aussi par ce travailleur.
+ * F17, lot 6 : le même travailleur calcule l'irradiation (`genre: "irradiation"`), même contrat d'avancement et de fin.
  */
-import { calculerEnsoleillement, calculerOmbreVoisins, calculerOmbresCumulees, serieOmbres, type DemandeOmbreVoisins, type RefusOmbreVoisins, type ResultatOmbreVoisins, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
+import { calculerEnsoleillement, calculerIrradiation, calculerOmbreVoisins, calculerOmbresCumulees, serieOmbres, type DemandeOmbreVoisins, type RefusOmbreVoisins, type ResultatOmbreVoisins, type DemandeEnsoleillement, type DemandeIrradiation, type IssueIrradiation, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
 
 /** Calcul demandé : heures d'ensoleillement (lot 3, défaut) ou ombres cumulées (lot 4). */
 export type GenreAnalyseSoleil = "ensoleillement" | "ombres";
@@ -37,16 +38,49 @@ export type IssueTravailleur =
   | { readonly ok: true; readonly voisins: ResultatOmbreVoisins }
   | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees | RefusSerieOmbres | RefusOmbreVoisins; readonly total?: number };
 
+/** (Lot 6) Demande d'irradiation : l'Emplacement sans fonction de décalage (le fichier EPW est en heure normale). */
+export interface DemandeIrradiationTravailleur {
+  readonly genre: "irradiation";
+  readonly demande: Omit<DemandeIrradiation, "lieu"> & { readonly lieu: Omit<NonNullable<DemandeIrradiation["lieu"]>, "decalage"> | null };
+}
+
 export type ReponseEnsoleillementTravailleur =
   | { readonly genre: "avancement"; readonly faits: number; readonly total: number }
   | { readonly genre: "fini"; readonly ms: number; readonly issue: IssueTravailleur };
 
+export type ReponseIrradiationTravailleur =
+  | { readonly genre: "avancement"; readonly faits: number; readonly total: number }
+  | { readonly genre: "fini"; readonly ms: number; readonly issue: IssueIrradiation };
+
 /** Avancement envoyé au plus toutes les 100 ms. */
 const INTERVALLE_AVANCEMENT_MS = 100;
 
-self.onmessage = (e: MessageEvent<DemandeEnsoleillementTravailleur>) => {
+/** (Lot 6) Déroule le calcul d'irradiation : avancement espacé, puis l'issue entière. */
+function deroulerIrradiation(demande: DemandeIrradiationTravailleur["demande"], t0: number, poste: (r: ReponseIrradiationTravailleur) => void): void {
+  const gen = calculerIrradiation(demande);
+  let dernier = 0;
+  for (;;) {
+    const pas = gen.next();
+    if (pas.done) {
+      poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue: pas.value });
+      return;
+    }
+    const t = performance.now();
+    if (t - dernier >= INTERVALLE_AVANCEMENT_MS) {
+      dernier = t;
+      poste({ genre: "avancement", faits: pas.value.faits, total: pas.value.total });
+    }
+  }
+}
+
+self.onmessage = (e: MessageEvent<DemandeEnsoleillementTravailleur | DemandeIrradiationTravailleur>) => {
   const t0 = performance.now();
-  const poste = (r: ReponseEnsoleillementTravailleur) => (self as unknown as Worker).postMessage(r);
+  const envoyer = (r: ReponseEnsoleillementTravailleur | ReponseIrradiationTravailleur) => (self as unknown as Worker).postMessage(r);
+  if (e.data.genre === "irradiation") {
+    deroulerIrradiation(e.data.demande, t0, envoyer);
+    return;
+  }
+  const poste = (r: ReponseEnsoleillementTravailleur) => envoyer(r);
   const donnees = e.data;
   if ("serie" in donnees) {
     const r = serieOmbres({ ...donnees.serie, lieu: lieuRecu(donnees.serie.lieu) });
