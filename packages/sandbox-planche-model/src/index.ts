@@ -200,3 +200,5 @@ export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";
 export * from "./chantier-feuille-rendu.js";
 export * from "./comparaison-documentaire.js";
+export { preparerFacadesC24 } from "./poser-facades-c24.js";
+export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";

@@ -25,6 +25,8 @@ import {
   configurerTexte3D,
   groupesFacesCoupe,
   facadesEchelleCommune,
+  preparerFacadesC24,
+  diagnostiquerContoursC24,
   archiverFacadesCommunes,
   type PasseImageFacade,
   lireGrilleLiee,
@@ -7233,6 +7235,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [apercuPlan, setApercuPlan] = useState<ApercuPlan | null>(null);
   const [motifChoisiEtat, setMotifChoisi] = useState<string | null>(null);
   const [erreurPlan, setErreurPlan] = useState<string | null>(null);
+  const [apercuPoseFacades, setApercuPoseFacades] = useState<string | null>(null);
+  const [contourC24, setContourC24] = useState<{planche: string; plan: string} | null>(null);
+  const [afficherContourC24, setAfficherContourC24] = useState(false);
   const [facadesImages, setFacadesImages] = useState(false);
   const [facadesOccupe, setFacadesOccupe] = useState(false);
   const facadesOccupeRef = useRef(false);
@@ -7295,6 +7300,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "motifs-hachure") {
       setPanneau("plan-vectoriel");
       window.setTimeout(() => titreMotifsRef.current?.focus(), 0);
+      return;
+    }
+    if (id === "poser-facades-feuille") {
+      setApercuPoseFacades(indexPlanches.courante);
+      setPanneau("plan-vectoriel");
       return;
     }
     if (id === "exporter-facades-communes") {
@@ -7422,7 +7432,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       reference: t("planche.feuilles.fiche.cartouche.reference"), designation: t("planche.feuilles.fiche.cartouche.designation"),
       dimensions: t("planche.feuilles.fiche.cartouche.dimensions"), nonRenseigne: t("planche.feuilles.fiche.non-renseigne"),
     },
-    documentaire: { metreSource: t("planche.d7.metres-source"), sansSol: t("planche.d7.sans-sol"), materiauNonRenseigne: t("planche.d7.fini-inconnu"), soleilLegal: t("planche.d7.heure-legale"), soleilSolaire: t("planche.d7.heure-solaire") }, vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+    facadesPlacees: { nord:t("planche.c24.nord"), est:t("planche.c24.est"), sud:t("planche.c24.sud"), ouest:t("planche.c24.ouest") }, documentaire: { metreSource: t("planche.d7.metres-source"), sansSol: t("planche.d7.sans-sol"), materiauNonRenseigne: t("planche.d7.fini-inconnu"), soleilLegal: t("planche.d7.heure-legale"), soleilSolaire: t("planche.d7.heure-solaire") }, vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+  const preparationPoseFacades = useMemo(() => {
+    if (readOnly || panneau !== "plan-vectoriel" || apercuPoseFacades !== indexPlanches.courante || !feuilleChoisie) return null;
+    const r=preparerFacadesC24(hist.present.modele,feuilleChoisie.id,optionsPlan.echelle,libellesFeuille());
+    if (!r.ok) return r;
+    const svg=svgFeuille(composerFeuille(r.modele,r.modele.annotations!.feuilles![feuilleChoisie.id]!,libellesFeuille()));
+    return {...r,svg};
+  }, [readOnly,panneau,apercuPoseFacades,indexPlanches.courante,feuilleChoisie,hist.present.modele,optionsPlan.echelle]); // eslint-disable-line react-hooks/exhaustive-deps
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -9472,6 +9489,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const sel = selectionRef.current;
     return sel.length === 1 && hist.present.modele.annotations?.plansDeCoupe[sel[0]!] ? sel[0]! : null;
   };
+  const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
+    ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
+    [hist.present.modele, indexPlanches.courante, contourC24]);
+  const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
+  useEffect(() => {
+    const vue = vueRef.current;
+    const points = afficherContourC24 && planDiagnosticActif ? (diagnosticC24?.extremites.slice(0,48) ?? [])
+      .flatMap(({debut,fin},i) => [{point:debut,titre:`${i+1}A`},{point:fin,titre:`${i+1}B`}]) : [];
+    vue?.poserMarquesContourC24(points);
+    return () => vue?.poserMarquesContourC24([]);
+  }, [afficherContourC24,planDiagnosticActif,diagnosticC24]);
   const disponibiliteCommandeBalise = (id: IdCommandeBalise) =>
     disponibiliteBalise(id, {
       lecture: readOnly,
@@ -9580,7 +9608,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") {
       const r = materialiserFacesCoupe(histRef.current.present.modele, plan, id === "creer-faces-coupe" ? "creer" : "actualiser");
-      if (!r.ok) { setMessage(t(`planche.scene.f10.erreur.${r.erreur}`)); return; }
+      if (!r.ok) {
+        if (r.erreur === "section-ouverte") {
+          setContourC24({planche:indexPlanches.courante,plan});
+          setAfficherContourC24(false);
+          setPanneau("info-entite");
+        }
+        setMessage(t(`planche.scene.f10.erreur.${r.erreur}`));
+        return;
+      }
+      setContourC24(null);
+      setAfficherContourC24(false);
       setPanneau("info-entite");
       return operer(t(`planche.scene.${id}`), () => ({ modele: r.modele, message: t("planche.scene.f10.fait", { n: String(r.faces) }) }));
     }
@@ -18119,6 +18157,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   facadesImages={facadesImages}
                   onFacadesImages={setFacadesImages}
                   facadesOccupe={facadesOccupe}
+                  compositionFacades={apercuPoseFacades === indexPlanches.courante && !readOnly ? (() => {
+                    const f=feuilleChoisie;
+                    const r=preparationPoseFacades;
+                    return <section data-planche-pose-facades aria-label={t("planche.plan.poser-facades-feuille")}>
+                      <p>{f ? f.nom : t("planche.c24.erreur.absent")}</p>
+                      {r?.ok && f ? <>
+                        <p>{t(`planche.c24.repere.${r.repere}`)} · 1:{r.echelle}</p>
+                        <div className="planche-plan-apercu">
+                          <img alt={t("planche.c24.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} />
+                        </div>
+                        <button type="button" data-planche-confirmer-facades onClick={() => {
+                          const r=preparerFacadesC24(histRef.current.present.modele,f.id,optionsPlan.echelle,libellesFeuille());
+                          if (!r.ok || readOnly) return;
+                          operer(t("planche.plan.poser-facades-feuille"),()=>({modele:r.modele}));
+                          setApercuPoseFacades(null);
+                          setPanneau("feuilles");
+                        }}>{t("planche.c24.confirmer")}</button>
+                      </> : r && !r.ok && <p role="status">{t(`planche.c24.erreur.${r.erreur}`)}</p>}
+                      <button type="button" onClick={()=>setApercuPoseFacades(null)}>{t("planche.c24.fermer")}</button>
+                    </section>;
+                  })() : null}
                   onChoisir={(id) => { setMotifChoisi(id); setErreurPlan(null); }}
                   onModifierMotif={modifierUnMotif}
                   onAssocier={associerUnMotif}
@@ -18426,6 +18485,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     onPas={setPasCoupe}
                     pasGrille={pasGrillesFaces[plan.id] ?? lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.pas ?? 1}
                     onPasGrille={(pas) => setPasGrillesFaces((g) => ({ ...g, [plan.id]: pas }))}
+                    diagnosticContour={planDiagnosticActif && diagnosticC24 && diagnosticC24.total>0 ? (
+                      <section data-planche-diagnostic-contour>
+                        <p role="status">{t("planche.c24.contours", { n:String(diagnosticC24.total) })}</p>
+                        <button type="button" data-planche-localiser-contour aria-pressed={afficherContourC24}
+                          onClick={()=>setAfficherContourC24(x=>!x)}>{t(afficherContourC24?"planche.c24.masquer":"planche.c24.localiser")}</button>
+                        {afficherContourC24 && <ol>{diagnosticC24.extremites.slice(0,48).map(({debut,fin},i)=>{
+                          const coord=(p:Vec3)=>[p.x,p.y,p.z].map(x=>x.toFixed(3).replace(".",SEPARATEUR_DECIMAL)).join(" ; ");
+                          return <li key={i}>{i+1}A : {coord(debut)} · {i+1}B : {coord(fin)} m</li>;
+                        })}</ol>}
+                        {afficherContourC24 && diagnosticC24.total>48 && <p>{t("planche.c24.limite")}</p>}
+                      </section>
+                    ) : null}
                     grillePosee={lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.cotes.length ?? 0}
                     echelle={echelleCoupe}
                     onEchelle={setEchelleCoupe}

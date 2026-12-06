@@ -543,6 +543,7 @@ export interface FamilleHachure {
 export interface FenetreVue {
   /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
   readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
+  readonly facade?: import("./facades-communes.js").FacadePlacee;
   readonly id: string;
   /** Scène de la Planche ; `null` = vue de dessus. */
   readonly scene: Id | null;

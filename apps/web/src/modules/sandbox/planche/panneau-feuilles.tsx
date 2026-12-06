@@ -517,7 +517,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {w.nature === "detail" || w.nature === "profil" ? (
+          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" ? (
             <label className="est-choisie">
               <input type="radio" name="planche-nature-vue" value={w.nature} checked disabled data-planche-nature-choix={w.nature} />
               {t(`planche.feuilles.nature.${w.nature}`)}
@@ -1397,7 +1397,7 @@ export function PanneauFeuilles({
                 )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.echelle")}</span>
-                  <select value={autre !== null ? "autre" : String(w.echelle)} disabled={lecture} onChange={(e) => { if (e.target.value === "autre") { setAutre(""); return; } setAutre(null); onModifierFenetre({ echelle: Number(e.target.value) }); }} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
+                  <select value={autre !== null ? "autre" : String(w.echelle)} disabled={lecture || w.nature === "facade"} onChange={(e) => { if (e.target.value === "autre") { setAutre(""); return; } setAutre(null); onModifierFenetre({ echelle: Number(e.target.value) }); }} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
                     {!echelleNormalisee(w.echelle) && <option value={String(w.echelle)}>{t("planche.feuilles.echelle.hors-serie", { e: libelleEchelle(w.echelle) })}</option>}
                     {ECHELLES_NORMALISEES.map((x) => <option key={x} value={String(x)}>{libelleEchelle(x)}</option>)}
                     <option value="autre">{t("planche.feuilles.echelle.autre")}</option>
