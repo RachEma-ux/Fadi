@@ -1,5 +1,5 @@
 import { useMemo,useState } from "react";
-import { comparerDocumentsVariantes,type Modele,type Variante,type SourceComparaison } from "@parcours/sandbox-planche-model";
+import { preparerComparaisonDocumentaire,rendreComparaisonDocumentaire,type Modele,type Variante,type SourceComparaison } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
 export function ComparaisonDocumentaireUi({modele,variantes}:{modele:Modele;variantes:readonly Variante[]}){
@@ -15,15 +15,17 @@ export function ComparaisonDocumentaireUi({modele,variantes}:{modele:Modele;vari
   const scenes=Object.values(modele.annotations?.scenes??{});
   const lire=(c:"g"|"d"):SourceComparaison=>{
     const a=c==="g";
-    const zoom=a?zoomG:zoomD;
+    const zoom=1;
     if(mode==="plan"){
       const [feuilleId="",fenetre=""]=(a?fenG:fenD).split("/");
       return {type:"plan",feuilleId,fenetre,zoom};
     }
     return {type:"vue",scene:(a?sourceG:sourceD)||null,angle:a?angleG:angleD,zoom};
   };
-  const resultats=useMemo(()=>ouvert?comparerDocumentsVariantes(modele,g==="base"?null:g,d==="base"?null:d,lire("g"),lire("d"),sync):[null,null],
-    [ouvert,modele,g,d,mode,sync,sourceG,sourceD,angleG,angleD,zoomG,zoomD,fenG,fenD]); // eslint-disable-line react-hooks/exhaustive-deps
+  const projections=useMemo(()=>ouvert?preparerComparaisonDocumentaire(modele,g==="base"?null:g,d==="base"?null:d,lire("g"),lire("d"),sync):null,
+    [ouvert,modele,g,d,mode,sync,sourceG,sourceD,angleG,angleD,fenG,fenD]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resultats=useMemo(()=>projections?rendreComparaisonDocumentaire(projections,zoomG,zoomD,sync):[null,null],
+    [projections,zoomG,zoomD,sync]);
   const reel=(s:string)=>s==="base"?t("planche.variantes.base"):variantes.find(v=>v.id===s)?.nom??"—";
   const choix=(c:"g"|"d")=>{
     const a=c==="g";

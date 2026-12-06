@@ -6,7 +6,7 @@ import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
 import { pagesProcesVerbal } from "./chantier-feuille-rendu.js";
 import { estChantierFeuille } from "./chantier-feuille.js";
 import { modifierChantierFeuille } from "./edition-chantier-feuille.js";
-import { comparerDocumentsVariantes } from "./comparaison-documentaire.js";
+import { comparerDocumentsVariantes, preparerComparaisonDocumentaire, rendreComparaisonDocumentaire } from "./comparaison-documentaire.js";
 import { creerVariante, suivreVariante } from "./variantes.js";
 
 const L={projet:"Projet",phase:"Phase",titre:"Titre",date:"Date",numero:"N°",indice:"Indice",echelles:"Échelles",vueDessus:"Dessus"};
@@ -103,4 +103,18 @@ describe("C2 D8 · comparaison documentaire locale",()=>{
     const desync=comparerDocumentsVariantes(a.modele,null,a.id,p,{...p,scene:"sPerdue"},false);
     expect(desync[0]).not.toBeNull();expect(desync[1]).toBeNull();
   });
+});
+
+it("applique plusieurs zooms à la même projection de comparaison sans la modifier",()=>{
+  const {m,f,w}=fixture();
+  const a=ok(creerVariante(m,"B"));
+  const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+  const projections=preparerComparaisonDocumentaire(a.modele,null,a.id,s,s,true);
+  const avant=JSON.stringify(projections);
+  const le1=rendreComparaisonDocumentaire(projections,1,1,true);
+  const le2=rendreComparaisonDocumentaire(projections,2,1,true);
+  expect(le1[0]?.svg).not.toBe(le2[0]?.svg);
+  expect(le2[0]?.cadre).toEqual(le2[1]?.cadre);
+  expect(le1[0]?.echelle).toBe(le2[0]?.echelle);
+  expect(JSON.stringify(projections)).toBe(avant);
 });

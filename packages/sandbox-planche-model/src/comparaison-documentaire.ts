@@ -41,20 +41,40 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
   const p=projeterPlan(s?.etat?appliquerEtatScene(m,s.etat):m,v,{plan:null});
   return p.cadre&&p.traits.length?{p,echelle:s?.echelle??100}:null;
 }
-/** Réemploie les modèles de variantes et les projections vectorielles natives, jamais une scène ou un moteur supplémentaire. */
-export function comparerDocumentsVariantes(m:Modele, gauche:Id|null,droite:Id|null,
-  sourceA:SourceComparaison,sourceB:SourceComparaison,synchronise:boolean):ComparaisonDocumentaire {
+interface ProjectionDocumentaire {
+  readonly p: PlanProjete;
+  readonly echelle: number;
+  readonly modele: Modele;
+}
+export type ProjectionsDocumentaires = readonly [ProjectionDocumentaire|null,ProjectionDocumentaire|null];
+/** Coût géométrique : calculer une fois pour le modèle, les variantes choisies et les points de vue, jamais pour un zoom. */
+export function preparerComparaisonDocumentaire(m:Modele, gauche:Id|null,droite:Id|null,
+  sourceA:SourceComparaison,sourceB:SourceComparaison,synchronise:boolean):ProjectionsDocumentaires {
   if(gauche===droite) return [null,null];
-  const ma=gauche===null||m.annotations?.variantes?.[gauche]?modeleDeVariante(m,gauche):null;
-  const mb=droite===null||m.annotations?.variantes?.[droite]?modeleDeVariante(m,droite):null;
-  const b = synchronise ? sourceA : sourceB;
-  const pa=ma?former(ma,sourceA):null,pb=mb?former(mb,b):null;
-  const cadre=synchronise&&pa?.p.cadre&&pb?.p.cadre?joint(pa.p.cadre,pb.p.cadre):null;
-  const image=(p:typeof pa, source:SourceComparaison,mm:Modele|null):VueComparee|null=>{
-    if(!p?.p.cadre||!mm)return null;
-    const plan=cadrer(p.p,cadre??p.p.cadre,source.zoom);
-    const svg=svgPlan(plan,mm,{echelle:p.echelle,cachees:"masquees",traits:{vu:.18,coupe:.5,cache:.13}});
+  const calcul=(id:Id|null, source:SourceComparaison):ProjectionDocumentaire|null=>{
+    if(id!==null&&!m.annotations?.variantes?.[id])return null;
+    const modele=modeleDeVariante(m,id);
+    const projection=former(modele,source);
+    return projection?{...projection,modele}:null;
+  };
+  return [calcul(gauche,sourceA),calcul(droite,synchronise?sourceA:sourceB)];
+}
+/** Coût d’affichage : recadrer une projection existante et la sérialiser au format natif. */
+export function rendreComparaisonDocumentaire(projections:ProjectionsDocumentaires,
+  zoomA:number,zoomB:number,synchronise:boolean):ComparaisonDocumentaire {
+  const [a,b]=projections;
+  const cadre=synchronise&&a?.p.cadre&&b?.p.cadre?joint(a.p.cadre,b.p.cadre):null;
+  const image=(p:ProjectionDocumentaire|null,zoom:number):VueComparee|null=>{
+    if(!p?.p.cadre)return null;
+    const plan=cadrer(p.p,cadre??p.p.cadre,zoom);
+    const svg=svgPlan(plan,p.modele,{echelle:p.echelle,cachees:"masquees",traits:{vu:.18,coupe:.5,cache:.13}});
     return {svg,echelle:p.echelle,cadre:plan.cadre!};
   };
-  return [image(pa,sourceA,ma),image(pb,b,mb)];
+  return [image(a,zoomA),image(b,synchronise?zoomA:zoomB)];
+}
+/** Réemploie les modèles de variantes et les projections vectorielles natives, jamais une scène supplémentaire. */
+export function comparerDocumentsVariantes(m:Modele,gauche:Id|null,droite:Id|null,
+  sourceA:SourceComparaison,sourceB:SourceComparaison,synchronise:boolean):ComparaisonDocumentaire {
+  return rendreComparaisonDocumentaire(preparerComparaisonDocumentaire(m,gauche,droite,sourceA,sourceB,synchronise),
+    sourceA.zoom,sourceB.zoom,synchronise);
 }
