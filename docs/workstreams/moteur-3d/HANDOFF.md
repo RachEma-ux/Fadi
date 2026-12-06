@@ -18,7 +18,7 @@ Mis à jour : 2026-12-06 (UTC).
 ## Checkpoint voie A, lot A0 (6.12.2026)
 
 - Fil Claude « Reprendre la voie A du moteur 3D », branche `claude/project-thread-506oj1` (A0 et A1 dans une PR, commits séparés).
-- ADR-MOTEUR3D-02 rédigée au statut « Proposé », soumise au coordinateur pour acceptation. `codex/voie-a-lot-0` abandonnée.
+- ADR-MOTEUR3D-02 acceptée par le coordinateur (mode auto) le 6.12 à 22 h 49 ; A6b (mouvement réduit) déjà fait par Dot (item 104), non refait. `codex/voie-a-lot-0` abandonnée.
 - Prochaine action : A1 (matrice de convergence), puis fiche et réalisation de A4 (initialisation WebGL2 / WebGPU), A2 et A3 étant déjà fusionnés.
 
 ## Checkpoint Mission Dot 07 (6.12.2026)

@@ -9,7 +9,7 @@ le 6 décembre 2026, Codex A étant muet ; la branche `codex/voie-a-lot-0` n'est
 | Fichiers | `docs/continuity/decisions/ADR-MOTEUR3D-02.md` (nouveau), `docs/continuity/decisions/README.md`, checkpoint `docs/workstreams/moteur-3d/STATUS.md` et `HANDOFF.md` |
 | Dépendances bloquantes | Aucune |
 | Travaux indépendants | A1 (matrice de convergence), fiches de A4 et A5 |
-| Livrable | ADR au statut « Proposé », soumise pour acceptation (porte D) |
+| Livrable | ADR acceptée le 6.12 à 22 h 49 par le coordinateur (mode auto), porte D franchie |
 | Charge | S (1 unité) |
 | Preuves | `node scripts/check-continuity.mjs --changed-base origin/main` ; relevé des fichiers C2 et de `lib/moteur-3d/` sur `main@50a866bd` |
 | Risques | Aucun (documentaire) ; ne lance pas A6 |

@@ -14,7 +14,9 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
 
-- [ADR-MOTEUR3D-02](../../continuity/decisions/ADR-MOTEUR3D-02.md) au statut « Proposé » : l'étape 6 devient le portage du
+## Voie A, lot A0 — ADR-MOTEUR3D-02 acceptée (6.12.2026)
+
+- [ADR-MOTEUR3D-02](../../continuity/decisions/ADR-MOTEUR3D-02.md) acceptée le 6.12 à 22 h 49 (coordinateur, mode auto) : l'étape 6 devient le portage du
   lecteur C2 sur le lecteur générique de l'étape 5 (porte C2 sur A5), avec un adaptateur Planche ; l'étape 5 n'est pas
   élargie ; recette de compatibilité fixée. Aucun code. Fiche : `analyses/missions/voie-a-lot-0-mission.md`.
 - Relevé `main@50a866bd` : étapes 2 (#690) et 3 (#691) fusionnées ; étapes 4 à 6 non engagées.

@@ -1,6 +1,7 @@
 # ADR-MOTEUR3D-02 — Étape 6 du noyau 3D : porter le lecteur de présentation C2 sur le lecteur générique
 
-Statut : **Proposé** (6 décembre 2026). Non applicable tant qu'elle n'est pas acceptée.
+Statut : **Accepté** (6 décembre 2026, 22 h 49, heure suisse), par le coordinateur du projet dans le cadre de la
+délégation « mode auto » du maître d'ouvrage (6 décembre 2026, 18 h 46).
 Date : 6 décembre 2026 (rédaction reprise de la proposition du 4 décembre 2026).
 Chantier : `moteur-3d` ([`docs/workstreams/moteur-3d/`](../../workstreams/moteur-3d/CONTEXT.md)).
 Issue / PR : [#558](https://github.com/RachEma-ux/Fadi/issues/558) (noyau 3D) ; lot A0 de la voie A du
@@ -45,12 +46,12 @@ Relevé sur `main@50a866bd` (6 décembre 2026) :
   ambiance, son, hors ligne). Refusée : l'étape 5 touche le cœur de la 3D de l'Atelier et doit rester à comportement
   inchangé, mesures comprises ; l'élargir mêlerait deux risques dans une même PR.
 - **Option C — porter le lecteur C2 existant sur le lecteur générique, avec un adaptateur Planche** pour ce qui est propre
-  à la présentation. Retenue (proposée).
+  à la présentation. Retenue.
 
-## Décision proposée et responsable
+## Décision et responsable
 
-Option C. Responsable : chantier `moteur-3d` (voie A) ; décision : maître d'ouvrage, ou le coordinateur du projet dans le
-cadre de la délégation en vigueur.
+Option C. Responsable : chantier `moteur-3d` (voie A) ; décision : coordinateur du projet, par délégation du maître
+d'ouvrage.
 
 1. L'étape 6 d'ADR-MOTEUR3D-01 devient : **porter le lecteur C2 existant sur le lecteur générique de l'étape 5**,
    comportement inchangé, en lecture seule. Le lecteur C2 devient le premier consommateur « présentation » du noyau ; aucun
@@ -75,8 +76,9 @@ cadre de la délégation en vigueur.
 4. **Publication privée par défaut** : lecture par le propriétaire et les membres autorisés, sous les permissions
    effectives (l'appartenance à une organisation ne suffit pas) ; public seulement sur décision explicite du maître
    d'ouvrage. La révocation coupe le lien en ligne, pas un fichier hors ligne déjà téléchargé.
-5. La préférence « mouvement réduit », absente du lecteur actuel, est ajoutée par un lot C2 distinct (lot A6b), avant ou
-   indépendamment du portage ; le portage ne l'introduit pas lui-même.
+5. La préférence « mouvement réduit », absente du lecteur sur `main@50a866bd`, relève du lot C2 distinct A6b, déjà
+   réalisé par Dot (item 104 de sa série 13, échanges de l'issue #692) : il n'est pas refait. Le portage ne l'introduit
+   pas lui-même ; s'il est intégré à `main` avant A6, la recette de compatibilité le vérifie aussi.
 6. Le noyau garde les règles d'ADR-MOTEUR3D-01 : aucun import de `modules/*`, three.js chargé à la demande, maillages
    génériques. L'adaptateur Planche importe le noyau ; jamais l'inverse.
 
@@ -86,7 +88,7 @@ cadre de la délégation en vigueur.
 - Matières et textures : mêmes couleurs, même ciel, mêmes ombres en version complète ; version allégée identique.
 - Plans de vol : mêmes caméras à progression égale (écart mesuré et consigné), même ordre, plan sauté et signalé inchangé.
 - Son : mêmes sons par plan, coupé au départ.
-- Navigation : défilement, doigt, boutons et clavier.
+- Navigation : défilement, doigt, boutons et clavier ; préférence « mouvement réduit » respectée si A6b est intégré.
 - Fluidité : bascule complète / allégée au même seuil (`IMAGES_PAR_SECONDE_MIN`).
 - Lecteur hors ligne : un fichier produit avant le portage s'ouvre ; un fichier produit après aussi.
 - Publications existantes : un lien créé avant le portage s'ouvre à l'identique.
@@ -104,7 +106,7 @@ cadre de la délégation en vigueur.
 
 ## Conséquences et limites
 
-- Le lot A6 dépend de A5 et de l'acceptation de cette ADR ; A5 dépend de A4.
+- Le lot A6 dépend de A5 (cette ADR est acceptée) ; A5 dépend de A4.
 - Un adaptateur Planche s'ajoute à `modules/sandbox/planche/` ; `Planche.tsx` n'est pas touché par cette ADR (le portage
   dira s'il doit l'être, en accord avec l'intégrateur du fichier).
 - Un chargeur GLB, des profils de rendu ou l'empaquetage hors ligne du noyau demandent chacun une décision distincte.
