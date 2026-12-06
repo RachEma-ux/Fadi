@@ -9,6 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-00, Voie B (6.12.2026)
+
+- Branche `claude/project-thread-ri1z3y`, [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) : lots B0a (inventaire C01 à C48), B0b (graphe des dépendances) et B0c (algorithmes) dans `ce-00/`. Le correctif de robustesse issu des essais B0e (API et travailleur terrain face à une coupure de PostgreSQL) a sa propre PR (branche `claude/project-thread-ri1z3y-pg-robustesse`).
+- Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
+- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
+
 ## Checkpoint Mission Dot 07 (6.12.2026)
 
 - Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.

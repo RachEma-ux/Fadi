@@ -6,6 +6,12 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## CE-00, Voie B : lots B0a à B0c (PR #748, 6.12.2026)
+
+- `ce-00/B0A-INVENTAIRE.md` : C01 à C34 de l'audit Compute V2 vérifiés à `main@743dbb78` (C23 déplacé dans `lib/moteur-3d`), C35 à C48 nouveaux (Workers Planche, documents Atelier, service worker, files, synchro, acquisitions, temps réel, surveillance, purge, commande terrain, prix).
+- `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
+- Essais B0e (local, non qualifiant) : l'API et le travailleur terrain s'arrêtaient à la coupure de la base ; correctif en PR séparée. Plafond de tentatives des exports et transaction ouverte pendant `gdal_translate` : constats séparés, préalables du B0e qualifié.
+
 ## Mission Dot, lot 07 (PR #744, 6.12.2026)
 
 - `verifierPreuveAnalytique` (geodata-model) refuse sans exception une entrée non typée, incomplète, de nature inconnue ou à preuve mal formée ; zéro reste distinct de l'absence. Tests geodata-model 438 verts sur la branche reportée sur `main@a13d87b`.
