@@ -19,10 +19,13 @@ const app = createApp();
 const API = "/geodata/api";
 const FICHE = { type: "terrain", fiche: "lucerne-dtm2024-mnt-1150337" } as const;
 let source: string;
+/** Source dont le droit commercial n'est pas qualifié « autorise » par le registre (SU-2) : refus « droit:commercial ». */
+let sourceSansCommercial: string;
 
 beforeAll(async () => {
   await chargerRegistreSources(pool, fileURLToPath(new URL("../../../../docs/geodata/sources/", import.meta.url)));
   source = (await pool.query<{ id: string }>("SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL ORDER BY ordre LIMIT 1")).rows[0]!.id;
+  sourceSansCommercial = (await pool.query<{ id: string }>("SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL AND droits->>'commercial' IS DISTINCT FROM 'autorise' ORDER BY ordre LIMIT 1")).rows[0]!.id;
 });
 // `users` en CASCADE vide aussi activations, plans, exécutions et provenance (clés vers `users`).
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -54,10 +57,15 @@ describe("SU-5 — acquisition contrôlée", () => {
     const g = await compte("gest@example.test", "gestionnaire-donnees");
     const quidam = await compte("quidam@example.test");
     expect((await quidam.client.post(`${API}/acquisitions`).send(plan())).status).toBe(403);
-    const r = await g.client.post(`${API}/acquisitions`).send(plan());
+    const r = await g.client.post(`${API}/acquisitions`).send(plan({ source: sourceSansCommercial }));
     expect(r.status).toBe(201);
     expect(r.body.plan.etat).toBe("refuse");
     expect(r.body.plan.motifs).toEqual(expect.arrayContaining(["source", "version", "couverture", "qualite", "droit:commercial"]));
+    // Source aux huit usages autorisés par sa licence (SU-2) : refusée quand même tant qu'elle n'est pas activée et vérifiée.
+    const documentee = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    expect(documentee).toMatchObject({ etat: "refuse" });
+    expect(documentee.motifs).toEqual(expect.arrayContaining(["source", "version", "couverture", "qualite"]));
+    expect(documentee.motifs).not.toContain("droit:commercial");
     expect(r.body.plan.libelles).toContain("Source non activée pour l'exploitation");
     expect((await g.client.post(`${API}/registre-sources/${source}/activation`).send(activation)).status).toBe(403);
     // Aucune adresse ni géométrie n'est reçue.
