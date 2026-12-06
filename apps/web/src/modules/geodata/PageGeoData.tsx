@@ -37,6 +37,8 @@ import { BoutonSites } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
 import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, PanneauSitePrive, type AffichageSitePrive } from "./panneaux/SitePrive";
+import { LIBELLE_CHAMPS, PanneauChamps } from "./panneaux/Champs";
+import type { AffichageChamp } from "./champs-ops";
 import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
 import { ConsigneAccueil } from "./panneaux/ConsigneAccueil";
 import { commandeDeTouche, type CommandeClavier } from "./raccourcis";
@@ -953,6 +955,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       site: basculerSite,
       colorgram: basculerColorgram,
       "site-prive": basculerSitePrive,
+      champs: basculerChamps,
     };
     actions[commande]();
   };
@@ -1090,6 +1093,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const annulerDessinSite = () => { moteur.current?.annulerTrace(); setTrace(null); setDessinSite(false); setOutil("navigation"); };
   const surGardeSite = useCallback((actif: boolean) => setSitePriveActif(actif), []);
   const surAffichageSite = useCallback((a: AffichageSitePrive | null) => setAffichageSitePrive(a), []);
+  /** « Champs et récits » (SU-6c, Alt+F) : couches de champ qualifiées et lecteur de récit. */
+  const basculerChamps = () => { if (volet === "champs") setVolet(null); else afficherVolet("champs"); };
+  const surAffichageChamp = useCallback((a: AffichageChamp | null) => moteur.current?.afficherChamp(a), []);
+  const surVueRecit = useCallback((v: { centre: readonly [number, number]; zoom: number; cap?: number }) => moteur.current?.allerA({ lon: v.centre[0], lat: v.centre[1], zoom: v.zoom, ...(v.cap === undefined ? {} : { cap: v.cap }) }), []);
   const basculerEmplacements = () => { if (volet === "emplacements") setVolet(null); else afficherVolet("emplacements"); };
   const basculerOutilTerrain = (o: "altitude" | "profil") => choisirOutil(outil === o ? "navigation" : o);
   const localiser = () => {
@@ -1386,6 +1393,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
            
             emplacements={{ ouvert: volet === "emplacements", onBasculer: basculerEmplacements }}
             sitePrive={{ ouvert: volet === "site-prive", actif: sitePriveActif, onBasculer: basculerSitePrive }}
+            champs={{ ouvert: volet === "champs", onBasculer: basculerChamps }}
             fonds={{ choix: choixFonds, actif: composition.fond, onChoisir: choisirFond, ouverts: panneauMini === "fonds", onBasculer: (o) => basculerPanneauMini("fonds", o) }}
             navigation={{ ouverte: panneauMini === "navigation", onBasculer: (o) => basculerPanneauMini("navigation", o),
               contenu: <BarreTerritoriale pays={paysListe} erreur={erreurTerritoires} paysCourant={paysCourant} chemin={chemin} onPays={changerPays} onChoisir={choisirTerritoire} onRetour={remonter} /> }} />
@@ -1425,8 +1433,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />
         {volet && (
-          <aside className="gd-volet gd-ouvert" aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter", terrain: "Terrain", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE })[volet]} data-gd-volet-ouvert={volet}>
-            <div className="gd-ligne-titre"><h2>{({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données : catégories et couches", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer des données", export: "Exporter", terrain: "Terrain haute résolution", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE })[volet]}</h2><button type="button" onClick={() => setVolet(null)}>Fermer</button></div>
+          <aside className="gd-volet gd-ouvert" aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter", terrain: "Terrain", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE, champs: LIBELLE_CHAMPS })[volet]} data-gd-volet-ouvert={volet}>
+            <div className="gd-ligne-titre"><h2>{({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données : catégories et couches", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer des données", export: "Exporter", terrain: "Terrain haute résolution", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?", "site-prive": LIBELLE_SITE_PRIVE, champs: LIBELLE_CHAMPS })[volet]}</h2><button type="button" onClick={() => setVolet(null)}>Fermer</button></div>
             {volet === "valeur" && valeurPoint && <FicheValeur {...valeurPoint} onFermer={() => { setVolet(null); setValeurPoint(null); }} />}
             {volet === "fiche" && ficheObjet}
             {volet === "donnees" && <GestionDonnees rangement={rangement} erreur={erreurRangement} couches={catalogue} onChange={chargerRangement} />}
@@ -1445,6 +1453,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "site-prive" && <PanneauSitePrive zones={zones} trace={traceSite} dessinEnCours={dessinSite} onDessiner={dessinerSite} onAnnulerDessin={annulerDessinSite}
               fondExterne={fond.type !== "neutre"} onFondNeutre={() => choisirFond("neutre")} onCentrer={(e) => moteur.current?.allerA({ emprise: e })}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
+            {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export carte={carte} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>

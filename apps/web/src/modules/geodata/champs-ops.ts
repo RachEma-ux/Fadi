@@ -1,0 +1,144 @@
+/**
+ * Champs environnementaux et récits (SU-6c, #687) : logique pure du volet « Champs et récits ». Aucun React, aucun DOM.
+ *
+ * Le niveau scientifique décide de tout ce qui se montre (`capacitesRendu`) : E0 est un schéma (emprise seule, ni
+ * valeur, ni légende chiffrée, ni animation) ; l'animation n'existe qu'en E2 / E3. Une valeur absente reste « non
+ * évaluée », jamais zéro. La carte n'affiche une grille que si son repère est géographique (EPSG:4326 / CRS84) : aucune
+ * conversion implicite d'un repère projeté vers WGS 84 (repères tagués, jamais mélangés).
+ */
+import { capacitesRendu, type MotifRecit, type NiveauScientifique } from "@parcours/geodata-model";
+import type { EchantillonRecu, GrilleServie, PasServi } from "./client";
+
+/** Libellés des niveaux (français source, traduits par le dictionnaire). */
+export const LIBELLES_NIVEAU: Readonly<Record<NiveauScientifique, string>> = {
+  E0: "E0 · illustratif", E1: "E1 · indicatif", E2: "E2 · modélisé", E3: "E3 · observé",
+};
+/** Ce que chaque niveau permet, en une phrase. */
+export const PORTEE_NIVEAU: Readonly<Record<NiveauScientifique, string>> = {
+  E0: "Schéma seulement : aucune valeur, aucune légende chiffrée, aucune animation.",
+  E1: "Valeurs et légende ; pas d'animation.",
+  E2: "Valeurs, légende et animation (modèle).",
+  E3: "Valeurs, légende et animation (observation ou source officielle).",
+};
+/** Motifs d'un récit, tels que lus par le maître d'ouvrage. */
+export const LIBELLES_MOTIF_RECIT: Readonly<Record<MotifRecit, string>> = {
+  identite: "Identité du récit incomplète",
+  etapes: "Aucune étape",
+  etape: "Étape incomplète ou en double",
+  reference: "Référence incomplète ou couche invalide",
+  "reference-inconnue": "Référence inconnue ou non qualifiée",
+  "revision-perimee": "Révision citée remplacée depuis",
+  instant: "Instant invalide ou hors de la période du champ",
+  vue: "Vue de présentation invalide",
+};
+
+/** Repères que la carte (WGS 84) peut recevoir sans conversion. */
+const REPERES_GEOGRAPHIQUES = new Set(["EPSG:4326", "OGC:CRS84"]);
+export const projetableSurCarte = (crs: string): boolean => REPERES_GEOGRAPHIQUES.has(crs.trim().toUpperCase());
+
+/** Grille scalaire d'un pas ; pour un champ vectoriel, la vitesse (null dès qu'une composante manque). */
+export function grilleDuPas(p: PasServi): GrilleServie {
+  if ("grille" in p) return p.grille;
+  const { u, v } = p;
+  if (u.values === null || v.values === null) return { ...u, values: null };
+  const vv = v.values;
+  return { ...u, mask: undefined, values: u.values.map((a, i) => {
+    const b = vv[i];
+    const ok = a !== null && b !== null && b !== undefined && Number.isFinite(a) && Number.isFinite(b) && (!u.mask || u.mask[i] === true) && (!v.mask || v.mask[i] === true);
+    return ok ? Math.hypot(a, b) : null;
+  }) };
+}
+
+/** Coins de l'emprise des nœuds (aucune extrapolation au-delà du dernier nœud), ordre MapLibre : NO, NE, SE, SO. */
+export function coinsGrille(g: Pick<GrilleServie, "x0" | "y0" | "dx" | "dy" | "width" | "height">): [[number, number], [number, number], [number, number], [number, number]] | null {
+  if (![g.x0, g.y0, g.dx, g.dy].every(Number.isFinite) || g.dx <= 0 || g.dy <= 0 || !Number.isSafeInteger(g.width) || !Number.isSafeInteger(g.height) || g.width < 2 || g.height < 2) return null;
+  const x1 = g.x0 + (g.width - 1) * g.dx, y1 = g.y0 + (g.height - 1) * g.dy;
+  return [[g.x0, y1], [x1, y1], [x1, g.y0], [g.x0, g.y0]];
+}
+
+/** Bornes des valeurs présentes sur tous les pas (légende stable pendant l'animation) ; null s'il n'y en a aucune. */
+export function bornesValeurs(pas: readonly PasServi[]): { min: number; max: number } | null {
+  let min = Infinity, max = -Infinity;
+  for (const p of pas) {
+    const g = grilleDuPas(p);
+    g.values?.forEach((z, i) => { if (z !== null && Number.isFinite(z) && (!g.mask || g.mask[i] === true)) { if (z < min) min = z; if (z > max) max = z; } });
+  }
+  return min === Infinity ? null : { min, max };
+}
+
+/** Rampe séquentielle (clair → foncé) : une couleur d'interface, pas une donnée. */
+const RAMPE: readonly (readonly [number, number, number])[] = [[247, 244, 214], [94, 168, 160], [32, 64, 120]];
+export function couleurRampe(t: number): readonly [number, number, number] {
+  const u = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0)) * (RAMPE.length - 1);
+  const i = Math.min(Math.floor(u), RAMPE.length - 2), f = u - i, a = RAMPE[i]!, b = RAMPE[i + 1]!;
+  return [0, 1, 2].map((k) => Math.round(a[k]! + (b[k]! - a[k]!) * f)) as unknown as readonly [number, number, number];
+}
+
+/**
+ * Image RGBA de la grille, ligne 0 au nord (les lignes de la grille vont du sud au nord). Cellule sans valeur, masquée ou
+ * non finie : transparente, jamais colorée comme un zéro. Null si la grille ne porte aucune valeur (niveau E0).
+ */
+export function imageGrille(g: GrilleServie, bornes: { min: number; max: number }): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
+  if (g.values === null || g.values.length !== g.width * g.height) return null;
+  const rgba = new Uint8ClampedArray(g.width * g.height * 4);
+  const etendue = bornes.max - bornes.min;
+  for (let j = 0; j < g.height; j++) {
+    const ligneImage = g.height - 1 - j;
+    for (let i = 0; i < g.width; i++) {
+      const k = j * g.width + i, z = g.values[k];
+      if (z === null || z === undefined || !Number.isFinite(z) || (g.mask && g.mask[k] !== true)) continue;
+      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
+      const o = (ligneImage * g.width + i) * 4;
+      rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
+    }
+  }
+  return { largeur: g.width, hauteur: g.height, rgba };
+}
+
+/** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */
+export type AffichageChamp = { coins: NonNullable<ReturnType<typeof coinsGrille>>; image: ReturnType<typeof imageGrille> };
+export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number): AffichageChamp | null {
+  const p = c.pas[indexPas];
+  if (!p || !projetableSurCarte(c.crs)) return null;
+  const g = grilleDuPas(p);
+  const coins = coinsGrille(g);
+  if (!coins) return null;
+  const bornes = capacitesRendu(c.niveau).valeurs ? bornesValeurs(c.pas) : null;
+  return { coins, image: bornes ? imageGrille(g, bornes) : null };
+}
+
+/** Animation permise : niveau E2 / E3 et au moins deux pas. */
+export const animationPermise = (niveau: NiveauScientifique, nombrePas: number): boolean => capacitesRendu(niveau).animation && nombrePas > 1;
+
+/** Nombre affiché en français (virgule décimale, quatre chiffres significatifs au plus sous 1000). */
+export const nombreAffiche = (x: number): string => (Math.abs(x) >= 1000 || Number.isInteger(x) ? String(Math.round(x * 100) / 100) : x.toPrecision(4).replace(/\.?0+$/, "")).replace(".", ",");
+const nombre = nombreAffiche;
+/** Valeur lue en un point, ou la raison de son absence (jamais « 0 »). */
+export function libelleEchantillon(e: Pick<EchantillonRecu, "valeur" | "unite" | "motif">): string {
+  if (e.motif === "niveau-illustratif") return "Aucune valeur : niveau illustratif (E0)";
+  if (e.valeur === null) return "Non évaluée (hors grille, hors période ou lacune)";
+  if (typeof e.valeur === "number") return `${nombre(e.valeur)} ${e.unite}`;
+  return `${nombre(e.valeur.vitesse)} ${e.unite} (est ${nombre(e.valeur.u)}, nord ${nombre(e.valeur.v)})`;
+}
+
+/** Lit une coordonnée saisie (virgule décimale admise) ; null si elle n'est pas un nombre fini. */
+export function lireCoordonnee(texte: string): number | null {
+  const t = texte.trim().replace(",", ".");
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return null;
+  const x = Number(t);
+  return Number.isFinite(x) ? x : null;
+}
+
+/**
+ * Pas de la couche qui porte exactement l'instant demandé, comparé par sa valeur temporelle (notations ISO équivalentes
+ * acceptées) ; null si l'instant tombe entre deux pas ou hors période : jamais un autre pas à sa place.
+ */
+export function indexPasPourInstant(pas: readonly { instant: string }[], instant: string): number | null {
+  const t = Date.parse(instant);
+  if (!Number.isFinite(t)) return null;
+  const i = pas.findIndex((p) => Date.parse(p.instant) === t);
+  return i < 0 ? null : i;
+}
+
+/** Étape suivante / précédente bornée. */
+export const etapeBornee = (i: number, nombre: number): number => (nombre <= 0 ? 0 : Math.min(nombre - 1, Math.max(0, i)));
