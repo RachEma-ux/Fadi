@@ -106,11 +106,13 @@ check("carte : contour et périmètres définis posés (ou carte indisponible, d
 // 3. Onglet Source : registre et matrice de disponibilité lus par l'API (aucune copie dans l'interface).
 await page.locator("[data-gd-onglet-page='source']").click();
 await page.locator("[data-gd-source-panel]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+// Le panneau s'affiche avant la réponse du registre : attendre le compte ou l'état vide avant de compter.
+await page.locator("[data-gd-source-compte], [data-gd-source-vide]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
 const sources = await page.locator("[data-gd-source-id]").count();
 const registreVide = await page.locator("[data-gd-source-vide]").count();
 check("Source : registre servi par la base (ou absence dite)", sources > 0 || registreVide > 0, `${sources} source(s)`);
 await page.locator("[data-gd-source-mode='disponibilite']").click().catch(() => undefined);
-await page.waitForTimeout(800);
+await page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
 const dispo = await page.locator("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").count();
 check("Source : matrice de disponibilité calculée, ou motif dit (territoire, registre)", dispo > 0);
 await page.screenshot({ path: join(OUT, "su7-source.png") });
