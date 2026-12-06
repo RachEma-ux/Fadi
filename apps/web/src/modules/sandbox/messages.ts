@@ -9,6 +9,15 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "planche.fabricant.lot.choisir": "Ajouter les fichiers du modèle",
+  "planche.fabricant.lot.dossier": "Choisir le dossier du modèle",
+  "planche.fabricant.lot.limite": "Choisissez au plus 128 fichiers et 64 Mio pour un modèle.",
+  "planche.fabricant.lot.compagnons": "Compagnons du modèle trouvés",
+  "planche.fabricant.lot.draco": "Compression Draco lue : {n} primitives.",
+  "planche.fabricant.lot.meshopt": "Compression meshopt lue : {n} vues.",
+  "planche.fabricant.lot.images": "Images reçues : {n}. Les textures ne sont pas importées.",
+  "planche.fabricant.lot.normales": "Les normales du fichier ne sont pas importées.",
+  "planche.fabricant.lot.sans-geometrie": "Le fichier ne contient pas de géométrie triangulée à poser.",
   "planche.sauvegarde.chargement": "Lecture du brouillon local…",
   "planche.sauvegarde.attente": "Modifications non enregistrées",
   "planche.sauvegarde.enregistrement": "Enregistrement local…",
@@ -7910,6 +7919,15 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "planche.fabricant.lot.choisir": "Add model files",
+  "planche.fabricant.lot.dossier": "Choose the model folder",
+  "planche.fabricant.lot.limite": "Choose at most 128 files and 64 MiB for one model.",
+  "planche.fabricant.lot.compagnons": "Model companion files found",
+  "planche.fabricant.lot.draco": "Draco compression decoded: {n} primitives.",
+  "planche.fabricant.lot.meshopt": "meshopt compression decoded: {n} views.",
+  "planche.fabricant.lot.images": "Images received: {n}. Textures are not imported.",
+  "planche.fabricant.lot.normales": "File normals are not imported.",
+  "planche.fabricant.lot.sans-geometrie": "The file contains no triangulated geometry to place.",
   "panneau.fonds": "Registered backdrops",
   "planche.fonds.fonds": "Registered backdrops (image or scanned plan)",
   "planche.fonds.court.fonds": "Backdrops",

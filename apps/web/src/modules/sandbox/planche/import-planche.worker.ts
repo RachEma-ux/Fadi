@@ -8,7 +8,7 @@
  * Borne de l'appareil : avant le premier import, un étalonnage construit et pose une gaufre de `TRIANGLES_ETALON`
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
-import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, modeleVide, poserImport, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type SceneConstruite } from "@parcours/sandbox-planche-model";
+import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, modeleVide, poserImport, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
 
 export const TRIANGLES_ETALON = 2000;
 
@@ -16,7 +16,7 @@ export type DemandeImport =
   | { readonly genre: "etalonner" }
   | { readonly genre: "importer"; readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string; readonly borne: number }
   /** (Étape 7) Scène d'un format de fabricant : unité et axe vertical confirmés par l'utilisateur. */
-  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement };
+  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement };
 
 export type MessageImport =
   | { readonly genre: "etalon"; readonly trianglesParSeconde: number }
@@ -59,7 +59,7 @@ porte.onmessage = async (e) => {
       return;
     }
     if (d.genre === "scene") {
-      const l = lireScene(d.format, await deplierSiZip(d.donnees));
+      const l = d.lecture ?? lireScene(d.format, await deplierSiZip(d.donnees));
       const total = l.objets.reduce((n, o) => n + o.triangles.length / 3, 0);
       envoyer({ genre: "lu", triangles: total, echelleFichier: l.uniteFichier });
       if (total > d.borne) {

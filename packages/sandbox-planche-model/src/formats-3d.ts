@@ -136,25 +136,28 @@ const EXTENSIONS_REFUSEES: Readonly<Record<string, string>> = {
   KHR_mesh_quantization: "positions quantifiées",
 };
 
-export function lireGlb(octets: Uint8Array): LectureScene {
+export function lireConteneurGlb(octets: Uint8Array): { json: Json; bin: Uint8Array | null } {
   const v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   if (octets.length < 20 || v.getUint32(0, true) !== 0x46546c67) throw new ErreurImport("illisible", "Ce fichier n'est pas un GLB (signature glTF absente).");
   if (v.getUint32(4, true) !== 2) throw new ErreurImport("illisible", `GLB version ${v.getUint32(4, true)} : seule la version 2 est lue.`);
+  if (v.getUint32(8, true) !== octets.length) throw new ErreurImport("illisible", "Taille GLB incohérente.");
   let json: unknown = null;
   let bin: Uint8Array | null = null;
-  for (let p = 12; p + 8 <= octets.length; ) {
+  for (let p = 12; p < octets.length; ) {
+    if (p + 8 > octets.length) throw new ErreurImport("illisible", "En-tête de bloc GLB incomplet.");
     const lg = v.getUint32(p, true);
     const type = v.getUint32(p + 4, true);
+    if (lg % 4 !== 0 || p + 8 + lg > octets.length) throw new ErreurImport("illisible", "Bloc GLB tronqué ou non aligné.");
     const contenu = octets.subarray(p + 8, p + 8 + lg);
     if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(contenu));
     else if (type === 0x004e4942 && bin === null) bin = contenu;
     p += 8 + lg;
   }
   if (!estObj(json)) throw new ErreurImport("illisible", "GLB sans bloc JSON.");
-  return lireGltfJson(json, bin, "glb");
+  return { json, bin };
 }
 
-export function lireGltf(texte: string): LectureScene {
+export function lireConteneurGltf(texte: string): Json {
   let json: unknown;
   try {
     json = JSON.parse(texte);
@@ -162,17 +165,28 @@ export function lireGltf(texte: string): LectureScene {
     throw new ErreurImport("illisible", "glTF illisible : JSON invalide.");
   }
   if (!estObj(json)) throw new ErreurImport("illisible", "glTF illisible.");
-  return lireGltfJson(json, null, "gltf");
+  return json;
 }
 
-function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): LectureScene {
+
+export function lireGlb(octets: Uint8Array): LectureScene {
+  const { json, bin } = lireConteneurGlb(octets);
+  return lireGltfJson(json, bin, "glb");
+}
+
+export function lireGltf(texte: string): LectureScene {
+  return lireGltfJson(lireConteneurGltf(texte), null, "gltf");
+}
+
+/** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
+export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[] }> }): LectureScene {
   const version = estObj(g["asset"]) ? String(g["asset"]["version"] ?? "") : "";
   if (!version.startsWith("2")) throw new ErreurImport("illisible", `glTF version « ${version || "absente"} » : seule la version 2.0 est lue.`);
   for (const e of tableau(g["extensionsRequired"])) {
     const motif = EXTENSIONS_REFUSEES[String(e)];
     if (motif) throw new ErreurImport("illisible", `glTF à ${motif} (${String(e)}) : non lu sans bibliothèque. Exportez le fichier sans compression.`);
   }
-  const tampons = tableau(g["buffers"]).map((b, i): Uint8Array => {
+  const tampons = preparer?.tampons ?? tableau(g["buffers"]).map((b, i): Uint8Array => {
     const uri = estObj(b) ? b["uri"] : undefined;
     if (typeof uri !== "string") {
       if (bin) return bin;
@@ -190,6 +204,8 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
     if (a["sparse"] !== undefined) throw new ErreurImport("illisible", "Accesseur glTF clairsemé : non lu.");
     if (a["type"] !== attendu) throw new ErreurImport("illisible", `Accesseur glTF de type ${String(a["type"])} au lieu de ${attendu}.`);
     const n = nombre(a["count"], 0);
+    if (!Number.isSafeInteger(n) || n < 0 || n > 4_000_000) throw new ErreurImport("illisible", "Nombre de valeurs glTF hors limite.");
+    if (n === 0) return [];
     const comp = attendu === "VEC3" ? 3 : 1;
     const ct = nombre(a["componentType"], 0);
     const taille = ct === 5126 || ct === 5125 ? 4 : ct === 5123 || ct === 5122 ? 2 : ct === 5121 || ct === 5120 ? 1 : 0;
@@ -198,10 +214,13 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
     if (!estObj(vue)) return new Array<number>(n * comp).fill(0);
     const tampon = tampons[nombre(vue["buffer"], -1)];
     if (!tampon) throw new ErreurImport("illisible", "Tampon glTF absent.");
-    const debut = nombre(vue["byteOffset"], 0) + nombre(a["byteOffset"], 0);
+    const debutVue = nombre(vue["byteOffset"], 0), debutAccesseur = nombre(a["byteOffset"], 0);
+    const longueur = nombre(vue["byteLength"], -1);
+    const debut = debutVue + debutAccesseur;
     const pas = nombre(vue["byteStride"], 0) || taille * comp;
     const dv = new DataView(tampon.buffer, tampon.byteOffset, tampon.byteLength);
-    if (debut + pas * (n - 1) + taille * comp > tampon.byteLength) throw new ErreurImport("illisible", "Accesseur glTF hors de son tampon.");
+    if (![debutVue, debutAccesseur, longueur, pas].every((x) => Number.isSafeInteger(x) && x >= 0) || pas < taille * comp ||
+        debutVue + longueur > tampon.byteLength || debutAccesseur + pas * (n - 1) + taille * comp > longueur) throw new ErreurImport("illisible", "Accesseur glTF hors de sa vue.");
     const r = new Array<number>(n * comp);
     for (let k = 0; k < n; k++)
       for (let c = 0; c < comp; c++) {
@@ -251,9 +270,10 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
         const attr = estObj(p["attributes"]) ? p["attributes"] : {};
         if (attr["POSITION"] === undefined) return;
         if (attr["COLOR_0"] !== undefined) omis.add("couleurs-sommet");
-        const positions = lireAccesseur(attr["POSITION"], "VEC3");
+        const decodee = preparer?.primitives?.get(`m${im}p${ip}`);
+        const positions = decodee ? [...decodee.positions] : lireAccesseur(attr["POSITION"], "VEC3");
         const nb = positions.length / 3;
-        const brut = p["indices"] !== undefined ? lireAccesseur(p["indices"], "SCALAR") : Array.from({ length: nb }, (_, k) => k);
+        const brut = decodee ? decodee.indices : p["indices"] !== undefined ? lireAccesseur(p["indices"], "SCALAR") : Array.from({ length: nb }, (_, k) => k);
         const triangles: number[] = [];
         if (mode === 4) for (let k = 0; k + 2 < brut.length; k += 3) triangles.push(brut[k] as number, brut[k + 1] as number, brut[k + 2] as number);
         else if (mode === 5) for (let k = 0; k + 2 < brut.length; k++) triangles.push(...(k % 2 === 0 ? [brut[k], brut[k + 1], brut[k + 2]] : [brut[k + 1], brut[k], brut[k + 2]]) as number[]);

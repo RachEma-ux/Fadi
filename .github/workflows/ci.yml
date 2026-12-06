@@ -1526,6 +1526,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fabricants node apps/web/e2e/planche-fabricants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot 4, glTF séparés, Draco et meshopt — compagnons du lot, axes Y/Z, export relu, octets d'archive restitués, GLB tronqué refusé (apps/web/e2e/planche-fabricants-gltf-compresse.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabricants-gltf-compresse node apps/web/e2e/planche-fabricants-gltf-compresse.mjs 2>&1 | tee -a e2e.log
       - name: Recette KML / KMZ (cas 4, lot C4, étape 7b) — projection par l'API (EPSG:2154 connu, LV95 par .prj), polygone troué en groupe, lignes et points en guides étiquetés, archivé (apps/web/e2e/planche-kml.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

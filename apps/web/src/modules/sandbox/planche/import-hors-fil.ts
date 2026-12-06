@@ -4,7 +4,7 @@
  * bougé). La borne de l'appareil vient d'un débit mesuré (étalonnage, puis chaque import réel), gardé dans ce navigateur ;
  * elle n'est jamais une valeur fixe du code.
  */
-import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
+import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, LectureScene, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
 import type { DemandeImport, MessageImport } from "./import-planche.worker";
 
 /** Durée de travail visée pour l'import le plus gros accepté, en secondes. */
@@ -68,7 +68,7 @@ export interface ImportEnCours {
 
 /** Lance un import ; `pose` (fil principal) est mesurée par l'appelant et rapportée par `noterPose` pour affiner le débit. */
 export function lancerImport(
-  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string } | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement },
+  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string } | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement },
   suivre: (e: EtatImport) => void,
   o: { readonly creer?: () => TravailleurImport } = {},
 ): ImportEnCours {

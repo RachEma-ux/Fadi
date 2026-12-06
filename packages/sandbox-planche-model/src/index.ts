@@ -183,3 +183,5 @@ export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
+
+export * from "./gltf-lot.js";

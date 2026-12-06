@@ -33,6 +33,7 @@ export interface ResumeFabricant {
   readonly uniteLue: boolean;
   readonly axeLu: boolean;
   readonly omis: readonly string[];
+  readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number };
 }
 
 function Bouton({ id, executer, disponibilite, principal = false }: { id: IdCommandeFabricant; executer: (id: IdCommandeFabricant) => void; disponibilite: (id: IdCommandeFabricant) => Disponibilite; principal?: boolean }) {
@@ -69,6 +70,7 @@ export function PanneauFabricant({
   executer,
   disponibilite,
   onChoisirFichier,
+  onChoisirDossier,
   erreur,
   note,
   progression,
@@ -83,6 +85,7 @@ export function PanneauFabricant({
   executer: (id: IdCommandeFabricant) => void;
   disponibilite: (id: IdCommandeFabricant) => Disponibilite;
   onChoisirFichier: () => void;
+  onChoisirDossier?: () => void;
   erreur: string | null;
   note: string | null;
   progression: string | null;
@@ -94,10 +97,18 @@ export function PanneauFabricant({
       <p className="inspecteur-aide" data-planche-fabricant-lu>{lu ? t("planche.fabricant.lu", { nom: lu.nom, format: lu.format, objets: String(lu.objets), triangles: lu.triangles.toLocaleString("fr-CH") }) : t("planche.fabricant.aucun")}</p>
       <div className="planche-debit-barre">
         <button type="button" onClick={onChoisirFichier} data-planche-fabricant-choisir>
-          {t("planche.fabricant.choisir")}
+          {t("planche.fabricant.lot.choisir")}
         </button>
+        {onChoisirDossier && <button type="button" onClick={onChoisirDossier}>{t("planche.fabricant.lot.dossier")}</button>}
       </div>
       <p className="inspecteur-aide">{t("planche.fabricant.formats")}</p>
+      {lu?.gltf && <section data-planche-fabricant-lot>
+        {lu.gltf.compagnons.length > 0 && <><h4>{t("planche.fabricant.lot.compagnons")}</h4><ul>{lu.gltf.compagnons.map((nom) => <li key={nom}>{nom}</li>)}</ul></>}
+        {lu.gltf.draco > 0 && <p data-planche-fabricant-draco>{t("planche.fabricant.lot.draco", {n: String(lu.gltf.draco)})}</p>}
+        {lu.gltf.meshopt > 0 && <p data-planche-fabricant-meshopt>{t("planche.fabricant.lot.meshopt", {n: String(lu.gltf.meshopt)})}</p>}
+        {lu.gltf.images > 0 && <p>{t("planche.fabricant.lot.images", {n: String(lu.gltf.images)})}</p>}
+        {lu.gltf.normales && <p>{t("planche.fabricant.lot.normales")}</p>}
+      </section>}
       {lu && (
         <>
           <div className="planche-ifc-coches">

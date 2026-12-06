@@ -1,4 +1,13 @@
 {
+"Ajouter les fichiers du modèle": "Add model files",
+"Choisir le dossier du modèle": "Choose the model folder",
+"Choisissez au plus 128 fichiers et 64 Mio pour un modèle.": "Choose at most 128 files and 64 MiB for one model.",
+"Compagnons du modèle trouvés": "Model companion files found",
+"Compression Draco lue : {n} primitives.": "Draco compression decoded: {n} primitives.",
+"Compression meshopt lue : {n} vues.": "meshopt compression decoded: {n} views.",
+"Images reçues : {n}. Les textures ne sont pas importées.": "Images received: {n}. Textures are not imported.",
+"Les normales du fichier ne sont pas importées.": "File normals are not imported.",
+"Le fichier ne contient pas de géométrie triangulée à poser.": "The file contains no triangulated geometry to place.",
 "Détails types d’agence": "Office standard details",
 "Créer et cocher le jeu de trois feuilles": "Create and select the three-sheet set",
 "Le jeu conserve vos feuilles existantes et coche les trois nouvelles pour l’export PDF.": "The set keeps your existing sheets and selects the three new ones for PDF export.",
