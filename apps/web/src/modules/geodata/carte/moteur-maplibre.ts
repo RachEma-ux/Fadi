@@ -26,6 +26,7 @@ const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
+const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
 const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
 
 /** Cercle géodésique approché (64 sommets) d'un rayon en mètres autour d'un point WGS 84 (signe seulement, aucune mesure). */
@@ -683,6 +684,29 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       };
       if (pret) f(); else carte.once("load", f);
     },
+    afficherChamp(champ) {
+      const f = () => {
+        for (const id of CALQUES_CHAMP) if (carte.getLayer(id)) carte.removeLayer(id);
+        for (const id of ["gd-champ-image", "gd-champ-emprise"]) if (carte.getSource(id)) carte.removeSource(id);
+        conteneur.setAttribute("data-gd-champ-carte", champ ? (champ.image ? "valeurs" : "schema") : "");
+        if (!champ || champ.coins.length !== 4) return;
+        const coins = champ.coins.map((c) => [c[0], c[1]] as [number, number]) as [[number, number], [number, number], [number, number], [number, number]];
+        if (champ.image) {
+          // Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; pixels nets, sans lissage.
+          const toile = document.createElement("canvas");
+          toile.width = champ.image.largeur; toile.height = champ.image.hauteur;
+          const ctx = toile.getContext("2d");
+          if (ctx) {
+            ctx.putImageData(new ImageData(new Uint8ClampedArray(champ.image.rgba), champ.image.largeur, champ.image.hauteur), 0, 0);
+            carte.addSource("gd-champ-image", { type: "image", url: toile.toDataURL("image/png"), coordinates: coins });
+            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest" } });
+          }
+        }
+        carte.addSource("gd-champ-emprise", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...coins, coins[0]]] } } });
+        carte.addLayer({ id: CALQUES_CHAMP[1], type: "line", source: "gd-champ-emprise", paint: { "line-color": "#1a6b70", "line-width": 1.5, "line-dasharray": [2, 2] } });
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
     afficherEmprises(emprises) {
       const f = () => {
         if (!carte.getSource("gd-emprises")) {
@@ -712,7 +736,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

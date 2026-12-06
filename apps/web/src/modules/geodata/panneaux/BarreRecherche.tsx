@@ -22,6 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import type { ResultatRecherche } from "../client";
 import { ICONE_EMPLACEMENTS, LIBELLE_EMPLACEMENTS, RACCOURCI_EMPLACEMENTS } from "./Emplacements";
 import { ICONE_SITE_PRIVE, LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./SitePrive";
+import { ICONE_CHAMPS, LIBELLE_CHAMPS, RACCOURCI_CHAMPS } from "./Champs";
 
 /** Écart entre deux groupes de la barre d'outils (px), repris entre la barre d'outils et la mini-barre. */
 export const ECART_GROUPES = 8;
@@ -108,6 +109,8 @@ export interface ProprietesRecherche {
   emplacements?: { ouvert: boolean; onBasculer(): void };
   /** « Site de projet » (SU-3) : volet du site de l'étude ; `actif` : un site privé est actif (garde ouverte). */
   sitePrive?: { ouvert: boolean; actif: boolean; onBasculer(): void };
+  /** « Champs et récits » (SU-6c) : volet des champs environnementaux et du lecteur de récit. */
+  champs?: { ouvert: boolean; onBasculer(): void };
 }
 
 export function BarreRecherche(p: ProprietesRecherche) {
@@ -241,6 +244,12 @@ export function BarreRecherche(p: ProprietesRecherche) {
               aria-keyshortcuts={RACCOURCI_SITE_PRIVE} aria-pressed={p.sitePrive.ouvert} onClick={p.sitePrive.onBasculer} data-gd-mini-site-prive={p.sitePrive.actif ? "actif" : "inactif"}>
               <Picto d={ICONE_SITE_PRIVE} />
               {p.sitePrive.actif && <span className="gd-pastille gd-pastille-site" title="Site privé actif" aria-hidden="true" />}
+            </button>
+          )}
+          {p.champs && (
+            <button type="button" className="gd-outil" title={`${LIBELLE_CHAMPS} : champs environnementaux qualifiés, niveau scientifique affiché, et lecteur de récit (${RACCOURCI_CHAMPS})`} aria-label={LIBELLE_CHAMPS}
+              aria-keyshortcuts={RACCOURCI_CHAMPS} aria-pressed={p.champs.ouvert} onClick={p.champs.onBasculer} data-gd-mini-champs>
+              <Picto d={ICONE_CHAMPS} />
             </button>
           )}
         </div>

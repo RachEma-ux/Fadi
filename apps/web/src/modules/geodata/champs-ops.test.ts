@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import {
+  affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
+  LIBELLES_NIVEAU, lireCoordonnee, projetableSurCarte,
+} from "./champs-ops";
+import type { GrilleServie, PasServi } from "./client";
+
+const g = (values: (number | null)[] | null, w = 2, h = 2): GrilleServie => ({ width: w, height: h, x0: -7, y0: 33, dx: 0.5, dy: 0.25, values });
+
+describe("champs et récits (SU-6c) : logique du volet", () => {
+  it("repère : seule une grille géographique va sur la carte (aucune conversion implicite)", () => {
+    expect(projetableSurCarte("EPSG:4326")).toBe(true);
+    expect(projetableSurCarte("ogc:crs84")).toBe(true);
+    expect(projetableSurCarte("EPSG:26191")).toBe(false);
+    expect(affichageChamp({ niveau: "E3", crs: "EPSG:26191", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g([1, 2, 3, 4]) }] }, 0)).toBeNull();
+  });
+
+  it("emprise : coins des nœuds (NO, NE, SE, SO), sans débord au-delà du dernier nœud", () => {
+    expect(coinsGrille(g(null))).toEqual([[-7, 33.25], [-6.5, 33.25], [-6.5, 33], [-7, 33]]);
+    expect(coinsGrille({ ...g(null), dx: 0 })).toBeNull();
+  });
+
+  it("E0 : emprise seule, aucune image ; E1+ : image, ligne 0 au nord, lacune transparente (jamais un zéro)", () => {
+    const pas: PasServi[] = [{ instant: "2026-01-01T00:00:00Z", grille: g([0, 10, null, 20]) }];
+    const e0 = affichageChamp({ niveau: "E0", crs: "EPSG:4326", pas: [{ instant: "2026-01-01T00:00:00Z", grille: g(null) }] }, 0);
+    expect(e0?.image).toBeNull();
+    expect(e0?.coins).toHaveLength(4);
+    const e1 = affichageChamp({ niveau: "E1", crs: "EPSG:4326", pas }, 0)!;
+    const img = e1.image!;
+    expect([img.largeur, img.hauteur]).toEqual([2, 2]);
+    // Ligne sud de la grille (0, 10) en bas de l'image ; ligne nord (null, 20) en haut : la lacune est transparente.
+    expect(img.rgba[3]).toBe(0);
+    expect(img.rgba[7]).toBe(200);
+    expect(img.rgba[11]).toBe(200);
+    // La valeur 0 est une vraie valeur (colorée), distincte de la lacune.
+    expect(Array.from(img.rgba.slice(8, 11))).toEqual([247, 244, 214]);
+  });
+
+  it("bornes communes à tous les pas ; aucune valeur → aucune légende", () => {
+    expect(bornesValeurs([{ instant: "a", grille: g([1, 2, 3, null]) }, { instant: "b", grille: g([5, -1, null, null]) }])).toEqual({ min: -1, max: 5 });
+    expect(bornesValeurs([{ instant: "a", grille: g(null) }])).toBeNull();
+    expect(imageGrille(g(null), { min: 0, max: 1 })).toBeNull();
+  });
+
+  it("vectoriel : vitesse par nœud, null dès qu'une composante manque", () => {
+    const p: PasServi = { instant: "a", u: g([3, null, 0, 1]), v: g([4, 1, 0, null]) };
+    expect(grilleDuPas(p).values).toEqual([5, null, 0, null]);
+    expect(grilleDuPas({ instant: "a", u: g(null), v: g(null) }).values).toBeNull();
+  });
+
+  it("animation seulement en E2 / E3 avec au moins deux pas", () => {
+    expect(animationPermise("E3", 2)).toBe(true);
+    expect(animationPermise("E2", 3)).toBe(true);
+    expect(animationPermise("E1", 5)).toBe(false);
+    expect(animationPermise("E0", 5)).toBe(false);
+    expect(animationPermise("E3", 1)).toBe(false);
+  });
+
+  it("valeur lue : jamais « 0 » pour une absence ; motif illustratif dit", () => {
+    expect(libelleEchantillon({ valeur: null, unite: "°C", motif: "niveau-illustratif" })).toMatch(/illustratif/);
+    expect(libelleEchantillon({ valeur: null, unite: "°C", motif: "non-evaluee" })).toMatch(/^Non évaluée/);
+    expect(libelleEchantillon({ valeur: 0, unite: "°C" })).toBe("0 °C");
+    expect(libelleEchantillon({ valeur: 12.3456, unite: "°C" })).toBe("12,35 °C");
+    expect(libelleEchantillon({ valeur: { u: 3, v: 4, vitesse: 5 }, unite: "m/s" })).toBe("5 m/s (est 3, nord 4)");
+  });
+
+  it("saisie de coordonnée : virgule admise, texte refusé ; étape bornée", () => {
+    expect(lireCoordonnee(" -7,5 ")).toBe(-7.5);
+    expect(lireCoordonnee("abc")).toBeNull();
+    expect(lireCoordonnee("")).toBeNull();
+    expect(etapeBornee(5, 3)).toBe(2);
+    expect(etapeBornee(-1, 3)).toBe(0);
+    expect(etapeBornee(0, 0)).toBe(0);
+  });
+
+  it("libellés : chaque niveau et chaque motif de récit est nommé", () => {
+    expect(Object.keys(LIBELLES_NIVEAU)).toEqual(["E0", "E1", "E2", "E3"]);
+    expect(Object.values(LIBELLES_MOTIF_RECIT).every((x) => x.length > 0)).toBe(true);
+  });
+});

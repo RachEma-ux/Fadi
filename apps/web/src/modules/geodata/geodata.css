@@ -639,3 +639,22 @@
 .geodata-page .gd-dispo-sources{margin:6px 0;padding-left:18px}
 .geodata-page .gd-dispo-sources li{padding:6px 0;border-bottom:1px solid var(--gd-ligne)}
 .geodata-page .gd-dispo-sources [data-gd-dispo-commercial="refusee"],.geodata-page .gd-dispo-sources [data-gd-dispo-commercial="non-evaluee"]{color:var(--gd-alerte)}
+
+/* SU-6c : Champs et récits — niveau scientifique toujours visible, rampe de la légende (couleurs d'interface existantes). */
+.geodata-page .gd-champs h3{margin:.8rem 0 .4rem;font-size:.95rem}
+.geodata-page .gd-champs-liste{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.geodata-page .gd-champs-liste button{width:100%;text-align:left;display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+.geodata-page .gd-niveau-champ{display:inline-block;padding:0 .4rem;border-radius:.6rem;font-size:.75rem;border:1px solid currentColor;white-space:nowrap;color:var(--gd-encre)}
+.geodata-page .gd-niveau-champ[data-niveau="E0"]{border-style:dashed;opacity:.75}
+.geodata-page .gd-niveau-champ[data-niveau="E1"]{color:var(--gd-alerte)}
+.geodata-page .gd-niveau-champ[data-niveau="E2"]{color:var(--gd-accent)}
+.geodata-page .gd-niveau-champ[data-niveau="E3"]{color:var(--gd-succes)}
+.geodata-page .gd-champ-preuve{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .6rem;font-size:.85rem}
+.geodata-page .gd-champ-preuve dd{margin:0}
+.geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
+.geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
+.geodata-page .gd-champ-point input{width:7rem}
+.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;background:linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120));border:1px solid var(--gd-ligne)}
+.geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
+.geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
+.geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}

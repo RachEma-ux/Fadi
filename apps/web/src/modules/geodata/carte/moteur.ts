@@ -151,6 +151,12 @@ export interface MoteurCarte {
    * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.
    */
   afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
+  /**
+   * Champ environnemental (SU-6c) : coins NO, NE, SE, SO en WGS 84 (repère geographic, jamais converti ici) et image RGBA
+   * des valeurs, ou image null (niveau E0 : emprise seule, schéma) ; calque hors composition, masqué à l'export ; null :
+   * retiré.
+   */
+  afficherChamp(champ: { coins: readonly (readonly [number, number])[]; image: { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
   /**

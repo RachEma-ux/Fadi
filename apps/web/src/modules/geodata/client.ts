@@ -5,6 +5,7 @@
 import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
+import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -450,4 +451,35 @@ export const apiColorgram = {
     }),
   /** Lecture d'une carte avec son style (null pour une ancienne carte : défauts natifs). */
   carteAvecStyle: (carteId: string) => appeler<CarteAvecStyleColorgram>(`/cartes/${encodeURIComponent(carteId)}`),
+};
+
+/* SU-6c (#687) : champs environnementaux et récits analytiques (lecture seule, chargés par la chaîne d'import). */
+export type CapacitesRenduRecues = ReturnType<typeof capacitesRendu>;
+/** Résumé d'une couche de champ courante et qualifiée (sans grilles). */
+export interface ResumeChampRecu {
+  id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; crs: string; niveau: NiveauScientifique;
+  capacites: CapacitesRenduRecues; instants: string[]; chargeLe: string; courante: boolean;
+}
+/** Grille telle que servie : `values` null quand le niveau ne permet aucune valeur (E0). */
+export type GrilleServie = Omit<ChampRegulier, "values"> & { values: readonly (number | null)[] | null };
+export type PasServi = { instant: string; grille: GrilleServie } | { instant: string; u: GrilleServie; v: GrilleServie };
+export interface CoucheServie { id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; repere: { crs: string; axes: string }; pas: PasServi[]; resultat: ResultatAnalytique }
+export interface ChampRecu extends ResumeChampRecu { couche: CoucheServie }
+/** Valeur en un point : `valeur` null = non évaluée (jamais zéro) ; motif dit pourquoi. */
+export interface EchantillonRecu {
+  id: string; revision: string; niveau: NiveauScientifique; mention: CapacitesRenduRecues["mention"]; crs: string; unite: string; x: number; y: number; instant: string;
+  valeur: number | { u: number; v: number; vitesse: number } | null; motif?: "niveau-illustratif" | "non-evaluee";
+}
+export interface ResumeRecitRecu { id: string; revision: string; titre: string; niveau: NiveauScientifique }
+export interface RecitRecu { recit: RecitAnalytique; courant: boolean; evaluation: RecitEvalue }
+
+export const apiChamps = {
+  champs: () => appeler<{ champs: ResumeChampRecu[] }>("/champs"),
+  /** Couche courante (ou `revision`) ; 409 `champ_non_qualifie` si une version citée n'est plus qualifiée. */
+  champ: (id: string, revision?: string) => appeler<ChampRecu>(`/champs/${encodeURIComponent(id)}${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`),
+  /** x, y dans le repère de la couche (aucune conversion implicite). */
+  echantillon: (id: string, x: number, y: number, instant: string) =>
+    appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ x: String(x), y: String(y), instant })}`),
+  recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
+  recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
