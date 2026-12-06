@@ -14,6 +14,17 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
 
+## Voie A, lot A5c — lecteur générique composé par l'Atelier (étape 5, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/lecteur.ts` : `Lecteur3D` (scène, caméras perspective et parallèle, moteur par
+  `creerMoteur`, taille du canevas, rendu à la demande sans boucle, temps / appels / triangles dans l'objet de mesures de
+  l'hôte, capture PNG, libération). Tests `lecteur.test.ts` (4).
+- `Scene3D` compose le lecteur : scène, caméras, moteur, taille et `onRendu` lus par accesseurs ; méthodes publiques et
+  `window.fadiMesures3D` (même objet) inchangés.
+- Recettes locales vertes, base jetable : les 5 qui lisent `fadiMesures3D` (`atelier-nouveau`, `atelier-canevas`,
+  `atelier-complements`, `parcours-scenario`, `planche-lot-7`). P.118 : 308 appels, 69 128 triangles, identiques.
+- Étape 5 complète sur la branche ; A6 (portage C2) attend sa fusion.
+
 ## Voie A, lot A5b — caméras du lecteur (étape 5, 6.12.2026)
 
 - `apps/web/src/lib/moteur-3d/cameras.ts` : `lirePointDeVue` (arrondi au millimètre), `placerPointDeVue`,
@@ -60,14 +71,14 @@ décision. Relevé : `main@50a866bd`, 6 décembre 2026.
 | 4 | A4 | `initialisation.ts` : `choisirMoteur` (décision, règle de l'hôte en paramètre), `creerMoteur` (WebGPU à la demande, repli WebGL2 déclaré) | Proposée (branche du fil, PR à venir) |
 | 5 | A5a | `lots.ts` : lots groupés (tampons fusionnés, table triangle → objet) | Proposée (branche du fil) |
 | 5 | A5b | `cameras.ts` : point de vue lu et rejoué, projection à l'écran, caméra parallèle | Proposée (branche du fil) |
-| 5 | A5c | Rendu à la demande, capture, lecteur composé par `Scene3D` | À faire |
-| 6 | A6 | Portage du lecteur C2 (ADR-MOTEUR3D-02, acceptée) | À faire (après A5) |
+| 5 | A5c | `lecteur.ts` : `Lecteur3D` (scène, caméras, moteur, taille, rendu à la demande, mesures, capture) composé par `Scene3D` | Proposée (branche du fil) |
+| 6 | A6 | Portage du lecteur C2 (ADR-MOTEUR3D-02, acceptée) | À faire (après fusion de A5) |
 
 ### Consommateurs
 
 | Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
 |---|---|---|---|---|---|
-| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots groupés (A5a), caméras (A5b) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées, P.118 à 24 appels de dessin | 4, 5 | — |
+| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées, P.118 à 24 appels de dessin | 4, 5 | — |
 | Atelier, Planches posées | `atelier/nouveau/planche/vue-planche.ts` (1 345 l.) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
 | Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
 | Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |

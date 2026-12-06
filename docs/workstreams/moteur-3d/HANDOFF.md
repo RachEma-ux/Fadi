@@ -15,6 +15,12 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A5c (6.12.2026)
+
+- `Lecteur3D` dans `lib/moteur-3d/lecteur.ts`, composé par `Scene3D` ; 5 recettes `fadiMesures3D` vertes en local.
+- Prochaine action : PR de la voie A (A0, A1, A4, A5a-c) au signal de la veille ; après fusion, A6 (adaptateur Planche
+  du lecteur C2, recette de compatibilité d'ADR-MOTEUR3D-02).
+
 ## Checkpoint voie A, lot A5b (6.12.2026)
 
 - Caméras du lecteur dans `lib/moteur-3d/cameras.ts` ; Atelier branché ; 3 recettes Atelier vertes en local.
