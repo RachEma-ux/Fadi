@@ -50,11 +50,12 @@ export function composerReperesChantier(
     baliseCacheeALEchelle(m, b, w.echelle) || m.annotations?.balises[b]?.visible === false));
   // Les traits effectivement dessinés par la fenêtre (balises, échelle et seuil de détail appliqués) font foi :
   // le sommet doit se trouver sur l'un d'eux une fois projeté.
-  const surTrait = (q: P2): boolean => !traits || traits.some(({a,b}) => {
+  const surSegment = (q: P2, a: P2, b: P2): boolean => {
     const dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy;
     const t=l2>0?Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/l2)):0;
     return Math.hypot(q.x-(a.x+t*dx),q.y-(a.y+t*dy))<=1e-6;
-  });
+  };
+  const surTrait = (q: P2): boolean => !traits || traits.some(({a,b}) => surSegment(q,a,b));
   const sommetDessine = (id: string): boolean => {
     const so = m.racine.sommets[id];
     return Boolean(so) && !caches.has(id) &&
@@ -82,9 +83,9 @@ export function composerReperesChantier(
         const sa = c.sommets[a.a], sb = c.sommets[a.b];
         if (!sa || !sb || a.masquee) continue;
         aretes++;
-        const pa = appliquer(M, sa.position), pb = appliquer(M, sb.position);
-        const mi = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 };
-        if (surTrait(projection(pa)) && surTrait(projection(pb)) && surTrait(projection(mi))) return true;
+        // Une arête coupée ou rognée reste dessinée en partie : il suffit qu'un trait non nul repose sur elle.
+        const pa = projection(appliquer(M, sa.position)), pb = projection(appliquer(M, sb.position));
+        if (traits!.some((t) => Math.hypot(t.b.x-t.a.x,t.b.y-t.a.y)>1e-6 && surSegment(t.a,pa,pb) && surSegment(t.b,pa,pb))) return true;
       }
       for (const oc of Object.values(c.occurrences)) {
         const d = m.definitions[oc.definition];

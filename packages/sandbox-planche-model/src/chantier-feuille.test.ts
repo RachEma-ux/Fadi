@@ -5,7 +5,7 @@ import { ajouterMotifs, associerMotif, familleSimple } from "./plan-vectoriel.js
 import { ajouterScenes, capturerEtatScene, modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
 import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
-import { pagesProcesVerbal } from "./chantier-feuille-rendu.js";
+import { composerReperesChantier, pagesProcesVerbal } from "./chantier-feuille-rendu.js";
 import { estChantierFeuille } from "./chantier-feuille.js";
 import { modifierChantierFeuille } from "./edition-chantier-feuille.js";
 import { comparerDocumentsVariantes, preparerComparaisonDocumentaire, rendreComparaisonDocumentaire } from "./comparaison-documentaire.js";
@@ -276,6 +276,37 @@ describe("C2 D8 · relecture Codex #740 (2)",()=>{
     const seuil=ok(modifierFenetre(li.modele,f.id,w.id,{detailOmis:0.5})).modele;
     expect(page(seuil,f.id).reperesChantier?.[0]?.point).toBeNull();
     const pv=ok(modifierChantierFeuille(seuil,f.id,{type:"pv",reserves:[r.id]}));
+    expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f.id),page(pv.modele,f.id))).toEqual({ok:false});
+  });
+  it("une réserve garde son repère quand l'objet n'est dessiné qu'en partie (arêtes rognées)",()=>{
+    // Losange groupé (0,0)-(2,2)-(0,4)-(-2,2) ; seuls des morceaux de deux arêtes restent dessinés.
+    const sol=ajouterRectangle(modeleVide(),v(0,0),v(2,2),v(-2,2));
+    const g=grouper(sol.modele,[...Object.keys(sol.modele.racine.faces),...Object.keys(sol.modele.racine.aretes)]);
+    const r=ok(creerReserve(g.modele,{point:v(-1,1),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    const fe=feuille(li.modele,f.id), fw=fe.fenetres[0]!;
+    const proj=(p:{x:number;y:number})=>({x:p.x,y:p.y}), cadre={min:{x:-5,y:-5},max:{x:5,y:5}};
+    const rognes=[{a:{x:-2,y:2},b:{x:-1,y:3}},{a:{x:-2,y:2},b:{x:-1,y:1}}];
+    expect(composerReperesChantier(li.modele,fe,fw,proj,cadre,proj,rognes)[0]?.point).not.toBeNull();
+    expect(composerReperesChantier(li.modele,fe,fw,proj,cadre,proj,[{a:{x:3,y:3},b:{x:4,y:4}}])[0]?.point).toBeNull();
+  });
+  it("une réserve sur un objet dont le contenu est sur une balise cachée par la fenêtre n'a plus de repère ni de PV",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const petit=ajouterRectangle(grand,v(2,2),v(1,0),v(0,1)).modele;
+    const neufs=[...Object.keys(petit.racine.faces),...Object.keys(petit.racine.aretes)].filter(id=>!grand.racine.faces[id]&&!grand.racine.aretes[id]);
+    let b="";
+    const ann=modifierAnnotations(petit,(a,id)=>{b=id("b");a.balises[b]={id:b,nom:"Détail",couleur:"#808080",visible:true};}).modele;
+    const g=grouper(baliserEntites(ann,neufs,b).modele,neufs);
+    const r=ok(creerReserve(g.modele,{point:v(2.5,2.5),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    expect(page(li.modele,f.id).reperesChantier?.[0]?.point).not.toBeNull();
+    const cache=ok(modifierFenetre(li.modele,f.id,w.id,{remplacements:{cachees:[b]}})).modele;
+    expect(page(cache,f.id).reperesChantier?.[0]?.point).toBeNull();
+    const pv=ok(modifierChantierFeuille(cache,f.id,{type:"pv",reserves:[r.id]}));
     expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f.id),page(pv.modele,f.id))).toEqual({ok:false});
   });
 });
