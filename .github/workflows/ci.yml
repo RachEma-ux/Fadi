@@ -1141,6 +1141,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-locaux node apps/web/e2e/planche-locaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des zones thermiques (famille F17, lot 7) — Maj+B Maj+Z, zone de deux locaux en un pas, refus motivé, parois proposées puis confirmées dans la vue et au tableau, export Maj+I E refusé avec ses motifs puis gbXML téléchargé et relu (apps/web/e2e/planche-zones-thermiques.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-zones-thermiques node apps/web/e2e/planche-zones-thermiques.mjs 2>&1 | tee -a e2e.log
       - name: Recette des murs (cas 4, étape 4) — outil Mur, barre d'options, jonction en L, murs depuis les arêtes (apps/web/e2e/planche-murs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1656,6 +1661,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ombre-voisins node apps/web/e2e/planche-ombre-voisins.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'irradiation (famille F17, lot 6) — fichier météo EPW synthétique et sa source, refus motivés (illisible, heures, 9999, écart, source, albédo), archivage en base, calcul hors fil, cas calculable à la main, légende, CSV (apps/web/e2e/planche-irradiation.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-irradiation node apps/web/e2e/planche-irradiation.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrain du site (cas 4, lot C3, étape 1) — Maj+T, G ; profils de GeoData simulés, référence verticale contrôlée, terrain verrouillé en un pas, altitude au point, grille de cotes NGF (apps/web/e2e/planche-terrain.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1761,6 +1771,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-caler-texture node apps/web/e2e/planche-caler-texture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 5c, textures servies par le serveur — original rangé par empreinte avec ses tâches de dérivés (vignette, 1K, 2K, 4K ; WebP et KTX2), WebP produits par le navigateur de l'administrateur et contrôlés, file du Compute Engine, refus (type, format), matière ajoutée sans copie de l'image, face texturée depuis un dérivé servi (apps/web/e2e/planche-textures-servies.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-textures-servies node apps/web/e2e/planche-textures-servies.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

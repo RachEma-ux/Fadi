@@ -489,7 +489,7 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
  * Locaux (cas 4 du catalogue, étape 3) : ouvrir le panneau, créer un local sur la face de sol choisie (règle d'or :
  * icône, barre, raccourci).
  */
-export type IdCommandeLocal = "locaux" | "creer-local" | "supprimer-local";
+export type IdCommandeLocal = "locaux" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
 export interface CommandeLocal {
   readonly id: IdCommandeLocal;
   readonly picto: Pictogramme;
@@ -501,11 +501,20 @@ export const COMMANDES_LOCAUX: readonly CommandeLocal[] = [
   { id: "locaux", ...depuisRegistre("locaux"), libelle: "planche.locaux.ouvrir", court: "planche.locaux.court.ouvrir" },
   { id: "creer-local", ...depuisRegistre("creer-local"), libelle: "planche.locaux.creer", court: "planche.locaux.court.creer" },
   { id: "supprimer-local", ...depuisRegistre("supprimer-local"), libelle: "planche.locaux.supprimer.libelle", court: "planche.locaux.supprimer" },
+  // F17, lot 7 : former une zone thermique (section « Zones thermiques » du panneau), exporter vers la simulation énergétique.
+  { id: "zones-thermiques", ...depuisRegistre("zones-thermiques"), libelle: "planche.zones.former.libelle", court: "planche.zones.former" },
+  { id: "exporter-energie", ...depuisRegistre("exporter-energie"), libelle: "planche.zones.export.titre", court: "planche.zones.export.court" },
 ];
+/** Commandes de la barre du tableau des locaux (les deux du lot 7 ont leur place dans la section Zones et la porte Échanges). */
+export const COMMANDES_BARRE_LOCAUX: readonly IdCommandeLocal[] = ["creer-local", "supprimer-local"];
 
 /** Disponibilité : le panneau toujours ; créer hors lecture, à la racine, avec une face de sol (horizontale) sans local choisie seule. */
-export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean }): Disponibilite {
+export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean; readonly locauxChoisis?: number; readonly zones?: number }): Disponibilite {
   if (id === "locaux") return { disponible: true, motif: null };
+  // Exporter : ouvre la boîte (lecture permise : rien n'est écrit dans la Planche) ; il faut au moins une zone.
+  if (id === "exporter-energie") return (s.zones ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.zones.motif.aucune-zone" };
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "zones-thermiques") return (s.locauxChoisis ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.zones.motif.locaux" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "supprimer-local") return s.choisi ? { disponible: true, motif: null } : { disponible: false, motif: "planche.locaux.motif.choisi" };
   if (s.dansObjet) return { disponible: false, motif: "planche.locaux.motif.racine" };
@@ -583,7 +592,7 @@ export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: bool
  * Feuilles (cas 4 du catalogue, étape 6) : ouvrir le panneau, créer et supprimer une feuille, ajouter et supprimer une
  * fenêtre de vue, exporter la feuille ou le jeu coché en PDF vectoriel (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole";
+export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole" | "installer-trio" | "preparer-jeu-trio";
 export interface CommandeFeuille {
   readonly id: IdCommandeFeuille;
   readonly picto: Pictogramme;
@@ -591,10 +600,10 @@ export interface CommandeFeuille {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
+export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole", "installer-trio", "preparer-jeu-trio"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; exporter avec une feuille (ou des feuilles cochées) ; modifier hors lecture. */
-export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean }): Disponibilite {
+export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean; readonly planTrio?: boolean; readonly feuilleVide?: boolean }): Disponibilite {
   if (id === "feuilles") return { disponible: true, motif: null };
   if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite" || id === "imprimer-feuille" || id === "echelle-vraie") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if (id === "exporter-jeu-pdf") return s.cochees > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.cochees" };
@@ -611,6 +620,10 @@ export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuill
   // (C2, D4c) Repérage : points, notes et surfaces dans une fenêtre ; symboles et flèches sur la feuille.
   if ((id === "points-coordonnes" || id === "noter-objet" || id === "surface-hachuree") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
   if (id === "poser-symbole" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  // (C2, D5) Trio sur la feuille vide choisie ; jeu de trois nouvelles feuilles : un plan de coupe désigné dans les deux cas.
+  if (id === "installer-trio" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "installer-trio" && !s.feuilleVide) return { disponible: false, motif: "planche.feuilles.motif.feuille-vide" };
+  if ((id === "installer-trio" || id === "preparer-jeu-trio") && !s.planTrio) return { disponible: false, motif: "planche.feuilles.motif.plan-trio" };
   return { disponible: true, motif: null };
 }
 
@@ -1118,7 +1131,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees" | "ombre-voisins";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees" | "ombre-voisins" | "irradiation" | "lire-fichier-meteo" | "exporter-irradiation-csv";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1136,13 +1149,27 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
   ...(["capturer-ombre", "capturer-serie-ombres", "ombres-cumulees"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
   // Famille F17, lot 5 (5 décembre 2026, n° 103) : ombre ajoutée sur les voisins, avant et après projet.
   { id: "ombre-voisins", ...depuisRegistre("ombre-voisins"), libelle: "planche.f17.ombre-voisins", court: "planche.f17.court.ombre-voisins" },
+  // Famille F17, lot 6 (5 décembre 2026, n° 104) : irradiation depuis un fichier météo EPW sourcé.
+  ...(["irradiation", "lire-fichier-meteo", "exporter-irradiation-csv"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
 ];
 /**
  * Course solaire et diagramme 3D : toujours disponibles, consultation comprise (rien n'est modifié ; sans position, la
  * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
-export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number } = {}): Disponibilite {
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number; readonly meteo?: boolean; readonly sourceMeteo?: boolean; readonly calculIrradiationEnCours?: boolean; readonly resultatIrradiation?: boolean } = {}): Disponibilite {
+  // Irradiation (F17, lot 6) : affichage seul, permis en consultation ; fichier météo lu et sa source saisie, Emplacement
+  // et faces exigés. Lire un fichier météo : toujours (rien n'est modifié dans le modèle).
+  if (id === "irradiation") {
+    if (s.calculIrradiationEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
+    if (!s.meteo) return { disponible: false, motif: "planche.f17.irradiation.motif.sans-fichier" };
+    if (!s.sourceMeteo) return { disponible: false, motif: "planche.f17.irradiation.refus.source" };
+    if (!s.emplacement) return { disponible: false, motif: "planche.f17.irradiation.refus.emplacement" };
+    if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
+    return { disponible: true, motif: null };
+  }
+  if (id === "lire-fichier-meteo") return s.calculIrradiationEnCours ? { disponible: false, motif: "planche.f17.motif.calcul-en-cours" } : { disponible: true, motif: null };
+  if (id === "exporter-irradiation-csv") return s.resultatIrradiation ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   // Capturer l'ombre et la série (F17, lot 4) : elles posent des groupes, donc refusées en lecture seule ; Emplacement et
   // face exigés (refus motivés, rien n'est modifié).
   if (id === "capturer-ombre" || id === "capturer-serie-ombres") {

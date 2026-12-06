@@ -21,6 +21,8 @@ const SOURCE_ACCUEIL = "gd-accueil";
 const CALQUES_ACCUEIL = ["gd-accueil-remplissage", "gd-accueil-contour"] as const;
 /** Signes de l'analyse de site (P13) : calques hors composition. */
 const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
+/** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
+const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
 const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
 
@@ -651,6 +653,20 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       };
       if (pret) f(); else carte.once("load", f);
     },
+    afficherEmprises(emprises) {
+      const f = () => {
+        if (!carte.getSource("gd-emprises")) {
+          carte.addSource("gd-emprises", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          // Teintes déjà employées par la carte (aucune nouvelle couleur) : emprise = rectangle tireté, remplissage léger.
+          carte.addLayer({ id: CALQUES_EMPRISES[0], type: "fill", source: "gd-emprises", paint: { "fill-color": "#1a6b70", "fill-opacity": 0.06 } });
+          carte.addLayer({ id: CALQUES_EMPRISES[1], type: "line", source: "gd-emprises", paint: { "line-color": "#1a6b70", "line-width": 2, "line-dasharray": [3, 2] } });
+        }
+        const liste = (emprises ?? []).filter((g): g is Feature["geometry"] => !!g && typeof g === "object");
+        (carte.getSource("gd-emprises") as GeoJSONSource).setData({ type: "FeatureCollection", features: liste.map((geometry) => ({ type: "Feature", properties: {}, geometry })) });
+        conteneur.setAttribute("data-gd-emprises", String(liste.length));
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
     afficherEntite(contour) {
       const f = () => {
         const src = carte.getSource("gd-entite") as GeoJSONSource | undefined;
@@ -666,7 +682,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

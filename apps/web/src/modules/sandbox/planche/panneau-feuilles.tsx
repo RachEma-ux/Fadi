@@ -895,8 +895,8 @@ export function PanneauFeuilles({
   onCocher,
   onChoisirFenetre,
   onModifierFeuille,
-  onInstallerTrio,
-  onCreerJeu,
+  planTrio,
+  onChoisirPlanTrio,
   onModifierFenetre,
   onMotifNoms,
   tableEchelles,
@@ -958,8 +958,9 @@ export function PanneauFeuilles({
   onCocher: (id: Id, coche: boolean) => void;
   onChoisirFenetre: (id: string | null) => void;
   onModifierFeuille: (v: ModificationFeuille) => void;
-  onInstallerTrio: (plan: Id) => void;
-  onCreerJeu: (plan: Id) => void;
+  /** (C2, D5) Plan de coupe des trois vues et du jeu : le seul plan, ou celui choisi ici ; `null` sinon. */
+  planTrio: Id | null;
+  onChoisirPlanTrio: (plan: Id | null) => void;
   onModifierFenetre: (v: ModificationFenetre | { position: string }) => void;
   onMotifNoms: (v: string) => void;
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
@@ -1020,10 +1021,6 @@ export function PanneauFeuilles({
   const [champs, setChamps] = useState<ChampsFeuille>(() => champsDe(choisie));
   const cle = choisie ? JSON.stringify([choisie.id, choisie.numero, choisie.nom, choisie.indice, choisie.cartouche]) : "";
   useEffect(() => setChamps(champsDe(choisie)), [cle]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [choixTrio, setChoixTrio] = useState<{ feuille: Id; plan: Id } | null>(null);
-  const coupeTrio = choixTrio?.feuille === choisie?.id && plans.some((v) => v.id === choixTrio?.plan)
-    ? choixTrio?.plan ?? ""
-    : plans.length === 1 ? plans[0]!.id : "";
   const w = choisie?.fenetres.find((x) => x.id === fenetre) ?? null;
   const wc = composition?.fenetres.find((x) => x.id === fenetre) ?? null;
   const [position, setPosition] = useState(positionDe(w));
@@ -1217,17 +1214,13 @@ export function PanneauFeuilles({
                 <>
                   <label>
                     {t("planche.feuilles.trio.source")}{" "}
-                    <select value={coupeTrio} onKeyDown={arreter} onChange={(e) => setChoixTrio({ feuille: choisie.id, plan: e.target.value })} data-planche-trio-coupe>
+                    <select value={planTrio ?? ""} onKeyDown={arreter} onChange={(e) => onChoisirPlanTrio(e.target.value || null)} data-planche-trio-coupe>
                       <option value="">{t("planche.feuilles.trio.choisir")}</option>
                       {plans.map((p) => <option key={p.id} value={p.id}>{p.nom || p.id}</option>)}
                     </select>
                   </label>
-                  <button type="button" disabled={!coupeTrio} onClick={() => coupeTrio && onInstallerTrio(coupeTrio)} data-planche-trio-poser>
-                    {t("planche.feuilles.trio.poser")}
-                  </button>
-                  <button type="button" disabled={!coupeTrio} onClick={() => coupeTrio && onCreerJeu(coupeTrio)} data-planche-trio-jeu>
-                    {t("planche.feuilles.jeu.creer")}
-                  </button>
+                  {bouton("installer-trio", "", {}, true)}
+                  {bouton("preparer-jeu-trio", "", {}, true)}
                   <p>{t("planche.feuilles.jeu.aide")}</p>
                 </>
               )}

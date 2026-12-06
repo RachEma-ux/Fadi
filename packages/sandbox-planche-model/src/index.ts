@@ -154,6 +154,7 @@ export * from "./analyse-solaire.js";
 export * from "./ensoleillement.js";
 export * from "./ombres-capturees.js";
 export * from "./ombre-voisins.js";
+export * from "./irradiation.js";
 export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
@@ -177,6 +178,7 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
