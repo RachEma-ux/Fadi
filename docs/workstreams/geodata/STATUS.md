@@ -462,3 +462,8 @@ non exploitable commercialement) ; rattachements fiche → sous-famille et lectu
 (`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
 `GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
 `geodata.mjs` et requête PostGIS réelle : à constater en CI.
+
+## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
+
+État : **CG-E1 implémenté** (carte 2D) sur `claude/colorgram-cg-e`, partie de CG-C (#720) ; non fusionné, non accepté.
+Preuves : `colorgram/CG-E/HISTORIQUE.md`, 7 tests `colorgram/rendu.test.ts`. CG-E2 (3D Engine, Studio) reste à faire.

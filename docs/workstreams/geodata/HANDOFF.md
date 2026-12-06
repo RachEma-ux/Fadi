@@ -209,6 +209,11 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
 
+## Colorgram CG-E — point de reprise (6 décembre 2026)
+
+CG-E1 (carte 2D) sur `claude/colorgram-cg-e` ; PR à ouvrir dès la fusion de CG-C (#720). Prochaine action : CG-E2,
+adaptateur 3D Engine et Studio ; recette CG-D T4 et T6 sur l'attribut `data-gd-colorgram` de la carte.
+
 ## SU-2 — point de reprise (5 décembre 2026)
 
 Qualification documentaire P1 faite sur la branche `claude/geodata-su2-qualification` (non poussée par l'agent ; le

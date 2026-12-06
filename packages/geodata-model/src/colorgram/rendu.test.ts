@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { originalColorgramPalette } from "./palette.js";
+import { renduColorgram2D } from "./rendu.js";
+import type { PaletteV1 } from "./types.js";
+
+const avec = (bindings: Partial<PaletteV1["bindings"]>): PaletteV1 => {
+  const p = originalColorgramPalette();
+  const aucun = { ground: null, vegetation: null, roads: null, buildings: null, studyBoundary: null };
+  return { ...p, bindings: { ...aucun, ...bindings } };
+};
+
+describe("Colorgram CG-E — rendu 2D", () => {
+  it("palette d'origine (jamais modifiée ou couleurs natives) : la carte garde son apparence native", () => {
+    expect(renduColorgram2D(originalColorgramPalette(), "neutre")).toEqual({ peintures: [], nonRendus: [] });
+    const verrouillee = { ...originalColorgramPalette(), colors: originalColorgramPalette().colors.map((c) => ({ ...c, locked: true })) };
+    expect(renduColorgram2D(verrouillee, "neutre").peintures).toEqual([]);
+  });
+  it("aucun rôle affecté : aucune peinture, la carte garde son apparence native", () => {
+    const p = avec({});
+    expect(renduColorgram2D(p, "neutre")).toEqual({ peintures: [], nonRendus: [] });
+  });
+  it("sol et contour de zone peints avec la couleur résolue ; rôles du fond signalés, jamais inventés", () => {
+    const base = originalColorgramPalette();
+    const [a, b, c] = base.colors;
+    const p = avec({ ground: a!.id, studyBoundary: b!.id, roads: c!.id });
+    const r = renduColorgram2D(p, "neutre");
+    expect(r.peintures).toEqual([
+      { calque: "gd-fond-neutre", propriete: "background-color", valeur: a!.hex },
+      { calque: "gd-zones-remplissage", propriete: "fill-color", valeur: b!.hex },
+      { calque: "gd-zones-contour", propriete: "line-color", valeur: b!.hex },
+      { calque: "gd-zones-points", propriete: "circle-color", valeur: b!.hex },
+    ]);
+    expect(r.nonRendus).toEqual([{ role: "roads", motif: "aucun-calque" }]);
+  });
+  it("fond image : le sol n'est plus visible et les couleurs du fournisseur ne sont jamais modifiées", () => {
+    const base = originalColorgramPalette();
+    const p = avec({ ground: base.colors[0]!.id, vegetation: base.colors[1]!.id });
+    const r = renduColorgram2D(p, "image");
+    expect(r.nonRendus).toEqual([{ role: "ground", motif: "fond-image" }, { role: "vegetation", motif: "fond-image" }]);
+    expect(r.peintures.every((x) => x.calque.startsWith("gd-"))).toBe(true);
+  });
+});
+
+describe("Colorgram CG-E — rôles indisponibles en 2D", () => {
+  it("fond neutre : seuls sol et contour sont rendus ; fond image : seul le contour", async () => {
+    const { rolesIndisponibles2D } = await import("./rendu.js");
+    expect(rolesIndisponibles2D("neutre")).toEqual({ vegetation: "UNSUPPORTED", roads: "UNSUPPORTED", buildings: "UNSUPPORTED" });
+    expect(rolesIndisponibles2D("image")).toEqual({ ground: "PROTECTED", vegetation: "PROTECTED", roads: "PROTECTED", buildings: "PROTECTED" });
+  });
+});
