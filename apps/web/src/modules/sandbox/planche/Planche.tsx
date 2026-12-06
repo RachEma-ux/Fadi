@@ -24,6 +24,8 @@ import {
   cibleDans,
   configurerTexte3D,
   groupesFacesCoupe,
+  lireGrilleLiee,
+  poserGrilleNiveauxFacesCoupe,
   materialiserFacesCoupe,
   lireAlignementTexte3D,
   lireAxesMesure,
@@ -1453,6 +1455,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [editionScenes, setEditionScenes] = useState<EditionListe>(null);
   const [suppressionScene, setSuppressionScene] = useState<string | null>(null);
   const [pasCoupe, setPasCoupe] = useState(0.1);
+  const [pasGrillesFaces, setPasGrillesFaces] = useState<Readonly<Record<string, number>>>({});
   const [echelleCoupe, setEchelleCoupe] = useState<number | null>(null);
   const [gabarits, setGabarits] = useState<readonly GabaritDisponible[]>([]);
   const [gabaritChoisi, setGabaritChoisi] = useState("");
@@ -9091,7 +9094,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0,
       plan: plan !== null, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]),
       dans: cheminRef.current.length > 0,
-      facesCoupe: plan && (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") ? groupesFacesCoupe(histRef.current.present.modele, plan).length : 0 });
+      facesCoupe: plan && (id === "creer-faces-coupe" || id === "actualiser-faces-coupe" || id === "grille-niveaux-faces-coupe") ? groupesFacesCoupe(histRef.current.present.modele, plan).length : 0 });
   };
   const disponibiliteCommandeGabarit = (id: IdCommandeGabarit) => disponibiliteGabarit(id, { balises: Object.keys(hist.present.modele.annotations?.balises ?? {}).length, choisi: gabaritChoisi !== "" });
   const modifierBaliseL4 = (id: string, v: ChangementBalise): boolean => {
@@ -9175,6 +9178,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setEditionScenes({ genre: "scene", id: sceneActive });
     }
     const plan = planChoisi()!;
+    if (id === "grille-niveaux-faces-coupe") {
+      const m = histRef.current.present.modele;
+      const o = groupesFacesCoupe(m, plan)[0]!;
+      const pasGrille = pasGrillesFaces[plan] ?? lireGrilleLiee(o)?.pas ?? 1;
+      const r = poserGrilleNiveauxFacesCoupe(m, o.id, pasGrille);
+      if (!r.ok) { setMessage(t(`planche.scene.f104.erreur.${r.erreur}`)); return; }
+      setPanneau("info-entite");
+      return operer(t("planche.scene.grille-niveaux-faces-coupe"), () => ({ modele: r.modele,
+        message: t("planche.scene.f104.fait", { n: String(r.cotes) }) }));
+    }
     if (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") {
       const r = materialiserFacesCoupe(histRef.current.present.modele, plan, id === "creer-faces-coupe" ? "creer" : "actualiser");
       if (!r.ok) { setMessage(t(`planche.scene.f10.erreur.${r.erreur}`)); return; }
@@ -17743,6 +17756,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     separateur={SEPARATEUR_DECIMAL}
                     pas={pasCoupe}
                     onPas={setPasCoupe}
+                    pasGrille={pasGrillesFaces[plan.id] ?? lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.pas ?? 1}
+                    onPasGrille={(pas) => setPasGrillesFaces((g) => ({ ...g, [plan.id]: pas }))}
+                    grillePosee={lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.cotes.length ?? 0}
                     echelle={echelleCoupe}
                     onEchelle={setEchelleCoupe}
                     onPlacer={(d) => actionPlan((m) => placerPlan(m, planId, d).modele, t("planche.coupe.distance"))}

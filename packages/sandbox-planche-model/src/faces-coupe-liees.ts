@@ -4,10 +4,11 @@ import {
 } from "./geometrie-libre.js";
 import { CLE_FACES_COUPE, sourceFacesCoupe, type CleGroupe } from "./reference-faces-coupe.js";
 export { sourceFacesCoupe } from "./reference-faces-coupe.js";
+import { lireGrilleLiee, poserGrilleNiveauxFacesCoupe } from "./grille-niveaux-faces.js";
 import { sectionsDeCoupe } from "./plan-vectoriel.js";
 import { cross, dot, len, normalize, sub, v3, type Vec3 } from "./vecteur.js";
 
-type Erreur = "plan" | "deja-cree" | "sans-groupe" | "section-vide" | "section-ouverte" | "topologie" | "limite";
+type Erreur = "plan" | "deja-cree" | "sans-groupe" | "section-vide" | "section-ouverte" | "topologie" | "limite" | "grille";
 export type ResultatFacesCoupe =
   | { readonly ok: false; readonly erreur: Erreur; readonly modele: Modele }
   | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly faces: number };
@@ -115,5 +116,11 @@ export function materialiserFacesCoupe(m: Modele, planId: Id, action: "creer" | 
       ...(ancien?.nom ? { nom: ancien.nom } : {}), ...(ancien?.masquee ? { masquee: true } : {}),
       donnees: { ...ancien?.donnees, [CLE_FACES_COUPE]: { ...meta } } });
   }).modele;
+  const grilleOrigine = lireGrilleLiee(ancien);
+  if (grilleOrigine) {
+    const r = poserGrilleNiveauxFacesCoupe(modele, identite, grilleOrigine.pas);
+    if (!r.ok) return non("grille");
+    return { ok: true, modele: r.modele, occurrence: identite, faces: perimetres.length };
+  }
   return { ok: true, modele, occurrence: identite, faces: perimetres.length };
 }

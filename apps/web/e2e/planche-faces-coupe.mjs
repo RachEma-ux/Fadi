@@ -71,6 +71,17 @@ try {
   const a = await groupe();
   assert.ok(a.zs.length > 0 && a.zs.every((z) => Math.abs(z - 1) < 1e-6));
   assert.equal(await creer.isDisabled(), true);
+  const lireNiveaux = async () => {
+    const m = await modele();
+    const o = m.racine.occurrences[a.id];
+    return (o.donnees?.["f10-grille-niveaux"]?.cotes ?? []).map(({ cote }) => m.annotations.cotes[cote]);
+  };
+  await panneau.locator("[data-planche-commande='grille-niveaux-faces-coupe']").click();
+  await page.waitForFunction((id) => !!window.fadiPlanche.modele().racine.occurrences[id].donnees["f10-grille-niveaux"], a.id);
+  const premiereGrille = await lireNiveaux();
+  assert.equal(premiereGrille.length, 12);
+  assert.ok(premiereGrille.every((c) => c.genre === "niveau" && c.reference === "projet" && Math.abs(c.point.z - 1) < 1e-6));
+
   await changer(2);
   await vue.focus();
   await page.keyboard.press("Control+Shift+Space");
@@ -82,6 +93,9 @@ try {
     return !!o && Object.values(m.definitions[o.definition].contenu.sommets).every((x) => Math.abs(x.position.z - 2) < 1e-6);
   }, a.id);
   assert.equal((await groupe()).id, a.id);
+  const mAJ = await lireNiveaux();
+  assert.equal(mAJ.length, 12);
+  assert.ok(mAJ.every((c) => Math.abs(c.point.z - 2) < 1e-6));
   await vue.focus();
   await page.keyboard.press("Control+z");
   await page.waitForFunction((id) => {
@@ -90,5 +104,5 @@ try {
   }, a.id);
   assert.equal((await groupe()).id, a.id);
   assert.deepEqual(erreurs, []);
-  console.log("F10.3 : face liée au plan, actualisation par raccourci, identité et annulation");
+  console.log("F10.3 : face liée au plan, actualisation par raccourci, identité et annulation ; F10.4 : grille de niveaux actualisée avec ses faces");
 } finally { await browser.close(); }
