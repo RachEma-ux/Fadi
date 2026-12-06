@@ -438,6 +438,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F17, lot 5 (5 décembre 2026, validation n° 103) : ombre ajoutée sur les voisins, avant et après projet.
   // V (proposé par la feuille de route) est à l'extension Site (F09) ; Maj+N est libre sous la porte Site.
   c("ombre-voisins", "emplacement", "building-community", "Ctrl+Maj+Espace, Maj+T, Maj+N", "panneau-ombres", true),
+  // Famille F17, lot 6 (5 décembre 2026, validation n° 104) : irradiation depuis un fichier météo EPW sourcé. I comme
+  // « irradiation », L comme « lire » (L seul est à F09), J libre (Maj+X est le CSV du lot 3). Icônes distinctes : le
+  // nuage et le tableur sont déjà pris, d'où `temperature-sun` (fichier météo) et `file-type-csv`.
+  c("irradiation", "emplacement", "sun-electricity", "Ctrl+Maj+Espace, Maj+T, Maj+I", "panneau-ombres", true),
+  c("lire-fichier-meteo", "emplacement", "temperature-sun", "Ctrl+Maj+Espace, Maj+T, Maj+L", "panneau-ombres", true),
+  c("exporter-irradiation-csv", "emplacement", "file-type-csv", "Ctrl+Maj+Espace, Maj+T, Maj+J", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -645,6 +651,8 @@ const commandes: EntreeSandbox[] = [
   c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
   // F12 lot 4 (validation 100) : calepiner un revêtement sur la face choisie (barre dans la vue, groupe posé en un pas).
   c("calepiner", "matiere", "grid-pattern", "Ctrl+Maj+Espace, Maj+M, Maj+R", "outils", true),
+  // F12, lot 5b (validation 111) : Caler la texture d'une face (barre, poignées, Fil du bois, Pipette, projections).
+  c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

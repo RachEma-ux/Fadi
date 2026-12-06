@@ -1,0 +1,425 @@
+{
+  "palette": {
+    "schemaVersion": 1,
+    "mood": "Night",
+    "bindings": {
+      "ground": "c1",
+      "vegetation": "c2",
+      "roads": "c3",
+      "buildings": "c4",
+      "studyBoundary": "c5"
+    },
+    "colors": [
+      {
+        "id": "c1",
+        "hex": "#102030",
+        "locked": true
+      },
+      {
+        "id": "c2",
+        "hex": "#345678",
+        "locked": false
+      },
+      {
+        "id": "c3",
+        "hex": "#56789A",
+        "locked": false
+      },
+      {
+        "id": "c4",
+        "hex": "#789ABC",
+        "locked": false
+      },
+      {
+        "id": "c5",
+        "hex": "#9ABCDE",
+        "locked": true
+      }
+    ]
+  },
+  "scene": {
+    "zones": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "properties": {
+            "id": "A"
+          },
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Feature",
+          "properties": {
+            "id": "B"
+          },
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  3,
+                  0
+                ],
+                [
+                  4,
+                  0
+                ],
+                [
+                  4,
+                  1
+                ],
+                [
+                  3,
+                  1
+                ],
+                [
+                  3,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "entity": {
+      "type": "Feature",
+      "properties": {
+        "id": "C"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          0.5,
+          0.5
+        ]
+      }
+    },
+    "territory": {
+      "type": "Feature",
+      "properties": {
+        "id": "D"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              6,
+              0
+            ],
+            [
+              7,
+              0
+            ],
+            [
+              7,
+              1
+            ],
+            [
+              6,
+              1
+            ],
+            [
+              6,
+              0
+            ]
+          ]
+        ]
+      }
+    },
+    "paints": {
+      "zoneA": "#C77B35",
+      "zoneB": "#C77B35",
+      "legendA": "#C77B35",
+      "legendB": "#C77B35",
+      "territory": "#29434A",
+      "selection": "#2F72E1",
+      "trace": "#0B683A",
+      "provider": "opaque-tile",
+      "raster": [
+        "#123456",
+        "#654321"
+      ],
+      "indicator": {
+        "value": 118,
+        "unit": "fixture"
+      },
+      "normalizedTheme": null,
+      "analytic55": {
+        "classes": [
+          2,
+          4
+        ],
+        "legend": [
+          "≤2",
+          ">2"
+        ]
+      }
+    },
+    "camera": [
+      4,
+      2,
+      10
+    ],
+    "selection": [
+      "C"
+    ],
+    "terrain": "terrain-1",
+    "computeKey": "compute-1",
+    "computeCalls": 0,
+    "studioRevision": "s1",
+    "style2D": "s1",
+    "style3D": "s1",
+    "mapRevision": "m1",
+    "exportLayers": [
+      "neutral",
+      "A"
+    ]
+  },
+  "persistence": {
+    "drafts": {
+      "A": {
+        "shared": {
+          "hex": "#111111",
+          "cursor": 1
+        },
+        "second": {
+          "hex": "#222222",
+          "cursor": 2
+        }
+      },
+      "B": {
+        "shared": {
+          "hex": "#333333",
+          "cursor": 3
+        }
+      }
+    },
+    "applied": {
+      "styleRevision": "s1"
+    },
+    "savedMaps": {
+      "shared": {
+        "styleRevision": "s0",
+        "revision": "m1"
+      }
+    },
+    "privatePalettes": {
+      "A": [
+        {
+          "id": "p",
+          "name": "Nuit A",
+          "palette": {
+            "schemaVersion": 1,
+            "mood": "Night",
+            "bindings": {
+              "ground": "c1",
+              "vegetation": "c2",
+              "roads": "c3",
+              "buildings": "c4",
+              "studyBoundary": "c5"
+            },
+            "colors": [
+              {
+                "id": "c1",
+                "hex": "#102030",
+                "locked": true
+              },
+              {
+                "id": "c2",
+                "hex": "#345678",
+                "locked": false
+              },
+              {
+                "id": "c3",
+                "hex": "#56789A",
+                "locked": false
+              },
+              {
+                "id": "c4",
+                "hex": "#789ABC",
+                "locked": false
+              },
+              {
+                "id": "c5",
+                "hex": "#9ABCDE",
+                "locked": true
+              }
+            ]
+          }
+        }
+      ],
+      "B": []
+    }
+  },
+  "catalogue": {
+    "entries": [
+      {
+        "id": "old",
+        "published": "2020-01-01"
+      },
+      {
+        "id": "recent",
+        "published": "2021-01-01"
+      }
+    ],
+    "favorites": {
+      "A": [
+        "old"
+      ],
+      "B": [
+        "recent"
+      ]
+    },
+    "expected": {
+      "latest": [
+        "recent",
+        "old"
+      ],
+      "favoritesA": [
+        "old",
+        "recent"
+      ],
+      "favoritesB": [
+        "recent",
+        "old"
+      ]
+    }
+  },
+  "requests": [
+    {
+      "request": 1,
+      "zoneId": "A",
+      "styleRevision": "[\"geodata-native\",\"1\",\"#102030\",\"#345678\",\"#56789A\",\"#789ABC\",\"#FF0000\"]",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "boundary": "#FF0000"
+    },
+    {
+      "request": 2,
+      "zoneId": "A",
+      "styleRevision": "[\"geodata-native\",\"1\",\"#102030\",\"#345678\",\"#56789A\",\"#789ABC\",\"#0000FF\"]",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "boundary": "#0000FF"
+    },
+    {
+      "request": 3,
+      "zoneId": "A",
+      "styleRevision": "[\"geodata-native\",\"1\",\"#102030\",\"#345678\",\"#56789A\",\"#789ABC\",\"#FF0000\"]",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              0,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              3,
+              1
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              0,
+              0
+            ]
+          ]
+        ]
+      },
+      "boundary": "#FF0000"
+    }
+  ],
+  "clock": "2020-01-01T00:00:00.000Z",
+  "draws": [
+    0.125,
+    0.625,
+    0.25,
+    0.875
+  ]
+}

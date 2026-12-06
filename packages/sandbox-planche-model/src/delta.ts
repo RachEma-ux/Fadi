@@ -36,6 +36,7 @@ import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
 import { estFond, type Fond } from "./fonds.js";
 import { estImageTexture, estTextureMatiere, type ImageTexture } from "./textures.js";
+import { estCalageTexture } from "./calage-texture.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
@@ -326,7 +327,7 @@ const estBoucle = (v: unknown): boolean => Array.isArray(v) && v.length >= 3 && 
 export const validateursEntites: Record<(typeof CLES_CONTEXTE)[number], (id: Id, v: unknown) => boolean> = {
   sommets: (id, v) => estObjet(v) && v["id"] === id && estVec3(v["position"]),
   aretes: (id, v) => estObjet(v) && v["id"] === id && estId(v["a"]) && estId(v["b"]) && v["a"] !== v["b"] && (v["courbe"] === undefined || estId(v["courbe"])) && (v["mesureeTelemetre"] === undefined || (estNombre(v["mesureeTelemetre"]) && (v["mesureeTelemetre"] as number) > 0)),
-  faces: (id, v) => estObjet(v) && v["id"] === id && estBoucle(v["exterieur"]) && Array.isArray(v["trous"]) && v["trous"].every(estBoucle) && estVec3(v["normale"]),
+  faces: (id, v) => estObjet(v) && v["id"] === id && estBoucle(v["exterieur"]) && Array.isArray(v["trous"]) && v["trous"].every(estBoucle) && estVec3(v["normale"]) && (v["calage"] === undefined || estCalageTexture(v["calage"])),
   courbes: (id, v) => estObjet(v) && v["id"] === id && ["cercle", "polygone", "arc", "libre"].includes(v["genre"] as string) && Array.isArray(v["aretes"]) && v["aretes"].every(estId) && estVec3(v["centre"]) && estNombre(v["rayon"]) && estVec3(v["normale"]) && (v["controle"] === undefined || estControleCourbe(v["controle"])),
   occurrences: (id, v) => estObjet(v) && v["id"] === id && estId(v["definition"]) && Array.isArray(v["transformation"]) && v["transformation"].length === 16 && v["transformation"].every(estNombre) && (v["niveau"] === undefined || estId(v["niveau"])) && (v["statut"] === undefined || estStatutTravaux(v["statut"])) && (v["ifc"] === undefined || estIdentiteIfc(v["ifc"])) && (v["copieDe"] === undefined || estId(v["copieDe"])),
 };
