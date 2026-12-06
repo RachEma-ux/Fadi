@@ -482,6 +482,13 @@ non exploitable commercialement) ; rattachements fiche → sous-famille et lectu
 couches de champs scalaires / vectoriels versionnées, échantillonnage sans extrapolation ni zéro, évaluation d'un récit
 contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
 
+SU-6b **implémenté** sur `claude/geodata-su6b-champs` ; non fusionné, non accepté. Migration 0033 (`geodata_champs`,
+`geodata_recits`, rôle de fichier `champ`) ; chargement par l'import depuis `champs/*.json` (livré vide : aucun champ
+réel tant qu'aucune source qualifiée n'en publie), couche refusée si une version citée n'est pas publiée, publique,
+qualifiée, non synthétique, aux droits consultation / calcul / commercial autorisés ; révision immuable ; routes
+`GET /champs`, `/champs/:id`, `/champs/:id/echantillon`, `/recits`, `/recits/:id` (E0 : aucune valeur servie). Tests :
+7 purs (`lib/geodata/champs.test.ts`), suite DB-3 `routes/geodata-champs.test.ts` à constater en CI.
+
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 
 État : **CG-E1 fusionné** (carte 2D, #726) ; **CG-E2 implémenté** sur `claude/colorgram-cg-e2` (contrat des

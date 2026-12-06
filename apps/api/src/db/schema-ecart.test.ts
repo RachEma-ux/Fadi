@@ -91,6 +91,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_acquisitions_provenance",
   // GeoData « Source universelle », SU-4 (migration 0026) : correspondances de la matrice de disponibilité.
   "public.geodata_disponibilite_chargements", "public.geodata_disponibilite_fiches", "public.geodata_disponibilite_territoires",
+  // GeoData Source universelle, SU-6b (migration 0033) : champs environnementaux et récits chargés par l'import.
+  "public.geodata_champs", "public.geodata_recits",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];
