@@ -15,6 +15,8 @@
  * Pur : ni React, ni DOM.
  */
 import { STUDIO_TOOL_IDS } from "@parcours/atelier-model";
+import { lireDefinitionPlanZone } from "@parcours/geodata-model";
+import { NATURE_DIAGRAMME_SITE } from "../taches/pilote-diagramme-ce04";
 
 /** Taille maximale d'un message d'erreur venu d'un Worker (borne choisie par Fadi, au-delà : refusé). */
 export const LONGUEUR_ERREUR_MAX = 2000;
@@ -130,8 +132,22 @@ function quantites(v: unknown): string | null {
   return null;
 }
 
+function diagrammeSite(v: unknown): string | null {
+  if (v === null) return null;
+  if (!objet(v) || !lireDefinitionPlanZone(v.definition) || typeof v.barreMetres !== "number" ||
+      !Number.isFinite(v.barreMetres) || !(v.barreMetres > 0) || !Array.isArray(v.chemins) ||
+      !v.chemins.length || v.chemins.length > 256) return "diagramme de site invalide";
+  let taille = 0;
+  for (const c of v.chemins) {
+    if (typeof c !== "string" || !c.startsWith("M") || !c.endsWith("Z") ||
+        (taille += c.length) > 2_000_000 || /[^MLZ0-9. +\-]/.test(c)) return "tracé du diagramme invalide";
+  }
+  return null;
+}
+
 /** Validateurs des traitements de `traitements.ts` (une entrée par nature : contrôlé par test). */
 export const VALIDATEURS_STUDIO: Readonly<Record<string, ValidateurValeur>> = Object.freeze({
+  [NATURE_DIAGRAMME_SITE]: diagrammeSite,
   "dxf.lire": lecture,
   "ifc.lire": lecture,
   "feuille.composer": feuille,

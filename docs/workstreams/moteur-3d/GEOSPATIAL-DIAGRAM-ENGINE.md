@@ -53,6 +53,8 @@ Le catalogue est extensible par des gabarits déclaratifs, pas par ajout de cond
 
 ## 4. Contrats : proposition à qualifier CE-01 et étape 8
 
+Le [contrat d’entrée du pilote CE‑01](CE-01-CONTRAT-PILOTE.md) valide les références et leur provenance ; il ne remplace ni la composition GeoData ni la future définition de présentation de cette section.
+
 Ne pas figer un second modèle cartographique. Réutiliser `geodata-composition/1` et référencer sa révision. Étudier un contrat `geospatial-diagram/1` additif, pur (sans React, DOM, Three, API), validé et versionné. Le document contient au minimum :
 - id et version de schéma, type/gabarit, zone id/révision, composition id/révision, références de couches et résultats analytiques, état de disponibilité et provenance ;
 - CRS source explicite, référentiel vertical, repère local, unité et transformations documentées ; paramètres de découpage et tolérances ;
