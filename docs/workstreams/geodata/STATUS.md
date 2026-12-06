@@ -477,12 +477,14 @@ non exploitable commercialement) ; rattachements fiche → sous-famille et lectu
 
 ## SU-6 — Champs environnementaux, niveau E0–E3, récit analytique (programme « Source universelle », #687)
 
-État : **SU-6a implémenté** sur `claude/geodata-su6-champs-recit` ; non fusionné, non accepté. Preuves :
+État : **SU-6a fusionné** (#723, 6 décembre 2026) ; non accepté. Preuves :
 `source-universelle/SU-6/HISTORIQUE.md`. Contrats purs `geodata-model/src/champs-recit.ts` (niveau déduit de la preuve,
 couches de champs scalaires / vectoriels versionnées, échantillonnage sans extrapolation ni zéro, évaluation d'un récit
 contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
 
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 
-État : **CG-E1 fusionné** (carte 2D, #726) ; non accepté.
-Preuves : `colorgram/CG-E/HISTORIQUE.md`, 7 tests `colorgram/rendu.test.ts`. CG-E2 (3D Engine, Studio) reste à faire.
+État : **CG-E1 fusionné** (carte 2D, #726) ; **CG-E2 implémenté** sur `claude/colorgram-cg-e2` (contrat des
+adaptateurs 2D / 3D sur le même résolveur, présentation Studio figée) ; non accepté. Preuves :
+`colorgram/CG-E/HISTORIQUE.md`, tests `colorgram/rendu.test.ts` et `colorgram/adaptateur.test.ts` (7). Non branché :
+aucune scène 3D GeoData ni carte Studio « Analyse du Site de Projet » dans le dépôt (déclaré, rien d'inventé).

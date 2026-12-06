@@ -211,14 +211,16 @@ Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de ca
 
 ## SU-6 — point de reprise (6 décembre 2026)
 
-SU-6a (contrats purs) sur `claude/geodata-su6-champs-recit`. Prochaine action : SU-6b, tables `geodata_champs_*` chargées
+SU-6a (contrats purs) fusionné (#723). Prochaine action : SU-6b, tables `geodata_champs_*` chargées
 depuis des versions qualifiées seulement, puis SU-6c (rendu, niveaux affichés). Grille E0–E3 et plan :
 `source-universelle/SU-6/PLAN.md`.
 
 ## Colorgram CG-E — point de reprise (6 décembre 2026)
 
-CG-E1 (carte 2D) fusionné (#726, 6 décembre 2026). Prochaine action : CG-E2,
-adaptateur 3D Engine et Studio ; recette CG-D T4 et T6 sur l'attribut `data-gd-colorgram` de la carte.
+CG-E1 (carte 2D) fusionné (#726). CG-E2 sur `claude/colorgram-cg-e2` : contrat commun des adaptateurs
+(`colorgram/adaptateur.ts` : `resultat2D`, `renduColorgram3D`, garde de révision) et présentation figée pour Studio.
+Aucune scène 3D GeoData ni carte « Analyse du Site de Projet » n'existe encore dans le dépôt : leur branchement se fait
+quand elles existent, par ce contrat. Prochaine action : recette CG-D T4 et T6 sur `data-gd-colorgram`.
 
 ## SU-2 — point de reprise (5 décembre 2026)
 
