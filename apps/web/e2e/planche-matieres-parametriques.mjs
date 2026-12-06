@@ -170,6 +170,7 @@ try {
   check("Modifier les paramètres : la saisie de la matière est reprise", (await champ("longueur").inputValue()) === "220" && (await champ("joint").inputValue()) === "10" && (await onglet.getAttribute("data-planche-parametrique")) === "modifier");
   const avant = (await modele()).annotations.materiaux[matId];
   await champ("joint").fill("12");
+  check("saisie changée : l'ancienne image ne vaut plus, « Enregistrer » attend la nouvelle", await onglet.locator("[data-planche-parametrique-creer]").isDisabled());
   await champ("pasPapier").fill("2");
   await page.waitForSelector("[data-planche-parametrique-motif='232x154']", { timeout: 10000 });
   const p1 = await pas();

@@ -106,7 +106,9 @@ const RE_COULEUR = /^#[0-9a-fA-F]{6}$/;
 export function OngletParametrique({ modele, lecture, edition, selectionFaces, onApercu, onCreer, onFermer }: PropsOngletParametrique) {
   const editee = edition ? modele.annotations?.materiaux[edition.id] : undefined;
   const [s, setS] = useState<SaisieParametrique>(() => (editee?.parametrique ? saisieDepuis(editee.parametrique, editee.nom) : saisieVide()));
-  const [image, setImage] = useState<ImageFabriquee | null>(null);
+  // L'image fabriquée est rangée avec les paramètres dont elle sort (relecture Codex de #728) : pendant que la saisie
+  // change, l'ancienne image ne vaut plus et ni la vignette ni « Créer » ne l'emploient.
+  const [fabriquee, setFabriquee] = useState<{ readonly cle: string; readonly img: ImageFabriquee | null } | null>(null);
   const [erreurCreation, setErreurCreation] = useState<string | null>(null);
   // Une nouvelle demande « Modifier les paramètres » reprend la saisie de la matière.
   useEffect(() => {
@@ -115,18 +117,21 @@ export function OngletParametrique({ modele, lecture, edition, selectionFaces, o
   }, [edition?.jeton]);
   const { p, erreur } = useMemo(() => parametresDe(s), [s]);
   const motif = erreur === null ? motifParametrique(p) : null;
+  const cle = JSON.stringify(p);
+  const image = erreur === null && fabriquee?.cle === cle ? fabriquee.img : null;
   // Image fabriquée après un temps de repos de la saisie ; l'aperçu suit.
   useEffect(() => {
     let vivant = true;
     if (erreur !== null) {
-      setImage(null);
+      setFabriquee(null);
       onApercu(null);
       return;
     }
+    const pour = cle;
     const minuterie = window.setTimeout(() => {
       void fabriquerImage(p).then((img) => {
         if (!vivant) return;
-        setImage(img);
+        setFabriquee({ cle: pour, img });
         onApercu(img ? { p, image: img, nom: s.nom } : null);
       });
     }, 200);
@@ -135,7 +140,7 @@ export function OngletParametrique({ modele, lecture, edition, selectionFaces, o
       window.clearTimeout(minuterie);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(p), erreur]);
+  }, [cle, erreur]);
   useEffect(() => () => onApercu(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const maj = (c: Partial<SaisieParametrique>) => {
