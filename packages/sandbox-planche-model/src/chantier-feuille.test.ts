@@ -309,4 +309,23 @@ describe("C2 D8 · relecture Codex #740 (2)",()=>{
     const pv=ok(modifierChantierFeuille(cache,f.id,{type:"pv",reserves:[r.id]}));
     expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f.id),page(pv.modele,f.id))).toEqual({ok:false});
   });
+  it("une réserve sur un objet dont toute la géométrie est masquée n'a plus de repère",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const petit=ajouterRectangle(grand,v(2,2),v(1,0),v(0,1)).modele;
+    const neufs=[...Object.keys(petit.racine.faces),...Object.keys(petit.racine.aretes)].filter(id=>!grand.racine.faces[id]&&!grand.racine.aretes[id]);
+    const g=grouper(petit,neufs);
+    const r=ok(creerReserve(g.modele,{point:v(2.5,2.5),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    const fe=feuille(li.modele,f.id), fw=fe.fenetres[0]!;
+    const proj=(p:{x:number;y:number})=>({x:p.x,y:p.y}), cadre={min:{x:-1,y:-1},max:{x:9,y:7}};
+    const grandSeul=[{a:{x:0,y:0},b:{x:8,y:0}},{a:{x:8,y:0},b:{x:8,y:6}},{a:{x:8,y:6},b:{x:0,y:6}},{a:{x:0,y:6},b:{x:0,y:0}}];
+    const contenu=li.modele.definitions[li.modele.racine.occurrences[g.occurrence]!.definition]!.contenu;
+    const ids=[...Object.keys(contenu.faces),...Object.keys(contenu.aretes)];
+    const masque=masquerEntites(li.modele,ids,{dans:g.occurrence}).modele;
+    expect(Object.values(masque.definitions[masque.racine.occurrences[g.occurrence]!.definition]!.contenu.aretes).every(a=>a.masquee)).toBe(true);
+    expect(composerReperesChantier(masque,feuille(masque,f.id),fw,proj,cadre,proj,grandSeul)[0]?.point).toBeNull();
+    expect(composerReperesChantier(li.modele,fe,fw,proj,cadre,proj,[...grandSeul,{a:{x:2,y:2},b:{x:3,y:2}}])[0]?.point).not.toBeNull();
+  });
 });

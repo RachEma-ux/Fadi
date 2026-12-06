@@ -81,18 +81,22 @@ export function composerReperesChantier(
       if (prof > 32) return false;
       for (const a of Object.values(c.aretes)) {
         const sa = c.sommets[a.a], sb = c.sommets[a.b];
-        if (!sa || !sb || a.masquee) continue;
+        if (!sa || !sb) continue;
+        // Toute arête compte, masquée comprise : un objet entièrement masqué n'est pas un objet sans géométrie.
         aretes++;
+        if (a.masquee) continue;
         // Une arête coupée ou rognée reste dessinée en partie : il suffit qu'un trait non nul repose sur elle.
         const pa = projection(appliquer(M, sa.position)), pb = projection(appliquer(M, sb.position));
         if (traits!.some((t) => Math.hypot(t.b.x-t.a.x,t.b.y-t.a.y)>1e-6 && surSegment(t.a,pa,pb) && surSegment(t.b,pa,pb))) return true;
       }
       for (const oc of Object.values(c.occurrences)) {
         const d = m.definitions[oc.definition];
-        if (d && !oc.masquee && parcourir(d.contenu, composer(M, oc.transformation), prof + 1)) return true;
+        if (d && oc.masquee) aretes++;
+        else if (d && parcourir(d.contenu, composer(M, oc.transformation), prof + 1)) return true;
       }
       return false;
     };
+    // Seul un objet sans aucune arête (texte, nuage…) garde le contrôle par son point.
     return parcourir(d0, M0, 0) || aretes === 0;
   };
   return [
