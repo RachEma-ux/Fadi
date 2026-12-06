@@ -43,6 +43,8 @@ La recette P.118 utilise les bornes WGS 84 livrées avec la source et reprend sa
 
 ### Proposition CE-01 à arbitrer pour le prochain lot
 
+Le [contrat de référence du pilote et ses frontières](CE-01-CONTRAT-PILOTE.md) qualifient les lots 01–02 : la résolution par versions est exercée sans introduire d’exécuteur, de stockage ou de nouveau moteur. La décision d’historique demeure distincte.
+
 | Entrée | Identité à conserver | Vérification à la résolution |
 |---|---|---|
 | Zone | id et révision, repère, ordre des axes, unité | L’API des zones actives de l’espace personnel fournit la révision courante. Si elle diffère, signaler la révision indisponible. |
