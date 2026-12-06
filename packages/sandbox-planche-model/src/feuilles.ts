@@ -1242,7 +1242,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       if (q.genre === "texte") hw = Math.max(hw, q.y - w.y + 1);
     }
     if (brut.versVue && p.cadre && p.traits.length > 0) {
-      const marques = composerReperesChantier(m,f,w,brut.versVue,p.cadre,X);
+      const marques = composerReperesChantier(m,f,w,brut.versVue,p.cadre,X,p.traits);
       for (const rep of marques) {
         const pt=rep.point;
         reperesChantier.push(rep);

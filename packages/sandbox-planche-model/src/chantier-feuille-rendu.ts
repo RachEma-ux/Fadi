@@ -15,6 +15,7 @@ const eps=1e-7;
 export function composerReperesChantier(
   m: Modele, f: Feuille, w: FenetreVue,
   projection: (p:Vec3)=>P2, cadre: {min:P2;max:P2}, papier:(p:P2)=>P2,
+  traits?: readonly { readonly a: P2; readonly b: P2 }[],
 ): readonly RepereChantierCompose[] {
   if (!f.chantier) return [];
   const caches = entitesCachees(m);
@@ -47,8 +48,19 @@ export function composerReperesChantier(
   // Les arêtes d'une balise cachée par la fenêtre, par son échelle ou partout ne sont pas dessinées non plus.
   const baliseCachee = (b: string | undefined): boolean => Boolean(b && (w.remplacements?.cachees?.includes(b) ||
     baliseCacheeALEchelle(m, b, w.echelle) || m.annotations?.balises[b]?.visible === false));
-  const sommetDessine = (id: string): boolean =>
-    !caches.has(id) && Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id) && !baliseCachee(a.balise));
+  // Les traits effectivement dessinés par la fenêtre (balises, échelle et seuil de détail appliqués) font foi :
+  // le sommet doit se trouver sur l'un d'eux une fois projeté.
+  const surTrait = (q: P2): boolean => !traits || traits.some(({a,b}) => {
+    const dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy;
+    const t=l2>0?Math.max(0,Math.min(1,((q.x-a.x)*dx+(q.y-a.y)*dy)/l2)):0;
+    return Math.hypot(q.x-(a.x+t*dx),q.y-(a.y+t*dy))<=1e-6;
+  });
+  const sommetDessine = (id: string): boolean => {
+    const so = m.racine.sommets[id];
+    return Boolean(so) && !caches.has(id) &&
+      Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id) && !baliseCachee(a.balise)) &&
+      surTrait(projection(so!.position));
+  };
   return [
     ...f.chantier.epingles.filter(e=>e.fenetre===w.id).map(e=>{
       const r=m.annotations?.reserves?.[e.reserve];

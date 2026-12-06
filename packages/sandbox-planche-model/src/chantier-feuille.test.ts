@@ -251,4 +251,16 @@ describe("C2 D8 · relecture Codex #740 (2)",()=>{
     expect(rem(r.modele)).toBeTruthy();
     expect(rem(ok(modifierFenetre(r.modele,f.id,w.id,{remplacements:{cachees:[b]}})).modele)).toBeNull();
   });
+  it("une remarque dont la géométrie tombe sous le seuil de détail de la fenêtre n'est plus dessinée",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const petit=ajouterRectangle(grand,v(2,2),v(0.01,0),v(0,0.01)).modele;
+    const s=Object.keys(petit.racine.sommets).find(id=>!grand.racine.sommets[id])!;
+    const f=ok(creerFeuille(petit,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const ind=ok(modifierFeuille(w.modele,f.id,{indice:"A"}));
+    const r=ok(modifierChantierFeuille(ind.modele,f.id,{type:"remarque",fenetre:w.id,sommet:s,texte:"Vérifier."}));
+    const rem=(x:Modele)=>page(x,f.id).reperesChantier?.find(q=>q.genre==="remarque")?.point;
+    expect(rem(r.modele)).toBeTruthy();
+    expect(rem(ok(modifierFenetre(r.modele,f.id,w.id,{detailOmis:0.5})).modele)).toBeNull();
+  });
 });
