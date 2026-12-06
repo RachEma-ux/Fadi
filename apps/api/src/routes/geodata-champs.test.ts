@@ -4,7 +4,7 @@
  * échantillonnage sans extrapolation ni zéro, récit évalué contre les révisions courantes.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -24,7 +24,7 @@ const SOURCE = `gdsrc_champs_${SUFFIXE}`;
 const V = { ok: `gdver_ok_${SUFFIXE}`, prep: `gdver_prep_${SUFFIXE}`, noncom: `gdver_noncom_${SUFFIXE}`, aRetirer: `gdver_retrait_${SUFFIXE}` };
 const couche = (id: string, revision: string, versionId: string, o: Parameters<typeof coucheEssai>[3] = {}) => coucheEssai(id, revision, versionId, { sourceId: SOURCE, ...o });
 const version = (id: string, etat: string, droits: unknown) => pool.query(
-  `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat) VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'T', 'T', $3, 'EPSG:26191', $4)`,
+  `INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, etat) VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'T', 'T', $3, 'EPSG:26191', $4) ON CONFLICT (id) DO NOTHING`,
   [id, SOURCE, JSON.stringify(droits), etat]);
 
 async function nettoyer() {
@@ -32,15 +32,15 @@ async function nettoyer() {
   await pool.query("DELETE FROM geodata_champs");
   await pool.query("DELETE FROM geodata_fichiers WHERE role = 'champ'");
 }
-beforeAll(async () => {
-  await pool.query("INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Essai champs', 'Essai', 'climat', 'Essai')", [SOURCE]);
-  await version(V.ok, "publiee", DROITS);
-  await version(V.prep, "preparation", DROITS);
-  await version(V.noncom, "publiee", { ...DROITS, commercial: "inconnu" });
-});
+// La remise à zéro (TRUNCATE … CASCADE depuis users) emporte aussi les versions d'essai : source et versions sont
+// recréées après elle, avant chaque essai (ON CONFLICT : rien n'est effacé si elles ont survécu).
 beforeEach(async () => {
   await resetTestDatabase(pool, ["projects", "sessions", "users"]);
   await nettoyer();
+  await pool.query("INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture) VALUES ($1, $1, 'Essai champs', 'Essai', 'climat', 'Essai') ON CONFLICT (id) DO NOTHING", [SOURCE]);
+  await version(V.ok, "publiee", DROITS);
+  await version(V.prep, "preparation", DROITS);
+  await version(V.noncom, "publiee", { ...DROITS, commercial: "inconnu" });
 });
 afterAll(async () => { await nettoyer(); await pool.end(); });
 
