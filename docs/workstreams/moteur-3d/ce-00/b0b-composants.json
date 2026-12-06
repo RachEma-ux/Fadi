@@ -1,0 +1,173 @@
+{
+ "C01": [
+  "apps/web/src/modules/studio/taches/ordonnanceur.ts"
+ ],
+ "C02": [
+  "apps/web/src/modules/studio/workers/hote-worker.ts",
+  "apps/web/src/modules/studio/workers/studio.worker.ts",
+  "apps/web/src/modules/studio/workers/protocole.ts",
+  "apps/web/src/modules/studio/workers/traitements.ts"
+ ],
+ "C03": [
+  "apps/web/src/modules/studio/taches/pool-studio.ts"
+ ],
+ "C04": [
+  "apps/web/src/modules/studio/taches/empreinte.ts"
+ ],
+ "C05": [
+  "apps/web/src/modules/studio/chargement/gestionnaire-ressources.ts",
+  "apps/web/src/modules/studio/chargement/ressources-studio.ts"
+ ],
+ "C06": [
+  "apps/web/src/modules/atelier/nouveau/exact/moteur-exact.ts",
+  "apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts"
+ ],
+ "C07": [
+  "apps/web/src/modules/studio/exact/noyau-studio.ts",
+  "apps/web/src/modules/studio/exact/noyau-exact.worker.ts"
+ ],
+ "C08": [
+  "apps/web/src/modules/atelier/nouveau/planche/booleens-manifold.ts",
+  "apps/web/src/modules/sandbox/planche/booleens-manifold.ts"
+ ],
+ "C09": [
+  "apps/web/src/modules/sandbox/planche/import-hors-fil.ts",
+  "apps/web/src/modules/sandbox/planche/import-planche.worker.ts"
+ ],
+ "C10": [
+  "apps/web/src/modules/sandbox/planche/reduction-hors-fil.ts",
+  "apps/web/src/modules/sandbox/planche/reduction-maillage.worker.ts",
+  "apps/web/src/modules/sandbox/planche/murs-scan-hors-fil.ts",
+  "apps/web/src/modules/sandbox/planche/murs-scan.worker.ts"
+ ],
+ "C11": [
+  "apps/web/src/modules/studio/taches/transferts.ts"
+ ],
+ "C12": [
+  "packages/atelier-model/src/studio/projections.ts"
+ ],
+ "C13": [
+  "apps/web/src/modules/atelier/nouveau/vue3d/scene3d.ts"
+ ],
+ "C14": [
+  "apps/web/src/modules/sandbox/planche/scene-compression.ts"
+ ],
+ "C15": [
+  "apps/web/src/lib/local-store.ts"
+ ],
+ "C16": [
+  "apps/web/src/lib/query-persister.ts",
+  "apps/web/src/lib/project-cache-guard.ts"
+ ],
+ "C17": [
+  "apps/api/src/lib/geodata/terrain/traitement.ts",
+  "apps/api/src/lib/geodata/terrain/derives.ts"
+ ],
+ "C18": [
+  "apps/api/src/lib/geodata/terrain/exports.ts"
+ ],
+ "C19": [
+  "apps/api/src/lib/geodata/terrain/stockage.ts"
+ ],
+ "C20": [
+  "apps/api/src/lib/geodata/terrain/distant.ts"
+ ],
+ "C21": [
+  "apps/api/src/lib/stockage-objet/config.ts",
+  "apps/api/src/lib/stockage-objet/s3.ts",
+  "apps/api/src/db/fichiers-vers-objet.ts"
+ ],
+ "C22": [
+  "apps/api/src/lib/mailer/outbox.ts"
+ ],
+ "C23": [
+  "apps/web/src/lib/moteur-3d/ressources-gpu.ts"
+ ],
+ "C25": [
+  "apps/web/src/modules/sandbox/planche/lecteur-presentation.tsx",
+  "packages/sandbox-planche-model/src/lecteur-presentation.ts"
+ ],
+ "C26": [
+  "apps/web/src/modules/sandbox/planche/panneau-scene-presentation.tsx"
+ ],
+ "C27": [
+  "apps/api/src/routes/sandbox-presentations.ts",
+  "apps/web/src/modules/sandbox/presentation/PagePresentation.tsx"
+ ],
+ "C28": [
+  "apps/web/src/modules/sandbox/planche/liste-scenes.tsx"
+ ],
+ "C29": [
+  "apps/api/src/routes/mcp-planche.ts",
+  "apps/api/src/lib/sandbox-agents.ts",
+  "packages/sandbox-planche-model/src/agents-mcp.ts"
+ ],
+ "C30": [
+  "apps/web/src/modules/sandbox/planche/panneau-propositions.tsx"
+ ],
+ "C31": [
+  "packages/sandbox-planche-model/src/etude-solaire.ts",
+  "packages/sandbox-planche-model/src/soleil-l5.ts"
+ ],
+ "C32": [
+  "apps/api/src/lib/studio-jobs.ts"
+ ],
+ "C33": [
+  "apps/api/src/lib/geodata/import-auto.ts"
+ ],
+ "C34": [
+  "apps/api/src/lib/account-jobs.ts",
+  "apps/api/src/db/account-jobs.ts"
+ ],
+ "C35": [
+  "apps/web/src/modules/sandbox/planche/ensoleillement-hors-fil.ts",
+  "apps/web/src/modules/sandbox/planche/irradiation-hors-fil.ts",
+  "apps/web/src/modules/sandbox/planche/ensoleillement.worker.ts"
+ ],
+ "C36": [
+  "apps/web/src/modules/sandbox/planche/controle-enveloppe.ts",
+  "apps/web/src/modules/sandbox/planche/enveloppe-planche.worker.ts"
+ ],
+ "C37": [
+  "apps/web/src/modules/sandbox/planche/scripts-execution.ts",
+  "apps/web/src/modules/sandbox/planche/scripts-planche.worker.ts",
+  "apps/web/src/modules/sandbox/planche/isolement-worker.ts"
+ ],
+ "C38": [
+  "apps/web/src/modules/sandbox/planche/hote-extensions.ts",
+  "apps/web/src/modules/sandbox/planche/extension-planche.worker.ts"
+ ],
+ "C39": [
+  "apps/web/src/modules/atelier/nouveau/documents/generation-client.ts",
+  "apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts"
+ ],
+ "C40": [
+  "apps/web/public/sw.js"
+ ],
+ "C41": [
+  "apps/web/src/modules/atelier/bus/atelier-client.ts"
+ ],
+ "C42": [
+  "apps/web/src/modules/sandbox/planche/synchro-serveur.ts",
+  "apps/web/src/modules/sandbox/planche/session-dessin.ts"
+ ],
+ "C43": [
+  "apps/api/src/lib/geodata/acquisitions/execution.ts",
+  "apps/api/src/lib/geodata/acquisitions/plans.ts"
+ ],
+ "C44": [
+  "apps/api/src/lib/temps-reel-canal.ts"
+ ],
+ "C45": [
+  "apps/api/src/lib/studio-surveillance-db.ts"
+ ],
+ "C46": [
+  "apps/api/src/lib/retention-technique.ts"
+ ],
+ "C47": [
+  "apps/api/src/db/geodata-terrain.ts"
+ ],
+ "C48": [
+  "apps/api/src/lib/geodata/prix/pipeline.ts"
+ ]
+}
