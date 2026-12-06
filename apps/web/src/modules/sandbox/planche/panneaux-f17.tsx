@@ -12,7 +12,7 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, classeAnalyse, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 
@@ -209,6 +209,46 @@ const lireJour = (v: string): { mois: number; jour: number } | null => {
   return m ? { mois: Number(m[1]), jour: Number(m[2]) } : null;
 };
 
+/** Champs de la période (socle 0) : du, au, pas en jours ; de, à, pas en minutes. Partagés par les lots 3 et 4. */
+function ChampsPeriode({ annee, periode: per, onPeriode, prefixe }: { annee: number; periode: PeriodeAnalyse; onPeriode: (p: PeriodeAnalyse) => void; prefixe: string }) {
+  return (
+    <div className="planche-f17-heures">
+      <label>
+        {t("planche.f17.heures.du")}
+        <input type="date" value={valeurJour(annee, per.du)} onChange={(e) => { const d = lireJour(e.target.value); if (d) onPeriode({ ...per, du: d }); }} {...{ [`data-planche-${prefixe}-du`]: "" }} />
+      </label>
+      <label>
+        {t("planche.f17.heures.au")}
+        <input type="date" value={valeurJour(annee, per.au)} onChange={(e) => { const d = lireJour(e.target.value); if (d) onPeriode({ ...per, au: d }); }} {...{ [`data-planche-${prefixe}-au`]: "" }} />
+      </label>
+      <label>
+        {t("planche.f17.heures.pas-periode")}
+        <select value={String(per.pasJours)} onChange={(e) => onPeriode({ ...per, pasJours: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-jours`]: "" }}>
+          {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
+        </select>
+      </label>
+      <label>
+        {t("planche.f17.heures.de")}
+        <select value={String(per.de)} onChange={(e) => onPeriode({ ...per, de: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-de`]: "" }}>
+          {HEURES_PERIODE.slice(0, 24).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
+        </select>
+      </label>
+      <label>
+        {t("planche.f17.heures.a")}
+        <select value={String(per.a)} onChange={(e) => onPeriode({ ...per, a: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-a`]: "" }}>
+          {HEURES_PERIODE.slice(1).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
+        </select>
+      </label>
+      <label>
+        {t("planche.f17.heures.pas-periode")}
+        <select value={String(per.pasMinutes)} onChange={(e) => onPeriode({ ...per, pasMinutes: Number(e.target.value) })} {...{ [`data-planche-${prefixe}-pas-minutes`]: "" }}>
+          {PAS_MINUTES_PROPOSES.map((n) => <option key={n} value={String(n)}>{t("planche.f17.heures.minutes-n", { n: String(n) })}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 /** Nom d'une face analysée : objet le plus proche et rang, « face 2 » à la racine. */
 export const nomFaceAnalyse = (objet: string | null, rang: number): string => (objet ? t("planche.f17.heures.face-objet", { objet, n: String(rang) }) : t("planche.f17.heures.face", { n: String(rang) }));
 
@@ -260,40 +300,7 @@ export function SectionHeuresEnsoleillement(p: {
             {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR"), max: MAX_POINTS_ANALYSE.toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR") })}
           </Ligne>
           <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
-          <div className="planche-f17-heures">
-            <label>
-              {t("planche.f17.heures.du")}
-              <input type="date" value={valeurJour(p.annee, per.du)} onChange={(e) => { const d = lireJour(e.target.value); if (d) p.onPeriode({ ...per, du: d }); }} data-planche-heures-du />
-            </label>
-            <label>
-              {t("planche.f17.heures.au")}
-              <input type="date" value={valeurJour(p.annee, per.au)} onChange={(e) => { const d = lireJour(e.target.value); if (d) p.onPeriode({ ...per, au: d }); }} data-planche-heures-au />
-            </label>
-            <label>
-              {t("planche.f17.heures.pas-periode")}
-              <select value={String(per.pasJours)} onChange={(e) => p.onPeriode({ ...per, pasJours: Number(e.target.value) })} data-planche-heures-pas-jours>
-                {PAS_JOURS_PROPOSES.map((n) => <option key={n} value={String(n)}>{t(n === 1 ? "planche.f17.heures.un-jour" : "planche.f17.heures.jours-n", { n: String(n) })}</option>)}
-              </select>
-            </label>
-            <label>
-              {t("planche.f17.heures.de")}
-              <select value={String(per.de)} onChange={(e) => p.onPeriode({ ...per, de: Number(e.target.value) })} data-planche-heures-de>
-                {HEURES_PERIODE.slice(0, 24).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
-              </select>
-            </label>
-            <label>
-              {t("planche.f17.heures.a")}
-              <select value={String(per.a)} onChange={(e) => p.onPeriode({ ...per, a: Number(e.target.value) })} data-planche-heures-a>
-                {HEURES_PERIODE.slice(1).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
-              </select>
-            </label>
-            <label>
-              {t("planche.f17.heures.pas-periode")}
-              <select value={String(per.pasMinutes)} onChange={(e) => p.onPeriode({ ...per, pasMinutes: Number(e.target.value) })} data-planche-heures-pas-minutes>
-                {PAS_MINUTES_PROPOSES.map((n) => <option key={n} value={String(n)}>{t("planche.f17.heures.minutes-n", { n: String(n) })}</option>)}
-              </select>
-            </label>
-          </div>
+          <ChampsPeriode annee={p.annee} periode={per} onPeriode={p.onPeriode} prefixe="heures" />
           <Ligne libelle={t("planche.f17.heures.jours")} attribut="data-planche-heures-jours">
             {p.jours ? t("planche.f17.heures.jours-valeur", { c: String(p.jours.calcules), t: String(p.jours.total) }) : "—"}
           </Ligne>
@@ -375,17 +382,444 @@ export function SectionHeuresEnsoleillement(p: {
 }
 
 /** Légende commune des cartes d'analyse (socle 0), en surcouche de la vue : cinq classes d'égale étendue. */
-export function LegendeAnalyse({ classes, titre, decimales = 1 }: { classes: ClassesAnalyse; titre: string; decimales?: number }) {
+export function LegendeAnalyse({ classes, titre, classe, zero, decimales = 1 }: { classes: ClassesAnalyse | null; titre: string; classe?: (de: number, a: number) => string; zero?: { readonly couleur: string; readonly texte: string }; decimales?: number }) {
   return (
     <div className="planche-f17-legende" data-planche-legende-analyse>
       <b>{titre}</b>
-      {[...PALETTE_ANALYSE.keys()].reverse().map((i) => (
+      {classes && [...PALETTE_ANALYSE.keys()].reverse().map((i) => (
         <div key={i} className="planche-f17-legende-classe" data-planche-legende-classe={i}>
           <span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i] }} />
-          {t("planche.f17.heures.legende-classe", { de: nombreF17(classes.bornes[i] ?? 0, decimales), a: nombreF17(classes.bornes[i + 1] ?? classes.max, decimales) })}
+          {classe ? classe(classes.bornes[i] ?? 0, classes.bornes[i + 1] ?? classes.max) : t("planche.f17.heures.legende-classe", { de: nombreF17(classes.bornes[i] ?? 0, decimales), a: nombreF17(classes.bornes[i + 1] ?? classes.max, decimales) })}
         </div>
       ))}
+      {zero && (
+        <div className="planche-f17-legende-classe" data-planche-legende-zero>
+          <span className="planche-f17-pastille" style={{ background: zero.couleur }} />
+          {zero.texte}
+        </div>
+      )}
       <small>{t("planche.f17.heures.legende-note")}</small>
+    </div>
+  );
+}
+
+// ——————————————————————————————————————————————————— Lot 4 : capturer l'ombre, série, ombres cumulées (n° 105)
+
+/** Pourcentage écrit à la langue de l'interface (une décimale ou aucune). */
+export const pourcentF17 = (part: number, d = 1): string => t("planche.f17.ombre.pourcent", { n: nombreF17(part * 100, d) });
+
+/** Section « Capturer l'ombre » : face choisie, soleil de la date et de l'heure des Ombres, commande, groupe créé. */
+export function SectionCapturerOmbre(p: {
+  readonly face: { readonly nom: string; readonly aire: number } | null;
+  readonly soleil: { readonly azimut: number; readonly hauteur: number } | null;
+  readonly commande: ReactNode;
+  readonly resultat: { readonly nom: string; readonly aire: number; readonly part: number; readonly balise: string } | null;
+  readonly refus: string | null;
+}) {
+  return (
+    <div className="planche-f17" data-planche-capturer-ombre>
+      <h4>{t("planche.f17.ombre.section")}</h4>
+      <Ligne libelle={t("planche.f17.ombre.face")} attribut="data-planche-ombre-face">
+        {p.face ? t("planche.f17.ombre.face-valeur", { nom: p.face.nom, aire: nombreF17(p.face.aire, p.face.aire < 10 ? 2 : 0) }) : t("planche.f17.ombre.face-aucune")}
+      </Ligne>
+      <Ligne libelle={t("planche.f17.ombre.soleil")} attribut="data-planche-ombre-soleil">
+        {!p.soleil ? "—" : p.soleil.hauteur <= 0 ? t("planche.f17.ombre.soleil-couche") : t("planche.f17.ombre.soleil-valeur", { az: nombreF17(p.soleil.azimut, 1), h: nombreF17(p.soleil.hauteur, 1) })}
+      </Ligne>
+      {p.commande}
+      {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-ombre-refus>{p.refus}</p>}
+      {p.resultat && (
+        <>
+          <Ligne libelle={t("planche.f17.ombre.groupe")} attribut="data-planche-ombre-groupe">{p.resultat.nom}</Ligne>
+          <Ligne libelle={t("planche.f17.ombre.aire")} attribut="data-planche-ombre-aire">{t("planche.f17.heures.m2", { n: nombreF17(p.resultat.aire, 2) })}</Ligne>
+          <Ligne libelle={t("planche.f17.ombre.part")} attribut="data-planche-ombre-part">{pourcentF17(p.resultat.part)}</Ligne>
+          <Ligne libelle={t("planche.f17.ombre.balise")}>{p.resultat.balise}</Ligne>
+          <Ligne libelle={t("planche.f17.heures.conformite")} attribut="data-planche-ombre-conformite">{t("planche.f17.heures.conformite-valeur")}</Ligne>
+        </>
+      )}
+      <p className="planche-f17-hypotheses" data-planche-ombre-hypotheses>{t("planche.f17.ombre.hypotheses")}</p>
+      <p className="inspecteur-aide">{t("planche.f17.ombre.note")}</p>
+    </div>
+  );
+}
+
+/** Une ligne du tableau de la série : un groupe posé, ou une heure sans groupe avec son motif. */
+export interface LigneSerieOmbres {
+  readonly heure: number;
+  readonly nom: string | null;
+  readonly aire: number | null;
+  readonly part: number | null;
+  readonly motif: "nuit" | "dos" | "rien" | null;
+}
+
+/** Section « Série d'ombres » : De / À / Pas de la journée des Ombres, commande, un groupe par heure. */
+export function SectionSerieOmbres(p: {
+  readonly de: number;
+  readonly a: number;
+  readonly pas: number;
+  readonly onHeures: (h: { de: number; a: number; pas: number }) => void;
+  readonly face: string | null;
+  readonly nombre: number;
+  readonly max: number;
+  readonly commande: ReactNode;
+  readonly lignes: readonly LigneSerieOmbres[] | null;
+  readonly refus: string | null;
+}) {
+  const { de, a, pas } = p;
+  return (
+    <div className="planche-f17" data-planche-serie-ombres>
+      <h4>{t("planche.f17.serie-ombres.section")}</h4>
+      <div className="planche-f17-heures">
+        <label>
+          {t("planche.f17.etude.de")}
+          <input type="time" step={900} value={valeurHeure(de)} onChange={(e) => { const h = lireHeure(e.target.value); if (h !== null) p.onHeures({ de: h, a, pas }); }} data-planche-serie-ombres-de />
+        </label>
+        <label>
+          {t("planche.f17.etude.a")}
+          <input type="time" step={900} value={valeurHeure(a)} onChange={(e) => { const h = lireHeure(e.target.value); if (h !== null) p.onHeures({ de, a: h, pas }); }} data-planche-serie-ombres-a />
+        </label>
+        <label>
+          {t("planche.f17.etude.pas")}
+          <select value={String(pas)} onChange={(e) => p.onHeures({ de, a, pas: Number(e.target.value) })} data-planche-serie-ombres-pas>
+            {PAS_PROPOSES.map((x) => (
+              <option key={x} value={String(x)}>{t("planche.f17.etude.pas-valeur", { n: nombreF17(x, x % 1 === 0 ? 0 : 2).replace(/[.,]?0+$/, "") })}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <Ligne libelle={t("planche.f17.ombre.face")} attribut="data-planche-serie-ombres-face">{p.face ?? t("planche.f17.ombre.face-aucune")}</Ligne>
+      <Ligne libelle={t("planche.f17.serie-ombres.heures")} attribut="data-planche-serie-ombres-compte">{t("planche.f17.serie-ombres.heures-valeur", { n: String(p.nombre), max: String(p.max) })}</Ligne>
+      {p.commande}
+      {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-serie-ombres-refus>{p.refus}</p>}
+      {p.lignes && (
+        <table className="planche-f17-tableau" data-planche-serie-ombres-tableau>
+          <thead>
+            <tr>
+              <th>{t("planche.f17.serie-ombres.col.groupe")}</th>
+              <th>{t("planche.f17.serie-ombres.col.aire")}</th>
+              <th>{t("planche.f17.serie-ombres.col.part")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.lignes.map((l, i) => (
+              <tr key={l.heure} data-planche-serie-ombres-ligne={l.nom ? "groupe" : "sans"}>
+                <td>{l.nom ? <><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i % PALETTE_ANALYSE.length] }} />{l.nom}</> : t("planche.f17.serie-ombres.aucun-groupe", { h: texteHeureEtude(l.heure) })}</td>
+                <td><b>{l.aire === null ? "—" : t("planche.f17.heures.m2", { n: nombreF17(l.aire, 2) })}</b></td>
+                <td>{l.part !== null ? pourcentF17(l.part) : l.motif ? t(`planche.f17.serie-ombres.motif.${l.motif}`) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="inspecteur-aide">{t("planche.f17.serie-ombres.note")}</p>
+      <Ligne libelle={t("planche.f17.heures.conformite")}>{t("planche.f17.heures.conformite-valeur")}</Ligne>
+    </div>
+  );
+}
+
+/** Section « Ombres cumulées » : faces, grille et période du socle 0, calcul hors du fil annulable, valeurs par face. */
+export function SectionOmbresCumulees(p: {
+  readonly annee: number;
+  readonly faces: readonly string[];
+  readonly pas: number;
+  readonly reglagePas: boolean;
+  readonly onReglerPas: () => void;
+  readonly points: number | null;
+  readonly periode: PeriodeAnalyse;
+  readonly onPeriode: (p: PeriodeAnalyse) => void;
+  readonly legale: boolean;
+  readonly calculer: ReactNode;
+  readonly avancement: { readonly faits: number; readonly total: number } | null;
+  readonly onAnnuler: () => void;
+  readonly refus: string | null;
+  readonly resultat: ResultatOmbresCumulees | null;
+  readonly nomsResultat: readonly string[];
+  readonly classes: ClassesAnalyse | null;
+  readonly onEffacer: () => void;
+}) {
+  const r = p.resultat;
+  const jours = r ? r.ensoleillement.jours : 0;
+  const locale = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
+  return (
+    <div className="planche-f17" data-planche-ombres-cumulees>
+      <h4>{t("planche.f17.cumul.section")}</h4>
+      <Ligne libelle={t("planche.f17.heures.faces")} attribut="data-planche-cumul-faces">
+        {p.faces.length === 0 ? t("planche.f17.heures.faces-aucune") : t("planche.f17.heures.faces-valeur", { n: String(p.faces.length), noms: p.faces.slice(0, 3).join(", ") + (p.faces.length > 3 ? "…" : "") })}
+      </Ligne>
+      <div className="planche-f17-ligne">
+        <span>{t("planche.f17.heures.pas")}</span>
+        <button type="button" className="planche-f17-valeur" aria-pressed={p.reglagePas} title={t("planche.f17.heures.pas-regler")} aria-label={t("planche.f17.heures.pas-regler")} onClick={p.onReglerPas} data-planche-cumul-pas>
+          {t("planche.f17.heures.metres", { n: nombreF17(p.pas, p.pas % 1 === 0 ? 0 : 1) })}
+        </button>
+      </div>
+      <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-cumul-points">
+        {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(locale), max: MAX_POINTS_ANALYSE.toLocaleString(locale) })}
+      </Ligne>
+      <span className="planche-f17-sous-titre">{t(p.legale ? "planche.f17.heures.periode-legale" : "planche.f17.heures.periode-solaire")}</span>
+      <ChampsPeriode annee={p.annee} periode={p.periode} onPeriode={p.onPeriode} prefixe="cumul" />
+      <div className="planche-f17-actions">
+        {p.calculer}
+        {r && <button type="button" onClick={p.onEffacer} data-planche-cumul-effacer>{t("planche.f17.heures.effacer")}</button>}
+      </div>
+      {p.avancement && (
+        <div className="planche-f17-avancement" role="status" data-planche-cumul-avancement>
+          <progress max={p.avancement.total} value={p.avancement.faits} />
+          <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
+          <button type="button" onClick={p.onAnnuler} data-planche-cumul-annuler>{t("planche.f17.heures.annuler")}</button>
+        </div>
+      )}
+      {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-cumul-refus>{p.refus}</p>}
+      {r && (
+        <>
+          <table className="planche-f17-tableau" data-planche-cumul-tableau>
+            <thead>
+              <tr>
+                <th>{t("planche.f17.heures.col.face")}</th>
+                <th>{t("planche.f17.heures.col.aire")}</th>
+                <th>{t("planche.f17.heures.col.moyenne")}</th>
+                <th>{t("planche.f17.heures.col.min")}</th>
+                <th>{t("planche.f17.heures.col.max")}</th>
+                <th>{t("planche.f17.cumul.col.ombre")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.faces.map((f, i) => {
+                const k = p.classes ? classeAnalyse(f.moyenne * 100, p.classes.min, p.classes.pas) : 0;
+                return (
+                  <tr key={f.cle} data-planche-cumul-face={f.cle}>
+                    <td><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[k] }} />{p.nomsResultat[i] ?? f.cle}</td>
+                    <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
+                    <td><b data-planche-cumul-moyenne>{pourcentF17(f.moyenne, 0)}</b></td>
+                    <td data-planche-cumul-min>{pourcentF17(f.min, 0)}</td>
+                    <td data-planche-cumul-max>{pourcentF17(f.max, 0)}</td>
+                    <td>{t("planche.f17.cumul.hj", { n: nombreF17(jours > 0 ? f.heuresOmbre / jours : 0, 1) })}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="inspecteur-aide" data-planche-cumul-definition>{t("planche.f17.cumul.definition", { h: nombreF17(jours > 0 ? r.heuresSoleilLeve / jours : 0, 1) })}</p>
+          <p className="planche-f17-hypotheses" data-planche-cumul-hypotheses>{t("planche.f17.heures.hypotheses")}</p>
+          <Ligne libelle={t("planche.f17.heures.conformite")} attribut="data-planche-cumul-conformite">{t("planche.f17.heures.conformite-valeur")}</Ligne>
+        </>
+      )}
+      <p className="inspecteur-aide">{t("planche.f17.cumul.note")}</p>
+    </div>
+  );
+}
+
+// ——————————————————————————————————————————————————— Lot 5 : ombre ajoutée sur les voisins
+
+export type CarteOmbreVoisins = "ajoutee" | "avant" | "apres";
+
+/** Section « Ombre sur les voisins » du panneau Ombres (maquettes validées le 5 décembre 2026, n° 103). */
+export function SectionOmbreVoisins(p: {
+  readonly voisins: string | null;
+  readonly projet: string | null;
+  readonly onPrendreVoisins: () => void;
+  readonly onViderVoisins: () => void;
+  readonly onPrendreProjet: () => void;
+  readonly onViderProjet: () => void;
+  readonly pas: number;
+  readonly reglagePas: boolean;
+  readonly onReglerPas: () => void;
+  readonly points: number | null;
+  readonly dates: readonly DateEtude[];
+  readonly onDates: (d: readonly DateEtude[]) => void;
+  readonly de: number;
+  readonly a: number;
+  readonly pasMinutes: number;
+  readonly onHeures: (h: { de: number; a: number; pasMinutes: number }) => void;
+  readonly instants: number | null;
+  readonly calculer: ReactNode;
+  readonly avancement: { readonly faits: number; readonly total: number; readonly texte: string } | null;
+  readonly onAnnuler: () => void;
+  readonly refus: string | null;
+  readonly resultat: ResultatOmbreVoisins | null;
+  readonly nomsResultat: readonly string[];
+  readonly datesResultat: readonly DateEtude[];
+  readonly legale: boolean;
+  readonly onglet: number;
+  readonly onOnglet: (k: number) => void;
+  readonly carte: CarteOmbreVoisins;
+  readonly onCarte: (c: CarteOmbreVoisins) => void;
+  readonly seuil: string;
+  readonly source: string;
+  readonly onSeuil: (seuil: string, source: string) => void;
+  readonly comparaison: ComparaisonSeuil | null;
+  readonly refusSeuil: string | null;
+  readonly onEffacer: () => void;
+}) {
+  const [calendrier, setCalendrier] = useState(false);
+  const r = p.resultat;
+  const k = Math.max(0, Math.min(p.onglet, (r?.periodes.length ?? 1) - 1));
+  const per = r?.periodes[k];
+  const hj = (v: number) => (per && per.jours > 0 ? v / per.jours : 0);
+  const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
+  const m2 = (v: number) => t("planche.f17.heures.m2", { n: nombreF17(v, v > 0 && v < 10 ? 1 : 0) });
+  return (
+    <div className="planche-f17" data-planche-ombre-voisins>
+      <h4>{t("planche.f17.voisins.section")}</h4>
+      {!r || !per ? (
+        <>
+          <Ligne libelle={t("planche.f17.voisins.voisins")} attribut="data-planche-voisins-voisins">{p.voisins ?? t("planche.f17.voisins.voisins-aucun")}</Ligne>
+          <div className="planche-f17-avancement">
+            <button type="button" onClick={p.onPrendreVoisins} data-planche-voisins-prendre-voisins>{t("planche.f17.voisins.prendre")}</button>
+            <button type="button" onClick={p.onViderVoisins} data-planche-voisins-vider-voisins>{t("planche.f17.voisins.vider")}</button>
+          </div>
+          <Ligne libelle={t("planche.f17.voisins.projet")} attribut="data-planche-voisins-projet">{p.projet ?? t("planche.f17.voisins.projet-aucun")}</Ligne>
+          <div className="planche-f17-avancement">
+            <button type="button" onClick={p.onPrendreProjet} data-planche-voisins-prendre-projet>{t("planche.f17.voisins.prendre")}</button>
+            <button type="button" onClick={p.onViderProjet} data-planche-voisins-vider-projet>{t("planche.f17.voisins.vider")}</button>
+          </div>
+          <div className="planche-f17-ligne">
+            <span>{t("planche.f17.heures.pas")}</span>
+            <button type="button" className="planche-f17-valeur" aria-pressed={p.reglagePas} title={t("planche.f17.heures.pas-regler")} aria-label={t("planche.f17.heures.pas-regler")} onClick={p.onReglerPas} data-planche-voisins-pas>
+              {t("planche.f17.heures.metres", { n: nombreF17(p.pas, p.pas % 1 === 0 ? 0 : 1) })}
+            </button>
+          </div>
+          <Ligne libelle={t("planche.f17.heures.points")} attribut="data-planche-voisins-points">
+            {t("planche.f17.heures.points-valeur", { n: p.points === null ? "—" : p.points.toLocaleString(loc), max: MAX_POINTS_ANALYSE.toLocaleString(loc) })}
+          </Ligne>
+          <span className="planche-f17-sous-titre">{t("planche.f17.voisins.dates")}</span>
+          <div className="planche-f17-dates">
+            {p.dates.map((d) => (
+              <button key={`${d.mois}-${d.jour}`} type="button" aria-label={t("planche.f17.etude.retirer-date", { date: nomDateF17(d.mois, d.jour) })} title={t("planche.f17.etude.retirer-date", { date: nomDateF17(d.mois, d.jour) })} onClick={() => p.onDates(p.dates.filter((x) => x !== d))} data-planche-voisins-date={`${d.mois}-${d.jour}`}>
+                {nomDateF17(d.mois, d.jour)}
+              </button>
+            ))}
+            {calendrier ? (
+              <input
+                type="date"
+                autoFocus
+                onChange={(e) => {
+                  const d = lireJour(e.target.value);
+                  if (!d) return;
+                  if (!p.dates.some((x) => x.mois === d.mois && x.jour === d.jour)) p.onDates([...p.dates, d]);
+                  setCalendrier(false);
+                }}
+                onBlur={() => setCalendrier(false)}
+                data-planche-voisins-calendrier
+              />
+            ) : (
+              <button type="button" className="planche-f17-ajouter" onClick={() => setCalendrier(true)} data-planche-voisins-ajouter-date>{t("planche.f17.etude.ajouter-date")}</button>
+            )}
+          </div>
+          <div className="planche-f17-heures">
+            <label>
+              {t("planche.f17.heures.de")}
+              <select value={String(p.de)} onChange={(e) => p.onHeures({ de: Number(e.target.value), a: p.a, pasMinutes: p.pasMinutes })} data-planche-voisins-de>
+                {HEURES_PERIODE.slice(0, 24).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
+              </select>
+            </label>
+            <label>
+              {t("planche.f17.heures.a")}
+              <select value={String(p.a)} onChange={(e) => p.onHeures({ de: p.de, a: Number(e.target.value), pasMinutes: p.pasMinutes })} data-planche-voisins-a>
+                {HEURES_PERIODE.slice(1).map((h) => <option key={h} value={String(h)}>{`${h}:00`}</option>)}
+              </select>
+            </label>
+            <label>
+              {t("planche.f17.heures.pas-periode")}
+              <select value={String(p.pasMinutes)} onChange={(e) => p.onHeures({ de: p.de, a: p.a, pasMinutes: Number(e.target.value) })} data-planche-voisins-pas-minutes>
+                {PAS_MINUTES_PROPOSES.map((n) => <option key={n} value={String(n)}>{t("planche.f17.heures.minutes-n", { n: String(n) })}</option>)}
+              </select>
+            </label>
+          </div>
+          <Ligne libelle={t("planche.f17.voisins.instants", { n: String(p.dates.length) })} attribut="data-planche-voisins-instants">
+            {p.instants === null ? "—" : t("planche.f17.voisins.instants-valeur", { n: p.instants.toLocaleString(loc), max: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}
+          </Ligne>
+          {p.calculer}
+          {p.avancement && (
+            <div className="planche-f17-avancement" role="status" data-planche-voisins-avancement>
+              <progress max={p.avancement.total} value={p.avancement.faits} />
+              <span>{p.avancement.texte}</span>
+              <button type="button" onClick={p.onAnnuler} data-planche-voisins-annuler>{t("planche.f17.heures.annuler")}</button>
+            </div>
+          )}
+          {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-voisins-refus>{p.refus}</p>}
+          <p className="inspecteur-aide">{t("planche.f17.voisins.note", { points: MAX_POINTS_ANALYSE.toLocaleString(loc), instants: MAX_INSTANTS_ANALYSE.toLocaleString(loc) })}</p>
+        </>
+      ) : (
+        <>
+          <div className="planche-f17-dates" role="tablist">
+            {p.datesResultat.map((d, i) => (
+              <button key={`${d.mois}-${d.jour}`} type="button" role="tab" aria-selected={i === k} aria-pressed={i === k} onClick={() => p.onOnglet(i)} data-planche-voisins-onglet={`${d.mois}-${d.jour}`}>
+                {nomDateF17(d.mois, d.jour)}
+              </button>
+            ))}
+          </div>
+          <table className="planche-f17-tableau" data-planche-voisins-tableau>
+            <thead>
+              <tr>
+                <th>{t("planche.f17.heures.col.face")}</th>
+                <th>{t("planche.f17.heures.col.orientation")}</th>
+                <th>{t("planche.f17.heures.col.aire")}</th>
+                <th>{t("planche.f17.voisins.col.avant")}</th>
+                <th>{t("planche.f17.voisins.col.apres")}</th>
+                <th>{t("planche.f17.voisins.col.ajoutee")}</th>
+                <th>{t("planche.f17.voisins.col.aire-ombre")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {per.faces.map((f, i) => (
+                <tr key={f.cle} data-planche-voisins-face={f.cle}>
+                  <td>{p.nomsResultat[i] ?? f.cle}</td>
+                  <td>{f.orientation === null ? t("planche.f17.voisins.horizontale") : `${nombreF17(f.orientation)}°`}</td>
+                  <td>{m2(f.aire)}</td>
+                  <td>{nombreF17(hj(f.avant), 1)}</td>
+                  <td>{nombreF17(hj(f.apres), 1)}</td>
+                  <td><b data-planche-voisins-ajoutee>{nombreF17(hj(f.ajoutee), 1)}</b></td>
+                  <td data-planche-voisins-aire-ombre>{m2(f.aireOmbreAjoutee)}</td>
+                </tr>
+              ))}
+              <tr>
+                <td colSpan={2}><b>{t("planche.f17.voisins.ensemble")}</b></td>
+                <td><b>{m2(per.aireVoisins)}</b></td>
+                <td />
+                <td />
+                <td />
+                <td><b>{m2(per.aireOmbreAjoutee)}</b></td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="inspecteur-aide">{t("planche.f17.voisins.unite-note", { n: String(per.periode.pasMinutes) })}</p>
+          <Ligne libelle={t("planche.f17.voisins.date")}>
+            {t(p.legale ? "planche.f17.voisins.date-valeur-legale" : "planche.f17.voisins.date-valeur-solaire", { date: nomDateF17(per.periode.du.mois, per.periode.du.jour), de: `${per.periode.de}:00`, a: `${per.periode.a}:00` })}
+          </Ligne>
+          <Ligne libelle={t("planche.f17.voisins.projet")}>{p.projet ?? "—"}</Ligne>
+          <Ligne libelle={t("planche.f17.voisins.aire-voisins")}>{m2(per.aireVoisins)}</Ligne>
+          <Ligne libelle={t("planche.f17.voisins.aire-ombre")} attribut="data-planche-voisins-aire-ombre-total">{m2(per.aireOmbreAjoutee)}</Ligne>
+          <Ligne libelle={t("planche.f17.voisins.plus-forte")}>{t("planche.f17.voisins.hj", { n: nombreF17(hj(Math.max(0, ...per.faces.map((f) => f.ajouteeMax))), 1) })}</Ligne>
+          <span className="planche-f17-sous-titre">{t("planche.f17.voisins.carte")}</span>
+          <div className="planche-f17-dates">
+            {(["ajoutee", "avant", "apres"] as const).map((c) => (
+              <button key={c} type="button" aria-pressed={p.carte === c} onClick={() => p.onCarte(c)} data-planche-voisins-carte={c}>
+                {t(`planche.f17.voisins.carte.${c}`)}
+              </button>
+            ))}
+          </div>
+          <p className="planche-f17-hypotheses" data-planche-voisins-hypotheses>{t("planche.f17.voisins.hypotheses")}</p>
+          <Ligne libelle={t("planche.f17.heures.conformite")} attribut="data-planche-voisins-conformite">{t("planche.f17.heures.conformite-valeur")}</Ligne>
+          <label className="planche-f17-champ">
+            {t("planche.f17.voisins.seuil")}
+            <input type="text" inputMode="decimal" value={p.seuil} placeholder={t("planche.f17.heures.seuil-aucun")} onChange={(e) => p.onSeuil(e.target.value, p.source)} data-planche-voisins-seuil />
+          </label>
+          <label className="planche-f17-champ">
+            {t("planche.f17.heures.source")}
+            <input type="text" value={p.source} placeholder={t("planche.f17.heures.source-obligatoire")} onChange={(e) => p.onSeuil(p.seuil, e.target.value)} data-planche-voisins-source />
+          </label>
+          {p.refusSeuil && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-voisins-refus-seuil>{p.refusSeuil}</p>}
+          {p.comparaison && (
+            <div className="planche-f17" data-planche-voisins-comparaison>
+              <span className="planche-f17-sous-titre">{t("planche.f17.heures.comparaison", { s: nombreF17(p.comparaison.seuil.heuresParJour, 1), src: p.comparaison.seuil.source })}</span>
+              {p.comparaison.faces.map((c, i) => (
+                <Ligne key={c.cle} libelle={p.nomsResultat[i] ?? c.cle}>{t(c.atteint ? "planche.f17.heures.atteint" : "planche.f17.heures.non-atteint")}</Ligne>
+              ))}
+            </div>
+          )}
+          <button type="button" onClick={p.onEffacer} data-planche-voisins-effacer>{t("planche.f17.heures.effacer")}</button>
+          <p className="inspecteur-aide">{t("planche.f17.voisins.note-seuil")}</p>
+        </>
+      )}
     </div>
   );
 }

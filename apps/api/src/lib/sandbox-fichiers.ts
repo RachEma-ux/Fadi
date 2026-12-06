@@ -20,7 +20,7 @@ export const BORNES_ARCHIVE = { texte: 200_000, octets: 800_000, nom: 80, corps:
 /**
  * F17, lot 6 (validation n° 104, 5 décembre 2026) : bornes propres aux fichiers météo EPW de la Planche (identifiant
  * réservé `planche-meteo`) — un fichier annuel fait 1,5 à 1,8 Mo ; borne de 2,5 Mo, corps de requête à l'avenant. Leur
- * source, saisie par l'utilisateur, est obligatoire et rangée avec le fichier (colonne `source`, migration 0023).
+ * source, saisie par l'utilisateur, est obligatoire et rangée avec le fichier (colonne `source`, migration 0030).
  */
 export const BORNES_METEO = { texte: 2_500_000, octets: 2_500_000, nom: 80, corps: "3600kb" } as const;
 /** Longueur de la source rangée avec un fichier (caractères). */

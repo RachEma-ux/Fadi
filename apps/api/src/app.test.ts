@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { accepterEnBase, exportAccordeEnBase, partager, partagerEnBase } from "./test-helpers/partage.js";
 import { readFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import request from "supertest";
 import { BORNES_EXTENSION } from "@parcours/sandbox-planche-model";
 import { createApp } from "./app.js";
@@ -3608,6 +3608,51 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "a.csv", contenu: b64("nom;couleur") })).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "a.csv", contenu: b64(`${ENTETE}\nx;M;C;rouge;1;s;;`) })).body).toMatchObject({ error: "invalid_file", motif: "aucune-matiere" });
         expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+
+      it("(F12, lot 5a) textures : image jointe archivée par empreinte, taille et licence obligatoires, refus motivés, image servie", async () => {
+        const boss = await admin();
+        // En-tête PNG d'essai de 4 × 2 px (aucune image réelle).
+        const png = Buffer.alloc(33);
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(png);
+        png.writeUInt32BE(4, 16);
+        png.writeUInt32BE(2, 20);
+        const T = "identifiant;nom;categorie;couleur;version;source;image;largeur_m;hauteur_m;licence;auteur";
+        const fichier = [
+          T,
+          "bois-texture;Bois texturé;Bois;#a77a4a;1;Fiche d'essai 2026;essai.png;0,5;0,25;Licence d'essai;Auteur d'essai",
+          "sans-taille;Sans taille;Bois;#a77a4a;1;Fiche d'essai 2026;essai.png;;0,25;Licence d'essai;",
+          "sans-licence;Sans licence;Bois;#a77a4a;1;Fiche d'essai 2026;essai.png;0,5;0,25;;",
+          "image-absente;Image absente;Bois;#a77a4a;1;Fiche d'essai 2026;absente.png;0,5;0,25;Licence d'essai;",
+          "image-texte;Image texte;Bois;#a77a4a;1;Fiche d'essai 2026;note.png;0,5;0,25;Licence d'essai;",
+        ].join("\n");
+        const images = [{ nom: "essai.png", contenu: png.toString("base64") }, { nom: "note.png", contenu: b64("pas une image") }];
+        const essai = await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "textures.csv", contenu: b64(fichier), images });
+        expect(essai.status).toBe(200);
+        expect(essai.body.refus).toEqual([{ ligne: 3, motif: "taille" }, { ligne: 4, motif: "licence" }, { ligne: 5, motif: "image" }, { ligne: 6, motif: "image-format" }]);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "textures.csv", contenu: b64(fichier), images });
+        expect(r.status).toBe(201);
+        expect(r.body.ajoutees).toBe(1);
+        const empreinte = createHash("sha256").update(png).digest("hex");
+        // Le fichier et la seule image employée sont archivés tels quels.
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(2);
+        const plain = await account("bibm-textures");
+        const lu = (await plain.a.get("/sandbox/bibliotheque/matieres")).body.matieres;
+        expect(lu[0].texture).toEqual({ empreinte, largeur: 0.5, hauteur: 0.25, licence: "Licence d'essai", auteur: "Auteur d'essai", largeurPx: 4, hauteurPx: 2, type: "image/png" });
+        const img = await plain.a.get(`/sandbox/bibliotheque/textures/${empreinte}`).buffer(true).parse((res, cb) => { const o: Buffer[] = []; res.on("data", (c: Buffer) => o.push(c)); res.on("end", () => cb(null, Buffer.concat(o))); });
+        expect(img.status).toBe(200);
+        expect(img.headers["content-type"]).toContain("image/png");
+        expect(Buffer.compare(img.body as Buffer, png)).toBe(0);
+        // Le fichier CSV archivé n'est jamais servi comme image ; la lecture exige un compte.
+        expect((await plain.a.get(`/sandbox/bibliotheque/textures/${r.body.fichier.empreinte as string}`)).status).toBe(404);
+        expect((await agent().get(`/sandbox/bibliotheque/textures/${empreinte}`)).status).toBe(401);
+        // Même version avec une autre texture : refusée, une version rangée ne change jamais.
+        // Une ligne unie nouvelle accompagne la version refusée : sans aucune matière valable, le fichier serait refusé en entier.
+        const autre = `${fichier.replace("0,5;0,25;Licence d'essai;Auteur d'essai", "1;1;Licence d'essai;Auteur d'essai")}\nbois-unie;Bois uni;Bois;#a77a4a;1;Fiche d'essai 2026;;;;;`;
+        expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t2.csv", contenu: b64(autre), images })).body.versions).toEqual([{ id: "bois-texture", version: 1, motif: "version-existante" }]);
+        expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t3.csv", contenu: b64(fichier), images: [{ nom: "a.png", contenu: "%%" }] })).status).toBe(400);
       });
     });
     describe("nuanciers de la Planche : import d'un fichier sourcé, lecture (F12, lot 3, validation 98)", () => {

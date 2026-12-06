@@ -60,7 +60,7 @@ const contenuBois = await carteBois.locator('.extensions-meta > [translate="no"]
 check("carte Bois : intitulé", nomBois === "Bois et menuiserie", nomBois);
 check("carte Bois : description des panneaux et du débit", descriptionBois === "Panneaux, profilés, onglets, coupes par profil et liste de débit.", descriptionBois);
 check("carte Bois : version", versionBois === "Version 1.0.0", versionBois);
-check("carte Bois : 7 outils, 6 commandes et 1 panneau", contenuBois === "7 outils · 6 commandes · 1 panneau", contenuBois);
+check("carte Bois : 7 outils, 8 commandes et 2 panneaux", contenuBois === "7 outils · 8 commandes · 2 panneaux", contenuBois);
 await page.screenshot({ path: join(OUT, "extensions-1-installees.png") });
 
 await option("disponibles").click();

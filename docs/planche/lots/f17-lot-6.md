@@ -31,7 +31,7 @@ albédo, aucune ville de référence dans le code.
 
 ## Base de données et API (règle « Interface ≠ base de données »)
 
-- Migration `apps/api/src/db/migrations/0023_sandbox_fichiers_source.sql` (expand seul) : colonne facultative `source`
+- Migration `apps/api/src/db/migrations/0030_sandbox_fichiers_source.sql` (expand seul) : colonne facultative `source`
   de `sandbox_fichiers_extensions`. Retour arrière : aucun, l'image précédente ignore la colonne.
 - `FICHIERS_DU_COEUR` : identifiant réservé `planche-meteo` → `fadi-meteo/1`. `POST /sandbox/preferences/fichiers` :
   pour `planche-meteo`, `source` obligatoire (1 à 500 caractères), borne de 2 500 000 octets et caractères

@@ -105,6 +105,8 @@
  *                                               ou null ; options { distanceMax, objets } (objets : n'y viser que ceux-là)
  *   planche.modele.triangles([[a, b, c], …])    faces explicites, coplanaires de même sens fusionnées, une opération
  *   planche.matieres.creer(nom, couleur, motif, opacite)  opacité de rendu de 0,05 à 1 (1 = opaque) ; matieres.lire la rend
+ * (F12, lot 5a) planche.matieres.lire() rend aussi `texture` : { empreinte, largeur, hauteur (m), licence, auteur } pour
+ *                                               une matière texturée ; lecture seule, l'image ne passe pas par l'extension
  *   planche.fichiers.ouvrir([".geojson", ".osm"]) types admis en plus (contexte bâti, servitudes)
  */
 import { FONCTIONS_MODIFICATION, type FicheExtension, type MessageProtocole, VERSION_PROTOCOLE, demandeProtocole, lireMessageProtocole, refusProtocole, reponseProtocole } from "./protocole-extensions.js";

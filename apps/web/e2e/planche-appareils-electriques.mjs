@@ -234,9 +234,23 @@ await panneau.locator("[data-planche-reseaux-pose-champ='circuit']").selectOptio
 await vue.focus();
 await page.keyboard.type("3x2");
 await page.keyboard.press("Enter");
-await page.waitForFunction(() => (window.fadiPlanche.reseaux()?.trame ?? 0) > 0);
+// L'aperçu 1 × 1 existe dès le clic sur le sol (trame > 0 avant la saisie) : attendre l'état 3 × 2 lui-même. Le champ nx
+// (brouillon repris par effet) et l'aperçu bleu (dessiné par effet) suivent le rendu des repères d'un tour.
+await page
+  .waitForFunction(
+    () =>
+      document.querySelector("[data-planche-reseaux-pose-champ='nx']")?.value === "3" &&
+      window.fadiPlanche.reseaux()?.trame === 18 &&
+      (document.querySelector("[data-planche-reseaux-pose-ligne='reperes']")?.textContent ?? "").includes("L1 à L6"),
+    null,
+    { timeout: 15_000 },
+  )
+  .catch(() => {});
 const reperes = (await panneau.locator("[data-planche-reseaux-pose-ligne='reperes']").textContent()) ?? "";
-check("Mesures « 3x2 » : trame 3 × 2, aperçu bleu (6 luminaires de 3 polylignes), repères L1 à L6, rien posé", (await panneau.locator("[data-planche-reseaux-pose-champ='nx']").inputValue()) === "3" && (await page.evaluate(() => window.fadiPlanche.reseaux()?.trame)) === 18 && reperes.includes("L1 à L6") && (await appareils()).length === 2, reperes);
+const nx3 = await panneau.locator("[data-planche-reseaux-pose-champ='nx']").inputValue();
+const trame3 = await page.evaluate(() => window.fadiPlanche.reseaux()?.trame);
+const poses3 = (await appareils()).length;
+check("Mesures « 3x2 » : trame 3 × 2, aperçu bleu (6 luminaires de 3 polylignes), repères L1 à L6, rien posé", nx3 === "3" && trame3 === 18 && reperes.includes("L1 à L6") && poses3 === 2, JSON.stringify({ nx: nx3, trame: trame3, reperes, poses: poses3 }));
 const note = (await panneau.locator("[data-planche-reseaux-trame-note]").textContent()) ?? "";
 check("hauteur sous plafond 2,50 m, déclarée au local", note.includes("2,50") && note.includes("déclarée"), note);
 await page.screenshot({ path: `${OUT}/3-trame-apercu.png` });

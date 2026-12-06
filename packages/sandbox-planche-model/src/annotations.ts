@@ -15,10 +15,13 @@ import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-ele
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
 import type { GardeCorps } from "./garde-corps.js";
+import type { MenuiserieGeneree } from "./menuiseries-generees.js";
+import type { SolPlinthes } from "./sols-plinthes.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
+import type { ImageTexture, TextureMatiere } from "./textures.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -187,6 +190,8 @@ export interface Materiau {
   readonly format?: { readonly longueur: number; readonly largeur: number };
   /** (F12, lot 3) Référence de nuancier (teinte d'un nuancier chargé par l'administrateur) ; absente = aucune. */
   readonly nuancier?: ReferenceNuancier;
+  /** (F12, lot 5a) Texture : image (gardée sous son empreinte dans `annotations.textures`) et taille réelle du motif. */
+  readonly texture?: TextureMatiere;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */
@@ -503,6 +508,8 @@ export interface BaieMur {
   readonly cote: "gauche" | "droite";
   /** (C2, D4b, D7-F11-195) Repère de menuiserie saisi (« F1 », « P2 » …) ; absent = « ? » sur l'étiquette. */
   readonly repere?: string;
+  /** (Famille F07, lot 5) Menuiserie générée liée à la baie (`annotations.menuiseriesGenerees`) ; elle suit la baie. */
+  readonly menuiserie?: Id;
 }
 
 /**
@@ -705,6 +712,10 @@ export interface Annotations {
   readonly gardeCorps?: Readonly<Record<Id, GardeCorps>>;
   /** (Famille F07, lot 3, point 94) Rampes par tronçons ; opérations dans `rampes.ts`. */
   readonly rampes?: Readonly<Record<Id, Rampe>>;
+  /** (Famille F07, lot 5) Menuiseries générées depuis les baies ; opérations dans `menuiseries-generees.ts`. */
+  readonly menuiseriesGenerees?: Readonly<Record<Id, MenuiserieGeneree>>;
+  /** (Famille F07, lot 6, point 108) Sol et plinthes générés depuis les locaux ; opérations dans `sols-plinthes.ts`. */
+  readonly solsPlinthes?: Readonly<Record<Id, SolPlinthes>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -717,6 +728,8 @@ export interface Annotations {
   readonly reserves?: Readonly<Record<Id, Reserve>>;
   /** (Cas 4, lot C4, étape 1) Fonds calés (images posées à plat) ; absent = aucun. */
   readonly fonds?: Readonly<Record<Id, Fond>>;
+  /** (F12, lot 5a) Images des textures de matières, une par empreinte (`tx-<empreinte>`). */
+  readonly textures?: Readonly<Record<Id, ImageTexture>>;
   /** (Cas 4, lot C4, étape 3) Références verrouillées (maquettes reçues, non fusionnées) ; absent = aucune. */
   readonly references?: Readonly<Record<Id, Reference>>;
   /** (F21, lot 0) Circuits électriques, appareils posés, câbles tracés ; opérations dans `reseaux-electriques.ts`. */
@@ -766,6 +779,8 @@ export interface AnnotationsMutables {
   escaliersV2: Record<Id, ObjetEscalierV2>;
   gardeCorps: Record<Id, GardeCorps>;
   rampes: Record<Id, Rampe>;
+  menuiseriesGenerees: Record<Id, MenuiserieGeneree>;
+  solsPlinthes: Record<Id, SolPlinthes>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
@@ -776,6 +791,7 @@ export interface AnnotationsMutables {
   appareils: Record<Id, AppareilElectrique>;
   cables: Record<Id, CableElectrique>;
   fonds: Record<Id, Fond>;
+  textures: Record<Id, ImageTexture>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;

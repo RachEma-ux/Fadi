@@ -74,6 +74,7 @@ import {
   versLocal,
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
+import type { MetadonneesCalepinage } from "./calepinage.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -234,6 +235,8 @@ export interface MetadonneesDefinition {
    * du choix (table, édition, source, code, libellé) : l'export n'appelle pas le serveur.
    */
   readonly classifications?: readonly ClassificationObjet[];
+  /** (F12, lot 4) Groupe de calepinage : face calepinée, réglages et décompte (« Modifier le calepinage »). */
+  readonly calepinage?: MetadonneesCalepinage;
 }
 
 /** (F16, lot 4) Code d'une table de classification posé sur un composant. */
@@ -716,7 +719,11 @@ export function positionsFace(c: Contexte, f: Face): { exterieur: Vec3[]; trous:
 }
 
 function aireBoucles(ext: readonly Vec3[], trous: readonly (readonly Vec3[])[]): number {
-  return len(newell(ext)) / 2 - trous.reduce((s, t) => s + len(newell(t)) / 2, 0);
+  const aireLocale = (b: readonly Vec3[]): number => {
+    const origine = b[0];
+    return origine ? len(newell(b.map((p) => sub(p, origine)))) / 2 : 0;
+  };
+  return aireLocale(ext) - trous.reduce((s, t) => s + aireLocale(t), 0);
 }
 
 /** Aire nette d'une face (m²), trous déduits. */
@@ -751,10 +758,13 @@ export function volume(m: Modele, occurrence: Id): number | null {
   const occ = trouverOccurrence(m, occurrence) as Occurrence;
   const c = contexte(m, occurrence);
   let v = 0;
+  let origine: Vec3 | undefined;
   for (const f of Object.values(c.faces)) {
     const p = positionsFace(c, f);
     const p0 = p.exterieur[0] as Vec3;
-    v += (dot(f.normale, p0) * aireBoucles(p.exterieur, p.trous)) / 3;
+    // Une origine commune à l’enveloppe fermée évite d’additionner de grands volumes qui s’annulent.
+    origine ??= p0;
+    v += (dot(f.normale, sub(p0, origine)) * aireBoucles(p.exterieur, p.trous)) / 3;
   }
   return Math.abs(v) * Math.abs(determinant3(occ.transformation));
 }
@@ -776,7 +786,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications", "calepinage"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -820,7 +830,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -942,6 +952,8 @@ class Travail {
       ...(Object.keys(a.escaliersV2).length ? { escaliersV2: Object.freeze({ ...a.escaliersV2 }) } : {}),
       ...(Object.keys(a.gardeCorps).length ? { gardeCorps: Object.freeze({ ...a.gardeCorps }) } : {}),
       ...(Object.keys(a.rampes).length ? { rampes: Object.freeze({ ...a.rampes }) } : {}),
+      ...(Object.keys(a.menuiseriesGenerees).length ? { menuiseriesGenerees: Object.freeze({ ...a.menuiseriesGenerees }) } : {}),
+      ...(Object.keys(a.solsPlinthes).length ? { solsPlinthes: Object.freeze({ ...a.solsPlinthes }) } : {}),
       ...(Object.keys(a.variantes).length ? { variantes: Object.freeze({ ...a.variantes }) } : {}),
       ...(Object.keys(a.typesMurs).length ? { typesMurs: Object.freeze({ ...a.typesMurs }) } : {}),
       ...(Object.keys(a.motifs).length ? { motifs: Object.freeze({ ...a.motifs }) } : {}),
@@ -949,6 +961,7 @@ class Travail {
       ...(Object.keys(a.feuilles).length ? { feuilles: Object.freeze({ ...a.feuilles }) } : {}),
       ...(Object.keys(a.reserves).length ? { reserves: Object.freeze({ ...a.reserves }) } : {}),
       ...(Object.keys(a.fonds).length ? { fonds: Object.freeze({ ...a.fonds }) } : {}),
+      ...(Object.keys(a.textures).length ? { textures: Object.freeze({ ...a.textures }) } : {}),
       ...(Object.keys(a.references).length ? { references: Object.freeze({ ...a.references }) } : {}),
       ...(Object.keys(a.circuits).length ? { circuits: Object.freeze({ ...a.circuits }) } : {}),
       ...(Object.keys(a.appareils).length ? { appareils: Object.freeze({ ...a.appareils }) } : {}),
@@ -1022,7 +1035,7 @@ function aplatir(m: Modele): Map<Id, string> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.escaliersV2 ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.rampes ?? {}, a.menuiseriesGenerees ?? {}, a.solsPlinthes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.textures ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
     }
     if (a.repere) r.set("repere", JSON.stringify(a.repere));

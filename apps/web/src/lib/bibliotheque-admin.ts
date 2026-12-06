@@ -58,6 +58,11 @@ export interface FichierMatieresAdmin {
   readonly importeLe: string;
   readonly matieres: number;
 }
+/** (F12, lot 5a) Image jointe au fichier de matières : nom tel qu'écrit dans la colonne `image`, octets en base 64. */
+export interface ImageJointe {
+  readonly nom: string;
+  readonly contenu: string;
+}
 export interface EssaiMatieres {
   readonly nouvelles: readonly MatiereBibliotheque[];
   readonly deja: readonly MatiereBibliotheque[];
@@ -67,8 +72,9 @@ export interface EssaiMatieres {
 
 export const matieresAdminApi = {
   fichiers: async (): Promise<readonly FichierMatieresAdmin[]> => (await apiRequest<{ fichiers: FichierMatieresAdmin[] }>("/admin/addons/bibliotheque-matieres/fichiers")).fichiers,
-  essayer: (nom: string, contenu: string) => apiRequest<EssaiMatieres>("/admin/addons/bibliotheque-matieres?essai=1", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
-  importer: (nom: string, contenu: string) => apiRequest<{ fichier: FichierMatieresAdmin; ajoutees: number; deja: number }>("/admin/addons/bibliotheque-matieres", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+  /** (F12, lot 5a) `images` : images PNG ou JPEG nommées par la colonne `image` du fichier, envoyées avec lui. */
+  essayer: (nom: string, contenu: string, images: readonly ImageJointe[] = []) => apiRequest<EssaiMatieres>("/admin/addons/bibliotheque-matieres?essai=1", { method: "POST", body: JSON.stringify({ nom, contenu, ...(images.length ? { images } : {}) }) }),
+  importer: (nom: string, contenu: string, images: readonly ImageJointe[] = []) => apiRequest<{ fichier: FichierMatieresAdmin; ajoutees: number; deja: number }>("/admin/addons/bibliotheque-matieres", { method: "POST", body: JSON.stringify({ nom, contenu, ...(images.length ? { images } : {}) }) }),
 };
 
 // --- Nuanciers (F12, lot 3 ; maquette `analyses/familles/F12-Matieres/maquettes/f12-lot3d-administration.png`) ---
