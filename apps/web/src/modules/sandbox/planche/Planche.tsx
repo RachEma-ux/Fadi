@@ -965,6 +965,8 @@ import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simul
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
+import { PanneauBlender } from "./panneau-blender";
+import { ErreurBlender } from "./blender-client";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
@@ -1225,7 +1227,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -15436,7 +15438,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "session") executerSession();
     else if (c.famille === "matiere") executerMatiere(c.id as IdCommandeMatiere);
     else if (c.famille === "reseau") (c.id === "trame-luminaires" ? executerTrame() : executerReseaux());
-    else if (c.famille === "agent" && (c.id === "agents" || c.id === "propositions")) {
+    else if (c.famille === "agent" && (c.id === "agents" || c.id === "propositions" || c.id === "blender")) {
       setPanneau(panneauRef.current === c.id ? null : c.id);
     }
     else if (c.famille === "historique") ouvrirHistoriqueRef.current();
@@ -16529,6 +16531,39 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 
+      {panneau === "blender" && (
+        <PanneauBlender key={indexPlanches.courante}
+          texte={(k) => t(`planche.blender.${k}`)}
+          origine={typeof location === "undefined" ? "" : location.origin}
+          lecture={readOnly || sessionUi !== null || dans !== undefined}
+          exporter={() => {
+            if (readOnlyRef.current || sessionUiRef.current || dansRef.current || panneauRef.current !== "blender") return null;
+            const scene = preparerExport(histRef.current.present.modele, {masques:false, balises:[]});
+            const g = exporterGltf(scene.modele, "Planche Fadi");
+            return g.triangles > 0 ? g.octets : null;
+          }}
+          camera={() => {
+            const c = vueRef.current?.etatCamera();
+            return c ? {oeil:[c.position.x,c.position.y,c.position.z], visee:[c.cible.x,c.cible.y,c.cible.z], champ:c.champDeVision, projection:c.projection} : null;
+          }}
+          preparer={async (octets, signal) => {
+            const id = indexRef.current.courante;
+            const base = histRef.current.present.modele;
+            const viable = () => !signal.aborted && !readOnlyRef.current && !sessionUiRef.current && !dansRef.current
+              && panneauRef.current === "blender" && indexRef.current.courante === id && histRef.current.present.modele === base;
+            if (!viable()) throw new ErreurBlender("portee");
+            const importLocal = lancerImport({genre:"scene", format:"glb", donnees:octets, echelle:1, axe:"y"}, () => {});
+            signal.addEventListener("abort",importLocal.annuler,{once:true});
+            const r = await importLocal.issue.finally(() => signal.removeEventListener("abort",importLocal.annuler));
+            if (!viable()) throw new ErreurBlender("portee");
+            if (r.genre !== "fini-scene") throw new ErreurBlender("format");
+            const propose = poserScene(base,r.scene,1,{format:"glb",fichier:"blender-planche.glb"});
+            if (propose.occurrences.length === 0) throw new ErreurBlender("format");
+            return {objets:propose.objets, accepter:() => viable() && operer(t("planche.blender.import-operation"), () => ({modele:propose.modele,selection:propose.occurrences}))};
+          }}
+          garder={(image) => telechargerFichier(image, "blender-non-contractuel.png")}
+          fermer={() => setPanneau(null)} />
+      )}
       {/* Volet : au bureau, `display: contents` (barre d'outils à gauche, pied en bas, comme avant) ; au téléphone,
           un seul volet bas dans le flux — outils en rangée, consigne, touches, Mesures — rien ne recouvre le dessin. */}
       <div className="planche-volet" ref={voletRef} data-planche-volet>

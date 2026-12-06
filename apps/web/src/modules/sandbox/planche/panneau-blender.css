@@ -1,0 +1,20 @@
+.sandbox-planche .planche-blender {
+  position: absolute;
+  z-index: 8;
+  inset-block-start: 3rem;
+  inset-inline-end: 3.75rem;
+  inline-size: min(24rem, calc(100% - 7rem));
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+}
+.sandbox-planche .planche-blender form input {
+  max-inline-size: 10rem;
+}
+@media (max-width: 640px) {
+  .sandbox-planche .planche-blender {
+    inset-inline: .5rem;
+    inline-size: auto;
+  }
+}

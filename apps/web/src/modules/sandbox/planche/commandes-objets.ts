@@ -1423,7 +1423,7 @@ export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-com
  * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
  */
 export interface CommandeAgents {
-  readonly id: "agents" | "propositions";
+  readonly id: "agents" | "propositions" | "blender";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1431,6 +1431,7 @@ export interface CommandeAgents {
 export const COMMANDES_AGENTS = [
   { id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" },
   { id: "propositions", ...depuisRegistre("propositions"), libelle: "panneau.propositions" },
+  { id: "blender", ...depuisRegistre("blender"), libelle: "planche.blender.titre" },
 ] as const satisfies readonly CommandeAgents[];
 
 /**

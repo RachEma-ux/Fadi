@@ -169,6 +169,8 @@ jobs:
         run: python3 -m unittest discover -s docs/ai-team -p 'test_check_missions.py' -v
       - name: Couverture des 31 missions et 630 affectations
         run: python3 docs/ai-team/check_missions.py --check
+      - name: Compagnon Blender de la Planche (F23.3 bis) — transport loopback, sans Blender ni réseau
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s outils/blender-planche -p 'test_transport.py' -v
       - name: Continuité — tests et structure
         run: |
           node --test scripts/check-continuity.test.mjs
@@ -1374,6 +1376,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-script-agent-worker node apps/web/e2e/planche-script-agent-worker.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Blender » de la Planche (F23, lot 3 bis) — Maj+L, B ; compagnon simulé, appairage par code, envoi des géométries visibles, caméra, rendu non contractuel, rapport en proposition puis accord explicite en un pas annulable (apps/web/e2e/planche-blender.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-blender node apps/web/e2e/planche-blender.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Historique d'un objet » de la Planche (F19, lot 2) — Maj+L, H et clic droit ; section d'Info entité (séance, jalons, « non disponible » au-delà) ; rétablir cet objet seul en une opération, Annuler la défait (apps/web/e2e/planche-historique-objet.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

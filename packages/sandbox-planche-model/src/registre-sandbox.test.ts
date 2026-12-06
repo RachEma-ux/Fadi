@@ -207,3 +207,9 @@ describe("registre du Sandbox — contenu", () => {
     expect(Object.isFrozen(PICTOGRAMMES_PARTAGES)).toBe(true);
   });
 });
+
+it("place Blender dans Collaboration sur Maj+L, B", () => {
+  const pose = entreeCommande("blender");
+  expect(pose.raccourci).toBe("Ctrl+Maj+Espace, Maj+L, B");
+  expect(pose.famille).toBe("agent");
+});
