@@ -389,6 +389,8 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  private readonly groupePiecesDetectees = new THREE.Group();
+  private readonly groupeBoucleFaces = new THREE.Group();
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
   /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
@@ -550,7 +552,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeMetreClasse, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupePiecesDetectees, this.groupeBoucleFaces, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeMetreClasse, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -755,6 +757,49 @@ export class VuePlanche {
       contours(d.acceptees, COULEUR_DIFF_AJOUTE, false, "acceptees");
       contours(d.courante, "#e8590c", false, "courante");
       contours(d.baies, "#e8590c", true, "baies");
+    }
+    this.rendre();
+  }
+
+  /** F05.6 : contour projeté sans modifier la sélection ni l'historique. */
+  poserApercuBoucle(contours: readonly (readonly Vec3[])[]): void {
+    vider(this.groupeBoucleFaces);
+    if (contours.length) {
+      const points = contours.flatMap(c => c.flatMap((a, i) => {
+        const b = c[(i + 1) % c.length]!;
+        return [new THREE.Vector3(a.x,a.y,a.z),new THREE.Vector3(b.x,b.y,b.z)];
+      }));
+      const vue = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: COULEUR_DIFF_AJOUTE, depthTest: false }));
+      vue.renderOrder = 5;
+      this.groupeBoucleFaces.add(vue);
+    }
+    this.rendre();
+  }
+  /** F11.5 : aperçu des pièces et des extrémités ouvertes, sans écrire dans le modèle ni capter les gestes. */
+  poserApercuPieces(d: { readonly gardes: readonly (readonly Vec3[])[]; readonly ecartes: readonly (readonly Vec3[])[]; readonly alertes: readonly Vec3[] } | null): void {
+    vider(this.groupePiecesDetectees);
+    if (d) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const lignes = (contours: readonly (readonly Vec3[])[], garde: boolean) => {
+        if (!contours.length) return;
+        const points = contours.flatMap(c => c.flatMap((p, i) => [v(p), v(c[(i + 1) % c.length]!) ]));
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const ligne = new THREE.LineSegments(geo, garde
+          ? new THREE.LineBasicMaterial({ color: COULEUR_DIFF_AJOUTE, depthTest: false })
+          : new THREE.LineDashedMaterial({ color: COULEUR_DIFF_MODIFIE, dashSize: 0.13, gapSize: 0.1, depthTest: false }));
+        if (!garde) ligne.computeLineDistances();
+        ligne.renderOrder = 5;
+        this.groupePiecesDetectees.add(ligne);
+      };
+      lignes(d.gardes, true);
+      lignes(d.ecartes, false);
+      if (d.alertes.length) {
+        const pts = new THREE.Points(new THREE.BufferGeometry().setFromPoints(d.alertes.map(v)),
+          new THREE.PointsMaterial({ color: COULEUR_DIFF_SUPPRIME, size: 12, sizeAttenuation: false, depthTest: false }));
+        pts.renderOrder = 6;
+        this.groupePiecesDetectees.add(pts);
+      }
     }
     this.rendre();
   }
@@ -971,6 +1016,8 @@ export class VuePlanche {
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
+    vider(this.groupeBoucleFaces);
+    vider(this.groupePiecesDetectees);
     vider(this.groupeMetreClasse);
     vider(this.groupeNomenclature);
     vider(this.groupeApercu);

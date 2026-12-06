@@ -7,7 +7,7 @@ import type { ChoixRangement } from "@parcours/sandbox-planche-model";
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
 import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
@@ -21,6 +21,7 @@ import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
+import { PanneauRemplacementComposants } from "./panneau-remplacement-composants";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
@@ -1562,49 +1563,52 @@ export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lectur
 // ---------------------------------------------------------------------------------------------------------------
 // Composants
 
-export function PanneauComposants({ modele, lecture, onModifier, onSelectionner }: { modele: Modele; lecture: boolean; onModifier: (def: Id, meta: MetadonneesDefinition & { nom?: string }) => void; onSelectionner: (def: Id) => void }) {
+export function PanneauComposants({ modele, lecture, onModifier, onSelectionner, remplacement }: { modele: Modele; lecture: boolean; onModifier: (def: Id, meta: MetadonneesDefinition & { nom?: string }) => void; onSelectionner: (def: Id) => void; remplacement: Omit<ComponentProps<typeof PanneauRemplacementComposants>, "composants"> }) {
   const composants = Object.values(modele.definitions).filter((d) => d.genre === "composant");
   const [edition, setEdition] = useState<{ id: Id; nom: string; description: string } | null>(null);
   if (composants.length === 0) return <p className="inspecteur-aide" data-planche-composants-vide>{t("planche.composants.aucun")}</p>;
   return (
-    <ul className="planche-liste-panneau planche-composants" data-planche-composants>
-      {composants.map((d) => (
-        <li key={d.id} data-planche-composant-definition={d.id}>
-          {edition?.id === d.id ? (
-            <form
-              className="planche-creation"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onModifier(d.id, { nom: edition.nom, description: edition.description });
-                setEdition(null);
-              }}
-            >
-              <label>
-                {t("planche.info.nom")}
-                <input value={edition.nom} onChange={(e) => setEdition({ ...edition, nom: e.target.value })} autoComplete="off" />
-              </label>
-              <label>
-                {t("planche.composant.description")}
-                <input value={edition.description} onChange={(e) => setEdition({ ...edition, description: e.target.value })} autoComplete="off" />
-              </label>
-              <button type="submit">{t("planche.composants.enregistrer")}</button>
-            </form>
-          ) : (
-            <>
-              <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
-                <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
-                {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
-              </button>
-              {!lecture && (
-                <button type="button" className="canevas-icone" aria-label={t("planche.composants.modifier")} title={t("planche.composants.modifier")} onClick={() => setEdition({ id: d.id, nom: d.nom, description: d.description ?? "" })}>
-                  <IconeSandbox nom="actions" />
+    <>
+      <ul className="planche-liste-panneau planche-composants" data-planche-composants>
+        {composants.map((d) => (
+          <li key={d.id} data-planche-composant-definition={d.id}>
+            {edition?.id === d.id ? (
+              <form
+                className="planche-creation"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onModifier(d.id, { nom: edition.nom, description: edition.description });
+                  setEdition(null);
+                }}
+              >
+                <label>
+                  {t("planche.info.nom")}
+                  <input value={edition.nom} onChange={(e) => setEdition({ ...edition, nom: e.target.value })} autoComplete="off" />
+                </label>
+                <label>
+                  {t("planche.composant.description")}
+                  <input value={edition.description} onChange={(e) => setEdition({ ...edition, description: e.target.value })} autoComplete="off" />
+                </label>
+                <button type="submit">{t("planche.composants.enregistrer")}</button>
+              </form>
+            ) : (
+              <>
+                <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
+                  <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
+                  {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
                 </button>
-              )}
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+                {!lecture && (
+                  <button type="button" className="canevas-icone" aria-label={t("planche.composants.modifier")} title={t("planche.composants.modifier")} onClick={() => setEdition({ id: d.id, nom: d.nom, description: d.description ?? "" })}>
+                    <IconeSandbox nom="actions" />
+                  </button>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!lecture && composants.length > 1 && <PanneauRemplacementComposants composants={composants} {...remplacement} />}
+    </>
   );
 }
 

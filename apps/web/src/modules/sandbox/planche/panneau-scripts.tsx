@@ -4,19 +4,20 @@
  * (préférences du compte). Le script s'exécute dans un Web Worker isolé (`scripts-execution.ts`) sur une copie du
  * dessin ; ce panneau n'exécute rien lui-même.
  */
-import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, idScript, normaliserCodeScript, validerScripts, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
+import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { DELAI_SCRIPT_MS } from "./scripts-execution";
-import { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
+import { SCRIPT_NOUVEAU, scriptExemple, enregistrerScript, type RefusEnregistrement, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
 const EXEMPLES_EDITION = {
   peindre: 'planche.peindre("Nom de la matière");',
   changerBalise: 'planche.changerBalise("Nom de la balise");',
   mettreAEchelle: "planche.mettreAEchelle(2);",
+  rejouerGeste: 'planche.rejouerGeste({ genre: "deplacer", delta: { x: 1, y: 0, z: 0 } });',
 } as const;
 const arreterTouche = (e: { stopPropagation(): void }) => e.stopPropagation();
 const SECONDES = String(DELAI_SCRIPT_MS / 1000);
@@ -48,23 +49,7 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
 
 export { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
-export type RefusEnregistrement = "nom" | "double" | "nombre" | "long" | "total" | "forme";
-
-/** « Mes scripts » après l'enregistrement de `s`, ou le motif du refus. Pur. */
-export function enregistrerScript(scripts: readonly ScriptPersonnel[], s: ScriptEdite): { readonly scripts: readonly ScriptPersonnel[]; readonly id: string } | { readonly refus: RefusEnregistrement } {
-  const nom = s.nom.trim();
-  const code = normaliserCodeScript(s.code);
-  if (nom.length === 0 || nom.length > MAX_NOM_SCRIPT) return { refus: "nom" };
-  const existant = s.source === "personnel" ? scripts.find((x) => x.id === s.id) : undefined;
-  if (scripts.some((x) => x !== existant && x.nom.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr"))) return { refus: "double" };
-  if (!existant && scripts.length >= MAX_SCRIPTS) return { refus: "nombre" };
-  if (code.length > MAX_CODE_SCRIPT) return { refus: "long" };
-  const id = existant?.id ?? idScript(nom, scripts.map((x) => x.id));
-  const suite = existant ? scripts.map((x) => (x === existant ? { id, nom, code } : x)) : [...scripts, { id, nom, code }];
-  if (suite.reduce((n, x) => n + x.code.length, 0) > MAX_CODE_TOTAL) return { refus: "total" };
-  const v = validerScripts(suite);
-  return v.ok ? { scripts: v.scripts, id } : { refus: "forme" };
-}
+export { enregistrerScript, type RefusEnregistrement } from "./scripts-edites";
 
 const MAX_REFUS: Partial<Record<RefusEnregistrement, number>> = { nombre: MAX_SCRIPTS, long: MAX_CODE_SCRIPT, total: MAX_CODE_TOTAL };
 
@@ -79,6 +64,7 @@ export function PanneauScripts({
   executer,
   disponibilite,
   onArreter,
+  prise,
 }: {
   scripts: readonly ScriptPersonnel[];
   edite: ScriptEdite;
@@ -92,6 +78,7 @@ export function PanneauScripts({
   executer: (id: IdCommandeScripts) => void;
   disponibilite: (id: IdCommandeScripts) => Disponibilite;
   onArreter: () => void;
+  prise?: { readonly active: boolean; readonly disponible: boolean; readonly note: string | null; readonly basculer: () => void };
 }) {
   const [refus, setRefus] = useState<RefusEnregistrement | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -140,7 +127,8 @@ export function PanneauScripts({
     }
   };
   const e = issue?.erreur ?? null;
-  const texteErreur = e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
+  const erreurPrise = e?.cle === "execution" && e.args.prise && Object.hasOwn(MOTIFS_GESTE_SCRIPT, e.args.prise) ? e.args.prise as keyof typeof MOTIFS_GESTE_SCRIPT : null;
+  const texteErreur = erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`) : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
   return (
     <div className="planche-controle planche-scripts" data-planche-scripts={enCours ? "encours" : "pret"}>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scripts.barre")}>
@@ -148,7 +136,12 @@ export function PanneauScripts({
           <Pictogramme picto={commande.picto} /> {t(commande.court)}
         </button>
         <button type="button" disabled={!enCours} onClick={onArreter} data-planche-scripts-arreter>{t("planche.scripts.arreter")}</button>
+        {prise && <button type="button" disabled={!prise.active && !prise.disponible} onClick={prise.basculer}
+          data-planche-scripts-capture={prise.active ? "encours" : "repos"}>
+          {t(prise.active ? "planche.scripts.prise.arreter" : "planche.scripts.prise.debut")}
+        </button>}
       </div>
+      {prise?.note && <p className="inspecteur-aide" role="status" data-planche-scripts-capture-note>{prise.note}</p>}
       {issue && (
         <div className="planche-scripts-issue" data-planche-scripts-issue={issue.etat}>
           <p className="inspecteur-aide" role={issue.etat === "encours" || issue.etat === "modifie" || issue.etat === "inchange" ? "status" : "alert"}>{t(`planche.scripts.issue.${issue.etat}`, { secondes: SECONDES })}</p>

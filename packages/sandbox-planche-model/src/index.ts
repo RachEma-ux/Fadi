@@ -189,3 +189,9 @@ export * from "./transformations-objet.js";
 export * from "./images-scenes.js";
 export * from "./metre-classe-configuration.js";
 export * from "./metres-classes.js";
+
+export * from "./locaux-detection.js";
+
+export { lireGesteScript, MOTIFS_GESTE_SCRIPT } from "./rejouer-geste-script.js";
+
+export * from "./boucle-faces.js";

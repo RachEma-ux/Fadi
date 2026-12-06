@@ -8,7 +8,7 @@
  * calculée (brut au-dessus − dalle lue sur l'objet − faux plafond − sol fini) ; une donnée absente : « non évaluée ».
  */
 import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_LOCAUX, type Disponibilite, type IdCommandeLocal } from "./commandes-objets";
@@ -46,6 +46,7 @@ export function PanneauLocaux({
   disponibilite,
   erreur,
   note,
+  recherchePieces,
 }: {
   lignes: readonly MesureLocal[];
   total: number;
@@ -60,6 +61,7 @@ export function PanneauLocaux({
   disponibilite: (id: IdCommandeLocal) => Disponibilite;
   erreur: ErreurLocal | null;
   note: string | null;
+  recherchePieces?: ReactNode;
 }) {
   const courant = lignes.find((l) => l.local.id === choisi) ?? null;
   const [saisie, setSaisie] = useState<SaisieLocal>(() => saisieDe(courant));
@@ -124,6 +126,7 @@ export function PanneauLocaux({
           );
         })}
       </div>
+      {recherchePieces}
       {courant && (
         <div className="planche-debit-reglages planche-locaux-formulaire">
           {CHAMPS.map((c) => (

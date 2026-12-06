@@ -3868,6 +3868,47 @@ export function specialiserCheminRangement(m: Modele, chemin: readonly Id[]): { 
   return { modele: change ? t.fermer() : m, chemin: ids };
 }
 
+/** Échange plusieurs définitions sur des chemins déjà contrôlés, sans propager une édition partielle aux copies. */
+export function remplacerDefinitionsParChemin(m: Modele, chemins: readonly (readonly Id[])[], destination: Id): {
+  readonly modele: Modele; readonly chemins: readonly (readonly Id[])[];
+} {
+  type Noeud = { index?: number; enfants: Map<Id, Noeud> };
+  const racine: Noeud = { enfants: new Map() };
+  chemins.forEach((ch,index) => {
+    let n = racine;
+    for (const id of ch) {
+      const e = n.enfants.get(id) ?? { enfants: new Map<Id,Noeud>() };
+      n.enfants.set(id,e);
+      n=e;
+    }
+    n.index=index;
+  });
+  const t = new Travail(m);
+  const remplaces: Id[][] = [];
+  const parcourir = (c: Ctx, arcs: Map<Id,Noeud>, prefixe: readonly Id[], translations: ReadonlyMap<Id,Id>) => {
+    for (const [id, no] of arcs) {
+      const actuel = translations.get(id) ?? id;
+      const occ = c.occurrences.get(actuel);
+      if (!occ) throw new RangeError("Chemin de remplacement introuvable.");
+      const ch = [...prefixe,actuel];
+      if (no.index !== undefined) {
+        t.salir(c);
+        c.occurrences.set(actuel,{...occ,definition:destination});
+        remplaces[no.index]=ch;
+        continue;
+      }
+      const def = t.definitions.get(occ.definition);
+      if (!def) throw new RangeError("Contexte de remplacement introuvable.");
+      if (def.volumeCompose && !def.volumeCompose.ouvert) throw new RangeError(MOTIF_RETOUCHE_VOLUME);
+      const remap = new Map<Id,Id>();
+      const sous = t.nombreOccurrences(def.id)>1 ? t.rendreUnique(actuel,false,remap) : def.contenu;
+      parcourir(sous,no.enfants,ch,remap);
+    }
+  };
+  parcourir(t.racine,racine.enfants,[],new Map());
+  return { modele:t.fermer(), chemins:remplaces };
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
@@ -6941,7 +6982,7 @@ export function effiler(m: Modele, profil: Id, o: OptionsEffiler): Resultat {
 /**
  * Lot L22 : loft entre deux profils (faces sans trou, même nombre de sommets) — les sommets sont appariés dans le même
  * sens de parcours, en partant du couple le plus proche ; `segments` anneaux intermédiaires interpolés linéairement.
- * Les deux profils sont consommés et remplacés par la coque (parois gauches coupées en triangles), fermée par deux
+ * Les deux profils sont consommés et remplaces par la coque (parois gauches coupées en triangles), fermée par deux
  * capuchons sauf `bouchons: false` (surface ouverte, revue de #135).
  */
 export function loft(m: Modele, profilA: Id, profilB: Id, o: OptionsContexte & { readonly segments?: number; readonly plafondTriangles?: number; readonly bouchons?: boolean } = {}): Resultat {

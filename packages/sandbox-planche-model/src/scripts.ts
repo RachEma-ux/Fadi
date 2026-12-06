@@ -30,6 +30,7 @@ import {
 } from "./geometrie-libre.js";
 import { centreSelectionRejouable } from "./outils/commun-modif.js";
 import { type Vec3, dist, v3 } from "./vecteur.js";
+import { lireGesteScript, MOTIFS_GESTE_SCRIPT, rejouerGesteScript } from "./rejouer-geste-script.js";
 
 // ————————————————————————————————————————————————————————————— Scripts personnels
 
@@ -226,7 +227,7 @@ export const FONCTIONS_SCRIPT = [
   "selection", "faces", "aretes", "objets", "genre", "aire", "longueur", "points", "nom", "parametre", "afficher",
 ] as const;
 export type FonctionScript = (typeof FONCTIONS_SCRIPT)[number];
-export const FONCTIONS_SCRIPT_PERSONNELLES = ["peindre","changerBalise","mettreAEchelle"] as const;
+export const FONCTIONS_SCRIPT_PERSONNELLES = ["rejouerGeste","peindre","changerBalise","mettreAEchelle"] as const;
 export type FonctionScriptPersonnelle = typeof FONCTIONS_SCRIPT_PERSONNELLES[number];
 
 
@@ -284,7 +285,7 @@ export interface FonctionsPlanche {
   /** Les fonctions de l'objet `planche`, liées à ce modèle de travail. */
   readonly api: Readonly<Record<FonctionScript, (...a: unknown[]) => unknown>>;
   /** Primitives d'édition privées de l'éditeur de scripts ; le SDK et les agents ne reçoivent que api. */
-  readonly editionPersonnelle: Readonly<Record<FonctionScriptPersonnelle,(v:unknown)=>void>>;
+  readonly editionPersonnelle: Readonly<Record<FonctionScriptPersonnelle,(v:unknown,depart?:unknown)=>void>>;
   readonly refusEdition: () => ErreurScript | null;
 
   /** Modèle de travail, après les opérations déjà faites. Le modèle d'entrée n'est jamais modifié. */
@@ -455,9 +456,9 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
   };
 
   let refusEdition: ErreurScript | null=null;
-  const isole = (f:(v:unknown)=>void)=>(v:unknown)=>{
+  const isole = (f:(v:unknown,depart?:unknown)=>void)=>(v:unknown,depart?:unknown)=>{
     if(refusEdition)throw refusEdition;
-    try{f(v);}
+    try{f(v, depart);}
     catch(err){
       refusEdition=err instanceof ErreurScript?err:new ErreurScript("execution",{texte:err instanceof Error?err.message:String(err)});
       throw refusEdition;
@@ -483,7 +484,16 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     }
     throw new ErreurScript("ressource-edition",{fonction,nom:montrer(v)});
   }
+  let selectionGeste = options.selection ?? [];
   const editionPersonnelle = Object.freeze({
+    rejouerGeste: isole((valeur, depart) => {
+      const g = lireGesteScript(valeur, MAX_COPIES_SCRIPT);
+      if (!g) throw new ErreurScript("execution", { texte: MOTIFS_GESTE_SCRIPT["geste-invalide"], prise: "geste-invalide" });
+      const r = rejouerGesteScript(m, g, selectionGeste, dans, depart);
+      if (!r.ok) throw new ErreurScript("execution", { texte: MOTIFS_GESTE_SCRIPT[r.motif], prise: r.motif });
+      operer(r.resultat);
+      selectionGeste = r.selection;
+    }),
     peindre:isole(v=>{
       const selection=selectionEdition("peindre",true), c=ctx(), matiere=ressource("peindre",v,m.annotations?.materiaux);
       const faces=selection.filter(id=>!!c.faces[id]), objets=selection.filter(id=>!!c.occurrences[id]);
@@ -507,10 +517,11 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
   return { api: Object.freeze(api), editionPersonnelle, refusEdition:()=>refusEdition, modele: () => m, crees: () => { const c = ctx(); return [...crees].filter((id) => existe(c, id)); }, existe: (id) => existe(ctx(), id),
     appliquer: (r) => operer(r),
     figer: () => {
-      const [m0, operations0, crees0] = [m, operations, [...crees]];
+      const [m0, operations0, crees0, selection0] = [m, operations, [...crees], selectionGeste] as const;
       return () => {
         m = m0;
         operations = operations0;
+        selectionGeste = selection0;
         crees.clear();
         for (const id of crees0) crees.add(id);
       };

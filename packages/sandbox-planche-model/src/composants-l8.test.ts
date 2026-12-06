@@ -1,7 +1,11 @@
 /** Cas 2 du catalogue, lot 8 — composants d'agence : fichier, pose dans la baie, ouverture qui suit, remplacement. */
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, ajouterSegment, appliquer, contexte, deplacer, effacerEntites, modeleVide, type Modele } from "./geometrie-libre.js";
-import { ErreurComposant, composantDe, genreBaie, definitionDepuisFichier, facesComposant, lireFichierComposant, nombreBarreaux, poserComposant, regenererComposant, remplacerOccurrences, suivreOuvertures, type FichierComposant } from "./composants-l8.js";
+import { ajouterRectangle, ajouterSegment, appliquer, contexte, deplacer, effacerEntites, modeleVide, verrouillerOccurrences, modifierAnnotations, rattacherOccurrencesNiveau, type Modele } from "./geometrie-libre.js";
+import { ErreurComposant, composantDe, genreBaie, definitionDepuisFichier, facesComposant, lireFichierComposant, nombreBarreaux, poserComposant, regenererComposant, remplacerOccurrences, suivreOuvertures, preparerRemplacementComposants, remplacerComposants, type FichierComposant } from "./composants-l8.js";
+
+import { executerScript } from "./scripts.js";
+import { ajouterNiveau } from "./niveaux.js";
+import { lireModelePlanche } from "./delta.js";
 
 const v3 = (x: number, y: number, z: number) => ({ x, y, z });
 const FENETRE = JSON.stringify({ format: "fadi-composant/1", source: "Agence, détail menuiserie (essai)", nom: "Fenêtre bois", genre: "fenetre", cadre: { largeur: 0.06, profondeur: 0.07 }, vantaux: 2 });
@@ -134,5 +138,133 @@ describe("n° 88 — remplacer des occurrences", () => {
     const xs = xsTrou(s);
     expect(xs[xs.length - 1]! - xs[0]!).toBeCloseTo(0.9, 9);
     expect(() => remplacerOccurrences(rem.modele, [], d.definition)).toThrow(ErreurComposant);
+  });
+});
+
+describe("F05.5 — remplacement par un composant natif", () => {
+  function famille() {
+    const r=executerScript(`const a=planche.composant(planche.boite([0,0,0],1,2,1),'Source');
+const autre=planche.copier([a],[7,0,0],1);
+const g=planche.grouper([a],'Parent témoin');
+planche.copier([g],[0,7,0],1);
+planche.composant(planche.boite([12,0,0],1,1,3),'Destination');`,modeleVide());
+    expect(r.erreur).toBeNull();
+    const defs=Object.values(r.modele.definitions);
+    const source=defs.find(d=>d.nom==="Source")!.id,destination=defs.find(d=>d.nom==="Destination")!.id;
+    const occs=Object.values(r.modele.racine.occurrences);
+    const parents=occs.filter(o=>r.modele.definitions[o.definition]?.nom==="Parent témoin");
+    const chemins=parents.map(o=>[o.id,Object.values(r.modele.definitions[o.definition]!.contenu.occurrences)[0]!.id]);
+    const racine=occs.find(o=>o.definition===source)!;
+    return {m:r.modele,source,destination,chemins,racine};
+  }
+  function auChemin(m:Modele,ch:readonly string[]) {
+    let c=m.racine;
+    let occ:typeof c.occurrences[string]|undefined;
+    for(const id of ch){occ=c.occurrences[id];if(!occ)return;c=m.definitions[occ.definition]!.contenu;}
+    return occ;
+  }
+
+  it("remplace la cible physique d'un groupe partagé seul, sans propagation au groupe frère",()=>{
+    const {m,destination,source,chemins,racine}=famille();
+    expect(chemins[0]![1]).toBe(chemins[1]![1]);
+    const avant=auChemin(m,chemins[0]!)!;
+    const q={destination,cibles:[chemins[0]!]} as const;
+    expect(preparerRemplacementComposants(m,q)).toEqual({ok:true,nombre:1});
+    const r=remplacerComposants(m,q);
+    expect(r.remplaces).toBe(1);
+    expect(auChemin(r.modele,r.chemins[0]!)).toMatchObject({definition:destination,transformation:avant.transformation});
+    expect(auChemin(r.modele,chemins[1]!)?.definition).toBe(source);
+    expect(r.modele.racine.occurrences[racine.id]).toEqual(racine);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))).not.toBeNull();
+    expect(auChemin(m,chemins[0]!)?.definition).toBe(source);
+  });
+
+  it("remappe ensemble deux cibles sœurs devant un parent partagé",()=>{
+    const r=executerScript(`const a=planche.composant(planche.boite([0,0,0],1,2,1),'Source');
+const b=planche.copier([a],[3,0,0],1);
+const g=planche.grouper([a,...b],'Parent');
+planche.copier([g],[0,9,0],1);
+planche.composant(planche.boite([16,0,0],1,1,3),'Destination');`,modeleVide());
+    expect(r.erreur).toBeNull();
+    const m=r.modele;
+    const parents=Object.values(m.racine.occurrences).filter(o=>m.definitions[o.definition]?.nom==="Parent");
+    expect(parents).toHaveLength(2);
+    const def=m.definitions[parents[0]!.definition]!;
+    const children=Object.values(def.contenu.occurrences);
+    expect(children).toHaveLength(2);
+    const destination=Object.values(m.definitions).find(d=>d.nom==="Destination")!.id;
+    const q={destination,cibles:children.map(o=>[parents[0]!.id,o.id])};
+    const change=remplacerComposants(m,q);
+    expect(change.remplaces).toBe(2);
+    for(const [i,ch] of change.chemins.entries()) {
+      expect(ch[1]).not.toBe(children[i]!.id);
+      expect(auChemin(change.modele,ch)).toMatchObject({definition:destination,transformation:children[i]!.transformation});
+      expect(auChemin(change.modele,[parents[1]!.id,children[i]!.id])).toEqual(children[i]);
+    }
+  });
+
+  it("annonce et remplace les trois occurrences physiques d'une définition en gardant les attributs",()=>{
+    const {m,source,destination,racine}=famille();
+    const n=ajouterNiveau(m,{nom:"RDC",altitude:0,hauteur:3});
+    if(!n.ok)throw new Error(n.erreur);
+    const p=modifierAnnotations(n.modele,a=>{
+      a.balises.b1={id:"b1",nom:"Borne",couleur:"#121212",visible:true};
+      a.materiaux.m1={id:"m1",nom:"Cuivre",couleur:"#884422"};
+    }).modele;
+    const a=rattacherOccurrencesNiveau(p,[racine.id],n.id).modele;
+    const marque={...a,racine:{...a.racine,occurrences:{...a.racine.occurrences,[racine.id]:{
+      ...a.racine.occurrences[racine.id]!,balise:"b1",materiau:"m1",nom:"Instance témoin",donnees:{ext:{valeur:1}},
+    }}}};
+    const q={source,destination};
+    expect(preparerRemplacementComposants(marque,q)).toEqual({ok:true,nombre:3});
+    const r=remplacerComposants(marque,q);
+    expect(r.remplaces).toBe(3);
+    expect(r.chemins.every(ch=>auChemin(r.modele,ch)?.definition===destination)).toBe(true);
+    expect(r.modele.racine.occurrences[racine.id]).toEqual({...marque.racine.occurrences[racine.id]!,definition:destination});
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))).not.toBeNull();
+  });
+
+  it("refuse en bloc les verrous directs et parents, et déduplique exactement une cible",()=>{
+    const {m,source,destination,chemins,racine}=famille();
+    const direct=verrouillerOccurrences(m,[racine.id],true).modele;
+    const parent=verrouillerOccurrences(m,[chemins[1]![0]!],true).modele;
+    for(const v of [direct,parent]) {
+      const q={source,destination}, avant=JSON.stringify(v);
+      expect(preparerRemplacementComposants(v,q)).toEqual({ok:false,nombre:3,motif:"remplacement-verrou"});
+      expect(()=>remplacerComposants(v,q)).toThrow(ErreurComposant);
+      expect(JSON.stringify(v)).toBe(avant);
+    }
+    const ch=chemins[0]!, q={destination,cibles:[ch,ch]};
+    expect(preparerRemplacementComposants(m,q)).toEqual({ok:true,nombre:1});
+  });
+
+  it("rejette un cycle et deux cibles qui se recouvrent avant toute édition",()=>{
+    const r=executerScript(`const a=planche.composant(planche.boite([0,0,0],1,2,1),'Source');
+planche.composant([a],'Parent');
+planche.composant(planche.boite([9,0,0],1,2,1),'Autre');`,modeleVide());
+    expect(r.erreur).toBeNull();
+    const a=Object.values(r.modele.racine.occurrences).find(o=>r.modele.definitions[o.definition]!.nom==="Parent")!;
+    const alt=Object.values(r.modele.definitions).find(d=>d.nom==="Autre")!;
+    const b=Object.keys(r.modele.definitions[a.definition]!.contenu.occurrences)[0]!;
+    expect(preparerRemplacementComposants(r.modele,{destination:a.definition,cibles:[[a.id,b]]})).toMatchObject({ok:false,motif:"remplacement-cycle"});
+    expect(preparerRemplacementComposants(r.modele,{destination:alt.id,cibles:[[a.id,b],[a.id]]})).toMatchObject({ok:false,motif:"remplacement-chevauchement"});
+  });
+
+  it("préserve la découpe d'une baie compatible ; le suivi du document est idempotent",()=>{
+    const {m,face}=mur();
+    const a=poserComposant(m,{fichier:fichier(FENETRE),texte:FENETRE,nomFichier:"a.json",valeurs:{largeur:1.6,hauteur:1.2,allege:.9},decouper:true},{face});
+    const b=definitionDepuisFichier(a.modele,{fichier:fichier(FENETRE),texte:FENETRE,nomFichier:"b.json",valeurs:{largeur:1.9,hauteur:1.2}});
+    const q={destination:b.definition,cibles:[[a.occurrence]]};
+    expect(preparerRemplacementComposants(b.modele,q)).toEqual({ok:true,nombre:1});
+    const r=remplacerComposants(b.modele,q);
+    expect(trous(r.modele)).toBe(1);
+    expect(suivreOuvertures(b.modele,r.modele)).toBe(r.modele);
+    const bouge=deplacer(r.modele,[a.occurrence],v3(.3,0,0)).modele;
+    expect(trous(suivreOuvertures(r.modele,bouge))).toBe(1);
+    const tropGrand=definitionDepuisFichier(a.modele,{fichier:fichier(FENETRE),texte:FENETRE,nomFichier:"c.json",valeurs:{largeur:8,hauteur:1.2}});
+    const qc={destination:tropGrand.definition,cibles:[[a.occurrence]]};
+    expect(preparerRemplacementComposants(tropGrand.modele,qc)).toEqual({ok:false,nombre:1,motif:"remplacement-baie"});
+    expect(()=>remplacerComposants(tropGrand.modele,qc)).toThrow(ErreurComposant);
+    expect(trous(tropGrand.modele)).toBe(1);
   });
 });

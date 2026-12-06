@@ -160,7 +160,7 @@ export const MACHINE_BOITE = machinePointage(ID_BOITE, {
       if (Math.abs(z1 - z0) <= 1e-9) throw new ErreurL8("hauteur-boite");
       altitudes = { zmin: Math.min(z0, z1), zmax: Math.max(z0, z1) };
     }
-    const ids = objetsDansBoite(ctx.modele, boiteDeCoins(pts[0]!, pts[1]!, altitudes));
+    const ids = objetsDansBoite(ctx.modele, boiteDeCoins(pts[0]!, pts[1]!, altitudes), { ...(ctx.chemin ? { chemin: ctx.chemin } : {}), geometrieLibre: true });
     if (ids.length === 0) throw new ErreurL8("selection-vide");
     return { etat: initial(), selection: ids, outil: "selection" };
   },

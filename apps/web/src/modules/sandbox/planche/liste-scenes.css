@@ -26,6 +26,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Case de la série (F17) : sa largeur propre, sinon la règle des champs du panneau l'étire et écrase la vignette. */
+.sandbox-planche .planche-liste-scenes-ligne input[type="checkbox"] {
+  flex: none;
+  inline-size: auto;
+}
 .sandbox-planche .planche-liste-scenes-dossier {
   font-weight: 600;
 }
@@ -188,4 +193,36 @@
 [data-planche-scenes-lot] input:not([type="checkbox"]),
 [data-planche-scenes-lot] select {
   max-width: 100%;
+}
+
+.planche-liste-scenes-vignette {
+  display: block;
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.planche-liste-scenes .planche-liste-scenes-grille-mobile {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .planche-liste-scenes .planche-liste-scenes-grille-mobile {
+    display: inline-flex;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-arbre {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: .35rem;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-ligne.est-dossier {
+    grid-column: 1 / -1;
+  }
+
+  .planche-liste-scenes[data-planche-scene-grille="oui"] .planche-liste-scenes-vignette {
+    inline-size: 100%;
+    block-size: auto;
+    aspect-ratio: 16 / 9;
+  }
 }
