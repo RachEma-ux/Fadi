@@ -9,6 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint Mission Dot 07 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.
+- Dernière preuve : tests geodata-model 438 verts, typecheck vert, frontières conformes (branche reportée sur main).
+- Prochaine action : CI verte et relecture Codex, puis fusion par la veille ; les lots Mission Dot suivants (09, 11, 12-13, 14, 17) partent un à un.
+
 ## Dernier état vérifié
 
 - ADR-MOTEUR3D-01 « Accepté » le 3 décembre par le maître d’ouvrage ; règle `lib/moteur-3d` dans `frontieres.json` ; dossier `lib/moteur-3d/` pas encore créé
