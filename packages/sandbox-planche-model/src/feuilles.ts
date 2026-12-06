@@ -28,6 +28,7 @@ import { LIBELLES_D4C, type LibellesD4c, type NotePosee, type SurfaceFenetre, ty
 import { symbolesGabarit } from "./balises-l4.js";
 import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, projeterProfil, projeterToiture, verifierProfil, verifierToiture } from "./vues-profils-toiture.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
+import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
@@ -169,7 +170,11 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"])) && natureValide(w) && cotesD4aValides(w);
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"])) && natureValide(w) && cotesD4aValides(w) && ficheValide(w);
+}
+function ficheValide(w: { readonly ficheObjet?: unknown; readonly scene?: unknown; readonly coupe?: unknown; readonly elevation?: unknown; readonly nature?: unknown }): boolean {
+  return w.ficheObjet === undefined || (estVueFicheObjet(w.ficheObjet) && w.scene === null &&
+    w.coupe === "aucune" && w.elevation === undefined && w.nature === undefined);
 }
 /** (C2, D4a) Réglages de cotation : chaîne des niveaux et hauteur depuis le TN seulement sur une coupe. */
 function cotesD4aValides(w: Record<string, unknown>): boolean {
@@ -356,6 +361,7 @@ export function supprimerFeuille(m: Modele, id: Id): ResultatFeuille {
 }
 
 function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | null {
+  if (!ficheValide(f) || (f.ficheObjet && !sourceVueFicheObjetDisponible(m, f.ficheObjet))) return "scene";
   if (!echelleValide(f.echelle)) return "echelle";
   if (f.symboles !== undefined && typeof f.symboles !== "boolean") return "symboles";
   if (f.scene !== null && !m.annotations?.scenes?.[f.scene]) return "scene";
@@ -607,6 +613,7 @@ export const CALQUE_HABILLAGE = "habillage";
 const LIBELLES_CALQUES = { dessin: "Dessin sans balise", cotes: "Cotes", habillage: "Cadre, cartouche et titres" };
 /** Libellés du cartouche et titre de la vue de dessus : fournis par l'interface (bilingue). */
 export interface LibellesFeuille {
+  readonly ficheObjet?: Partial<Record<GenreVueFicheObjet | "reference" | "designation" | "dimensions" | "nonRenseigne", string>>;
   readonly vuePerimee?: string;
   readonly projet: string;
   readonly phase: string;
@@ -688,6 +695,8 @@ const LIBELLES_ELEVATION: LibellesElevation = { fini: "± 0 = sol fini {niveau}"
 const DESSUS: VueProjection = { direction: { x: 0, y: 0, z: -1 }, haut: { x: 0, y: 1, z: 0 } };
 const TIRETS_CACHE = [EPAISSEURS_TRAITS.cache * 8, EPAISSEURS_TRAITS.cache * 6];
 
+const LIBELLES_FICHE_OBJET = { face: "Face", dessus: "Dessus", coupe: "Coupe", isometrique: "Isométrique",
+  reference: "Référence", designation: "Désignation", dimensions: "Dimensions mesurées (X × Y × Z)", nonRenseigne: "Non renseigné" } as const;
 /** Cote projetée dans le repère d'une vue (m) : polylignes (attaches, ligne de cote, extrémités) et texte. */
 export interface CoteProjetee {
   readonly lignes: readonly (readonly P2[])[];
@@ -704,6 +713,11 @@ export interface CoteProjetee {
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
 export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
+  if (w.ficheObjet) {
+    const r = projeterVueFicheObjet(m, w.ficheObjet, w.echelle, o.format, o.precision, o.separateur);
+    return r.ok ? { scene: undefined, plan: r.plan, cotes: r.cotes }
+      : { scene: undefined, plan: { traits: [], poches: [], cadre: null }, cotes: [] };
+  }
   // (C2, D3b, D7-F11-060) Détail lié : la projection de sa source (même coupe, même modèle), rognée à son cadre.
   if (w.nature === "detail" && w.detail) {
     const d = w.detail;
@@ -888,6 +902,7 @@ function sommetsDistincts(l: readonly { readonly id: Id; readonly x: number; rea
 
 /** (C2, D5) Une référence explicite perdue ne doit pas produire silencieusement une autre vue. */
 function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): boolean {
+  if (w.ficheObjet) return !sourceVueFicheObjetDisponible(m, w.ficheObjet);
   if (w.nature === "detail" && w.detail) {
     const src = fenetres.find((x) => x.id === w.detail?.source);
     return !src || (src.nature !== "coupe" && src.nature !== "plan-etage") || vuePerimee(m, src, fenetres);
@@ -1064,7 +1079,9 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     const source = w.detail ? f.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0;
     const axo = w.nature === "axonometrie" && w.axo ? w.axo : undefined;
     const persp = w.nature === "perspective" && w.perspective ? w.perspective : undefined;
-    const titre = w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
+    const fiche = w.ficheObjet;
+    const libellesFiche = { ...LIBELLES_FICHE_OBJET, ...l.ficheObjet };
+    const titre = fiche ? (fiche.genre === "coupe" ? `${libellesFiche.coupe} · ${m.annotations?.plansDeCoupe[fiche.plan]?.nom ?? ""}` : libellesFiche[fiche.genre]) : w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
     // (C2, D3b, D7-F11-232) Gabarit de la coupe de rue : chaque ligne avec sa source, sinon « non évaluée » et en tirets.
     {
       for (const g of gabaritCoupe) {
@@ -1114,7 +1131,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
         }
       : {};
     // (C2, D3c) Axonométrie : échelle sur ses axes ; coupe perspective : pas d'échelle, faute de sens.
-    const titreEchelleW = axo ? (e: number) => `${titreEchelle(e)} ${ld.axes[axo.genre]}` : persp ? () => "" : titreEchelle;
+    const titreEchelleW = fiche?.genre === "isometrique" ? () => "" : axo ? (e: number) => `${titreEchelle(e)} ${ld.axes[axo.genre]}` : persp ? () => "" : titreEchelle;
     // (C2, D4a) Un texte de la vue posé sous le dessin (cote de contrôle, cote de la feuille) repousse aussi le titre.
     for (let j = debut; j < prims.length; j++) {
       const q = prims[j]!;
@@ -1122,7 +1139,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     }
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
-    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...((vv || w.nature === "detail") && !axo && !persp && p.traits.length && lw > 0 && hauteurDessin > 0 ? { mesurePapier: { largeur: lw, hauteur: hauteurDessin } } : {}), ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
+    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: fiche ? p.traits.length + p.poches.length === 0 : p.traits.length === 0, ...((vv || w.nature === "detail" || (fiche && fiche.genre !== "isometrique")) && !axo && !persp && p.traits.length && lw > 0 && hauteurDessin > 0 ? { mesurePapier: { largeur: lw, hauteur: hauteurDessin } } : {}), ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!fiche && !w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
@@ -1162,6 +1179,26 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   champ(x0, 2, l.date, f.cartouche.date);
   champ(x0 + 110, 2, l.numero, f.numero, true);
   champ(x0 + 145, 2, l.indice, f.indice, true);
+  // Cartouche d'objet à côté du projet : les références sont déclarées, les dimensions viennent du repère de l'objet.
+  const occurrenceFiche = f.fenetres.find(w => w.ficheObjet)?.ficheObjet?.occurrence;
+  if (occurrenceFiche) {
+    const lib = { ...LIBELLES_FICHE_OBJET, ...l.ficheObjet };
+    const a = donneesFicheObjet(m, occurrenceFiche);
+    const x = cadre.x;
+    const largeur = x0 - x - 4;
+    if (largeur > 35) {
+      prims.push({ genre: "cadre", x, y: y0, largeur, hauteur: 3 * R, epaisseur: 0.5 });
+      const cadrer = (texte: string) => {
+        let coupe = texte;
+        while (coupe.length > 1 && largeurTexte(coupe + "…", 3) > largeur - 4) coupe = coupe.slice(0, -1);
+        return coupe.length < texte.length ? coupe + "…" : texte;
+      };
+      champ(x, 0, lib.reference, cadrer((a.ok ? a.donnees.reference : null) ?? lib.nonRenseigne));
+      champ(x, 1, lib.designation, cadrer((a.ok ? a.donnees.designation : null) ?? lib.nonRenseigne));
+      const mm = new Intl.NumberFormat(sep === "," ? "fr" : "en", { maximumFractionDigits: 1, useGrouping: false });
+      champ(x, 2, lib.dimensions, a.ok ? cadrer(a.donnees.dimensions.map(v => mm.format(v * 1000)).join(" × ") + " mm") : lib.nonRenseigne);
+    }
+  }
   // (C2, D1b) Mire de 100 mm au-dessus du cartouche : à vérifier au réglet sur le papier imprimé.
   let mire: CompositionFeuille["mire"] = null;
   if (f.mire !== false) {

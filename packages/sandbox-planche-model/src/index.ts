@@ -104,6 +104,8 @@ export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
 export * from "./feuilles.js";
 export * from "./feuille-trio.js";
+export * from "./fiche-objet-geometrie.js";
+export * from "./fiche-objet.js";
 export * from "./vues-derivees.js";
 export * from "./echelles.js";
 export * from "./sorties.js";

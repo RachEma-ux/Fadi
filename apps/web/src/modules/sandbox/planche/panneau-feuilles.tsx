@@ -1197,6 +1197,7 @@ export function PanneauFeuilles({
           )}
           <div className="planche-debit-barre planche-feuilles-pile" role="toolbar" aria-label={t("planche.feuilles.barre")}>
             {bouton("nouvelle-feuille")}
+            {bouton("fiche-objet")}
             {bouton("supprimer-feuille")}
           </div>
         </div>
