@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
+  indexPasPourInstant, affichageChamp, animationPermise, bornesValeurs, coinsGrille, etapeBornee, grilleDuPas, imageGrille, libelleEchantillon, LIBELLES_MOTIF_RECIT,
   LIBELLES_NIVEAU, lireCoordonnee, projetableSurCarte,
 } from "./champs-ops";
 import type { GrilleServie, PasServi } from "./client";
@@ -71,6 +71,13 @@ describe("champs et récits (SU-6c) : logique du volet", () => {
     expect(etapeBornee(5, 3)).toBe(2);
     expect(etapeBornee(-1, 3)).toBe(0);
     expect(etapeBornee(0, 0)).toBe(0);
+  });
+
+  it("instant d'une étape : pas exact par valeur temporelle, sinon aucun pas (jamais le premier à sa place)", () => {
+    const pas = [{ instant: "2026-01-01T00:00:00Z" }, { instant: "2026-01-01T06:00:00Z" }];
+    expect(indexPasPourInstant(pas, "2026-01-01T07:00:00+01:00")).toBe(1);
+    expect(indexPasPourInstant(pas, "2026-01-01T03:00:00Z")).toBeNull();
+    expect(indexPasPourInstant(pas, "pas une date")).toBeNull();
   });
 
   it("libellés : chaque niveau et chaque motif de récit est nommé", () => {

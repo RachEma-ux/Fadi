@@ -129,5 +129,16 @@ export function lireCoordonnee(texte: string): number | null {
   return Number.isFinite(x) ? x : null;
 }
 
+/**
+ * Pas de la couche qui porte exactement l'instant demandé, comparé par sa valeur temporelle (notations ISO équivalentes
+ * acceptées) ; null si l'instant tombe entre deux pas ou hors période : jamais un autre pas à sa place.
+ */
+export function indexPasPourInstant(pas: readonly { instant: string }[], instant: string): number | null {
+  const t = Date.parse(instant);
+  if (!Number.isFinite(t)) return null;
+  const i = pas.findIndex((p) => Date.parse(p.instant) === t);
+  return i < 0 ? null : i;
+}
+
 /** Étape suivante / précédente bornée. */
 export const etapeBornee = (i: number, nombre: number): number => (nombre <= 0 ? 0 : Math.min(nombre - 1, Math.max(0, i)));

@@ -11,7 +11,7 @@ import { capacitesRendu, type NiveauScientifique } from "@parcours/geodata-model
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
-  affichageChamp, animationPermise, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
+  affichageChamp, animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
   projetableSurCarte, type AffichageChamp,
 } from "../champs-ops";
 
@@ -46,7 +46,12 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
   const [echantillon, setEchantillon] = useState<{ e: EchantillonRecu | null; erreur: string | null } | null>(null);
   const [recit, setRecit] = useState<RecitRecu | null>(null);
   const [etape, setEtape] = useState(0);
+  /** Instant d'une étape de récit qui tombe entre deux pas : dit, jamais remplacé par un autre pas. */
+  const [instantHorsPas, setInstantHorsPas] = useState<string | null>(null);
   const minuterie = useRef<number | null>(null);
+  /** Numéros des dernières demandes : une réponse tardive d'une sélection précédente est ignorée. */
+  const demandeCouche = useRef(0);
+  const demandeValeur = useRef(0);
 
   useEffect(() => {
     Promise.all([apiChamps.champs(), apiChamps.recits()])
@@ -54,17 +59,25 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
       .catch((e) => { setErreur(message(e)); setChamps([]); setRecits([]); });
   }, []);
 
-  const ouvrir = useCallback(async (id: string, instant?: string) => {
-    setErreur(null); setEchantillon(null); setLecture(false);
+  /** Ouvre une couche : révision courante, ou la révision citée par un récit (jamais remplacée par la courante). */
+  const ouvrir = useCallback(async (id: string, o: { revision?: string; instant?: string } = {}) => {
+    const n = ++demandeCouche.current;
+    setErreur(null); setLecture(false);
     try {
-      const c = await apiChamps.champ(id);
-      const i = instant ? Math.max(0, c.couche.pas.findIndex((p) => p.instant === instant)) : 0;
-      setOuvert(c); setPas(i);
-    } catch (e) { setOuvert(null); setErreur(message(e)); }
+      const c = await apiChamps.champ(id, o.revision);
+      if (n !== demandeCouche.current) return;
+      const i = o.instant === undefined ? 0 : indexPasPourInstant(c.couche.pas, o.instant);
+      setOuvert(c); setPas(i ?? 0); setInstantHorsPas(i === null ? o.instant ?? null : null);
+    } catch (e) { if (n === demandeCouche.current) { setOuvert(null); setErreur(message(e)); } }
   }, []);
 
+  // Une lecture au point ne vaut que pour sa couche, sa révision, son instant et ses coordonnées : effacée dès qu'un
+  // de ces choix change, et une réponse en retard pour une sélection précédente est ignorée.
+  useEffect(() => { demandeValeur.current++; setEchantillon(null); }, [ouvert, pas, instantHorsPas, saisie.x, saisie.y]);
+
   // Carte : la couche ouverte au pas choisi ; retirée à la fermeture du volet.
-  useEffect(() => { onAfficher(ouvert ? affichageChamp({ niveau: ouvert.niveau, crs: ouvert.crs, pas: ouvert.couche.pas }, pas) : null); }, [ouvert, pas, onAfficher]);
+  // Un instant hors des pas n'affiche aucune grille (aucune interpolation d'image) ; la lecture au point l'interpole.
+  useEffect(() => { onAfficher(ouvert && instantHorsPas === null ? affichageChamp({ niveau: ouvert.niveau, crs: ouvert.crs, pas: ouvert.couche.pas }, pas) : null); }, [ouvert, pas, instantHorsPas, onAfficher]);
   useEffect(() => () => onAfficher(null), [onAfficher]);
 
   // Animation : E2 / E3 seulement, un pas par seconde.
@@ -77,10 +90,11 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
 
   const lire = async () => {
     if (!ouvert) return;
-    const x = lireCoordonnee(saisie.x), y = lireCoordonnee(saisie.y), instant = ouvert.couche.pas[pas]?.instant;
+    const x = lireCoordonnee(saisie.x), y = lireCoordonnee(saisie.y), instant = instantHorsPas ?? ouvert.couche.pas[pas]?.instant;
     if (x === null || y === null || !instant) { setEchantillon({ e: null, erreur: "x et y : deux nombres dans le repère de la couche." }); return; }
-    try { setEchantillon({ e: await apiChamps.echantillon(ouvert.id, x, y, instant), erreur: null }); }
-    catch (e) { setEchantillon({ e: null, erreur: message(e) }); }
+    const n = ++demandeValeur.current;
+    try { const e = await apiChamps.echantillon(ouvert.id, ouvert.revision, x, y, instant); if (n === demandeValeur.current) setEchantillon({ e, erreur: null }); }
+    catch (e) { if (n === demandeValeur.current) setEchantillon({ e: null, erreur: message(e) }); }
   };
 
   const ouvrirRecit = async (id: string) => {
@@ -95,7 +109,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
     const e = recit.recit.etapes[k];
     if (e?.vue) onVue({ centre: e.vue.centre, zoom: e.vue.zoom, ...(e.vue.cap === undefined ? {} : { cap: e.vue.cap }) });
     const ref = e?.references.find((r) => r.sorte === "champ");
-    if (ref) void ouvrir(ref.id, e?.instant);
+    if (ref) void ouvrir(ref.id, { revision: ref.revision, ...(e?.instant === undefined ? {} : { instant: e.instant }) });
   };
 
   if (champs === null || recits === null) return <p className="gd-discret" data-gd-champs-chargement>Lecture des champs…</p>;
@@ -112,7 +126,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
       {champs.length === 0
         ? <div className="gd-source-vide" data-gd-champs-vide><p><strong>Aucun champ chargé en base</strong></p><p>Un champ n'apparaît qu'une fois chargé par la chaîne d'import depuis une version publiée et qualifiée ; l'interface n'en garde aucune copie.</p></div>
         : <ul className="gd-champs-liste">{champs.map((c) => <li key={c.id}>
-          <button type="button" aria-pressed={ouvert?.id === c.id} onClick={() => void ouvrir(c.id)} data-gd-champ={c.id}>
+          <button type="button" aria-pressed={ouvert?.id === c.id} onClick={() => { setInstantHorsPas(null); void ouvrir(c.id); }} data-gd-champ={c.id}>
             <span translate="no">{c.id}</span> <Niveau niveau={c.niveau} /> <span className="gd-discret" translate="no">{`${c.unite} · ${c.crs}`}</span> <span className="gd-discret">{`${c.instants.length} pas`}</span>
           </button>
         </li>)}</ul>}
@@ -120,6 +134,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
 
     {ouvert && capacites && <section className="gd-champ-ouvert" aria-label="Couche ouverte" data-gd-champ-ouvert={ouvert.id} data-gd-champ-niveau={ouvert.niveau}>
       <h3><span translate="no">{ouvert.id}</span> <span className="gd-discret">{`révision ${ouvert.revision}`}</span></h3>
+      {!ouvert.courante && <p className="gd-discret" data-gd-champ-revision-remplacee>Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.</p>}
       <p><Niveau niveau={ouvert.niveau} /> {PORTEE_NIVEAU[ouvert.niveau]}</p>
       <dl className="gd-champ-preuve">
         <dt>Repère</dt><dd translate="no">{ouvert.crs}</dd>
@@ -131,7 +146,9 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
       </dl>
       {!projetableSurCarte(ouvert.crs) && <p className="gd-discret" data-gd-champ-hors-carte>Repère projeté : la couche n'est pas posée sur la carte (aucune conversion implicite) ; lisez une valeur au point dans son repère.</p>}
       {ouvert.couche.pas.length > 0 && <div className="gd-champ-pas">
-        <label>Instant <select value={pas} onChange={(e) => { setLecture(false); setPas(Number(e.target.value)); }} data-gd-champ-instant>
+        {instantHorsPas !== null && <p className="gd-discret" data-gd-champ-instant-hors-pas>{`Instant de l'étape entre deux pas de la couche (${instantHorsPas}) : aucune grille affichée ; la lecture au point l'interpole.`}</p>}
+        <label>Instant <select value={instantHorsPas === null ? pas : ""} onChange={(e) => { setLecture(false); setInstantHorsPas(null); setPas(Number(e.target.value)); }} data-gd-champ-instant>
+          {instantHorsPas !== null && <option value="" disabled>{instantHorsPas}</option>}
           {ouvert.couche.pas.map((p, i) => <option key={p.instant} value={i} translate="no">{p.instant}</option>)}
         </select></label>
         {animationPermise(ouvert.niveau, ouvert.couche.pas.length)
@@ -148,6 +165,7 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
         <button type="submit">Lire la valeur au point</button>
       </form>
       {echantillon && <p data-gd-champ-valeur>{echantillon.erreur ?? (echantillon.e ? libelleEchantillon(echantillon.e) : "")}</p>}
+      {echantillon?.e && <p className="gd-discret" translate="no">{`x ${echantillon.e.x} · y ${echantillon.e.y} · ${echantillon.e.instant} · ${echantillon.e.revision}`}</p>}
     </section>}
 
     <section aria-label="Récits" data-gd-recits>

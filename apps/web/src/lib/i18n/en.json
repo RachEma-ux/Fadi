@@ -16143,5 +16143,7 @@
 "Aucune valeur : niveau illustratif (E0)": "No value: illustrative level (E0)",
 "Non évaluée (hors grille, hors période ou lacune)": "Not evaluated (outside the grid, outside the period or gap)",
 "{0} (est {1}, nord {2})": "{0} (east {1}, north {2})",
-"Lecture des champs": "Reading fields"
+"Lecture des champs": "Reading fields",
+"Instant de l'étape entre deux pas de la couche ({0}) : aucune grille affichée ; la lecture au point l'interpole.": "The step's instant falls between two time steps of the layer ({0}): no grid shown; the point reading interpolates it.",
+"Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision."
 }

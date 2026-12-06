@@ -478,8 +478,8 @@ export const apiChamps = {
   /** Couche courante (ou `revision`) ; 409 `champ_non_qualifie` si une version citée n'est plus qualifiée. */
   champ: (id: string, revision?: string) => appeler<ChampRecu>(`/champs/${encodeURIComponent(id)}${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`),
   /** x, y dans le repère de la couche (aucune conversion implicite). */
-  echantillon: (id: string, x: number, y: number, instant: string) =>
-    appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ x: String(x), y: String(y), instant })}`),
+  echantillon: (id: string, revision: string, x: number, y: number, instant: string) =>
+    appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ revision, x: String(x), y: String(y), instant })}`),
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
