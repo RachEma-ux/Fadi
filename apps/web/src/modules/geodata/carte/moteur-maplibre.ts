@@ -333,8 +333,28 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Couches dont la valeur absente est hachurée sur la carte (P10) : attribut lisible par la recette, aucun rendu.
     conteneur.setAttribute("data-gd-hachures", voulues.filter((id) => carte.getLayer(`${id}-absentes`) && carte.getLayoutProperty(`${id}-absentes`, "visibility") === "visible").map((id) => id.slice(PREFIXE.length)).join(" "));
     (carte.getSource("gd-zones") as GeoJSONSource).setData(d.zones as FeatureCollection);
+    peindreColorgram(d.colorgram ?? []);
     attribution.options.customAttribution = [...d.attributions, ...(fond.attribution ? [fond.attribution] : [])];
     (attribution as unknown as { _updateAttributions(): void })._updateAttributions();
+  }
+
+  // Colorgram CG-E : couleur native de chaque propriété repeinte, relue avant la première peinture et rendue ensuite.
+  type ProprietePeinture = Parameters<CarteMapLibre["setPaintProperty"]>[1];
+  const natifsColorgram = new Map<string, Parameters<CarteMapLibre["setPaintProperty"]>[2]>();
+  function peindreColorgram(peintures: readonly { calque: string; propriete: string; valeur: string }[]) {
+    const voulues = new Map(peintures.map((p) => [`${p.calque}\u0000${p.propriete}`, p]));
+    for (const [cle, natif] of natifsColorgram) {
+      if (voulues.has(cle)) continue;
+      const [calque, propriete] = cle.split("\u0000") as [string, ProprietePeinture];
+      if (carte.getLayer(calque)) carte.setPaintProperty(calque, propriete, natif);
+      natifsColorgram.delete(cle);
+    }
+    for (const [cle, p] of voulues) {
+      if (!carte.getLayer(p.calque)) continue;
+      if (!natifsColorgram.has(cle)) natifsColorgram.set(cle, carte.getPaintProperty(p.calque, p.propriete as ProprietePeinture));
+      carte.setPaintProperty(p.calque, p.propriete as ProprietePeinture, p.valeur);
+    }
+    conteneur.setAttribute("data-gd-colorgram", [...voulues.values()].map((p) => `${p.calque}:${p.propriete}=${p.valeur}`).join(" "));
   }
 
   /** Source des points d'étiquette d'une couche (un point par entité), lue seulement une fois un texte demandé. */

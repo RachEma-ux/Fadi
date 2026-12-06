@@ -61,6 +61,12 @@ export function appliquer(session: SessionColorgram, profile = COLORGRAM_DEFAULT
   return { ...session, applied: session.draft, appliedStyle: resolvePalette(session.draft, profile) };
 }
 
+/** « Rétablir les couleurs natives » : la palette appliquée redevient l'origine (rien à peindre) ; le brouillon et l'historique sont gardés. */
+export function retirerApplique(session: SessionColorgram, profile = COLORGRAM_DEFAULT_PROFILE): SessionColorgram {
+  const origine = originalColorgramPalette();
+  return { ...session, applied: origine, appliedStyle: resolvePalette(origine, profile) };
+}
+
 /** Réhydrate un instantané JSON en conservant exactement le style appliqué et le curseur. */
 export function validateColorgramSession(value: unknown): ValidationColorgram<SessionColorgram> {
   if (!record(value) || value["schemaVersion"] !== 1) return invalid("schemaVersion");
