@@ -83,6 +83,7 @@ La tâche historique « Veille GitHub et préprod » et les règles de fusion r�
 | PR ouvertes | liste des PR, check-runs de la tête | verte / rouge / en cours ; job relancé (tentative 2) |
 | Remarques Codex | fils de relecture de chaque PR | non résolus ou sans réponse |
 | Conflits et piles | `analyses/suivi/outils/veille-github.sh` (git local) | retard sur main, conflit, branche empilée |
+| Candidates à une CI parallèle | `analyses/suivi/outils/ci-parallele.sh --journal <veille-journal.txt>` (1 appel API pour les PR, 1 pour main, le reste en git local) | paires de PR pouvant tourner en CI ensemble (jamais plus de 2), raisons d'exclusion ; **repérage seul** : la règle de fusion (E-32) et `ci.yml` restent inchangés tant que la phase 2 n'est pas décidée |
 | Runners | runs `queued` | attente la plus longue |
 | Préprod | règle du déployeur (§ 6) | heure attendue ; seule la capture de Roch fait foi |
 
@@ -170,6 +171,7 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
+- 06.12.2026 18 h 35 : repérage des candidates à une CI parallèle (`ci-parallele.sh`, test `ci-parallele.test.sh`), lancé à chaque passage ; aucune règle de fusion changée (Roch, 6.12 18 h 26).
 - 30.11.2026 11 h 05 : règle 11, contrôles d'ouverture d'une PR (ci.yml, pictogrammes uniques, filechooser), E-FADI-42 (coordinateur).
 - 29.11.2026 21 h 31 : règle 10, entrées de JOURNAL / DECISIONS versées par la veille (Roch, point 51, option A).
 - 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).
