@@ -29,6 +29,7 @@ porte.onmessage = (e) => {
   porte.onmessage = null;
   const { code, modele, selection, dans } = e.data;
   for (const nom of RETIRES) retirer(nom);
+  // Les éditions personnelles restent dans cette copie ; elles ne sont pas exposées au SDK.
   const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), avantExecution: fermerLecteurs });
   repondre({ journal: r.journal, crees: r.crees, erreur: r.erreur, modele: r.modele === modele ? null : r.modele });
 };

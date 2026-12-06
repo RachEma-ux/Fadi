@@ -23,10 +23,12 @@ import {
   copier,
   deplacer,
   effacerEntites,
+  baliserEntites, instancesEditees, mettreAEchelle, peindreFaces, peindreOccurrences,
   grouper,
   pousserTirer,
   tourner,
 } from "./geometrie-libre.js";
+import { centreSelectionRejouable } from "./outils/commun-modif.js";
 import { type Vec3, dist, v3 } from "./vecteur.js";
 
 // ————————————————————————————————————————————————————————————— Scripts personnels
@@ -166,6 +168,11 @@ export const MESSAGES_ERREUR_SCRIPT = {
   arete: "{fonction} : « {id} » n'est pas une arête.",
   limite: "Script arrêté : plus de {max} opérations de dessin.",
   texte: "Script trop long : au plus {max} caractères.",
+  "selection-edition": "{fonction} : sélection vide, verrouillée ou incompatible.",
+  "ressource-edition": "{fonction} : ressource introuvable ou ambiguë (« {nom} »).",
+  "pivot-edition": "{fonction} : le centre de la sélection ne peut pas être calculé.",
+  "facteur-edition": "{fonction} : facteur positif compris entre 0,001 et 1 000 attendu."
+
 } as const;
 export type CleErreurScript = keyof typeof MESSAGES_ERREUR_SCRIPT;
 type Args = Readonly<Record<string, string>>;
@@ -219,6 +226,9 @@ export const FONCTIONS_SCRIPT = [
   "selection", "faces", "aretes", "objets", "genre", "aire", "longueur", "points", "nom", "parametre", "afficher",
 ] as const;
 export type FonctionScript = (typeof FONCTIONS_SCRIPT)[number];
+export const FONCTIONS_SCRIPT_PERSONNELLES = ["peindre","changerBalise","mettreAEchelle"] as const;
+export type FonctionScriptPersonnelle = typeof FONCTIONS_SCRIPT_PERSONNELLES[number];
+
 
 const montrer = (v: unknown): string => {
   let s: string;
@@ -273,6 +283,10 @@ export interface OptionsFonctionsPlanche {
 export interface FonctionsPlanche {
   /** Les fonctions de l'objet `planche`, liées à ce modèle de travail. */
   readonly api: Readonly<Record<FonctionScript, (...a: unknown[]) => unknown>>;
+  /** Primitives d'édition privées de l'éditeur de scripts ; le SDK et les agents ne reçoivent que api. */
+  readonly editionPersonnelle: Readonly<Record<FonctionScriptPersonnelle,(v:unknown)=>void>>;
+  readonly refusEdition: () => ErreurScript | null;
+
   /** Modèle de travail, après les opérations déjà faites. Le modèle d'entrée n'est jamais modifié. */
   readonly modele: () => Modele;
   /** Objets et éléments créés qui existent encore. */
@@ -440,7 +454,57 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     },
   };
 
-  return { api: Object.freeze(api), modele: () => m, crees: () => { const c = ctx(); return [...crees].filter((id) => existe(c, id)); }, existe: (id) => existe(ctx(), id),
+  let refusEdition: ErreurScript | null=null;
+  const isole = (f:(v:unknown)=>void)=>(v:unknown)=>{
+    if(refusEdition)throw refusEdition;
+    try{f(v);}
+    catch(err){
+      refusEdition=err instanceof ErreurScript?err:new ErreurScript("execution",{texte:err instanceof Error?err.message:String(err)});
+      throw refusEdition;
+    }
+  };
+  function selectionEdition(fonction: FonctionScriptPersonnelle, peinture=false):Id[] {
+    const c=ctx(),selection=[...new Set(options.selection??[])];
+    const incompatible=selection.some(id=>{
+      const occ=c.occurrences[id],f=c.faces[id],a=c.aretes[id];
+      const b=(occ??f??a)?.balise;
+      return !(occ||f||(!peinture&&a)) || occ?.verrouille || (b&&m.annotations?.balises?.[b]?.verrouillee);
+    });
+    if(!selection.length||incompatible||(dans!==undefined&&instancesEditees(m,dans)>1))throw new ErreurScript("selection-edition",{fonction});
+    return selection;
+  }
+  function ressource<T extends {readonly id:Id; readonly nom:string}>(fonction: FonctionScriptPersonnelle, v:unknown, table:Readonly<Record<Id,T>>|undefined): T {
+    if(typeof v==="string"){
+      const propre=v.trim().normalize("NFC");
+      if(propre&&table&&Object.hasOwn(table,propre))return table[propre]!;
+      const nom=propre.toLocaleLowerCase("fr");
+      const trouve=Object.values(table??{}).filter(x=>x.nom.trim().normalize("NFC").toLocaleLowerCase("fr")===nom);
+      if(nom&&trouve.length===1)return trouve[0]!;
+    }
+    throw new ErreurScript("ressource-edition",{fonction,nom:montrer(v)});
+  }
+  const editionPersonnelle = Object.freeze({
+    peindre:isole(v=>{
+      const selection=selectionEdition("peindre",true), c=ctx(), matiere=ressource("peindre",v,m.annotations?.materiaux);
+      const faces=selection.filter(id=>!!c.faces[id]), objets=selection.filter(id=>!!c.occurrences[id]);
+      if(faces.length)operer(peindreFaces(m,faces,matiere.id,o));
+      if(objets.length)operer(peindreOccurrences(m,objets,matiere.id,o));
+    }),
+    changerBalise:isole(v=>{
+      const selection=selectionEdition("changerBalise");
+      const b=v===null?null:ressource("changerBalise",v,m.annotations?.balises);
+      if(b?.verrouillee)throw new ErreurScript("selection-edition",{fonction:"changerBalise"});
+      operer(baliserEntites(m,selection,b?.id??null,o));
+    }),
+    mettreAEchelle:isole(v=>{
+      const selection=selectionEdition("mettreAEchelle");
+      if(typeof v!=="number"||!Number.isFinite(v)||v<.001||v>1000)throw new ErreurScript("facteur-edition",{fonction:"mettreAEchelle"});
+      const centre=centreSelectionRejouable({modele:m,selection,separateurDecimal:".",...o},selection);
+      if(!centre)throw new ErreurScript("pivot-edition",{fonction:"mettreAEchelle"});
+      if(v!==1)operer(mettreAEchelle(m,selection,centre,v,o));
+    }),
+  });
+  return { api: Object.freeze(api), editionPersonnelle, refusEdition:()=>refusEdition, modele: () => m, crees: () => { const c = ctx(); return [...crees].filter((id) => existe(c, id)); }, existe: (id) => existe(ctx(), id),
     appliquer: (r) => operer(r),
     figer: () => {
       const [m0, operations0, crees0] = [m, operations, [...crees]];
@@ -485,7 +549,11 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
   const base = decalageLignes();
   options.avantExecution?.();
   try {
-    fn(f.api);
+    // Le SDK des extensions et les agents gardent f.api à l'identique.
+    fn(Object.freeze({...f.api,...f.editionPersonnelle}));
+    const r=f.refusEdition();
+    if(r)return refus(r);
+
   } catch (e) {
     const brut = ligneDansPile(e instanceof Error ? e.stack : undefined);
     const lignes = code.split("\n").length;

@@ -209,8 +209,6 @@ const COMMANDES_EN_ATTENTE: Readonly<Record<string, "O-1" | "O-2" | "O-3" | "L9"
   "inverser-faces": "L9",
   masquer: "L9",
   "orienter-faces": "L9",
-  "reinitialiser-echelle": "L9",
-  "reinitialiser-inclinaison": "L9",
   "texture-unique": "L9",
   "zoom-selection": "L9",
 };

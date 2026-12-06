@@ -40,6 +40,7 @@ import { estCalageTexture } from "./calage-texture.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
+import { estConfigurationMetreClasse, type ConfigurationMetreClasse } from "./metre-classe-configuration.js";
 import { estReglagesPresentation, type ReglagesPresentation } from "./presentation.js";
 import { estEnsembleExigences, type EnsembleExigences } from "./exigences-bim.js";
 import type { Annotations, Balise, CorrespondanceImport, Cote, Extrusion, Guide, LienPiece, Local, Feuille, Materiau, MotifHachure, Mur, Niveau, PlanDeCoupe, ReglagesPlanche, Repere, Scene, TexteAnnotation } from "./annotations.js";
@@ -98,6 +99,7 @@ export interface DeltaAnnotations {
   readonly planDeVol?: PlanDeVol | null;
   readonly presentation?: ReglagesPresentation | null;
   readonly exigencesBim?: EnsembleExigences | null;
+  readonly metreClasse?: ConfigurationMetreClasse | null;
 }
 
 export interface DeltaPlanche {
@@ -198,6 +200,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.exigencesBim = ab.exigencesBim ?? null;
     a = true;
   }
+  if (!memeValeur(aa.metreClasse, ab.metreClasse)) {
+    an.metreClasse = ab.metreClasse ?? null;
+    a = true;
+  }
   if (a) delta.annotations = an;
   if (avant.prochainId !== apres.prochainId) delta.prochainId = apres.prochainId;
   return Object.keys(delta).length ? delta : null;
@@ -264,6 +270,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.exigencesBim !== undefined) {
       if (delta.annotations.exigencesBim === null) delete an["exigencesBim"];
       else an["exigencesBim"] = delta.annotations.exigencesBim;
+    }
+    if (delta.annotations.metreClasse !== undefined) {
+      if (delta.annotations.metreClasse === null) delete an["metreClasse"];
+      else an["metreClasse"] = delta.annotations.metreClasse;
     }
     annotations = an as unknown as Annotations;
   }
@@ -445,6 +455,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
+    if (an["metreClasse"] !== undefined && !estConfigurationMetreClasse(an["metreClasse"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
@@ -471,6 +482,8 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
         if (!(t === null || estPlanDeVol(t))) return false;
       } else if (k === "presentation") {
         if (!(t === null || estReglagesPresentation(t))) return false;
+      } else if (k === "metreClasse") {
+        if (t !== null && !estConfigurationMetreClasse(t)) return false;
       } else if (k === "exigencesBim") {
         if (!(t === null || estEnsembleExigences(t))) return false;
       } else return false;

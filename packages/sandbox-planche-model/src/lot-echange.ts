@@ -16,6 +16,7 @@ export const LIBELLES_SORTIE: Readonly<Record<SortieLot, string>> = {
   pdf: "PDF des feuilles",
   csv: "CSV du débit",
   png: "Image PNG de la vue",
+  "images-scenes": "Images des scènes",
 };
 
 /** Fichier produit par une sortie. */

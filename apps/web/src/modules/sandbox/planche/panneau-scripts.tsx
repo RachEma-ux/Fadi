@@ -13,6 +13,11 @@ import { afficherRaccourci } from "./outils-planche";
 import { DELAI_SCRIPT_MS } from "./scripts-execution";
 import { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
+const EXEMPLES_EDITION = {
+  peindre: 'planche.peindre("Nom de la matière");',
+  changerBalise: 'planche.changerBalise("Nom de la balise");',
+  mettreAEchelle: "planche.mettreAEchelle(2);",
+} as const;
 const arreterTouche = (e: { stopPropagation(): void }) => e.stopPropagation();
 const SECONDES = String(DELAI_SCRIPT_MS / 1000);
 
@@ -191,6 +196,18 @@ export function PanneauScripts({
               <dd>{t(`planche.scripts.fonction.${f}`)}</dd>
             </div>
           ))}
+          {(Object.keys(EXEMPLES_EDITION) as (keyof typeof EXEMPLES_EDITION)[]).map((f) => {
+            const code = edite.code + (edite.code && !edite.code.endsWith("\n") ? "\n" : "") + EXEMPLES_EDITION[f];
+            return <div key={f}>
+              <dt><code>{EXEMPLES_EDITION[f]}</code></dt>
+              <dd>{t(`planche.scripts.fonction.${f}`)}{" "}
+                <button type="button" disabled={code.length > MAX_CODE_SCRIPT}
+                  data-planche-scripts-inserer={f} onClick={() => onEdite({ ...edite, code })}>
+                  {t("planche.scripts.inserer-exemple")}
+                </button>
+              </dd>
+            </div>;
+          })}
         </dl>
       </details>
       <p className="inspecteur-aide">{t("planche.scripts.surete", { secondes: SECONDES })}</p>

@@ -11,7 +11,7 @@ import { COMMANDES_LOT, type Disponibilite, type IdCommandeLot } from "./command
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-const SORTIES: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
+const SORTIES: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
 
 export interface LigneRegistreLot {
   readonly id: string;
@@ -30,6 +30,9 @@ export function PanneauLotEchange({
   sorties,
   onSortie,
   details,
+  configurerImages,
+  progressionImages,
+  annulerImages,
   destinataire,
   onDestinataire,
   registre,
@@ -46,6 +49,9 @@ export function PanneauLotEchange({
   sorties: ReadonlySet<SortieLot>;
   onSortie: (s: SortieLot, v: boolean) => void;
   details: Readonly<Partial<Record<SortieLot, string>>>;
+  configurerImages?: () => void;
+  progressionImages?: string | null;
+  annulerImages?: (() => void) | undefined;
   destinataire: string;
   onDestinataire: (v: string) => void;
   registre: readonly LigneRegistreLot[];
@@ -79,6 +85,9 @@ export function PanneauLotEchange({
           </label>
         ))}
       </div>
+      {sorties.has("images-scenes")&&configurerImages&&<button type="button" disabled={!!annulerImages} onClick={configurerImages}>{t("planche.f14.3.reglages")}</button>}
+      {progressionImages&&<p role="status">{progressionImages}</p>}
+      {annulerImages&&<button type="button" onClick={annulerImages}>{t("planche.f14.3.annuler")}</button>}
       <div className="planche-lot-ligne">
         <span>{t("planche.lot.destinataire")}</span>
         <input type="text" value={destinataire} onKeyDown={arreter} onChange={(e) => onDestinataire(e.target.value)} aria-label={t("planche.lot.destinataire")} data-planche-lot-destinataire />

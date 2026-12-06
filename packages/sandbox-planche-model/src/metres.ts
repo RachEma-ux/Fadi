@@ -388,3 +388,16 @@ export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], 
   }, 0);
   return { aire, nombre };
 }
+
+/** Quantités géométriques d'un objet sans reprendre celles de ses enfants classés séparément. */
+export function quantitesGeometrieClassee(m: Modele, c: Contexte, W: Matrice4, enfants = false) {
+  const a = vide();
+  if (enfants) mesurerContexte(m, c, W, a, 0);
+  else {
+    for (const id of Object.keys(c.aretes)) ajouterArete(a, c, id, W);
+    for (const f of Object.values(c.faces)) ajouterFace(a, c, f, W);
+    a.volume = a.nombreFaces && facesFermees(c) ? volumeFaces(c, W) : null;
+  }
+  return { longueur: Object.keys(c.aretes).length ? a.aretes : null, surface: a.nombreFaces ? a.faces : null,
+    volume: a.nombreFaces ? a.volume : null };
+}

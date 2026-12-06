@@ -852,6 +852,9 @@ import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from 
 import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
+import { lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
+import { DEFINITIONS_IMAGES_SCENES, REGLAGES_IMAGES_SCENES, planifierImagesScenes, segmentFichier, type ReglagesImagesScenes } from "@parcours/sandbox-planche-model";
+import { ExportImagesScenes, encoderImageScene } from "./export-images-scenes";
 import { DialogueComposant, DialogueDeplacer, DialogueRangementPartage, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, type ChangementPanneauSaisi, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
 import { type ActionBarre, BarreActions } from "../panneaux/BarreActions";
 import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
@@ -881,6 +884,8 @@ import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
+import { PanneauMetresClasses, type CouleursMetreClasse } from "./panneau-metres-classes";
+import { enregistrerMetreClasse } from "@parcours/sandbox-planche-model";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { OngletsNomenclatures, PanneauNomenclatures, type OngletMetres } from "./panneau-nomenclatures";
 import { PanneauParois } from "./panneau-parois";
@@ -1486,6 +1491,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [reimportNatif, setReimportNatif] = useState<"conforme" | "refuse" | null>(null);
   const [noteNatif, setNoteNatif] = useState<string | null>(null);
   const [tailleImage, setTailleImage] = useState({ largeur: 3840, hauteur: 2160 });
+  const [imagesScenesOuvertes,setImagesScenesOuvertes]=useState(false);
+  const [reglagesImagesScenes,setReglagesImagesScenes]=useState<ReglagesImagesScenes>(REGLAGES_IMAGES_SCENES);
+  const controleImagesScenes=useRef<AbortController|null>(null);
+  const [progressionImagesScenes,setProgressionImagesScenes]=useState<string|null>(null);
+  const [imagesScenesOccupe,setImagesScenesOccupe]=useState(false);
+  const [erreurImagesScenes,setErreurImagesScenes]=useState<string|null>(null);
+  useEffect(()=>()=>controleImagesScenes.current?.abort(),[]);
+
   const [imageTransparente, setImageTransparente] = useState(true);
   const fichierNatifRef = useRef<HTMLInputElement | null>(null);
   const [colle, setColle] = useState<LectureColle | null>(null);
@@ -3067,8 +3080,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           entrees.push({ id: "rendre-unique", libelle: t("planche.menu.rendre-unique"), grise: readOnly || !def || nombreOccurrences(m, def.id) <= 1, action: () => executerObjetRef.current("rendre-unique") });
           entrees.push({ id: "coque", libelle: t("planche.menu.coque"), grise: readOnly || occs.length !== 2 || booleensEtatRef.current !== "ok", action: coqueSelection });
           entrees.push({ id: "adoucir-lisser", libelle: t("planche.menu.adoucir-lisser"), grise: readOnly, action: () => setPanneau("adoucir") });
-          entrees.push({ id: "reinitialiser-echelle", libelle: t("planche.menu.reinitialiser-echelle"), grise: true });
-          entrees.push({ id: "reinitialiser-inclinaison", libelle: t("planche.menu.reinitialiser-inclinaison"), grise: true });
+          const mesuresObjet = unObjet ? lireTransformationObjet(m, unObjet.id, cheminRef.current, "parent") : null;
+          entrees.push({ id: "reinitialiser-echelle", libelle: t("planche.menu.reinitialiser-echelle"), grise: readOnly || !mesuresObjet?.reinitialiserEchelle, action: () => executerObjetRef.current("reinitialiser-echelle") });
+          entrees.push({ id: "reinitialiser-inclinaison", libelle: t("planche.menu.reinitialiser-inclinaison"), grise: readOnly || !mesuresObjet?.reinitialiserInclinaison, action: () => executerObjetRef.current("reinitialiser-inclinaison") });
           // Chantier Axes (AX-4) : « Changer les axes » ouvre l'édition d'origine et d'axes du composant (Maj + F4).
           entrees.push({ id: "origine-composant", libelle: t("planche.menu.changer-axes"), grise: readOnly, action: () => ouvrirOrigineRef.current() });
         }
@@ -3291,6 +3305,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   );
   const actionsInfo = useMemo(
     () => ({
+      poserPositionObjet: (id: string, repere: RepereObjet, position: Vec3) =>
+        operer(t("planche.f05.4.appliquer"), (m) => {
+          const r=poserPositionObjet(m,id,cheminRef.current,repere,position);
+          if(!r.ok){setMessage(t(`planche.f05.4.motif.${r.motif}`));return null;}
+          return {modele:r.modele,message:t("planche.f05.4.position-appliquee")};
+        }),
       renommerOccurrence: (id: string, nom: string) => operer(t("planche.info.nom"), (m) => ({ modele: renommerOccurrence(m, id, nom, o()).modele })),
       // (F16, lot 1) Classe IFC choisie (liste fermée) et type, posés sur la définition, en un pas ; refus : rien ne change.
       classerIfc: (id: string, classe: string, type: string) =>
@@ -6945,6 +6965,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     vueRef.current?.surlignerNomenclature(faces, occurrences);
   }, []);
 
+  const colorerMetreClasse = useCallback((lignes?: CouleursMetreClasse) => {
+    vueRef.current?.colorerMetreClasse(lignes);
+  }, []);
   const [noteMetres, setNoteMetres] = useState<string | null>(null);
   // Cliquer une ligne choisit ses objets : la portée « Sélection » garde alors l'ensemble mesuré, sans se réduire à la ligne.
   const metresMesuresRef = useRef<readonly string[]>([]);
@@ -9169,7 +9192,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       selection: selectionRef.current.length,
       phases: Object.values(hist.present.modele.annotations?.balises ?? {}).some((b) => b.phase !== undefined),
     });
-  const disponibiliteCommandeScene = (id: IdCommandeScene) => disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0, plan: planChoisi() !== null, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]) });
+  const disponibiliteCommandeScene = (id: IdCommandeScene) => disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0, plan: planChoisi() !== null, nombreScenes:Object.keys(hist.present.modele.annotations?.scenes??{}).length, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]) });
   const disponibiliteCommandeGabarit = (id: IdCommandeGabarit) => disponibiliteGabarit(id, { balises: Object.keys(hist.present.modele.annotations?.balises ?? {}).length, choisi: gabaritChoisi !== "" });
   const modifierBaliseL4 = (id: string, v: ChangementBalise): boolean => {
     try {
@@ -9239,6 +9262,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
   const executerScene = (id: IdCommandeScene) => {
     if (!disponibiliteCommandeScene(id).disponible) return;
+    if(id==="exporter-images-scenes"){setPanneau("scenes");setImagesScenesOuvertes(true);return;}
+
     if (id === "scenes-types") {
       setPanneau("scenes");
       return creerScenesTypes(null);
@@ -9487,7 +9512,61 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     return null;
   })();
-  const cadreImage = panneau === "natif-image" ? (vueRef.current?.cadreImage(tailleImage.largeur, tailleImage.hauteur) ?? null) : null;
+  const dimensionsScenes=DEFINITIONS_IMAGES_SCENES[reglagesImagesScenes.definition];
+  const cadreSc=panneau==="scenes"&&imagesScenesOuvertes;
+  const dimensionsCadre=cadreSc?dimensionsScenes:tailleImage;
+  const cadreImage = panneau === "natif-image" || cadreSc ? (vueRef.current?.cadreImage(dimensionsCadre.largeur,dimensionsCadre.hauteur)??null) : null;
+  const planImagesScenes=planifierImagesScenes(hist.present.modele,nomCourant,reglagesImagesScenes);
+  const capturerImagesScenes=async (m:Modele, config:ReglagesImagesScenes, signal:AbortSignal) => {
+    const v=vueRef.current;
+    if(!v)throw Error(t("planche.f14.3.capture"));
+    const plan=planifierImagesScenes(m,nomCourant,config);
+    if(!plan.ok)throw Error(t(`planche.f14.3.refus.${plan.motif}`));
+    const d=DEFINITIONS_IMAGES_SCENES[config.definition];
+    const feuille=config.filigrane&&config.feuille?m.annotations?.feuilles?.[config.feuille]:null;
+    const trame=feuille?[feuille.cartouche.projet,feuille.cartouche.phase,feuille.cartouche.date].filter(Boolean):[];
+    const gabarit=m.annotations?.reglages?.gabarit;
+    if(feuille&&gabarit)trame.push(t("planche.f14.3.gabarit-charge",{nom:gabarit.nom}));
+    const lignes=trame.length?[trame.slice(0,3).join(" / "),...trame.slice(3)]:[];
+    const final=[] as {nom:string;donnees:Uint8Array}[];
+    let volume=0;
+    for(const [i,x] of plan.lignes.entries()){
+      if(signal.aborted)throw Error(t("planche.f14.3.annule"));
+      if(histRef.current.present.modele!==m || vueRef.current!==v)throw Error(t("planche.f14.3.perime"));
+      setProgressionImagesScenes(t("planche.f14.3.progression",{n:String(i+1),total:String(plan.lignes.length)}));
+      const soleil=x.scene.soleil;
+      const date=soleil&&fuseauActif?dateDuRang(soleil.annee??v.lireOptions().annee,soleil.jour):null;
+      const decalage=date&&soleil&&fuseauActif?decalageLegal(fuseauActif,soleil.annee??v.lireOptions().annee,date.mois,date.jour,soleil.heure):null;
+      const transparent=config.format==="png"&&config.transparent;
+      const brute=await v.capturerImageScene(x.scene,m,d.largeur,d.hauteur,transparent,decalage);
+      const image=brute?await encoderImageScene(brute,config.format,transparent,lignes):null;
+      if(!image)throw Error(t("planche.f14.3.capture-scene",{nom:x.scene.nom}));
+      if(signal.aborted)throw Error(t("planche.f14.3.annule"));
+      if(histRef.current.present.modele!==m||vueRef.current!==v)throw Error(t("planche.f14.3.perime"));
+      volume+=image.size;
+      if(volume>180*1024*1024)throw Error(t("planche.f14.3.volume"));
+      final.push({nom:x.nom,donnees:new Uint8Array(await image.arrayBuffer())});
+    }
+    if(signal.aborted)throw Error(t("planche.f14.3.annule"));
+    return final;
+  };
+  const produireImagesScenes=async (m:Modele, config:ReglagesImagesScenes) => {
+    if(controleImagesScenes.current)throw Error(t("planche.f14.3.en-cours"));
+    const ctrl=new AbortController();
+    controleImagesScenes.current=ctrl;
+    setImagesScenesOccupe(true);setErreurImagesScenes(null);
+    try{return await capturerImagesScenes(m,config,ctrl.signal);}
+    finally{controleImagesScenes.current=null;setImagesScenesOccupe(false);setProgressionImagesScenes(null);}
+  };
+  const exporterZipImagesScenes=async()=>{
+    if(controleImagesScenes.current)return;
+    try{
+      const fichiers=await produireImagesScenes(histRef.current.present.modele,reglagesImagesScenes);
+      const nom=`${segmentFichier(nomCourant)}-scenes.zip`;
+      telechargerFichier(new Blob([ecrireZip(fichiers,new Date()) as BlobPart],{type:"application/zip"}),nom);
+      setMessage(t("planche.f14.3.termine"));
+    }catch(e){setErreurImagesScenes(e instanceof Error?e.message:t("planche.f14.3.capture"));}
+  };
 
   const executerGabarit = (id: IdCommandeGabarit) => {
     if (!disponibiliteCommandeGabarit(id).disponible) return;
@@ -11097,10 +11176,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       aretes: aretes.length,
       courbes: new Set(aretes.map((id) => c.aretes[id]!.courbe).filter(Boolean)).size,
       types: typesDeLaSelection(m, selectionRef.current, dans),
+      ...(objets.length === 1 && selectionRef.current.length === 1 ? (() => {
+        const r=lireTransformationObjet(m,objets[0]!,cheminRef.current,"parent");
+        return {reinitialiserEchelle:r?.reinitialiserEchelle??false,reinitialiserInclinaison:r?.reinitialiserInclinaison??false};
+      })() : {}),
     };
   };
   const executerObjet = (id: IdCommandeObjet) => {
     if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
+      const objet=selectionRef.current[0]; if(!objet)return;
+      const genre=id==="reinitialiser-echelle"?"echelle":"inclinaison";
+      operer(t(`planche.menu.${id}`),(m)=>{
+        const r=reinitialiserTransformationObjet(m,objet,cheminRef.current,genre);
+        if(!r.ok){setMessage(t(`planche.f05.4.motif.${r.motif}`));return null;}
+        return {modele:r.modele,message:t(`planche.menu.${id}`)};
+      });
+      return;
+    }
     if (id === "filtrer-selection") {
       setFiltreOuvert(true);
       noterRecenteRef.current("commande:filtrer-selection");
@@ -12169,7 +12262,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const disponibiliteCommandeLot = (id: IdCommandeLot) => disponibiliteLot(id, { jeu: nomJeuLot.trim() !== "", sorties: sortiesLot.size, enCours: emissionLot });
   /** Nom d'une sortie DXF : la feuille, sans accents ni espaces, en minuscules (« Étage » → « etage.dxf »). */
   const suffixeFeuille = (f: Feuille) => `${(f.nom || f.numero).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || f.numero}.dxf`;
-  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
+  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
   // Chaque sortie DXF porte sa feuille : la retrouver par son nom confondrait « rez » et « haut-rez » (revue de #533).
   const nomsSortiesLot = (): { sortie: SortieLot; nom: string; feuille?: Feuille }[] =>
     ordreSorties.filter((x) => sortiesLot.has(x)).flatMap((x): { sortie: SortieLot; nom: string; feuille?: Feuille }[] => {
@@ -12178,13 +12271,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
       if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
       if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
+      if(x==="images-scenes")return planImagesScenes.ok?planImagesScenes.lignes.map(l=>({sortie:x,nom:nomSortie(nomCourant,jeu,`scenes-${l.nom}`)})):[];
+
       return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "vue.png") }];
     });
   const optionsLot = (date: Date) => ({ jeu: nomJeuLot, planche: nomCourant, empreinteModele: empreinteModele(hist.present.modele), destinataire: destinataireLot, date });
   const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomCourant, nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length]);
+    [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length, reglagesImagesScenes]);
   const detailsLot: Partial<Record<SortieLot, string>> = {
+    "images-scenes": planImagesScenes.ok?t("planche.f14.3.images",{n:String(planImagesScenes.lignes.length)}):t(`planche.f14.3.refus.${planImagesScenes.motif}`),
     ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
     dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
     pdf: feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
@@ -12205,6 +12301,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // DXF et PDF exigent des feuilles : une sortie cochée sans feuille arrête l'émission.
     for (const s of ["dxf", "pdf"] as const) if (sortiesLot.has(s) && feuillesListe.length === 0) return refuser(t("planche.lot.erreur.feuilles", { sortie: t(`planche.lot.sortie.${s}`) }));
     for (const x of nomsSortiesLot()) {
+      if(x.sortie==="images-scenes")continue;
       if (x.sortie === "ifc") {
         const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
         if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
@@ -12231,6 +12328,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (!blob) return refuser(t("planche.lot.erreur.png"));
         fichiers.push({ sortie: "png", nom: x.nom, donnees: new Uint8Array(await blob.arrayBuffer()), details: "image de la vue courante" });
       }
+    }
+    if(sortiesLot.has("images-scenes")){
+      const images=await produireImagesScenes(m,reglagesImagesScenes);
+      for(const image of images)fichiers.push({sortie:"images-scenes",nom:nomSortie(nomCourant,nomJeuLot,`scenes-${image.nom}`),donnees:image.donnees,details:t("planche.lot.sortie.images-scenes")});
     }
     const r = ecrireLot(fichiers, optionsLot(date));
     if (!r.ok) return refuser(t(`planche.lot.erreur.${r.erreur}`));
@@ -15737,7 +15838,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           )}
           {cadreImage && (
             <div className="planche-cadre-image" style={{ left: cadreImage.x, top: cadreImage.y, width: cadreImage.l, height: cadreImage.h }} aria-hidden="true" data-planche-cadre-image>
-              <span>{t("planche.echange.image.cadre", { largeur: String(tailleImage.largeur), hauteur: String(tailleImage.hauteur) })}{imageTransparente ? t("planche.echange.image.fond") : ""}</span>
+              <span>{cadreSc ? `${dimensionsCadre.largeur} x ${dimensionsCadre.hauteur}` : t("planche.echange.image.cadre", { largeur: String(dimensionsCadre.largeur), hauteur: String(dimensionsCadre.hauteur) })}{(cadreSc ? reglagesImagesScenes.format==="png"&&reglagesImagesScenes.transparent : imageTransparente) ? t("planche.echange.image.fond") : ""}</span>
             </div>
           )}
         </div>
@@ -17220,6 +17321,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 sorties={sortiesLot}
                 onSortie={(x, v) => setSortiesLot((e) => { const n = new Set(e); if (v) n.add(x); else n.delete(x); return n; })}
                 details={detailsLot}
+                configurerImages={()=>{setImagesScenesOuvertes(true);setPanneau("scenes");}}
+                progressionImages={progressionImagesScenes}
+                annulerImages={imagesScenesOccupe?()=>controleImagesScenes.current?.abort():undefined}
+
                 destinataire={destinataireLot}
                 onDestinataire={setDestinataireLot}
                 registre={registreLot}
@@ -17586,6 +17691,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               </>
             )}
             {panneau === "metres" && <OngletsNomenclatures ouvert={ongletMetres} onChoisir={setOngletMetres} />}
+            {panneau === "metres" && ongletMetres === "classe" && (
+              <PanneauMetresClasses modele={hist.present.modele} lecture={readOnly} portee={porteeMetres}
+                selection={metresMesuresRef.current} chemin={cheminRef.current} visible={vueRef.current?.lireInventaireVisible()}
+                onPortee={setPorteeMetres} onMontrer={surlignerNomenclature} onCouleurs={colorerMetreClasse}
+                onModifier={(configuration) => {
+                  if (readOnly) return false;
+                  const r = enregistrerMetreClasse(histRef.current.present.modele, configuration);
+                  if (!r) return false;
+                  operer(t("planche.f11.lot.onglet.classe"), () => ({ modele: r.modele, selection: selectionRef.current }));
+                  return true;
+                }}
+                onExporter={(csv) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), "metre-classe.csv")} />
+            )}
             {panneau === "metres" && (ongletMetres === "parois" || ongletMetres === "enveloppe") && (
               <PanneauParois onglet={ongletMetres} modele={hist.present.modele} portee={porteeMetres}
                 selection={metresMesuresRef.current} onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
@@ -17824,7 +17942,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 }
               />
             )}
-            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
+            {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} chemin={cheminRef.current} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
@@ -18142,6 +18260,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setScenesExclues(e);
                 }}
                 serie={<SectionSerieImages cochees={scenesCochees.length} commande={boutonSoleil("exporter-serie-soleil", false, true)} />}
+                exportImages={<ExportImagesScenes modele={hist.present.modele} ouvert={imagesScenesOuvertes} reglage={reglagesImagesScenes}
+                  maj={setReglagesImagesScenes} basculer={()=>setImagesScenesOuvertes(x=>!x)} exporter={()=>void exporterZipImagesScenes()}
+                  annuler={()=>controleImagesScenes.current?.abort()} occupe={imagesScenesOccupe} possible={planImagesScenes.ok}
+                  progression={progressionImagesScenes} erreur={erreurImagesScenes??(planImagesScenes.ok?null:t(`planche.f14.3.refus.${planImagesScenes.motif}`))}
+                  exemple={planImagesScenes.ok?planImagesScenes.lignes[0]?.nom??null:null} />}
+
                 modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} active={sceneActive} edition={editionScenes} onEdition={setEditionScenes} actions={actionsListeScenes} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
             )}
             {panneau === "reperes" && (

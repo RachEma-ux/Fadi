@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { aire, ajouterRectangle, contexte, estSolide, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
+import { aire, ajouterRectangle, contexte, estSolide, modeleVide, modifierAnnotations, verrouillerOccurrences } from "./geometrie-libre.js";
 import { lireModelePlanche } from "./delta.js";
-import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
+import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, FONCTIONS_SCRIPT_PERSONNELLES, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, creerFonctionsPlanche, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
 import { poserParametre } from "./saisie-projet.js";
 import { v3 } from "./vecteur.js";
 
@@ -123,7 +123,7 @@ describe("Scripts — exécution", () => {
 
   it("l'objet planche est figé et porte exactement les fonctions annoncées", () => {
     const r = executerScript("planche.afficher(Object.keys(planche).join(','), Object.isFrozen(planche));\nplanche.ligne = null;", modeleVide());
-    expect(r.journal).toEqual([`${FONCTIONS_SCRIPT.join(",")} true`]);
+    expect(r.journal).toEqual([`${[...FONCTIONS_SCRIPT, ...FONCTIONS_SCRIPT_PERSONNELLES].join(",")} true`]);
     expect(r.erreur).toMatchObject({ cle: "execution", ligne: 2 });
   });
 });
@@ -210,5 +210,51 @@ describe("Scripts — « Mes scripts »", () => {
   });
   it("chaque clé d'erreur a un texte français", () => {
     for (const [cle, texte] of Object.entries(MESSAGES_ERREUR_SCRIPT)) expect(texte.length, cle).toBeGreaterThan(0);
+  });
+});
+
+describe("F20.2 · édition personnelle", () => {
+  function jeu() {
+    const plan = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 3, 0)).modele;
+    const modele = modifierAnnotations(plan, (a) => {
+      a.materiaux.mt = { id: "mt", nom: "Chêne", couleur: "#b08040" };
+      a.balises.bl = { id: "bl", nom: "Mobilier", couleur: "#445566", visible: true };
+      a.balises.lock = { id: "lock", nom: "Réservé", couleur: "#445566", visible: true, verrouillee: true };
+    }).modele;
+    return { modele, id: Object.keys(modele.racine.faces)[0]! };
+  }
+
+  it("peint, balise et agrandit autour du centre natif ; les trois commandes restent hors de l'API partagée", () => {
+    const { modele, id } = jeu();
+    const r = executerScript('planche.peindre("Chêne");\nplanche.changerBalise("bl");\nplanche.mettreAEchelle(2);', modele, { selection: [id] });
+    expect(r.erreur).toBeNull();
+    expect(r.modele.racine.faces[id]).toMatchObject({ materiauRecto: "mt", balise: "bl" });
+    expect(aire(r.modele, id)).toBeCloseTo(24);
+    const xs = Object.values(r.modele.racine.sommets).map(s => s.position.x);
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([-1, 3]);
+    expect(creerFonctionsPlanche(modele).api).not.toHaveProperty("peindre");
+    expect(creerFonctionsPlanche(modele).api).not.toHaveProperty("changerBalise");
+    expect(creerFonctionsPlanche(modele).api).not.toHaveProperty("mettreAEchelle");
+  });
+
+  it("annule toute la copie même si le script intercepte l'échec d'une commande", () => {
+    const { modele, id } = jeu();
+    const lignes = 'planche.peindre("mt");\nplanche.changerBalise("bl");\nplanche.mettreAEchelle(0);';
+    const r = executerScript(lignes, modele, { selection: [id] });
+    expect(r.modele).toBe(modele);
+    expect(r.erreur).toMatchObject({ cle: "facteur-edition", ligne: 3 });
+    const r2 = executerScript('planche.peindre("mt"); try { planche.changerBalise("absente"); } catch {}', modele, { selection: [id] });
+    expect(r2.modele).toBe(modele);
+    expect(r2.erreur?.cle).toBe("ressource-edition");
+  });
+
+  it("refuse la sélection vide et l'affectation d'une balise verrouillée", () => {
+    const { modele, id } = jeu();
+    const r = executerScript('planche.peindre("mt");', modele);
+    expect(r.modele).toBe(modele);
+    expect(r.erreur?.cle).toBe("selection-edition");
+    const r2 = executerScript('planche.changerBalise("lock");', modele, { selection: [id] });
+    expect(r2.modele).toBe(modele);
+    expect(r2.erreur?.cle).toBe("selection-edition");
   });
 });

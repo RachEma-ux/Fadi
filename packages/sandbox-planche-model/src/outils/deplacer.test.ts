@@ -16,6 +16,24 @@ const abscissesMin = (m: ReturnType<typeof boite>): number[] => {
 };
 
 describe("Déplacer (§4.16)", () => {
+  it("F05.4 : 100 mm et 32 mm arrondissent la pose, mais pas la correction explicite des Mesures", () => {
+    const m=boite(1,1,1);
+    for(const [mode,cible,attendu] of [["100-mm",3.16,3.2],["32-mm",3.025,3.04]] as const){
+      const p=partie(machineDeplacer,m,toutSelectionner(m));
+      expect(p.vue().options?.[0]?.valeurs.find(x=>x.id==="panneau")?.disponible).toBe(false);
+      p.configurer("pas-objet",mode).jouer(clicVers(ORIGINE,DEPUIS_ORIGINE),touche("FlecheDroite"));
+      const pt=v3(cible,0,0);
+      p.jouer(survolVers(pt,DEPUIS_ORIGINE));
+      expect(p.vue().apercu?.lignes[0]?.at(-1)?.x).toBeCloseTo(attendu,6);
+      p.jouer(clicVers(pt,DEPUIS_ORIGINE));
+      expect(emprise(p.modele).min.x).toBeCloseTo(attendu,6);
+      p.jouer(saisie("3.173"));
+      expect(emprise(p.modele).min.x).toBeCloseTo(3.173,6);
+      expect(p.historique).toHaveLength(2);
+    }
+  });
+
+
   it("consignes : rien de sélectionné, présélection, pendant, copie, tampon (catalogue)", () => {
     const m = boite(1, 1, 1);
     const p = partie(machineDeplacer, m);

@@ -1,0 +1,106 @@
+import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { cross, dot, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
+
+export type RepereObjet = "modele" | "parent";
+export type ReinitialisationObjet = "echelle" | "inclinaison";
+type Motif = "absent" | "verrouille" | "partage" | "singulier" | "inchange";
+export type ResultatTransformationObjet = { ok: true; modele: Modele } | { ok: false; motif: Motif };
+const eps = 1e-8;
+const col = (m: Matrice4, i: number) => v3(m[i]!, m[4+i]!, m[8+i]!);
+const origine = (m: Matrice4) => col(m, 3);
+const vecteurs = (a: Vec3, b: Vec3, c: Vec3, p: Vec3): Matrice4 =>
+  [a.x,b.x,c.x,p.x,a.y,b.y,c.y,p.y,a.z,b.z,c.z,p.z,0,0,0,1];
+
+function decomposer(m: Matrice4) {
+  if (m.length !== 16 || m.some(x => !Number.isFinite(x))) return null;
+  const [a,b,c] = [col(m,0),col(m,1),col(m,2)];
+  const sx = len(a); if (sx < eps) return null;
+  const x = scale(a,1/sx);
+  const hxy = dot(x,b); const b0 = sub(b,scale(x,hxy));
+  const sy = len(b0); if (sy < eps) return null;
+  const y = scale(b0,1/sy);
+  const z = cross(x,y);
+  const hxz = dot(x,c), hyz = dot(y,c), sz = dot(z,c);
+  if (Math.abs(sz) < eps) return null;
+  return {x,y,z,sx,sy,sz,hxy,hxz,hyz};
+}
+
+function lireContexte(m: Modele, id: Id, chemin: readonly Id[]) {
+  const dans = chemin.at(-1);
+  let c = m.racine, verrouille = false;
+  const bloque=(o: { readonly verrouille?: boolean; readonly balise?: Id }) => o.verrouille === true || (o.balise !== undefined && m.annotations?.balises?.[o.balise]?.verrouillee === true);
+  for (const parent of chemin) {
+    const o = c.occurrences[parent], d = o ? m.definitions[o.definition] : undefined;
+    if (!o || !d) return null;
+    verrouille ||= bloque(o);
+    c = d.contenu;
+  }
+  const o = c.occurrences[id], parent = matriceChemin(m,chemin);
+  if (!o || !parent) return null;
+  return {o,parent,dans,verrouille: verrouille || bloque(o), partage: dans !== undefined && instancesEditees(m,dans)>1};
+}
+
+export function lireTransformationObjet(m: Modele, id: Id, chemin: readonly Id[], repere: RepereObjet) {
+  const r = lireContexte(m,id,chemin); if (!r) return null;
+  const matrice = repere === "parent" ? r.o.transformation : composer(r.parent,r.o.transformation);
+  const d = decomposer(matrice), parent = decomposer(r.o.transformation);
+  const rot = d ? rotationDegres(d.x,d.y,d.z) : null;
+  const editable = !r.verrouille && !r.partage && inverserMatrice(r.parent) !== null;
+  return {
+    position:origine(matrice), rotation:rot, echelle:d ? v3(d.sx,d.sy,d.sz) : null, editable,
+    motif: !editable ? (r.verrouille ? "verrouille" : r.partage ? "partage" : "singulier") as Motif : null,
+    reinitialiserEchelle: !!(editable && parent && [parent.sx,parent.sy,Math.abs(parent.sz)].some(x=>Math.abs(x-1)>eps)),
+    reinitialiserInclinaison: !!(editable && parent && [parent.hxy,parent.hxz,parent.hyz].some(x=>Math.abs(x)>eps)),
+  };
+}
+
+function rotationDegres(x: Vec3,y: Vec3,z: Vec3): Vec3 {
+  // Angles ZYX en degrés, décomposition dans le repère demandé. En singularité, lacet fixé à zéro.
+  const ry = Math.asin(Math.max(-1,Math.min(1,-x.z)));
+  const stable = Math.abs(Math.cos(ry)) > eps;
+  const rx = stable ? Math.atan2(y.z,z.z) : Math.atan2(-z.y,y.y);
+  const rz = stable ? Math.atan2(x.y,x.x) : 0;
+  return scale(v3(rx,ry,rz),180/Math.PI);
+}
+
+export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], repere: RepereObjet, position: Vec3): ResultatTransformationObjet {
+  const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
+  if(r.verrouille || r.partage)return {ok:false,motif:r.verrouille?"verrouille":"partage"};
+  const inverse = inverserMatrice(r.parent);
+  if (!inverse || ![position.x,position.y,position.z].every(Number.isFinite)) return {ok:false,motif:"singulier"};
+  const cible = repere === "modele" ? appliquer(inverse,position) : position;
+  const delta = sub(cible,origine(r.o.transformation));
+  if (len(delta)<eps)return {ok:false,motif:"inchange"};
+  try { return {ok:true,modele:deplacer(m,[id],delta,r.dans===undefined?{}:{dans:r.dans}).modele}; }
+  catch { return {ok:false,motif:"singulier"}; }
+}
+
+export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readonly Id[],genre: ReinitialisationObjet): ResultatTransformationObjet {
+  const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
+  if(r.verrouille || r.partage)return {ok:false,motif:r.verrouille?"verrouille":"partage"};
+  const ancien=r.o.transformation, d=decomposer(ancien), inverse=inverserMatrice(ancien);
+  if(!d||!inverse||!inverserMatrice(r.parent))return {ok:false,motif:"singulier"};
+  const {x,y,z,sx,sy,sz,hxy,hxz,hyz}=d;
+  const ajout=(a: Vec3,b: Vec3)=>v3(a.x+b.x,a.y+b.y,a.z+b.z);
+  if (genre==="inclinaison" ? [hxy,hxz,hyz].every(v=>Math.abs(v)<eps) : [sx,sy,Math.abs(sz)].every(v=>Math.abs(v-1)<eps)) return {ok:false,motif:"inchange"};
+  // A=Q.H.D : retirer H garde la rotation et les échelles ; retirer D garde le cisaillement relatif et le miroir.
+  const p=origine(ancien);
+  const nouveau=genre==="inclinaison" ? vecteurs(scale(x,sx),scale(y,sy),scale(z,sz),p) :
+    vecteurs(x,ajout(y,scale(x,hxy/sy)),ajout(scale(z,Math.sign(sz)),ajout(scale(x,hxz/Math.abs(sz)),scale(y,hyz/Math.abs(sz)))),p);
+  try { return {ok:true,modele:transformer(m,[id],composer(nouveau,inverse),r.dans===undefined?{}:{dans:r.dans}).modele}; }
+  catch { return {ok:false,motif:"singulier"}; }
+}
+
+export function epaisseurPasObjet(m: Modele,dans: Id|undefined,ids: readonly Id[]): number|null {
+  const c=contexte(m,dans);
+  if(!ids.length)return null;
+  const ep=ids.map(id=>{const o=c.occurrences[id];return o?m.definitions[o.definition]?.panneau?.epaisseur:undefined;});
+  const e=ep[0];
+  return e!==undefined&&Number.isFinite(e)&&e>eps&&ep.every(v=>v!==undefined&&Math.abs(e-v)<eps)?e:null;
+}
+
+export function arrondirPasObjet(delta: Vec3,pas: number|null): Vec3 {
+  const l=len(delta);
+  if(pas===null||!Number.isFinite(pas)||pas<=eps||l<eps)return delta;
+  return scale(delta,(Math.round(l/pas)*pas)/l);
+}

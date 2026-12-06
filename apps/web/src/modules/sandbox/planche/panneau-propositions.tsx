@@ -26,6 +26,8 @@ const EXECUTION = {
   point: "parametreInvalide", nombre: "parametreInvalide", positif: "parametreInvalide", entier: "parametreInvalide",
   identifiants: "reference", vide: "sansElements", introuvable: "introuvable", parametre: "parametreProjet",
   face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference",
+  "selection-edition": "reference", "ressource-edition": "parametreInvalide",
+  "pivot-edition": "reference", "facteur-edition": "parametreInvalide",
 } as const satisfies Record<CleErreurScript | "reference", string>;
 
 function messageErreur(retour: EchecPropositionLocale): string {

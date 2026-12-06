@@ -15,6 +15,7 @@
  * sur une poignée fait pivoter l'objet autour de la normale de cette face passant par son centre : angle au curseur
  * (accroché aux multiples de 15°) ou saisi, sens du curseur ; Échap abandonne.
  */
+import { arrondirPasObjet, epaisseurPasObjet } from "../transformations-objet.js";
 import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { type Id, type Reseau, axesDesPieces, contexte, copier, deplacer, tourner } from "../geometrie-libre.js";
 import { type Inference, type ModeAlt, type Verrou, etatOutil, geometrieVisible, inferer } from "../inference.js";
@@ -45,6 +46,8 @@ import { idsDuClic, optionsDans } from "./selection.js";
 
 export const ID_DEPLACER = "deplacer";
 export type ModeDeplacement = "deplacer" | "copier" | "tampon";
+const MODES_PAS_OBJET = ["libre", "100-mm", "32-mm", "panneau"] as const;
+type ModePasObjet = typeof MODES_PAS_OBJET[number];
 
 interface ParamsDeplacement {
   readonly entites: readonly Id[];
@@ -55,6 +58,7 @@ interface ParamsDeplacement {
 }
 
 export interface EtatDeplacer {
+  readonly pasObjet?: ModePasObjet;
   readonly etape: 1 | 2;
   readonly mode: ModeDeplacement;
   readonly base: Vec3 | null;
@@ -217,6 +221,15 @@ function vecteurCurseur(e: EtatDeplacer): Vec3 | null {
 }
 
 /** Direction d'une distance tapée : verrou d'axe (sens du curseur, sinon +axe), sinon direction du curseur. */
+function pasObjet(e: EtatDeplacer, ctx: ContexteOutil): number | null {
+  if (e.pasObjet === "100-mm") return .1;
+  if (e.pasObjet === "32-mm") return .032;
+  return e.pasObjet === "panneau" ? epaisseurPasObjet(ctx.modele, ctx.dans, e.etape === 2 ? e.entites : selectionValide(ctx)) : null;
+}
+function deltaModule(e: EtatDeplacer, ctx: ContexteOutil, v: Vec3): Vec3 {
+  return e.sommet ? v : arrondirPasObjet(v, pasObjet(e, ctx));
+}
+
 function directionSaisie(e: EtatDeplacer): Vec3 | null {
   const v = vecteurCurseur(e);
   const fl = e.fleche?.verrou;
@@ -359,7 +372,7 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
         }
         const base = etat.base as Vec3;
         const copie = etat.mode !== "deplacer" && !etat.sommet;
-        const v = sub(i.point, base);
+        const v = deltaModule(etat,ctx,sub(i.point, base));
         return appliquer({ ...etat, inference: i }, ctx, { entites: etat.entites, vecteur: enLocal(ctx).vecteur(base, v), copie, reseau: copie ? { copies: 1 } : null }, null, null, "pose");
       }
       case "saisie":
@@ -409,6 +422,13 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
     }
   },
 
+  configurer(etat, option, valeur, ctx) {
+    if(option !== "pas-objet" || !MODES_PAS_OBJET.includes(valeur as ModePasObjet)) return {etat};
+    const pas=valeur as ModePasObjet;
+    const e={...etat,pasObjet:pas,erreur:null};
+    if(pas === "panneau" && pasObjet(e,ctx)===null)return {etat};
+    return {etat:e};
+  },
   vue(etat, ctx): VueOutil {
     const sep = ctx.separateurDecimal;
     if (etat.rotation) {
@@ -431,9 +451,10 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
     let indice: number;
     if (etat.etape === 1) indice = etat.mode === "tampon" ? 5 : etat.mode === "copier" ? 3 : avecSel ? 1 : 0;
     else indice = etat.mode === "tampon" ? 5 : etat.sommet ? 6 : etat.mode === "copier" ? 4 : 2;
-    const v = vecteurCurseur(etat);
+    const brut = vecteurCurseur(etat);
+    const v = brut ? deltaModule(etat,ctx,brut) : null;
     const valeur = etat.texte ?? (etat.etape === 2 && v ? `${prefixe(etat.inference)}${formaterLongueur(len(v), sep)}` : formaterLongueur(0, sep));
-    const lignes: Vec3[][] = etat.etape === 2 && etat.base && etat.inference ? [[etat.base, etat.inference.point]] : [];
+    const lignes: Vec3[][] = etat.etape === 2 && etat.base && v ? [[etat.base, add(etat.base,v)]] : [];
     // Lot L18 : poignées de rotation (petites croix dans le plan de leur face) d'un seul objet sélectionné.
     const bo = etat.etape === 1 && etat.mode === "deplacer" ? boiteObjet(ctx) : null;
     if (bo) {
@@ -459,13 +480,15 @@ export const machineDeplacer: MachineOutil<EtatDeplacer> = {
     const entitesAlt = alt ? (etat.etape === 2 ? etat.entites : selectionValide(ctx)) : [];
     const boiteAlt = alt && entitesAlt.length && ctx.dans === undefined ? boiteElements(ctx.modele, entitesAlt) : null;
     const zAlt = boiteAlt ? (alt === "relative" ? boiteAlt.min.z : versNGF(boiteAlt.min.z, ctx.referenceNGF ?? null)) : null;
-    return vueModif({
+    return {...vueModif({
       consigne: alt ? `${consigneDe(ID_DEPLACER, indice)} · ${CONSIGNE_TAB_ALTITUDE}` : consigneDe(ID_DEPLACER, indice),
       mesures: alt ? mesures(LIBELLE_MESURE_ALTITUDE[alt], etat.texte ?? (zAlt === null ? "" : formaterLongueur(zAlt, sep)), contexteSaisie("longueur", ctx)) : mesures(libelleMesuresDe(ID_DEPLACER, indice), valeur, contexteSaisie("distance-reseau", ctx)),
       inference: etat.inference,
       apercu: { lignes, faces: [] },
       ctx,
       erreur: etat.erreur,
-    });
+    }), options: [{ id:"pas-objet", valeur: etat.pasObjet === "panneau" && pasObjet(etat,ctx)===null ? "libre" : etat.pasObjet ?? "libre",
+      valeurs: MODES_PAS_OBJET.map(id=>({id,disponible:!etat.sommet && (id!=="panneau" ||
+        epaisseurPasObjet(ctx.modele,ctx.dans,etat.etape===2?etat.entites:selectionValide(ctx)) !== null)})) }]};
   },
 };

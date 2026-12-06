@@ -21,7 +21,7 @@ export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly strin
   return contexte(m, dans).occurrences[id] ? id : null;
 }
 
-export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection";
+export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection" | "reinitialiser-echelle" | "reinitialiser-inclinaison";
 
 export interface CommandeObjet {
   readonly id: IdCommandeObjet;
@@ -49,6 +49,8 @@ export const COMMANDES_OBJETS: readonly CommandeObjet[] = [
   { id: "diviser-courbe", ...depuisRegistre("diviser-courbe"), libelle: "planche.menu.diviser-courbe", court: "planche.objets.court.diviser-courbe", contextuelle: true },
   // F05, lot 1 (point 37) : Filtrer la sélection, dans la barre seulement quand la sélection mêle au moins deux types.
   { id: "filtrer-selection", ...depuisRegistre("filtrer-selection"), libelle: "planche.menu.filtrer-selection", court: "planche.objets.court.filtrer-selection", contextuelle: true },
+  { id: "reinitialiser-echelle", ...depuisRegistre("reinitialiser-echelle"), libelle: "planche.menu.reinitialiser-echelle", court: "planche.f05.4.echelle", contextuelle: true },
+  { id: "reinitialiser-inclinaison", ...depuisRegistre("reinitialiser-inclinaison"), libelle: "planche.menu.reinitialiser-inclinaison", court: "planche.f05.4.inclinaison", contextuelle: true },
 ];
 
 export const commandeObjet = (id: IdCommandeObjet): CommandeObjet => COMMANDES_OBJETS.find((c) => c.id === id) as CommandeObjet;
@@ -70,6 +72,8 @@ export interface EtatSelectionObjets {
   readonly courbes?: number;
   /** (F05, lot 1) Types différents dans la sélection (faces, arêtes, groupes, composants, cotes, textes, guides, plans). */
   readonly types?: number;
+  readonly reinitialiserEchelle?: boolean;
+  readonly reinitialiserInclinaison?: boolean;
 }
 
 /** Disponibilité et motif (clé du catalogue de messages) quand la commande est grisée. */
@@ -82,6 +86,10 @@ export function disponibiliteObjet(id: IdCommandeObjet, s: EtatSelectionObjets):
   // Filtrer ne modifie pas le dessin : offert aussi en lecture seule, dès que la sélection mêle deux types.
   if (id === "filtrer-selection") return (s.types ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.filtrer" };
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
+  if (id === "reinitialiser-echelle" || id === "reinitialiser-inclinaison") {
+    return (id === "reinitialiser-echelle" ? s.reinitialiserEchelle : s.reinitialiserInclinaison)
+      ? { disponible:true, motif:null } : { disponible:false, motif:"planche.f05.4.indisponible" };
+  }
   if (id === "rendre-unique") {
     if (s.objets === 0) return { disponible: false, motif: "planche.objets.motif.eclater" };
     if ((s.partages ?? 0) === 0) return { disponible: false, motif: "planche.objets.motif.unique" };
@@ -946,7 +954,7 @@ export function disponibiliteAccrochage(id: IdCommandeAccrochage, s: { readonly 
  */
 export type IdCommandeBalise = "verrouiller-balise" | "balises-phase" | "classer-selection" | "vue-etat";
 /** F14, lot 1 : renommer et dupliquer la scène active, nouveau dossier de scènes (famille « Matières et rendu », Maj+M). */
-export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
+export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes" | "exporter-images-scenes";
 export type IdCommandeGabarit = "gabarit" | "importer-gabarit" | "enregistrer-gabarit" | "creer-planche-gabarit";
 export interface CommandeLot4<I extends string> {
   readonly id: I;
@@ -957,7 +965,7 @@ export interface CommandeLot4<I extends string> {
 }
 const lot4 = <I extends string>(famille: "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation") => (id: I): CommandeLot4<I> => ({ id, ...depuisRegistre(id), libelle: `planche.${famille}.${id}` as CleMessage, court: `planche.${famille}.court.${id}` as CleMessage });
 export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["verrouiller-balise", "balises-phase", "classer-selection", "vue-etat"] as const).map(lot4<IdCommandeBalise>("balise"));
-export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
+export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes", "exporter-images-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
 /** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
@@ -1050,7 +1058,8 @@ export function disponibiliteBalise(id: IdCommandeBalise, s: { readonly lecture:
 }
 
 /** Scènes : scènes types avec un gabarit qui en déclare ; décalage et scène face à la coupe avec un plan de coupe choisi. */
-export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean }): Disponibilite {
+export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean; readonly nombreScenes?: number }): Disponibilite {
+  if(id==="exporter-images-scenes")return (s.nombreScenes??0)>0 ? {disponible:true,motif:null}:{disponible:false,motif:"planche.f14.3.refus.vide"};
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "dossier-scenes") return { disponible: true, motif: null };
   if (id === "renommer-scene" || id === "dupliquer-scene") return s.active ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.active" };

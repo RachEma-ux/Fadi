@@ -25,7 +25,7 @@ describe("Commandes d'objet (Objets O-1, D-203)", () => {
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1 }).motif).toBe("planche.objets.motif.courbe");
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1, courbes: 1 }).disponible).toBe(true);
     // Les commandes d'arête et le filtre (F05) sont contextuels (barre d'actions), les commandes d'objet toujours présentes.
-    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection"]);
+    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection", "reinitialiser-echelle", "reinitialiser-inclinaison"]);
     expect(COMMANDES_OBJETS.map((c) => c.id)).not.toContain("diviser");
   });
 

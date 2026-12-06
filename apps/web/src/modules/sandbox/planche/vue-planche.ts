@@ -1,3 +1,4 @@
+import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 /**
@@ -371,6 +372,9 @@ export class VuePlanche {
   private readonly groupeModele = new THREE.Group();
   private readonly groupeSelection = new THREE.Group();
   private readonly groupeNomenclature = new THREE.Group();
+  private readonly groupeMetreClasse = new THREE.Group();
+  private readonly couleursFacesClassees = new Map<string,string>();
+  private readonly couleursOccurrencesClassees = new Map<string,string>();
   private facesMetres = new Set<string>();
   private occurrencesMetres = new Set<string>();
   private inventaireVisible: { faces: ReadonlySet<string>; occurrences: ReadonlySet<string> } | null = null;
@@ -546,7 +550,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeMetreClasse, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -630,6 +634,31 @@ export class VuePlanche {
   /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
   tailleVue(): { largeur: number; hauteur: number } {
     return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
+  /** Capture une scène de la liste sans la rappeler dans l'historique ni changer la vue après la lecture GPU. */
+  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
+    const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
+    const avant=this.modele;
+    try {
+      this.appliquerScene(scene);
+      this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
+      if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
+      const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
+      this.majOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
+        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
+        ...(style?{modeFace:style}:{})});
+      this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
+      // captureDefinition rend la toile lue immédiatement ; seul l'encodage du Blob est asynchrone.
+      return this.captureDefinition(largeur,hauteur,transparent);
+    } finally {
+      this.appliquerScene(camera);
+      this.camera.far=far;
+      this.camera.updateProjectionMatrix();
+      this.poserEchellePoche(poche);
+      this.majOptions(options);
+      if(avant)this.majModele(avant);
+    }
   }
 
   async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {
@@ -942,6 +971,7 @@ export class VuePlanche {
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
+    vider(this.groupeMetreClasse);
     vider(this.groupeNomenclature);
     vider(this.groupeApercu);
     vider(this.groupeApercuEscalier);
@@ -1078,6 +1108,7 @@ export class VuePlanche {
     const etage = this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     this.inventaireVisible = null;
+    this.majCouleursMetreClasse();
     this.majSurlignageNomenclature();
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
@@ -2384,6 +2415,45 @@ export class VuePlanche {
     for (const f of this.geometrie.faces) { faces.add(cleFaceMetre(f.id, f.cheminOccurrence ?? [])); entrer(f.cheminOccurrence); }
     for (const a of this.geometrie.aretes) entrer(a.cheminOccurrence);
     return this.inventaireVisible = { faces, occurrences };
+  }
+
+  /** Surcouche de lecture, sans assignation de matériau ni incidence sur le modèle. */
+  colorerMetreClasse(lignes: readonly { face?: string; occurrence?: string; couleur: string }[] = []): void {
+    this.couleursFacesClassees.clear();
+    this.couleursOccurrencesClassees.clear();
+    for (const l of lignes) {
+      if (!/^#[a-f0-9]{6}$/i.test(l.couleur)) continue;
+      if (l.face && !this.couleursFacesClassees.has(l.face)) this.couleursFacesClassees.set(l.face,l.couleur);
+      if (l.occurrence && !this.couleursOccurrencesClassees.has(l.occurrence)) this.couleursOccurrencesClassees.set(l.occurrence,l.couleur);
+    }
+    this.majCouleursMetreClasse();
+    this.rendre();
+  }
+
+  private majCouleursMetreClasse(): void {
+    vider(this.groupeMetreClasse);
+    const o = this.couleursOccurrencesClassees, f = this.couleursFacesClassees;
+    if (!o.size && !f.size) return;
+    const cache = new Map<string,string|null>();
+    const couleur = (ch: readonly string[] = []) => {
+      if (!o.size || !ch.length) return null;
+      const cle = cleOccurrenceMetre(ch);
+      if (cache.has(cle)) return cache.get(cle) ?? null;
+      let trouve: string | null = o.get(cle) ?? null;
+      for (let i = ch.length - 1; !trouve && i > 0; i--) trouve = o.get(cleOccurrenceMetre(ch.slice(0,i))) ?? null;
+      cache.set(cle,trouve);
+      return trouve;
+    };
+    const groupes = new Map<string,FaceVisible[]>();
+    for (const face of this.geometrie.faces) {
+      const teinte = f.get(cleFaceMetre(face.id,face.cheminOccurrence ?? [])) ?? couleur(face.cheminOccurrence);
+      if (!teinte) continue;
+      const g = groupes.get(teinte);
+      if (g) g.push(face); else groupes.set(teinte,[face]);
+    }
+    for (const [teinte,faces] of groupes) this.groupeMetreClasse.add(new THREE.Mesh(geometrieFaces(faces),
+      new THREE.MeshBasicMaterial({color:teinte,transparent:true,opacity:0.55,side:THREE.DoubleSide,
+        depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1})));
   }
 
   surlignerNomenclature(faces: readonly string[] = [], occurrences: readonly string[] = []): void {

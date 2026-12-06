@@ -1,4 +1,4 @@
-import { executerScript, modeleVide } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, executerScript, modeleVide, modifierAnnotations, v3 } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
 import { lancerScript, lireReponseScript, type WorkerScript } from "./scripts-execution";
 import type { DemandeScript } from "./scripts-planche.worker";
@@ -62,4 +62,20 @@ describe("Scripts — exécution dans le Worker (client)", () => {
     // Un modèle joint à une erreur n'est jamais repris.
     expect(lireReponseScript({ journal: [], crees: [], erreur: { cle: "execution", message: "x", args: {}, ligne: 3 }, modele: modeleVide() })).toMatchObject({ modele: null });
   });
+});
+
+it("F20.2 : une seule réponse décode les trois éditions, ou aucune si une commande échoue", async () => {
+  const sol = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+  const modele = modifierAnnotations(sol, (a) => {
+    a.materiaux.mt = { id: "mt", nom: "Craie", couleur: "#eeeeee" };
+    a.balises.bl = { id: "bl", nom: "Finitions", couleur: "#555555", visible: true };
+  }).modele;
+  const id = Object.keys(modele.racine.faces)[0]!;
+  const code = 'planche.peindre("mt");\nplanche.changerBalise("bl");\nplanche.mettreAEchelle(2);';
+  const lancer = (texte: string) => lancerScript({ code: texte, modele, selection: [id] }, { creer: () => faux(commeLeWorker).w }).issue;
+  const ok = await lancer(code);
+  expect(ok.genre === "fini" && ok.modele?.racine.faces[id]).toMatchObject({ materiauRecto: "mt", balise: "bl" });
+  expect(modele.racine.faces[id]?.materiauRecto).toBeUndefined();
+  const refuse = await lancer(code.replace("(2)", "(0)"));
+  expect(refuse).toMatchObject({ genre: "fini", modele: null, erreur: { cle: "facteur-edition", ligne: 3 } });
 });

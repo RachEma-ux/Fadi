@@ -183,3 +183,9 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+
+export * from "./transformations-objet.js";
+
+export * from "./images-scenes.js";
+export * from "./metre-classe-configuration.js";
+export * from "./metres-classes.js";

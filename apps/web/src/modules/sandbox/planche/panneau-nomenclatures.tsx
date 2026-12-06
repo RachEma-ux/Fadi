@@ -3,7 +3,7 @@ import { cleFaceMetre, cleOccurrenceMetre, csvNomenclature, nomenclaturesMetre,
   type GrouperComposantsMetre, type Id, type Modele, type PorteeMetre } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 
-export type OngletMetres = "metres" | "matieres" | "composants" | "parois" | "enveloppe";
+export type OngletMetres = "metres" | "matieres" | "composants" | "parois" | "enveloppe" | "classe";
 export type InventaireVisible = { readonly faces: ReadonlySet<string>; readonly occurrences: ReadonlySet<string> };
 const fmt = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-CH" : "en-GB", { maximumFractionDigits: 3 });
 const fmtCsv = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-CH" : "en-GB", { useGrouping: false, maximumFractionDigits: 3 });
@@ -13,7 +13,7 @@ const groupement = (v: string): GrouperComposantsMetre => v.startsWith("attr:")
   : { genre: v === "description" || v === "article" ? v : "definition" };
 export function OngletsNomenclatures({ ouvert, onChoisir }: { ouvert: OngletMetres; onChoisir: (onglet: OngletMetres) => void }) {
   return <div className="barre-groupe" role="group" aria-label={t("planche.f11.lot.onglets")}>
-    {(["metres","matieres","composants","parois","enveloppe"] as const).map((id) => <button key={id} type="button" aria-pressed={id === ouvert}
+    {(["metres","matieres","composants","parois","enveloppe","classe"] as const).map((id) => <button key={id} type="button" aria-pressed={id === ouvert}
       data-planche-f11-onglet={id} onClick={() => onChoisir(id)}>{t(`planche.f11.lot.onglet.${id}`)}</button>)}
   </div>;
 }

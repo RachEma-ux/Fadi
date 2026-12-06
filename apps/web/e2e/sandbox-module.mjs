@@ -668,6 +668,37 @@ try {
       check("scripts : un seul Annuler défait tout le script", (await objets()) === avantScript, String(await objets()));
       check("scripts : une erreur donne sa ligne et laisse le dessin intact", (await lancer("planche.boite([0, 0, 0], 1, 1, 1);\n\nplanche.boite([0, 0, 0], -1, 1, 1);")) === "erreur" && (await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-ligne")) === "3" && (await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-erreur")) === "positif");
       check("scripts : après l'erreur, rien n'a été dessiné", (await objets()) === avantScript && (await lancer("planche.afficher(planche.faces().length);")) === "inchange");
+
+      // F20.2 : les commandes de la copie du Worker entrent dans un pas d'édition natif, jamais deux.
+      await editeur.fill("");
+      await scripts.locator("[data-planche-scripts-fonctions] summary").click();
+      await scripts.locator("[data-planche-scripts-inserer='mettreAEchelle']").click();
+      check("F20.2 : l'exemple s'insère dans l'éditeur", (await editeur.inputValue()) === "planche.mettreAEchelle(2);");
+      const idAvantF20 = await p3.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.occurrences));
+      check("F20.2 : objet de recette posé dans la Planche", await lancer('planche.grouper(planche.boite([121,111,0],2,3,1),"Recette F20.2");') === "modifie");
+      const temoinF20 = await p3.evaluate(ids => Object.keys(window.fadiPlanche.modele().racine.occurrences).find(id=>!ids.includes(id)),idAvantF20);
+      if (!temoinF20) throw new Error("F20.2 : objet de recette absent");
+      const lireF20 = id => p3.evaluate(o => ({ moteur:window.fadiPlanche.modele().racine.occurrences[o],
+        pas:window.fadiPlanche.pas() }),id);
+      const avantF20 = await lireF20(temoinF20);
+      await p3.evaluate(id=>window.fadiPlanche.choisir([id]),temoinF20);
+      await p3.waitForFunction(id=>window.fadiPlanche.selection().includes(id),temoinF20);
+      check("F20.2 : un refus intercepté annule aussi les commandes précédentes",
+        await lancer('planche.mettreAEchelle(2); try { planche.peindre("F20-matiere-volontairement-absente"); } catch {}') === "erreur"
+        && await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-erreur") === "ressource-edition"
+        && JSON.stringify(await lireF20(temoinF20)) === JSON.stringify(avantF20));
+      check("F20.2 : mise à l'échelle par le Worker", await lancer("planche.mettreAEchelle(2);") === "modifie");
+      const apresF20 = await lireF20(temoinF20);
+      check("F20.2 : pose modifiée dans un seul pas", JSON.stringify(apresF20.moteur.transformation) !== JSON.stringify(avantF20.moteur.transformation)
+        && apresF20.pas === avantF20.pas + 1);
+      await racine.locator("[data-planche-vue]").focus();
+      await p3.keyboard.press("Control+z");
+      await p3.waitForFunction(({id,pas})=>window.fadiPlanche.modele().racine.occurrences[id] && window.fadiPlanche.pas()===pas,{id:temoinF20,pas:avantF20.pas});
+      check("F20.2 : une annulation restaure la pose", JSON.stringify(await lireF20(temoinF20)) === JSON.stringify(avantF20));
+      await p3.keyboard.press("Control+z");
+      await p3.waitForFunction(id=>!window.fadiPlanche.modele().racine.occurrences[id],temoinF20);
+      await scripts.locator("[data-planche-scripts-fonctions] summary").click();
+
       // Sans réseau : ni connexion, ni code chargé d'ailleurs, ni exécution différée.
       for (const [quoi, code] of [
         ["fetch", "fetch('/sandbox/preferences');"],

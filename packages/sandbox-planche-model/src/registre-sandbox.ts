@@ -343,6 +343,8 @@ const commandes: EntreeSandbox[] = [
   // Famille F05, lot 1 (point 37, 29 novembre 2026) : Filtrer la sélection, porte « Modification » (Maj+Q), touche N ;
   // dans la barre d'actions seulement quand la sélection mêle au moins deux types.
   c("filtrer-selection", "objet", "filter", "Ctrl+Maj+Espace, Maj+Q, N", "actions", true),
+  c("reinitialiser-echelle", "objet", "square", "Ctrl+Maj+Espace, Maj+Q, G", "actions", true),
+  c("reinitialiser-inclinaison", "objet", "skew-x", "Ctrl+Maj+Espace, Maj+Q, H", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
   c("fermer", "contexte", "arrow-back-up", "Maj+Échap", "fil-ariane"),
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),
@@ -745,6 +747,7 @@ const commandes: EntreeSandbox[] = [
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
   c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
   c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
+  c("exporter-images-scenes", "scene", "photo-down", "Ctrl+Maj+Espace, Maj+M, V", "panneau-scenes", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
