@@ -10,7 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { besoinPixels, cleImageTexture, coordonneesCalees, pointLePlusProcheDesFaces, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -44,6 +44,39 @@ interface EntreeTextureMatiere {
   faces: readonly FaceVisible[];
   besoin: number | null;
   charger: (url: string, cle: string) => void;
+}
+
+/**
+ * (F12, lot 7b) Coloris appliqué à la texture dans le nuanceur : l'image partagée reste la même (une seule texture par
+ * empreinte), chaque matériau porte ses réglages. Même chaîne que les filtres CSS des vignettes (`hue-rotate`,
+ * `saturate`, `brightness`, en sRGB, bornée à chaque étape) : vue et vignettes montrent le même coloris.
+ */
+function colorerTexture(materiau: THREE.MeshLambertMaterial, c: Coloris): void {
+  const m = matricesColoris(c);
+  const mat3 = (x: readonly number[]) => new THREE.Matrix3().set(x[0]!, x[1]!, x[2]!, x[3]!, x[4]!, x[5]!, x[6]!, x[7]!, x[8]!);
+  const teinte = mat3(m.teinte), saturation = mat3(m.saturation);
+  materiau.customProgramCacheKey = () => "planche-coloris";
+  materiau.onBeforeCompile = (shader) => {
+    shader.uniforms["colorisTeinte"] = { value: teinte };
+    shader.uniforms["colorisSaturation"] = { value: saturation };
+    shader.uniforms["colorisLuminosite"] = { value: m.luminosite };
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "uniform mat3 colorisTeinte;\nuniform mat3 colorisSaturation;\nuniform float colorisLuminosite;\nvoid main() {")
+      .replace(
+        "#include <map_fragment>",
+        [
+          "#ifdef USE_MAP",
+          "  vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+          "  vec3 colorisS = clamp( sRGBTransferOETF( sampledDiffuseColor ).rgb, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisTeinte * colorisS, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisSaturation * colorisS, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisS * colorisLuminosite, 0.0, 1.0 );",
+          "  sampledDiffuseColor.rgb = sRGBTransferEOTF( vec4( colorisS, 1.0 ) ).rgb;",
+          "  diffuseColor *= sampledDiffuseColor;",
+          "#endif",
+        ].join("\n"),
+      );
+  };
 }
 
 const TAILLE_LOUPE = 120;
@@ -1098,19 +1131,22 @@ export class VuePlanche {
     const textures = modele.annotations?.textures ?? {};
     // (F12, lot 5c) Une texture sans copie dans la Planche est servie par le serveur (`resoudreTexture`).
     const servies = !!this.rappels.resoudreTexture;
-    const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string | null; couleur: string } | null => {
+    // (F12, lot 7b) Le coloris d'une matière (réglages sur l'image partagée) suit sa texture jusqu'au rendu.
+    const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null } | null => {
       if (o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
-      const t = materiaux[f.materiau]?.texture;
+      const mat = materiaux[f.materiau];
+      const t = mat?.texture;
       const image = t ? textures[cleImageTexture(t.empreinte)]?.image ?? null : null;
-      return t && (image || servies) ? { t, image, couleur: couleurDe(f) } : null;
+      const coloris = mat?.coloris && !colorisNeutre(mat.coloris) ? mat.coloris : null;
+      return t && (image || servies) ? { t, image, couleur: couleurDe(f), coloris } : null;
     };
-    const parTexture = new Map<string, { t: TextureMatiere; image: string | null; couleur: string; faces: FaceVisible[] }>();
+    const parTexture = new Map<string, { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null; faces: FaceVisible[] }>();
     const texturees = new Set<FaceVisible>();
     for (const f of dansContexte) {
       if (opaciteDe(f) !== 1) continue;
       const x = textureDe(f);
       if (!x) continue;
-      const cle = `${x.t.empreinte}:${x.t.largeur}:${x.t.hauteur}`;
+      const cle = `${x.t.empreinte}:${x.t.largeur}:${x.t.hauteur}:${x.coloris ? filtreCssColoris(x.coloris) : ""}`;
       const lot = parTexture.get(cle) ?? { ...x, faces: [] };
       lot.faces.push(f);
       parTexture.set(cle, lot);
@@ -1144,7 +1180,9 @@ export class VuePlanche {
         // Tant que l'image n'est pas arrivée, la face garde la couleur de sa matière ; l'image la remplace à l'arrivée.
         const materiau = new THREE.MeshLambertMaterial({ color: tx.chargee ? "#ffffff" : lot.couleur, map: tx.chargee ? tx.texture : null, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
         if (!tx.chargee) tx.enAttente.add(materiau);
+        if (lot.coloris) colorerTexture(materiau, lot.coloris);
         const m = new THREE.Mesh(geometrieFacesTexturees(lot.faces, lot.t), materiau);
+        if (lot.coloris) m.userData["coloris"] = filtreCssColoris(lot.coloris);
         m.castShadow = m.receiveShadow = o.ombres;
         m.userData["texture"] = lot.t.empreinte;
         m.userData["faces"] = (this.facesTexturees.find((x) => x.userData["texture"] === lot.t.empreinte)?.userData["faces"] ?? 0) + lot.faces.length;
@@ -1825,6 +1863,11 @@ export class VuePlanche {
     const r: Record<string, number | null> = {};
     for (const [e, x] of this.texturesMatieres) r[e] = x.chargee ? ((x.texture.image as { width?: number } | null)?.width ?? null) : null;
     return r;
+  }
+
+  /** (F12, lot 7b) Coloris dessinés (recette) : « empreinte|filtre » de chaque lot de faces texturées colorées. */
+  colorisAffiches(): string[] {
+    return this.facesTexturees.filter((m) => m.userData["coloris"]).map((m) => `${m.userData["texture"] as string}|${m.userData["coloris"] as string}`);
   }
 
   /** (F12, lot 5a) Faces texturées dessinées (recette : contrôle du rendu) : empreinte → nombre de faces. */

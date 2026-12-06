@@ -23,6 +23,7 @@ import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
 import type { ParametresMatiere } from "./matieres-parametriques.js";
+import type { Coloris } from "./coloris.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -195,6 +196,8 @@ export interface Materiau {
   readonly texture?: TextureMatiere;
   /** (F12, lot 7a) Matière paramétrique : paramètres saisis dont sont tirées sa texture et sa hachure ; absents = aucune. */
   readonly parametrique?: ParametresMatiere;
+  /** (F12, lot 7b) Coloris : réglages appliqués au rendu de la texture partagée avec la matière d'origine ; absent = aucun. */
+  readonly coloris?: Coloris;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */

@@ -919,8 +919,9 @@ import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
 import { creerResolveurTextures } from "./textures-servies";
 
-import { poserMatiereParametrique, IMAGES_TEXTURES_MAX_PLANCHE, type ImageFabriquee, type ParametresMatiere } from "@parcours/sandbox-planche-model";
+import { declinerColoris, poserMatiereParametrique, IMAGES_TEXTURES_MAX_PLANCHE, type ImageFabriquee, type ParametresMatiere } from "@parcours/sandbox-planche-model";
 import { fabriquerImage } from "./parametrique-image";
+import type { ReglagesColoris } from "./panneau-coloris";
 import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
 import { AvisTexturesManquantes, SectionTexturesModele, poids as poidsTexture } from "./section-textures-modele";
 import { lireOriginal as lireOriginalTexture } from "./textures-client";
@@ -1113,6 +1114,7 @@ interface CrochetRecette {
       apercuCalepinage: () => number | null;
       /** (F12, lot 5a) Faces texturées dessinées dans la vue : empreinte → nombre de faces. */
       facesTexturees: () => Record<string, number> | null;
+      colorisAffiches: () => string[] | null;
       /** (F12, lot 5c) Source chargée de chaque texture : « planche », « original », « 1k.webp »… */
       sourcesTextures: () => Record<string, string | null> | null;
       largeursTextures: () => Record<string, number | null> | null;
@@ -3811,6 +3813,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
       facesTexturees: () => vueRef.current?.facesTextureesAffichees() ?? null,
+      colorisAffiches: () => vueRef.current?.colorisAffiches() ?? null,
       sourcesTextures: () => vueRef.current?.sourcesTextures() ?? null,
       largeursTextures: () => vueRef.current?.largeursTextures() ?? null,
       poigneesCalage: () => vueRef.current?.poigneesCalageAffichees() ?? [],
@@ -14301,14 +14304,40 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return faces.length ? { ...r, modele: peindreFacesCote(r.modele, faces, "recto", r.id, { dans: dansRef.current }).modele } : r;
   };
   const apercuParamActif = panneau === "materiaux" && matOnglet === "parametrique" && !readOnly ? apercuParam : null;
+  // F12, lot 7b (maquette f12-lot7d) : « Décliner un coloris ». L'aperçu montre la matière déclinée sur les faces
+  // sélectionnées sans rien écrire ; « Créer le coloris » (ou « Appliquer à la sélection ») l'écrit en un pas.
+  const [apercuColoris, setApercuColoris] = useState<{ readonly source: string; readonly reglages: ReglagesColoris; readonly nom: string } | null>(null);
+  const apercuColorisActif = panneau === "materiaux" && matOnglet === "modele" && !readOnly ? apercuColoris : null;
+  const modeleColoris = (source: string, nom: string, reglages: ReglagesColoris, peindre: boolean) => {
+    const r = declinerColoris(histRef.current.present.modele, source, nom, reglages);
+    if (!r.ok || !peindre) return r;
+    const faces = facesSelectionnees();
+    return faces.length ? { ...r, modele: peindreFacesCote(r.modele, faces, "recto", r.id, { dans: dansRef.current }).modele } : r;
+  };
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    if (!apercuParamActif) return void v.majModele(histRef.current.present.modele);
     // Aperçu : un nom provisoire si le nom n'est pas encore saisi ; aucune borne de poids (rien n'est écrit).
-    const r = modeleParametrique(apercuParamActif.p, apercuParamActif.image, apercuParamActif.nom.trim() || t("planche.parametrique.apercu"), !matParamEdition, Number.POSITIVE_INFINITY);
-    v.majModele(r.ok ? r.modele : histRef.current.present.modele);
-  }, [apercuParamActif, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (apercuParamActif) {
+      const r = modeleParametrique(apercuParamActif.p, apercuParamActif.image, apercuParamActif.nom.trim() || t("planche.parametrique.apercu"), !matParamEdition, Number.POSITIVE_INFINITY);
+      return void v.majModele(r.ok ? r.modele : histRef.current.present.modele);
+    }
+    if (apercuColorisActif) {
+      const r = modeleColoris(apercuColorisActif.source, apercuColorisActif.nom.trim() || t("planche.coloris.apercu"), apercuColorisActif.reglages, true);
+      return void v.majModele(r.ok ? r.modele : histRef.current.present.modele);
+    }
+    v.majModele(histRef.current.present.modele);
+  }, [apercuParamActif, apercuColorisActif, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  const creerColoris = (source: string, nom: string, reglages: ReglagesColoris, peindre: boolean): string | null => {
+    const r = modeleColoris(source, nom, reglages, peindre);
+    if (!r.ok) return t(`planche.coloris.erreur.${r.erreur}`);
+    setApercuColoris(null);
+    appliquer({ etat: null, modele: r.modele }, t("planche.coloris.op"));
+    const nomSource = histRef.current.present.modele.annotations?.materiaux[source]?.nom ?? source;
+    setMessage(t(peindre ? "planche.coloris.applique" : "planche.coloris.cree", { nom: nom.trim(), source: nomSource }));
+    setMateriau(r.id);
+    return null;
+  };
   const creerParametrique = (nom: string, p: ParametresMatiere, image: ImageFabriquee, peindre: boolean): string | null => {
     const r = modeleParametrique(p, image, nom, peindre, IMAGES_TEXTURES_MAX_PLANCHE);
     if (!r.ok) return t(`planche.parametrique.erreur.${r.erreur}`);
@@ -16346,6 +16375,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setMatParamEdition(null);
                   setMatOnglet("modele");
                 },
+              }}
+              coloris={{
+                selectionFaces: facesSelectionnees().length,
+                onApercu: setApercuColoris,
+                onCreer: creerColoris,
               }}
               onModifierParametres={(id) => {
                 setMatParamEdition({ id, jeton: Date.now() });
