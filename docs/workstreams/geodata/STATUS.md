@@ -386,6 +386,21 @@ Mubawab) ; `autorisation_exploitation` reste `false`, connecteurs non testés, c
 `node scripts/geodata/verifier-registre.mjs` conforme, `node --test scripts/geodata/verifier-registre.test.mjs` 7/7.
 Détail : `source-universelle/SU-2/QUALIFICATION.md`.
 
+## SU-3 — Site de projet et import KML / KMZ confidentiel (5 décembre 2026)
+
+État : **Implémenté**, non fusionné (branche `claude/geodata-su3-site-projet`). Dossier :
+`source-universelle/SU-3/` (MISSION, PLAN, HISTORIQUE).
+
+- Modèle pur : `packages/geodata-model/src/site-prive.ts`, `kml-site.ts` ; `site-prive.test.ts` (10 tests, fixtures
+  synthétiques) conforme ; suite du paquet 307/307.
+- API : migration `0023_geodata_sites.sql`, `routes/geodata/sites.ts` (garde `gardeSitesPrives`),
+  `lib/geodata/confidentialite.ts`, refus dans `terrain/distant.ts` ; test de garde dans `distant.test.ts` conforme
+  (11/11) ; suite `routes/geodata-sites.test.ts` **non exécutée** en local (garde DB-3 fermée, PostGIS absent).
+- Web : `panneaux/SitePrive.tsx`, `site-prive-ops.ts` (+ test), mini-barre, Alt+B, calque du site masqué à l'export ;
+  tests du module GeoData conformes.
+- Vérifications locales : `npm run typecheck` et `npm run build` conformes ; tests web 1 969 réussis (cliquet Design
+  corrigé), API 1 259 réussis hors base. Recette e2e `geodata.mjs` non lancée (aucune base PostGIS locale).
+
 ## SU-1 — Registre universel en base (programme « Source universelle », #687)
 
 État : **Implémenté** sur `claude/geodata-su1-registre-en-base` (reprise corrigée de la PR #688) ; non fusionné, non

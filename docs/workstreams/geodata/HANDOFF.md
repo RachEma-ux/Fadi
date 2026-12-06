@@ -217,6 +217,15 @@ superviseur pousse et ouvre la PR). Reprise : `source-universelle/SU-2/QUALIFICA
 `node scripts/geodata/verifier-registre.mjs` ; le format (schéma `source-registry-seed/2`) est celui que SU-1 charge en
 base : ne pas renommer de champ ; les droits documentaires n'autorisent aucune exploitation (porte d'acquisition SU-1/SU-5).
 
+## SU-3 — Site de projet (5 décembre 2026, 18 h 25, heure suisse)
+
+- Branche `claude/geodata-su3-site-projet` (agent spécialiste) ; le superviseur pousse, ouvre la PR, suit la CI.
+- Livré : site privé (`geodata_sites`, migration 0023), import KML / KMZ lu dans le navigateur (jamais envoyé), dessin,
+  reprise d'une zone d'étude ou d'un emplacement, périmètres déclarés (non définis par défaut), garde de confidentialité
+  côté serveur (site actif ⇒ aucune lecture distante), volet « Site de projet » (Alt+B).
+- Prochaine action : CI (suite DB-3 `geodata-sites.test.ts`, migration montée de version), puis décisions du maître
+  d'ouvrage listées dans `source-universelle/SU-3/PLAN.md` § Choix à valider (convergence avec `sites_projet` d'abord).
+
 ## SU-1 — Registre universel en base (5 décembre 2026)
 
 - Branche `claude/geodata-su1-registre-en-base` (mission, plan, historique : `source-universelle/SU-1/`). Reprend #688
