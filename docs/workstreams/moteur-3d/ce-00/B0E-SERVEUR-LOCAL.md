@@ -57,6 +57,16 @@ Effet en préprod, d'après `deploy/preprod/compose.yml` : le service `app` a `r
 
 Le travailleur terrain n'a pas de délai de transaction : un `gdal_translate` long garde la transaction de l'export ouverte sans limite ; sur l'API, la même transaction serait coupée à 120 s.
 
+### Constat séparé des exports terrain (C18)
+
+Trois défauts de `traiterUnExport`, hors de la PR de robustesse (#751) :
+
+| # | Défaut | Source | Traitement |
+|---|---|---|---|
+| X1 | **Accusé du COMMIT perdu** : si le COMMIT réussit mais que son accusé se perd, le `catch` efface le répertoire ; l'export reste « prêt » sans fichier | relevé par Dot (#692, 6 décembre 2026) | PR courte après #751 : sur perte de connexion, les octets sont gardés et l'erreur remonte ; au tour suivant, sur une connexion neuve, `reconcilierExports` relit l'état (« prêt » gardé, « en attente » libre effacé et refait, « en attente » verrouillé ailleurs gardé) |
+| X2 | **Aucun plafond d'essais** : un export qui fait tomber le travailleur serait repris sans fin | B0e, §4 | B5 (réservation courte + bail + plafond, comme C22 et C43) |
+| X3 | **Transaction ouverte pendant `gdal_translate`** (verrou de ligne et connexion gardés, sans délai côté travailleur) | B0e, §4 | B5 (travail hors transaction) ; préalable du B0e qualifié |
+
 ## 5. Ce qui reste pour B0e qualifié (préprod)
 
 - Rejouer E1 à E5 et l'essai du §3 dans les conteneurs (limites 2 Gio / 2 CPU et 3 Gio / 2 CPU), PostgreSQL 17 + PostGIS, avec la base distante d'un autre conteneur.
