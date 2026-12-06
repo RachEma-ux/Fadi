@@ -944,6 +944,8 @@ const COULEUR_BALISE_ELECTRICITE = "#c2410c";
 /** Couleur de dessin de la balise « Solaire » créée par les panneaux solaires (F21, lot 4) : constante d'interface. */
 const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
+import { DialogueDeplier } from "./dialogue-deplier";
+import { apercuDepliage, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, type CibleDepliage } from "@parcours/sandbox-planche-model";
 import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
@@ -1140,6 +1142,12 @@ interface CrochetRecette {
       reperesPanneau: () => { readonly fil: boolean; readonly chants: readonly string[] };
       derniereOperation: () => string | null;
 }
+/** Les plis ne se confondent pas avec les traits de coupe continus de l'aperçu natif. */
+const pointillerPli = ([a,b]:readonly [Vec3,Vec3]):Vec3[][] => {
+  const d=sub(b,a);
+  return Array.from({length:9},(_,i)=>[ajouterV(a,echelleV(d,i/9)),ajouterV(a,echelleV(d,(i+.58)/9))]);
+};
+
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
 const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
@@ -1366,6 +1374,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const validerFabRef = useRef<(saisie: string) => boolean>(() => false);
   const choisirClasseRef = useRef<(definition: string, cle: string, classe: ClasseDecoupe) => void>(() => undefined);
   const [exportGabarit, setExportGabarit] = useState<CibleGabarit | null>(null);
+  const [depliage, setDepliage] = useState<{ readonly avant: Modele;readonly ids:readonly string[];readonly chemin:string;readonly cible:CibleDepliage } | null>(null);
+  const [departDepliage, setDepartDepliage] = useState<string | null>(null);
+  const pointerDepliageRef = useRef<(ev:EvenementOutil)=>boolean>(()=>false);
+  const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
+
   const [message, setMessage] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
@@ -3747,6 +3760,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           if (choisirDepartCalepinageRef.current(ev)) return;
           if (evenementCalageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
+          if (pointerDepliageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
         },
@@ -13145,9 +13159,47 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (poserGabarit(af.avant, af.selection, af.dans, af.chemin, r.valeur, true)) setTexte(null);
     return true;
   };
+  const depliageCourant = !!depliage && hist.present.modele === depliage.avant && JSON.stringify(chemin) === depliage.chemin
+    && JSON.stringify(selectionRef.current) === JSON.stringify(depliage.ids);
+  const developpement = useMemo(() => depliageCourant && depliage && departDepliage ? apercuDepliage(depliage.cible, departDepliage) : null, [depliage, departDepliage, depliageCourant]);
+  const faceDepartPlis = depliageCourant && depliage?.cible.faces.find((f) => f.id === departDepliage);
+  pointerDepliageRef.current = (ev) => {
+    if(!depliage || !depliageCourant || readOnly)return false;
+    if(ev.genre==="clic"){
+      const id=faceDepliageVisee(depliage.cible,ev.rayon);
+      if(id)setDepartDepliage(id);
+      return true;
+    }
+    return ev.genre==="appui"||ev.genre==="glisser"||ev.genre==="relache";
+  };
+  useEffect(()=>{
+    if(depliage&&!depliageCourant){fermerDepliage();setMessage(t("planche.deplier.perime"));}
+  },[depliage,depliageCourant,fermerDepliage]);
+  const poserDepliage=()=>{
+    if(!depliage||!depliageCourant||!developpement?.ok||readOnly||histRef.current.present.modele!==depliage.avant
+      ||JSON.stringify(cheminRef.current)!==depliage.chemin||JSON.stringify(selectionRef.current)!==JSON.stringify(depliage.ids))return;
+    const r=poserPatronDepliage(depliage.avant,developpement.apercu,t("planche.deplier.nom"));
+    if(!r){setMessage(t("planche.deplier.err.geometrie"));return;}
+    poserHistorique(enregistrer(histRef.current,r.modele,t("planche.fabrication.deplier")));
+    if (dansRef.current!==undefined)poserDans(undefined);
+    setSelection([r.occurrence]);
+    fermerDepliage();
+    setPanneau("info-entite");
+    setMessage(t("planche.deplier.pose"));
+    rafraichir();
+  };
   const executerFabrication = (id: IdCommandeFabrication) => {
     const d = disponibiliteFabrication(id, etatFabrication());
     if (!d.disponible) return setMessage(t(d.motif ?? "planche.fabrication.motif.rien"));
+    if (id === "deplier") {
+      const avant=histRef.current.present.modele, ids=[...selectionRef.current];
+      const c=cibleDepliage(avant,ids,cheminRef.current);
+      if(!c.ok){setMessage(t(`planche.deplier.err.${c.raison}`));return;}
+      setPanneau(null);
+      setDepartDepliage(null);
+      setDepliage({avant,ids,chemin:JSON.stringify(cheminRef.current),cible:c.cible});
+      return;
+    }
     if (id === "mettre-a-plat") {
       poserGabarit(histRef.current.present.modele, [...selectionRef.current], dansRef.current, [...cheminRef.current], ECART_GABARIT_DEFAUT, false);
       return;
@@ -13657,6 +13709,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (depliage && depliageCourant) {
+      const selectionnee = faceDepartPlis ? faceDepartPlis.boucles.map((b) => [...b, b[0]!].map((p)=>p.point)) : [];
+      return v.poserApercuConge({
+        bleu: [...selectionnee, ...(developpement?.ok ? developpement.apercu.decoupe : [])],
+        rouge: developpement?.ok ? developpement.apercu.plis.flatMap(pointillerPli) : [],
+      });
+    }
+    if (panneau === "info-entite") {
+      const g = gabaritDecoupeChoisi();
+      if (g) {
+        try {
+          const segments = plisGabarit(hist.present.modele,g.definition);
+          const M = matriceChemin(hist.present.modele,g.chemin);
+          if (M && segments.length) return v.poserApercuConge({bleu:[],rouge:segments
+            .map(([a,b]):readonly [Vec3,Vec3]=>[appliquerMatrice(M,a),appliquerMatrice(M,b)])
+            .flatMap(pointillerPli)});
+        } catch { /* L’export affichera son motif si un patron a été endommagé. */ }
+      }
+    }
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -13681,7 +13752,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -18642,6 +18713,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           }}
         />
       )}
+      {depliage && depliageCourant && <DialogueDeplier cible={depliage.cible} depart={departDepliage}
+        apercu={developpement?.ok ? developpement.apercu : null} refus={developpement && !developpement.ok ? developpement.raison : null}
+        choisir={setDepartDepliage} poser={poserDepliage} fermer={fermerDepliage} />}
       {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} chemin={exportGabarit.chemin} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer

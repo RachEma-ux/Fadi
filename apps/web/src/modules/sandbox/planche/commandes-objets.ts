@@ -1352,7 +1352,7 @@ export interface CommandeReseaux {
  * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
  * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
  */
-export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit";
+export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit" | "deplier";
 export interface CommandeFabrication {
   readonly id: IdCommandeFabrication;
   readonly picto: Pictogramme;
@@ -1364,9 +1364,13 @@ export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
   { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
 ];
 
-export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
+export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit", "deplier"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
 export function disponibiliteFabrication(id: IdCommandeFabrication, s: { readonly lecture: boolean; readonly entites: number; readonly gabarit: boolean }): Disponibilite {
+  if (id === "deplier") {
+    if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
+    return s.entites === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.deplier.err.objet" };
+  }
   if (id === "mettre-a-plat") {
     if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
     return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.rien" };

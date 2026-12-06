@@ -680,6 +680,7 @@ const commandes: EntreeSandbox[] = [
   // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D reste réservée au dépliage ; Maj+D ouvre le contrôle d'impression 3D.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
   c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
+  c("deplier", "fabrication", "fold-down", "Ctrl+Maj+Espace, Maj+I, D", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),

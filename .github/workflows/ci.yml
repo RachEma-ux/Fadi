@@ -1576,6 +1576,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-impression-3d node apps/web/e2e/planche-impression-3d.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F22 lot 3, Déplier — développé à plat, refus motivé, export (apps/web/e2e/planche-deplier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-deplier node apps/web/e2e/planche-deplier.mjs 2>&1 | tee -a e2e.log
       - name: Recette fond DAO, cote choisie et arêtes choisies (F06 Réparation et nettoyage, lot 1) — Désigner un point, cote saisie, Préparer en un pas, « Agit sur » (apps/web/e2e/planche-fond-dao-cote.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
