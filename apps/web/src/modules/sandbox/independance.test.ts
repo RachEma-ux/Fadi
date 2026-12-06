@@ -41,8 +41,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         const c = cible(f, i);
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
         // ADR-MOTEUR3D-01, étape 2 : seule la navigation pure du noyau est utilisée ici.
-        // ADR-COMPUTE-01, pilote B3 : l'hôte commun des Workers et son protocole (primitives neutres de `lib/calcul`).
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker))|components\/ChoixLangue)$/);
+        // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé (`lib/calcul`).
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold))|components\/ChoixLangue)$/);
       }
     }
   });
