@@ -38,7 +38,14 @@ describe("Colorgram CG-E — rendu 2D", () => {
     const p = avec({ ground: base.colors[0]!.id, vegetation: base.colors[1]!.id });
     const r = renduColorgram2D(p, "image");
     expect(r.nonRendus).toEqual([{ role: "ground", motif: "fond-image" }, { role: "vegetation", motif: "fond-image" }]);
-    expect(r.peintures.every((x) => x.calque.startsWith("gd-"))).toBe(true);
+    expect(r.peintures).toEqual([]);
+    const avecZone = avec({ ground: base.colors[0]!.id, studyBoundary: base.colors[1]!.id });
+    expect(renduColorgram2D(avecZone, "image").peintures.map(({ calque }) => calque)).toEqual([
+      "gd-zones-remplissage", "gd-zones-contour", "gd-zones-points",
+    ]);
+    expect(renduColorgram2D(p, "neutre").peintures).toContainEqual({
+      calque: "gd-fond-neutre", propriete: "background-color", valeur: base.colors[0]!.hex,
+    });
   });
 });
 

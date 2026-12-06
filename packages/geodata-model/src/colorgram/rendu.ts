@@ -28,17 +28,18 @@ export const CALQUES_COLORGRAM_2D: Readonly<Record<Role, readonly { readonly cal
 
 export function renduColorgram2D(applique: PaletteV1, fond: "neutre" | "image"): RenduColorgram2D {
   // Palette d'origine (jamais modifiée, ou « Couleurs natives ») : la carte garde son apparence native, rien n'est peint.
-  if (estOrigine(applique)) return { peintures: [], nonRendus: [] };
+  if (estPaletteOrigine(applique)) return { peintures: [], nonRendus: [] };
   const style = resolvePalette(applique);
+  const indisponibles = rolesIndisponibles2D(fond);
   const peintures: PeintureCalque[] = [];
   const nonRendus: { role: Role; motif: MotifNonRendu }[] = [];
   for (const role of COLORGRAM_ROLES) {
     if (applique.bindings[role] === null) continue;
     const calques = CALQUES_COLORGRAM_2D[role];
-    // Le sol est le fond neutre : sous un fond image, il n'est plus visible.
-    if (!calques.length || (role === "ground" && fond === "image")) {
-      nonRendus.push({ role, motif: fond === "image" ? "fond-image" : "aucun-calque" });
-      if (!calques.length) continue;
+    const indisponible = indisponibles[role];
+    if (indisponible) {
+      nonRendus.push({ role, motif: indisponible === "PROTECTED" ? "fond-image" : "aucun-calque" });
+      continue;
     }
     for (const c of calques) peintures.push({ ...c, valeur: style.roles[role] });
   }
@@ -58,7 +59,8 @@ export function rolesIndisponibles2D(fond: "neutre" | "image"): Partial<Record<R
   return r;
 }
 
-function estOrigine(p: PaletteV1): boolean {
+/** Palette d'origine (jamais modifiée, ou « Couleurs natives ») : rien n'est peint ni appliqué. */
+export function estPaletteOrigine(p: PaletteV1): boolean {
   const o = originalColorgramPalette();
   return p.mood === o.mood && p.colors.length === o.colors.length
     && p.colors.every((c, i) => c.id === o.colors[i]!.id && c.hex.toLowerCase() === o.colors[i]!.hex.toLowerCase())

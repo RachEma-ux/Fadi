@@ -67,6 +67,8 @@ export interface DonneesAffichage {
    * qui n'y figure plus retrouve sa couleur native. Absent : apparence native.
    */
   readonly colorgram?: readonly PeintureCalque[];
+  /** Seule zone d’étude autorisée pour le rôle studyBoundary ; aucune par défaut. */
+  readonly zoneColorgram?: string | null;
 }
 
 export interface EvenementsMoteur {

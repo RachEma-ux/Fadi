@@ -491,5 +491,7 @@ qualifiée, non synthétique, aux droits consultation / calcul / commercial auto
 
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 
-État : **CG-E1 fusionné** (carte 2D, #726) ; non accepté.
-Preuves : `colorgram/CG-E/HISTORIQUE.md`, 7 tests `colorgram/rendu.test.ts`. CG-E2 (3D Engine, Studio) reste à faire.
+État : **CG-E1 fusionné** (carte 2D, #726) ; **CG-E2 implémenté** sur `claude/colorgram-cg-e2` (contrat des
+adaptateurs 2D / 3D sur le même résolveur, présentation Studio figée) ; non accepté. Preuves :
+`colorgram/CG-E/HISTORIQUE.md`, tests `colorgram/rendu.test.ts` et `colorgram/adaptateur.test.ts` (7). Non branché :
+aucune scène 3D GeoData ni carte Studio « Analyse du Site de Projet » dans le dépôt (déclaré, rien d'inventé).

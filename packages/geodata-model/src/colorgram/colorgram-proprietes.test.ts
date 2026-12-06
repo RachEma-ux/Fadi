@@ -372,7 +372,7 @@ describe("Colorgram — pureté du noyau", () => {
     const { readFileSync, readdirSync } = await import("node:fs");
     const dir = new URL("./", import.meta.url);
     const sources = readdirSync(dir).filter(name => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-    expect(sources.sort()).toEqual(["ambiances.ts", "historique.ts", "index.ts", "palette.ts", "rendu.ts", "resolveur.ts", "types.ts"]);
+    expect(sources.sort()).toEqual(["adaptateur.ts", "ambiances.ts", "historique.ts", "index.ts", "palette.ts", "rendu.ts", "resolveur.ts", "types.ts"]);
     for (const name of sources) {
       const source = readFileSync(new URL(name, dir), "utf8");
       for (const spec of source.matchAll(/from\s+["']([^"']+)["']/g)) expect(spec[1], `${name} importe ${spec[1]}`).toMatch(/^\.\/[a-z]+\.js$/);
