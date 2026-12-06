@@ -14,7 +14,7 @@
 import type { Materiau } from "./annotations.js";
 import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
 import { COTE_FOND_MAX_PX } from "./fonds.js";
-import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
+import { cross, dot, len, lerp, normalize, scale, sub, type Vec3 } from "./vecteur.js";
 
 /**
  * Bornes d'une image de texture : 4 096 px de côté (comme les fonds calés) et 4 Mio. L'image voyage en base 64 dans le
@@ -291,6 +291,50 @@ export interface EtatDerive {
   readonly niveau: NiveauDerive;
   readonly format: FormatDerive;
   readonly etat: "a-produire" | "pret";
+}
+
+/**
+ * (F12, lot 5c) Point des faces (polygones plans, trous ignorés) le plus proche d'un point (la caméra) : la projection
+ * sur le plan d'une face quand elle tombe dans son contour, sinon le plus proche de ses bords ; `null` sans face. Sert à
+ * mesurer la résolution utile d'une texture là où elle est vue de plus près (pas seulement à ses sommets).
+ */
+export function pointLePlusProcheDesFaces(faces: readonly { readonly exterieur: readonly Vec3[]; readonly normale: Vec3 }[], p: Vec3): Vec3 | null {
+  let meilleur: Vec3 | null = null;
+  let d = Infinity;
+  const garder = (q: Vec3) => {
+    const e = len(sub(q, p));
+    if (e < d) [d, meilleur] = [e, q];
+  };
+  for (const f of faces) {
+    const c = f.exterieur;
+    if (c.length < 3) continue;
+    const n = normalize(f.normale);
+    if (len(n) > 0) {
+      const proj = sub(p, scale(n, dot(sub(p, c[0]!), n)));
+      // Dans le contour : le signe du produit vectoriel ne change pas d'un bord à l'autre (contour convexe ou non,
+      // on compte les croisements dans le plan de la face).
+      let dedans = false;
+      const u = normalize(sub(c[1]!, c[0]!));
+      const v = cross(n, u);
+      const x = (q: Vec3) => dot(sub(q, c[0]!), u);
+      const y = (q: Vec3) => dot(sub(q, c[0]!), v);
+      const px = x(proj);
+      const py = y(proj);
+      for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+        const [xi, yi, xj, yj] = [x(c[i]!), y(c[i]!), x(c[j]!), y(c[j]!)];
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) dedans = !dedans;
+      }
+      if (dedans) garder(proj);
+    }
+    for (let i = 0; i < c.length; i++) {
+      const a = c[i]!;
+      const b = c[(i + 1) % c.length]!;
+      const ab = sub(b, a);
+      const l2 = dot(ab, ab);
+      garder(l2 > 0 ? lerp(a, b, Math.min(1, Math.max(0, dot(sub(p, a), ab) / l2))) : a);
+    }
+  }
+  return meilleur;
 }
 
 /** Pixels utiles à l'écran pour une répétition du motif : taille réelle × pixels d'écran par mètre × densité de l'écran. */

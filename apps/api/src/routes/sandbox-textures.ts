@@ -30,7 +30,7 @@ sandboxTexturesRouter.use(requireAuth);
 
 const prive = (res: Response) => res.setHeader("Cache-Control", "private, no-store");
 const brut = express.raw({ type: () => true, limit: BORNES_ORIGINAL_TEXTURE.octets });
-const DERIVE = /^(vignette|1k|2k|4k)\.(webp|ktx2)$/;
+export const DERIVE_TEXTURE = /^(vignette|1k|2k|4k)\.(webp|ktx2)$/;
 
 sandboxTexturesRouter.post("/", brut, async (req, res) => {
   prive(res);
@@ -65,7 +65,8 @@ sandboxTexturesRouter.get("/:empreinte", async (req, res) => {
   res.json({ texture: t });
 });
 
-async function servir(res: Response, ligne: Awaited<ReturnType<typeof ligneOriginal>>): Promise<void> {
+/** Sert un original ou un dérivé (contrôle d'empreinte et de taille) ; aussi par les liens de consultation. */
+export async function servirFichierTexture(res: Response, ligne: Awaited<ReturnType<typeof ligneOriginal>>): Promise<void> {
   if (!ligne) return void res.status(404).json({ error: "not_found" });
   res.setHeader("Content-Type", ligne.mime);
   res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
@@ -79,19 +80,19 @@ async function servir(res: Response, ligne: Awaited<ReturnType<typeof ligneOrigi
 }
 
 sandboxTexturesRouter.get("/:empreinte/original", async (req, res) => {
-  await servir(res, await ligneOriginal(String(req.params["empreinte"])));
+  await servirFichierTexture(res, await ligneOriginal(String(req.params["empreinte"])));
 });
 
 sandboxTexturesRouter.get("/:empreinte/derives/:fichier", async (req, res) => {
-  const m = DERIVE.exec(String(req.params["fichier"]));
+  const m = DERIVE_TEXTURE.exec(String(req.params["fichier"]));
   if (!m) return void res.status(404).json({ error: "not_found" });
-  await servir(res, await ligneDerive(String(req.params["empreinte"]), m[1]!, m[2]!));
+  await servirFichierTexture(res, await ligneDerive(String(req.params["empreinte"]), m[1]!, m[2]!));
 });
 
 sandboxTexturesRouter.put("/:empreinte/derives/:fichier", brut, async (req, res) => {
   prive(res);
   const empreinte = String(req.params["empreinte"]);
-  const m = DERIVE.exec(String(req.params["fichier"]));
+  const m = DERIVE_TEXTURE.exec(String(req.params["fichier"]));
   if (!m || !EMPREINTE_TEXTURE.test(empreinte)) return void res.status(404).json({ error: "not_found" });
   const producteur = String(req.headers["x-fadi-producteur"] ?? "").trim();
   if (!PRODUCTEUR.test(producteur)) return void res.status(400).json({ error: "invalid_input", message: "En-tête X-Fadi-Producteur attendu (ex. « compute-engine », « navigateur »).", champs: ["producteur"] });

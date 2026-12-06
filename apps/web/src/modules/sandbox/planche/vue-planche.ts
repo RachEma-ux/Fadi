@@ -10,7 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { besoinPixels, cleImageTexture, coordonneesCalees, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { besoinPixels, cleImageTexture, coordonneesCalees, pointLePlusProcheDesFaces, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -27,6 +27,22 @@ const COULEURS_TRIADE: Readonly<Record<"x" | "y" | "z", string>> = { x: "#c62828
 /** Rayon d'accrochage à l'écran (px), converti en mètres à la profondeur visée (choix Fadi, cahier-planche §5.1). */
 export const TOLERANCE_PX = 10;
 /** (Cas 2, lot 1) Loupe d'accrochage au doigt : diamètre (px CSS) et grossissement. */
+/** (F12, lot 5c) Attente après le dernier rendu avant de réévaluer la résolution des textures servies (fin d'un geste). */
+const DELAI_RESOLUTION_MS = 250;
+
+/** (F12, lot 5c) Texture d'une matière gardée par la vue, avec ce qu'il faut pour réévaluer sa résolution. */
+interface EntreeTextureMatiere {
+  readonly texture: THREE.Texture;
+  chargee: boolean;
+  cle: string | null;
+  demandee: string | null;
+  readonly enAttente: Set<THREE.MeshLambertMaterial>;
+  t: TextureMatiere;
+  faces: readonly FaceVisible[];
+  besoin: number | null;
+  charger: (url: string, cle: string) => void;
+}
+
 const TAILLE_LOUPE = 120;
 const LOUPE_FACTEUR = 3;
 /** Au doigt, le point touché est masqué par le doigt et moins précis : rayon d'accrochage plus large (SketchUp web mobile). */
@@ -441,7 +457,9 @@ export class VuePlanche {
    * Textures des matières, gardées par empreinte d'une mise à jour à l'autre : l'image chargée (copie de la Planche ou
    * source servie, `cle`), la source demandée et les matériaux qui attendent l'image (F12, lot 5c).
    */
-  private texturesMatieres = new Map<string, { texture: THREE.Texture; chargee: boolean; cle: string | null; demandee: string | null; enAttente: Set<THREE.MeshLambertMaterial> }>();
+  private texturesMatieres = new Map<string, EntreeTextureMatiere>();
+  /** (F12, lot 5c) Réévaluation de la résolution des textures servies après un mouvement de caméra (attente de fin de geste). */
+  private minuterieResolution = 0;
   private geometrie: GeometrieVisible = { aretes: [], faces: [], centres: [] };
   private largeur = 1;
   private hauteur = 1;
@@ -913,6 +931,7 @@ export class VuePlanche {
   }
 
   detruire(): void {
+    window.clearTimeout(this.minuterieResolution);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -1713,10 +1732,12 @@ export class VuePlanche {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.anisotropy = 4;
-      x = { texture, chargee: false, cle: null, demandee: null, enAttente: new Set() };
+      x = { texture, chargee: false, cle: null, demandee: null, enAttente: new Set(), t, faces, besoin: null, charger: () => undefined };
       this.texturesMatieres.set(t.empreinte, x);
     }
     const entree = x;
+    entree.t = t;
+    entree.faces = faces;
     const poser = (img: HTMLImageElement, cle: string) => {
       if (this.texturesMatieres.get(t.empreinte) !== entree) return;
       entree.texture.image = img;
@@ -1739,31 +1760,47 @@ export class VuePlanche {
         if (entree.demandee === cle) entree.demandee = entree.cle;
       });
     };
+    entree.charger = charger;
     if (image && !entree.chargee && entree.demandee === null) charger(image, "planche");
-    const resoudre = this.rappels.resoudreTexture;
-    if (resoudre) {
-      const besoin = besoinPixels(Math.max(t.largeur, t.hauteur), this.pixelsParMetreFaces(faces), this.moteur.getPixelRatio());
-      void resoudre(t.empreinte, besoin).then((s) => {
-        if (!s || this.texturesMatieres.get(t.empreinte) !== entree) return;
-        if (s.cle === entree.cle || s.cle === entree.demandee) return;
-        // Une image du serveur ne remplace la copie de la Planche que si c'est un dérivé ou l'original (pas la bibliothèque).
-        if (entree.cle === "planche" && s.cle === "bibliotheque") return;
-        charger(s.url, s.cle);
-      });
-    }
+    entree.besoin = null;
+    this.resoudreResolution(entree);
     return entree;
   }
 
-  /** (F12, lot 5c) Pixels d'écran par mètre au sommet le plus proche de la caméra parmi ces faces. */
+  /**
+   * (F12, lot 5c) Demande au serveur l'image qui couvre les pixels utiles à l'écran pour la face texturée la plus proche ;
+   * rien n'est redemandé tant que ce besoin ne change pas. Appelée à chaque mise à jour du modèle et après chaque
+   * mouvement de caméra (un rapprochement remplace un petit dérivé par un plus grand).
+   */
+  private resoudreResolution(entree: EntreeTextureMatiere): void {
+    const resoudre = this.rappels.resoudreTexture;
+    if (!resoudre) return;
+    const t = entree.t;
+    const besoin = besoinPixels(Math.max(t.largeur, t.hauteur), this.pixelsParMetreFaces(entree.faces), this.moteur.getPixelRatio());
+    if (besoin === entree.besoin) return;
+    entree.besoin = besoin;
+    void resoudre(t.empreinte, besoin).then((s) => {
+      if (!s || this.texturesMatieres.get(t.empreinte) !== entree) return;
+      if (s.cle === entree.cle || s.cle === entree.demandee) return;
+      // Une image du serveur ne remplace la copie de la Planche que si c'est un dérivé ou l'original (pas la bibliothèque).
+      if (entree.cle === "planche" && s.cle === "bibliotheque") return;
+      entree.charger(s.url, s.cle);
+    });
+  }
+
+  /** (F12, lot 5c) Après un rendu, réévalue la résolution des textures servies une fois la caméra immobile. */
+  private planifierResolution(): void {
+    if (!this.rappels.resoudreTexture || this.texturesMatieres.size === 0) return;
+    window.clearTimeout(this.minuterieResolution);
+    this.minuterieResolution = window.setTimeout(() => {
+      for (const x of this.texturesMatieres.values()) this.resoudreResolution(x);
+    }, DELAI_RESOLUTION_MS);
+  }
+
+  /** (F12, lot 5c) Pixels d'écran par mètre au point de ces faces le plus proche de la caméra (sommet, bord ou intérieur). */
   private pixelsParMetreFaces(faces: readonly FaceVisible[]): number {
     const c = this.camera.position;
-    let proche: Vec3 | null = null;
-    let d = Infinity;
-    for (const f of faces)
-      for (const p of f.exterieur) {
-        const e = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z);
-        if (e < d) [d, proche] = [e, p];
-      }
+    const proche = pointLePlusProcheDesFaces(faces, { x: c.x, y: c.y, z: c.z });
     return proche ? 1 / this.metresParPixel(proche) : 0;
   }
 
@@ -2579,6 +2616,7 @@ export class VuePlanche {
       this.majTriade();
       this.recalerCotes();
       this.placerEchelle();
+      this.planifierResolution();
     });
   }
 

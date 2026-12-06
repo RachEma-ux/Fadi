@@ -17,6 +17,10 @@
  *
  *   GET  /:jeton           → { nom, creeLe, mesure, modele } ; révoqué, échu (la veille de l'échéance passée, heure
  *                            suisse) ou inconnu → 404 { error: "indisponible" } — sans dire lequel.
+ *   GET  /:jeton/textures/:empreinte                → { texture } (F12, lot 5c) : état d'une texture servie par le
+ *                            serveur, seulement si une matière du dessin figé l'emploie ;
+ *   GET  /:jeton/textures/:empreinte/original       → l'original ; GET /:jeton/textures/:empreinte/derives/:niveau.:format
+ *                            → un dérivé prêt. Lien indisponible ou texture absente du dessin → 404, sans dire lequel.
  *
  * Réponses jamais mises en cache ; aucune écriture n'est possible par le lien.
  */
@@ -25,6 +29,8 @@ import express, { Router, type Response } from "express";
 import { lireModelePlanche } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { ligneDerive, ligneOriginal, lireTextureRangee, EMPREINTE_TEXTURE } from "../lib/sandbox-textures.js";
+import { DERIVE_TEXTURE, servirFichierTexture } from "./sandbox-textures.js";
 
 /** Taille maximale du dessin figé (le corps JSON entier). */
 export const LIMITE_CONSULTATION = "8mb";
@@ -123,4 +129,45 @@ consultationPubliqueRouter.get("/:jeton", async (req, res) => {
   if (!l) return indisponible();
   res.setHeader("X-Robots-Tag", "noindex");
   res.json({ nom: l.nom, creeLe: l.cree_le.toISOString(), mesure: l.mesure, modele: l.modele });
+});
+
+/**
+ * (F12, lot 5c) Une texture trop grande pour voyager dans la Planche est servie par le serveur, derrière un compte. Par
+ * un lien de consultation, la personne sans compte la reçoit aussi, mais seulement si une matière du dessin figé de ce
+ * lien actif l'emploie : le jeton n'ouvre aucune autre image.
+ */
+async function textureDuLien(jeton: string, empreinte: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || !EMPREINTE_TEXTURE.test(empreinte)) return false;
+  const r = await pool.query(
+    `SELECT 1 FROM sandbox_consultations
+      WHERE jeton = $1 AND ${ACTIF}
+        AND jsonb_typeof(modele->'annotations'->'materiaux') = 'object'
+        AND EXISTS (SELECT 1 FROM jsonb_each(modele->'annotations'->'materiaux') m WHERE m.value->'texture'->>'empreinte' = $2)`,
+    [jeton, empreinte],
+  );
+  return r.rowCount === 1;
+}
+
+const textureIndisponible = (res: Response) => void res.status(404).json({ error: "indisponible", message: "Lien indisponible." });
+
+consultationPubliqueRouter.get("/:jeton/textures/:empreinte", async (req, res) => {
+  const empreinte = String(req.params["empreinte"]);
+  if (!(await textureDuLien(String(req.params["jeton"]), empreinte))) return textureIndisponible(res);
+  const t = await lireTextureRangee(empreinte);
+  if (!t) return textureIndisponible(res);
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.json({ texture: t });
+});
+
+consultationPubliqueRouter.get("/:jeton/textures/:empreinte/original", async (req, res) => {
+  const empreinte = String(req.params["empreinte"]);
+  if (!(await textureDuLien(String(req.params["jeton"]), empreinte))) return textureIndisponible(res);
+  await servirFichierTexture(res, await ligneOriginal(empreinte));
+});
+
+consultationPubliqueRouter.get("/:jeton/textures/:empreinte/derives/:fichier", async (req, res) => {
+  const empreinte = String(req.params["empreinte"]);
+  const m = DERIVE_TEXTURE.exec(String(req.params["fichier"]));
+  if (!m || !(await textureDuLien(String(req.params["jeton"]), empreinte))) return textureIndisponible(res);
+  await servirFichierTexture(res, await ligneDerive(empreinte, m[1]!, m[2]!));
 });

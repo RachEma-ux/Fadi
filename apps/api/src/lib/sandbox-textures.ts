@@ -61,6 +61,7 @@ export async function deposerOriginal(octets: Buffer, nom: string, compte: strin
   if (deja) return { texture: deja, nouvelle: false };
   const colonnes = await rangerFichier("sandbox_textures", octets, entete.mime);
   const client = await pool.connect();
+  let nouvelle: boolean;
   try {
     await client.query("BEGIN");
     const insere = await client.query(
@@ -75,13 +76,16 @@ export async function deposerOriginal(octets: Buffer, nom: string, compte: strin
           [`${empreinte}:${t.niveau}:${t.format}`, empreinte, t.niveau, t.format, t.largeur, t.hauteur, MIME_DERIVE[t.format]],
         );
     await client.query("COMMIT");
-    return { texture: (await lireTextureRangee(empreinte))!, nouvelle: insere.rowCount === 1 };
+    nouvelle = insere.rowCount === 1;
   } catch (e) {
     await client.query("ROLLBACK");
     throw e;
   } finally {
     client.release();
   }
+  // Relecture après avoir rendu la connexion : avec un pool d'une connexion (ou des dépôts simultanés), relire en la
+  // gardant attendrait une connexion qui ne se libère jamais.
+  return { texture: (await lireTextureRangee(empreinte))!, nouvelle };
 }
 
 const ORDRE_NIVEAUX: readonly string[] = NIVEAUX_DERIVES.map((n) => n.id);

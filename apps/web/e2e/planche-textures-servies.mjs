@@ -222,6 +222,51 @@ try {
   check("pixels : la face montre le damier servi (les deux couleurs de l'image)", n.r[0] > n.total * 0.2 && n.r[1] > n.total * 0.2, JSON.stringify(n));
   await page.screenshot({ path: `${OUT}/f12-5c-vue-texture-servie.png` });
 
+  // ——— 4. Caméra : en se rapprochant, la vue remplace le dérivé par un plus grand, sans mise à jour du modèle.
+  const NIVEAUX = ["vignette", "1k", "2k", "4k"];
+  const rang = (s) => NIVEAUX.indexOf(String(s ?? "").split(".")[0]);
+  const avantZoom = rang(source);
+  const centreZoom = await ecran({ x: 2, y: 1.5, z: 0 });
+  await page.mouse.move(centreZoom.x, centreZoom.y);
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(40);
+  }
+  const plusGrand = await page
+    .waitForFunction(({ e, r }) => ["vignette", "1k", "2k", "4k"].indexOf(String(window.fadiPlanche.sourcesTextures()?.[e] ?? "").split(".")[0]) > r, { e: EMPREINTE, r: avantZoom }, { timeout: 20000 })
+    .then(() => true, () => false);
+  const apresZoom = await P((e) => window.fadiPlanche.sourcesTextures()?.[e], EMPREINTE);
+  check("caméra : en se rapprochant, un dérivé plus grand remplace le premier", plusGrand && avantZoom < NIVEAUX.length - 1, `${source} → ${apresZoom}`);
+
+  // ——— 5. Lien de consultation : la personne sans compte voit la texture servie, et seulement celle-là.
+  const lien = await api.post(`${BASE}/sandbox/consultations`, { data: { nom: "Recette textures servies", modele: await modele(), echeance: null, mesure: false } });
+  const jeton = (await lien.json()).lien?.jeton;
+  check("consultation : lien créé avec le dessin texturé", lien.status() === 201 && /^[A-Za-z0-9_-]{32}$/.test(jeton ?? ""), String(lien.status()));
+  const anonyme = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, locale: "fr-CH" });
+  try {
+    const visiteur = await anonyme.newPage();
+    visiteur.on("filechooser", () => {}); // règle 11 c
+    visiteur.on("pageerror", (e) => erreurs.push(`consultation : ${e.message}`));
+    const compteExige = await visiteur.request.get(`${BASE}/sandbox/textures/${EMPREINTE}/original`);
+    const autre = await visiteur.request.get(`${BASE}/consultation/api/${jeton}/textures/${"0".repeat(64)}/original`);
+    const parLien = await visiteur.request.get(`${BASE}/consultation/api/${jeton}/textures/${EMPREINTE}`);
+    check(
+      "consultation : sans compte, la texture du dessin est lisible par le lien ; ni par /sandbox/textures ni une autre image",
+      compteExige.status() === 401 && autre.status() === 404 && parLien.status() === 200,
+      `${compteExige.status()} ${autre.status()} ${parLien.status()}`,
+    );
+    await visiteur.goto(`${BASE}/consultation/${jeton}`);
+    await visiteur.waitForFunction(() => !!window.fadiConsultation, undefined, { timeout: 60000 });
+    const vu = await visiteur
+      .waitForFunction((e) => /^(vignette|1k|2k|4k)\.webp$|^original$/.test(window.fadiConsultation.sourcesTextures()?.[e] ?? ""), EMPREINTE, { timeout: 60000 })
+      .then(() => true, () => false);
+    const sourceLien = await visiteur.evaluate((e) => window.fadiConsultation.sourcesTextures()?.[e], EMPREINTE);
+    check("consultation : la vue du lien charge la texture servie (pas la couleur seule)", vu, String(sourceLien));
+    await visiteur.screenshot({ path: `${OUT}/f12-5c-consultation-texture.png` });
+  } finally {
+    await anonyme.close();
+  }
+
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } finally {
   await browser.close();

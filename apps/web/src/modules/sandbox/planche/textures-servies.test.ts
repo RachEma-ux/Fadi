@@ -1,5 +1,6 @@
 /** Source de l'image d'une texture pour le moteur 3D (F12, lot 5c) : sans réseau, accès simulés. */
 import { describe, expect, it } from "vitest";
+import { adressesTexturesConsultation } from "./consultations-client";
 import { creerResolveurTextures, RELECTURE_MS } from "./textures-servies";
 import type { TextureLue } from "./textures-client";
 
@@ -38,5 +39,16 @@ describe("textures servies (F12, lot 5c)", () => {
     const r = creerResolveurTextures({ lire: async () => null, maintenant: () => 0 });
     expect(await r(E, 800)).toEqual({ cle: "bibliotheque", url: `/sandbox/bibliotheque/textures/${E}` });
     expect(await r("x", 800)).toBeNull();
+  });
+
+  it("par un lien de consultation : adresses du lien, aucune image de bibliothèque (compte exigé)", async () => {
+    const adresses = adressesTexturesConsultation("j".repeat(32));
+    const base = `/consultation/api/${"j".repeat(32)}/textures/${E}`;
+    const r = creerResolveurTextures({ lire: async () => texture(["vignette", "1k"]), maintenant: () => 0, adresses });
+    expect(await r(E, 800)).toEqual({ cle: "1k.webp", url: `${base}/derives/1k.webp` });
+    const brut = creerResolveurTextures({ lire: async () => texture([]), maintenant: () => 0, adresses });
+    expect(await brut(E, 800)).toEqual({ cle: "original", url: `${base}/original` });
+    const inconnue = creerResolveurTextures({ lire: async () => null, maintenant: () => 0, adresses });
+    expect(await inconnue(E, 800)).toBeNull();
   });
 });

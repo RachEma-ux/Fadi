@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { ajouterRectangle, modeleVide, modifierAnnotations, peindreFaces, type Modele } from "./geometrie-libre.js";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import {
+  pointLePlusProcheDesFaces,
   cleImageTexture,
   coordonneesTexture,
   dimensionsImage,
@@ -286,5 +287,16 @@ describe("texture servie par le serveur (F12, lot 5c)", () => {
     expect(textureEmbarquable({ largeurPx: 5000, hauteurPx: 100 })).toBe(false);
     expect(estTextureMatiere({ empreinte: IMAGE_5C, largeur: 1, hauteur: 1, licence: "CC0", largeurPx: 8192, hauteurPx: 8192, type: "image/png" })).toBe(true);
     expect(estTextureMatiere({ empreinte: IMAGE_5C, largeur: 1, hauteur: 1, licence: "CC0", largeurPx: 8193, hauteurPx: 10, type: "image/png" })).toBe(false);
+  });
+});
+
+describe("point des faces le plus proche de la caméra (F12, lot 5c, résolution des textures servies)", () => {
+  const sol = { exterieur: [v3(0, 0, 0), v3(4, 0, 0), v3(4, 3, 0), v3(0, 3, 0)], normale: v3(0, 0, 1) };
+  it("au-dessus de la face : sa projection (le centre vu de près), pas un sommet", () => {
+    expect(pointLePlusProcheDesFaces([sol], v3(2, 1.5, 0.2))).toEqual(v3(2, 1.5, 0));
+  });
+  it("hors du contour : le plus proche des bords ; sans face : rien", () => {
+    expect(pointLePlusProcheDesFaces([sol], v3(6, 1, 1))).toEqual(v3(4, 1, 0));
+    expect(pointLePlusProcheDesFaces([], v3(0, 0, 1))).toBeNull();
   });
 });
