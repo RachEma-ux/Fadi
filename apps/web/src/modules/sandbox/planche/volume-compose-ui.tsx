@@ -3,6 +3,7 @@
  * 29.11.2026, point 40) : case « Garder les volumes modifiables » dans la vue, encart du volume ouvert, recours d'une
  * retouche refusée. Affichage seulement : les opérations sont celles du modèle (`volume-compose.ts`).
  */
+import type { EditionSourceVolume, lireListeOperationsVolume, OperationVolume } from "@parcours/sandbox-planche-model";
 import type { CleMessage } from "../messages";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -68,4 +69,39 @@ export function RecoursRetoucheVolume({ lecture, onOuvrir, onFinaliser }: { read
       </button>
     </span>
   );
+}
+
+/** F04.2 : reste dans Info entité ; gestes explicites plutôt qu’un glisser-déposer inaccessible. */
+export function ListeOperationsVolume({liste,lecture,provisoire,erreur,annuler,modifier,motifEdition}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
+  readonly lecture:boolean; readonly motifEdition:string|null; readonly provisoire:boolean;readonly erreur:string|null;readonly annuler:()=>void;readonly modifier:(action:EditionSourceVolume)=>void}){
+  const bloquee=lecture||liste.ouvert||provisoire;
+  return <section className="planche-volume-operations" aria-label={t("planche.volume.liste.titre")} data-planche-volume-operations>
+    <h4>{t("planche.volume.liste.titre")}</h4>
+    {provisoire&&<p><span role="status">{t("planche.volume.liste.calcul")}</span>{" "}
+      <button type="button" onClick={annuler} data-planche-volume-annuler>{t("planche.volume.liste.annuler")}</button></p>}
+    {erreur&&<p role="alert">{erreur}</p>}
+    {motifEdition&&<p className="inspecteur-aide">{motifEdition}</p>}
+    {liste.ouvert&&<p>{t("planche.volume.liste.fermer")}</p>}
+    {liste.motif&&<p role="status">{t("planche.volume.liste.dernier", {motif:liste.motif})}</p>}
+    <ol>{liste.sources.map(s=><li key={s.id} data-planche-volume-operation={s.id} data-planche-volume-active={String(s.active)}>
+      <strong>{s.nom}</strong>{" "}{s.compose&&<small>{t("planche.volume.liste.compose")}</small>}
+      {s.base?<span> · {t("planche.volume.role.base")}</span>:<div>
+        <label>{t("planche.volume.liste.operation")}{" "}
+          <select aria-label={t("planche.volume.liste.operation-nom",{nom:s.nom})} value={s.operation} disabled={bloquee}
+            onKeyDown={e=>e.stopPropagation()} onChange={e=>modifier({type:"operation",id:s.id,operation:e.target.value as OperationVolume})}>
+            {(["union","soustraction","intersection"] as const).map(op=>
+              <option key={op} value={op}>{t(`planche.volume.role.${op}`)}</option>)}
+          </select>
+        </label>{" "}
+        <label><input type="checkbox" checked={s.active} disabled={bloquee||!s.basculer}
+          onKeyDown={e=>e.stopPropagation()} onChange={e=>modifier({type:"activer",id:s.id,actif:e.target.checked})}/>{" "}
+          {t("planche.volume.liste.active")}</label>
+        {!s.active&&<small>{t("planche.volume.liste.sans-effet")}</small>}
+        <button type="button" aria-label={t("planche.volume.liste.monter-nom",{nom:s.nom})} disabled={bloquee||!s.monter}
+          onClick={()=>modifier({type:"deplacer",id:s.id,sens:-1})}>{t("planche.volume.liste.monter")}</button>
+        <button type="button" aria-label={t("planche.volume.liste.descendre-nom",{nom:s.nom})} disabled={bloquee||!s.descendre}
+          onClick={()=>modifier({type:"deplacer",id:s.id,sens:1})}>{t("planche.volume.liste.descendre")}</button>
+      </div>}
+    </li>)}</ol>
+  </section>;
 }
