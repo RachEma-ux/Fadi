@@ -3334,6 +3334,11 @@ export class VuePlanche {
     return this.camera.near;
   }
 
+  /** Vecteur haut de la caméra de la vue (+Z, ou +Y après Dessus / Dessous) : l'export vectoriel garde la même orientation. */
+  hautCamera(): Vec3 {
+    return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
+  }
+
   etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.

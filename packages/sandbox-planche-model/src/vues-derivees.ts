@@ -619,17 +619,19 @@ export const ASPECT_PERSPECTIVE = 1.5;
  */
 /**
  * Vue de la caméra courante (constats Codex #749) : `proche` est la distance du plan de découpe avant de la vue (mètres),
- * `champExact` garde son champ de vision tel quel (la vue admet 1° à 120°). Sans elles, une vue dérivée coupe à 5 % de
- * la distance œil-cible et borne le champ à 5°-170°.
+ * `champExact` garde son champ de vision tel quel (la vue admet 1° à 120°), `haut` est le vecteur haut de sa caméra (Dessus
+ * et Dessous posent +Y). Sans elles, une vue dérivée coupe à 5 % de la distance œil-cible, borne le champ à 5°-170° et
+ * prend +Z pour haut.
  */
 export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE,
-  vue: { readonly proche?: number; readonly champExact?: boolean } = {}): Transformation {
+  vue: { readonly proche?: number; readonly champExact?: boolean; readonly haut?: Vec3 } = {}): Transformation {
   const proche = vue.proche;
   const E = sc.position;
   const avant = sub(sc.cible, E);
   const f = len(avant);
   const w = normalize(avant);
-  const r0 = cross(w, { x: 0, y: 0, z: 1 });
+  const haut = vue.haut && [vue.haut.x, vue.haut.y, vue.haut.z].every(Number.isFinite) && len(cross(w, vue.haut)) > 1e-6 ? vue.haut : { x: 0, y: 0, z: 1 };
+  const r0 = cross(w, haut);
   const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
   const u = cross(r, w);
   const champ = vue.champExact && sc.champDeVision > 0 && sc.champDeVision < 180 ? sc.champDeVision : Math.min(Math.max(sc.champDeVision, 5), 170);

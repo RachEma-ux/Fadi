@@ -94,6 +94,16 @@ describe("F10.C2.3 — perspective vectorielle, occultation hors du champ (const
     expect(exporterPerspectiveVectorielle(face,{...camera,proche:.02},o)?.svg).toContain("<line ");
     expect(exporterPerspectiveVectorielle(face,{...camera,cible:v3(0,1,0)},o)?.svg).toContain("<line ");
   });
+  it("le haut de la caméra de la vue est gardé (Dessus puis orbite : +Y en haut, constat Codex #749)",()=>{
+    const camera={ position:v3(.5,0,10),cible:v3(0,0,0),champDeVision:40 };
+    const nord=v3(0,1,0);
+    const avecY=transformationPerspective(camera,1.5,{haut:v3(0,1,0)}).vers(nord);
+    const avecZ=transformationPerspective(camera,1.5).vers(nord);
+    expect(avecY.z).toBeGreaterThan(.05);
+    expect(Math.abs(avecY.x)).toBeLessThan(1e-9);
+    expect(avecZ.x).toBeGreaterThan(.05);
+    expect(transformationPerspective(camera,1.5,{haut:v3(0,0,0)}).vers(nord)).toEqual(avecZ);
+  });
   it("un champ de 1° reste de 1° : une face hors du cadre de la vue n'est pas exportée (constat Codex #749)",()=>{
     const camera={ position:v3(0,0,0),cible:v3(0,10,0),champDeVision:1,projection:"perspective" as const };
     const o={traits:{coupe:.5,vu:.18,cache:.13},cachees:"masquees" as const,label:"Sans échelle",aspect:1.5};
