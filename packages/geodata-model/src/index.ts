@@ -40,3 +40,4 @@ export * from "./site-prive.js";
 export * from "./kml-site.js";
 export * from "./registre/index.js";
 export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
+export * from "./cadre-diagramme.js";
