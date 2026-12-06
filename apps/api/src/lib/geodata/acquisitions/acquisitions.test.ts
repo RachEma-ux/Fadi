@@ -14,6 +14,7 @@ import { StockageTerrain } from "../terrain/stockage.js";
 import { ficheSynthetique } from "../terrain/fixtures-synthetiques.js";
 import { ficheDistanteTest } from "../terrain/fixtures-distantes.js";
 import { resoudreFiche, resoudreFicheQualifiee, resoudreFicheTerrain, type FicheResolue } from "./fiches.js";
+import { dansContexteConfidentiel } from "../confidentialite.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
 import type { LignePlan } from "./plans.js";
 
@@ -161,6 +162,8 @@ describe("SU-5 — garde de confidentialité et structure", () => {
     const f = ficheTerrain(declaration({ methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "c".repeat(64) }));
     expect(gardePorteePrivee(plan({ portee: "privee", espace_id: "gdesp_x" }), f)).toMatch(/aucune requête externe/);
     expect(gardePorteePrivee(plan(), f)).toBeNull();
+    expect(dansContexteConfidentiel(true, () => gardePorteePrivee(plan(), f))).toMatch(/Site privé actif/);
+    expect(dansContexteConfidentiel(false, () => gardePorteePrivee(plan(), f))).toBeNull();
     expect(gardePorteePrivee(plan({ portee: "privee", espace_id: "gdesp_x" }), { ...f, methode: "livree" })).toBeNull();
   });
   it("l'API n'importe pas le travailleur et ne sort vers aucun fournisseur ; aucune colonne d'adresse dans un plan", () => {

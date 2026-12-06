@@ -14,6 +14,7 @@
  * Reprise idempotente : un bail expiré (processus arrêté) rend l'exécution à la file ; chaque adaptateur reprend sans
  * refaire ce qui est déjà en base (original déjà importé, version déjà préparée : même empreinte).
  */
+import { sortieRefusee } from "../confidentialite.js";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
@@ -56,11 +57,16 @@ export class ExecutionRefusee extends Error {}
 /**
  * Garde de sortie : motif du refus d'une requête externe pour ce plan, ou null. Par défaut (SU-5), une portée privée ne fait
  * **jamais** de requête externe (un plan ne porte aucune géométrie ; la porte refuse déjà la portée privée vers le commun).
- * Point d'accroche de SU-3 : `sortieRefusee` de la garde de confidentialité des sites privés se branche ici.
+ * SU-3 (fusionné) : toute requête externe passe aussi par `sortieRefusee` de la garde des sites privés — refusée quand
+ * l'exécution a lieu dans le contexte d'une requête d'un compte dont un site privé est actif. Le travailleur de fond n'a
+ * pas ce contexte : la règle « portée privée = aucune requête externe » reste alors la garantie.
  */
 export type GardeSortie = (plan: LignePlan, fiche: FicheResolue) => string | null;
-export const gardePorteePrivee: GardeSortie = (plan, fiche) =>
-  plan.portee === "privee" && appelExterne(fiche.methode) ? "Portée privée : aucune requête externe n'est faite pour une demande privée (garde de confidentialité)." : null;
+export const gardePorteePrivee: GardeSortie = (plan, fiche) => {
+  if (!appelExterne(fiche.methode)) return null;
+  if (plan.portee === "privee") return "Portée privée : aucune requête externe n'est faite pour une demande privée (garde de confidentialité).";
+  return sortieRefusee("terrain-distant");
+};
 
 export interface OptionsTravailleur {
   readonly adaptateurs: readonly Adaptateur[];

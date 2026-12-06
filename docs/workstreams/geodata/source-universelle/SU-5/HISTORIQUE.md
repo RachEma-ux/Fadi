@@ -60,3 +60,4 @@ pas importée : point d'accroche `GardeSortie`.
   `interface-anglais.mjs` ; contrôle de montée de version des migrations (`scripts/validation/migration-montee-version.mjs`).
 - Aucun téléchargement réel : les adaptateurs ont tourné avec des doubles ; l'adaptateur terrain réel n'a pas été exercé
   contre un fournisseur.
+| 2026-12-06 | 01 h 25 | Superviseur : SU-3 fusionné (#707) — la garde de sortie des acquisitions passe aussi par `sortieRefusee` (site privé actif dans le contexte de la requête = aucune requête externe) ; test ajouté. Main (après #706, #707) fusionné dans la branche. |
