@@ -14,6 +14,18 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
 
+## Voie A, lot A4 — initialisation commune (étape 4, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/initialisation.ts` : `choisirMoteur` (WebGL2 par défaut ; WebGPU retenu seulement avec
+  `navigator.gpu`, un adaptateur, la règle de l'hôte et une vue qui sait le rendre ; sinon repli déclaré) et `creerMoteur`
+  (`three/webgpu` chargé à la demande, repli WebGL2 déclaré). Tests `initialisation.test.ts` (7).
+- Studio : `choisirMoteur3d` délègue au noyau, règle F.1-01 et moteurs rendus passés en paramètre ; types et textes
+  inchangés, TR-EX-056 vert sans modification.
+- Atelier : `Scene3D.initialiser` crée son moteur par `creerMoteur` (mêmes paramètres, même `fadiMesures3D.moteur`).
+- Vue Planche, Planches posées de l'Atelier et lecteur C2 gardent leur `WebGLRenderer` (lots A6, A7, à part).
+- Preuves locales : typecheck, build, `check-module-deps`, tests web (2 691) verts ; tests API sur base non lancés
+  (cible DB-3, CI seulement) ; recettes navigateur Atelier et Studio à relever en CI.
+
 ## Matrice de convergence des consommateurs 3D (voie A, lot A1)
 
 Tenue à jour à chaque lot de la voie A (source : 3D Engine et Compute Engine V3, §9.6 ; ADR-MOTEUR3D-01 et 02). Elle
@@ -27,7 +39,7 @@ décision. Relevé : `main@50a866bd`, 6 décembre 2026.
 | 1 | — | ADR-MOTEUR3D-01, règle `lib/moteur-3d` de `frontieres.json` | Fusionnée (#559) |
 | 2 | A2 | `navigation.ts` (copie Atelier / Sandbox supprimée) | Fusionnée (#690) |
 | 3 | A3 | `picking.ts`, `ressources-gpu.ts` et tests | Fusionnée (#691) |
-| 4 | A4 | Initialisation WebGL2, WebGPU en option avec repli déclaré | À faire |
+| 4 | A4 | `initialisation.ts` : `choisirMoteur` (décision, règle de l'hôte en paramètre), `creerMoteur` (WebGPU à la demande, repli WebGL2 déclaré) | Proposée (branche du fil, PR à venir) |
 | 5 | A5 | Lecteur générique extrait de `scene3d.ts` | À faire (après A4) |
 | 6 | A6 | Portage du lecteur C2 (ADR-MOTEUR3D-02, acceptée) | À faire (après A5) |
 
@@ -35,10 +47,10 @@ décision. Relevé : `main@50a866bd`, 6 décembre 2026.
 
 | Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
 |---|---|---|---|---|---|
-| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l., `initialiser` WebGL2 / WebGPU) | navigation | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées, P.118 à 24 appels de dessin | 4, 5 | — |
+| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées, P.118 à 24 appels de dessin | 4, 5 | — |
 | Atelier, Planches posées | `atelier/nouveau/planche/vue-planche.ts` (1 345 l.) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
 | Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
-| Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
+| Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
 | Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (470 l., three.js direct) | aucune | Portage sur le lecteur générique, adaptateur Planche (ADR-02) | 6 | Chargeur GLB au noyau, profils de rendu |
 | Lecteur C2, mouvement réduit | absent sur `main@50a866bd` | — | Lot A6b, fait par Dot (item 104 de sa série 13, #692) ; intégration à vérifier | — | — |
 | Lecteur hors ligne C2 | `sandbox/presentation/lecteur-hors-ligne.tsx` | aucune | Compatibilité avec les composants partagés | 6 | Empaquetage du noyau |

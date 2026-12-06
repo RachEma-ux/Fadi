@@ -15,6 +15,12 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A4 (6.12.2026)
+
+- Étape 4 : `lib/moteur-3d/initialisation.ts` + tests ; Studio `moteur-3d.ts` et Atelier `scene3d.ts` branchés dessus.
+- Dernière preuve : typecheck, build, frontières et tests web verts en local ; recettes navigateur à relever en CI.
+- Prochaine action : PR (A0, A1, A4) au signal de la veille, puis fiche et réalisation de A5 (lecteur générique).
+
 ## Checkpoint voie A, lot A1 (6.12.2026)
 
 - Matrice de convergence versée dans `STATUS.md` (pièces du noyau par étape, consommateurs, besoins hors noyau).

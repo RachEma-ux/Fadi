@@ -1,0 +1,127 @@
+/**
+ * Initialisation commune du moteur 3D (ADR-MOTEUR3D-01, étape 4 ; voie A, lot A4) : WebGL2 par défaut, WebGPU seulement en
+ * option, avec un **repli WebGL2 déclaré** (jamais silencieux). Deux pièces :
+ *
+ * - `choisirMoteur` décide, sans créer de contexte, quel moteur retenir. Les conditions sont contrôlées dans cet ordre, la
+ *   première qui manque donnant la raison du repli : le navigateur expose WebGPU (`navigator.gpu`) et rend un adaptateur ;
+ *   la règle de l'hôte l'autorise (pour Studio, la règle F.1-01, passée en paramètre) ; la vue sait rendre ce moteur.
+ * - `creerMoteur` crée le moteur three.js sur un canevas : `WebGPURenderer` (chargé à la demande) si WebGPU est demandé et
+ *   s'ouvre, sinon `WebGLRenderer`, en disant pourquoi il a replié.
+ *
+ * Ni React ni module de l'application : three.js seulement (règle `lib/moteur-3d` de `scripts/frontieres.json`). L'accès au
+ * GPU est injecté (`navigator.gpu` ou un double de test).
+ */
+import * as THREE from "three";
+
+export type Moteur3d = "webgl2" | "webgpu";
+export type RaisonRepli = "webgpu-absent" | "adaptateur-absent" | "erreur-webgpu" | "regle" | "moteur-non-rendu";
+
+export interface ChoixMoteur {
+  demande: Moteur3d;
+  moteur: Moteur3d;
+  /** Repli déclaré (WebGPU demandé, WebGL2 retenu) ; null sans repli. */
+  repli: { raison: RaisonRepli; detail: string } | null;
+}
+
+/** Accès minimal à WebGPU (sous-ensemble de `navigator.gpu`). */
+export interface AccesGpu { requestAdapter(): Promise<unknown | null> }
+
+/** Verdict d'une règle propre à l'hôte (ex. F.1-01 de Studio) ; `detail` dit pourquoi elle refuse. */
+export interface VerdictRegle { autorisee: boolean; detail: string }
+
+export interface OptionsChoix {
+  /** Moteur retenu sans condition et cible du repli (WebGL2 par défaut). */
+  defaut?: Moteur3d;
+  /** Règle de l'hôte, évaluée seulement si WebGPU est demandé et disponible. Absente : aucune restriction. */
+  regle?: () => VerdictRegle;
+  /** Moteurs que la vue sait rendre. Absent : les deux. */
+  rendus?: ReadonlySet<Moteur3d>;
+}
+
+const TOUS: ReadonlySet<Moteur3d> = new Set<Moteur3d>(["webgl2", "webgpu"]);
+
+/** Accès à `navigator.gpu` du navigateur courant, ou `undefined` (rendu serveur, navigateur sans WebGPU). */
+export function gpuDuNavigateur(): AccesGpu | undefined {
+  return typeof navigator !== "undefined" ? (navigator as Navigator & { gpu?: AccesGpu }).gpu : undefined;
+}
+
+export async function choisirMoteur(demande: Moteur3d, gpu: AccesGpu | undefined | null, options: OptionsChoix = {}): Promise<ChoixMoteur> {
+  const defaut = options.defaut ?? "webgl2";
+  if (demande === defaut) return { demande, moteur: defaut, repli: null };
+  const repli = (raison: RaisonRepli, detail: string): ChoixMoteur => ({ demande, moteur: defaut, repli: { raison, detail } });
+  if (!gpu) return repli("webgpu-absent", "navigator.gpu absent");
+  let adaptateur: unknown = null;
+  try { adaptateur = await gpu.requestAdapter(); } catch (e) { return repli("erreur-webgpu", messageErreur(e)); }
+  if (!adaptateur) return repli("adaptateur-absent", "requestAdapter() → null");
+  if (options.regle) {
+    const v = options.regle();
+    if (!v.autorisee) return repli("regle", v.detail);
+  }
+  if (!(options.rendus ?? TOUS).has(demande)) return repli("moteur-non-rendu", demande);
+  return { demande, moteur: demande, repli: null };
+}
+
+/** Sous-ensemble commun de `WebGLRenderer` et `WebGPURenderer` employé par les vues. */
+export interface RenduMoteur {
+  setPixelRatio(r: number): void;
+  setSize(w: number, h: number, styles?: boolean): void;
+  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  dispose(): void;
+  localClippingEnabled: boolean;
+}
+
+export interface MoteurCree<R extends RenduMoteur = RenduMoteur> {
+  moteur: Moteur3d;
+  rendu: R;
+  /** Repli déclaré quand WebGPU était demandé ; null sinon. */
+  repli: { raison: "webgpu-absent" | "erreur-webgpu"; detail: string } | null;
+}
+
+export interface OptionsCreation {
+  antialias?: boolean;
+  powerPreference?: WebGLPowerPreference;
+  preserveDrawingBuffer?: boolean;
+  /** Accès au GPU (par défaut `navigator.gpu`) : sa présence conditionne l'essai de WebGPU. */
+  gpu?: AccesGpu | null;
+  /** Création de WebGPU injectable (tests) ; par défaut `three/webgpu`, chargé à la demande. */
+  ouvrirWebGpu?: (canvas: HTMLCanvasElement, antialias: boolean) => Promise<RenduMoteur>;
+  /** Création de WebGL2 injectable (tests) ; par défaut `THREE.WebGLRenderer`. */
+  ouvrirWebGl2?: (canvas: HTMLCanvasElement, parametres: THREE.WebGLRendererParameters) => RenduMoteur;
+}
+
+async function ouvrirWebGpuThree(canvas: HTMLCanvasElement, antialias: boolean): Promise<RenduMoteur> {
+  const module = await import("three/webgpu");
+  const r = new module.WebGPURenderer({ canvas, antialias });
+  await r.init();
+  return r as unknown as RenduMoteur;
+}
+
+/**
+ * Crée le moteur sur le canevas : WebGPU si demandé, exposé par le navigateur et ouvert sans erreur ; sinon WebGL2, avec la
+ * raison du repli. Le type du rendu est laissé à l'hôte (`R`), qui sait quelle partie de l'API three.js il emploie.
+ */
+export async function creerMoteur<R extends RenduMoteur = RenduMoteur>(canvas: HTMLCanvasElement, demande: Moteur3d, options: OptionsCreation = {}): Promise<MoteurCree<R>> {
+  const antialias = options.antialias ?? true;
+  let repli: MoteurCree["repli"] = null;
+  if (demande === "webgpu") {
+    const gpu = "gpu" in options ? options.gpu : gpuDuNavigateur();
+    if (!gpu) repli = { raison: "webgpu-absent", detail: "navigator.gpu absent" };
+    else {
+      try {
+        const rendu = await (options.ouvrirWebGpu ?? ouvrirWebGpuThree)(canvas, antialias);
+        return { moteur: "webgpu", rendu: rendu as R, repli: null };
+      } catch (e) {
+        repli = { raison: "erreur-webgpu", detail: messageErreur(e) };
+      }
+    }
+  }
+  const parametres: THREE.WebGLRendererParameters = { canvas, antialias };
+  if (options.powerPreference) parametres.powerPreference = options.powerPreference;
+  if (options.preserveDrawingBuffer) parametres.preserveDrawingBuffer = true;
+  const rendu = options.ouvrirWebGl2 ? options.ouvrirWebGl2(canvas, parametres) : (new THREE.WebGLRenderer(parametres) as unknown as RenduMoteur);
+  return { moteur: "webgl2", rendu: rendu as R, repli };
+}
+
+function messageErreur(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

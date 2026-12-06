@@ -10,6 +10,7 @@ import { chapeauxDeCoupe, englobant, maillageObjet, niveauxOrdonnes, raccordMur,
 import { CHAMP_DE_VISION_DEG } from "./camera";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
+import { creerMoteur } from "../../../../lib/moteur-3d/initialisation";
 
 export type VueTechnique = "perspective" | "dessus" | "coupe-ns" | "coupe-eo" | "facade-sud" | "facade-nord" | "facade-est" | "facade-ouest";
 export type Presentation = "batiment" | "niveau" | "eclate" | "eclate-horizontal" | "eclate-classes" | "eclate-groupes";
@@ -188,23 +189,10 @@ export class Scene3D {
 
   /** Crée le moteur : WebGPU si demandé et disponible, sinon WebGL2. Renvoie le moteur effectif. */
   async initialiser(webgpu: boolean): Promise<"webgl2" | "webgpu"> {
-    let moteur: Moteur | null = null;
-    if (webgpu && typeof navigator !== "undefined" && "gpu" in navigator) {
-      try {
-        const module = await import("three/webgpu");
-        const r = new module.WebGPURenderer({ canvas: this.canvas, antialias: true });
-        await r.init();
-        moteur = r as unknown as Moteur;
-        this.mesures.moteur = "webgpu";
-      } catch {
-        moteur = null;
-      }
-    }
-    if (!moteur) {
-      moteur = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" }) as unknown as Moteur;
-      this.mesures.moteur = "webgl2";
-    }
-    this.moteur = moteur;
+    // Noyau partagé (ADR-MOTEUR3D-01, étape 4) : WebGPU si demandé et ouvert, sinon WebGL2 ; le repli est déclaré.
+    const cree = await creerMoteur<Moteur>(this.canvas, webgpu ? "webgpu" : "webgl2", { antialias: true, powerPreference: "high-performance" });
+    this.mesures.moteur = cree.moteur;
+    this.moteur = cree.rendu;
     this.moteur.localClippingEnabled = true;
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.controles = new OrbitControls(this.perspective, this.canvas);
