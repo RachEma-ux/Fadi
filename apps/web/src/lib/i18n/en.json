@@ -16016,5 +16016,7 @@
 "Largeur ; longueur": "Width; length",
 "Tab : portrait / paysage": "Tab: portrait / landscape",
 "marges, joints, recul et fixations saisis dans le panneau Réseaux électriques": "margins, gaps, clearance and fixings entered in the Electrical networks panel",
-"Le calepinage s'affiche en aperçu bleu, les panneaux retirés par un obstacle en pointillé ; « Poser » (ou Entrée) pose tous les panneaux en un pas, composants balisés « Solaire » ; l'outil reste actif.": "The layout shows as a blue preview, panels removed by an obstacle dashed; “Place” (or Enter) places all panels in one step, components tagged “Solaire”; the tool stays active."
+"Le calepinage s'affiche en aperçu bleu, les panneaux retirés par un obstacle en pointillé ; « Poser » (ou Entrée) pose tous les panneaux en un pas, composants balisés « Solaire » ; l'outil reste actif.": "The layout shows as a blue preview, panels removed by an obstacle dashed; “Place” (or Enter) places all panels in one step, components tagged “Solaire”; the tool stays active.",
+"La méthode de calcul a été mise à jour.": "The computation method has been updated.",
+"Plus de 5 000 unités intersectées : réduisez la zone pour calculer une couverture exacte.": "More than 5,000 intersected units: reduce the zone to compute an exact coverage."
 }
