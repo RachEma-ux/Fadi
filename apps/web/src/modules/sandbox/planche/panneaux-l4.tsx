@@ -281,8 +281,8 @@ export function SectionScenesL4({
   const s = active ? a?.scenes?.[active] : undefined;
   const types = a?.reglages?.gabarit?.scenesTypes ?? [];
   const [menu, setMenu] = useState(false);
-  const balisesVisibles = s?.etat ? s.etat.balisesVisibles.map((id) => a?.balises[id]?.nom).filter(Boolean).join(", ") : "";
-  const planActif = s?.etat?.plansActifs.map((id) => a?.plansDeCoupe[id]?.nom).filter(Boolean).join(", ");
+  const balisesVisibles = s?.etat?.balisesVisibles ? s.etat.balisesVisibles.map((id) => a?.balises[id]?.nom).filter(Boolean).join(", ") : "";
+  const planActif = s?.etat?.plansActifs?.map((id) => a?.plansDeCoupe[id]?.nom).filter(Boolean).join(", ");
   return (
     <div className="planche-accrochage planche-scenes-l4" data-planche-scenes-l4>
       <h4>{t("planche.scene.projet")}</h4>
@@ -320,10 +320,10 @@ export function SectionScenesL4({
         <>
           <h4>{t("planche.scene.memorise", { nom: s.nom })}</h4>
           <dl className="planche-accrochage-genres" data-planche-scene-memoire>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.balises-visibles")}</dt><dd>{s.etat ? balisesVisibles || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.plan-actif")}</dt><dd>{s.etat ? planActif || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.balises-visibles")}</dt><dd>{s.etat?.balisesVisibles ? balisesVisibles || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.plan-actif")}</dt><dd>{s.etat?.plansActifs ? planActif || t("planche.scene.aucun") : t("planche.scene.non-memorise")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.style")}</dt><dd>{s.etat?.style && (MODES_FACE as readonly string[]).includes(s.etat.style) ? t(`planche.scene.style.${s.etat.style}` as CleMessage) : t("planche.scene.non-memorise")}</dd></div>
-            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.masques")}</dt><dd>{s.etat ? String(s.etat.masques.length) : t("planche.scene.non-memorise")}</dd></div>
+            <div className="planche-accrochage-ligne"><dt>{t("planche.scene.masques")}</dt><dd>{s.etat?.masques ? String(s.etat.masques.length) : t("planche.scene.non-memorise")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.echelle")}</dt><dd data-planche-scene-echelle-lue>{s.echelle ? `1:${s.echelle}` : t("planche.scene.sans-echelle")}</dd></div>
             <div className="planche-accrochage-ligne"><dt>{t("planche.scene.soleil")}</dt><dd>{s.soleil ? texteDate(s.soleil.jour, s.soleil.heure) : t("planche.scene.non-memorise")}</dd></div>
           </dl>

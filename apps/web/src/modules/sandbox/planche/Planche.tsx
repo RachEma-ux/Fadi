@@ -1000,6 +1000,8 @@ import {
   VUES_ETAT,
   ajouterScenes,
   appliquerEtatScene,
+  appliquerNomsScenes,
+  appliquerPropagationScenes,
   appliquerVueEtat,
   baliserNouveautes,
   capturerEtatScene,
@@ -3156,6 +3158,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** F14, lot 1 : opérations de la liste « Mes scènes » (un pas chacune) ; un refus du modèle s'affiche en message. */
   const resultatListe = (r: { ok: true; modele: Modele } | { ok: false; erreur: string } | null, m: Modele) => (r === null ? null : r.ok ? { modele: r.modele } : { modele: m, message: r.erreur });
   const actionsListeScenes: ActionsListeScenes = {
+    lots: {
+      preparerCreation: (source, nombre, m) => {
+        if (source === "gabarit") return scenesTypes(m, m.annotations?.reglages?.gabarit?.scenesTypes ?? []);
+        const v = vueRef.current;
+        if (!v || !Number.isInteger(nombre) || nombre < 1 || nombre > 200) return [];
+        const c = v.etatCamera();
+        const scene = { nom: t("planche.f14.lot.vue"), position: c.position, cible: c.cible, projection: c.projection,
+          champDeVision: c.champDeVision, ombres: v.lireOptions().ombres, ...captureScene(), ...captureEtatL4(m) };
+        return Array.from({ length: nombre }, () => scene);
+      },
+      noms: (demande, avant) => operer(t(`planche.f14.lot.mode.${demande.genre}`), (m) => {
+        if (m !== avant) return { modele: m, message: t("planche.f14.lot.perime") };
+        const r = appliquerNomsScenes(m, demande);
+        return r.ok ? { modele: r.modele } : { modele: m, message: t(`planche.f14.lot.erreur.${r.erreur}`) };
+      }),
+      propager: (demande, avant) => operer(t("planche.f14.lot.mode.propager"), (m) => {
+        if (m !== avant) return { modele: m, message: t("planche.f14.lot.perime") };
+        const r = appliquerPropagationScenes(m, demande);
+        return r.ok ? { modele: r.modele } : { modele: m, message: t(`planche.f14.lot.erreur.${r.erreur}`) };
+      }),
+    },
     appliquer: (sc) => appliquerScene(sc),
     renommer: (c: CibleListe, nom: string) => operer(t(c.genre === "scene" ? "planche.scenes.renommer" : "planche.scenes.dossier.renommer"), (m) => resultatListe(c.genre === "scene" ? renommerScene(m, c.id, nom) : renommerDossierScenes(m, c.id, nom), m)),
     dupliquer: (id) => operer(t("planche.scenes.dupliquer"), (m) => {
@@ -3191,8 +3214,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setSceneActive(s.id);
       if (s.etat) {
         const m0 = histRef.current.present.modele;
-        const cle = (e: { balisesVisibles: readonly string[]; plansActifs: readonly string[]; masques: readonly string[] }) => JSON.stringify([[...e.balisesVisibles].sort(), [...e.plansActifs].sort(), [...e.masques].sort()]);
-        const m1 = cle(capturerEtatScene(m0)) === cle(s.etat) ? m0 : appliquerEtatScene(m0, s.etat);
+        const m1 = appliquerEtatScene(m0, s.etat);
         if (m1 !== m0 && !readOnly) poserHistorique(enregistrer(histRef.current, m1, t("planche.scene.rappel", { nom: s.nom })));
       }
       // Chantier Axes (AX-3, AX14) : une scène qui capture un repère le rappelle ; sinon le contexte reste tel quel.
