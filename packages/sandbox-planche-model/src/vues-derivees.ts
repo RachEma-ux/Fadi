@@ -617,7 +617,11 @@ export const ASPECT_PERSPECTIVE = 1.5;
  * Transformation projective d'une scène : (X, Y, Z) caméra → (f·X/Z, −f²/Z, f·Y/Z), f = distance œil-cible, de sorte que
  * la cible garde sa vraie grandeur. Gardés : devant l'œil (Z ≥ 5 % de f) et dans le champ.
  */
-export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE): Transformation {
+/**
+ * `proche` : distance du plan de découpe avant (mètres). Absente, une vue dérivée coupe à 5 % de la distance œil-cible ;
+ * l'export de la caméra courante passe celle de la vue (constat Codex #749), pour garder ce que la vue montre.
+ */
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE, proche?: number): Transformation {
   const E = sc.position;
   const avant = sub(sc.cible, E);
   const f = len(avant);
@@ -640,7 +644,7 @@ export function transformationPerspective(sc: { readonly position: Vec3; readonl
       const Z = (-f * f) / q.y;
       return add(E, add(add(scale(r, (q.x * Z) / f), scale(u, (q.z * Z) / f)), scale(w, Z)));
     },
-    limites: [(p) => cam(p).Z - 0.05 * f, (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
+    limites: [(p) => cam(p).Z - (proche !== undefined && Number.isFinite(proche) && proche > 0 ? proche : 0.05 * f), (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
   };
 }
 /** Dessin vectoriel d'une coupe perspective : traits cachés éliminés, tranche coupée pochée. */

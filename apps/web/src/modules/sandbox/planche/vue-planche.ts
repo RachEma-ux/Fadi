@@ -3329,6 +3329,11 @@ export class VuePlanche {
 
   /** Hauteur d'œil (m) : altitude de la caméra. */
   /** Position de la caméra et champ de vision (instrumentation de la recette). */
+  /** Plan de découpe avant de la caméra de la vue (mètres) : l'export vectoriel de la vue courante coupe au même endroit. */
+  distanceProche(): number {
+    return this.camera.near;
+  }
+
   etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.

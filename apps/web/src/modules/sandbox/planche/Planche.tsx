@@ -7252,7 +7252,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const cam = vueRef.current?.etatCamera();
     if (o.source === "perspective") {
       const r = hoteRef.current?.getBoundingClientRect();
-      const exporte = cam ? exporterPerspectiveVectorielle(m, cam, {
+      const proche = vueRef.current?.distanceProche();
+      const exporte = cam ? exporterPerspectiveVectorielle(m, proche !== undefined ? { ...cam, proche } : cam, {
         traits: TRAITS_PLAN, cachees: o.cachees, label: t("planche.plan.perspective-sans-echelle"),
         ...(r && r.height > 0 ? { aspect: r.width / r.height } : {}),
       }) : null;

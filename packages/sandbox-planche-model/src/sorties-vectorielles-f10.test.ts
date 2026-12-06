@@ -86,6 +86,14 @@ describe("F10.C2.3 — perspective vectorielle, occultation hors du champ (const
     // Derrière le mur, le cube n'ajoute aucun trait vu : seuls restent ceux du mur seul.
     expect(vus(mur(cube))).toEqual(vus(mur(modeleVide())));
   });
+  it("une face à 0,2 m de l'œil, cible à 10 m : exportée avec le plan avant de la vue (constat Codex #749)",()=>{
+    const face=ajouterRectangle(modeleVide(),v3(-.05,.2,-.05),v3(.1,0,0),v3(0,0,.1)).modele;
+    const camera={ position:v3(0,0,0),cible:v3(0,10,0),champDeVision:60,projection:"perspective" as const };
+    const o={traits:{coupe:.5,vu:.18,cache:.13},cachees:"masquees" as const,label:"Sans échelle",aspect:1.5};
+    expect(exporterPerspectiveVectorielle(face,camera,o)).toBeNull();
+    expect(exporterPerspectiveVectorielle(face,{...camera,proche:.02},o)?.svg).toContain("<line ");
+    expect(exporterPerspectiveVectorielle(face,{...camera,cible:v3(0,1,0)},o)?.svg).toContain("<line ");
+  });
 });
 describe("F10.C2.3 — blocs DXF réversibles",()=>{
   it("deux occurrences compatibles donnent un bloc et deux insertions ; coupe et unités papier conservées",()=>{
