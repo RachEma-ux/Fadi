@@ -16,7 +16,7 @@
  *
  * Chaque opération rend un nouveau modèle : un seul pas d'historique. Aucune matière n'est fournie par Fadi.
  */
-import type { Materiau } from "./annotations.js";
+import type { CoucheMur, Materiau } from "./annotations.js";
 import { annotationsDe } from "./annotations.js";
 import { isolerGroupesEdition, nombreInstances, type Contexte, type Face, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { filtrerEntitesSelectionnables } from "./outils/selection.js";
@@ -33,6 +33,14 @@ export interface EmploiMatiere {
   readonly faces: number;
   /** Objets (occurrences de groupes ou de composants) peints de l'extérieur avec la matière. */
   readonly objets: number;
+  /** (F12, lot 1d) Couches de types de murs, et de murs sans type, qui portent la matière. */
+  readonly couches: number;
+}
+
+/** (F12, lot 1d) Couches qui comptent : celles des types, et celles des murs sans type (un mur typé reprend son type). */
+function couchesComptees(m: Modele): readonly CoucheMur[] {
+  const a = m.annotations;
+  return [...Object.values(a?.typesMurs ?? {}).flatMap((t) => t.couches), ...Object.values(a?.murs ?? {}).filter((w) => !w.type).flatMap((w) => w.couches ?? [])];
 }
 
 const contextes = (m: Modele): { readonly definition: Id | undefined; readonly c: Contexte }[] => [
@@ -42,8 +50,8 @@ const contextes = (m: Modele): { readonly definition: Id | undefined; readonly c
 
 /** Emploi de chaque matière du modèle ; la clé `""` compte les faces sans matière (matière par défaut). */
 export function emploiMatieres(m: Modele): Readonly<Record<string, EmploiMatiere>> {
-  const r: Record<string, { faces: number; objets: number }> = {};
-  const de = (id: string) => (r[id] ??= { faces: 0, objets: 0 });
+  const r: Record<string, { faces: number; objets: number; couches: number }> = {};
+  const de = (id: string) => (r[id] ??= { faces: 0, objets: 0, couches: 0 });
   for (const id of Object.keys(annotationsDe(m.annotations).materiaux)) de(id);
   de("");
   for (const { c } of contextes(m)) {
@@ -54,6 +62,7 @@ export function emploiMatieres(m: Modele): Readonly<Record<string, EmploiMatiere
     }
     for (const o of Object.values(c.occurrences)) if (o.materiau !== undefined) de(o.materiau).objets++;
   }
+  for (const c of couchesComptees(m)) if (c.materiau !== undefined) de(c.materiau).couches++;
   return r;
 }
 
@@ -105,6 +114,8 @@ export interface BilanRemplacement {
   readonly rectos: number;
   readonly versos: number;
   readonly objets: number;
+  /** (F12, lot 1d) Couches de types de murs et de murs sans type (remplacement sur toute la Planche seulement). */
+  readonly couches: number;
   /** Définitions de composants touchées et posées plusieurs fois (elles changent partout). */
   readonly definitionsPartagees: number;
   /** Nombre total d'occurrences de ces définitions. */
@@ -180,8 +191,27 @@ function calculerRemplacement(source: Modele, de: Id, vers: Id | null, portee: P
       occurrencesPartagees += n;
     }
   }
-  const modele = racine === m.racine && definitions === m.definitions ? m : { ...m, racine, definitions };
-  return { modele, bilan: { rectos, versos, objets, definitionsPartagees, occurrencesPartagees } };
+  const modele0 = racine === m.racine && definitions === m.definitions ? m : { ...m, racine, definitions };
+  // (F12, lot 1d) Sur toute la Planche, la matière des couches suit aussi : types de murs et murs (les groupes des
+  // couches, peints de l'extérieur, sont des objets comptés plus haut ; la signature d'un mur ignore cette peinture).
+  const r = portee.genre === "planche" ? remplacerDansCouches(modele0, de, vers) : { modele: modele0, couches: 0 };
+  return { modele: r.modele, bilan: { rectos, versos, objets, couches: r.couches, definitionsPartagees, occurrencesPartagees } };
+}
+
+function remplacerDansCouches(m: Modele, de: Id, vers: Id | null): { readonly modele: Modele; readonly couches: number } {
+  const couches = couchesComptees(m).filter((c) => c.materiau === de).length;
+  const a = m.annotations;
+  const porte = (l: readonly CoucheMur[] | undefined) => !!l?.some((c) => c.materiau === de);
+  if (!a || (!Object.values(a.typesMurs ?? {}).some((t) => porte(t.couches)) && !Object.values(a.murs ?? {}).some((w) => porte(w.couches)))) return { modele: m, couches };
+  const changer = (l: readonly CoucheMur[]): CoucheMur[] =>
+    l.map((c) => {
+      if (c.materiau !== de) return c;
+      const { materiau: _ancienne, ...reste } = c;
+      return vers ? { ...reste, materiau: vers } : reste;
+    });
+  const typesMurs = a.typesMurs && Object.fromEntries(Object.entries(a.typesMurs).map(([id, t]) => [id, porte(t.couches) ? { ...t, couches: changer(t.couches) } : t]));
+  const murs = a.murs && Object.fromEntries(Object.entries(a.murs).map(([id, w]) => [id, porte(w.couches) ? { ...w, couches: changer(w.couches!) } : w]));
+  return { modele: { ...m, annotations: { ...a, ...(typesMurs ? { typesMurs } : {}), ...(murs ? { murs } : {}) } }, couches };
 }
 
 /** Bilan d'un remplacement, montré avant de l'appliquer. */

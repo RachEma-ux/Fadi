@@ -3338,7 +3338,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             setMessage(t("planche.mur.motif.couches"));
             return null;
           }
-          const r = modifierCouchesMur(m, mur, couches);
+          // (F12, lot 1d) Même nombre de couches : chacune garde sa matière (la saisie ne porte que noms et épaisseurs).
+          const avant = m.annotations?.murs?.[mur]?.couches;
+          const gardees = couches && avant?.length === couches.length ? couches.map((c, k) => (avant[k]?.materiau ? { ...c, materiau: avant[k]!.materiau } : c)) : couches;
+          const r = modifierCouchesMur(m, mur, gardees);
           if (!r.ok) {
             setMessage(t(`planche.mur.erreur.${r.erreur}`));
             return null;
@@ -17553,6 +17556,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             {panneau === "types-murs" && (
               <PanneauTypesMurs
                 types={listeTypesMurs}
+                modele={hist.present.modele}
                 mur={murSeulSelectionne}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
