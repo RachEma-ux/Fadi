@@ -6,12 +6,14 @@
  * champ). Un contour ouvert est signalé, jamais compté.
  * Lot C1, étape 1b (D4-F5-041, maquette `c1-etape-1b-brut-fini.png`) : faux plafond saisi dans le tableau et hauteur libre
  * calculée (brut au-dessus − dalle lue sur l'objet − faux plafond − sol fini) ; une donnée absente : « non évaluée ».
+ * F17, lot 7 (maquettes f17-lot7a à d) : colonne Zone, choix de plusieurs locaux (Maj), sections Zones thermiques, Parois et
+ * Constructions passées en enfants.
  */
 import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_LOCAUX, type Disponibilite, type IdCommandeLocal } from "./commandes-objets";
+import { COMMANDES_BARRE_LOCAUX, COMMANDES_LOCAUX, type Disponibilite, type IdCommandeLocal } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -46,13 +48,17 @@ export function PanneauLocaux({
   disponibilite,
   erreur,
   note,
+  zoneDe,
+  choisis,
+  children,
 }: {
   lignes: readonly MesureLocal[];
   total: number;
   evalues: number;
   choisi: Id | null;
   lecture: boolean;
-  onChoisir: (id: Id) => void;
+  /** `ajouter` : Maj tenue (choix de plusieurs locaux pour une zone thermique). */
+  onChoisir: (id: Id, ajouter: boolean) => void;
   onModifier: (id: Id, s: SaisieLocal) => void;
   /** Faux plafond saisi dans le tableau (vide = non saisi). */
   onFauxPlafond: (id: Id, texte: string) => void;
@@ -60,6 +66,11 @@ export function PanneauLocaux({
   disponibilite: (id: IdCommandeLocal) => Disponibilite;
   erreur: ErreurLocal | null;
   note: string | null;
+  /** (F17, lot 7) Zone thermique du local : nom et couleur ; `null` = hors zone. */
+  zoneDe?: (id: Id) => { readonly nom: string; readonly couleur: string } | null;
+  /** (F17, lot 7) Locaux choisis pour former une zone. */
+  choisis?: ReadonlySet<Id>;
+  children?: ReactNode;
 }) {
   const courant = lignes.find((l) => l.local.id === choisi) ?? null;
   const [saisie, setSaisie] = useState<SaisieLocal>(() => saisieDe(courant));
@@ -83,11 +94,12 @@ export function PanneauLocaux({
             <tr>
               {(["numero", "nom", "usage", "niveau"] as const).map((c) => <th key={c}>{t(`planche.locaux.colonne.${c}`)}</th>)}
               {(["surface", "perimetre", "hauteur", "volume", "faux-plafond", "hauteur-libre"] as const).map((c) => <th key={c} className="planche-locaux-n">{t(`planche.locaux.colonne.${c}`)}</th>)}
+              {zoneDe && <th>{t("planche.zones.colonne.zone")}</th>}
             </tr>
           </thead>
           <tbody>
             {lignes.map((l) => (
-              <tr key={l.local.id} tabIndex={0} aria-selected={l.local.id === choisi} className={`${l.local.id === choisi ? "est-choisi" : ""}${l.etat !== "ferme" ? " est-ouvert" : ""}`} onClick={() => onChoisir(l.local.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(l.local.id))} data-planche-local={l.local.id} data-planche-local-etat={l.etat}>
+              <tr key={l.local.id} tabIndex={0} aria-selected={l.local.id === choisi} className={`${l.local.id === choisi || choisis?.has(l.local.id) ? "est-choisi" : ""}${l.etat !== "ferme" ? " est-ouvert" : ""}`} onClick={(e) => onChoisir(l.local.id, e.shiftKey)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(l.local.id, e.shiftKey))} data-planche-local={l.local.id} data-planche-local-etat={l.etat}>
                 <td translate="no">{l.local.numero}</td>
                 <td translate="no">{l.local.nom}</td>
                 <td translate="no">{l.local.usage ?? ""}</td>
@@ -104,18 +116,22 @@ export function PanneauLocaux({
                 )}
                 <td className="planche-locaux-n"><CelluleFauxPlafond local={l.local} lecture={lecture} onFauxPlafond={onFauxPlafond} /></td>
                 <td className="planche-locaux-n" data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td>
+                {zoneDe && (() => {
+                  const z = zoneDe(l.local.id);
+                  return <td translate="no" data-planche-local-zone={z?.nom ?? ""}>{z ? <><span className="planche-zones-pastille" style={{ background: z.couleur }} aria-hidden="true" />{z.nom}</> : "—"}</td>;
+                })()}
               </tr>
             ))}
             <tr className="planche-locaux-total">
               <td colSpan={4}>{t("planche.locaux.total", { evalues: String(evalues), nombre: String(lignes.length) })}</td>
               <td className="planche-locaux-n" data-planche-locaux-total={total}>{m2(total)}</td>
-              <td colSpan={5} />
+              <td colSpan={zoneDe ? 6 : 5} />
             </tr>
           </tbody>
         </table>
       )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.locaux.barre")}>
-        {COMMANDES_LOCAUX.filter((c) => c.id !== "locaux").map((c) => {
+        {COMMANDES_LOCAUX.filter((c) => COMMANDES_BARRE_LOCAUX.includes(c.id)).map((c) => {
           const d = disponibilite(c.id);
           return (
             <button key={c.id} type="button" className="est-principal" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-planche-commande={c.id}>
@@ -148,6 +164,7 @@ export function PanneauLocaux({
       <p className="inspecteur-aide">{t("planche.locaux.note")}</p>
       {lignes.length > 0 && <p className="inspecteur-aide" data-planche-locaux-libre-aide>{t("planche.locaux.libre.aide")}</p>}
       {note && <p className="inspecteur-aide" role="status" data-planche-locaux-note>{note}</p>}
+      {children}
     </div>
   );
 }

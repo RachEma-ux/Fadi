@@ -36,6 +36,7 @@ import { dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
+import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
 
 export type SchemaIfc = "IFC2X3" | "IFC4" | "IFC4X3_ADD2";
 export const SCHEMAS_IFC: readonly SchemaIfc[] = ["IFC2X3", "IFC4", "IFC4X3_ADD2"];
@@ -95,6 +96,8 @@ export interface LectureIfcStructure {
   readonly espaces: number;
   /** (F16, lot 0) Éléments d'une classe connue sans géométrie (baies écrites sans corps) : ils ne sont pas posés. */
   readonly sansForme: readonly { readonly globalId: string; readonly classe: string }[];
+  /** (F17, lot 7) Limites des espaces (IfcRelSpaceBoundary) lues. */
+  readonly limitesEspaces?: number;
   /** (F16, lot 1) Types de murs (IfcWallType) lus. */
   readonly typesMurs: number;
   /** (F16, lot 2) Jeux de propriétés et de quantités rattachés à des objets (hors site : géoréférencement IFC2X3). */
@@ -484,7 +487,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
   }
 
-  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches() };
+  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, ...(parType("IFCRELSPACEBOUNDARY").length ? { limitesEspaces: parType("IFCRELSPACEBOUNDARY").length } : {}), sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches(), classifications: codesRattaches() };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -630,6 +633,8 @@ export interface ExportIfcStructure {
   readonly jeuxProprietes: number;
   /** (F16, lot 4) Codes de classification écrits (paires objet, IfcClassificationReference). */
   readonly classifications: number;
+  /** (F17, lot 7) Limites des espaces écrites (IfcRelSpaceBoundary), seulement si la Planche a des zones thermiques. */
+  readonly limitesEspaces?: number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1115,6 +1120,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
   const locaux = locauxTries(m);
   const parStructure = new Map<number, number[]>();
+  const espaces = new Map<Id, { readonly entite: number; readonly z0: number }>();
   for (const lc of locaux) {
     const mesure = mesurerLocal(m, lc);
     const nv = mesure.niveau ? niveaux.find((x) => x.id === mesure.niveau!.id) : undefined;
@@ -1124,13 +1130,44 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
       : e(`IFCSPACE('${guidIfc(`local|${lc.id}`)}',${hist},${chaineIfc(lc.numero)},$,${lc.usage ? chaineIfc(lc.usage) : "$"},#${pl},$,${chaineIfc(lc.nom)},.ELEMENT.,.NOTDEFINED.,$)`);
     const s = nv ? etage.get(nv.id)! : batiment;
     parStructure.set(s, [...(parStructure.get(s) ?? []), sp]);
+    espaces.set(lc.id, { entite: sp, z0: nv ? nv.altitude : 0 });
     globalIds.push(guidIfc(`local|${lc.id}`));
   }
   globalIds.push(...gidsBaies);
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
 
+  // (F17, lot 7) Limites des espaces : une IfcRelSpaceBoundary par paroi retenue (genre en nom, « confirmée » ou
+  // « proposée » en description), surface de contact en coordonnées de l'espace (placement de son étage), mur bordant
+  // (limite physique) ou élément virtuel (IFC4, où l'élément est obligatoire). Écrites seulement si la Planche a des zones
+  // thermiques : un export sans zone reste identique.
+  let limitesEspaces = 0;
+  const zt = m.annotations?.zonesThermiques;
+  if (zt && Object.keys(zt.zones).length > 0) {
+    const parois = paroisDesLocaux(m, donneesZones(m));
+    const limites = limitesEspacesIfc(parois);
+    for (const [k, p] of parois.entries()) {
+      const sp = espaces.get(p.local);
+      if (!sp || !p.contour) continue;
+      const lim = limites[k]!;
+      const pts = p.contour.map((q) => e(`IFCCARTESIANPOINT((${reel(q.x)},${reel(q.y)},${reel(q.z - sp.z0)}))`));
+      const boucle = e(`IFCPOLYLOOP((${pts.map((x) => `#${x}`).join(",")}))`);
+      const borne = e(`IFCFACEOUTERBOUND(#${boucle},.T.)`);
+      const face = e(`IFCFACE((#${borne}))`);
+      const ensemble = e(`IFCCONNECTEDFACESET((#${face}))`);
+      const surf = e(`IFCFACEBASEDSURFACEMODEL((#${ensemble}))`);
+      const geo = e(`IFCCONNECTIONSURFACEGEOMETRY(#${surf},$)`);
+      const murOcc = lim.mur ? m.annotations?.murs?.[lim.mur]?.occurrence : undefined;
+      const produitMur = murOcc ? produits.get(murOcc) : undefined;
+      let element = produitMur !== undefined ? `#${produitMur}` : "$";
+      const physique = produitMur !== undefined ? lim.physique : "VIRTUAL";
+      if (element === "$" && !ifc2x3) element = `#${e(`IFCVIRTUALELEMENT('${guidIfc(`virtuel|${p.cle}`)}',${hist},${chaineIfc("Limite virtuelle")},$,$,$,$,$${o.schema === "IFC4X3_ADD2" ? ",.BOUNDARY." : ""})`)}`;
+      e(`IFCRELSPACEBOUNDARY('${guidIfc(`limite|${p.cle}`)}',${hist},${chaineIfc(p.genre)},${chaineIfc(p.confirmation ? "confirmée" : "proposée")},#${sp.entite},${element},#${geo},.${physique}.,.${lim.position}.)`);
+      limitesEspaces++;
+    }
+  }
+
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications };
+  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications, ...(limitesEspaces ? { limitesEspaces } : {}) };
 }
 
 /** `.ifczip` : l'IFC dans une archive compressée (« deflate-raw » des navigateurs, décision « 3 A » du 28.11.2026). */
@@ -1145,7 +1182,7 @@ export function ifczip(x: ExportIfcStructure, maintenant: Date): Promise<Uint8Ar
 export interface RelectureIfc {
   readonly identique: boolean;
   /** Écarts constatés, en clés de message et valeurs (vide si identique). */
-  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
+  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "classifications" | "limites" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
   readonly etages: number;
   readonly objets: number;
   /** (F16, lot 0) Baies relues (IfcDoor, IfcWindow sans géométrie). */
@@ -1186,6 +1223,8 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if ((x.jeuxProprietes ?? 0) !== l.jeuxProprietes) ecarts.push({ cle: "proprietes", attendu: String(x.jeuxProprietes ?? 0), lu: String(l.jeuxProprietes) });
   // Codes de classification (F16, lot 4).
   if ((x.classifications ?? 0) !== l.classifications) ecarts.push({ cle: "classifications", attendu: String(x.classifications ?? 0), lu: String(l.classifications) });
+  // Limites des espaces (F17, lot 7).
+  if ((x.limitesEspaces ?? 0) !== (l.limitesEspaces ?? 0)) ecarts.push({ cle: "limites", attendu: String(x.limitesEspaces ?? 0), lu: String(l.limitesEspaces ?? 0) });
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee)) : l.georef !== null) {
