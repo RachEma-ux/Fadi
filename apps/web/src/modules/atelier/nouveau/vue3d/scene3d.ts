@@ -197,6 +197,12 @@ export class Scene3D {
   async initialiser(webgpu: boolean): Promise<"webgl2" | "webgpu"> {
     // Noyau partagé (ADR-MOTEUR3D-01, étape 4) : WebGPU si demandé et ouvert, sinon WebGL2 ; le repli est déclaré.
     await this.lecteur.demarrer(webgpu ? "webgpu" : "webgl2", { antialias: true, powerPreference: "high-performance" });
+    // Scène libérée pendant la création du moteur (démontage, double montage de StrictMode) : le moteur arrivé après est
+    // libéré aussitôt, sans contrôles ni écouteurs ni instrumentation.
+    if (this.liberee) {
+      this.lecteur.liberer();
+      return this.mesures.moteur;
+    }
     this.moteur.localClippingEnabled = true;
     this.controles = new OrbitControls(this.perspective, this.canvas);
     this.controles.enableDamping = false;
@@ -1110,7 +1116,11 @@ export class Scene3D {
     return this.lecteur.capturer();
   }
 
+  /** Vraie après `liberer` (une création de moteur encore en cours n'installe alors plus rien). */
+  private liberee = false;
+
   liberer(): void {
+    this.liberee = true;
     if (sceneActive === this) sceneActive = null;
     this.canvas.removeEventListener("wheel", this.surMoletteTrackpad, { capture: true });
     this.controles?.dispose();
