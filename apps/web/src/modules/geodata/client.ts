@@ -2,7 +2,7 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
+import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
@@ -30,6 +30,10 @@ const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appele
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
+/** Site privé (SU-3) tel que l'API le rend : géométrie WGS 84 taguée, portée privée, périmètres déclarés. */
+export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; revision: number; creeLe: string; modifieLe: string }
+/** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
+export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
 export interface EspaceRecu { espace: { id: string; type: string; creeLe: string }; roles: string[]; capacites: string[]; fonds: Fond[]; geocodage: { externe: boolean; message: string } }
@@ -207,7 +211,42 @@ export type StatistiquesTerrainRecues =
   | { statistiques: { cellulesZone: number; cellulesValides: number; min: number | null; max: number | null; moyenne: number | null; ecartType: number | null }; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: SourceTerrainRecue }
   | { indisponible: true; motif: string };
 
+/** Registre universel des sources (SU-1) : lu en base par l'API ; documentaire, aucune source activée. */
+export interface SourceRegistreRecue {
+  id: string; producteur: string; jeu_ou_service: string; territoire_declare: string; url_documentaire: string | null;
+  niveau_preuve: string; preuve: string; acces: string; formats: string; licence_indicative: string;
+  limites: string; statut: string; verification_connecteur: string; couverture_effective: string; stockage_effectif: string;
+  droits: Record<string, string>; politique_candidate: string[]; autorisation_exploitation: false; taxonomie: string[];
+}
+export interface RegistreSourcesRecu {
+  schema: string; date: string | null; statut: string | null; taxonomieReference: string | null; empreinte: string; chargeLe: string;
+  niveauxPreuve: { code: string; libelle: string }[];
+  domaines: { code: string; nom: string }[];
+  familles: { code: string; domaine: string; nom: string }[];
+  sousFamilles: { code: string; famille: string; nom: string }[];
+  total: number; sources: SourceRegistreRecue[];
+}
+export interface FiltresRegistreEnvoyes { domaine?: string; famille?: string; sousFamille?: string; niveauPreuve?: string; texte?: string }
+export interface DiagnosticSourceRecu {
+  source: string; execution: false; planEvalue: false;
+  conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
+  evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
+}
+const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
+  const p = new URLSearchParams();
+  if (f.domaine) p.set("domaine", f.domaine);
+  if (f.famille) p.set("famille", f.famille);
+  if (f.sousFamille) p.set("sous-famille", f.sousFamille);
+  if (f.niveauPreuve) p.set("niveau-preuve", f.niveauPreuve);
+  if (f.texte?.trim()) p.set("texte", f.texte.trim());
+  const q = p.toString();
+  return q ? `?${q}` : "";
+};
 export const api = {
+  /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
+  registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
+  /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
+  diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
@@ -269,6 +308,13 @@ export const api = {
   creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
+  // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
+  sites: () => appeler<{ sites: SitePriveRecu[]; garde: { actif: boolean; motif: string } }>("/sites"),
+  creerSite: (s: CorpsSitePrive) => envoyer<SitePriveRecu>("/sites", "POST", s),
+  modifierSite: (id: string, revisionAttendue: number, s: CorpsSitePrive) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}`, "PUT", { ...s, revisionAttendue }),
+  activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
+  desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
+  supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),

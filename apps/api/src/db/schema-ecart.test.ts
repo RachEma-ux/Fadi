@@ -33,6 +33,8 @@ const TABLES_SQL_SEULEMENT = [
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
+  // SU-3 (migration 0025) : sites privés de GeoData, en SQL brut comme le reste de GeoData.
+  "public.geodata_sites",
   "public.geodata_terrain_courbes",
   "public.geodata_terrain_couvertures",
   "public.geodata_terrain_exports",
@@ -43,6 +45,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_fichiers",
   // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.
   "public.sandbox_bibliotheque_matieres",
+  // F12, lot 5a (migration 0029) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).
+  "public.sandbox_bibliotheque_matieres_textures",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
   "public.sandbox_classification_tables",
@@ -73,6 +77,10 @@ const TABLES_SQL_SEULEMENT = [
   // GeoData Colorgram, CG-C (migration 0028) : brouillons, palettes privées, favoris, catalogue chargé par l'import.
   "public.geodata_colorgram_ambiances", "public.geodata_colorgram_brouillons", "public.geodata_colorgram_favoris",
   "public.geodata_colorgram_palettes", "public.geodata_colorgram_palettes_demo",
+  // GeoData « Source universelle », SU-1 (migration 0023) : registre universel des sources et taxonomie.
+  "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
+  "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
+  "public.geodata_registre_sous_familles",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];

@@ -7,6 +7,7 @@
  */
 
 import { LIBELLE_EMPLACEMENTS } from "./panneaux/Emplacements";
+import { LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./panneaux/SitePrive";
 
 export type CommandeClavier =
   | "imprimer-fiche" | "mini-carte" | "imprimer" | "recherche" | "libelles" | "synthese" | "regrouper" | "lien"
@@ -15,7 +16,11 @@ export type CommandeClavier =
   /** P5 : aide des raccourcis (les groupes Alt+N / Alt+A de la colonne sont retirés le 28 novembre 2026). */
   | "aide-raccourcis"
   /** P13 (UX-6) : analyse de site, « Que sait-on d'ici ? ». */
-  | "site" | "colorgram";
+  | "site"
+  /** SU-3 : site de l'étude (KML / KMZ privé, dessin, zone ou emplacement) et périmètres déclarés. */
+  | "site-prive"
+  /** Colorgram (#692) : palettes des rôles natifs de la carte. */
+  | "colorgram";
 
 /**
  * Quand une commande répond : `toujours` (même dans un champ de saisie), `hors-saisie`, `hors-saisie-sauf-recherche`
@@ -58,6 +63,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("descendre", "Alt+ArrowDown", "Descendre d'un niveau"),
   r("aide-raccourcis", "?", "Raccourcis clavier"),
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
+  r("site-prive", RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE),
   r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
 ];
 

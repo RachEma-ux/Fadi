@@ -18,6 +18,8 @@ import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
+import { gardeSitesPrives, sitesRouter } from "./sites.js";
+import { registreSourcesRouter } from "./registre-sources.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
@@ -26,6 +28,8 @@ export const geodataRouter = Router();
 
 geodataRouter.use((_req, res, next) => (geodataActive() ? next() : void res.status(404).json({ error: "not_found", message: "GeoData n'est pas activé sur ce serveur." })));
 geodataRouter.use(requireAuth);
+// Garde de confidentialité (SU-3) : site privé actif → aucune lecture distante du serveur pendant la requête.
+geodataRouter.use(gardeSitesPrives);
 geodataRouter.use((_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
@@ -44,6 +48,8 @@ geodataRouter.get("/espace", async (req, res) => {
 });
 
 geodataRouter.use(consultationRouter);
+// Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
+geodataRouter.use(registreSourcesRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
@@ -53,6 +59,8 @@ geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
+// Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.
+geodataRouter.use(sitesRouter);
 geodataRouter.use(importsRouter);
 geodataRouter.use(exportsRouter);
 // Prix immobiliers (Concept Prix v1.1) : /prix/… — registre, couches, agrégats publiés, cellules, imports, publications.

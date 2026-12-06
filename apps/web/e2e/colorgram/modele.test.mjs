@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { palette, inputs, roles } from './fixtures.mjs';
 
 // Node 24 lit le TypeScript. Le patch CG-A utilise des imports .js pour sa compilation TS.
-const url = pathToFileURL(resolve(process.env.CGA_DIR, 'index.ts'));
+const url = pathToFileURL(resolve(process.env.CGA_DIR ?? 'packages/geodata-model/src/colorgram', 'index.ts'));
 const dir = new URL('.', url).href;
 registerHooks({ resolve(specifier, context, next) {
   if (context.parentURL?.startsWith(dir) && specifier.startsWith('./') && specifier.endsWith('.js')) {
@@ -91,4 +91,17 @@ test('T11/T12/T15/T17 — chargement, contour absent, mélange et origine', () =
   s.edit({type:'origine'});
   assert.deepEqual(s.session.draft,m.originalColorgramPalette());
   assert.deepEqual(s.session.applied,before);
+});
+test('CG-A — les révisions de la course R/B/R proviennent du résolveur de #705',async()=>{
+  const {requests}=await import('./fixtures.mjs');
+  for(const request of requests) {
+    const draft=structuredClone(palette);
+    const boundary=draft.colors.find(c=>c.id===draft.bindings.studyBoundary);
+    boundary.hex=request.boundary;
+    const style=m.resolvePalette(draft);
+    assert.equal(style.roles.studyBoundary,request.boundary);
+    assert.equal(style.styleRevision,request.styleRevision);
+  }
+  assert.equal(requests[0].styleRevision,requests[2].styleRevision);
+  assert.notEqual(requests[1].styleRevision,requests[2].styleRevision);
 });

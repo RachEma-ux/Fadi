@@ -59,6 +59,25 @@ describe("Emplacements Projets (27 novembre 2026)", () => {
   });
 });
 
+describe("Site de projet (SU-3, 5 décembre 2026)", () => {
+  it("bouton de la mini-barre : sa propre icône, sa place et sa propre touche, distinctes de toutes les barres de la carte", async () => {
+    const { ICONE_SITE_PRIVE, RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE } = await import("./SitePrive");
+    const { ICONE_EMPLACEMENTS, RACCOURCI_EMPLACEMENTS } = await import("./Emplacements");
+    const { ICONES_BARRE_BAS, RACCOURCIS_BARRE_BAS } = await import("./BarreBas");
+    const { ICONES_TERRAIN, RACCOURCIS_TERRAIN } = await import("./Terrain");
+    const { RACCOURCIS } = await import("../raccourcis");
+    const icones = [...Object.values(ICONES), ...Object.values(ICONES_BARRE_BAS), ...Object.values(ICONES_TERRAIN), ICONE_EMPLACEMENTS, ICONE_SITE_PRIVE];
+    expect(new Set(icones).size).toBe(icones.length);
+    const prises = [...Object.values(RACCOURCIS_BARRE), ...Object.values(RACCOURCIS_BARRE_BAS), ...Object.values(RACCOURCIS_TERRAIN), RACCOURCI_EMPLACEMENTS, "Alt+S", "Alt+Z", "Alt+T", "Alt+P"];
+    expect(prises).not.toContain(RACCOURCI_SITE_PRIVE);
+    expect(RACCOURCIS.find((r) => r.commande === "site-prive")).toMatchObject({ touche: RACCOURCI_SITE_PRIVE, libelle: LIBELLE_SITE_PRIVE });
+    const { readFileSync } = await import("node:fs");
+    const barre = readFileSync(new URL("./BarreRecherche.tsx", import.meta.url), "utf8");
+    expect(barre).toContain("aria-keyshortcuts={RACCOURCI_SITE_PRIVE}");
+    expect(barre).toContain("<Picto d={ICONE_SITE_PRIVE} />");
+  });
+});
+
 describe("colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées)", () => {
   it("chaque outil de la colonne a son icône propre", () => {
     const icones = Object.values(ICONES);

@@ -28,6 +28,7 @@ import { PanneauBibliothequeMatieres, type EtatBibliothequeMatieres } from "./pa
 import type { MatiereLue } from "./bibliotheque-matieres-client";
 import { EncartTeintesDuModele, PanneauNuanciers, ReferenceNuancierMatiere, type EtatNuanciers } from "./panneau-nuanciers";
 import type { TeinteLue } from "./nuanciers-client";
+import { SectionTexture, fondVignette } from "./section-texture";
 
 export type OngletMatieres = "modele" | "bibliotheque" | "nuanciers";
 
@@ -59,6 +60,8 @@ export interface PropsPanneauMateriaux {
   readonly onOnglet: (o: OngletMatieres) => void;
   readonly bibliotheque: EtatBibliothequeMatieres;
   readonly onAjouterBibliotheque: (x: MatiereLue, peindre: boolean) => void;
+  /** (F12, lot 5a) Retire la texture d'une matière, en un pas. */
+  readonly onRetirerTexture: (id: string) => void;
   /** Palette lue depuis un fichier, en attente d'accord (bilan montré, rien n'est encore importé). */
   readonly palette: { readonly nom: string; readonly palette: Palette } | null;
   readonly onImporterPalette: () => void;
@@ -179,6 +182,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
       {!lecture && edition && editee && edition.genre === "modifier" && (
         <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}>
           <ReferenceNuancierMatiere modele={modele} id={edition.id} etat={p.nuanciers} onAssocier={(x, prendre) => p.onAssocier(edition.id, x, prendre)} onRetirer={() => p.onRetirerReference(edition.id)} />
+          <SectionTexture modele={modele} matiere={editee} lecture={lecture} onRetirer={() => p.onRetirerTexture(edition.id)} />
         </EditeurMatiere>
       )}
       {p.teintesOuvert && <EncartTeintesDuModele modele={modele} etat={p.nuanciers} lecture={lecture} onSelectionner={p.onSelectionner} onRemplacer={p.onRemplacerTeintes} onExporter={p.onExporterTeintes} onFermer={() => p.onTeintes(false)} />}
@@ -198,7 +202,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
           const e = emploi[m.id] ?? { faces: 0, objets: 0 };
           return (
             <li key={m.id} role="option" tabIndex={0} aria-selected={courant === m.id} className={courant === m.id ? "est-actif" : undefined} onClick={() => p.onChoisir(m.id)} data-planche-materiau={m.id}>
-              <span className="planche-pastille" style={{ background: m.couleur, opacity: m.opacite ?? 1 }} aria-hidden="true" />
+              <span className={m.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={{ ...fondVignette(modele, m), opacity: m.opacite ?? 1 }} aria-hidden="true" {...(m.texture ? { "data-planche-materiau-texture": m.texture.empreinte } : {})} />
               <span className="planche-matieres-nom">
                 {m.nom}
                 {m.nuancier && <small className="planche-nuanciers-ref" data-planche-materiau-reference={m.id}>{m.nuancier.code} · {m.nuancier.nuancier}</small>}
