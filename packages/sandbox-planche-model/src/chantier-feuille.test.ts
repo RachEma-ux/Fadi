@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, modifierFeuille, pdfFeuilles, relirePdf, supprimerFenetre, svgFeuille } from "./feuilles.js";
-import { ajouterRectangle, baliserOccurrences, grouper, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
-import { modifierBalise } from "./balises-l4.js";
+import { ajouterRectangle, baliserOccurrences, grouper, masquerEntites, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { ajouterScenes, capturerEtatScene, modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
 import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
 import { pagesProcesVerbal } from "./chantier-feuille-rendu.js";
 import { estChantierFeuille } from "./chantier-feuille.js";
 import { modifierChantierFeuille } from "./edition-chantier-feuille.js";
 import { comparerDocumentsVariantes, preparerComparaisonDocumentaire, rendreComparaisonDocumentaire } from "./comparaison-documentaire.js";
-import { creerVariante, suivreVariante } from "./variantes.js";
+import { activerVariante, creerVariante, suivreVariante } from "./variantes.js";
 
 const L={projet:"Projet",phase:"Phase",titre:"Titre",date:"Date",numero:"N°",indice:"Indice",echelles:"Échelles",vueDessus:"Dessus"};
 const v=(x:number,y:number,z=0)=>({x,y,z});
@@ -166,4 +166,36 @@ it("la comparaison applique le seuil de détail de la fenêtre (relecture Codex 
   expect(traits(a.modele)).toBe(8);
   const seuil=ok(modifierFenetre(a.modele,f,w,{detailOmis:0.5})).modele;
   expect(traits(seuil)).toBe(4);
+});
+
+describe("C2 D8 · repères selon la visibilité dessinée (relecture Codex #740)",()=>{
+  it("un objet masqué après l'enregistrement de la scène n'a plus de repère ni de PV",()=>{
+    const sol=ajouterRectangle(modeleVide(),v(0,0),v(4,0),v(0,3));
+    const g=grouper(sol.modele,[...Object.keys(sol.modele.racine.faces),...Object.keys(sol.modele.racine.aretes)]);
+    // Un grand cadre libre garde la fenêtre et son cadrage quand l'objet est masqué.
+    const autre=ajouterRectangle(g.modele,v(-1,-1,-1),v(7,0,0),v(0,6,0)).modele;
+    const sc=ajouterScenes(autre,[{nom:"Dessus",position:v(2,1.5,10),cible:v(2,1.5,0),champDeVision:35,projection:"parallele",etat:capturerEtatScene(autre)}]);
+    const r=ok(creerReserve(sc.modele,{point:v(1,1),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:sc.extra[0]!,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    expect(page(li.modele,f.id).reperesChantier?.[0]?.point).not.toBeNull();
+    const masque=masquerEntites(li.modele,[g.occurrence]).modele;
+    expect(page(masque,f.id).reperesChantier?.[0]?.point).toBeNull();
+    const pv=ok(modifierChantierFeuille(masque,f.id,{type:"pv",reserves:[r.id]}));
+    expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f.id),page(pv.modele,f.id))).toEqual({ok:false});
+  });
+  it("une remarque posée sur la géométrie d'une variante disparaît quand la base est affichée",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const vb=ok(creerVariante(grand,"B"));
+    const petit=suivreVariante(vb.modele,ajouterRectangle(vb.modele,v(2,2),v(1,0),v(0,1)).modele);
+    const s=Object.keys(petit.racine.sommets).find(id=>!grand.racine.sommets[id])!;
+    const f=ok(creerFeuille(petit,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const rq=ok(modifierFeuille(w.modele,f.id,{indice:"A"}));
+    const a=ok(modifierChantierFeuille(rq.modele,f.id,{type:"remarque",fenetre:w.id,sommet:s,texte:"Vérifier."}));
+    expect(page(a.modele,f.id).reperesChantier?.find(x=>x.genre==="remarque")?.point).toBeTruthy();
+    const base=ok(activerVariante(a.modele,null)).modele;
+    expect(page(base,f.id).reperesChantier?.find(x=>x.genre==="remarque")?.point).toBeNull();
+  });
 });

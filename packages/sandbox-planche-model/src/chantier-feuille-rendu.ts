@@ -1,4 +1,4 @@
-import type { Feuille, FenetreVue, Scene } from "./annotations.js";
+import type { Feuille, FenetreVue } from "./annotations.js";
 import type { Modele } from "./geometrie-libre.js";
 import type { CompositionFeuille, PrimitiveFeuille } from "./feuilles.js";
 import { gardeParCoupe } from "./balises-l4.js";
@@ -13,7 +13,7 @@ export interface RepereChantierCompose {
 }
 const eps=1e-7;
 export function composerReperesChantier(
-  m: Modele, f: Feuille, w: FenetreVue, scene: Scene | undefined,
+  m: Modele, f: Feuille, w: FenetreVue,
   projection: (p:Vec3)=>P2, cadre: {min:P2;max:P2}, papier:(p:P2)=>P2,
 ): readonly RepereChantierCompose[] {
   if (!f.chantier) return [];
@@ -22,12 +22,14 @@ export function composerReperesChantier(
   const coupe = coupeId === null ? planDeCoupeActif(m) : coupeId && coupeId !== "aucune" ? m.annotations?.plansDeCoupe[coupeId] : null;
   const n = w.nature === "plan-etage" && w.etage ? m.annotations?.niveaux?.[w.etage.niveau] : null;
   const visible = (position: Vec3 | undefined, objet: string | null): P2 | null => {
-    if (!position || (objet && (caches.has(objet) || scene?.etat?.masques.includes(objet)))) return null;
+    if (!position || (objet && caches.has(objet))) return null;
     if (objet) {
+      // Même visibilité que le dessin de la fenêtre : projectionFenetre projette le modèle courant, sans l'état
+      // enregistré de la scène ; un objet masqué ou dont la balise est cachée n'y est pas dessiné.
       const o = m.racine.occurrences[objet];
-      if (!o || (scene?.etat ? scene.etat.masques.includes(objet) : o.masquee)) return null;
+      if (!o || o.masquee) return null;
       if (o.balise && (w.remplacements?.cachees?.includes(o.balise) || baliseCacheeALEchelle(m, o.balise, w.echelle) ||
-        (scene?.etat ? !scene.etat.balisesVisibles.includes(o.balise) : m.annotations?.balises[o.balise]?.visible === false))) return null;
+        m.annotations?.balises[o.balise]?.visible === false)) return null;
     }
     if (w.nature === "plan-etage") {
       // Les zones à hauteur locale ou les arases variables ne se substituent pas à un repère mesuré.
@@ -41,6 +43,9 @@ export function composerReperesChantier(
     const q=projection(position);
     return q.x>=cadre.min.x-eps&&q.x<=cadre.max.x+eps&&q.y>=cadre.min.y-eps&&q.y<=cadre.max.y+eps?papier(q):null;
   };
+  // Un sommet n'a pas d'identité de variante : il est dessiné si une arête visible de la racine y aboutit.
+  const sommetDessine = (id: string): boolean =>
+    !caches.has(id) && Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id));
   return [
     ...f.chantier.epingles.filter(e=>e.fenetre===w.id).map(e=>{
       const r=m.annotations?.reserves?.[e.reserve];
@@ -48,7 +53,7 @@ export function composerReperesChantier(
     }),
     ...f.chantier.remarques.filter(e=>e.fenetre===w.id).map(e=>({
       genre:"remarque" as const,id:e.id,fenetre:w.id,precedent:`V-${e.id.slice(1)}`,
-      point:caches.has(e.sommet)?null:visible(m.racine.sommets[e.sommet]?.position,null),
+      point:sommetDessine(e.sommet)?visible(m.racine.sommets[e.sommet]?.position,null):null,
     })),
   ];
 }
