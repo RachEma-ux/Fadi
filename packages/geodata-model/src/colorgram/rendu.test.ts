@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { originalColorgramPalette } from "./palette.js";
 import { renduColorgram2D } from "./rendu.js";
+import { appliquer, createColorgramSession, retirerApplique } from "./historique.js";
 import type { PaletteV1 } from "./types.js";
 
 const avec = (bindings: Partial<PaletteV1["bindings"]>): PaletteV1 => {
@@ -46,5 +47,15 @@ describe("Colorgram CG-E — rôles indisponibles en 2D", () => {
     const { rolesIndisponibles2D } = await import("./rendu.js");
     expect(rolesIndisponibles2D("neutre")).toEqual({ vegetation: "UNSUPPORTED", roads: "UNSUPPORTED", buildings: "UNSUPPORTED" });
     expect(rolesIndisponibles2D("image")).toEqual({ ground: "PROTECTED", vegetation: "PROTECTED", roads: "PROTECTED", buildings: "PROTECTED" });
+  });
+
+  it("rétablir les couleurs natives : la session appliquée redevient l'origine, le brouillon est gardé, plus rien n'est peint", () => {
+    const peinte = avec({ studyBoundary: originalColorgramPalette().colors[0]!.id });
+    const s0 = appliquer({ ...createColorgramSession("carte", "1", { id: "h", at: "2026-12-06T00:00:00Z", action: "initial" }), draft: peinte });
+    expect(renduColorgram2D(s0.applied, "neutre").peintures.length).toBeGreaterThan(0);
+    const s1 = retirerApplique(s0);
+    expect(renduColorgram2D(s1.applied, "neutre").peintures).toEqual([]);
+    expect(s1.draft).toEqual(s0.draft);
+    expect(s1.history).toEqual(s0.history);
   });
 });
