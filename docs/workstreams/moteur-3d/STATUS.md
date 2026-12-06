@@ -1,10 +1,15 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-04 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## Mission Dot, lot 07 (PR #744, 6.12.2026)
+
+- `verifierPreuveAnalytique` (geodata-model) refuse sans exception une entrée non typée, incomplète, de nature inconnue ou à preuve mal formée ; zéro reste distinct de l'absence. Tests geodata-model 438 verts sur la branche reportée sur `main@a13d87b`.
+- Inventaire de qualification des 36 gabarits versé dans `QUALIFICATION-36-GABARITS.md` (texte de Dot, #692) : inventaire seulement, aucun gabarit déclaré qualifié par cette PR.
 
 ## Étape 2 — Navigation partagée, proposée
 

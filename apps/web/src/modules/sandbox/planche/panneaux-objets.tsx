@@ -14,6 +14,7 @@ import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
+import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
@@ -487,11 +488,27 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dd className="planche-info-large">
         {(w.couches?.length ?? 0) > 0 && (
           <table className="planche-info-tableau" data-planche-info-mur-couches={w.couches!.length}>
-            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th></tr></thead>
+            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th><th>{t("planche.types-murs.matiere")}</th></tr></thead>
             <tbody>
-              {w.couches!.map((c, k) => (
-                <tr key={k}><td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td><td>{m(c.epaisseur)}</td></tr>
-              ))}
+              {w.couches!.map((c, k) => {
+                // (F12, lot 1d) Matière de la couche, montrée ici ; elle se choisit dans Types de murs.
+                const mat = c.materiau ? modele.annotations?.materiaux[c.materiau] : undefined;
+                return (
+                  <tr key={k}>
+                    <td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td>
+                    <td>{m(c.epaisseur)}</td>
+                    <td data-planche-info-mur-couche-matiere={c.materiau ?? ""}>
+                      {mat ? (
+                        <>
+                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> {mat.nom}
+                        </>
+                      ) : (
+                        t("planche.types-murs.matiere.aucune")
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

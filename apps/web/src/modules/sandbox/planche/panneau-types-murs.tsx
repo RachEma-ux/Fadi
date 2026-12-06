@@ -4,10 +4,13 @@
  * nouveau type, depuis le mur sélectionné, dupliquer, supprimer (seulement sans mur). Éditeur : nom et couches de gauche à
  * droite (nom, épaisseur, monter, descendre, retirer, ajouter) ; l'épaisseur est la somme des couches, jamais saisie. Une
  * couche changée : « Appliquer aux n murs » reconstruit tous les murs du type en un pas. Aucun type n'est fourni par Fadi.
+ * (F12, lot 1d, maquette f12-lot1d validée le 6.12.2026) Matière de chaque couche, choisie parmi celles de la Planche ;
+ * une matière changée reconstruit les murs du type comme une épaisseur.
  */
 import { useState } from "react";
-import { COUCHES_MUR_MAX, NOM_TYPE_MUR_MAX, lireNombreSaisi, type CoucheMur } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { COUCHES_MUR_MAX, COULEUR_MATERIAU_DEFAUT, NOM_TYPE_MUR_MAX, copieCouche, lireNombreSaisi, type CoucheMur, type Modele } from "@parcours/sandbox-planche-model";
+import { LANGUE_INTERFACE, t } from "../messages";
+import { fondVignette } from "./section-texture";
 import { texteMetres, texteSaisieMetres } from "./panneau-bibliotheque";
 
 export interface TypeMurListe {
@@ -20,6 +23,8 @@ export interface TypeMurListe {
 
 export interface PropsPanneauTypesMurs {
   readonly types: readonly TypeMurListe[];
+  /** (F12, lot 1d) Planche courante : ses matières, seules proposées pour une couche. */
+  readonly modele: Modele;
   /** Mur seul sélectionné dans le dessin (son nom et ses couches), sinon `null`. */
   readonly mur: { readonly id: string; readonly nom: string; readonly couches: readonly CoucheMur[] } | null;
   readonly lecture: boolean;
@@ -36,6 +41,8 @@ export interface PropsPanneauTypesMurs {
 interface LigneCouche {
   readonly nom: string;
   readonly epaisseur: string;
+  /** Matière de la couche (identifiant), `""` : aucune. */
+  readonly materiau: string;
 }
 interface Brouillon {
   /** Type édité, ou `null` pour un nouveau type. */
@@ -49,18 +56,20 @@ const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
 export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
   const m = (x: number) => texteMetres(x, p.separateur);
-  const versLignes = (c: readonly CoucheMur[]): LigneCouche[] => c.map((x) => ({ nom: x.nom ?? "", epaisseur: texteSaisieMetres(x.epaisseur, p.separateur) }));
+  const versLignes = (c: readonly CoucheMur[]): LigneCouche[] => c.map((x) => ({ nom: x.nom ?? "", epaisseur: texteSaisieMetres(x.epaisseur, p.separateur), materiau: x.materiau ?? "" }));
+  const matieres = Object.values(p.modele.annotations?.materiaux ?? {}).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const nomMatiere = (id: string) => p.modele.annotations?.materiaux[id]?.nom ?? null;
   const [choisi, setChoisi] = useState<string | null>(p.types[0]?.id ?? null);
   const [brouillon, setBrouillon] = useState<Brouillon | null>(null);
   const type = p.types.find((x) => x.id === choisi) ?? null;
   // Brouillon courant : celui en cours, sinon le type choisi tel qu'il est dans la Planche.
   const b: Brouillon | null = brouillon ?? (type ? { id: type.id, depuisMur: null, nom: type.nom, couches: versLignes(type.couches) } : null);
-  const lues = b ? b.couches.map((c) => ({ nom: c.nom.trim() === "" ? null : c.nom.trim(), epaisseur: lireNombreSaisi(c.epaisseur) })) : [];
+  const lues = b ? b.couches.map((c) => ({ nom: c.nom.trim() === "" ? null : c.nom.trim(), epaisseur: lireNombreSaisi(c.epaisseur), materiau: c.materiau && nomMatiere(c.materiau) !== null ? c.materiau : null })) : [];
   const couchesValides = lues.length >= 1 && lues.length <= COUCHES_MUR_MAX && lues.every((c) => c.epaisseur !== null && c.epaisseur > 0);
-  const couches: CoucheMur[] = couchesValides ? lues.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur! })) : [];
+  const couches: CoucheMur[] = couchesValides ? lues.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur!, ...(c.materiau ? { materiau: c.materiau } : {}) })) : [];
   const somme = couchesValides ? Math.round(couches.reduce((s, c) => s + c.epaisseur, 0) * 1e9) / 1e9 : null;
   const avant = b?.id ? p.types.find((x) => x.id === b.id) : undefined;
-  const couchesChangees = !!avant && couchesValides && JSON.stringify(couches) !== JSON.stringify(avant.couches.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur })));
+  const couchesChangees = !!avant && couchesValides && JSON.stringify(couches) !== JSON.stringify(avant.couches.map((c) => copieCouche(c)));
   const nomChange = !!avant && b!.nom.trim() !== avant.nom;
   const nomValide = !!b && b.nom.trim() !== "" && b.nom.trim().length <= NOM_TYPE_MUR_MAX;
   const changer = (suite: Partial<Brouillon>) => b && setBrouillon({ ...b, ...suite });
@@ -90,7 +99,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
     const ok = p.onModifier(b.id, { ...(nomChange ? { nom: b.nom.trim() } : {}), ...(couchesChangees ? { couches } : {}) });
     if (ok) setBrouillon(null);
   };
-  const nouveau = () => setBrouillon({ id: null, depuisMur: null, nom: "", couches: [{ nom: "", epaisseur: "" }] });
+  const nouveau = () => setBrouillon({ id: null, depuisMur: null, nom: "", couches: [{ nom: "", epaisseur: "", materiau: "" }] });
   const depuisMur = () => p.mur && setBrouillon({ id: null, depuisMur: p.mur.id, nom: "", couches: versLignes(p.mur.couches) });
   const dupliquer = () => {
     if (!type) return;
@@ -148,6 +157,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
                 <th />
                 <th>{t("planche.info.mur.couche")}</th>
                 <th>{t("planche.types-murs.epaisseur.m")}</th>
+                <th>{t("planche.types-murs.matiere")}</th>
                 <th />
               </tr>
             </thead>
@@ -156,8 +166,10 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
                 const ancienne = avant?.couches[k];
                 const lue = lues[k]?.epaisseur ?? null;
                 const changee = !!ancienne && lue !== null && Math.abs(ancienne.epaisseur - lue) > 1e-9;
+                const matiere = c.materiau ? p.modele.annotations?.materiaux[c.materiau] : undefined;
+                const matiereChangee = !!ancienne && (ancienne.materiau ?? "") !== c.materiau;
                 return (
-                  <tr key={k} className={changee ? "sel" : undefined} data-planche-types-murs-couche={k + 1}>
+                  <tr key={k} className={changee || matiereChangee ? "sel" : undefined} data-planche-types-murs-couche={k + 1}>
                     <td className="n">{String(k + 1)}</td>
                     <td>
                       <input value={c.nom} disabled={fige} aria-label={t("planche.types-murs.couche.nom", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { nom: e.target.value })} data-planche-types-murs-couche-nom={k + 1} />
@@ -165,6 +177,16 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
                     <td>
                       <input className="planche-types-murs-epaisseur" value={c.epaisseur} inputMode="decimal" disabled={fige} aria-invalid={lue === null || lue <= 0} aria-label={t("planche.types-murs.couche.epaisseur", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { epaisseur: e.target.value })} data-planche-types-murs-couche-epaisseur={k + 1} />
                       {changee && <span className="planche-types-murs-etait" data-planche-types-murs-etait={k + 1}>{t("planche.types-murs.etait", { valeur: m(ancienne.epaisseur) })}</span>}
+                    </td>
+                    <td className="planche-types-murs-matiere">
+                      <span className={matiere?.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={matiere ? fondVignette(p.modele, matiere) : { background: COULEUR_MATERIAU_DEFAUT }} aria-hidden="true" />
+                      <select value={matiere ? c.materiau : ""} disabled={fige} aria-label={t("planche.types-murs.couche.matiere", { n: String(k + 1) })} onKeyDown={arreter} onChange={(e) => changerCouche(k, { materiau: e.target.value })} data-planche-types-murs-couche-matiere={k + 1}>
+                        <option value="">{t("planche.types-murs.matiere.aucune.court")}</option>
+                        {matieres.map((x) => (
+                          <option key={x.id} value={x.id}>{x.nom}</option>
+                        ))}
+                      </select>
+                      {matiereChangee && <span className="planche-types-murs-etait" data-planche-types-murs-matiere-etait={k + 1}>{t("planche.types-murs.etait", { valeur: (ancienne?.materiau && nomMatiere(ancienne.materiau)) || t("planche.types-murs.matiere.aucune.court").toLocaleLowerCase(LANGUE_INTERFACE) })}</span>}
                     </td>
                     <td className="planche-types-murs-gestes">
                       <button type="button" disabled={fige || k === 0} onClick={() => deplacer(k, -1)} data-planche-types-murs-monter={k + 1}>{t("planche.types-murs.monter")}</button>
@@ -178,7 +200,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
           </table>
           <p className="planche-types-murs-somme">
             <span data-planche-types-murs-somme={somme ?? ""}>{somme !== null ? t("planche.types-murs.somme", { epaisseur: m(somme) }) : t("planche.types-murs.motif.couches")}</span>{" "}
-            <button type="button" disabled={fige || b.couches.length >= COUCHES_MUR_MAX} onClick={() => changer({ couches: [...b.couches, { nom: "", epaisseur: "" }] })} data-planche-types-murs-action="ajouter-couche">{t("planche.types-murs.ajouter")}</button>
+            <button type="button" disabled={fige || b.couches.length >= COUCHES_MUR_MAX} onClick={() => changer({ couches: [...b.couches, { nom: "", epaisseur: "", materiau: "" }] })} data-planche-types-murs-action="ajouter-couche">{t("planche.types-murs.ajouter")}</button>
           </p>
           {couchesChangees && avant && avant.murs > 0 && (
             <p className="planche-types-murs-alerte" data-planche-types-murs-alerte={avant.murs}>{t("planche.types-murs.alerte", { nombre: String(avant.murs) })}</p>
@@ -190,6 +212,7 @@ export function PanneauTypesMurs(p: PropsPanneauTypesMurs) {
             <button type="button" disabled={fige || brouillon === null} onClick={() => setBrouillon(null)} data-planche-types-murs-action="retablir">{t("planche.types-murs.retablir")}</button>
           </div>
           <p className="inspecteur-aide">{t("planche.types-murs.note.modifie")}</p>
+          <p className="inspecteur-aide">{t("planche.types-murs.note.matiere")}</p>
         </div>
       )}
       {p.erreur && <p className="planche-message" role="alert" data-planche-types-murs-erreur>{p.erreur}</p>}

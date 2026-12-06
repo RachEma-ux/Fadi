@@ -2,9 +2,9 @@
 
 | Sous-lot | Contenu | État |
 | --- | --- | --- |
-| SU-6a | Contrats purs `champs-recit.ts` + tests (9) ; exports `geodata-model` | Implémenté, PR à ouvrir |
-| SU-6b | Migration `geodata_champs` / `geodata_recits`, chargement depuis versions qualifiées, routes | À faire après SU-6a |
-| SU-6c | Couche de champ et lecteur de récit dans GeoData, niveaux affichés, recette e2e | À faire après SU-6b et CG-E |
+| SU-6a | Contrats purs `champs-recit.ts` + tests (9) ; exports `geodata-model` | Fusionné (#723) |
+| SU-6b | Migration 0033 `geodata_champs` / `geodata_recits` ; `lib/geodata/champs.ts` (reconstruction, qualification, chargement) ; `routes/geodata/champs.ts` ; `docs/geodata/sources/champs/champs.json` livré vide | Fusionné (#732) |
+| SU-6c | Volet « Champs et récits » (Alt+F, mini-barre) : couches qualifiées, niveau affiché, couche sur la carte (repère géographique seulement, emprise seule en E0), animation E2 / E3, lecture au point, lecteur de récit ; `champs-ops.ts` pur + tests ; recette `geodata.mjs` | Implémenté |
 
 ## Règles de niveau (décision SU-6, voir HISTORIQUE)
 

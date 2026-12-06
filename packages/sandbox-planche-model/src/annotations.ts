@@ -22,6 +22,8 @@ import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
+import type { ParametresMatiere } from "./matieres-parametriques.js";
+import type { Coloris } from "./coloris.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -192,6 +194,10 @@ export interface Materiau {
   readonly nuancier?: ReferenceNuancier;
   /** (F12, lot 5a) Texture : image (gardée sous son empreinte dans `annotations.textures`) et taille réelle du motif. */
   readonly texture?: TextureMatiere;
+  /** (F12, lot 7a) Matière paramétrique : paramètres saisis dont sont tirées sa texture et sa hachure ; absents = aucune. */
+  readonly parametrique?: ParametresMatiere;
+  /** (F12, lot 7b) Coloris : réglages appliqués au rendu de la texture partagée avec la matière d'origine ; absent = aucun. */
+  readonly coloris?: Coloris;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */
@@ -482,10 +488,14 @@ export interface Mur {
   readonly type?: Id;
 }
 
-/** (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). */
+/**
+ * (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). (F12, lot 1d) Matière facultative de la couche
+ * (`annotations.materiaux`) : les faces de la couche la prennent (recto) à la construction du mur.
+ */
 export interface CoucheMur {
   readonly nom: string | null;
   readonly epaisseur: number;
+  readonly materiau?: Id;
 }
 
 /** Genre d'une baie (D4-F5-038) : il décide de sa représentation en plan (battant et arc, vantaux, trou seul). */
@@ -642,6 +652,9 @@ export interface Feuille {
   readonly sens: "paysage" | "portrait";
   readonly cartouche: { readonly projet: string; readonly phase: string; readonly date: string };
   readonly fenetres: readonly FenetreVue[];
+  /** (C2 D7) Rôles documentaires, liés aux fenêtres natives locales à cette feuille. */
+  readonly chantier?: import("./chantier-feuille.js").ChantierFeuille;
+  readonly gabaritDocumentaire?: import("./gabarits-documentaires.js").GabaritDocumentaire;
   /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
   readonly textes?: { readonly titres: number; readonly cotes: number };
   /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
@@ -672,7 +685,7 @@ export interface MotifHachure {
   readonly nom: string;
   readonly familles: readonly FamilleHachure[];
   /** Origine : saisi dans le panneau, ou importé d'un fichier .pat (nom du fichier). */
-  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string };
+  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string } | { readonly genre: "parametrique" };
 }
 
 export interface Annotations {
