@@ -160,3 +160,18 @@ describe("F12 lot 7a : palette", () => {
     expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))).not.toBeNull();
   });
 });
+
+describe("F12 lot 7a : pierre (revue de Dot sur #728)", () => {
+  it("pierre : chaque longueur reste entre les bornes saisies, et chaque assise se raccorde", () => {
+    for (const appareil of ["assises-reglees", "assises-irregulieres"] as const)
+      for (const graine of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+        const p = { genre: "pierre", appareil, assises: [.15, .20], longueurMin: .20, longueurMax: .40,
+          joint: .01, couleurs: ["#797570"], couleurJoint: "#bbbbbb", graine } as const;
+        const m = motifParametrique(p)!;
+        const longueurs = m.elements.map(({ pts }) => Math.max(...pts.map(([x]) => x)) - Math.min(...pts.map(([x]) => x)));
+        expect(longueurs.every((l) => l >= .20 - 1e-9 && l <= .40 + 1e-9)).toBe(true);
+        for (let i = 0; i < longueurs.length; i += 4)
+          expect(longueurs.slice(i, i + 4).reduce((n, l) => n + l + p.joint, 0)).toBeCloseTo(m.largeur, 10);
+      }
+  });
+});

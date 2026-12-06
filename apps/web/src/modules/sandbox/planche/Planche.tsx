@@ -16519,7 +16519,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "parametrique" ? "Ctrl+Maj+Espace, Maj+M, B" : matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : matOnglet === "nuanciers" ? "Ctrl+Maj+Espace, Maj+M, Maj+N" : matTeintes ? "Ctrl+Maj+Espace, Maj+M, Maj+T" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "parametrique" ? "Ctrl+Maj+Espace, Maj+M, Maj+W" : matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : matOnglet === "nuanciers" ? "Ctrl+Maj+Espace, Maj+M, Maj+N" : matTeintes ? "Ctrl+Maj+Espace, Maj+M, Maj+T" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">

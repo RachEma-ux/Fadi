@@ -662,7 +662,7 @@ const commandes: EntreeSandbox[] = [
   c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
   // F12, lot 7a (maquette validée le 6.12.2026) : matière paramétrique (brique, carrelage, parquet, pierre), onglet
   // « Paramétrique » du panneau Matériaux. B comme « brique » (P est pris par C2 D5).
-  c("matiere-parametrique", "matiere", "wallpaper", "Ctrl+Maj+Espace, Maj+M, B", "outils", true),
+  c("matiere-parametrique", "matiere", "wallpaper", "Ctrl+Maj+Espace, Maj+M, Maj+W", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

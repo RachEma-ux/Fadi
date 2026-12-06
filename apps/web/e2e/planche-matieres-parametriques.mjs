@@ -2,7 +2,7 @@
  * Recette « Matières paramétriques » de la Planche (famille F12, lot 7a ; maquettes validées le 6.12.2026 :
  * `analyses/familles/F12-Matieres/maquettes/f12-lot7a-generer-brique.png` à `f12-lot7e-telephone.png`). Aucune donnée
  * fournie par Fadi : dimensions, joints et couleurs sont saisis par la recette ; la texture est fabriquée dans le navigateur.
- * - Porte : Ctrl+Maj+Espace, Maj+M puis B ouvre l'onglet « Paramétrique » du panneau Matériaux ;
+ * - Porte : Ctrl+Maj+Espace, Maj+M puis Maj+W ouvre l'onglet « Paramétrique » du panneau Matériaux ;
  * - champs vides : rien n'est proposé, « Créer » attend ; brique panneresse saisie : motif 230 × 150 mm (une rangée décalée d'une demi-brique), image 460 × 300 px ;
  * - aperçu : la face sélectionnée montre la matière dans la vue, le modèle ne change pas ;
  * - hachure cochée : le pas papier est demandé ; « Appliquer à la sélection » : matière, texture, hachure de source
@@ -70,12 +70,12 @@ try {
   check("dessin d'essai : deux faces", faces.length === 2);
   await choisir([faces[0]]);
 
-  // --- 1. Porte Maj+M puis B : onglet Paramétrique, rien n'est proposé ---------------------------------------------------
-  await porte("b");
+  // --- 1. Porte Maj+M puis Maj+W : onglet Paramétrique, rien n'est proposé ---------------------------------------------------
+  await porte("Shift+W");
   const pan = page.locator("[data-planche-panneau='materiaux']");
   const onglet = pan.locator("[data-planche-parametrique]");
   await onglet.waitFor();
-  check("porte Maj+M puis B : onglet Paramétrique du panneau Matériaux", (await pan.locator("[data-planche-matieres-onglet-actif]").getAttribute("data-planche-matieres-onglet-actif")) === "parametrique");
+  check("porte Maj+M puis Maj+W : onglet Paramétrique du panneau Matériaux", (await pan.locator("[data-planche-matieres-onglet-actif]").getAttribute("data-planche-matieres-onglet-actif")) === "parametrique");
   const champ = (c) => onglet.locator(`[data-planche-parametrique-champ='${c}']`);
   const valeursVides = await Promise.all(["longueur", "hauteur", "joint"].map((c) => champ(c).inputValue()));
   check(
@@ -105,6 +105,12 @@ try {
   await page.waitForFunction((f) => { const a = window.fadiPlanche.modeleAffiche(); const id = a?.racine.faces[f]?.materiauRecto; return !!id && !!a.annotations.materiaux[id]?.parametrique; }, faces[0], { timeout: 10000 });
   const p0 = await pas();
   check("aperçu : la face sélectionnée porte la matière dans la vue, rien n'est écrit", Object.keys((await modele()).annotations?.materiaux ?? {}).length === 0);
+  // Saisie changée : l'aperçu de l'ancienne saisie quitte la vue tout de suite (revue de Dot sur #728).
+  await champ("longueur").fill("221");
+  const retire = await page.waitForFunction((f) => !window.fadiPlanche.modeleAffiche()?.racine.faces[f]?.materiauRecto, faces[0], { timeout: 180, polling: 10 }).then(() => true, () => false);
+  check("saisie changée : l'aperçu de l'ancienne saisie quitte la vue avant la nouvelle image", retire);
+  await champ("longueur").fill("220");
+  await page.waitForSelector("[data-planche-parametrique-vignette='460x300']", { timeout: 10000 });
   // Hachure : le pas papier est demandé.
   await onglet.locator("[data-planche-parametrique-hachure]").check();
   check("hachure cochée : le pas des assises sur le plan (mm papier) est demandé", (await champ("pasPapier").inputValue()) === "" && (await onglet.locator("[data-planche-parametrique-appliquer]").isDisabled()));
@@ -213,7 +219,7 @@ try {
   // --- 6. Téléphone ---------------------------------------------------------------------------------------------------
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
-  await porte("b");
+  await porte("Shift+W");
   await onglet.waitFor();
   const deborde = await onglet.evaluate((n) => {
     const panneau = n.closest(".planche-panneau") ?? n.parentElement;

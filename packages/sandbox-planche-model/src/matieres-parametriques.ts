@@ -232,12 +232,21 @@ export function motifParametrique(p: ParametresMatiere): MotifParametrique | nul
       let y = 0;
       for (let k = 0; k < rangees; k++) {
         const h = p.appareil === "assises-reglees" ? hs[k]! : hs[Math.floor(tirage(p.graine, 4243, k) * hs.length)]!;
-        const brutes = Array.from({ length: PIERRES_PAR_ASSISE }, (_, i) => Lmin + tirage(p.graine, 101 + i, 53 + k) * (Lmax - Lmin));
-        const f = (W - PIERRES_PAR_ASSISE * j) / brutes.reduce((s, x) => s + x, 0);
+        // Tirer à l’intérieur de la plage encore réalisable : les pierres restantes doivent aussi respecter les
+        // deux limites et le total d’une assise doit rester égal à la période, joints déduits.
+        let reste = W - PIERRES_PAR_ASSISE * j;
+        const longueurs = Array.from({ length: PIERRES_PAR_ASSISE }, (_, i) => {
+          const n = PIERRES_PAR_ASSISE - i - 1;
+          const min = Math.max(Lmin, reste - n * Lmax);
+          const max = Math.min(Lmax, reste - n * Lmin);
+          const longueur = Math.min(Lmax, Math.max(Lmin, min + tirage(p.graine, 101 + i, 53 + k) * Math.max(0, max - min)));
+          reste -= longueur;
+          return longueur;
+        });
         let x = tirage(p.graine, 6007, k) * W;
-        brutes.forEach((b, i) => {
-          pose(rect(x, y, b * f, h), i, k);
-          x += b * f + j;
+        longueurs.forEach((longueur, i) => {
+          pose(rect(x, y, longueur, h), i, k);
+          x += longueur + j;
         });
         y += h + j;
       }

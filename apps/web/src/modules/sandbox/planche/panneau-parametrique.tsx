@@ -122,9 +122,10 @@ export function OngletParametrique({ modele, lecture, edition, selectionFaces, o
   // Image fabriquée après un temps de repos de la saisie ; l'aperçu suit.
   useEffect(() => {
     let vivant = true;
+    // L’aperçu dans la scène est indépendant de la vignette : retirer aussi la matière de l’ancienne saisie.
+    onApercu(null);
     if (erreur !== null) {
       setFabriquee(null);
-      onApercu(null);
       return;
     }
     const pour = cle;
