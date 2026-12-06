@@ -919,12 +919,11 @@ class Travail {
   }
 
   /** Copie privée de la définition pour `occId` ; `garderIds` : l'occurrence garde le contenu d'origine. */
-  rendreUnique(occId: Id, garderIds = false): Ctx {
+  rendreUnique(occId: Id, garderIds = false, map = new Map<Id, Id>()): Ctx {
     const { ctx, occ } = this.occurrence(occId);
     const def = this.definitions.get(occ.definition);
     if (!def) throw new Error(`Définition inconnue : ${occ.definition}`);
     this.salir(ctx);
-    const map = new Map<Id, Id>();
     const copie = cloner(this, def.contenu, map);
     const id = this.id("d");
     const pourOcc = garderIds ? def.contenu : copie;
@@ -3848,6 +3847,26 @@ export function isolerGroupesEdition(m: Modele, dans: Id, chemin?: readonly Id[]
   return t.fermer();
 }
 
+/** F05.3 : rend privé le chemin physique, du premier parent partagé à la cible. */
+export function specialiserCheminRangement(m: Modele, chemin: readonly Id[]): { readonly modele: Modele; readonly chemin: readonly Id[] } {
+  if (!matriceChemin(m, chemin)) throw new RangeError("Chemin de rangement introuvable.");
+  const t = new Travail(m);
+  const ids = [...chemin];
+  let change = false;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i]!;
+    const { occ } = t.occurrence(id);
+    if (t.nombreOccurrences(occ.definition) > 1) {
+      const remap = new Map<Id, Id>();
+      t.rendreUnique(id, false, remap);
+      const suivant = ids[i + 1];
+      if (suivant !== undefined) ids[i + 1] = remap.get(suivant) ?? suivant;
+      change = true;
+    }
+  }
+  return { modele: change ? t.fermer() : m, chemin: ids };
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
@@ -4611,10 +4630,12 @@ export interface DeplacementContexte {
  * Refus : objet verrouillé, objet inconnu du contexte, cible égale au contexte source, cible dans un objet déplacé
  * (cycle), cible non inversible.
  */
-export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | undefined, o: OptionsContexte = {}): Resultat & { extra: DeplacementContexte } {
+export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | undefined, o: OptionsContexte & { readonly cheminSource?: readonly Id[]; readonly cheminCible?: readonly Id[] } = {}): Resultat & { extra: DeplacementContexte } {
   if (ids.length === 0) throw new RangeError("Déplacer vers un groupe demande au moins un objet.");
   if (cible === o.dans) throw new RangeError("Les objets sont déjà dans ce contexte.");
-  const chemin = cible === undefined ? [] : cheminVers(m, cible);
+  const chemin = o.cheminCible ?? (cible === undefined ? [] : cheminVers(m, cible));
+  const cheminSrc = o.cheminSource ?? (o.dans === undefined ? [] : cheminVers(m, o.dans));
+  if ((o.cheminCible && chemin.at(-1) !== cible) || (o.cheminSource && cheminSrc.at(-1) !== o.dans)) throw new RangeError("Chemin de rangement invalide.");
   if (cible !== undefined && chemin.length === 0) throw new Error(`Occurrence inconnue : ${cible}`);
   if (ids.some((id) => chemin.includes(id))) throw new RangeError("Un objet ne peut pas être déplacé dans lui-même ni dans un de ses objets.");
   if (cible !== undefined && cheminVers(m, cible).length && new Travail(m).occurrence(cible).occ.verrouille) throw new RangeError("Le groupe d'arrivée est verrouillé : déverrouillez-le pour y ranger des objets.");
@@ -4625,14 +4646,14 @@ export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | 
     const ici = contexte(m, o.dans).occurrences;
     if (ids.some((id) => ici[id] !== undefined && definitionsAtteintes(m, (ici[id] as Occurrence).definition).has(defCible))) throw new RangeError(ERREUR_DEPLACER_CYCLE);
   }
-  const source = o.dans === undefined ? IDENTITE : matriceMonde(m, o.dans);
-  const arrivee = cible === undefined ? IDENTITE : matriceMonde(m, cible);
+  const source = o.cheminSource ? matriceChemin(m, cheminSrc) : o.dans === undefined ? IDENTITE : matriceMonde(m, o.dans);
+  const arrivee = o.cheminCible ? matriceChemin(m, chemin) : cible === undefined ? IDENTITE : matriceMonde(m, cible);
   const inverse = arrivee ? inverserMatrice(arrivee) : null;
   if (!source || !inverse) throw new RangeError("Le repère de la cible n'est pas inversible : déplacement refusé.");
   const t = new Travail(m);
   // Les groupes partagés sur les deux chemins sont rendus uniques de haut en bas (I7) : sinon un groupe parent copié
   // recevrait ou perdrait l'objet avec celui qu'on édite.
-  for (const id of [...(o.dans === undefined ? [] : cheminVers(m, o.dans)), ...chemin]) t.ouvrir(id);
+  for (const id of [...cheminSrc, ...chemin]) t.ouvrir(id);
   const src = t.ouvrir(o.dans);
   // Revue O-4 : deux occurrences d'un même composant ouvrent le même contenu — « déplacer » de l'une à l'autre n'est pas
   // un rangement (l'objet bougerait dans toutes) : refus.

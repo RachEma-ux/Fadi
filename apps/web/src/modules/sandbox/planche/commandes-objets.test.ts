@@ -66,10 +66,12 @@ describe("Fil d'Ariane (Objets O-2)", () => {
 });
 
 describe("Commandes du Navigateur (Objets O-4)", () => {
-  it("disponibilités : groupe vide toujours (hors lecture), déplacer des objets seuls et non verrouillés, renommer un seul objet", () => {
+  it("disponibilités : groupe vide toujours (hors lecture), déplacer les objets et la géométrie libre non verrouillés, renommer un seul objet", () => {
     expect(disponibiliteNavigateur("groupe-vide", base).disponible).toBe(true);
     expect(disponibiliteNavigateur("groupe-vide", { ...base, lecture: true }).motif).toBe("planche.objets.motif.lecture");
-    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 1 }).motif).toBe("planche.objets.motif.deplacer");
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 1 }).disponible).toBe(true);
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 1, objets: 0 }).disponible).toBe(true);
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 0, objets: 0 }).motif).toBe("planche.objets.motif.deplacer");
     expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 1, objets: 1, verrouilles: true }).motif).toBe("planche.objets.motif.verrouille");
     expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 2 }).disponible).toBe(true);
     expect(disponibiliteNavigateur("renommer", { ...base, entites: 2, objets: 2 }).motif).toBe("planche.objets.motif.renommer");

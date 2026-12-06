@@ -10518,3 +10518,21 @@
   justify-content: flex-end;
   margin-top: 0.5rem;
 }
+
+/* F05.3 : le geste tactile est réservé à la poignée, pas aux lignes qui doivent défiler. */
+.sandbox-planche .planche-navigateur-poignee-tactile {
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (any-pointer: coarse) {
+  .sandbox-planche .planche-navigateur-poignee-tactile {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    cursor: grab;
+  }
+}
