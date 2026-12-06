@@ -103,6 +103,7 @@ export * from "./fichiers-extensions.js";
 export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
 export * from "./feuilles.js";
+export * from "./feuille-trio.js";
 export * from "./vues-derivees.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
@@ -177,3 +178,4 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+export * from "./zones-thermiques.js";

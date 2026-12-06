@@ -1,0 +1,188 @@
+/**
+ * Acquisition contrôlée (SU-5) — sans base ni réseau : fiches approuvées relues dans le dépôt, adaptateurs avec des doubles
+ * (aucun téléchargement), garde de confidentialité, et gardes de structure (l'API n'exécute rien, aucune adresse reçue).
+ * La partie en base (plans, activations, file d'exécution) est couverte par la suite DB-3 `routes/geodata-acquisitions.test.ts`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { PoolClient } from "pg";
+import { validerDeclarationTerrain, type DeclarationTerrain } from "@parcours/geodata-model";
+import { StockageTerrain } from "../terrain/stockage.js";
+import { ficheSynthetique } from "../terrain/fixtures-synthetiques.js";
+import { ficheDistanteTest } from "../terrain/fixtures-distantes.js";
+import { resoudreFiche, resoudreFicheQualifiee, resoudreFicheTerrain, type FicheResolue } from "./fiches.js";
+import { dansContexteConfidentiel } from "../confidentialite.js";
+import { adaptateurFicheQualifiee, adaptateurTerrain, gardePorteePrivee, versionDeLaSortie, type ContexteAdaptateur, type DependancesTerrain } from "./execution.js";
+import type { LignePlan } from "./plans.js";
+
+const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+const CLIENT = {} as PoolClient;
+
+const plan = (p: Partial<LignePlan> = {}): LignePlan => ({
+  id: "gdacq_essai", source_id: "MA-ESSAI", activation_id: "gdact_essai", espace_id: null, cible_type: "terrain", cible_fiche: "jeu-essai", version_visee: null,
+  modalite: "permanent", a_la_demande: false, portee: "commune", usage: "consultation", budget_octets: 1_000_000, budget_requetes: 5, duree_cache_s: null,
+  etat: "en-cours", motifs: [], evalue_le: null, cree_par: "usr_a", cree_le: "", autorise_par: "usr_b", autorise_le: "", annule_par: null, annule_le: null, maj_le: "", ...p,
+});
+
+const declaration = (acq: Record<string, unknown>): DeclarationTerrain => {
+  const r = validerDeclarationTerrain(ficheSynthetique({ acquisition: acq, fichier: { nom: "essai.tif", format: "GeoTIFF" } }));
+  if (!r.ok) throw new Error(r.erreurs.join("; "));
+  return r.declaration;
+};
+const ficheTerrain = (d: DeclarationTerrain): FicheResolue => ({
+  trouvee: true, versionRef: "terrain:jeu-essai@" + "a".repeat(64), methode: d.acquisition.methode, droits: d.droits, empreinteFiche: "a".repeat(64),
+  adresse: "https://exemple.test/essai.tif", declarationTerrain: d, fichiersLivres: [],
+});
+const ctx = (p: LignePlan, f: FicheResolue): ContexteAdaptateur => ({ client: CLIENT, plan: p, execution: { id: "gdexe_essai", tentative: 1 }, fiche: f, lanceur: { id: "usr_a", courriel: "gest@example.test" } });
+
+describe("SU-5 — fiches approuvées relues dans le dépôt", () => {
+  it("fiche de terrain livrée : méthode, adresse construite depuis la fiche, version = empreinte de la fiche", () => {
+    const f = resoudreFicheTerrain("gedtm30-v1-2-benslimane");
+    expect(f).toMatchObject({ trouvee: true, methode: "fenetre", droits: expect.objectContaining({ commercial: expect.any(String) }) });
+    expect(f.adresse).toMatch(/^https:\/\//);
+    const octets = readFileSync(new URL("../../../../../../docs/geodata/terrain/gedtm30-v1-2-benslimane.json", import.meta.url));
+    expect(f.versionRef).toBe(`terrain:gedtm30-v1-2-benslimane@${sha(octets)}`);
+    expect(resoudreFicheTerrain("gedtm30-v1-2-mondial")).toMatchObject({ trouvee: true, methode: "distant" });
+  });
+  it("fiche qualifiée livrée avec ses données : aucune adresse (aucun réseau)", () => {
+    const f = resoudreFicheQualifiee("hcp-rgph2024-population-regions");
+    expect(f).toMatchObject({ trouvee: true, methode: "livree", adresse: null });
+    expect(f.fichiersLivres.length).toBeGreaterThan(0);
+  });
+  it("fiche qualifiée : les annexes lues par la chaîne d'import comptent dans les fichiers livrés (budget d'octets)", () => {
+    const f = resoudreFicheQualifiee("hcp-rgph2024-royaume");
+    const noms = f.fichiersLivres.map((x) => x.replace(/\\/g, "/").split("/").slice(-2).join("/"));
+    expect(noms).toEqual(expect.arrayContaining([
+      "donnees/hcp-rgph2024-royaume.geojson", "donnees/hcp-rgph2024-royaume.csv",
+      "donnees/hcp-rgph2024-concepts.json", "donnees/hcp-rgph2024-tableau-de-bord.json",
+    ]));
+  });
+  it("liste fermée : un nom inconnu, un chemin ou une adresse ne désignent rien", () => {
+    for (const n of ["inconnue-xyz", "../terrain/x", "https://exemple.test/a", "A-MAJ"]) {
+      expect(resoudreFiche({ type: "terrain", fiche: n }).trouvee).toBe(false);
+      expect(resoudreFiche({ type: "fiche-qualifiee", fiche: n }).trouvee).toBe(false);
+    }
+  });
+  it("une fiche modifiée change de référence de version", () => {
+    const d = mkdtempSync(join(tmpdir(), "su5-fiches-"));
+    try {
+      const fiche = { ...ficheSynthetique({ cle: "jeu-essai", acquisition: { methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "b".repeat(64) } }) };
+      writeFileSync(join(d, "jeu-essai.json"), JSON.stringify(fiche));
+      const a = resoudreFicheTerrain("jeu-essai", d);
+      writeFileSync(join(d, "jeu-essai.json"), JSON.stringify({ ...fiche, titre: "Autre titre" }));
+      const b = resoudreFicheTerrain("jeu-essai", d);
+      expect(a.trouvee && b.trouvee).toBe(true);
+      expect(a.versionRef).not.toBe(b.versionRef);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+});
+
+describe("SU-5 — adaptateur terrain (doubles, aucun réseau)", () => {
+  let racine: string;
+  let stockage: StockageTerrain;
+  beforeEach(async () => { racine = mkdtempSync(join(tmpdir(), "su5-terrain-")); stockage = new StockageTerrain(racine); await stockage.preparer(); });
+  afterEach(() => rmSync(racine, { recursive: true, force: true }));
+
+  const deps = (o: Partial<DependancesTerrain> = {}): DependancesTerrain => ({
+    stockage, quotaOctets: 1e9, ttlServiceSecondes: 3600,
+    acquerir: vi.fn(async () => ({ empreinte: "c".repeat(64), taille: 1234 })),
+    importer: vi.fn(async () => ({ versionId: "gdtv_essai", etat: "traitement", empreinte: "c".repeat(64), deja: false })),
+    dejaImporte: vi.fn(async () => null),
+    importerDistant: vi.fn(async () => ({ versionId: "gdtv_distant", etat: "revue", empreinte: "d".repeat(64), deja: false })),
+    ...o,
+  });
+
+  it("permanent : téléchargement borné par le budget, puis import ; stockage = versions publiées", async () => {
+    const d = declaration({ methode: "telechargement", url: "https://exemple.test/essai.tif", empreinte: "c".repeat(64) });
+    const dep = deps();
+    const r = await adaptateurTerrain(dep).executer(ctx(plan({ budget_octets: 5000 }), ficheTerrain(d)));
+    expect(dep.acquerir).toHaveBeenCalledWith(stockage, d, { maxOctets: 5000 });
+    expect(r).toMatchObject({ stockage: "versions-publiees", octets: 1234, requetes: 1, ressource: "gdtv_essai", empreinte: "c".repeat(64) });
+  });
+  it("reprise : original déjà importé → ni téléchargement ni import ; fichier déjà déposé avec la bonne empreinte → pas de téléchargement", async () => {
+    const contenu = Buffer.from("original déjà reçu");
+    const d = declaration({ methode: "telechargement", url: "https://exemple.test/essai.tif", empreinte: sha(contenu) });
+    const deja = deps({ dejaImporte: vi.fn(async () => ({ versionId: "gdtv_deja", etat: "publie", empreinte: sha(contenu) })) });
+    expect(await adaptateurTerrain(deja).executer(ctx(plan(), ficheTerrain(d)))).toMatchObject({ octets: 0, requetes: 0, ressource: "gdtv_deja" });
+    expect(deja.acquerir).not.toHaveBeenCalled();
+    expect(deja.importer).not.toHaveBeenCalled();
+    writeFileSync(stockage.cheminDepot("essai.tif"), contenu);
+    writeFileSync(`${stockage.cheminDepot("essai.tif")}.part`, "reste d'une tentative");
+    const depose = deps();
+    expect(await adaptateurTerrain(depose).executer(ctx(plan(), ficheTerrain(d)))).toMatchObject({ octets: 0, requetes: 0, empreinte: sha(contenu) });
+    expect(depose.acquerir).not.toHaveBeenCalled();
+    expect(depose.importer).toHaveBeenCalledOnce();
+  });
+  it("fichier déposé d'une autre empreinte : écarté puis retéléchargé", async () => {
+    const d = declaration({ methode: "telechargement", url: "https://exemple.test/essai.tif", empreinte: "c".repeat(64) });
+    writeFileSync(stockage.cheminDepot("essai.tif"), "autre contenu");
+    const dep = deps();
+    await adaptateurTerrain(dep).executer(ctx(plan(), ficheTerrain(d)));
+    expect(dep.acquerir).toHaveBeenCalledOnce();
+  });
+  it("budget de requêtes nul : rien n'est téléchargé", async () => {
+    const d = declaration({ methode: "telechargement", url: "https://exemple.test/essai.tif", empreinte: "c".repeat(64) });
+    const dep = deps();
+    await expect(adaptateurTerrain(dep).executer(ctx(plan({ budget_requetes: 0 }), ficheTerrain(d)))).rejects.toThrow(/requêtes/);
+    expect(dep.acquerir).not.toHaveBeenCalled();
+  });
+  it("hybride : version distante (en-tête seulement), cache borné ; refus si le service n'a pas de durée de vie ou une durée plus longue que le plan", async () => {
+    const d = ficheDistanteTest();
+    const f = { ...ficheTerrain(d), methode: "distant" as const };
+    const h = plan({ modalite: "hybride", duree_cache_s: 7200 });
+    const dep = deps();
+    expect(await adaptateurTerrain(dep).executer(ctx(h, f))).toMatchObject({ stockage: "cache-borne", ressource: "gdtv_distant", octets: null, requetes: null });
+    expect(dep.acquerir).not.toHaveBeenCalled();
+    await expect(adaptateurTerrain(deps({ ttlServiceSecondes: null })).executer(ctx(h, f))).rejects.toThrow(/durée de vie/);
+    await expect(adaptateurTerrain(deps({ ttlServiceSecondes: 9000 })).executer(ctx(h, f))).rejects.toThrow(/supérieure/);
+    await expect(adaptateurTerrain(deps()).executer(ctx(plan({ modalite: "hybride", duree_cache_s: 7200 }), ficheTerrain(declaration({ methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "c".repeat(64) }))))).rejects.toThrow(/distante attendue/);
+  });
+});
+
+describe("SU-5 — adaptateur « fiche qualifiée » (chaîne d'import, double)", () => {
+  const livree = resoudreFicheQualifiee("hcp-rgph2024-population-regions");
+  const p = plan({ cible_type: "fiche-qualifiee", cible_fiche: "hcp-rgph2024-population-regions", budget_octets: 1e10 });
+  it("délègue à la chaîne d'import avec le préparateur ; version préparée lue dans sa sortie", async () => {
+    const lancer = vi.fn(async () => ({ code: 0, sortie: "Archive…\nVersion préparée : gdv_123 (couche gdc_1, 12 objets, 0 géométrie(s) réparée(s), 3 indicateur(s)).\n", erreurs: "" }));
+    const r = await adaptateurFicheQualifiee({ lancer }).executer(ctx(p, livree));
+    expect(lancer).toHaveBeenCalledWith("hcp-rgph2024-population-regions", "gest@example.test");
+    expect(r).toMatchObject({ stockage: "versions-publiees", ressource: "gdv_123", requetes: 0 });
+    expect(r.octets).toBeGreaterThan(0);
+  });
+  it("budget d'octets plus petit que les fichiers livrés, fiche sans fichier livré, lanceur inconnu, chaîne en échec : refus", async () => {
+    const lancer = vi.fn(async () => ({ code: 1, sortie: "", erreurs: "Empreinte différente" }));
+    await expect(adaptateurFicheQualifiee({ lancer }).executer(ctx({ ...p, budget_octets: 10 }, livree))).rejects.toThrow(/Budget/);
+    await expect(adaptateurFicheQualifiee({ lancer }).executer(ctx(p, { ...livree, methode: "adresse", fichiersLivres: [] }))).rejects.toThrow(/sans fichier/);
+    await expect(adaptateurFicheQualifiee({ lancer }).executer({ ...ctx(p, livree), lanceur: { id: null, courriel: null } })).rejects.toThrow(/préparateur/);
+    await expect(adaptateurFicheQualifiee({ lancer }).executer(ctx(p, livree))).rejects.toThrow(/Empreinte différente/);
+  });
+  it("sortie de la chaîne : version préparée ou déjà présente", () => {
+    expect(versionDeLaSortie("Version déjà présente (même source, empreinte identique) : gdv_9 (publiee) ; aucune nouvelle version.")).toEqual({ versionId: "gdv_9", deja: true });
+    expect(versionDeLaSortie("rien")).toBeNull();
+  });
+});
+
+describe("SU-5 — garde de confidentialité et structure", () => {
+  it("portée privée : aucune requête externe ; un fichier livré ne sort pas", () => {
+    const f = ficheTerrain(declaration({ methode: "telechargement", url: "https://exemple.test/a.tif", empreinte: "c".repeat(64) }));
+    expect(gardePorteePrivee(plan({ portee: "privee", espace_id: "gdesp_x" }), f)).toMatch(/aucune requête externe/);
+    expect(gardePorteePrivee(plan(), f)).toBeNull();
+    expect(dansContexteConfidentiel(true, () => gardePorteePrivee(plan(), f))).toMatch(/Site privé actif/);
+    expect(dansContexteConfidentiel(false, () => gardePorteePrivee(plan(), f))).toBeNull();
+    expect(gardePorteePrivee(plan({ portee: "privee", espace_id: "gdesp_x" }), { ...f, methode: "livree" })).toBeNull();
+  });
+  it("l'API n'importe pas le travailleur et ne sort vers aucun fournisseur ; aucune colonne d'adresse dans un plan", () => {
+    const route = readFileSync(new URL("../../../routes/geodata/acquisitions.ts", import.meta.url), "utf8");
+    const plans = readFileSync(new URL("./plans.ts", import.meta.url), "utf8");
+    for (const s of [route, plans]) {
+      expect(s).not.toMatch(/acquisitions\/execution/);
+      expect(s).not.toMatch(/\bfetch\(/);
+    }
+    const sql = readFileSync(new URL("../../../db/migrations/0027_geodata_acquisitions.sql", import.meta.url), "utf8");
+    const tablePlans = sql.slice(sql.indexOf("CREATE TABLE IF NOT EXISTS geodata_acquisitions_plans"), sql.indexOf("CREATE INDEX IF NOT EXISTS geodata_acquisitions_plans_source_idx"));
+    expect(tablePlans).not.toMatch(/\b(url|adresse)\b\s+text/);
+  });
+});
