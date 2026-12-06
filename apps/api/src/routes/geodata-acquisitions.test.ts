@@ -1,0 +1,128 @@
+/**
+ * Acquisition contrôlée (programme « Source universelle », SU-5) — intégration contre PostgreSQL (suite DB-3) : activation
+ * par un rôle habilité sur fiche approuvée, plans (création, évaluation, autorisation, lancement, annulation, reprise),
+ * travailleur (file, bail, reprise idempotente) avec un adaptateur double — **aucun appel réseau** —, provenance et
+ * journal, visibilité des plans privés. Registre réel (`registre-universel-v2.json`, chargé par la chaîne d'import).
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import { fileURLToPath } from "node:url";
+import { createApp } from "../app.js";
+import { pool } from "../db/client.js";
+import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { inscrire } from "../test-helpers/inscription.js";
+import { chargerRegistreSources } from "../lib/geodata/registre-sources.js";
+import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
+import { traiterUneExecution, type Adaptateur } from "../lib/geodata/acquisitions/execution.js";
+
+const app = createApp();
+const API = "/geodata/api";
+const FICHE = { type: "terrain", fiche: "lucerne-dtm2024-mnt-1150337" } as const;
+let source: string;
+/** Source dont le droit commercial n'est pas qualifié « autorise » par le registre (SU-2) : refus « droit:commercial ». */
+let sourceSansCommercial: string;
+
+beforeAll(async () => {
+  await chargerRegistreSources(pool, fileURLToPath(new URL("../../../../docs/geodata/sources/", import.meta.url)));
+  source = (await pool.query<{ id: string }>("SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL ORDER BY ordre LIMIT 1")).rows[0]!.id;
+  sourceSansCommercial = (await pool.query<{ id: string }>("SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL AND droits->>'commercial' IS DISTINCT FROM 'autorise' ORDER BY ordre LIMIT 1")).rows[0]!.id;
+});
+// `users` en CASCADE vide aussi activations, plans, exécutions et provenance (clés vers `users`).
+beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
+afterAll(async () => { await pool.end(); });
+
+async function compte(email: string, role?: string) {
+  const client = request.agent(app);
+  const r = await inscrire(client, email, "correct-horse-battery");
+  expect(r.status).toBe(201);
+  if (role) await pool.query("INSERT INTO geodata_roles (user_id, role) VALUES ($1, $2)", [r.body.id, role]);
+  return { client, id: r.body.id as string };
+}
+
+let appels = 0;
+const double: Adaptateur = {
+  type: "terrain",
+  async executer() { appels++; return { stockage: "versions-publiees", empreinte: "c".repeat(64), octets: 1000, requetes: 1, ressource: "gdtv_double", details: {} }; },
+};
+async function travailleur() {
+  const c = await pool.connect();
+  try { return await traiterUneExecution(c, { adaptateurs: [double], resoudre: resoudreFiche }); } finally { c.release(); }
+}
+
+const plan = (x: Record<string, unknown> = {}) => ({ source, cible: FICHE, modalite: "permanent", aLaDemande: false, budget: { octets: 10_000_000, requetes: 3 }, ...x });
+const activation = { cible: FICHE, couverturePreuve: "Couverture relevée sur l'emprise de la fiche", qualitePreuve: "Rapport qualité de recette", motif: "Recette SU-5" };
+
+describe("SU-5 — acquisition contrôlée", () => {
+  it("source documentaire : plan refusé avec tous ses motifs ; capacités contrôlées par le serveur", async () => {
+    const g = await compte("gest@example.test", "gestionnaire-donnees");
+    const quidam = await compte("quidam@example.test");
+    expect((await quidam.client.post(`${API}/acquisitions`).send(plan())).status).toBe(403);
+    const r = await g.client.post(`${API}/acquisitions`).send(plan({ source: sourceSansCommercial }));
+    expect(r.status).toBe(201);
+    expect(r.body.plan.etat).toBe("refuse");
+    expect(r.body.plan.motifs).toEqual(expect.arrayContaining(["source", "version", "couverture", "qualite", "droit:commercial"]));
+    // Source aux huit usages autorisés par sa licence (SU-2) : refusée quand même tant qu'elle n'est pas activée et vérifiée.
+    const documentee = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    expect(documentee).toMatchObject({ etat: "refuse" });
+    expect(documentee.motifs).toEqual(expect.arrayContaining(["source", "version", "couverture", "qualite"]));
+    expect(documentee.motifs).not.toContain("droit:commercial");
+    expect(r.body.plan.libelles).toContain("Source non activée pour l'exploitation");
+    expect((await g.client.post(`${API}/registre-sources/${source}/activation`).send(activation)).status).toBe(403);
+    // Aucune adresse ni géométrie n'est reçue.
+    expect((await g.client.post(`${API}/acquisitions`).send(plan({ url: "https://exemple.test/a.tif" }))).body).toMatchObject({ error: "invalid_input", champs: ["url"] });
+  });
+
+  it("activation sur fiche approuvée, chemin nominal, provenance et journal ; aucun appel réseau", async () => {
+    const g = await compte("gest@example.test", "gestionnaire-donnees");
+    const r = await compte("resp@example.test", "responsable-publication");
+    expect((await r.client.post(`${API}/registre-sources/${source}/activation`).send({ ...activation, cible: { type: "terrain", fiche: "inconnue-xyz" } })).body).toMatchObject({ error: "activation_refusee", motifs: ["fiche"] });
+    expect((await r.client.post(`${API}/registre-sources/${source}/activation`).send({ ...activation, droits: { commercial: "autorise" } })).body).toMatchObject({ champs: ["droits"] });
+    const a = await r.client.post(`${API}/registre-sources/${source}/activation`).send(activation);
+    expect(a.status).toBe(201);
+    expect(a.body.activation.versionRef).toMatch(/^terrain:lucerne-dtm2024-mnt-1150337@[0-9a-f]{64}$/);
+    expect((await r.client.post(`${API}/registre-sources/${source}/activation`).send(activation)).status).toBe(409);
+    const [{ autorisation_exploitation }] = (await pool.query("SELECT autorisation_exploitation FROM geodata_registre_sources WHERE id = $1", [source])).rows;
+    expect(autorisation_exploitation).toBe(false);
+
+    const p = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    expect(p).toMatchObject({ etat: "brouillon", motifs: [] });
+    expect((await g.client.post(`${API}/acquisitions/${p.id}/autoriser`)).status).toBe(403);
+    expect((await r.client.post(`${API}/acquisitions/${p.id}/lancer`)).status).toBe(403);
+    expect((await g.client.post(`${API}/acquisitions/${p.id}/lancer`)).status).toBe(409);
+    expect((await r.client.post(`${API}/acquisitions/${p.id}/autoriser`)).body.plan.etat).toBe("autorise");
+    const l = await g.client.post(`${API}/acquisitions/${p.id}/lancer`);
+    expect(l.body.plan.etat).toBe("en-cours");
+    expect(l.body.execution).toMatch(/^gdexe_/);
+    expect(appels).toBe(0); // l'API n'exécute rien
+    expect(await travailleur()).toBe("terminee");
+    expect(await travailleur()).toBe("aucune");
+    const lu = (await g.client.get(`${API}/acquisitions/${p.id}`)).body;
+    expect(lu.plan.etat).toBe("termine");
+    expect(lu.executions).toMatchObject([{ tentative: 1, etat: "terminee", stockage: "versions-publiees", ressource: "gdtv_double" }]);
+    const fin = lu.provenance.find((x: { action: string }) => x.action === "execution.terminee");
+    expect(fin).toMatchObject({ fiche: FICHE.fiche, adresse: resoudreFiche(FICHE).adresse, empreinte: "c".repeat(64) });
+    const journal = (await pool.query("SELECT action FROM geodata_journal WHERE action LIKE 'acquisition.%' ORDER BY id")).rows.map((x) => x.action);
+    expect(journal).toEqual(expect.arrayContaining(["acquisition.source.activation", "acquisition.plan.creation", "acquisition.plan.autoriser", "acquisition.plan.lancer", "acquisition.execution"]));
+    expect((await g.client.get(`${API}/acquisitions?source=${source}`)).body).toMatchObject({ capacites: { preparer: true, autoriser: false } });
+  });
+
+  it("révocation : le lancement est refusé à la réévaluation ; annulation ; plan privé refusé et invisible des autres espaces", async () => {
+    const g = await compte("gest@example.test", "gestionnaire-donnees");
+    const r = await compte("resp@example.test", "responsable-publication");
+    await r.client.post(`${API}/registre-sources/${source}/activation`).send(activation);
+    const p = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    await r.client.post(`${API}/acquisitions/${p.id}/autoriser`);
+    expect((await r.client.delete(`${API}/registre-sources/${source}/activation`).send({ motif: "Fin de recette" })).status).toBe(200);
+    const l = await g.client.post(`${API}/acquisitions/${p.id}/lancer`);
+    expect(l.body.plan).toMatchObject({ etat: "refuse" });
+    expect(l.body.plan.motifs).toContain("source");
+    expect(l.body.execution).toBeNull();
+
+    const priv = (await g.client.post(`${API}/acquisitions`).send(plan({ portee: "privee", aLaDemande: true }))).body.plan;
+    expect(priv.motifs).toEqual(expect.arrayContaining(["confidentialite", "portee"]));
+    expect((await r.client.get(`${API}/acquisitions/${priv.id}`)).status).toBe(404);
+    expect((await r.client.post(`${API}/acquisitions/${priv.id}/annuler`)).status).toBe(404);
+    expect((await g.client.post(`${API}/acquisitions/${priv.id}/annuler`).send({ motif: "Abandon" })).body.plan.etat).toBe("annule");
+    expect((await g.client.post(`${API}/acquisitions/${priv.id}/evaluer`)).status).toBe(409);
+  });
+});

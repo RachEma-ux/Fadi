@@ -66,3 +66,42 @@ describe("Colorgram GeoData", () => {
     expect(libelleAmbiance("Inconnue", (source) => source)).toBe("Inconnue");
   });
 });
+
+describe("Colorgram GeoData — branchement CG-B", () => {
+  function rendu(extra: Partial<ColorgramProps<"Auto">>) {
+    const props: ColorgramProps<"Auto"> = {
+      session: { draft: palette, applied: palette, history: [], cursor: 0 },
+      moods: ["Auto"], moodParameters: () => undefined, random: Math.random,
+      catalog: [], personal: [], favorites: [], defaults, shades: () => [], onEdit: vi.fn(), onHistory: vi.fn(), onApply: vi.fn(),
+      onSavePalette: vi.fn(), onDeletePalette: vi.fn(), onFavorite: vi.fn(), onClose: vi.fn(), ...extra,
+    };
+    return renderToStaticMarkup(createElement(ColorgramPanel<"Auto">, { ...props, id: "cg" }));
+  }
+
+  it("catalogue vide en base : dit comme tel, génération indisponible, aucun repli", () => {
+    const html = rendu({ catalogState: { ambiances: "vide", palettes: "vide" } });
+    expect(html).toContain("Aucune ambiance en base : génération indisponible.");
+    expect(html).toContain("Aucune palette de démonstration en base.");
+    expect(html).toMatch(/id="cg-view-1"[^]*Aucune palette de démonstration en base\.<\/p><\/div><div role="tabpanel" id="cg-view-2"/);
+  });
+
+  it("carte enregistrée : actions distinctes du style de la carte ; avis d'erreur annoncé", () => {
+    const html = rendu({ mapStyle: { saved: false, onSave: vi.fn(), onReset: vi.fn() }, notice: { texte: "Réseau indisponible", erreur: true } });
+    expect(html).toContain(">Enregistrer le style avec la carte</button>");
+    expect(html).toMatch(/disabled="">Couleurs natives pour la carte/);
+    expect(html).toContain('role="alert">Réseau indisponible</p>');
+  });
+
+  it("carte non enregistrée : aucun bouton de style, l'avis de l'hôte est affiché", () => {
+    const html = rendu({ notice: { texte: "Carte non enregistrée", erreur: false } });
+    expect(html).not.toContain("Enregistrer le style avec la carte");
+    expect(html).toContain('role="note">Carte non enregistrée</p>');
+  });
+
+  it("les nouveaux textes du panneau ont leur traduction anglaise", () => {
+    const d = en as Record<string, string>;
+    for (const k of ["Chargement du catalogue…", "Aucune palette de démonstration en base.", "Catalogue indisponible.",
+      "Aucune ambiance en base : génération indisponible.", "Enregistrer le style avec la carte", "Couleurs natives pour la carte",
+      "Style enregistré avec la carte.", "La carte reprend les couleurs natives."]) expect(d[k], k).toBeTruthy();
+  });
+});

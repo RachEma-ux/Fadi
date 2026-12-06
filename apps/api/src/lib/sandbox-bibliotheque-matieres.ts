@@ -99,7 +99,7 @@ export interface RefusVersionMatiere {
 }
 
 export type JugementImportMatieres =
-  | { readonly ok: true; readonly nouvelles: readonly MatiereBibliotheque[]; readonly deja: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[]; readonly images: readonly ImageRecue[] }
+  | { readonly ok: true; readonly nouvelles: readonly MatiereBibliotheque[]; readonly deja: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[]; readonly images: readonly ImageRecue[]; readonly servies: readonly ImageRecue[] }
   | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes" | "aucune-matiere"; readonly detail: string };
 
 const memesValeurs = (a: MatiereBibliotheque, b: MatiereBibliotheque): boolean =>
@@ -150,7 +150,9 @@ export async function jugerFichierMatieres(texte: string, images: readonly Image
   }
   if (!nouvelles.length && !deja.length) return { ok: false, erreur: "aucune-matiere", detail: "aucune ligne valable dans le fichier" };
   const employees = new Set(nouvelles.flatMap((x) => (x.texture ? [x.texture.empreinte] : [])));
-  return { ok: true, nouvelles, deja, refus: lu.refus, versions, images: lu.images.filter((x) => employees.has(x.empreinte)) };
+  // (F12, lot 5c) Images servies par `/sandbox/textures` : celles des matières nouvelles et déjà rangées.
+  const servies = new Set([...nouvelles, ...deja].flatMap((x) => (x.texture ? [x.texture.empreinte] : [])));
+  return { ok: true, nouvelles, deja, refus: lu.refus, versions, images: lu.images.filter((x) => employees.has(x.empreinte)), servies: lu.images.filter((x) => servies.has(x.empreinte)) };
 }
 
 export interface FichierMatieres {
@@ -166,7 +168,7 @@ export interface FichierMatieres {
  * Importe un fichier : le juge sous verrou (un import à la fois), archive ses octets tels quels (une seule fois par
  * empreinte), range les matières nouvelles et journalise. Les lignes refusées ne sont pas rangées ; elles sont rendues.
  */
-export async function importerFichierMatieres(compte: string, nom: string, octets: Buffer, ip: string | null, images: readonly ImageRecue[] = []): Promise<(JugementImportMatieres & { ok: false }) | { readonly ok: true; readonly fichier: FichierMatieres; readonly ajoutees: number; readonly deja: number; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }> {
+export async function importerFichierMatieres(compte: string, nom: string, octets: Buffer, ip: string | null, images: readonly ImageRecue[] = []): Promise<(JugementImportMatieres & { ok: false }) | { readonly ok: true; readonly fichier: FichierMatieres; readonly ajoutees: number; readonly deja: number; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[]; readonly servies: readonly ImageRecue[] }> {
   const texte = new TextDecoder("utf-8").decode(octets);
   const empreinte = createHash("sha256").update(octets).digest("hex");
   return db.transaction(async (tx) => {
@@ -218,6 +220,7 @@ export async function importerFichierMatieres(compte: string, nom: string, octet
       deja: jugement.deja.length,
       refus: jugement.refus,
       versions: jugement.versions,
+      servies: jugement.servies,
     };
   });
 }

@@ -8,6 +8,7 @@ import { lireModelePlanche } from "./delta.js";
 import { type CompositionFeuille, FENETRES_MAX, ajouterFenetre, composerFeuille, hachuresTropDenses, creerFeuille, dimensionsFeuille, estFeuille, formatA, modifierFenetre, modifierFeuille, nomFichierFeuille, numeroFeuilleSuivant, pdfFeuilles, relirePdf, supprimerFenetre, supprimerFeuille, svgFeuille } from "./feuilles.js";
 import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
+import { creerJeuDeVues, installerTrioDeVues } from "./feuille-trio.js";
 
 const L = { projet: "Projet", phase: "Phase", titre: "Titre", date: "Date", numero: "N°", indice: "Indice", echelles: "Échelles", vueDessus: "Vue de dessus" };
 
@@ -42,6 +43,83 @@ describe("Formats ISO 216", () => {
 });
 
 describe("Édition des feuilles", () => {
+  it("D5 : un jeu A3 contient trois feuilles distinctes ordonnées et préserve les feuilles existantes", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const noms = ["Axonométrie", "Plan", "Coupe"] as const;
+    const avant = JSON.stringify(m);
+    const r = creerJeuDeVues(m, "c1", L, noms, "Projet pilote");
+    if (!r.ok) throw new Error(r.erreur);
+    const nouvelles = Object.values(r.modele.annotations!.feuilles!).filter((a) => a.id !== id);
+    expect(nouvelles.map((a) => a.nom)).toEqual(noms);
+    expect(nouvelles.map((a) => a.numero)).toEqual(["1", "2", "3"]);
+    expect(nouvelles.every((a) => a.fenetres.length === 1 && a.format === 3 && a.cartouche.projet === "Projet pilote")).toBe(true);
+    expect(r.modele.annotations?.feuilles?.[id]).toEqual(f);
+    expect(JSON.stringify(m)).toBe(avant);
+    expect(creerJeuDeVues(m, "inconnu", L, noms, "Projet pilote")).toEqual({ ok: false, erreur: "plans" });
+    expect(creerJeuDeVues(m, "c1", L, [noms[0], noms[1], "X".repeat(81)], "Projet pilote")).toEqual({ ok: false, erreur: "nom" });
+    expect(Object.keys(m.annotations!.feuilles!)).toEqual([id]);
+  });
+  it("D5 : compose sur une feuille vide un trio vectoriel 3D, plan et coupe, sans modifier la source", () => {
+    const m = modifierAnnotations(boite(), (a) => void (a.plansDeCoupe["c1"] = coupe)).modele;
+    const r = creerFeuille(m, { numero: "D5", nom: "Présentation", cartouche: { projet: "Lot 118" } });
+    if (!r.ok) throw new Error(r.erreur);
+    const avant = JSON.stringify(r.modele);
+    const trio = installerTrioDeVues(r.modele, r.id, "c1", L);
+    if (!trio.ok) throw new Error(trio.erreur);
+    const f = trio.modele.annotations!.feuilles![r.id]!;
+    expect(f.fenetres.map((w) => w.nature)).toEqual(["axonometrie", undefined, "coupe"]);
+    expect(f.fenetres[2]?.coupeVue?.plans).toEqual(["c1"]);
+    expect(new Set(f.fenetres.map((w) => w.echelle)).size).toBe(1);
+    expect(f.cartouche.projet).toBe("Lot 118");
+    const compose = composerFeuille(trio.modele, f, L);
+    for (const [i, w] of compose.fenetres.entries()) {
+      expect(w.depasse || w.vide).toBe(false);
+      if (i < 2) expect(w.x + w.largeur).toBeLessThan(compose.fenetres[i + 1]!.x);
+    }
+    expect(JSON.stringify(r.modele)).toBe(avant);
+    expect(trio.modele.racine).toEqual(r.modele.racine);
+    expect(installerTrioDeVues(trio.modele, r.id, "c1", L)).toEqual({ ok: false, erreur: "position" });
+    expect(installerTrioDeVues(r.modele, r.id, "c2", L)).toEqual({ ok: false, erreur: "plans" });
+  });
+  it("D5 : une coupe source disparue ne devient pas une vue de dessus", () => {
+    const { m, id } = feuilleAvecVue();
+    const courant = m.annotations!.feuilles![id]!;
+    const mod = modifierFenetre(m, id, courant.fenetres[0]!.id, { nature: "coupe", coupeVue: { plans: ["c1"] } });
+    if (!mod.ok) throw new Error(mod.erreur);
+    const f = mod.modele.annotations!.feuilles![id]!;
+    expect(composerFeuille(mod.modele, f, L).fenetres[0]?.perimee).toBeUndefined();
+    const sansSource = modifierAnnotations(mod.modele, (a) => { delete a.plansDeCoupe["c1"]; }).modele;
+    const avant = JSON.stringify(sansSource);
+    const compo = composerFeuille(sansSource, f, L);
+    expect(compo.fenetres[0]).toMatchObject({ perimee: true, vide: true, titre: "Vue périmée : source indisponible" });
+    expect(compo.primitives.filter((p) => p.genre === "poche")).toHaveLength(0);
+    expect(svgFeuille(compo)).toContain("Vue périmée");
+    expect(JSON.stringify(sansSource)).toBe(avant);
+  });
+  it("D5 : une référence de scène explicite manquante est distincte du dessus par défaut", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const absente = { ...f.fenetres[0]!, scene: "s99" };
+    const composite = composerFeuille(m, { ...f, fenetres: [absente, { ...f.fenetres[0]!, id: "v2" }] }, L);
+    expect(composite.fenetres.map((w) => w.perimee ?? false)).toEqual([true, false]);
+    expect(svgFeuille(composite)).toContain(L.vueDessus);
+  });
+  it("D5 : initialise le cartouche de la nouvelle feuille sans inventer la phase ni la date", () => {
+    const base = modeleVide();
+    const r = creerFeuille(base, { numero: "A1", nom: "RDC", cartouche: { projet: "  Lot 118  " } });
+    if (!r.ok) throw new Error(r.erreur);
+    const feuille = r.modele.annotations!.feuilles![r.id]!;
+    expect(feuille.cartouche).toEqual({ projet: "Lot 118", phase: "", date: "" });
+    expect(svgFeuille(composerFeuille(r.modele, feuille, L))).toContain("Lot 118");
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))?.annotations?.feuilles?.[r.id]?.cartouche).toEqual(feuille.cartouche);
+    expect(base.annotations?.feuilles?.[r.id]).toBeUndefined();
+  });
+  it("D5 : refuse un cartouche hors limite sans créer de nouvelle feuille", () => {
+    const m = modeleVide();
+    expect(creerFeuille(m, { numero: "A1", nom: "RDC", cartouche: { projet: "x".repeat(81) } })).toEqual({ ok: false, erreur: "cartouche" });
+    expect(Object.keys(m.annotations?.feuilles ?? {})).toHaveLength(0);
+  });
   it("créer, modifier, fenêtres, supprimer ; persistance validée", () => {
     const m0 = boite();
     expect(numeroFeuilleSuivant(m0)).toBe("1");

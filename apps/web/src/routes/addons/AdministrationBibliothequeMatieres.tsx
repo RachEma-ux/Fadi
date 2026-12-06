@@ -9,12 +9,31 @@
  * JPEG, sous licence libre) : la colonne `image` les nomme, `largeur_m`, `hauteur_m` et `licence` sont obligatoires.
  * L'essai montre chaque texture (vignette, taille réelle, pixels et poids, licence) et refuse avec son motif une taille
  * ou une licence absente, une image manquante ou trop lourde.
+ *
+ * (F12, lot 5c, repris de #699) Après l'import, le serveur range aussi chaque image de texture sous `/sandbox/textures`
+ * avec ses tâches de dérivés ; tant qu'aucun travailleur du Compute Engine ne les prend, ce navigateur produit les
+ * dérivés WebP (`producteur-derives.ts`) et les dépose, contrôlés par le serveur. Rien ne change à l'écran.
  */
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BORNES_MATIERES } from "@parcours/sandbox-planche-model";
 import { bibliothequeAdminApi, enBase64, matieresAdminApi, refusFichier, type EssaiMatieres, type ImageJointe } from "../../lib/bibliotheque-admin";
 import { LANGUE_INTERFACE, t, type CleMessage } from "../../modules/sandbox/messages";
+import { produireManquants } from "../../modules/sandbox/planche/producteur-derives";
+import { deposerDerive, lireTexture } from "../../modules/sandbox/planche/textures-client";
+
+/** (F12, lot 5c) Produit et dépose les dérivés WebP manquants des images importées ; rend le nombre de dérivés déposés. */
+async function produireDerives(images: readonly ImageJointe[]): Promise<number> {
+  let n = 0;
+  for (const x of images) {
+    const octets = Uint8Array.from(atob(x.contenu), (c) => c.charCodeAt(0));
+    const original = new Blob([octets]);
+    const texture = await lireTexture(await empreinteFichier(original));
+    if (!texture) continue;
+    n += await produireManquants(texture, { lireOriginal: async () => original, deposer: (e, tache, b, p) => deposerDerive(e, tache.niveau, tache.format, b, p) }).catch(() => 0);
+  }
+  return n;
+}
 
 export const CLE_MATIERES_ADMIN = ["bibliotheque-matieres-admin"] as const;
 
@@ -39,10 +58,14 @@ export function AdministrationBibliothequeMatieres({ online }: { online: boolean
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [bilan, setBilan] = useState<string | null>(null);
+  /** (F12, lot 5c) Dérivés déposés après le dernier import (`null` pendant la production) : lu par la recette. */
+  const [derives, setDerives] = useState<number | null>(0);
   const importer = useMutation({
     mutationFn: (d: { nom: string; contenu: string; images: readonly ImageJointe[] }) => matieresAdminApi.importer(d.nom, d.contenu, d.images),
-    onSuccess: (r) => {
+    onSuccess: (r, d) => {
       setBilan(t("extensions.matieres.importe", { n: String(r.ajoutees), fichier: r.fichier.nom }));
+      setDerives(null);
+      void produireDerives(d.images).then(setDerives, () => setDerives(0));
       void client.invalidateQueries({ queryKey: CLE_MATIERES_ADMIN });
     },
     onError: () => setErreur(t("extensions.matieres.erreur.import")),
@@ -88,7 +111,7 @@ export function AdministrationBibliothequeMatieres({ online }: { online: boolean
   const avecTextures = dialogue?.genre === "essai" && dialogue.essai.nouvelles.some((x) => x.texture);
 
   return (
-    <section className="extensions-bibliotheque extensions-matieres" data-admin-matieres>
+    <section className="extensions-bibliotheque extensions-matieres" data-admin-matieres data-admin-matieres-derives={derives ?? "en-cours"}>
       <h2>{t("extensions.matieres.titre")}</h2>
       <p className="h7-muted">{t("extensions.matieres.intro")}</p>
       <div className="extensions-admin-tete">

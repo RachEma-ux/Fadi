@@ -4,7 +4,8 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, ajouterSegments, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { createHash } from "node:crypto";
+import { ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -107,5 +108,57 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const plusAncien = liens.filter((l) => l.revoqueLe === null).at(-1)!.jeton;
     expect((await a.post(`/sandbox/consultations/${plusAncien}/revoquer`).send({})).status).toBe(200);
     expect((await a.post("/sandbox/consultations").send({ nom: "Après", modele: dessin(), mesure: true })).status).toBe(201);
+  });
+
+  it("(F12, lot 5c) texture servie par le serveur : lisible par le lien sans compte, seulement si le dessin l'emploie", async () => {
+    await pool.query("DELETE FROM sandbox_textures_derives");
+    await pool.query("DELETE FROM sandbox_textures");
+    const png = (largeur: number, hauteur: number, graine: number) => {
+      const b = Buffer.alloc(64);
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+      b.writeUInt32BE(13, 8);
+      b.write("IHDR", 12, "latin1");
+      b.writeUInt32BE(largeur, 16);
+      b.writeUInt32BE(hauteur, 20);
+      b.writeUInt32BE(graine, 33);
+      return b;
+    };
+    const a = await compte("consult-tex@example.com");
+    const deposer = (octets: Buffer) => a.post("/sandbox/textures").set("Content-Type", "application/octet-stream").set("X-Fadi-Nom", "brique.png").send(octets);
+    const employee = png(8000, 4000, 1);
+    const autre = png(16, 16, 2);
+    expect((await deposer(employee)).status).toBe(201);
+    expect((await deposer(autre)).status).toBe(201);
+    const e = createHash("sha256").update(employee).digest("hex");
+    const x = createHash("sha256").update(autre).digest("hex");
+    const ajout = ajouterDepuisBibliotheque(dessin() as Modele, {
+      id: "brique", version: 1, nom: "Brique", categorie: "Maçonnerie", couleur: "#a0522d", source: "Fiche d'essai 2026",
+      texture: { empreinte: e, largeur: 2, hauteur: 1, licence: "CC0", largeurPx: 8000, hauteurPx: 4000, type: "image/png" },
+    });
+    if (ajout.deja) throw new Error("matière déjà là");
+    const c = await a.post("/sandbox/consultations").send({ nom: "Textures", modele: JSON.parse(JSON.stringify(ajout.modele)), echeance: null, mesure: false });
+    expect(c.status).toBe(201);
+    const jeton = c.body.lien.jeton as string;
+    const sansCompte = request(app);
+    const etat = await sansCompte.get(`/consultation/api/${jeton}/textures/${e}`);
+    expect(etat.status).toBe(200);
+    expect(etat.body.texture).toMatchObject({ empreinte: e, pixels: { largeur: 8000, hauteur: 4000 } });
+    const original = await request(app).get(`/consultation/api/${jeton}/textures/${e}/original`).buffer(true).parse((res, cb) => {
+      const morceaux: Buffer[] = [];
+      res.on("data", (k: Buffer) => morceaux.push(k));
+      res.on("end", () => cb(null, Buffer.concat(morceaux)));
+    });
+    expect(original.status).toBe(200);
+    expect(Buffer.compare(original.body as Buffer, employee)).toBe(0);
+    // Dérivé pas encore produit : 404 comme par le compte.
+    expect((await request(app).get(`/consultation/api/${jeton}/textures/${e}/derives/1k.webp`)).status).toBe(404);
+    // Une image rangée que le dessin n'emploie pas : le jeton ne l'ouvre pas.
+    expect((await request(app).get(`/consultation/api/${jeton}/textures/${x}`)).status).toBe(404);
+    expect((await request(app).get(`/consultation/api/${jeton}/textures/${x}/original`)).status).toBe(404);
+    // Lien révoqué : plus rien.
+    expect((await a.post(`/sandbox/consultations/${jeton}/revoquer`).send({})).status).toBe(200);
+    expect((await request(app).get(`/consultation/api/${jeton}/textures/${e}/original`)).status).toBe(404);
+    await pool.query("DELETE FROM sandbox_textures_derives");
+    await pool.query("DELETE FROM sandbox_textures");
   });
 });

@@ -1,6 +1,6 @@
 /**
  * BD-9.1 (chantier base-donnees, D-BD-8, constats Q6 / S13) : fichiers des tables `step_files`, `drawing_exports`,
- * `volumes` et `com_pieces`, en base (`bytea`, pilote `base`) ou dans un stockage objet compatible S3 (pilote `s3`).
+ * `volumes`, `com_pieces` et, depuis F12 lot 5c, `sandbox_textures` et `sandbox_textures_derives`, en base (`bytea`, pilote `base`) ou dans un stockage objet compatible S3 (pilote `s3`).
  *
  * Une ligne porte soit son contenu (`content`), soit une clé d'objet (`objet_cle`) avec l'empreinte SHA-256 et la
  * taille. Les clés sont adressées par le contenu (`<table>/<2 premiers caractères>/<sha256>`) : deux lignes au contenu
@@ -19,7 +19,7 @@ import { creerClientS3, piloteS3 } from "./s3.js";
 export { FichierCorrompu, sha256Hex } from "./pilote.js";
 export type { PiloteObjet } from "./pilote.js";
 
-export const ESPACES_FICHIERS = ["step_files", "drawing_exports", "volumes", "com_pieces"] as const;
+export const ESPACES_FICHIERS = ["step_files", "drawing_exports", "volumes", "com_pieces", "sandbox_textures", "sandbox_textures_derives"] as const;
 export type EspaceFichiers = (typeof ESPACES_FICHIERS)[number];
 
 /** Clé d'objet d'un contenu : préfixe de table, puis répartition sur 256 sous-dossiers. */
@@ -27,7 +27,7 @@ export function cleObjet(espace: EspaceFichiers, sha256: string): string {
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("cleObjet : empreinte SHA-256 attendue");
   return `${espace}/${sha256.slice(0, 2)}/${sha256}`;
 }
-export const CLE_OBJET = /^(step_files|drawing_exports|volumes|com_pieces)\/[0-9a-f]{2}\/[0-9a-f]{64}$/;
+export const CLE_OBJET = /^(step_files|drawing_exports|volumes|com_pieces|sandbox_textures|sandbox_textures_derives)\/[0-9a-f]{2}\/[0-9a-f]{64}$/;
 
 interface Stockage {
   config: ConfigStockage;

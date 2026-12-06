@@ -2,6 +2,7 @@
  * Sorties de la feuille, lot D2c (C2, volet D : D7-F11-167, -144, -148) : table des calques (ISO 13567 en structure
  * seulement), lisibilité avant émission, fichier hors ligne.
  */
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { gabaritDeLaPlanche, lireGabarit, modeleDepuisGabarit } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
@@ -163,5 +164,45 @@ describe("Balise de la matière coupée et calques d'agence partagés (remarques
     const entites = lignes.map((l, i) => (l === "LINE" && lignes[i - 1] === "0" ? lignes.slice(i, i + 16).join("|") : null)).filter((x): x is string => x !== null && x.includes("|8|A-MURS|"));
     expect(entites.some((e) => e.includes("|6|FADI_TIRETS|370|13|"))).toBe(true);
     expect(entites.filter((e) => !e.includes("|6|")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("D5 : mesure de la feuille exportée, sans compte ni réseau", () => {
+  it("exécute le script HTML : mesure plane malgré le zoom, refus hors cadre et en superposition", () => {
+    const { m, id } = feuille();
+    const c = composer(m, id);
+    const w = c.fenetres[0]!;
+    expect(w.mesurePapier).toEqual({ largeur: 80, hauteur: 60 });
+    const html = htmlHorsLigne({ ...c, fenetres: [w, { ...w, id: "v2", x: 200 }, { ...w, id: "v3", x: 108 }] }, "Plan", LH);
+    expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+    type Faux = { onclick?: () => void; textContent: string; getAttribute: () => string; setAttribute: (_k: string, v: string) => void };
+    const elements = new Map<string, Faux>();
+    const element = (id: string) => {
+      if (!elements.has(id)) {
+        let etat = "false";
+        elements.set(id, { textContent: "", getAttribute: () => etat, setAttribute: (_k, v) => { etat = v; } });
+      }
+      return elements.get(id)!;
+    };
+    let clic: ((evt: { clientX: number; clientY: number }) => void) | undefined;
+    const svg = { style: {}, getScreenCTM: () => ({ inverse: () => ({}) }), addEventListener: (_evt: string, fn: typeof clic) => { clic = fn; } };
+    runInNewContext(script, {
+      document: { documentElement: { lang: "fr" }, querySelectorAll: () => [], getElementById: (id: string) => id === "feuille"
+        ? { clientWidth: 800, querySelector: () => svg, addEventListener: () => {} } : element(id) },
+      DOMPoint: class { constructor(readonly x: number, readonly y: number) {} matrixTransform() { return { x: this.x / 2, y: this.y / 2 }; } },
+    });
+    const toucher = (x: number, y: number) => clic?.({ clientX: x * 2, clientY: y * 2 });
+    const statut = () => element("mesure-resultat").textContent;
+    element("mesurer").onclick?.();
+    toucher(45, 40); toucher(65, 40);
+    expect(statut()).toBe("Distance projetée : 1 m");
+    toucher(45, 40); toucher(205, 40);
+    expect(statut()).toContain("sans ambiguïté");
+    toucher(110, 40);
+    expect(statut()).toContain("sans ambiguïté");
+    toucher(45, 40); toucher(65, 105);
+    expect(statut()).toContain("sans ambiguïté");
+    expect(htmlHorsLigne({ ...c, fenetres: [{ ...w, perimee: true }] }, "Périmée", LH)).not.toContain('id="mesurer"');
   });
 });

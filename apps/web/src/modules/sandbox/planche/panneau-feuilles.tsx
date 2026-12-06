@@ -895,6 +895,8 @@ export function PanneauFeuilles({
   onCocher,
   onChoisirFenetre,
   onModifierFeuille,
+  planTrio,
+  onChoisirPlanTrio,
   onModifierFenetre,
   onMotifNoms,
   tableEchelles,
@@ -956,6 +958,9 @@ export function PanneauFeuilles({
   onCocher: (id: Id, coche: boolean) => void;
   onChoisirFenetre: (id: string | null) => void;
   onModifierFeuille: (v: ModificationFeuille) => void;
+  /** (C2, D5) Plan de coupe des trois vues et du jeu : le seul plan, ou celui choisi ici ; `null` sinon. */
+  planTrio: Id | null;
+  onChoisirPlanTrio: (plan: Id | null) => void;
   onModifierFenetre: (v: ModificationFenetre | { position: string }) => void;
   onMotifNoms: (v: string) => void;
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
@@ -1084,12 +1089,15 @@ export function PanneauFeuilles({
   const [premierSommet, setPremierSommet] = useState<Id | null>(null);
   useEffect(() => setPremierSommet(null), [choisie?.id, cotation?.fenetre, cotation?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   // (C2, D4c) Repérage : saisie du mode en cours (note choisie, contour, flèche, symbole).
-  const saisie = useSaisieReperage(reperage, donneesReperage);
+  const sourceDetail = w?.detail && choisie?.fenetres.find((f) => f.id === w.detail?.source);
+  const detailActif = w?.nature === "detail" && wc && !wc.perimee && wc.largeur > 0 && wc.hauteur > 0 &&
+    (sourceDetail?.nature === "coupe" || sourceDetail?.nature === "plan-etage") ? w.id : null;
+  const saisie = useSaisieReperage(reperage, donneesReperage, detailActif);
   const toucherSommet = (id: Id) => {
     if (reperage && (reperage.mode === "point" || reperage.mode === "note") && reperage.fenetre) {
       const so = modele?.racine.sommets[id];
       if (!so) return;
-      if (reperage.mode === "point") return actionsReperage.poserPoint(reperage.fenetre, so.position);
+      if (reperage.mode === "point") return actionsReperage.poserPoint(reperage.fenetre, so.position, id);
       if (saisie.note) actionsReperage.poserNote(reperage.fenetre, saisie.note, so.position);
       return;
     }
@@ -1155,6 +1163,18 @@ export function PanneauFeuilles({
   return (
     <div className="planche-controle planche-feuilles" data-planche-feuilles={feuilles.length}>
       <p className="inspecteur-aide">{t("planche.feuilles.aide")}</p>
+      {!echelleVraie && !impression && !lecture && feuilles.length <= 1 && (
+        <details className="inspecteur-aide" data-planche-premiere-feuille>
+          <summary>{t("planche.feuilles.guide.titre")}</summary>
+          <ol>
+            <li>{t("planche.feuilles.guide.creer")}</li>
+            <li>{t("planche.feuilles.guide.vue")}</li>
+            <li>{t("planche.feuilles.guide.cartouche")}</li>
+            <li>{t("planche.feuilles.guide.sortie")}</li>
+          </ol>
+          <p role="status">{t(feuilles.length === 0 ? "planche.feuilles.guide.suite-creer" : !choisie?.fenetres.length ? "planche.feuilles.guide.suite-vue" : "planche.feuilles.guide.suite-sortie")}</p>
+        </details>
+      )}
       {echelleVraie && choisie && composition ? (
         <VueEchelleVraie feuille={choisie} composition={composition} onRevenir={onQuitterEchelleVraie} />
       ) : (
@@ -1181,6 +1201,31 @@ export function PanneauFeuilles({
           </div>
         </div>
         <div className="planche-feuilles-scene">
+          {composition && composition.fenetres.filter((f) => f.perimee).map((f) => (
+            <p key={f.id} className="inspecteur-aide planche-feuilles-alerte" role="status" data-planche-fenetre-perimee={f.id}>
+              {t("planche.feuilles.vue-perimee-alerte", { n: String(composition.fenetres.findIndex((w) => w.id === f.id) + 1) })}
+            </p>
+          ))}
+          {!impression && choisie && !lecture && !choisie.fenetres.length && choisie.rouleau === undefined && (
+            <details className="inspecteur-aide" data-planche-trio>
+              <summary>{t("planche.feuilles.trio.titre")}</summary>
+              <p>{t("planche.feuilles.trio.aide")}</p>
+              {plans.length === 0 ? <p>{t("planche.feuilles.trio.sans-coupe")}</p> : (
+                <>
+                  <label>
+                    {t("planche.feuilles.trio.source")}{" "}
+                    <select value={planTrio ?? ""} onKeyDown={arreter} onChange={(e) => onChoisirPlanTrio(e.target.value || null)} data-planche-trio-coupe>
+                      <option value="">{t("planche.feuilles.trio.choisir")}</option>
+                      {plans.map((p) => <option key={p.id} value={p.id}>{p.nom || p.id}</option>)}
+                    </select>
+                  </label>
+                  {bouton("installer-trio", "", {}, true)}
+                  {bouton("preparer-jeu-trio", "", {}, true)}
+                  <p>{t("planche.feuilles.jeu.aide")}</p>
+                </>
+              )}
+            </details>
+          )}
           {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
           {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone || cadrageDetail || reperage ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} data-planche-apercu-detail={cadrageDetail ? (premierCoinDetail ? "second" : "premier") : undefined} />}
           {composition && (cotation || (reperage && (reperage.mode === "point" || reperage.mode === "note"))) && (
@@ -1428,14 +1473,14 @@ export function PanneauFeuilles({
                 )}
                 {!w.elevation && wc.cotes && <CotesFenetre w={w} wc={wc} balises={balises} lecture={lecture} onModifier={onModifierFenetre} onRetirer={onRetirerCotes} />}
                 {!w.elevation && wc.cotes && (w.nature === undefined || w.nature === "plan-etage" || w.nature === "coupe") && <AnnotationsFenetre w={w} files={(modele ? filesDuModele(modele) : []).map((f) => ({ nom: f.guide.nom, sens: Math.abs(f.direction.y) >= Math.abs(f.direction.x) ? "vertical" : "horizontal" }))} lecture={lecture} onModifier={onModifierFenetre} />}
-                {!w.elevation && <ReperageFenetre w={w} donnees={donneesReperage} lecture={lecture} onModifier={onModifierFenetre} actions={actionsReperage} />}
+                {!w.elevation && <ReperageFenetre w={w} modele={modele} donnees={donneesReperage} lecture={lecture} onModifier={onModifierFenetre} actions={actionsReperage} />}
                 {!w.elevation && (
                   <RemplacementsFenetreVue w={w} balises={balises} lecture={lecture} onModifier={(r) => onModifierFenetre({ remplacements: r })} onRevenir={onEffacerRemplacements} />
                 )}
                 {wc.nord && <p className="inspecteur-aide" data-planche-fenetre-nord={wc.nord}>{t(`planche.feuilles.nord.${wc.nord}`)}</p>}
                 <p className="inspecteur-aide" data-planche-fenetre-table={ligneFenetre ? libelleEchelle(w.echelle) : ""}>{t(ligneFenetre ? "planche.feuilles.table.appliquee" : "planche.feuilles.table.sans-ligne", { e: libelleEchelle(w.echelle) })}</p>
                 {wc.depasse && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-depasse>{t(choisie.reperes ? "planche.feuilles.depasse-zone" : "planche.feuilles.depasse")}</p>}
-                {wc.vide && <p className="inspecteur-aide">{t("planche.feuilles.vide-fenetre")}</p>}
+                {wc.vide && !wc.perimee && <p className="inspecteur-aide">{t("planche.feuilles.vide-fenetre")}</p>}
               </fieldset>
             ) : (
               <p className="inspecteur-aide">{t("planche.feuilles.aucune-fenetre")}</p>

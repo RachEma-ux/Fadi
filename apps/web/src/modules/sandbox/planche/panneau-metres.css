@@ -49,7 +49,9 @@
   margin: 0.15rem 0 0;
 }
 @media (max-width: 760px) {
-  .sandbox-planche .planche-metres-table,
+  /* Le tableau porte aussi .planche-debit-table (sandbox.css, display: block) : sélecteur plus précis, pour ne pas
+     dépendre de l'ordre de chargement des feuilles de style quand sandbox.css est servie dans un morceau partagé. */
+  .sandbox-planche .planche-debit-table.planche-metres-table,
   .sandbox-planche .planche-metres-encombrement,
   .sandbox-planche .planche-metres-aide {
     display: none;

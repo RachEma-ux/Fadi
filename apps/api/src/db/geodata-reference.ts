@@ -14,9 +14,12 @@
  * `--archiver` (seul, ou avec `--fiche toutes`) copie d'abord en base tous les fichiers livrés, tels quels (`geodata_fichiers`,
  * D-GD-29 : l'interface ne garde aucune donnée) ; aucun compte n'est requis. Il charge ensuite le registre des sources de
  * prix immobiliers (`prix/prix-sources.json` → `geodata_prix_sources`, idempotent) ; `--prix-sources` fait ces deux
- * étapes seules. `--archiver` charge aussi le registre universel des sources (`registre/registre-universel-v2.json` →
- * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée), puis les correspondances de la
- * matrice de disponibilité (`registre/disponibilite-correspondances.json` → `geodata_disponibilite_*`, SU-4) ; `--registre-sources` fait l'archive
+ * étapes seules. `--archiver` charge aussi le catalogue Colorgram (`colorgram/ambiances.json` et
+ * `colorgram/palettes-demonstration.json` → `geodata_colorgram_ambiances` / `geodata_colorgram_palettes_demo`, CG-C,
+ * idempotent par empreinte ; fichier absent = rien n'est écrit), le registre universel des sources
+ * (`registre/registre-universel-v2.json` → tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source
+ * activée), puis les correspondances de la matrice de disponibilité (`registre/disponibilite-correspondances.json` →
+ * `geodata_disponibilite_*`, SU-4) ; `--registre-sources` fait l'archive
  * et ce chargement seuls.
  * `--livraison` (D-GD-29, à la place de `--preparateur` / `--publier-par`) : les fiches livrées sont préparées et publiées
  * par la chaîne de livraison elle-même, sans compte (`preparee_par` et `publiee_par` nuls, journal « livraison ») — c'est
@@ -59,6 +62,8 @@ import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fich
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
+import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
+import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
@@ -309,6 +314,8 @@ async function archiver() {
     console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
     // Registre des sources de prix (lot P2) : chargé après l'archive, qui en garde le fichier tel quel.
     await registrePrix(pool);
+    // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données en base (D-GD-29).
+    await catalogueColorgram(pool);
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
     for (const chemin of fichesLivrees()) {
@@ -337,6 +344,32 @@ async function registrePrix(pool: Pool) {
     console.error(`Registre des sources de prix non chargé : ${e instanceof Error ? e.message : e}`);
   } finally {
     client.release();
+  }
+}
+
+/** Catalogue Colorgram chargé après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
+async function catalogueColorgram(pool: Pool) {
+  try {
+    console.log(ligneBilanCatalogueColorgram(await chargerCatalogueColorgram(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Catalogue Colorgram non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/**
+ * Champs et récits (SU-6b) : chargés en DERNIER, après la publication des fiches et l'application des retraits déclarés,
+ * car la qualification d'une couche dépend de l'état des versions qu'elle cite. Une erreur est signalée sans arrêter la
+ * chaîne d'import.
+ */
+async function champs() {
+  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  try {
+    const bilan = await chargerChamps(pool, dossierFiches());
+    if (bilan) console.log(ligneBilanChamps(bilan));
+  } catch (e) {
+    console.error(`Champs environnementaux non chargés : ${e instanceof Error ? e.message : e}`);
+  } finally {
+    await pool.end();
   }
 }
 
@@ -435,7 +468,7 @@ async function executer() {
   }
   if (process.argv.includes("--archiver")) {
     await archiver();
-    if (!argFiche) return;
+    if (!argFiche) { await champs(); return; }
   } else if (process.argv.includes("--prix-sources")) {
     // `--prix-sources` : archive des fichiers livrés puis registre des sources de prix seulement. Même périmètre que
     // `--archiver` (BD-8.2, constat B6) : sans l'option, les fichiers `provisoires/…` d'un environnement qui les admet
@@ -475,6 +508,8 @@ async function executer() {
   const publierPar = argument("publier-par") ?? null;
   if (retraits.length && (publierPar || LIVRAISON)) await appliquerRetraits(retraits, publierPar);
   else if (retraits.length) console.log(`${retraits.length} retrait(s) déclaré(s), non appliqué(s) sans --publier-par ni --livraison.`);
+  // Champs (SU-6b) : après publication et retraits, la qualification des versions citées est à jour.
+  await champs();
   if (echecs.length) throw new Error(`\nÉchec pour ${echecs.length} fiche(s) : ${echecs.join(", ")}.`);
   console.log("\nToutes les fiches livrées ont été traitées.");
 }

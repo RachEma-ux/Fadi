@@ -14,8 +14,8 @@
  *                                                     aucune-matiere, detail }.
  *
  *   (F12, lot 5a ; validation 111) Le corps peut porter `images: [{ nom, contenu (octets en base 64) }]` : les images PNG
- *   ou JPEG nommées par la colonne `image` du fichier (au plus 32, 4 Mo chacune, 40 Mo en tout). Une ligne dont l'image
- *   manque, n'est ni PNG ni JPEG ou dépasse 4 096 px est refusée avec son motif (image, image-format, image-bornes) ;
+ *   ou JPEG nommées par la colonne `image` du fichier (au plus 32, 32 Mo chacune depuis le lot 5c, 40 Mo en tout). Une
+ *   ligne dont l'image manque, n'est ni PNG ni JPEG ou dépasse 8 192 px est refusée avec son motif (image, image-format, image-bornes) ;
  *   une image sans taille réelle ou sans licence aussi (taille, licence). Seules les images employées sont archivées.
  *   GET  /admin/addons/bibliotheque-matieres/fichiers { fichiers: [{ id, nom, taille, empreinte, importeLe, matieres }] }
  *
@@ -25,10 +25,11 @@
  */
 import { createHash } from "node:crypto";
 import express, { Router } from "express";
-import { OCTETS_TEXTURE_MAX, type ImageRecue } from "@parcours/sandbox-planche-model";
+import { OCTETS_ORIGINAL_MAX, type ImageRecue } from "@parcours/sandbox-planche-model";
 import { BORNES_ARCHIVE, estNomArchive, lireOctetsArchive } from "../../lib/sandbox-fichiers.js";
 import { importerFichierMatieres, jugerFichierMatieres, listerFichiersMatieres } from "../../lib/sandbox-bibliotheque-matieres.js";
 import { clientIp } from "../../lib/audit.js";
+import { deposerOriginal } from "../../lib/sandbox-textures.js";
 
 export const adminBibliothequeMatieresRouter = Router();
 /** (F12, lot 5a) Bornes des images jointes au fichier. */
@@ -51,7 +52,7 @@ function lireImages(v: unknown): { ok: true; images: ImageRecue[] } | { ok: fals
     if (noms.has(cle)) return { ok: false, statut: 400, detail: `image en double : ${i["nom"]}` };
     noms.add(cle);
     const octets = Buffer.from(i["contenu"], "base64");
-    if (octets.length > OCTETS_TEXTURE_MAX) return { ok: false, statut: 413, detail: `${i["nom"]} : ${OCTETS_TEXTURE_MAX / (1024 * 1024)} Mo au plus` };
+    if (octets.length > OCTETS_ORIGINAL_MAX) return { ok: false, statut: 413, detail: `${i["nom"]} : ${OCTETS_ORIGINAL_MAX / (1024 * 1024)} Mo au plus` };
     total += octets.length;
     if (total > BORNES_IMAGES_MATIERES.total) return { ok: false, statut: 413, detail: "images : 40 Mo en tout au plus" };
     images.push({ nom: i["nom"], octets: new Uint8Array(octets), empreinte: createHash("sha256").update(octets).digest("hex") });
@@ -77,6 +78,9 @@ adminBibliothequeMatieresRouter.post("/addons/bibliotheque-matieres", corps, asy
   }
   const r = await importerFichierMatieres(req.user!.id, b["nom"], octets.octets, clientIp(req), images.images);
   if (!r.ok) return void res.status(400).json({ error: "invalid_file", motif: r.erreur, detail: r.detail });
+  // (F12, lot 5c) Les images des textures sont aussi rangées par `/sandbox/textures` (une fois par empreinte, base ou
+  // stockage objet), avec leurs tâches de dérivés : la Planche les lit de là, en dérivés choisis par le moteur 3D.
+  for (const img of r.servies) await deposerOriginal(Buffer.from(img.octets), img.nom, req.user!.id);
   res.status(201).json({ fichier: r.fichier, ajoutees: r.ajoutees, deja: r.deja, refus: r.refus, versions: r.versions });
 });
 

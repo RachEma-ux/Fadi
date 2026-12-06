@@ -26,6 +26,7 @@ import { sandboxFondsRouter } from "./routes/sandbox-fonds.js";
 import { sandboxReferencesRouter } from "./routes/sandbox-references.js";
 import { sandboxTelemetresRouter } from "./routes/sandbox-telemetres.js";
 import { sandboxBibliothequeRouter } from "./routes/sandbox-bibliotheque.js";
+import { sandboxTexturesRouter } from "./routes/sandbox-textures.js";
 import { sandboxClassificationsRouter } from "./routes/sandbox-classifications.js";
 import { sandboxExigencesRouter } from "./routes/sandbox-exigences.js";
 import { sandboxProjectionsRouter } from "./routes/sandbox-projections.js";
@@ -148,6 +149,8 @@ export function createApp() {
   app.use("/sandbox/references", apiLimiter, sandboxReferencesRouter);
   app.use("/sandbox/telemetres", apiLimiter, sandboxTelemetresRouter);
   app.use("/sandbox/bibliotheque", apiLimiter, sandboxBibliothequeRouter);
+  // Textures des matières (F12, lot 5c) : originaux rangés par empreinte, dérivés produits par le Compute Engine.
+  app.use("/sandbox/textures", apiLimiter, sandboxTexturesRouter);
   app.use("/sandbox/classifications", apiLimiter, sandboxClassificationsRouter);
   app.use("/sandbox/exigences", apiLimiter, sandboxExigencesRouter);
   app.use("/sandbox/projections", apiLimiter, sandboxProjectionsRouter);

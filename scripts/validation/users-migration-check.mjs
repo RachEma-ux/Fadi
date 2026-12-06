@@ -38,7 +38,11 @@ async function rejects(label, query, params = []) {
 }
 
 try {
-  await client.query(sql); await client.query(sql);
+  // Rejeu dans une transaction annulée, comme les autres sections : rejouée pour de bon, la base de départ remettrait sur
+  // la base du job ses anciennes contraintes (rôles d'archive de `geodata_fichiers` élargis par les migrations 0023 et
+  // suivantes), que la seconde migration ne rétablit pas (déjà journalisées) — les suites DB-3 en dépendent.
+  await client.query('BEGIN');
+  try { await client.query(sql); await client.query(sql); } finally { await client.query('ROLLBACK'); }
   ok('init.sql rejoué deux fois sans erreur');
 
   await client.query('BEGIN');

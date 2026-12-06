@@ -1,6 +1,8 @@
 /** Planche (mode de l'Atelier) — noyau pur : géométrie libre, champ Mesures, inférences, catalogue des outils. */
 export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale, dot, cross, len, dist, normalize, lerp, egal, colineaires, tourner as tournerPoint } from "./vecteur.js";
 export * from "./geometrie-libre.js";
+export * from "./faces-coupe-liees.js";
+export * from "./grille-niveaux-faces.js";
 export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";
@@ -102,7 +104,9 @@ export * from "./evenements-extensions.js";
 export * from "./fichiers-extensions.js";
 export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
+export * from "./facades-communes.js";
 export * from "./feuilles.js";
+export * from "./feuille-trio.js";
 export * from "./vues-derivees.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
@@ -159,6 +163,8 @@ export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
 export * from "./matieres.js";
 export * from "./bibliotheque-matieres.js";
+export * from "./matieres-parametriques.js";
+export * from "./coloris.js";
 export * from "./filtre-selection.js";
 export * from "./terrain-site.js";
 export * from "./agents-mcp.js";
@@ -177,3 +183,15 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+export * from "./zones-thermiques.js";
+
+export * from "./edition-feuille.js";
+export * from "./revision-feuille.js";
+
+export * from "./gabarits-documentaires.js";
+export * from "./edition-gabarits-documentaires.js";
+
+export * from "./chantier-feuille.js";
+export * from "./edition-chantier-feuille.js";
+export * from "./chantier-feuille-rendu.js";
+export * from "./comparaison-documentaire.js";

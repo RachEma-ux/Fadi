@@ -10,6 +10,7 @@
  *   fichier .pat. Aucun motif n'est fourni par Fadi. Une matière sans motif est pochée en aplat gris.
  * - Sortie SVG à l'échelle : viewBox en millimètres papier, un groupe par classe de trait.
  */
+import { sansFacesCoupe } from "./reference-faces-coupe.js";
 import type { FamilleHachure, Materiau, MotifHachure, PlanDeCoupe } from "./annotations.js";
 import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
@@ -215,7 +216,7 @@ function enBoucles(bords: readonly Bord[], ouvertes?: { points: Vec3[]; bords: B
 export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null, ouvertes?: Vec3[][], terrain?: { readonly balises: readonly Id[]; readonly chaines: { points: Vec3[]; balise: Id }[] }): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
   const bords: Bord[] = [];
   // (Cas 4, lot C1, étape 1a) Étage isolé : seuls ses objets (et ceux sans niveau) sont pochés.
-  for (const f of geometrieVisible(m, { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
+  for (const f of geometrieVisible(sansFacesCoupe(m), { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
     // Face couchée dans le plan : déjà au bord de la coupe, elle ne s'y coupe pas.
     if (Math.abs(Math.abs(dot(f.normale, plan.normale)) - 1) < 1e-9 && Math.abs(cote(plan, f.exterieur[0]!)) < 1e-9) continue;
     for (const b of coupeFace([f.exterieur, ...f.trous], plan)) bords.push({ ...b, materiau: f.materiau ?? null, ...(f.statut ? { statut: f.statut } : {}), ...(f.balise ? { balise: f.balise } : {}) });
@@ -274,6 +275,7 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
 export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[]; readonly transformation?: Transformation } = {}): PlanProjete {
+  m = sansFacesCoupe(m);
   const plan = o.plan === undefined ? planDeCoupeActif(m) : o.plan;
   const T = o.transformation;
   const R = repereVue(T ? VUE_TRANSFORMEE : vue);
@@ -446,7 +448,8 @@ export function estMotif(id: Id, v: unknown): v is MotifHachure {
     w["familles"].every(famille) &&
     typeof s === "object" &&
     s !== null &&
-    (s["genre"] === "saisie" || (s["genre"] === "pat" && typeof s["fichier"] === "string" && s["fichier"].length <= 200))
+    // (F12, lot 7a) « parametrique » : hachure tirée de l'appareil d'une matière paramétrique.
+    (s["genre"] === "saisie" || s["genre"] === "parametrique" || (s["genre"] === "pat" && typeof s["fichier"] === "string" && s["fichier"].length <= 200))
   );
 }
 

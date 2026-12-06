@@ -140,7 +140,8 @@ await page.screenshot({ path: `${OUT}/1-grille-pas.png` });
 await saisir("0,1");
 await page.keyboard.press("Escape");
 await choisir([toit, sud]);
-await page.waitForTimeout(300);
+// État observable plutôt qu'un délai fixe : le compte des faces suit la sélection après un rendu.
+await section.locator("[data-planche-heures-faces] b").filter({ hasText: /^2 \(/ }).waitFor({ timeout: 10000 }).catch(() => {});
 check("Socle 0 : deux faces choisies", (await section.locator("[data-planche-heures-faces] b").innerText()).startsWith("2 ("));
 check("Socle 0 : plafond dépassé, refus motivé", (await section.locator("[data-planche-heures-refus]").innerText()).includes("2400"), await section.locator("[data-planche-heures-refus]").innerText());
 await section.locator("[data-planche-heures-pas]").click();

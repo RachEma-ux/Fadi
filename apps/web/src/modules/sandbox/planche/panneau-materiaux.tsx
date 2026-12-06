@@ -21,6 +21,7 @@ import {
   type TriMatieres,
   type LigneTeintesDuModele,
   type TeinteNuancier,
+  type Materiau,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import "./panneau-materiaux.css";
@@ -29,10 +30,12 @@ import type { MatiereLue } from "./bibliotheque-matieres-client";
 import { EncartTeintesDuModele, PanneauNuanciers, ReferenceNuancierMatiere, type EtatNuanciers } from "./panneau-nuanciers";
 import type { TeinteLue } from "./nuanciers-client";
 import { SectionTexture, fondVignette } from "./section-texture";
+import { DeclinerColoris, type PropsDeclinerColoris } from "./panneau-coloris";
+import { OngletParametrique, type PropsOngletParametrique } from "./panneau-parametrique";
 
-export type OngletMatieres = "modele" | "bibliotheque" | "nuanciers";
+export type OngletMatieres = "modele" | "bibliotheque" | "nuanciers" | "parametrique";
 
-export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer"; readonly id: string };
+export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer" | "coloris"; readonly id: string };
 
 export interface PropsPanneauMateriaux {
   readonly modele: Modele;
@@ -75,6 +78,11 @@ export interface PropsPanneauMateriaux {
   readonly onTeintes: (ouvert: boolean) => void;
   readonly onRemplacerTeintes: (lignes: readonly LigneTeintesDuModele[]) => void;
   readonly onExporterTeintes: (csv: string, nuancier: string) => void;
+  /** (F12, lot 7a) Onglet Paramétrique : matière refaite, aperçu, création ; « Modifier les paramètres » d'une matière. */
+  readonly parametrique: Omit<PropsOngletParametrique, "modele" | "lecture">;
+  readonly onModifierParametres: (id: string) => void;
+  /** (F12, lot 7b) « Décliner un coloris » d'une matière texturée : aperçu et création. */
+  readonly coloris: Omit<PropsDeclinerColoris, "modele" | "source" | "onFermer">;
 }
 
 const DEFAUT = "";
@@ -146,8 +154,18 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
       <button type="button" role="tab" aria-selected={p.onglet === "nuanciers"} onClick={() => p.onOnglet("nuanciers")} data-planche-matieres-onglet="nuanciers">
         {nNuanciers === null ? t("planche.matieres.onglet.nuanciers") : t("planche.matieres.onglet.nuanciers-n", { n: String(nNuanciers) })}
       </button>
+      <button type="button" role="tab" aria-selected={p.onglet === "parametrique"} onClick={() => p.onOnglet("parametrique")} data-planche-matieres-onglet="parametrique">
+        {t("planche.matieres.onglet.parametrique")}
+      </button>
     </div>
   );
+  if (p.onglet === "parametrique")
+    return (
+      <div className="planche-liste-panneau planche-matieres" data-planche-materiaux data-planche-matieres-onglet-actif="parametrique">
+        {onglets}
+        <OngletParametrique key={p.parametrique.edition?.jeton ?? "nouvelle"} modele={modele} lecture={lecture} {...p.parametrique} />
+      </div>
+    );
   if (p.onglet === "nuanciers")
     return (
       <div className="planche-liste-panneau planche-matieres" data-planche-materiaux data-planche-matieres-onglet-actif="nuanciers">
@@ -183,7 +201,22 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
         <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}>
           <ReferenceNuancierMatiere modele={modele} id={edition.id} etat={p.nuanciers} onAssocier={(x, prendre) => p.onAssocier(edition.id, x, prendre)} onRetirer={() => p.onRetirerReference(edition.id)} />
           <SectionTexture modele={modele} matiere={editee} lecture={lecture} onRetirer={() => p.onRetirerTexture(edition.id)} />
+          {editee.parametrique && <SectionParametres modele={modele} matiere={editee} lecture={lecture} onModifier={() => p.onModifierParametres(edition.id)} />}
         </EditeurMatiere>
+      )}
+      {!lecture && edition && editee?.texture && edition.genre === "coloris" && (
+        <DeclinerColoris
+          key={edition.id}
+          modele={modele}
+          source={editee}
+          {...p.coloris}
+          onCreer={(...a) => {
+            const e = p.coloris.onCreer(...a);
+            if (!e) ouvrir(null);
+            return e;
+          }}
+          onFermer={() => ouvrir(null)}
+        />
       )}
       {p.teintesOuvert && <EncartTeintesDuModele modele={modele} etat={p.nuanciers} lecture={lecture} onSelectionner={p.onSelectionner} onRemplacer={p.onRemplacerTeintes} onExporter={p.onExporterTeintes} onFermer={() => p.onTeintes(false)} />}
       {!lecture && edition && editee && edition.genre === "supprimer" && (
@@ -225,6 +258,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
                 <div className="planche-matieres-menu" role="menu" onClick={(ev) => ev.stopPropagation()}>
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="modifier" onClick={() => ouvrir({ genre: "modifier", id: m.id })}>{t("planche.matieres.modifier")}</button>}
                   <button type="button" role="menuitem" data-planche-materiau-action="selectionner" onClick={() => { setMenu(null); p.onSelectionner(m.id); }}>{t("planche.matieres.selectionner-ses")}</button>
+                  {!lecture && m.texture && <button type="button" role="menuitem" data-planche-materiau-action="coloris" onClick={() => ouvrir({ genre: "coloris", id: m.id })}>{t("planche.coloris.menu")}</button>}
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="remplacer" onClick={() => ouvrir({ genre: "remplacer", id: m.id })}>{t("planche.matieres.remplacer-par")}</button>}
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="supprimer" onClick={() => ouvrir({ genre: "supprimer", id: m.id })}>{t("planche.matieres.supprimer")}</button>}
                 </div>
@@ -436,5 +470,25 @@ function ImportPalette({ modele, nom, palette, onImporter, onAnnuler }: { modele
       </p>
       <p className="inspecteur-aide">{t("planche.matieres.palette.note")}</p>
     </div>
+  );
+}
+
+/** (F12, lot 7a) Paramètres gardés sur une matière paramétrique et sa hachure associée (maquette 7c). */
+function SectionParametres({ modele, matiere, lecture, onModifier }: { modele: Modele; matiere: Materiau; lecture: boolean; onModifier: () => void }) {
+  const x = matiere.parametrique!;
+  const mm = (v: number | undefined) => (v === undefined ? "" : String(Math.round(v * 1e6) / 1e3));
+  const dims = [x.longueur, x.hauteur, x.largeur].filter((v) => v !== undefined).map(mm).join(" × ");
+  const pierre = x.assises ? `${x.assises.map(mm).join(";")} · ${mm(x.longueurMin)}–${mm(x.longueurMax)}` : "";
+  const motif = matiere.motif ? modele.annotations?.motifs?.[matiere.motif] : undefined;
+  return (
+    <section className="planche-parametrique-section" data-planche-materiau-parametres={matiere.id}>
+      <h5>{t("planche.parametrique.section")}</h5>
+      <p>
+        {t(`planche.parametrique.genre.${x.genre}`)} · {t(`planche.parametrique.appareil.${x.appareil}`)} · {dims || pierre} mm · {t("planche.parametrique.resume.joint", { j: mm(x.joint) })} · {t("planche.parametrique.resume.couleurs", { n: String(x.couleurs.length) })}
+        {x.couleurs.length > 1 || x.genre === "pierre" || x.appareil === "anglaise" ? ` · ${t("planche.parametrique.resume.graine", { g: String(x.graine) })}` : ""}
+      </p>
+      {motif && motif.source.genre === "parametrique" && <p className="inspecteur-aide" data-planche-materiau-hachure={motif.id}>{t("planche.parametrique.resume.hachure", { nom: motif.nom, pas: String(x.pasPapier ?? "") })}</p>}
+      {!lecture && <button type="button" onClick={onModifier} data-planche-materiau-modifier-parametres={matiere.id}>{t("planche.parametrique.modifier")}</button>}
+    </section>
   );
 }

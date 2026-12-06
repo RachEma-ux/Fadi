@@ -65,6 +65,9 @@ export function PanneauPlanVectoriel({
   choisi,
   lecture,
   onOptions,
+  facadesImages,
+  onFacadesImages,
+  facadesOccupe,
   onChoisir,
   onModifierMotif,
   onAssocier,
@@ -82,6 +85,9 @@ export function PanneauPlanVectoriel({
   matieres: readonly Materiau[];
   choisi: Id | null;
   lecture: boolean;
+  facadesImages: boolean;
+  onFacadesImages: (actif: boolean) => void;
+  facadesOccupe: boolean;
   onOptions: (o: OptionsPlan) => void;
   onChoisir: (id: Id) => void;
   onModifierMotif: (id: Id, s: SaisieMotif) => void;
@@ -162,6 +168,13 @@ export function PanneauPlanVectoriel({
       </div>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.plan.barre")}>
         {bouton("exporter-plan-svg", "est-principal", true)}
+        {bouton("exporter-facades-communes", "", true)}
+        <label className="planche-plan-champ">
+          <input type="checkbox" checked={facadesImages} disabled={facadesOccupe}
+            onChange={(e) => onFacadesImages(e.currentTarget.checked)} data-planche-facades-images />
+          {t("planche.plan.f105.images")}
+        </label>
+
         {bouton("rafraichir-plan", "")}
         {suite}
       </div>

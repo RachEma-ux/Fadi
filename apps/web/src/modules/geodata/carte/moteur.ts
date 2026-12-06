@@ -3,7 +3,7 @@
  * connaissent que ce contrat ; l'implantation MapLibre (`moteur-maplibre.ts`) est chargée à la demande. La carte n'est
  * jamais le seul accès à l'information : recherche, table et fiches fonctionnent sans elle (repli sans WebGL, GEO 11).
  */
-import type { Composition, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
+import type { Composition, PeintureCalque, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
 import type { Fond } from "../client";
 
 /** État d'affichage d'une couche dans la vue (P3-4). */
@@ -62,6 +62,13 @@ export interface DonneesAffichage {
   readonly zones: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] };
   /** Attributions des couches affichées (toujours visibles sur la carte). */
   readonly attributions: readonly string[];
+  /**
+   * Colorgram CG-E : peintures des calques natifs issues du style appliqué (`renduColorgram2D`) ; un calque déjà peint
+   * qui n'y figure plus retrouve sa couleur native. Absent : apparence native.
+   */
+  readonly colorgram?: readonly PeintureCalque[];
+  /** Seule zone d’étude autorisée pour le rôle studyBoundary ; aucune par défaut. */
+  readonly zoneColorgram?: string | null;
 }
 
 export interface EvenementsMoteur {

@@ -120,6 +120,51 @@ export function htmlHorsLigne(c: CompositionFeuille, titre: string, l: LibellesH
   const cases = calques
     .map((k) => `<label><input type="checkbox" checked data-calque="${echapper(k.id)}"> ${echapper(k.nom)}</label>`)
     .join("");
+  const mesures = c.fenetres.map((w) => ({
+    x: w.x, y: w.y, l: w.mesurePapier?.largeur ?? w.largeur, h: w.mesurePapier?.hauteur ?? w.hauteur,
+    e: !w.perimee && !w.vide && w.mesurePapier && Number.isFinite(w.echelle) && w.echelle > 0 ? w.echelle : null,
+  }));
+  const mesurable = mesures.some((w) => w.e !== null);
+  const lib = l.langue === "en"
+    ? { mesurer: "Measure on the drawing", debut: "Choose the first point in a scaled view.", fin: "Choose the second point in the same view.", refus: "Both points must belong to one unambiguous scaled view.", valeur: "Projected distance: {m} m" }
+    : { mesurer: "Mesurer sur le dessin", debut: "Choisissez le premier point dans une vue à l’échelle.", fin: "Choisissez le second point dans la même vue.", refus: "Les deux points doivent appartenir à une seule vue à l’échelle, sans ambiguïté.", valeur: "Distance projetée : {m} m" };
+  const scriptMesure = mesurable ? `
+  const zones = ${JSON.stringify(mesures)};
+  const lib = ${JSON.stringify(lib)};
+  const mesurer = document.getElementById("mesurer");
+  const resultat = document.getElementById("mesure-resultat");
+  let premierPoint = null;
+  const cibleDe = (p) => {
+    const trouvees = zones.filter((z) => p.x >= z.x && p.x <= z.x + z.l && p.y >= z.y && p.y <= z.y + z.h);
+    return trouvees.length === 1 && trouvees[0].e !== null ? trouvees[0] : null;
+  };
+  mesurer.onclick = () => {
+    const actif = mesurer.getAttribute("aria-pressed") !== "true";
+    mesurer.setAttribute("aria-pressed", String(actif));
+    premierPoint = null;
+    resultat.textContent = actif ? lib.debut : "";
+  };
+  svg.addEventListener("click", (evt) => {
+    if (mesurer.getAttribute("aria-pressed") !== "true") return;
+    const matrice = svg.getScreenCTM();
+    if (!matrice) return;
+    const p = new DOMPoint(evt.clientX, evt.clientY).matrixTransform(matrice.inverse());
+    const cible = cibleDe(p);
+    if (!cible || (premierPoint && premierPoint.cible !== cible)) {
+      premierPoint = null;
+      resultat.textContent = lib.refus;
+      return;
+    }
+    if (!premierPoint) {
+      premierPoint = { x: p.x, y: p.y, cible };
+      resultat.textContent = lib.fin;
+      return;
+    }
+    const m = Math.hypot(p.x - premierPoint.x, p.y - premierPoint.y) * cible.e / 1000;
+    resultat.textContent = lib.valeur.replace("{m}", new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 3 }).format(m));
+    premierPoint = null;
+  });
+  ` : "";
   const script = `(() => {
   const feuille = document.getElementById("feuille");
   const svg = feuille.querySelector("svg");
@@ -146,6 +191,7 @@ export function htmlHorsLigne(c: CompositionFeuille, titre: string, l: LibellesH
     compte.textContent = q ? ${JSON.stringify(l.resultats)}.replace("{n}", String(n)) : "";
     if (premier) premier.scrollIntoView({ block: "center", inline: "center" });
   };
+  ${scriptMesure}
   ajuster();
 })();`;
   return `<!doctype html>
@@ -175,6 +221,8 @@ text.trouve{fill:rgb(26,95,214);font-weight:700}
 <div><button type="button" id="moins" aria-label="${echapper(l.zoomMoins)}">-</button><button type="button" id="plus" aria-label="${echapper(l.zoomPlus)}">+</button><button type="button" id="ajuste">${echapper(l.zoomAjuste)}</button></div>
 <label>${echapper(l.recherche)}<input type="search" id="recherche" autocomplete="off"></label>
 <div id="compte" role="status"></div>
+${mesurable ? `<button id="mesurer" type="button" aria-pressed="false">${echapper(lib.mesurer)}</button><div id="mesure-resultat" role="status"></div>` : ""}
+
 <h2>${echapper(l.calques)}</h2>
 ${cases}
 <p>${echapper(l.note)}</p>

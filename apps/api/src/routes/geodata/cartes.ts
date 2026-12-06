@@ -5,11 +5,15 @@
  * qualifiée : disponible, retirée (motif) ou inaccessible — la référence est conservée, aucune source n'est substituée.
  * Une collection est un ensemble nommé et ordonné de RÉFÉRENCES vers des cartes de l'espace (`geodata_collection_cartes`,
  * rang) : une carte peut être dans plusieurs collections ; supprimer une collection ne supprime aucune carte.
+ * Colorgram (CG-C, #692) : « Enregistrer la carte » peut porter le style appliqué (`colorgram: { palette }`, résolu par le
+ * serveur, ou `null` = défauts natifs) dans la colonne additive `colorgram`, sous la même révision attendue ; la
+ * composition n'est pas modifiée (D-GD-32, D-GD-55). Une ancienne carte (colonne NULL) est lue avec `colorgram: null`.
  */
 import { Router, type Request } from "express";
 import { COMPOSITION_INITIALE, validerComposition, type Composition } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
+import { controlerStyleCarte, lireStyleCarte, type StyleCarteColorgram } from "../../lib/geodata/colorgram.js";
 
 export const cartesRouter = Router();
 
@@ -80,7 +84,7 @@ async function referencesRefusees(espaceId: string, composition: Composition, an
 
 async function lireCarte(espaceId: string, id: string) {
   const [c] = await requete(
-    `SELECT id, nom, revision, etat, composition, cree_le, modifie_le FROM geodata_cartes WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
+    `SELECT id, nom, revision, etat, composition, colorgram, cree_le, modifie_le FROM geodata_cartes WHERE id = $1 AND espace_id = $2`, [id, espaceId]);
   return c ?? null;
 }
 
@@ -92,7 +96,17 @@ const collectionsDe = async (espaceId: string, carteId: string) => (await requet
 const vueCarte = async (espaceId: string, c: Record<string, unknown>) => ({
   id: c["id"], nom: c["nom"], revision: c["revision"], etat: c["etat"], collections: await collectionsDe(espaceId, String(c["id"])), creeLe: c["cree_le"], modifieLe: c["modifie_le"],
   composition: c["composition"], disponibilite: await disponibilites(espaceId, c["composition"] as Composition),
+  // Style Colorgram enregistré (revalidé à la lecture) ; null = défauts natifs versionnés.
+  colorgram: lireStyleCarte(c["colorgram"]),
 });
+
+/** `colorgram` du corps : absent = inchangé ; null = défauts natifs ; objet = palette appliquée, style résolu ici. */
+type StyleRecu = { ok: true; present: false } | { ok: true; present: true; valeur: StyleCarteColorgram | null } | { ok: false; champ: string; detail: string };
+function styleRecu(x: unknown): StyleRecu {
+  if (x === undefined) return { ok: true, present: false };
+  const v = controlerStyleCarte(x);
+  return v.ok ? { ok: true, present: true, valeur: v.valeur } : v;
+}
 
 async function collectionDeLEspace(espaceId: string, id: unknown): Promise<boolean> {
   if (id === null || id === undefined) return true;
@@ -133,8 +147,10 @@ cartesRouter.get("/cartes", async (req, res) => {
 
 cartesRouter.post("/cartes", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { nom, composition, collectionId } = (req.body ?? {}) as Record<string, unknown>;
+  const { nom, composition, collectionId, colorgram } = (req.body ?? {}) as Record<string, unknown>;
   if (!nomValide(nom)) return erreur(res, 400, "invalid_input", "Nom de carte de 1 à 120 caractères.", { champs: ["nom"] });
+  const style = styleRecu(colorgram);
+  if (!style.ok) return erreur(res, 400, "colorgram_invalide", "Style Colorgram invalide.", { champs: [style.champ], details: style.detail });
   const v = validerComposition(composition ?? COMPOSITION_INITIALE);
   if (!v.ok) return erreur(res, 400, "composition_invalide", "Composition invalide.", { champs: ["composition"], details: v.erreurs });
   if (!(await collectionDeLEspace(espaceId, collectionId))) return erreur(res, 400, "invalid_input", "Collection inconnue dans cet espace.", { champs: ["collectionId"] });
@@ -143,8 +159,8 @@ cartesRouter.post("/cartes", async (req, res) => {
   const id = newId("gdcarte");
   // BD-3 : carte, ajout à la collection et journal dans une seule transaction (tout ou rien).
   await transaction(async (c) => {
-    await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition) VALUES ($1, $2, $3, $4, $5)`,
-      [id, espaceId, req.user!.id, nom.trim(), JSON.stringify(v.composition)], c);
+    await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [id, espaceId, req.user!.id, nom.trim(), JSON.stringify(v.composition), style.present && style.valeur ? JSON.stringify(style.valeur) : null], c);
     // Collection choisie à l'enregistrement : la carte y est ajoutée en dernière position.
     if (typeof collectionId === "string") await ajouterEnFin(espaceId, collectionId, id, c);
     await journal(req.user!.id, "carte.creee", id, "succes", {}, c);
@@ -162,7 +178,7 @@ cartesRouter.get("/cartes/:id", async (req, res) => {
 /** Révision : `revisionAttendue` obligatoire ; nom et composition facultatifs (au moins un). Les collections se gèrent par `/collections`. */
 cartesRouter.put("/cartes/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { revisionAttendue, nom, composition, collectionId } = (req.body ?? {}) as Record<string, unknown>;
+  const { revisionAttendue, nom, composition, collectionId, colorgram } = (req.body ?? {}) as Record<string, unknown>;
   if (collectionId !== undefined) return erreur(res, 400, "invalid_input", "Une carte se range dans une collection par la collection (PUT /collections/:id).", { champs: ["collectionId"] });
   if (!Number.isInteger(revisionAttendue)) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
   if (nom !== undefined && !nomValide(nom)) return erreur(res, 400, "invalid_input", "Nom de carte de 1 à 120 caractères.", { champs: ["nom"] });
@@ -172,7 +188,9 @@ cartesRouter.put("/cartes/:id", async (req, res) => {
     if (!v.ok) return erreur(res, 400, "composition_invalide", "Composition invalide.", { champs: ["composition"], details: v.erreurs });
     comp = v.composition;
   }
-  if (nom === undefined && comp === undefined) return erreur(res, 400, "invalid_input", "Aucune modification demandée.");
+  const style = styleRecu(colorgram);
+  if (!style.ok) return erreur(res, 400, "colorgram_invalide", "Style Colorgram invalide.", { champs: [style.champ], details: style.detail });
+  if (nom === undefined && comp === undefined && !style.present) return erreur(res, 400, "invalid_input", "Aucune modification demandée.");
   if (comp) {
     const actuelle = await lireCarte(espaceId, req.params.id);
     if (!actuelle) return introuvable(res);
@@ -180,9 +198,11 @@ cartesRouter.put("/cartes/:id", async (req, res) => {
     if (refusees.length) return erreur(res, 400, "couche_inaccessible", "Couche inconnue ou non consultable par ce compte.", { couches: refusees });
   }
   const lignes = await requete(
-    `UPDATE geodata_cartes SET nom = coalesce($4, nom), composition = coalesce($5::jsonb, composition), revision = revision + 1, modifie_le = now()
+    `UPDATE geodata_cartes SET nom = coalesce($4, nom), composition = coalesce($5::jsonb, composition),
+        colorgram = CASE WHEN $6::boolean THEN $7::jsonb ELSE colorgram END, revision = revision + 1, modifie_le = now()
       WHERE id = $1 AND espace_id = $2 AND revision = $3 AND etat = 'active' RETURNING id`,
-    [req.params.id, espaceId, revisionAttendue, nom === undefined ? null : (nom as string).trim(), comp ? JSON.stringify(comp) : null],
+    [req.params.id, espaceId, revisionAttendue, nom === undefined ? null : (nom as string).trim(), comp ? JSON.stringify(comp) : null,
+      style.present, style.present && style.valeur ? JSON.stringify(style.valeur) : null],
   );
   if (!lignes.length) {
     const actuelle = await lireCarte(espaceId, req.params.id);
@@ -202,7 +222,11 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   const espaceId = await espaceDe(req);
   const c = await lireCarte(espaceId, req.params.id);
   if (!c) return introuvable(res);
-  const { nom, composition } = (req.body ?? {}) as Record<string, unknown>;
+  const { nom, composition, colorgram } = (req.body ?? {}) as Record<string, unknown>;
+  // Le style suit la copie (celui de la carte, ou celui, local, d'un conflit à préserver).
+  const style = styleRecu(colorgram);
+  if (!style.ok) return erreur(res, 400, "colorgram_invalide", "Style Colorgram invalide.", { champs: [style.champ], details: style.detail });
+  const styleCopie = style.present ? style.valeur : lireStyleCarte(c["colorgram"]);
   const v = validerComposition(composition ?? c["composition"]);
   if (!v.ok) return erreur(res, 400, "composition_invalide", "Composition invalide.", { details: v.erreurs });
   const refusees = await referencesRefusees(espaceId, v.composition, c["composition"] as Composition);
@@ -210,8 +234,8 @@ cartesRouter.post("/cartes/:id/dupliquer", async (req, res) => {
   const nouveauNom = nomValide(nom) ? nom.trim() : `${String(c["nom"]).slice(0, 110)} (copie)`;
   const id = newId("gdcarte");
   // Une copie est une nouvelle carte : elle n'entre dans aucune collection (une collection référence des cartes choisies).
-  await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition) VALUES ($1, $2, $3, $4, $5)`,
-    [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition)]);
+  await requete(`INSERT INTO geodata_cartes (id, espace_id, proprietaire_id, nom, composition, colorgram) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [id, espaceId, req.user!.id, nouveauNom, JSON.stringify(v.composition), styleCopie ? JSON.stringify(styleCopie) : null]);
   await journal(req.user!.id, "carte.dupliquee", id, "succes", { depuis: req.params.id });
   res.status(201).json(await vueCarte(espaceId, (await lireCarte(espaceId, id))!));
 });

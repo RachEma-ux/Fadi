@@ -10,7 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { cleImageTexture, coordonneesCalees, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -27,6 +27,62 @@ const COULEURS_TRIADE: Readonly<Record<"x" | "y" | "z", string>> = { x: "#c62828
 /** Rayon d'accrochage à l'écran (px), converti en mètres à la profondeur visée (choix Fadi, cahier-planche §5.1). */
 export const TOLERANCE_PX = 10;
 /** (Cas 2, lot 1) Loupe d'accrochage au doigt : diamètre (px CSS) et grossissement. */
+/** (F12, lot 5c) Attente après le dernier rendu avant de réévaluer la résolution des textures servies (fin d'un geste). */
+const DELAI_RESOLUTION_MS = 250;
+
+/** (F12, lot 5c) Texture d'une matière gardée par la vue, avec ce qu'il faut pour réévaluer sa résolution. */
+interface GroupeTexture {
+  readonly t: TextureMatiere;
+  readonly faces: readonly FaceVisible[];
+}
+interface EntreeTextureMatiere {
+  readonly texture: THREE.Texture;
+  chargee: boolean;
+  cle: string | null;
+  demandee: string | null;
+  /** (F12, lot 6) Copie de la Planche déjà demandée (longueur et fin du data URI) : une réduction, Annuler ou « Revenir à
+   *  l'original » la remplacent sous la même empreinte, et la vue doit la recharger. */
+  copie: string | null;
+  readonly enAttente: Set<THREE.MeshLambertMaterial>;
+  /** Lots dessinés avec cette image (un par taille et par coloris) : la résolution couvre le plus grand besoin de tous. */
+  groupes: readonly GroupeTexture[];
+  besoin: number | null;
+  charger: (url: string, cle: string) => void;
+}
+
+/**
+ * (F12, lot 7b) Coloris appliqué à la texture dans le nuanceur : l'image partagée reste la même (une seule texture par
+ * empreinte), chaque matériau porte ses réglages. Même chaîne que les filtres CSS des vignettes (`hue-rotate`,
+ * `saturate`, `brightness`, en sRGB, bornée à chaque étape) : vue et vignettes montrent le même coloris.
+ */
+function colorerTexture(materiau: THREE.MeshLambertMaterial, c: Coloris): void {
+  const m = matricesColoris(c);
+  const mat3 = (x: readonly number[]) => new THREE.Matrix3().set(x[0]!, x[1]!, x[2]!, x[3]!, x[4]!, x[5]!, x[6]!, x[7]!, x[8]!);
+  const teinte = mat3(m.teinte), saturation = mat3(m.saturation);
+  materiau.customProgramCacheKey = () => "planche-coloris";
+  materiau.onBeforeCompile = (shader) => {
+    shader.uniforms["colorisTeinte"] = { value: teinte };
+    shader.uniforms["colorisSaturation"] = { value: saturation };
+    shader.uniforms["colorisLuminosite"] = { value: m.luminosite };
+    shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", "uniform mat3 colorisTeinte;\nuniform mat3 colorisSaturation;\nuniform float colorisLuminosite;\nvoid main() {")
+      .replace(
+        "#include <map_fragment>",
+        [
+          "#ifdef USE_MAP",
+          "  vec4 sampledDiffuseColor = texture2D( map, vMapUv );",
+          "  vec3 colorisS = clamp( sRGBTransferOETF( sampledDiffuseColor ).rgb, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisTeinte * colorisS, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisSaturation * colorisS, 0.0, 1.0 );",
+          "  colorisS = clamp( colorisS * colorisLuminosite, 0.0, 1.0 );",
+          "  sampledDiffuseColor.rgb = sRGBTransferEOTF( vec4( colorisS, 1.0 ) ).rgb;",
+          "  diffuseColor *= sampledDiffuseColor;",
+          "#endif",
+        ].join("\n"),
+      );
+  };
+}
+
 const TAILLE_LOUPE = 120;
 const LOUPE_FACTEUR = 3;
 /** Au doigt, le point touché est masqué par le doigt et moins précis : rayon d'accrochage plus large (SketchUp web mobile). */
@@ -99,6 +155,11 @@ export interface RappelsVuePlanche {
   loupe?(): boolean;
   /** (Cas 4, lot C4, étape 7f) Boîte de découpe du nuage réglée par ses poignées (relâchement). */
   boiteNuage?(b: { xmin: number; ymin: number; xmax: number; ymax: number }): void;
+  /**
+   * (F12, lot 5c) Image d'une texture servie par le serveur : adresse du dérivé qui couvre `besoin` pixels pour une
+   * répétition du motif (ou de l'original), et sa clé ; `null` si aucune n'est lisible (la couleur de la matière reste).
+   */
+  resoudreTexture?(empreinte: string, besoin: number): Promise<{ readonly cle: string; readonly url: string } | null>;
 }
 
 /** (Cas 4, lot C4, étape 7f) Nuage posé : points (m), tranche, points choisis, boîte et poignées. */
@@ -384,6 +445,9 @@ export class VuePlanche {
   /** F17, socle 0 et lot 3 : grille d'analyse (points bleus) ou carte des heures (carrés colorés), poignée du pas. */
   private readonly groupeAnalyse = new THREE.Group();
   private etiquettesAnalyse: Etiquette[] = [];
+  /** (F17, lot 7) Zones thermiques (sols à la couleur de la zone) et parois du local choisi (tirets : proposée ; plein : confirmée). */
+  private readonly groupeZonesThermiques = new THREE.Group();
+  private marquesParois: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
@@ -432,8 +496,13 @@ export class VuePlanche {
   private facesVerso: THREE.Mesh | null = null;
   /** (F12, lot 5a) Faces texturées, un maillage par texture (recto) et un verso commun ; visées comme les autres faces. */
   private facesTexturees: THREE.Mesh[] = [];
-  /** Textures des matières, gardées par empreinte d'une mise à jour à l'autre. */
-  private texturesMatieres = new Map<string, THREE.Texture>();
+  /**
+   * Textures des matières, gardées par empreinte d'une mise à jour à l'autre : l'image chargée (copie de la Planche ou
+   * source servie, `cle`), la source demandée et les matériaux qui attendent l'image (F12, lot 5c).
+   */
+  private texturesMatieres = new Map<string, EntreeTextureMatiere>();
+  /** (F12, lot 5c) Réévaluation de la résolution des textures servies après un mouvement de caméra (attente de fin de geste). */
+  private minuterieResolution = 0;
   private geometrie: GeometrieVisible = { aretes: [], faces: [], centres: [] };
   private largeur = 1;
   private hauteur = 1;
@@ -514,7 +583,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -598,6 +667,79 @@ export class VuePlanche {
   /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
   tailleVue(): { largeur: number; hauteur: number } {
     return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
+  /** Capture orthographique dans le cadre papier F10.5, sans déplacer la caméra de l’éditeur.
+   * Les aides et annotations ne sont pas des façades. La scène native est rendue puis ses états sont restitués
+   * avant même d’encoder le PNG. Cette méthode ne choisit ni n'invente les passes métier.
+   */
+  async capturerFacadeOrthographique(axe: Vec3, cadre: CadrageFacadeCommune, boite: { min: Vec3; max: Vec3 }): Promise<Blob | null> {
+    if (![axe.x, axe.y, axe.z, cadre.largeur, cadre.hauteur, cadre.centreX, cadre.centreY,
+      boite.min.x, boite.min.y, boite.min.z, boite.max.x, boite.max.y, boite.max.z].every(Number.isFinite) ||
+      Math.hypot(axe.x, axe.y) < 1e-9 || Math.abs(axe.z) > 1e-9 || cadre.largeur <= 0 || cadre.hauteur <= 0) return null;
+    const max = Math.min(this.moteur.capabilities.maxTextureSize, 1600);
+    const pixelsParMetre = max / Math.max(cadre.largeur, cadre.hauteur);
+    const largeur = Math.max(1, Math.round(cadre.largeur * pixelsParMetre));
+    const hauteur = Math.max(1, Math.round(cadre.hauteur * pixelsParMetre));
+    const repere = repereVue({ direction: axe, haut: { x: 0, y: 0, z: 1 } });
+    const centre = v3(boite.min).add(v3(boite.max)).multiplyScalar(0.5);
+    const profondeur = v3(boite.max).sub(v3(boite.min)).length();
+    if (!Number.isFinite(profondeur)) return null;
+    const cible = v3(repere.x).multiplyScalar(cadre.centreX).addScaledVector(v3(repere.y), cadre.centreY)
+      .addScaledVector(v3(repere.z), centre.dot(v3(repere.z)));
+    const d = Math.max(1, profondeur * 2);
+    const camera = new THREE.OrthographicCamera(-cadre.largeur / 2, cadre.largeur / 2, cadre.hauteur / 2, -cadre.hauteur / 2, 0.01, 3 * d);
+    camera.up.set(0, 0, 1);
+    camera.position.copy(cible).addScaledVector(v3(repere.z), -d);
+    camera.lookAt(cible);
+    camera.updateMatrixWorld();
+    const cibleRendu = new THREE.WebGLRenderTarget(largeur, hauteur);
+    cibleRendu.texture.colorSpace = THREE.SRGBColorSpace;
+    const ancienneCible = this.moteur.getRenderTarget();
+    const rognages = this.moteur.clippingPlanes;
+    const fond = this.scene.background;
+    const couleur = this.moteur.getClearColor(new THREE.Color());
+    const alpha = this.moteur.getClearAlpha();
+    const lum = this.soleil.position.clone();
+    const cibleLum = this.soleil.target.position.clone();
+    const visibilite = this.scene.children.map((o) => [o, o.visible] as const);
+    const px = new Uint8Array(largeur * hauteur * 4);
+    try {
+      this.moteur.clippingPlanes = [];
+      this.scene.background = null;
+      for (const [o] of visibilite) if (!(o instanceof THREE.Light) && o !== this.groupeModele) o.visible = false;
+      if (!this.options.ombres) {
+        this.soleil.position.copy(camera.position);
+        this.soleil.target.position.copy(cible);
+        this.soleil.target.updateMatrixWorld();
+      }
+      this.moteur.setRenderTarget(cibleRendu);
+      this.moteur.setClearColor(0x000000, 0);
+      this.moteur.clear();
+      this.moteur.render(this.scene, camera);
+      this.moteur.readRenderTargetPixels(cibleRendu, 0, 0, largeur, hauteur, px);
+    } catch { return null; }
+    finally {
+      for (const [o, visible] of visibilite) o.visible = visible;
+      this.soleil.position.copy(lum);
+      this.soleil.target.position.copy(cibleLum);
+      this.soleil.target.updateMatrixWorld();
+      this.scene.background = fond;
+      this.moteur.clippingPlanes = rognages;
+      this.moteur.setRenderTarget(ancienneCible);
+      this.moteur.setClearColor(couleur, alpha);
+      cibleRendu.dispose();
+    }
+    const c = document.createElement("canvas");
+    c.width = largeur;
+    c.height = hauteur;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    const image = g.createImageData(largeur, hauteur);
+    const ligne = largeur * 4;
+    for (let y = 0; y < hauteur; y++) image.data.set(px.subarray((hauteur - 1 - y) * ligne, (hauteur - y) * ligne), y * ligne);
+    g.putImageData(image, 0, 0);
+    return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
   }
 
   async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {
@@ -905,6 +1047,7 @@ export class VuePlanche {
   }
 
   detruire(): void {
+    window.clearTimeout(this.minuterieResolution);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
@@ -1066,27 +1209,34 @@ export class VuePlanche {
     // (F12, lot 5a) Faces dont la matière porte une texture (et son image) : regroupées par texture, dessinées à l'échelle.
     // Seulement dans le rendu en couleurs de matière, opaque ; sinon, et pour toutes les autres faces, le rendu ne change pas.
     const textures = modele.annotations?.textures ?? {};
-    const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string } | null => {
+    // (F12, lot 5c) Une texture sans copie dans la Planche est servie par le serveur (`resoudreTexture`).
+    const servies = !!this.rappels.resoudreTexture;
+    // (F12, lot 7b) Le coloris d'une matière (réglages sur l'image partagée) suit sa texture jusqu'au rendu.
+    const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null } | null => {
       if (o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
-      const t = materiaux[f.materiau]?.texture;
-      const image = t ? textures[cleImageTexture(t.empreinte)]?.image : undefined;
-      return t && image ? { t, image } : null;
+      const mat = materiaux[f.materiau];
+      const t = mat?.texture;
+      const image = t ? textures[cleImageTexture(t.empreinte)]?.image ?? null : null;
+      const coloris = mat?.coloris && !colorisNeutre(mat.coloris) ? mat.coloris : null;
+      return t && (image || servies) ? { t, image, couleur: couleurDe(f), coloris } : null;
     };
-    const parTexture = new Map<string, { t: TextureMatiere; image: string; faces: FaceVisible[] }>();
+    const parTexture = new Map<string, { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null; faces: FaceVisible[] }>();
     const texturees = new Set<FaceVisible>();
     for (const f of dansContexte) {
       if (opaciteDe(f) !== 1) continue;
       const x = textureDe(f);
       if (!x) continue;
-      const cle = `${x.t.empreinte}:${x.t.largeur}:${x.t.hauteur}`;
+      const cle = `${x.t.empreinte}:${x.t.largeur}:${x.t.hauteur}:${x.coloris ? filtreCssColoris(x.coloris) : ""}`;
       const lot = parTexture.get(cle) ?? { ...x, faces: [] };
       lot.faces.push(f);
       parTexture.set(cle, lot);
       texturees.add(f);
     }
+    const employees = new Set([...parTexture.values()].map((x) => x.t.empreinte));
+    for (const x of this.texturesMatieres.values()) x.enAttente.clear();
     for (const [e, tx] of this.texturesMatieres) {
-      if (!textures[cleImageTexture(e)]) {
-        tx.dispose();
+      if (!employees.has(e)) {
+        tx.texture.dispose();
         this.texturesMatieres.delete(e);
       }
     }
@@ -1105,11 +1255,22 @@ export class VuePlanche {
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
     this.facesTexturees = [];
     if (o.modeFace !== "filaire" && texturees.size) {
+      // Revue de Dot (#736) : une image partagée par plusieurs lots (tailles, coloris) est résolue une fois, pour tous.
+      const groupes = new Map<string, GroupeTexture[]>();
+      for (const lot of parTexture.values()) groupes.set(lot.t.empreinte, [...(groupes.get(lot.t.empreinte) ?? []), { t: lot.t, faces: lot.faces }]);
+      const resolues = new Map<string, ReturnType<VuePlanche["textureMatiere"]>>();
       for (const lot of parTexture.values()) {
-        const m = new THREE.Mesh(geometrieFacesTexturees(lot.faces, lot.t), new THREE.MeshLambertMaterial({ color: "#ffffff", map: this.textureMatiere(lot.t.empreinte, lot.image), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+        const tx = resolues.get(lot.t.empreinte) ?? this.textureMatiere(lot.t, lot.image, groupes.get(lot.t.empreinte) ?? []);
+        resolues.set(lot.t.empreinte, tx);
+        // Tant que l'image n'est pas arrivée, la face garde la couleur de sa matière ; l'image la remplace à l'arrivée.
+        const materiau = new THREE.MeshLambertMaterial({ color: tx.chargee ? "#ffffff" : lot.couleur, map: tx.chargee ? tx.texture : null, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+        if (!tx.chargee) tx.enAttente.add(materiau);
+        if (lot.coloris) colorerTexture(materiau, lot.coloris);
+        const m = new THREE.Mesh(geometrieFacesTexturees(lot.faces, lot.t), materiau);
+        if (lot.coloris) m.userData["coloris"] = filtreCssColoris(lot.coloris);
         m.castShadow = m.receiveShadow = o.ombres;
         m.userData["texture"] = lot.t.empreinte;
-        m.userData["faces"] = (this.facesTexturees.find((x) => x.userData["texture"] === lot.t.empreinte)?.userData["faces"] ?? 0) + lot.faces.length;
+        m.userData["faces"] = lot.faces.length;
         this.facesTexturees.push(m);
         this.groupeModele.add(m);
       }
@@ -1660,6 +1821,65 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Zones thermiques et parois typées (F17, lot 7 ; maquettes f17-lot7a et f17-lot7b). `zones` : sol de chaque local zoné,
+   * teinté à la couleur de sa zone ; `parois` : pied de chaque paroi verticale du local choisi, à la couleur de son genre,
+   * en tirets si elle est proposée, en trait plein si elle est confirmée, avec sa lettre (jamais la couleur seule). Toucher
+   * la lettre choisit la paroi. `null` efface. Affichage seul : rien n'entre dans le modèle.
+   */
+  poserZonesThermiques(d: {
+    readonly zones: readonly { readonly contour: readonly Vec3[]; readonly couleur: string }[];
+    readonly parois: readonly { readonly cle: string; readonly a: Vec3; readonly b: Vec3; readonly couleur: string; readonly lettre: string; readonly confirmee: boolean; readonly libelle: string; readonly genre: string; readonly choisie: boolean }[];
+    readonly onChoisir: (cle: string) => void;
+  } | null): void {
+    vider(this.groupeZonesThermiques);
+    for (const e of this.marquesParois) e.el.remove();
+    this.marquesParois = [];
+    if (d) {
+      for (const z of d.zones) {
+        if (z.contour.length < 3) continue;
+        const forme = new THREE.Shape(z.contour.map((q) => new THREE.Vector2(q.x, q.y)));
+        const g = new THREE.ShapeGeometry(forme);
+        g.translate(0, 0, (z.contour[0]?.z ?? 0) + 0.005);
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: z.couleur, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        m.renderOrder = 2;
+        m.name = "zone-thermique";
+        this.groupeZonesThermiques.add(m);
+      }
+      const pas = this.metresParPixel(this.cible);
+      for (const p of d.parois) {
+        const pts = [v3({ ...p.a, z: p.a.z + 0.02 }), v3({ ...p.b, z: p.b.z + 0.02 })];
+        const mat = p.confirmee ? new THREE.LineBasicMaterial({ color: p.couleur, linewidth: 3 }) : new THREE.LineDashedMaterial({ color: p.couleur, dashSize: pas * 14, gapSize: pas * 8 });
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+        if (!p.confirmee) l.computeLineDistances();
+        l.frustumCulled = false;
+        l.renderOrder = 3;
+        l.name = p.confirmee ? "paroi-confirmee" : "paroi-proposee";
+        this.groupeZonesThermiques.add(l);
+        const el = document.createElement("div");
+        el.className = `planche-marque-controle${p.choisie ? " planche-marque-controle-courant" : ""}`;
+        el.textContent = p.lettre;
+        el.style.background = "rgba(255, 255, 255, 1)";
+        el.style.color = p.couleur;
+        el.style.borderColor = p.couleur;
+        el.style.cursor = "pointer";
+        el.title = p.libelle;
+        el.setAttribute("role", "button");
+        el.setAttribute("aria-label", p.libelle);
+        el.dataset["plancheParoi"] = p.cle;
+        el.dataset["genre"] = p.genre;
+        el.dataset["etat"] = p.confirmee ? "confirmee" : "proposee";
+        el.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          d.onChoisir(p.cle);
+        });
+        this.etiquettesDom.append(el);
+        this.marquesParois.push({ el, point: { x: (p.a.x + p.b.x) / 2, y: (p.a.y + p.b.y) / 2, z: (p.a.z + p.b.z) / 2 + 0.02 } });
+      }
+    }
+    this.rendre();
+  }
+
   /** Texture d'une hachure : une ligne noire par période, répétée. */
   private textureHachure(): THREE.Texture {
     const deja = this.texturesHachure.get("ligne");
@@ -1685,16 +1905,114 @@ export class VuePlanche {
   /** Textures des fonds calés (cas 4, lot C4, étape 1), gardées d'une mise à jour à l'autre tant que l'image ne change pas. */
   private texturesFonds = new Map<string, { cle: string; texture: THREE.Texture }>();
 
-  /** (F12, lot 5a) Texture d'une matière par son empreinte : chargée une fois, répétée, en couleurs sRGB. */
-  private textureMatiere(empreinte: string, image: string): THREE.Texture {
-    const deja = this.texturesMatieres.get(empreinte);
-    if (deja) return deja;
-    const texture = new THREE.TextureLoader().load(image, () => this.rendre());
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 4;
-    this.texturesMatieres.set(empreinte, texture);
-    return texture;
+  /**
+   * (F12, lot 5a) Texture d'une matière par son empreinte : répétée, en couleurs sRGB, gardée d'une mise à jour à l'autre.
+   * (Lot 5c) L'image vient de la copie de la Planche quand elle y est, et du serveur sinon ou en mieux : le dérivé qui
+   * couvre les pixels utiles à l'écran pour la face la plus proche (réévalué à chaque mise à jour du modèle).
+   */
+  private textureMatiere(t: TextureMatiere, image: string | null, groupes: readonly GroupeTexture[]): { texture: THREE.Texture; chargee: boolean; enAttente: Set<THREE.MeshLambertMaterial> } {
+    let x = this.texturesMatieres.get(t.empreinte);
+    if (!x) {
+      const texture = new THREE.Texture();
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 4;
+      x = { texture, chargee: false, cle: null, demandee: null, copie: null, enAttente: new Set(), groupes, besoin: null, charger: () => undefined };
+      this.texturesMatieres.set(t.empreinte, x);
+    }
+    const entree = x;
+    entree.groupes = groupes;
+    const poser = (img: HTMLImageElement, cle: string) => {
+      if (this.texturesMatieres.get(t.empreinte) !== entree) return;
+      entree.texture.image = img;
+      entree.texture.needsUpdate = true;
+      entree.chargee = true;
+      entree.cle = cle;
+      for (const m of entree.enAttente) {
+        m.color.set("#ffffff");
+        m.map = entree.texture;
+        m.needsUpdate = true;
+      }
+      entree.enAttente.clear();
+      this.rendre();
+    };
+    const charger = (url: string, cle: string) => {
+      entree.demandee = cle;
+      new THREE.ImageLoader().load(url, (img) => {
+        if (entree.demandee === cle) poser(img, cle);
+      }, undefined, () => {
+        if (entree.demandee === cle) entree.demandee = entree.cle;
+      });
+    };
+    entree.charger = charger;
+    // La copie de la Planche se (re)charge quand elle change, tant qu'aucune image du serveur ne l'a remplacée (en ligne,
+    // le dérivé ou l'original servis restent préférés, lot 5c).
+    const copie = image ? `${image.length}:${image.slice(-48)}` : null;
+    if (image && copie !== entree.copie && (entree.cle === null || entree.cle === "planche")) {
+      entree.copie = copie;
+      charger(image, "planche");
+    } else if (image && !entree.chargee && entree.demandee === null) charger(image, "planche");
+    entree.besoin = null;
+    this.resoudreResolution(entree);
+    return entree;
+  }
+
+  /**
+   * (F12, lot 5c) Demande au serveur l'image qui couvre les pixels utiles à l'écran pour la face texturée la plus proche ;
+   * rien n'est redemandé tant que ce besoin ne change pas. Appelée à chaque mise à jour du modèle et après chaque
+   * mouvement de caméra (un rapprochement remplace un petit dérivé par un plus grand).
+   */
+  private resoudreResolution(entree: EntreeTextureMatiere): void {
+    const resoudre = this.rappels.resoudreTexture;
+    if (!resoudre) return;
+    const t = entree.groupes[0]?.t;
+    if (!t) return;
+    const besoin = Math.max(0, ...entree.groupes.map((g) => besoinPixels(Math.max(g.t.largeur, g.t.hauteur), this.pixelsParMetreFaces(g.faces), this.moteur.getPixelRatio())));
+    if (besoin === entree.besoin) return;
+    entree.besoin = besoin;
+    void resoudre(t.empreinte, besoin).then((s) => {
+      // Une réponse arrivée après un nouveau besoin est périmée : seule celle du besoin courant est posée.
+      if (!s || this.texturesMatieres.get(t.empreinte) !== entree || entree.besoin !== besoin) return;
+      if (s.cle === entree.cle || s.cle === entree.demandee) return;
+      // Une image du serveur ne remplace la copie de la Planche que si c'est un dérivé ou l'original (pas la bibliothèque).
+      if (entree.cle === "planche" && s.cle === "bibliotheque") return;
+      entree.charger(s.url, s.cle);
+    });
+  }
+
+  /** (F12, lot 5c) Après un rendu, réévalue la résolution des textures servies une fois la caméra immobile. */
+  private planifierResolution(): void {
+    if (!this.rappels.resoudreTexture || this.texturesMatieres.size === 0) return;
+    window.clearTimeout(this.minuterieResolution);
+    this.minuterieResolution = window.setTimeout(() => {
+      for (const x of this.texturesMatieres.values()) this.resoudreResolution(x);
+    }, DELAI_RESOLUTION_MS);
+  }
+
+  /** (F12, lot 5c) Pixels d'écran par mètre au point de ces faces le plus proche de la caméra (sommet, bord ou intérieur). */
+  private pixelsParMetreFaces(faces: readonly FaceVisible[]): number {
+    const c = this.camera.position;
+    const proche = pointLePlusProcheDesFaces(faces, { x: c.x, y: c.y, z: c.z });
+    return proche ? 1 / this.metresParPixel(proche) : 0;
+  }
+
+  /** (F12, lot 5c) Source chargée de chaque texture (recette) : empreinte → « planche », « original », « 1k.webp »… */
+  sourcesTextures(): Record<string, string | null> {
+    const r: Record<string, string | null> = {};
+    for (const [e, x] of this.texturesMatieres) r[e] = x.cle;
+    return r;
+  }
+
+  /** (F12, lot 6) Largeur en pixels de l'image chargée pour chaque texture (recette : la copie réduite est bien dessinée). */
+  largeursTextures(): Record<string, number | null> {
+    const r: Record<string, number | null> = {};
+    for (const [e, x] of this.texturesMatieres) r[e] = x.chargee ? ((x.texture.image as { width?: number } | null)?.width ?? null) : null;
+    return r;
+  }
+
+  /** (F12, lot 7b) Coloris dessinés (recette) : « empreinte|filtre » de chaque lot de faces texturées colorées. */
+  colorisAffiches(): string[] {
+    return this.facesTexturees.filter((m) => m.userData["coloris"]).map((m) => `${m.userData["texture"] as string}|${m.userData["coloris"] as string}`);
   }
 
   /** (F12, lot 5a) Faces texturées dessinées (recette : contrôle du rendu) : empreinte → nombre de faces. */
@@ -1702,7 +2020,7 @@ export class VuePlanche {
     const n: Record<string, number> = {};
     for (const m of this.facesTexturees) {
       const e = m.userData["texture"] as string | undefined;
-      if (e) n[e] = (m.userData["faces"] as number) ?? 0;
+      if (e) n[e] = (n[e] ?? 0) + ((m.userData["faces"] as number | undefined) ?? 0);
     }
     return n;
   }
@@ -2221,7 +2539,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
@@ -2502,6 +2820,7 @@ export class VuePlanche {
       this.majTriade();
       this.recalerCotes();
       this.placerEchelle();
+      this.planifierResolution();
     });
   }
 

@@ -6,8 +6,10 @@
  * rôle `decoupage` : fichiers du découpage administratif (`decoupage/`, dont le fichier source du HCP tel quel, D-GD-42) ;
  * rôle `prix` : registre des sources de prix immobiliers (`prix/prix-sources.json`, chargé dans `geodata_prix_sources`) ;
  * rôle `import-prix` : fichier d'observations reçu par l'API des prix (jamais livré avec le code, donc jamais marqué
- * retiré par cette archive) ; rôle `registre` : registre universel des sources (`registre/…`, SU-1, chargé dans les tables
- * `geodata_registre_*`). L'interface et ses
+ * retiré par cette archive) ; rôle `colorgram` : catalogue Colorgram (`colorgram/…`, paramètres d'ambiance et palettes de
+ * démonstration, CG-C, chargé dans `geodata_colorgram_ambiances` et `geodata_colorgram_palettes_demo`) ; rôle `champ` :
+ * champs environnementaux et récits (`champs/…`, SU-6b, chargés dans `geodata_champs` et `geodata_recits`) ; rôle `registre` :
+ * registre universel des sources (`registre/…`, SU-1, chargé dans les tables `geodata_registre_*`). L'interface et ses
  * outils ne gardent aucune donnée : les données vivent en base. Un fichier inchangé (même empreinte) n'est pas réécrit ;
  * un fichier qui n'est plus livré reste en base, marqué retiré (jamais effacé en silence). Ce module n'ouvre aucun pool :
  * il emprunte une connexion à celui qu'on lui donne, le temps d'une transaction (BD-8.2).
@@ -20,7 +22,7 @@ import { DOSSIER_PROVISOIRES } from "./provisoires.js";
 
 export type Executeur = Pick<PoolClient, "query">;
 
-export const ROLES_FICHIER = ["fiche", "donnees", "correspondance", "extrait", "declaration", "reference", "decoupage", "prix", "import-prix", "registre"] as const;
+export const ROLES_FICHIER = ["fiche", "donnees", "correspondance", "extrait", "declaration", "reference", "decoupage", "prix", "import-prix", "registre", "colorgram", "champ"] as const;
 export type RoleFichier = (typeof ROLES_FICHIER)[number];
 
 export interface FichierLivre {
@@ -86,6 +88,8 @@ export function inventaireFichiers(dossier: string, options: { provisoires?: boo
       : chemin.startsWith("correspondances/") ? "correspondance"
       : chemin.startsWith("decoupage/") ? "decoupage"
       : chemin.startsWith("prix/") ? "prix"
+      : chemin.startsWith("colorgram/") ? "colorgram"
+      : chemin.startsWith("champs/") ? "champ"
       : chemin.startsWith("registre/") ? "registre"
       : chemin === "donnees/retraits-sources.json" ? "declaration"
       : sourceDe.has(chemin) ? "donnees" : "extrait";

@@ -1,0 +1,171 @@
+{
+  "schema": "fadi.geodata.colorgram.ambiances/1",
+  "version": "1",
+  "source": {
+    "libelle": "Maquette du maître d'ouvrage « Fadi-GeoData-Colorgram.html » (SHA-256 c4bd207a…), ligne 10 (const moods : 23 ambiances [teinte, saturation, luminosité]) ; contrat d'intégration V1 du 5 décembre 2026, sections 3 et 10 (CG01)",
+    "licence": null
+  },
+  "ambiances": [
+    {
+      "id": "Auto",
+      "hue": 145,
+      "saturation": 28,
+      "lightness": 70,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Auto"
+    },
+    {
+      "id": "Concrete",
+      "hue": 42,
+      "saturation": 10,
+      "lightness": 68,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Concrete"
+    },
+    {
+      "id": "Brick",
+      "hue": 16,
+      "saturation": 55,
+      "lightness": 53,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Brick"
+    },
+    {
+      "id": "Wood",
+      "hue": 34,
+      "saturation": 40,
+      "lightness": 52,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Wood"
+    },
+    {
+      "id": "Metal",
+      "hue": 208,
+      "saturation": 15,
+      "lightness": 53,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Metal"
+    },
+    {
+      "id": "Mono",
+      "hue": 0,
+      "saturation": 0,
+      "lightness": 55,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Mono"
+    },
+    {
+      "id": "Soft",
+      "hue": 165,
+      "saturation": 22,
+      "lightness": 80,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Soft"
+    },
+    {
+      "id": "Light",
+      "hue": 195,
+      "saturation": 25,
+      "lightness": 89,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Light"
+    },
+    {
+      "id": "Dark",
+      "hue": 220,
+      "saturation": 25,
+      "lightness": 27,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Dark"
+    },
+    {
+      "id": "Warm",
+      "hue": 26,
+      "saturation": 58,
+      "lightness": 65,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Warm"
+    },
+    {
+      "id": "Cold",
+      "hue": 205,
+      "saturation": 48,
+      "lightness": 58,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Cold"
+    },
+    {
+      "id": "Pastel",
+      "hue": 292,
+      "saturation": 35,
+      "lightness": 82,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Pastel"
+    },
+    {
+      "id": "Vintage",
+      "hue": 37,
+      "saturation": 30,
+      "lightness": 62,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Vintage"
+    },
+    {
+      "id": "Spring",
+      "hue": 104,
+      "saturation": 48,
+      "lightness": 72,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Spring"
+    },
+    {
+      "id": "Summer",
+      "hue": 44,
+      "saturation": 70,
+      "lightness": 70,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Summer"
+    },
+    {
+      "id": "Autumn",
+      "hue": 22,
+      "saturation": 52,
+      "lightness": 48,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Autumn"
+    },
+    {
+      "id": "Winter",
+      "hue": 214,
+      "saturation": 26,
+      "lightness": 69,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Winter"
+    },
+    {
+      "id": "Earth",
+      "hue": 38,
+      "saturation": 35,
+      "lightness": 52,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Earth"
+    },
+    {
+      "id": "Nature",
+      "hue": 125,
+      "saturation": 35,
+      "lightness": 56,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Nature"
+    },
+    {
+      "id": "Sky",
+      "hue": 202,
+      "saturation": 50,
+      "lightness": 72,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Sky"
+    },
+    {
+      "id": "Sea",
+      "hue": 178,
+      "saturation": 47,
+      "lightness": 58,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Sea"
+    },
+    {
+      "id": "Sunset",
+      "hue": 13,
+      "saturation": 62,
+      "lightness": 65,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Sunset"
+    },
+    {
+      "id": "Night",
+      "hue": 232,
+      "saturation": 42,
+      "lightness": 32,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 10 (const moods), clé Night"
+    }
+  ]
+}

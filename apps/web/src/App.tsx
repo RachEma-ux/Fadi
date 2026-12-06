@@ -18,6 +18,7 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 // l'enveloppe (connexion, accueil, liste des projets) reste légère. Le moteur de l'Atelier est lui-même un morceau séparé.
 const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
 const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
+const PageEditionFeuille = lazy(() => import("./modules/sandbox/planche/page-edition-feuille").then((m) => ({ default: m.PageEditionFeuille })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
 const PageGeoData = lazy(() => import("./modules/geodata/PageGeoData").then((m) => ({ default: m.PageGeoData })));
 const StudioShell = lazy(() => import("./modules/studio/StudioShell").then((m) => ({ default: m.StudioShell })));
@@ -66,6 +67,8 @@ export function App() {
       <Routes>
         <Route path="/connexion" element={<LoginPage />} />
         <Route path="/inscription" element={<RegisterPage />} />
+        <Route path="/feuille-emise/:jeton" element={<Suspense fallback={<Loading />}><PageEditionFeuille /></Suspense>} />
+        <Route path="/feuille-en-vigueur/:jeton" element={<Suspense fallback={<Loading />}><PageEditionFeuille courant /></Suspense>} />
         {/* Pages publiques des comptes : le jeton du lien reçu est dans le fragment (#jeton=…). */}
         <Route path="/compte/invitation" element={<InvitationPage />} />
         {/* Lien d'inscription (Issue #425) : même page, chemin distinct de celui des invitations. */}

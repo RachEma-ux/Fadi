@@ -4,6 +4,7 @@
  */
 import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
+import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -231,6 +232,16 @@ export interface DiagnosticSourceRecu {
   conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
   evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
 }
+/** Plan d'acquisition (SU-5) : décidé par le serveur ; motifs en code (libellés calculés par le modèle). */
+export interface PlanAcquisitionRecu {
+  id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
+  modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
+  etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
+}
+export interface DemandePlanEnvoyee {
+  source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
+  budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
+}
 /** Matrice de disponibilité (SU-4) : calculée par le serveur à partir de la base ; `matrice: null` sans registre en base. */
 export interface DisponibiliteRecue {
   matrice: MatriceDisponibilite | null;
@@ -253,6 +264,10 @@ export const api = {
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
+  /** Plans d'acquisition d'une source (SU-5) et ce que ce compte peut faire ; le serveur contrôle chaque action. */
+  plansAcquisition: (source: string) => appeler<{ plans: PlanAcquisitionRecu[]; capacites: { preparer: boolean; autoriser: boolean } }>(`/acquisitions?source=${encodeURIComponent(source)}`),
+  creerPlanAcquisition: (corps: DemandePlanEnvoyee) => envoyer<{ plan: PlanAcquisitionRecu; stockage: string; droitsRequis: string[] }>("/acquisitions", "POST", corps),
+  agirPlanAcquisition: (id: string, action: "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler") => envoyer<{ plan: PlanAcquisitionRecu; execution: string | null }>(`/acquisitions/${encodeURIComponent(id)}/${action}`, "POST", {}),
   /** Matrice de disponibilité (SU-4) d'un pays ou d'une unité du découpage en base. */
   disponibilite: (pays: string, code: string | null, rang: number | null) => {
     const p = new URLSearchParams({ pays });
@@ -378,3 +393,61 @@ export const adresseTuilesTerrain = (versionId: string, style: "altitude" | "pen
 
 /** Courbes de niveau en tuiles vectorielles (couche « courbes ») à l'équidistance demandée (jamais sous le seuil, TER-D17). */
 export const adresseCourbes = (versionId: string, equidistance: number) => `${window.location.origin}${RACINE_API}/terrain/courbes/${encodeURIComponent(versionId)}/{z}/{x}/{y}?equidistance=${equidistance}`;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Colorgram (CG-C, #692) : persistance de la présentation. Trois actions distinctes : « Appliquer » écrit le brouillon
+// (`ecrireBrouillon`, session dont l'appliqué a changé) ; « Enregistrer la carte » = `enregistrerStyleCarte` (révision de
+// la carte) ; « Enregistrer la palette » = `creerPalette`. Conflit de révision : `ErreurGeoData` statut 409, code
+// `revision_conflict`, corps avec `revisionCourante` et l'état courant (`brouillon`, `palette` ou `carte`) — garder le
+// brouillon local, proposer de recharger ou d'enregistrer une copie. Aucune donnée embarquée : catalogue lu en base.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Paramètres d'une ambiance, lus en base (chargés par la chaîne d'import). */
+export interface AmbianceColorgramRecue extends MoodParameters { id: string }
+/** Palette originale de démonstration, lue en base ; `publieeLe` réelle ou null (aucun score public). */
+export interface PaletteDemoRecue { id: string; nom: string; publieeLe: string | null; palette: PaletteV1 }
+export interface CatalogueColorgramRecu {
+  ambiances: AmbianceColorgramRecue[];
+  palettes: PaletteDemoRecue[];
+  /** « vide » : l'interface dit « aucune palette de démonstration en base » / génération indisponible, sans repli. */
+  etats: { ambiances: "chargees" | "vide"; palettes: "chargees" | "vide" };
+  fichiers: { chemin: string; empreinte: string; archiveLe: string }[];
+}
+/** Brouillon de session d'un compte pour une carte (identifiant enregistré ou temporaire). */
+export interface BrouillonColorgramRecu { carte: string; revision: number; session: SessionColorgram; creeLe: string; modifieLe: string }
+export interface ResumeBrouillonColorgram { carte: string; revision: number; modifieLe: string }
+/** Palette privée nommée du compte. */
+export interface PaletteColorgramRecue { id: string; nom: string; revision: number; palette: PaletteV1; creeLe: string; modifieLe: string }
+export type GenreFavoriColorgram = "demonstration" | "personnelle";
+export interface FavoriColorgramRecu { genre: GenreFavoriColorgram; paletteId: string; creeLe: string }
+/** Style enregistré avec une carte : palette appliquée et style résolu par le serveur ; null = défauts natifs. */
+export interface StyleCarteColorgram { schemaVersion: 1; palette: PaletteV1; style: StyleApplique }
+export type CarteAvecStyleColorgram = CarteRecue & { colorgram: StyleCarteColorgram | null };
+
+export const apiColorgram = {
+  catalogue: () => appeler<CatalogueColorgramRecu>("/colorgram/catalogue"),
+  brouillons: () => appeler<{ brouillons: ResumeBrouillonColorgram[]; limite: number }>("/colorgram/brouillons"),
+  /** Brouillon du compte pour la carte ; `ErreurGeoData` 404 s'il n'existe pas encore. */
+  brouillon: (carte: string) => appeler<BrouillonColorgramRecu>(`/colorgram/brouillons/${encodeURIComponent(carte)}`),
+  /** `revisionAttendue` null crée le brouillon ; sinon remplacement si la révision est inchangée (409 sinon). */
+  ecrireBrouillon: (carte: string, revisionAttendue: number | null, session: SessionColorgram) =>
+    envoyer<BrouillonColorgramRecu>(`/colorgram/brouillons/${encodeURIComponent(carte)}`, "PUT", { revisionAttendue, session }),
+  supprimerBrouillon: (carte: string) => envoyer<undefined>(`/colorgram/brouillons/${encodeURIComponent(carte)}`, "DELETE"),
+  palettes: () => appeler<{ palettes: PaletteColorgramRecue[]; limite: number }>("/colorgram/palettes"),
+  creerPalette: (nom: string, palette: PaletteV1) => envoyer<PaletteColorgramRecue>("/colorgram/palettes", "POST", { nom, palette }),
+  modifierPalette: (id: string, corps: { revisionAttendue: number; nom?: string; palette?: PaletteV1 }) =>
+    envoyer<PaletteColorgramRecue>(`/colorgram/palettes/${encodeURIComponent(id)}`, "PATCH", corps),
+  supprimerPalette: (id: string) => envoyer<undefined>(`/colorgram/palettes/${encodeURIComponent(id)}`, "DELETE"),
+  favoris: () => appeler<{ favoris: FavoriColorgramRecu[]; limite: number }>("/colorgram/favoris"),
+  ajouterFavori: (genre: GenreFavoriColorgram, paletteId: string) =>
+    envoyer<undefined>(`/colorgram/favoris/${genre}/${encodeURIComponent(paletteId)}`, "PUT"),
+  retirerFavori: (genre: GenreFavoriColorgram, paletteId: string) =>
+    envoyer<undefined>(`/colorgram/favoris/${genre}/${encodeURIComponent(paletteId)}`, "DELETE"),
+  /** « Enregistrer la carte » avec son style appliqué (palette ; le serveur résout le style) ou null (défauts natifs). */
+  enregistrerStyleCarte: (carteId: string, revisionAttendue: number, palette: PaletteV1 | null, styleRevision?: string) =>
+    envoyer<CarteAvecStyleColorgram>(`/cartes/${encodeURIComponent(carteId)}`, "PUT", {
+      revisionAttendue, colorgram: palette === null ? null : { palette, ...(styleRevision === undefined ? {} : { styleRevision }) },
+    }),
+  /** Lecture d'une carte avec son style (null pour une ancienne carte : défauts natifs). */
+  carteAvecStyle: (carteId: string) => appeler<CarteAvecStyleColorgram>(`/cartes/${encodeURIComponent(carteId)}`),
+};

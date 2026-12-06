@@ -67,10 +67,10 @@ function damier(n, a, b) {
   }
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloc("IHDR", ihdr), bloc("IDAT", deflateSync(Buffer.concat(lignes))), bloc("IEND", Buffer.alloc(0))]);
 }
-/** En-tête PNG seul annonçant une image de 5 000 px : hors bornes, refusée avant tout décodage. */
+/** En-tête PNG seul annonçant une image de 9 000 px : hors bornes (8 192 px depuis le lot 5c), refusée avant tout décodage. */
 function enTeteGeant() {
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(5000, 0);
+  ihdr.writeUInt32BE(9000, 0);
   ihdr.writeUInt32BE(10, 4);
   ihdr[8] = 8;
   ihdr[9] = 2;
@@ -132,7 +132,7 @@ try {
   check("essai : deux matières nouvelles (une texturée, une unie)", JSON.stringify(nouvelles.sort()) === JSON.stringify(["recette-tx-damier", "recette-tx-unie"]), nouvelles.join(", "));
   check(
     "essai : refus motivés (taille absente, licence absente, image absente du choix, image hors bornes)",
-    /ligne 3 : taille réelle absente/.test(refus) && /ligne 4 : licence absente/.test(refus) && /ligne 5 : image absente du choix/.test(refus) && /ligne 6 : image de plus de 4 096 px/.test(refus),
+    /ligne 3 : taille réelle absente/.test(refus) && /ligne 4 : licence absente/.test(refus) && /ligne 5 : image absente du choix/.test(refus) && /ligne 6 : image de plus de 8 192 px/.test(refus),
     refus,
   );
   const taille = (await dialogue.locator("[data-admin-matieres-taille='recette-tx-damier']").textContent()) ?? "";

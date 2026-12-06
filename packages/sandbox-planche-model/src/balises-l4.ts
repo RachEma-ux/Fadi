@@ -630,7 +630,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(stt !== undefined ? { statuts: [...new Set((stt as string[]).map((x) => x.trim()))] } : {}),
       ...(ech !== undefined && (ech as LigneEchelle[]).length ? { echelles: ech as LigneEchelle[] } : {}),
       ...(cal !== undefined ? { calques: cal as TableCalques } : {}),
-      ...(sy !== undefined && (sy as SymboleGabarit[]).length ? { symboles: (sy as SymboleGabarit[]).map((x) => ({ nom: x.nom.trim(), svg: x.svg, taille: x.taille, ...(x.reel ? { reel: true as const } : {}) })) } : {}),
+      ...(sy !== undefined && (sy as SymboleGabarit[]).length ? { symboles: (sy as SymboleGabarit[]).map((x) => ({ nom: x.nom.trim(), svg: x.svg, taille: x.taille, ...(x.reel ? { reel: true as const } : {}), ...(x.categorie ? { categorie: x.categorie } : {}) })) } : {}),
       ...(plu !== undefined && (plu as LignePlume[]).length ? { plumes: (plu as LignePlume[]).map((l) => ({ ...l, couleur: l.couleur.toLowerCase() })) } : {}),
     },
   };
@@ -688,6 +688,7 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
   if (!balises.length) throw new RangeError("La Planche n'a aucune balise : un gabarit en demande au moins une.");
   const nomDe = (id: Id | undefined) => (id ? a?.balises[id]?.nom : undefined);
   const reservees = Object.fromEntries(GENRES_RESERVES.filter((g) => nomDe(r?.balisesReservees?.[g])).map((g) => [g, nomDe(r!.balisesReservees![g])!]));
+  const bibliotheque = symbolesGabarit(m);
   return {
     format: FORMAT_GABARIT,
     nom: nom.trim(),
@@ -702,6 +703,7 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     ...(r?.echellesAgence?.length ? { echelles: r.echellesAgence } : {}),
     ...(r?.plumesAgence?.length ? { plumes: r.plumesAgence } : {}),
     ...(r?.calquesAgence ? { calques: r.calquesAgence } : {}),
+    ...(bibliotheque.length ? { symboles: bibliotheque } : {}),
   };
 }
 
