@@ -1,4 +1,10 @@
 {
+"Suggestions de formule": "Formula suggestions",
+"Graphe des dépendances": "Dependency graph",
+"Dépendance circulaire : {noms}.": "Circular dependency: {noms}.",
+"Références introuvables : {noms}.": "Missing references: {noms}.",
+"Aucune dépendance de formule.": "No formula dependencies.",
+"pilote": "drives",
 "Ajuster à la face": "Fit to face",
 "Mesure de pose": "Placement measurement",
 "Dimensions de la face": "Face dimensions",

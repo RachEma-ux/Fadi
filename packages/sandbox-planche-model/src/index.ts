@@ -15,6 +15,7 @@ export * from "./panneaux-bois.js";
 export * from "./controle.js";
 export * from "./emplacement.js";
 export * from "./composants-dynamiques.js";
+export * from "./aide-formules-dynamiques.js";
 export * from "./ajuster-dynamique.js";
 export * from "./scripts.js";
 export * from "./agents-planche.js";

@@ -8,8 +8,10 @@
  */
 import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, choixOptionGroupe, contexteFormule, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
 import { positionOptionDynamique } from "@parcours/sandbox-planche-model";
+import { grapheFormulesDynamiques } from "@parcours/sandbox-planche-model";
+import { ChampFormuleDynamique,GrapheFormules } from "./aide-formule-dynamique";
 import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -249,9 +251,18 @@ function PanneauDynamiqueSeul({
   };
   const [nouvelle, setNouvelle] = useState<{ objet: string; attribut: AttributDynamique }>({ objet: "", attribut: "LenX" });
   const def = definition ? modele.definitions[definition] : undefined;
+  const dyn = def?.dynamique;
+  const formule = useMemo(()=>{
+    if(!def||!dyn)return null;
+    const objets=objetsPilotables(modele,def.id);
+    const objetsFormule=objets.map(o=>({id:o.id,nom:o.nom??modele.definitions[o.definition]?.nom??o.id}));
+    const projet=saisieDuProjet(modele).parametres??{};
+    const contexteCompletion={parametres:[...dyn.parametres.map(p=>p.nom),"Nom","Balise"],projet:Object.keys(projet),objets:objetsFormule.map(o=>o.nom)};
+    const graphe=grapheFormulesDynamiques({parametres:dyn.parametres,regles:dyn.regles,objets:objetsFormule,projet:contexteCompletion.projet});
+    return {objets,projet,contexteCompletion,graphe};
+  },[modele,def,dyn]);
   if (!def) return <p className="inspecteur-aide" data-planche-dynamique-aucun>{t("planche.dynamique.aucun")}</p>;
-  const dyn = def.dynamique;
-  if (!dyn) {
+  if (!dyn||!formule) {
     return (
       <div className="planche-controle" data-planche-dynamique="ordinaire">
         <p className="inspecteur-aide">{t("planche.dynamique.rendre.aide")}</p>
@@ -262,7 +273,7 @@ function PanneauDynamiqueSeul({
     );
   }
   const valeurs = evaluerParametres(dyn, contexteFormule(modele, def.id)).valeurs;
-  const projet = saisieDuProjet(modele).parametres ?? {};
+  const {projet,objets,contexteCompletion,graphe}=formule;
   /** « vaut 1,20 m · lit Projet!module = 0,60 m » (maquette 1a). */
   const vaut = (p: ParametreDynamique): ReactNode[] => {
     const morceaux = [t("planche.dynamique.vaut", { valeur: `**${afficherValeur(p, valeurs[p.nom], affichage)}**` })];
@@ -273,7 +284,6 @@ function PanneauDynamiqueSeul({
     }
     return enGras(morceaux.join(" · "));
   };
-  const objets = objetsPilotables(modele, def.id);
   const nomObjet = (id: Id): string => {
     const o = objets.find((x) => x.id === id);
     return o ? `${o.nom ?? modele.definitions[o.definition]?.nom ?? id} (${id})` : id;
@@ -319,6 +329,7 @@ function PanneauDynamiqueSeul({
           ))}
         </div>
       )}
+      <GrapheFormules graphe={graphe} erreurs={erreurs} />
       <ListeErreurs erreurs={erreurs} />
       <details className="planche-dynamique-bloc" data-planche-dynamique-parametres>
         <summary>{t("planche.dynamique.parametres")} ({dyn.parametres.length})</summary>
@@ -327,7 +338,7 @@ function PanneauDynamiqueSeul({
           <fieldset key={`${i}:${p.nom}`} className="planche-dynamique-parametre" disabled={lecture} data-planche-dynamique-parametre={p.nom}>
             <div className="planche-dynamique-ligne">
               <Champ valeur={p.nom} onValider={(v) => renommer(i, v.trim())} aria-label={t("planche.dynamique.parametre.nom")} data-planche-dynamique-nom="" />
-              <Champ valeur={p.valeur} onValider={(v) => majParametre(i, { ...p, valeur: v })} aria-label={t("planche.dynamique.parametre.valeur")} placeholder={t("planche.dynamique.parametre.valeur")} maxLength={500} data-planche-dynamique-valeur="" />
+              <ChampFormuleDynamique key={p.valeur} modele={modele} definition={def.id} champ={{type:"parametre",index:i}} contexte={contexteCompletion} valeur={p.valeur} onValider={(v) => majParametre(i, { ...p, valeur: v })} aria-label={t("planche.dynamique.parametre.valeur")} placeholder={t("planche.dynamique.parametre.valeur")} maxLength={500} data-planche-dynamique-valeur="" />
               <button type="button" onClick={() => majParametre(i, null)} aria-label={t("planche.dynamique.parametre.retirer", { nom: p.nom })} title={t("planche.dynamique.parametre.retirer", { nom: p.nom })}><IconeSandbox nom="fermer" /></button>
             </div>
             <small data-planche-dynamique-vaut={p.nom}>{vaut(p)}</small>
@@ -369,7 +380,7 @@ function PanneauDynamiqueSeul({
         {dyn.regles.map((r, i) => (
           <div key={`${r.objet}:${r.attribut}`} className="planche-dynamique-ligne" data-planche-dynamique-regle={`${r.objet}:${r.attribut}`}>
             <span className="planche-dynamique-cible">{nomObjet(r.objet)} · <strong>{r.attribut}</strong></span>
-            <Champ valeur={r.formule} onValider={(v) => onDefinir({ ...dyn, regles: dyn.regles.map((x, k) => (k === i ? { ...x, formule: v } : x)) })} disabled={lecture} maxLength={500} aria-label={t("planche.dynamique.regle.formule")} />
+            <ChampFormuleDynamique key={r.formule} modele={modele} definition={def.id} champ={{type:"regle",index:i}} contexte={contexteCompletion} valeur={r.formule} onValider={(v) => onDefinir({ ...dyn, regles: dyn.regles.map((x, k) => (k === i ? { ...x, formule: v } : x)) })} disabled={lecture} maxLength={500} aria-label={t("planche.dynamique.regle.formule")} />
             <button type="button" disabled={lecture} onClick={() => onDefinir({ ...dyn, regles: dyn.regles.filter((_, k) => k !== i) })} aria-label={t("planche.dynamique.regle.retirer", { attribut: r.attribut, objet: nomObjet(r.objet) })} title={t("planche.dynamique.regle.retirer", { attribut: r.attribut, objet: nomObjet(r.objet) })}><IconeSandbox nom="fermer" /></button>
           </div>
         ))}

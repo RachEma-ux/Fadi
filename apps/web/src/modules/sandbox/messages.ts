@@ -9,6 +9,12 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "planche.formules.completion": "Suggestions de formule",
+  "planche.formules.graphe": "Graphe des dépendances",
+  "planche.formules.cycle": "Dépendance circulaire : {noms}.",
+  "planche.formules.manquants": "Références introuvables : {noms}.",
+  "planche.formules.aucun-lien": "Aucune dépendance de formule.",
+  "planche.formules.pilote": "pilote",
   "planche.ajuster-dynamique.titre": "Ajuster à la face",
   "planche.ajuster-dynamique.mode": "Mesure de pose",
   "planche.ajuster-dynamique.face": "Dimensions de la face",
@@ -8015,6 +8021,12 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "planche.formules.completion": "Formula suggestions",
+  "planche.formules.graphe": "Dependency graph",
+  "planche.formules.cycle": "Circular dependency: {noms}.",
+  "planche.formules.manquants": "Missing references: {noms}.",
+  "planche.formules.aucun-lien": "No formula dependencies.",
+  "planche.formules.pilote": "drives",
   "planche.ajuster-dynamique.titre": "Fit to face",
   "planche.ajuster-dynamique.mode": "Placement measurement",
   "planche.ajuster-dynamique.face": "Face dimensions",

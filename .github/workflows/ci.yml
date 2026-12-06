@@ -1946,6 +1946,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ajuster-dynamique node apps/web/e2e/planche-ajuster-dynamique.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 5, Formules aidées — saisie native, graphe des dépendances, refus expliqué, clavier et 412 px (apps/web/e2e/planche-formules-aidees.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-formules-aidees node apps/web/e2e/planche-formules-aidees.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
