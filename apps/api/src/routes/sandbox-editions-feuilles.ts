@@ -2,7 +2,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import QRCode from "qrcode";
-import { cadrerNuagesRevision, comparerInstantanesRevision, composerFeuille, hachuresTropDenses, IDENTIFIANT_PLANCHE, lireModelePlanche, pdfFeuilles, relirePdf, type LibellesFeuille, type InstantaneRevision, type PrimitiveFeuille } from "@parcours/sandbox-planche-model";
+import { cadrerNuagesRevision, comparerInstantanesRevision, composerFeuille, etatsGabaritDocumentaire, hachuresTropDenses, IDENTIFIANT_PLANCHE, lireModelePlanche, pdfFeuilles, relirePdf, type LibellesFeuille, type InstantaneRevision, type PrimitiveFeuille } from "@parcours/sandbox-planche-model";
+import { ServiceRefuse, exigerUsage, sourcePubliee, terrainActive } from "../lib/geodata/terrain/services.js";
+import { geodataActive } from "../lib/geodata/acces.js";
 import { pool } from "../db/client.js";
 
 const JETON = /^[A-Za-z0-9_-]{32}$/;
@@ -138,11 +140,35 @@ sandboxEditionsFeuillesRouter.post("/:id/feuilles/:feuille/editions", async (req
       await db.query("ROLLBACK");
       return void res.status(409).json({ error: "limite_editions" });
     }
+    const modificatif = f.gabaritDocumentaire?.type === "modificatif";
     const courant = await db.query<{ jeton_courant: string; instantane: InstantaneRevision }>(`SELECT jeton_courant, instantane FROM sandbox_feuille_editions
       WHERE proprietaire_id = $1 AND planche_id = $2 AND feuille_id = $3 AND organisation_id IS NOT DISTINCT FROM $4
-      ORDER BY ordre DESC LIMIT 1`, [auteur, id, feuille, entree.organisation]);
+        AND (NOT $5::boolean OR revoque_le IS NULL)
+      ORDER BY ordre DESC LIMIT 1`, [auteur, id, feuille, entree.organisation, modificatif]);
     const nom = [f.numero, f.nom].filter(Boolean).join(" ");
-    const page = composerFeuille(modele, { ...f, indice: entree.indice }, courants, true);
+    const attestationsTerrain = new Map<string, string>();
+    if (f.gabaritDocumentaire?.type === "site" && geodataActive() && terrainActive()) {
+      try {
+        for (const version of f.gabaritDocumentaire.versionsSite ?? []) {
+          const s = await sourcePubliee(db, version);
+          exigerUsage(s, "export");
+          if (entree.organisation) exigerUsage(s, "partage");
+          // Ne remplace jamais une version retirée. Aucune donnée de la source refusée ne quitte ce service.
+          attestationsTerrain.set(version, [s.titre, s.attribution].filter(Boolean).join(" · "));
+        }
+      } catch (err) {
+        if (!(err instanceof ServiceRefuse)) throw err;
+        await db.query("ROLLBACK");
+        return void res.status(422).json({ error: "gabarit_incomplet" });
+      }
+    }
+    const page = composerFeuille(modele, { ...f, indice: entree.indice }, { ...courants, attestationsTerrain }, true);
+    const reference = courant.rows[0]?.instantane;
+    const comparatifVerifie = modificatif && !!reference && !!page.revision &&
+      comparerInstantanesRevision(reference, page.revision).genre === "compare";
+    if (etatsGabaritDocumentaire(f, page.fenetres, comparatifVerifie ? new Set(["comparatif"]) : undefined).some(x => x.etat !== "prete")) {
+      await db.query("ROLLBACK"); return void res.status(422).json({ error: "gabarit_incomplet" });
+    }
     if (hachuresTropDenses([page])) { await db.query("ROLLBACK"); return void res.status(422).json({ error: "sortie_non_imprimable" }); }
     const ancien = courant.rows[0]?.instantane;
     const instantane = page.revision!;
