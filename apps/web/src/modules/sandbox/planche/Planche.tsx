@@ -23,6 +23,8 @@ import {
   boiteOccurrence,
   cibleDans,
   configurerTexte3D,
+  groupesFacesCoupe,
+  materialiserFacesCoupe,
   lireAlignementTexte3D,
   lireAxesMesure,
   contexte as contexteDe,
@@ -9084,7 +9086,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       selection: selectionRef.current.length,
       phases: Object.values(hist.present.modele.annotations?.balises ?? {}).some((b) => b.phase !== undefined),
     });
-  const disponibiliteCommandeScene = (id: IdCommandeScene) => disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0, plan: planChoisi() !== null, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]) });
+  const disponibiliteCommandeScene = (id: IdCommandeScene) => {
+    const plan = planChoisi();
+    return disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0,
+      plan: plan !== null, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]),
+      dans: cheminRef.current.length > 0,
+      facesCoupe: plan && (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") ? groupesFacesCoupe(histRef.current.present.modele, plan).length : 0 });
+  };
   const disponibiliteCommandeGabarit = (id: IdCommandeGabarit) => disponibiliteGabarit(id, { balises: Object.keys(hist.present.modele.annotations?.balises ?? {}).length, choisi: gabaritChoisi !== "" });
   const modifierBaliseL4 = (id: string, v: ChangementBalise): boolean => {
     try {
@@ -9167,6 +9175,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setEditionScenes({ genre: "scene", id: sceneActive });
     }
     const plan = planChoisi()!;
+    if (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") {
+      const r = materialiserFacesCoupe(histRef.current.present.modele, plan, id === "creer-faces-coupe" ? "creer" : "actualiser");
+      if (!r.ok) { setMessage(t(`planche.scene.f10.erreur.${r.erreur}`)); return; }
+      setPanneau("info-entite");
+      return operer(t(`planche.scene.${id}`), () => ({ modele: r.modele, message: t("planche.scene.f10.fait", { n: String(r.faces) }) }));
+    }
     if (id === "avancer-coupe" || id === "reculer-coupe") return operer(t(`planche.scene.${id}`), (m) => ({ modele: decalerPlan(m, plan, id === "avancer-coupe" ? pasCoupe : -pasCoupe).modele }));
     operer(t("planche.scene.scene-face-coupe"), (m) => {
       const r = ajouterScenes(m, [sceneFaceCoupe(m, plan, echelleCoupe, vueRef.current?.lireOptions().modeFace)]);

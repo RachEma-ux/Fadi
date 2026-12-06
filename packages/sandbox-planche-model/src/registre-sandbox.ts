@@ -737,6 +737,8 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  c("creer-faces-coupe", "scene", "layers-intersect-2", "Ctrl+Maj+Espace, Maj+S, C", "panneau-info-entite", true),
+  c("actualiser-faces-coupe", "scene", "rotate-rectangle", "Ctrl+Maj+Espace, Maj+S, A", "panneau-info-entite", true),
   // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
   // partagée avec F12 (règle 21a), rubrique « Scènes ».
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),

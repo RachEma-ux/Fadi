@@ -436,6 +436,12 @@ export function SectionPlanCoupe({
         <ChampValide valeur={plan.profondeur !== undefined ? `${nb(plan.profondeur, separateur)} m` : ""} desactive={lecture} etiquette={t("planche.coupe.profondeur")} attribut="data-planche-coupe-profondeur" onValider={(x) => { if (!x.trim()) return onProfondeur(null); const v = lireNombre(x); return v !== null && v > 0 && onProfondeur(v); }} />
       </label>
       <p className="inspecteur-aide">{t("planche.coupe.profondeur.aide")}</p>
+      <h4>{t("planche.scene.f10.titre")}</h4>
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scene.f10.titre")}>
+        <BoutonCommande id="creer-faces-coupe" disponibilite={disponibilite} executer={executer} />
+        <BoutonCommande id="actualiser-faces-coupe" disponibilite={disponibilite} executer={executer} />
+      </div>
+      <p className="inspecteur-aide">{t("planche.scene.f10.aide")}</p>
       <h4>{t("planche.coupe.scene")}</h4>
       <label className="planche-accrochage-champ">
         {t("planche.scene.echelle")}
