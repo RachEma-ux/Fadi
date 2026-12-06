@@ -111,18 +111,24 @@ export function validerCoucheChamp(c: CoucheChamp): MotifChamp[] {
 
 /**
  * Contrôle léger avant échantillonnage (O(pas), sans parcourir les valeurs) : identité, repère, unité, preuve, instants
- * valides et ordonnés. Les cellules voisines sont contrôlées par l'échantillonnage lui-même ; `validerCoucheChamp` reste le
+ * valides et ordonnés, et géométrie de grille stable. Les cellules voisines sont contrôlées par l'échantillonnage lui-même ; `validerCoucheChamp` reste le
  * contrôle complet, à faire une fois à la réception de la couche.
  */
 function recevablePourEchantillon(c: CoucheChamp): boolean {
   if (!texte(c.id) || !texte(c.revision) || !texte(c.repere?.crs) || c.repere.axes !== "x-est_y-nord" || !verifierPreuveAnalytique(c.resultat) || !c.pas.length) return false;
   if (c.sorte === "scalaire" ? !texte(c.unite) || c.unite !== c.resultat.unit : c.unite !== "m/s" || c.cadre !== "east_north" || c.resultat.unit !== "m/s") return false;
   let precedent = -Infinity;
+  let grilleReference: ChampRegulier | undefined;
   for (const p of c.pas) {
     if (!instantValide(p.instant)) return false;
     const t = Date.parse(p.instant);
     if (t <= precedent) return false;
     precedent = t;
+    const grilles = "grille" in p ? [p.grille] : [p.u, p.v];
+    for (const grille of grilles) {
+      if (grilleReference && !memeGrille(grilleReference, grille)) return false;
+      grilleReference ??= grille;
+    }
   }
   return true;
 }
@@ -200,6 +206,7 @@ export function evaluerRecit(r: RecitAnalytique, disponibles: { readonly champs:
   const motifs = new Set<MotifRecit>();
   if (!texte(r.id) || !texte(r.revision) || !texte(r.titre)) motifs.add("identite");
   if (!r.etapes.length) motifs.add("etapes");
+  const racineInvalide = motifs.size > 0;
   const ids = new Set<string>();
   const etapes = r.etapes.map((e): EtapeEvaluee => {
     const m = new Set<MotifRecit>();
@@ -214,10 +221,14 @@ export function evaluerRecit(r: RecitAnalytique, disponibles: { readonly champs:
       const trouve = ref.sorte === "champ" ? disponibles.champs.find((c) => c.id === ref.id) : disponibles.resultats.find((x) => x.id === ref.id);
       if (!trouve) { m.add("reference-inconnue"); niveaux.push("E0"); continue; }
       if (trouve.revision !== ref.revision) { m.add("revision-perimee"); niveaux.push("E0"); continue; }
-      if (ref.sorte === "champ" && validerCoucheChamp(trouve as CoucheChamp).length) { m.add("reference"); niveaux.push("E0"); continue; }
+      if (ref.sorte === "champ") {
+        const champ = trouve as CoucheChamp;
+        if (validerCoucheChamp(champ).length) { m.add("reference"); niveaux.push("E0"); continue; }
+        if (e.instant !== undefined && encadrer(champ.pas, e.instant) === null) { m.add("instant"); niveaux.push("E0"); continue; }
+      }
       niveaux.push(niveauScientifique(ref.sorte === "champ" ? (trouve as CoucheChamp).resultat : (trouve as ResultatAnalytique)));
     }
-    const niveau = m.size ? "E0" : niveauMinimal(niveaux);
+    const niveau = racineInvalide || m.size ? "E0" : niveauMinimal(niveaux);
     for (const x of m) motifs.add(x);
     return { id: e.id, niveau, mention: capacitesRendu(niveau).mention, motifs: [...m] };
   });
