@@ -1,3 +1,4 @@
+import { cadrerSerieFacades } from "./cadrage-facades.js";
 /** F10.5 : exporter quatre façades avec une emprise papier et une échelle communes, sans modifier les scènes. */
 import { directionNord, estEmplacement } from "./emplacement.js";
 import type { Modele } from "./geometrie-libre.js";
@@ -38,18 +39,18 @@ export function facadesEchelleCommune(m: Modele, echelle: number): Resultat {
   }));
   const cadres = vues.flatMap(({ plan }) => plan.cadre ? [plan.cadre] : []);
   if (cadres.length !== 4 || vues.every((v) => !v.plan.traits.some((t) => t.classe === "vu"))) return { ok: false, erreur: "vide" };
-  const largeur = Math.max(...cadres.map((c) => c.max.x - c.min.x));
-  const y0 = Math.min(...cadres.map((c) => c.min.y));
-  const y1 = Math.max(...cadres.map((c) => c.max.y));
+  const cadresCommuns = cadrerSerieFacades(cadres);
+  if (!cadresCommuns) return { ok: false, erreur: "vide" };
+  const ref = cadresCommuns[0]!;
+  const largeur = ref.max.x - ref.min.x;
+  const y0 = ref.min.y, y1 = ref.max.y;
   const largeurMm = Math.round((largeur * 1000 / echelle + 20) * 1000) / 1000;
   const hauteurMm = Math.round(((y1 - y0) * 1000 / echelle + 20) * 1000) / 1000;
   if (!Number.isFinite(largeurMm) || !Number.isFinite(hauteurMm) || Math.max(largeurMm, hauteurMm) > 8000) return { ok: false, erreur: "format" };
-  const facade = (v: typeof vues[number]): FacadeCommune => {
-    const c = v.plan.cadre!;
+  const facade = (v: typeof vues[number], i: number): FacadeCommune => {
+    const c = cadresCommuns[i]!;
     const centre = (c.min.x + c.max.x) / 2;
-    const plan: PlanProjete = { ...v.plan, cadre: {
-      min: { x: centre - largeur / 2, y: y0 }, max: { x: centre + largeur / 2, y: y1 },
-    } };
+    const plan: PlanProjete = { ...v.plan, cadre: c };
     return { id: v.id, axeVue: v.axeVue, cadre: { centreX: centre, centreY: (y0 + y1) / 2, largeur: largeur + 0.02 * echelle, hauteur: y1 - y0 + 0.02 * echelle }, fichier: `${repere === "nord-declare" ? v.id : "axe-" + v.axe}.svg`,
       svg: svgPlan(plan, m, { echelle, cachees: "masquees", traits: { vu: 0.18, coupe: 0.5, cache: 0.13 } }) };
   };
