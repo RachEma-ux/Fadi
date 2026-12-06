@@ -71,3 +71,11 @@
     gap: 0;
   }
 }
+
+/* F11.2 : table scrollable au toucher et choix repérable au clavier. */
+.planche-nomenclatures .planche-table-nomenclature { max-width: 100%; overflow: auto; }
+.planche-nomenclatures .planche-nomenclature-pastille {
+  display: inline-block; width: .85em; height: .85em; margin-inline-end: .2em;
+  border-radius: .15em; border: 1px solid currentColor;
+}
+.planche-nomenclatures button[aria-pressed="true"] { outline: 2px solid var(--atelier-accent); }

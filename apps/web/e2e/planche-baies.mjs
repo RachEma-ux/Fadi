@@ -171,6 +171,23 @@ await page.locator("[data-planche-deux-temps-resultat='outil:baie']").waitFor();
 check("recherche « baie » : l'outil Baie est trouvé", true);
 await page.keyboard.press("Escape");
 
+// F11.3 : les vrais métrés du mur reprennent la baie restante et l'orientation n'est pas inventée.
+await page.locator("[data-planche-panneau-icone='metres']").click();
+await page.locator("[data-planche-f11-onglet='parois']").click();
+const parois=page.locator("[data-planche-f11-parois='parois']");
+await parois.locator("[data-planche-f11-parois-portee]").selectOption("tout");
+const mur=parois.locator("[data-planche-paroi]");
+await mur.locator("summary").click();
+const mFinal=(await murs())[0], baieFinale=mFinal.baies[0];
+const netAttendu=4*mFinal.hauteur-baieFinale.largeur*baieFinale.hauteur;
+check("F11.3 : mur brut moins la baie native, déduction détaillée",
+  Math.abs(Number(await mur.locator("[data-planche-paroi-net]").getAttribute("data-planche-paroi-net"))-netAttendu)<1e-7
+  && (await mur.innerText()).includes("P1"));
+await page.locator("[data-planche-f11-onglet='enveloppe']").click();
+check("F11.3 : pas de secteurs d’orientation sans nord déclaré",
+  (await page.locator("[data-planche-f11-parois='enveloppe']").innerText()).includes("Orientation non évaluée")
+  && await page.locator("[data-planche-paroi-secteur]").count()===0);
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs) {

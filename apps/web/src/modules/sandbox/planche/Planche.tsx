@@ -878,6 +878,8 @@ import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
+import { OngletsNomenclatures, PanneauNomenclatures, type OngletMetres } from "./panneau-nomenclatures";
+import { PanneauParois } from "./panneau-parois";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
@@ -6922,6 +6924,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * à chaque rendu par le modèle (coordonnées du monde, imbrications et échelle comprises).
    */
   const [porteeMetres, setPorteeMetres] = useState<PorteePanneauMetres>("selection");
+  const [ongletMetres, setOngletMetres] = useState<OngletMetres>("metres");
+  const surlignerNomenclature = useCallback((faces?: readonly string[], occurrences?: readonly string[]) => {
+    vueRef.current?.surlignerNomenclature(faces, occurrences);
+  }, []);
+
   const [noteMetres, setNoteMetres] = useState<string | null>(null);
   // Cliquer une ligne choisit ses objets : la portée « Sélection » garde alors l'ensemble mesuré, sans se réduire à la ligne.
   const metresMesuresRef = useRef<readonly string[]>([]);
@@ -17562,7 +17569,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 />
               </>
             )}
-            {panneau === "metres" && metreCourant && (
+            {panneau === "metres" && <OngletsNomenclatures ouvert={ongletMetres} onChoisir={setOngletMetres} />}
+            {panneau === "metres" && (ongletMetres === "parois" || ongletMetres === "enveloppe") && (
+              <PanneauParois onglet={ongletMetres} modele={hist.present.modele} portee={porteeMetres}
+                selection={metresMesuresRef.current} onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
+                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+            )}
+            {panneau === "metres" && (ongletMetres === "matieres" || ongletMetres === "composants") && (
+              <PanneauNomenclatures key={ongletMetres} onglet={ongletMetres} modele={hist.present.modele}
+                portee={porteeMetres} selection={metresMesuresRef.current} chemin={cheminRef.current}
+                visible={vueRef.current?.lireInventaireVisible()} nombreChoisis={metresMesuresRef.current.length}
+                onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
+                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+            )}
+            {panneau === "metres" && ongletMetres === "metres" && metreCourant && (
               <PanneauMetres
                 metre={metreCourant}
                 portee={porteeMetres}
