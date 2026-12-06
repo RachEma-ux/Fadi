@@ -6,6 +6,14 @@ import { CHEMIN_MCP_PLANCHE } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_AGENTS = "/sandbox/agents";
 
+export interface DemandeVueAgent {
+  readonly id:string; readonly nomJeton:string; readonly type:"capture"|"selection";
+  readonly version:number; readonly expiration:number;
+}
+export type ReponseVueAgent= {readonly type:"refus"}
+  | {readonly type:"capture";readonly png:string}
+  | {readonly type:"selection";readonly ids:readonly string[];readonly chemin:readonly string[]};
+
 export interface JetonAgentLu {
   readonly id: string;
   readonly nom: string;
@@ -54,6 +62,8 @@ async function appeler<T>(chemin: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiAgentsPlanche = {
+  demandesVue: (plancheId:string,version:number,signal?:AbortSignal) => appeler<{demandes:DemandeVueAgent[]}>(`/vue/${encodeURIComponent(plancheId)}?version=${version}`,signal?{signal}:{}).then(x=>x.demandes),
+  repondreVue: (id:string,version:number,reponse:ReponseVueAgent) => appeler<{ok:true}>(`/vue/${encodeURIComponent(id)}/reponse`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version,reponse})}),
   jetons: () => appeler<{ jetons: JetonAgentLu[] }>("/jetons").then((r) => r.jetons),
   journal: () => appeler<{ evenements: EvenementAgentLu[] }>("/journal").then((r) => r.evenements),
   creer: (nom: string, motDePasse: string, plancheId: string | null, joursValidite: number) =>

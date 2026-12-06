@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import { adresseServeurAgents, apiAgentsPlanche, commandeRelaisLocal, RefusAgents, type EvenementAgentLu, type JetonAgentCree, type JetonAgentLu } from "./agents-client";
+import { adresseServeurAgents, apiAgentsPlanche, commandeRelaisLocal, RefusAgents, type DemandeVueAgent, type ReponseVueAgent, type EvenementAgentLu, type JetonAgentCree, type JetonAgentLu } from "./agents-client";
 
 const deux = (n: number) => String(n).padStart(2, "0");
 /** « 15.12.2026 » */
@@ -41,12 +41,12 @@ const messageRefus = (e: unknown): string => t(e instanceof RefusAgents ? (MESSA
 
 /** Ce que l'agent a fait, en une ligne du journal. */
 export function ligneJournalAgent(e: EvenementAgentLu): string {
-  const quoi =
-    e.outil === "planche_lire"
-      ? e.plancheId === null
-        ? t("planche.agents.journal.hors-portee")
-        : t("planche.agents.journal.lire", { planche: e.nomPlanche ?? e.plancheId })
-      : e.outil === "planche_lister" ? t("planche.agents.journal.lister") : t("planche.agents.journal.autre", { outil: e.outil ?? "" });
+  const cle = e.outil === "planche_lire" ? "planche.agents.journal.lire"
+    : e.outil === "planche_quantites" ? "planche.agents.journal.quantites"
+    : e.outil === "planche_selection" ? "planche.agents.journal.selection"
+    : e.outil === "planche_capture" ? "planche.agents.journal.capture" : null;
+  const quoi = cle ? e.plancheId === null ? t("planche.agents.journal.hors-portee") : t(cle, { planche: e.nomPlanche ?? e.plancheId })
+    : e.outil === "planche_lister" ? t("planche.agents.journal.lister") : t("planche.agents.journal.autre", { outil: e.outil ?? "" });
   return e.nomJeton ? `${heureAgent(e.le)} · ${e.nomJeton} : ${quoi}` : `${heureAgent(e.le)} · ${quoi}`;
 }
 
@@ -61,9 +61,11 @@ export interface PropsPanneauAgents {
   readonly picto: PictogrammeRegistre;
   readonly origine: string;
   readonly onFermer: () => void;
+  readonly versionVue: number | null;
+  readonly lireVue: (d:DemandeVueAgent) => Promise<ReponseVueAgent>;
 }
 
-export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer }: PropsPanneauAgents) {
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue }: PropsPanneauAgents) {
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
   const [nom, setNom] = useState("");
@@ -74,6 +76,39 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer 
   const [relais, setRelais] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+
+  const [demandes,setDemandes]=useState<readonly DemandeVueAgent[]>([]);
+  const [envoiVue,setEnvoiVue]=useState(false);
+  const [avisVue,setAvisVue]=useState<string|null>(null);
+  useEffect(()=>{
+    setDemandes([]);setAvisVue(null);
+    if(versionVue===null)return;
+    const controle=new AbortController();
+    let enCours=false;
+    const rafraichir=async()=>{
+      if(enCours)return;enCours=true;
+      try{
+        const ds=await apiAgentsPlanche.demandesVue(plancheId,versionVue,controle.signal);
+        if(!controle.signal.aborted)setDemandes(ds.filter(d=>d.expiration>Date.now()));
+      }catch{if(!controle.signal.aborted)setDemandes([]);}
+      finally{enCours=false;}
+    };
+    void rafraichir();
+    const timer=setInterval(()=>{if(document.visibilityState==="visible")void rafraichir();},8000);
+    return ()=>{controle.abort();clearInterval(timer);};
+  },[plancheId,versionVue]);
+
+  const repondre=async(d:DemandeVueAgent,accepter:boolean)=>{
+    if(envoiVue||d.version!==versionVue||d.expiration<=Date.now())return;
+    setEnvoiVue(true);setAvisVue(null);
+    try{
+      const r:ReponseVueAgent=accepter?await lireVue(d):{type:"refus"};
+      await apiAgentsPlanche.repondreVue(d.id,d.version,r);
+      setDemandes(ds=>ds.filter(e=>e.id!==d.id));
+      setAvisVue(t(r.type==="refus"?"planche.agents.vue.non-evaluee":"planche.agents.vue.envoyee"));
+    }catch{setAvisVue(t("planche.agents.vue.non-evaluee"));}
+    finally{setEnvoiVue(false);}
+  };
 
   const charger = useCallback(async () => {
     try {
@@ -143,6 +178,15 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer 
       </header>
       <div className="canevas-panneau-corps planche-agents-corps">
         <p className="planche-agents-note">{t("planche.agents.note")}</p>
+        {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>
+          <h4>{t("planche.agents.vue.titre")}</h4>
+          {demandes.map(d=><div key={d.id} data-planche-agents-demande={d.id}>
+            <p>{t(d.type==="capture"?"planche.agents.vue.demande-capture":"planche.agents.vue.demande-selection",{nom:d.nomJeton})}</p>
+            <button type="button" disabled={envoiVue} onClick={()=>void repondre(d,true)} data-planche-agents-autoriser>{t("planche.agents.vue.autoriser")}</button>{" "}
+            <button type="button" disabled={envoiVue} onClick={()=>void repondre(d,false)} data-planche-agents-refuser>{t("planche.agents.vue.refuser")}</button>
+          </div>)}
+        </section>}
+        {avisVue&&<p role="status">{avisVue}</p>}
 
         {cree ? (
           <div className="planche-agents-cree" role="status" data-planche-agents-cree>

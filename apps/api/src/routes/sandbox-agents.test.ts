@@ -105,7 +105,7 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await request(app).get("/mcp/planche")).status).toBe(405);
     const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
     expect(init.body.result.serverInfo.name).toBe("fadi-planche");
-    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire"]);
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture"]);
   });
 
   it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
@@ -143,6 +143,57 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await outil(toutes.jeton, "planche_lire", { plancheId: "absente" })).structuredContent.error).toBe("not_found");
     // Le dernier usage est noté.
     expect((await a.get("/sandbox/agents/jetons")).body.jetons.every((j: { dernierUsageLe: string | null }) => j.dernierUsageLe !== null)).toBe(true);
+  });
+
+  it("quantités natives versionnées : surface 12 m², volume non évalué et aucun changement de Planche", async () => {
+    const a = await compte("agents-metres-a@example.com"), b = await compte("agents-metres-b@example.com");
+    await enregistrer(a, "maison", "Maison Morel");
+    await enregistrer(a, "garage", "Garage");
+    await enregistrer(b, "maison", "Maison autre");
+    const une = await creerJeton(a, "maison"), autre = await creerJeton(b, null), q = { plancheId: "maison" };
+    const avant = await outil(une.jeton, "planche_lire", q);
+    const mesure = await outil(une.jeton, "planche_quantites", q);
+    expect(mesure.isError).toBe(false);
+    expect(mesure.structuredContent).toMatchObject({ id: "maison", version: 1, source: "version_enregistree",
+      unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { aretes: 14, faces: 12, volume: null, volumeEtat: "non_evalue" } });
+    expect(mesure.structuredContent).not.toHaveProperty("modele");
+    expect((await outil(autre.jeton, "planche_quantites", q)).structuredContent.nom).toBe("Maison autre");
+    expect((await outil(une.jeton, "planche_quantites", { plancheId: "garage" })).structuredContent.error).toBe("not_found");
+    const apres = await outil(une.jeton, "planche_lire", q);
+    expect(apres.structuredContent).toEqual(avant.structuredContent);
+    const e = await pool.query("SELECT outil, planche_id FROM sandbox_agents_journal WHERE jeton_id = $1 AND outil = $2 ORDER BY planche_id NULLS LAST", [une.id, "planche_quantites"]);
+    expect(e.rows).toEqual([{ outil: "planche_quantites", planche_id: "maison" }, { outil: "planche_quantites", planche_id: null }]);
+  });
+
+  it("capture : accord humain, même Planche/version et même jeton, une seule lecture", async () => {
+    const a=await compte("agents-vue-a@example.com"), b=await compte("agents-vue-b@example.com");
+    await enregistrer(a,"maison","A"); await enregistrer(b,"maison","B");
+    const jet=await creerJeton(a,"maison"), autre=await creerJeton(a,"maison","Autre"), tiers=await creerJeton(b,"maison");
+    const plancheId="maison", params={plancheId};
+    const attente=await outil(jet.jeton,"planche_capture",params);
+    expect(attente.structuredContent.etat).toBe("en_attente");
+    const demandeId=attente.structuredContent.demandeId as string, appel={plancheId,demandeId};
+    const chemin=`/sandbox/agents/vue/${demandeId}/reponse`;
+    const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/bYQAAAAASUVORK5CYII=";
+    const don={version:1,reponse:{type:"capture",png}};
+    expect((await request(app).post(chemin).set("Authorization",`Bearer ${jet.jeton}`).send(don)).status).toBe(401);
+    expect((await b.get("/sandbox/agents/vue/maison?version=1")).body.demandes).toEqual([]);
+    expect((await b.post(chemin).send(don)).status).toBe(404);
+    expect((await a.post(chemin).send({...don,version:2})).status).toBe(404);
+    expect((await outil(jet.jeton,"planche_capture",appel)).structuredContent.etat).toBe("en_attente");
+    expect((await a.post(chemin).send(don)).status).toBe(200);
+    for(const j of [autre,tiers]){
+      const r=await mcp(j.jeton,"tools/call",{name:"planche_capture",arguments:appel});
+      expect(r.body.result.structuredContent.etat).toBe("non_evalue");
+      expect(r.body.result.content.some((x:{type:string})=>x.type==="image")).toBe(false);
+    }
+    const r=await mcp(jet.jeton,"tools/call",{name:"planche_capture",arguments:appel});
+    expect(r.body.result.content[1]).toEqual({type:"image",mimeType:"image/png",data:png});
+    expect((await outil(jet.jeton,"planche_capture",appel)).structuredContent.etat).toBe("non_evalue");
+    const suivante=(await outil(jet.jeton,"planche_capture",params)).structuredContent.demandeId as string;
+    expect((await a.put("/sandbox/planches/maison").send({nom:"Nouvelle version",modele:dessin(),versionBase:1,operations:[]})).status).toBe(200);
+    expect((await a.post(`/sandbox/agents/vue/${suivante}/reponse`).send(don)).status).toBe(404);
+    expect((await outil(jet.jeton,"planche_capture",{plancheId,demandeId:suivante})).structuredContent.etat).toBe("non_evalue");
   });
 
   it("isole les comptes : le jeton d'un compte ne lit jamais les Planches d'un autre", async () => {

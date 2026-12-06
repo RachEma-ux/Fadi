@@ -12,11 +12,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
-  dansPorteeJeton, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  dansPorteeJeton, lireModelePlanche, metre, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { newId } from "./ids.js";
+import { pontAgents, reponsePontSchema, type ClePont, type TypePont } from "./sandbox-agents-pont.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -99,6 +100,7 @@ export async function revoquerJetonAgentPlanche(proprietaireId: string, id: stri
   if (!l) return null;
   if (!l.revoque_le) {
     await pool.query("UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND id = $2 AND revoque_le IS NULL", [proprietaireId, id]);
+    pontAgents.retireJeton(proprietaireId,id);
     await journal(proprietaireId, "humain", "jeton.revoquer", { jetonId: id });
   }
   return { id, revoque: true };
@@ -150,13 +152,67 @@ async function listerPlanches(ctx: ContexteAgentPlanche) {
   return { portee: ctx.portee === null ? "toutes" : "une", planches: r.rows.map(fiche) };
 }
 
-async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string): Promise<ResultatOutilMcpPlanche> {
+async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantites = false): Promise<ResultatOutilMcpPlanche> {
   const introuvable = { contenu: { error: "not_found", message: "Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur." }, erreur: true };
   if (!dansPorteeJeton(ctx.portee, plancheId)) return introuvable;
   const r = await pool.query<LignePlanche & { modele: unknown }>("SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [ctx.proprietaireId, plancheId]);
   const l = r.rows[0];
   if (!l) return introuvable;
-  return { contenu: { ...fiche(l), unite: "m", modele: l.modele }, erreur: false };
+  if (!quantites) return { contenu: { ...fiche(l), unite: "m", modele: l.modele }, erreur: false };
+  const modele = lireModelePlanche(l.modele);
+  if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible", quantites: null }, erreur: false };
+  const mesures = metre(modele, { portee: "tout" });
+  const volumeEtat = mesures.total.volume === null ? "non_evalue" : mesures.total.volumesEvalues < mesures.total.nombre ? "partiel" : "evalue";
+  return { contenu: { ...fiche(l), source: "version_enregistree", etat: "evalue",
+    unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { ...mesures.total, volumeEtat }, encombrement: mesures.encombrement,
+    lignes: mesures.lignes.slice(0, 200), lignesOmises: Math.max(0, mesures.lignes.length - 200),
+  }, erreur: false };
+}
+
+async function versionJetonPont(cle:Omit<ClePont,"version">):Promise<{version:number;nom_jeton:string}|null>{
+  const q=await pool.query<{version:number;nom_jeton:string}>(
+    `SELECT p.version, j.nom AS nom_jeton
+       FROM sandbox_planches p JOIN sandbox_agents_jetons j ON j.proprietaire_id=p.proprietaire_id
+       JOIN users u ON u.id=p.proprietaire_id
+      WHERE p.proprietaire_id=$1 AND p.id=$2 AND j.id=$3 AND (j.planche_id IS NULL OR j.planche_id=p.id)
+        AND j.revoque_le IS NULL AND j.expire_le>now() AND u.status='active'`,
+    [cle.compte,cle.planche,cle.destinataire]);
+  return q.rows[0]??null;
+}
+
+export async function demandesVueAgent(compte:string,planche:string,version:number){
+  const ds=pontAgents.enAttente(compte,planche,version);
+  const etats=await Promise.all(ds.map(d=>versionJetonPont(d)));
+  return ds.flatMap((d,i)=>etats[i]?.version===version?
+    [{id:d.id,nomJeton:etats[i]!.nom_jeton,type:d.type,version,expiration:d.expiration}]:[]);
+}
+
+export async function repondreVueAgent(compte:string,id:string,version:number,brut:unknown):Promise<boolean>{
+  const reponse=reponsePontSchema.safeParse(brut), d=pontAgents.demande(compte,id);
+  if(!reponse.success||!d||d.version!==version)return false;
+  const actif=await versionJetonPont(d);
+  return actif?.version===d.version&&pontAgents.repondre(d,id,reponse.data);
+}
+
+async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:string,id?:string):Promise<ResultatOutilMcpPlanche>{
+  const absent={contenu:{error:"not_found",message:"Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur."},erreur:true};
+  if(!dansPorteeJeton(ctx.portee,plancheId))return absent;
+  const k={compte:ctx.proprietaireId,destinataire:ctx.jetonId,planche:plancheId,type};
+  const ouvert=await versionJetonPont(k);
+  if(!ouvert)return absent;
+  const cle={...k,version:ouvert.version};
+  const base={source:"vue_autorisee",type,plancheId,version:cle.version};
+  const manque={contenu:{...base,etat:"non_evalue",resultat:null},erreur:false};
+  if(!id){
+    const d=pontAgents.ouvrir(cle,ouvert.nom_jeton);
+    if(!d)return manque;
+    return {contenu:{...base,etat:"en_attente",demandeId:d.id,expiration:d.expiration},erreur:false};
+  }
+  const e=pontAgents.prendre(cle,id);
+  if(e.etat==="attente")return {contenu:{...base,etat:"en_attente",demandeId:id},erreur:false};
+  if(e.etat!=="pret"||e.reponse.type==="refus")return manque;
+  if(e.reponse.type==="selection")return {contenu:{...base,etat:"evalue",resultat:{ids:e.reponse.ids,chemin:e.reponse.chemin}},erreur:false};
+  return {contenu:{...base,etat:"evalue",resultat:{mimeType:"image/png"}},imagePng:e.reponse.png,erreur:false};
 }
 
 export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {
@@ -164,8 +220,11 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): Gestionnaire
     appelerOutil: async (nom: NomOutilMcpPlanche, args) => {
       // Chaque appel est noté au journal ; une Planche n'y est nommée que si l'agent l'a effectivement lue (une demande
       // hors de la portée ou d'une Planche absente est notée sans Planche).
-      const r: ResultatOutilMcpPlanche = nom === "planche_lire" ? await lirePlanche(ctx, String(args["plancheId"])) : { contenu: await listerPlanches(ctx), erreur: false };
-      await journal(ctx.proprietaireId, "agent", "outil.appeler", { jetonId: ctx.jetonId, outil: nom, plancheId: nom === "planche_lire" && !r.erreur ? String(args["plancheId"]) : null });
+      const r: ResultatOutilMcpPlanche = nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
+        : nom === "planche_selection" || nom === "planche_capture"
+          ? await lireVueAgent(ctx, nom === "planche_capture" ? "capture" : "selection", String(args["plancheId"]), typeof args["demandeId"]==="string"?args["demandeId"]:undefined)
+          : await lirePlanche(ctx, String(args["plancheId"]), nom === "planche_quantites");
+      await journal(ctx.proprietaireId, "agent", "outil.appeler", { jetonId: ctx.jetonId, outil: nom, plancheId: nom !== "planche_lister" && !r.erreur ? String(args["plancheId"]) : null });
       return r;
     },
   };

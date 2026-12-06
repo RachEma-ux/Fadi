@@ -956,6 +956,8 @@ import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrica
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
+import { pngPourAgent } from "./agents-image";
+import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { PanneauPropositions } from "./panneau-propositions";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
@@ -10731,6 +10733,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     causeDernierChangementRef.current = null;
     emettreEvenementRef.current("projet.ouvert", { nom: nomAffiche(plancheDe(indexRef.current)) });
   }, [dessinCharge, paquetsInstalles]);
+  const lireVuePourAgent = async (d:DemandeVueAgent):Promise<ReponseVueAgent> => {
+    const refuse={type:"refus"} as const;
+    const planche=indexPlanches.courante,m=histRef.current.present.modele,vue=vueRef.current;
+    const nom=nomAffiche(plancheDe(indexRef.current,planche)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
+    const actuelle=()=>indexRef.current.courante===planche&&histRef.current.present.modele===m&&
+      vueRef.current===vue&&panneauRef.current==="agents"&&Date.now()<d.expiration&&
+      nomAffiche(plancheDe(indexRef.current,planche)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
+    if(readOnly||sessionUi!==null||!vue||!actuelle())return refuse;
+    const suivi=await lireSuivi();
+    if(suivi.versions[planche]!==d.version||suivi.empreintes?.[planche]!==await empreinteDessin(m,nom)||!actuelle())return refuse;
+    if(d.type==="selection"){
+      const ids=[...selectionRef.current],chemin=[...cheminRef.current];
+      if(ids.length>200||chemin.length>32)return refuse;
+      return {type:"selection",ids,chemin};
+    }
+    const png=await pngPourAgent(await vue.capture());
+    return png&&actuelle()?{type:"capture",png}:refuse;
+  };
   const sauvegardeVue = useRef<EtatSauvegarde>(etatSauvegarde);
   useEffect(() => {
     const avant = sauvegardeVue.current;
@@ -16445,7 +16465,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
       <BoutonAgents picto={COMMANDES_AGENTS[0]!.picto} ouvert={panneau === "agents"} onBasculer={() => setPanneau(panneau === "agents" ? null : "agents")} />
       {panneau === "agents" && (
-        <PanneauAgents plancheId={indexPlanches.courante} nomPlanche={nomCourant} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
+        <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
+          versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null} lireVue={lireVuePourAgent} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 
       {/* Volet : au bureau, `display: contents` (barre d'outils à gauche, pied en bas, comme avant) ; au téléphone,

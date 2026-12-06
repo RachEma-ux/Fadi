@@ -12,11 +12,13 @@
  */
 import express, { Router, type Response } from "express";
 import rateLimit from "express-rate-limit";
+import { z } from "zod";
+import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { verifyPassword } from "../lib/auth.js";
-import { creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
+import { demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
@@ -41,6 +43,20 @@ const essaisMotDePasse = rateLimit({
 export const sandboxAgentsRouter = Router();
 sandboxAgentsRouter.use(requireAuth);
 sandboxAgentsRouter.use(prive);
+const versionVue = z.number().int().positive().safe();
+sandboxAgentsRouter.get("/vue/:planche", async (req,res)=>{
+  const planche=String(req.params["planche"]), version=Number(req.query["version"]);
+  if(!IDENTIFIANT_PLANCHE.test(planche)||!versionVue.safeParse(version).success) return void res.status(400).json({error:"invalid_input"});
+  res.json({demandes:await demandesVueAgent(req.user!.id,planche,version)});
+});
+sandboxAgentsRouter.post("/vue/:id/reponse",express.json({limit:"250kb"}),async (req,res)=>{
+  const id=z.string().uuid().safeParse(String(req.params["id"]));
+  const corps=z.object({version:versionVue,reponse:z.unknown()}).strict().safeParse(req.body);
+  if(!id.success||!corps.success)return void res.status(400).json({error:"invalid_input"});
+  if(!await repondreVueAgent(req.user!.id,id.data,corps.data.version,corps.data.reponse))return void res.status(404).json({error:"not_found"});
+  res.json({ok:true});
+});
+
 sandboxAgentsRouter.use(express.json({ limit: "16kb" }));
 
 sandboxAgentsRouter.get("/jetons", async (req, res) => {

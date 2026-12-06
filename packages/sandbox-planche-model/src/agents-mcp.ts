@@ -28,7 +28,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_selection" | "planche_capture";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -56,6 +56,21 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
     inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
     annotations: lecture,
   },
+  {
+    name: "planche_quantites",
+    title: "Lire les quantités d’une Planche",
+    description: "Métrés natifs de la version enregistrée, dans la portée du jeton : longueurs, surfaces et volumes. Une quantité non évaluée est nulle au sens JSON, jamais remplacée par zéro.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
+    annotations: lecture,
+  },
+  ...(["selection", "capture"] as const).map((genre): OutilMcpPlanche => ({
+    name: genre === "selection" ? "planche_selection" : "planche_capture",
+    title: genre === "selection" ? "Demander la sélection courante" : "Demander une capture de la vue courante",
+    description: "Lecture ponctuelle soumise à l’accord de la personne dans la boîte Agents de cette Planche. Sans demandeId, demande la lecture ; avec l’identifiant rendu, lit le résultat une seule fois.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche,
+      demandeId: { type: "string", maxLength: 36, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" } }, required:["plancheId"] },
+    annotations: { ...lecture, idempotentHint:false },
+  })),
 ] as OutilMcpPlanche[]);
 
 /** Liste `tools/list` (champs MCP). */
@@ -88,6 +103,7 @@ export const dansPorteeJeton = (portee: PorteeJetonAgent, plancheId: string): bo
 export interface ResultatOutilMcpPlanche {
   readonly contenu: unknown;
   readonly erreur: boolean;
+  readonly imagePng?: string;
 }
 export interface GestionnairesMcpPlanche {
   appelerOutil: (nom: NomOutilMcpPlanche, args: Readonly<Record<string, unknown>>) => Promise<ResultatOutilMcpPlanche>;
@@ -99,7 +115,7 @@ const erreur = (id: IdJsonRpc, code: number, message: string) => ({ jsonrpc: "2.
 export type ReponseMcpPlanche = ReturnType<typeof reponse> | ReturnType<typeof erreur>;
 
 const INSTRUCTIONS =
-  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. Vous lisez seulement : rien n’est écrit dans la Planche par ce serveur.";
+  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés. Vous lisez seulement : rien n’est écrit dans la Planche par ce serveur.";
 
 /** Un message JSON-RPC 2.0 ; `null` pour une notification (aucune réponse). */
 export async function traiterMessageMcpPlanche(message: unknown, g: GestionnairesMcpPlanche): Promise<ReponseMcpPlanche | null> {
@@ -128,7 +144,7 @@ export async function traiterMessageMcpPlanche(message: unknown, g: Gestionnaire
       const invalide = argumentsMcpPlancheInvalides(outil, args);
       if (invalide) return erreur(id, -32602, invalide);
       const r = await g.appelerOutil(outil.name, args as Record<string, unknown>);
-      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }], structuredContent: r.contenu, isError: r.erreur });
+      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }, ...(r.imagePng===undefined?[]:[{type:"image",data:r.imagePng,mimeType:"image/png"}])], structuredContent: r.contenu, isError: r.erreur });
     }
     default:
       return erreur(id, -32601, `Méthode inconnue : ${m.method}`);
