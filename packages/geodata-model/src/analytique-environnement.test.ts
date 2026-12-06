@@ -10,3 +10,18 @@ describe("Primitives analytiques et environnementales",()=>{
  it("hors emprise, NoData et masque",()=>{expect(echantillonnerChamp(g,2,0)).toBeNull();expect(echantillonnerChamp({...g,values:[null,10,20,30]},.5,.5)).toBeNull();expect(echantillonnerChamp({...g,mask:[false,true,true,true]},.5,.5)).toBeNull()});
  it("vent synthétique et grille incompatible",()=>{const u={...g,values:[3,3,3,3]},v={...g,values:[4,4,4,4]};expect(echantillonnerVecteur({u,v,frame:'east_north',unit:'m/s'},.5,.5)).toEqual({u:3,v:4,speed:5});expect(echantillonnerVecteur({u,v:{...v,x0:1},frame:'east_north',unit:'m/s'},.5,.5)).toBeNull()});
 });
+
+describe("Entrées analytiques non typées", () => {
+  it("refuse un résultat incomplet ou du mauvais type, sans exception", () => {
+    for (const r of [null, 0, [], {}, {...result,id:1}, {...result,revision:null}, {...result,unit:"  "},
+      {...result,nature:"inconnue"}, {...result,inputs:[null]}, {...result,inputs:[{...result.inputs[0],rightsDecisionIds:[1]}]},
+      {...result,inputs:[{...result.inputs[0],rightsDecisionIds:[]}]}, {...result,inputs:new Array(1)},
+      {...result,inputs:[{...result.inputs[0],rightsDecisionIds:new Array(1)}]}, {...result,value:"0"}]) {
+      expect(verifierPreuveAnalytique(r)).toBe(false);
+    }
+  });
+  it("conserve séparément le zéro attesté et la valeur absente", () => {
+    expect(verifierPreuveAnalytique({...result,value:0})).toBe(true);
+    expect(verifierPreuveAnalytique({...result,value:null})).toBe(true);
+  });
+});
