@@ -61,4 +61,28 @@ describe("association de la grille aux faces générées", () => {
       return c?.genre === "niveau" && c.point.z === 2;
     })).toBe(true);
   });
+
+  it("efface les cotes engendrées avec leur groupe, jamais une cote manuelle (Codex #731)", async () => {
+    const { ajouterRectangle, effacerEntites, modeleVide, modifierAnnotations, pousserTirer, verrouillerOccurrences } = await import("./geometrie-libre.js");
+    const { materialiserFacesCoupe } = await import("./faces-coupe-liees.js");
+    const { lireGrilleLiee, poserGrilleNiveauxFacesCoupe } = await import("./grille-niveaux-faces.js");
+    const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const f = Object.values(r.racine.faces)[0]!;
+    const source = modifierAnnotations(pousserTirer(r, f.id, f.normale.z > 0 ? 3 : -3).modele, (a) => {
+      a.plansDeCoupe["p1"] = { id: "p1", origine: v3(0, 0, 1), normale: v3(0, 0, 1), u: v3(1, 0, 0), w: v3(0, 1, 0),
+        demiU: 3, demiW: 3, actif: true, inverse: false, nom: "Coupe" };
+      a.cotes["c9999"] = { id: "c9999", genre: "niveau", reference: "projet", point: v3(0, 0, 3), position: v3(0.6, 0.5, 3) };
+    }).modele;
+    const groupe = materialiserFacesCoupe(source, "p1", "creer");
+    if (!groupe.ok) throw new Error(groupe.erreur);
+    const grille = poserGrilleNiveauxFacesCoupe(groupe.modele, groupe.occurrence, 1);
+    if (!grille.ok) throw new Error(grille.erreur);
+    const engendrees = lireGrilleLiee(grille.modele.racine.occurrences[groupe.occurrence])!.cotes;
+    expect(engendrees).toHaveLength(12);
+    const libre = verrouillerOccurrences(grille.modele, [groupe.occurrence], false).modele;
+    const efface = effacerEntites(libre, [groupe.occurrence]).modele;
+    expect(efface.racine.occurrences[groupe.occurrence]).toBeUndefined();
+    expect(engendrees.every((x) => !efface.annotations?.cotes[x.cote])).toBe(true);
+    expect(efface.annotations?.cotes["c9999"]).toEqual(source.annotations?.cotes["c9999"]);
+  });
 });

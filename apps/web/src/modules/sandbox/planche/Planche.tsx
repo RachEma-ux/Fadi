@@ -7294,6 +7294,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const vue = vueRef.current;
       const boite = boiteDuDessin(m);
       if (!vue || !boite || cheminRef.current.length) return setErreurPlan(t("planche.plan.f105.erreur.image"));
+      // (Codex #731) Les SVG projettent toute la maquette : des PNG filtrés par la vue ne leur correspondraient plus.
+      const filtres = vue.lireOptions();
+      if (isolementRef.current?.ids.length || etageRef.current || filtres.etatTravaux !== "tout" || filtres.masquerReste ||
+          filtres.masquerSemblables) return setErreurPlan(t("planche.plan.f105.erreur.filtres"));
       facadesOccupeRef.current = true;
       setFacadesOccupe(true);
       const opts = vue.lireOptions();

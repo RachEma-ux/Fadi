@@ -1,5 +1,5 @@
 /** F10.4 : échantillonne une grille régulière dans le repère d'une face native, jamais dans un trou. */
-import { appliquer, baseDuPlan, ecrireRacineEtAnnotations, transformerNormale, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
+import { CLE_GRILLE_NIVEAUX_FACES, appliquer, baseDuPlan, ecrireRacineEtAnnotations, transformerNormale, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { sourceFacesCoupe } from "./reference-faces-coupe.js";
 import { dot, len, normalize, sub, v3, type Vec3 } from "./vecteur.js";
 
@@ -50,7 +50,7 @@ export function grilleNiveauxSurFace(f: FacePourGrilleNiveaux, pas: number): Gri
   return points.length ? { ok: true, points } : { ok: false, erreur: "vide" };
 }
 
-const CLE_GRILLE_NIVEAUX = "f10-grille-niveaux";
+const CLE_GRILLE_NIVEAUX = CLE_GRILLE_NIVEAUX_FACES;
 interface GrilleLiee {
   readonly format: "grille-niveaux/1";
   readonly pas: number;
