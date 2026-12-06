@@ -66,7 +66,7 @@ try {
   const faces = Object.keys((await modele()).racine.faces).sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
   check("dessin d'essai : deux faces", faces.length === 2);
   await choisir([faces[0]]);
-  await porte("b");
+  await porte("Shift+W");
   const pan = page.locator("[data-planche-panneau='materiaux']");
   const onglet = pan.locator("[data-planche-parametrique]");
   await onglet.waitFor();
