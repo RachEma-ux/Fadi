@@ -45,7 +45,7 @@ const lignes = panneau.locator("[data-planche-niveau]");
 const hote = page.locator("[data-planche-vue]");
 const canvas = page.locator("[data-planche-vue] canvas");
 
-// --- Deux niveaux, un objet sur chacun (niveau de travail, rectangle groupé) --------------------------------------------
+// --- Trois niveaux, un objet sur chacun (niveau de travail, rectangle groupé) --------------------------------------------
 await page.locator("[data-planche-panneau-icone='niveaux']").click();
 await panneau.waitFor();
 await panneau.locator("[data-planche-niveau-champ='nom']").fill("RDC");
@@ -55,9 +55,15 @@ await panneau.locator("[data-planche-commande='ajouter-niveau']").click();
 await lignes.first().waitFor();
 await panneau.locator("[data-planche-commande='ajouter-niveau']").click();
 await page.waitForFunction(() => document.querySelectorAll("[data-planche-niveau]").length === 2);
+await panneau.locator("[data-planche-commande='ajouter-niveau']").click();
+await page.waitForFunction(() => document.querySelectorAll("[data-planche-niveau]").length === 3);
 const niveaux = Object.values((await modele()).annotations?.niveaux ?? {});
 const rdc = niveaux.find((n) => n.nom === "RDC");
 const r1 = niveaux.find((n) => n.nom === "R+1");
+const r2 = niveaux.find((n) => n.nom === "R+2");
+if (!rdc || !r1 || !r2) throw new Error("F14.R : les trois niveaux RDC, R+1 et R+2 sont indispensables");
+check("F14.R : altitudes des trois niveaux 0,00 / 2,85 / 5,70",
+  [rdc,r1,r2].every((n,i)=>Math.abs(n.altitude - i*2.85)<1e-9));
 
 const objetSur = async (ligne, n) => {
   await ligne.click();
@@ -84,13 +90,16 @@ const objetSur = async (ligne, n) => {
   await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === k, n);
   await panneau.locator("[data-planche-commande='travailler-niveau']").click();
 };
-await objetSur(lignes.last(), 1);
-await objetSur(lignes.first(), 2);
+const ligneDe = (niveau) => lignes.filter({ hasText: niveau.nom });
+await objetSur(ligneDe(rdc), 1);
+await objetSur(ligneDe(r1), 2);
+await objetSur(ligneDe(r2), 3);
 let m = await modele();
 const occs = Object.values(m.racine.occurrences);
-check("un objet sur le RDC, un objet sur R+1", occs.some((o) => o.niveau === rdc.id) && occs.some((o) => o.niveau === r1.id), JSON.stringify(occs.map((o) => o.niveau)));
+check("F14.R : un objet distinct sur chacun des trois niveaux",
+  [rdc,r1,r2].every((n)=>occs.filter((o)=>o.niveau===n.id).length===1), JSON.stringify(occs.map((o) => o.niveau)));
 const toutes = await faces();
-check("sans étage isolé : tout est rendu, aucune coupe", toutes >= 2 && (await coupe()) === null, String(toutes));
+check("sans étage isolé : les trois faces sont rendues, aucune coupe", toutes === 3 && (await coupe()) === null, String(toutes));
 
 // --- Commande « Étage » en trois temps : sélecteur posé dans la vue --------------------------------------------------
 await hote.focus();
@@ -104,7 +113,7 @@ await sel.waitFor();
 check("Ctrl+Maj+Espace, Maj+B, E ouvre le sélecteur d'étage dans la vue", (await sel.count()) === 1 && (await sel.getAttribute("data-planche-etage")) === "tous");
 check("en-tête : icône et raccourci de la commande", (await sel.locator(".planche-etage-tete svg").count()) === 1 && ((await sel.locator(".planche-etage-tete kbd").textContent()) ?? "").includes("Maj+B, E"));
 const ordre = await sel.locator("[data-planche-etage-niveau]").evaluateAll((l) => l.map((x) => x.textContent.trim()));
-check("étages du plus haut au plus bas, puis « Tous les étages »", ordre[0].startsWith("R+1") && ordre[1].startsWith("RDC") && ordre[2] === "Tous les étages", ordre.join(" | "));
+check("étages du plus haut au plus bas, puis « Tous les étages »", ordre.length === 4 && ordre[0].startsWith("R+2") && ordre[1].startsWith("R+1") && ordre[2].startsWith("RDC") && ordre[3] === "Tous les étages", ordre.join(" | "));
 
 // --- Choisir R+1 : isolé, niveau de travail, coupe à +1,10 m ------------------------------------------------------------
 await sel.locator(`[data-planche-etage-niveau='${r1.id}']`).click();
@@ -118,6 +127,26 @@ check("R+1 devient le niveau de travail (plan de travail à +2,85 m)", Math.abs(
 await page.waitForFunction(() => document.querySelector("[data-planche-etage-coupe]")?.value === "1,10", null, { timeout: 10000 }).catch(() => {});
 check("hauteur de plan affichée : 1,10", (await sel.locator("[data-planche-etage-coupe]").inputValue()) === "1,10");
 await page.screenshot({ path: `${OUT}/1-etage-isole.png` });
+
+// --- F14.R : navigation réversible de niveau en niveau, sans édition du document.
+const pasAvantParcours = await pas();
+const capturerFace = async (niveau, altitude) => {
+  await sel.locator(`[data-planche-etage-niveau='${niveau.id}']`).click();
+  await page.waitForFunction(({id,z}) => {
+    const el = document.querySelector("[data-planche-etage]");
+    const crochet = window.fadiPlanche;
+    return el?.getAttribute("data-planche-etage")===id && Math.abs((crochet.coupeEtage()??-1)-z)<1e-9;
+  }, {id:niveau.id,z:altitude});
+  const contexte = await page.evaluate(() => window.fadiPlanche.contexteTravail().contexte);
+  check(`F14.R : ${niveau.nom}, une seule face, niveau de travail et coupe +${altitude} m`,
+    (await faces())===1 && contexte.plan==="xy" && Math.abs(contexte.repere?.origine.z-niveau.altitude)<1e-9 &&
+    (await panneau.locator("[data-planche-niveau-travail]").getAttribute("data-planche-niveau"))===niveau.id,
+    String(await faces()));
+};
+await capturerFace(r2,6.8);
+await capturerFace(rdc,1.1);
+await capturerFace(r1,3.95);
+check("F14.R : les changements d'étage ne modifient pas le document", (await pas())===pasAvantParcours);
 
 // --- Hauteur de plan réglée dans le sélecteur (un pas), refus hors de l'étage, colonne Coupe -------------------------
 const pas0 = await pas();
