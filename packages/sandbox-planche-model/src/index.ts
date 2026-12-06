@@ -185,3 +185,5 @@ export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
 
 export * from "./gltf-lot.js";
+export * from "./recadrer-nuage.js";
+export * from "./pose-plan-nuage.js";

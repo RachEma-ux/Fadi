@@ -303,7 +303,7 @@ export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "
 // ---------------------------------------------------------------- PLY
 
 /** (Étape 7f) Sommets et triangles d'un PLY, sans juger : un PLY sans faces est un nuage de points. */
-export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; readonly triangles: number[]; readonly couleurs: boolean } {
+export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; readonly triangles: number[]; readonly couleurs: boolean; readonly rgb16?: readonly number[] } {
   const tete = new TextDecoder("latin1").decode(octets.subarray(0, Math.min(octets.length, 65536)));
   const fin = /end_header\r?\n/.exec(tete);
   if (!tete.startsWith("ply") || !fin) throw new ErreurImport("illisible", "Ce fichier n'est pas un PLY (en-tête absent).");
@@ -323,13 +323,24 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
   }
   const TAILLES: Record<string, number> = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
   const positions: number[] = [];
+  const couleursBrutes: number[] = [];
   const triangles: number[] = [];
-  const debut = new TextEncoder().encode(tete.slice(0, fin.index + fin[0].length)).length;
+  // latin1 décode chaque octet en un caractère ; ne pas réencoder les commentaires en UTF-8.
+  const debut = fin.index + fin[0].length;
   const corps = octets.subarray(debut);
   const ve = elements.find((e) => e.nom === "vertex");
   if (!ve) throw new ErreurImport("illisible", "PLY sans élément vertex.");
   const ix = ["x", "y", "z"].map((c) => ve.props.findIndex((p) => p.nom === c && !p.liste));
   if (ix.some((i) => i < 0)) throw new ErreurImport("illisible", "PLY sans coordonnées x, y, z.");
+  const ic = ["red", "green", "blue"].map(n=>ve.props.findIndex(p=>p.nom===n&&!p.liste));
+  const maxCanal=(type:string)=>["uchar","uint8"].includes(type)?255:["ushort","uint16"].includes(type)?65535:["float","float32","double","float64"].includes(type)?1:null;
+  const maxRgb=ic.map(i=>i<0?null:maxCanal(ve.props[i]!.type));
+  const rgbPresent=maxRgb.every(m=>m!==null);
+  const stockerCouleur=(p:Prop,v:number)=>{
+    if(!rgbPresent)return;
+    const i=ic.indexOf(ve.props.indexOf(p));
+    if(i>=0)couleursBrutes.push(v);
+  };
   const nomListe = (p: Prop) => p.liste && (p.nom === "vertex_indices" || p.nom === "vertex_index");
   const ajouterFace = (ids: number[]) => {
     for (let k = 1; k + 1 < ids.length; k++) triangles.push(ids[0] as number, ids[k] as number, ids[k + 1] as number);
@@ -350,6 +361,7 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
             if (e === ve) {
               const c = ix.indexOf(e.props.indexOf(p));
               if (c >= 0) positions.push(v);
+              stockerCouleur(p,v);
             }
           }
         }
@@ -379,6 +391,7 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
             if (e === ve) {
               const c = ix.indexOf(e.props.indexOf(p));
               if (c >= 0) positions.push(v);
+              stockerCouleur(p,v);
             }
           }
         }
@@ -389,7 +402,15 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
   for (let k = 0; k < positions.length; k += 3) for (let c = 0; c < 3; c++) xyz[k + (ordre[c] as number)] = positions[k + c] as number;
   const nb = xyz.length / 3;
   if (triangles.some((x) => x < 0 || x >= nb)) throw new ErreurImport("illisible", "Indices PLY hors des sommets.");
-  return { xyz, triangles, couleurs: elements.some((e) => e.props.some((p) => p.nom === "red")) };
+  const ordreCouleurs=[...ic].sort((a,b)=>a-b).map(i=>ic.indexOf(i));
+  const rgb16:number[]=new Array(couleursBrutes.length);
+  let valides=rgbPresent&&couleursBrutes.length===xyz.length;
+  for(let k=0;valides&&k<couleursBrutes.length;k+=3)for(let c=0;c<3;c++){
+    const canal=ordreCouleurs[c]!,v=couleursBrutes[k+c]!,m=maxRgb[canal]!;
+    if(!Number.isFinite(v)||v<0||v>m||(m>1&&!Number.isInteger(v))){valides=false;break;}
+    rgb16[k+canal]=Math.round(v*65535/m);
+  }
+  return { xyz, triangles, couleurs: elements.some((e) => e.props.some((p) => p.nom === "red")), ...(valides?{rgb16}:{}) };
 }
 
 export function lirePly(octets: Uint8Array): LectureScene {

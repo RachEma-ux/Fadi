@@ -1,7 +1,7 @@
 /**
  * Recette « Nuage de points » de la Planche (cas 4 du catalogue des extensions, lot C4, étape 7f : D10-F23a-009) :
  * - Ctrl+Maj+Espace, Maj+I, N ouvre « Nuage de points » ; sans nuage, le panneau propose de charger un relevé ;
- * - LAZ et E57 refusés avec leur motif ;
+ * - LAZ illisible et E57 refusés avec leur motif ;
  * - un relevé LAS géoréférencé (pièce de 9,60 × 7,60 m, mur de refend) est archivé et posé en référence verrouillée,
  *   coin minimal à l'origine : fichier, points, boîte de découpe et points de la tranche affichés ;
  * - l'outil Ligne s'accroche à un point mesuré de la tranche avec l'écart au point visé ;
@@ -124,7 +124,7 @@ const charger = async (nom, octets) => {
   await page.waitForTimeout(400);
 };
 await charger("releve.laz", Buffer.from("LASF"));
-check("LAZ refusé avec son motif", ((await pan.locator("[data-planche-nuage-erreur]").textContent()) ?? "").includes("LAZ"));
+check("LAZ illisible refusé avec son motif", ((await pan.locator("[data-planche-nuage-erreur]").textContent()) ?? "").includes("LAZ"));
 await charger("releve.e57", Buffer.from("ASTM-E57"));
 check("E57 refusé avec son motif", ((await pan.locator("[data-planche-nuage-erreur]").textContent()) ?? "").includes("E57"));
 
@@ -210,12 +210,41 @@ const res = (await pan.locator("[data-planche-nuage-resultat='plan']").textConte
 const mm = /écart quadratique moyen (\d+) mm, plus grand écart (\d+) mm/.exec(res);
 check("Maj+N : plan ajusté sur 6 points, écarts de quelques millimètres", !!mm && res.includes("6 points choisis") && Number(mm[1]) <= 3 && Number(mm[2]) <= 4, res);
 await page.screenshot({ path: `${OUT}/plan-ajuste.png` });
+const avantPose=await page.evaluate(()=>({pas:window.fadiPlanche.pas(),faces:Object.keys(window.fadiPlanche.modele().racine.faces)}));
+await pan.locator('[data-planche-nuage-poser="travail"]').click();
+const repereAjuste=await page.evaluate(()=>window.fadiPlanche.contexteTravail().contexte.repere);
+check("le plan ajusté devient le plan de travail natif", Math.abs(repereAjuste?.z?.x??0)>.99,JSON.stringify(repereAjuste));
+await pan.locator('[data-planche-nuage-poser="face"]').click();
+await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1,avantPose.pas);
+const apr=await page.evaluate(ids=>Object.values(window.fadiPlanche.modele().racine.faces).find(f=>!ids.includes(f.id)),avantPose.faces);
+check("une face native est posée à l’ajustement en un pas",Math.abs(apr?.normale?.x??0)>.99);
+await vue.focus();await page.keyboard.press("Control+z");
+await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avantPose.pas);
+
 
 // Tranche hors du relevé : aucun point, rien à accrocher.
 await pan.locator("[data-planche-nuage-altitude]").fill("9000");
 check("tranche hors du relevé : aucun point", dansTranche((await pan.locator("[data-planche-nuage-boite]").textContent()) ?? "") === 0);
 await pan.locator("[data-planche-nuage-altitude]").fill("1100");
 check("la tranche change, les points choisis restent", ((await pan.locator("[data-planche-nuage-resultat]").textContent()) ?? "").includes("Points choisis : 6"));
+
+// Polygonal : le mode boîte continue d'exister. Une tentative trop courte ne remplace pas le filtre validé.
+await pan.locator('[data-planche-nuage-mode="polygone"]').click();
+await pan.locator("[data-planche-nuage-polygone-dessiner]").click();
+await pan.locator("[data-planche-nuage-polygone-terminer]").click();
+check("contour polygonal vide refusé de façon motivée",(await pan.locator("[data-planche-nuage-erreur]").textContent()).includes("3 à 128"));
+for(const [i,[x,y]] of [[.1,.1],[5,.1],[5,5],[.1,5]].entries()){
+  const pt=await ecran({x,y,z:1.1});
+  await page.mouse.click(pt.x,pt.y);
+  await pan.locator(`[data-planche-nuage-sommets='${i+1}']`).waitFor();
+}
+await pan.locator("[data-planche-nuage-polygone-terminer]").click();
+const gardes=Number(await pan.locator("[data-planche-nuage-positions]").getAttribute("data-planche-nuage-positions"));
+check("recadrage polygonal conserve le refend mais exclut d'autres points",gardes>0&&gardes<pts.length,String(gardes));
+await page.screenshot({path:`${OUT}/polygone.png`});
+await pan.locator("[data-planche-nuage-polygone-retirer]").click();
+await pan.locator('[data-planche-nuage-mode="boite"]').click();
+await page.waitForFunction(()=>!!window.fadiPlanche.poigneesNuage());
 
 // Changer la pose du nuage retire les points choisis et le plan ajusté (revue de #536).
 await deuxTemps("r");

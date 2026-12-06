@@ -125,11 +125,23 @@ export interface RappelsVuePlanche {
   resoudreTexture?(empreinte: string, besoin: number): Promise<{ readonly cle: string; readonly url: string } | null>;
 }
 
+/** Les buffers du relevé sont en sRGB 16 bits ; les attributs de sommet de Three attendent du linéaire. */
+function couleursLineairesNuage(rgb:Uint16Array):Float32Array {
+  return Float32Array.from(rgb, v => {
+    const s=v/65535;
+    return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;
+  });
+}
+
 /** (Cas 4, lot C4, étape 7f) Nuage posé : points (m), tranche, points choisis, boîte et poignées. */
 export interface NuageVue {
   readonly cle: string;
   readonly points: Float32Array;
   readonly tranche: Float32Array;
+  readonly couleurs?: Uint16Array;
+  readonly couleursTranche?: Uint16Array;
+  readonly polygone?: readonly Vec3[];
+  readonly fermerPolygone?: boolean;
   readonly choisis: readonly Vec3[];
   readonly altitude: number;
   readonly boite: { readonly xmin: number; readonly ymin: number; readonly xmax: number; readonly ymax: number };
@@ -1458,17 +1470,21 @@ export class VuePlanche {
       this.geometrieNuage?.geometrie.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(n.points, 3));
+      if(n.couleurs?.length===n.points.length)g.setAttribute("color",new THREE.BufferAttribute(couleursLineairesNuage(n.couleurs),3));
       g.computeBoundingSphere();
       this.geometrieNuage = { cle: n.cle, geometrie: g };
     }
-    const tous = new THREE.Points(this.geometrieNuage.geometrie, new THREE.PointsMaterial({ color: COULEUR_HORS_CONTEXTE, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
+    const avecCouleurs = this.geometrieNuage.geometrie.hasAttribute("color");
+    const tous = new THREE.Points(this.geometrieNuage.geometrie, new THREE.PointsMaterial({ color: avecCouleurs ? "#ffffff" : COULEUR_HORS_CONTEXTE, vertexColors: avecCouleurs, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
     tous.renderOrder = 1;
     tous.name = "nuage";
     this.groupeNuage.add(tous);
     if (n.tranche.length >= 3) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(n.tranche, 3));
-      const tranche = new THREE.Points(g, new THREE.PointsMaterial({ color: COULEUR_CONTEXTE, size: 3, sizeAttenuation: false, depthTest: false }));
+      const trancheEnCouleurs=n.couleursTranche?.length===n.tranche.length;
+      if(trancheEnCouleurs)g.setAttribute("color",new THREE.BufferAttribute(couleursLineairesNuage(n.couleursTranche!),3));
+      const tranche = new THREE.Points(g, new THREE.PointsMaterial({ color: trancheEnCouleurs ? "#ffffff" : COULEUR_CONTEXTE, vertexColors: trancheEnCouleurs, size: 3, sizeAttenuation: false, depthTest: false }));
       tranche.renderOrder = 3;
       tranche.name = "nuage-tranche";
       this.groupeNuage.add(tranche);
@@ -1492,7 +1508,20 @@ export class VuePlanche {
       poignees.name = "nuage-poignees";
       this.groupeNuage.add(poignees);
     }
+    if(n.polygone && n.polygone.length>=2){
+      const geo=new THREE.BufferGeometry().setFromPoints(n.polygone.map(v3));
+      const mat=new THREE.LineDashedMaterial({color:COULEUR_SELECTION,dashSize:.12,gapSize:.08,depthTest:false});
+      const ligne=n.fermerPolygone?new THREE.LineLoop(geo,mat):new THREE.Line(geo,mat);
+      ligne.computeLineDistances();ligne.name="nuage-polygone";ligne.renderOrder=4;
+      this.groupeNuage.add(ligne);
+    }
     this.rendre();
+  }
+
+  /** Recette : nombre d'attributs RGB effectivement utilisés dans la vue native. */
+  couleursNuageAffichees():{nuage:number;tranche:number}{
+    const compter=(nom:string)=>(this.groupeNuage.getObjectByName(nom) as THREE.Points|undefined)?.geometry.getAttribute("color")?.count??0;
+    return {nuage:compter("nuage"),tranche:compter("nuage-tranche")};
   }
 
   /** Recette : coins de la boîte du nuage à l'écran (px), ou `null` sans poignées. */

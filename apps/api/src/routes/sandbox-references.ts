@@ -5,7 +5,7 @@
  *
  * Routes montées sous `/sandbox/references` (compte connecté exigé, 401 sinon) :
  *
- *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : obj, stl, ifc, pdf, ifczip, gltf, glb, ply, 3mf, dae, 3ds, kml, kmz, prj, las, xyz, pts ou svg)
+ *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : obj, stl, ifc, pdf, ifczip, gltf, glb, ply, 3mf, dae, 3ds, kml, kmz, prj, las, laz, xyz, pts ou svg)
  *               → 201 { fichier: { id, nom, format, taille, empreinte, ajouteLe } } (200 si ce même fichier était déjà
  *               rangé pour ce compte) ; contenu qui ne ressemble pas au format annoncé → 415 ; nom illisible → 400 ;
  *               plus de 60 Mo → 413.
@@ -14,6 +14,7 @@
  * Jamais effacé par l'application ; jamais mis en cache.
  */
 import { createHash } from "node:crypto";
+import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
 import express, { Router, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
@@ -21,7 +22,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 
 /** Taille maximale d'un fichier de référence (choix Fadi : maquette d'un bâtiment courant, relevé décimé). */
 export const LIMITE_FICHIER_REFERENCE = 60 * 1024 * 1024;
-const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "kml", "kmz", "prj", "las", "xyz", "pts", "svg"] as const;
+const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg"] as const;
 type FormatReference = (typeof FORMATS)[number];
 
 /** Le contenu ressemble-t-il au format annoncé ? (signature, jamais d'après le seul nom). */
@@ -57,6 +58,10 @@ export function contenuConforme(format: FormatReference, o: Buffer): boolean {
   // Fichier SVG ouvert dans la Planche (F15, lot 1) : élément racine <svg>. Relu en application/octet-stream.
   if (format === "svg") return /<svg[\s>]/.test(tete);
   if (format === "las") return o.length >= 227 && tete.startsWith("LASF");
+  if (format === "laz") {
+    try { verifierEnteteLaz(o); return true; }
+    catch { return false; }
+  }
   if (format === "xyz" || format === "pts") return !tete.includes("\u0000") && /^\s*[-+0-9.eE]+[\s;,]+[-+0-9.eE]+[\s;,]+[-+0-9.eE]+/m.test(tete);
   if (format === "stl") {
     if (/^\s*solid\b/.test(tete) && /facet\s+normal/.test(tete)) return true;
@@ -88,7 +93,7 @@ sandboxReferencesRouter.use(prive);
 sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, KML, KMZ, PRJ, LAS, XYZ, PTS ou SVG attendu, conforme au format annoncé." });
+  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS ou SVG attendu, conforme au format annoncé." });
   let nom: string;
   try {
     nom = decodeURIComponent(String(req.headers["x-fadi-nom"] ?? "")).trim();

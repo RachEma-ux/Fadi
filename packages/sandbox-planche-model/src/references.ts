@@ -15,8 +15,8 @@ import { maillagesPlanche } from "./representation.js";
 
 /** (Étape 7) Les formats des fabricants servent aussi aux relevés au capteur posés en référence. */
 /** (Étape 7f) Les nuages de points (LAS, XYZ, PTS, PLY sans faces) sont aussi des références, marquées `nuage`. */
-export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "las" | "xyz" | "pts" | "planche";
-export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "las", "xyz", "pts"];
+export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "las" | "laz" | "xyz" | "pts" | "planche";
+export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "las", "laz", "xyz", "pts"];
 // (F19, lot 3) « planche » : une Planche du compte, jamais un fichier choisi (hors de `FORMATS_REFERENCE`).
 const estFormatReference = (v: unknown): v is FormatReference => typeof v === "string" && (v === "planche" || (FORMATS_REFERENCE as readonly string[]).includes(v));
 
@@ -114,8 +114,8 @@ export function estReference(id: Id, v: unknown): v is Reference {
     typeof v["nom"] === "string" && (v["nom"] as string).length <= NOM_REFERENCE_MAX &&
     estFormatReference(v["format"]) &&
     (v["axe"] === undefined || v["axe"] === "y") &&
-    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && ["las", "xyz", "pts", "ply"].includes(v["format"] as string))) &&
-    (v["nuage"] !== undefined || !["las", "xyz", "pts"].includes(v["format"] as string)) &&
+    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && ["las", "laz", "xyz", "pts", "ply"].includes(v["format"] as string))) &&
+    (v["nuage"] !== undefined || !["las", "laz", "xyz", "pts"].includes(v["format"] as string)) &&
     estFichierReference(v["fichier"]) &&
     estEchelle(v["echelle"]) &&
     estPlacementReference(v["placement"]) &&
@@ -152,7 +152,7 @@ export function ajouterReference(m: Modele, v: { readonly nom: string; readonly 
   if (!estEchelle(v.echelle)) return { ok: false, erreur: "echelle" };
   if (v.placement !== undefined && !estPlacementReference(v.placement)) return { ok: false, erreur: "position" };
   if (!estDate(v.date)) return { ok: false, erreur: "date" };
-  if (v.nuage !== undefined ? !Number.isInteger(v.nuage.points) || v.nuage.points <= 0 : ["las", "xyz", "pts"].includes(v.format)) return { ok: false, erreur: "fichier" };
+  if (v.nuage !== undefined ? !Number.isInteger(v.nuage.points) || v.nuage.points <= 0 : ["las", "laz", "xyz", "pts"].includes(v.format)) return { ok: false, erreur: "fichier" };
   if (referencesDe(m).length >= REFERENCES_MAX) return { ok: false, erreur: "limite" };
   let id = "" as Id;
   const modele = modifierAnnotations(m, (a, nouvel) => {

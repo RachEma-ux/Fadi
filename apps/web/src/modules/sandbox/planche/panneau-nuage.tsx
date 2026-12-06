@@ -3,7 +3,7 @@
  * en référence verrouillée ; tranche horizontale (altitude, épaisseur) et boîte de découpe réglée par ses poignées dans
  * la vue ; accrochage aux points mesurés ; plan ajusté aux points choisis (maquette validée).
  */
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_NUAGE, type Disponibilite, type IdCommandeNuage } from "./commandes-objets";
@@ -25,6 +25,8 @@ export function PanneauNuage({
   epaisseur,
   onEpaisseur,
   boite,
+  recadrage, changerRecadrage, dessiner, dessine, sommets, terminer, annulerTrace, retirerContour, contourActif,
+  positionsRecadrees, avecCouleurs, planDisponible, poserPlan,
   accrocher,
   onAccrocher,
   choisis,
@@ -44,6 +46,19 @@ export function PanneauNuage({
   onEpaisseur: (v: string) => void;
   /** Texte de la boîte de découpe (dimensions et points de la tranche). */
   boite: string | null;
+  recadrage:"boite"|"polygone";
+  changerRecadrage:(mode:"boite"|"polygone")=>void;
+  dessiner:()=>void;
+  dessine:boolean;
+  sommets:number;
+  terminer:()=>void;
+  annulerTrace:()=>void;
+  retirerContour:()=>void;
+  contourActif:boolean;
+  positionsRecadrees:number;
+  avecCouleurs:boolean;
+  planDisponible:boolean;
+  poserPlan:(destination:"travail"|"face")=>void;
   accrocher: boolean;
   onAccrocher: (v: boolean) => void;
   choisis: number;
@@ -57,6 +72,14 @@ export function PanneauNuage({
   const c = COMMANDES_NUAGE.find((x) => x.id === "ajuster-plan-nuage")!;
   const d = disponibilite("ajuster-plan-nuage");
   const touche = c.raccourci.split(",").pop()!.trim();
+  useEffect(()=>{
+    if(!dessine)return;
+    const echap=(e:KeyboardEvent)=>{
+      if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();annulerTrace();}
+    };
+    window.addEventListener("keydown",echap,true);
+    return ()=>window.removeEventListener("keydown",echap,true);
+  },[dessine,annulerTrace]);
   return (
     <div className="planche-controle planche-fonds planche-ifc planche-visionneuse planche-nuage" data-planche-nuage>
       <p className="inspecteur-aide">{t("planche.nuage.aide")}</p>
@@ -74,6 +97,7 @@ export function PanneauNuage({
             <dd data-planche-nuage-points>{fiche.points}</dd>
             <dt>{t("planche.nuage.unite")}</dt>
             <dd>{fiche.unite}</dd>
+            {avecCouleurs&&<><dt>{t("planche.nuage.couleurs")}</dt><dd data-planche-nuage-couleurs>{t("planche.nuage.couleurs.origine")}</dd></>}
           </dl>
           {etat !== "pret" && <p className="inspecteur-aide" data-planche-nuage-etat={etat}>{t(etat === "lecture" ? "planche.nuage.lecture" : "planche.nuage.introuvable")}</p>}
           <p className="planche-statut-titre"><b>{t("planche.nuage.tranche")}</b></p>
@@ -87,6 +111,21 @@ export function PanneauNuage({
               <input type="text" inputMode="decimal" value={epaisseur} onKeyDown={arreter} onChange={(e) => onEpaisseur(e.target.value)} data-planche-nuage-epaisseur />
             </label>
           </div>
+          <div className="planche-debit-barre" role="group" aria-label={t("planche.nuage.recadrage")}>
+            <button type="button" aria-pressed={recadrage==="boite"} data-planche-nuage-mode="boite" onClick={()=>changerRecadrage("boite")}>{t("planche.nuage.mode.boite")}</button>
+            <button type="button" aria-pressed={recadrage==="polygone"} data-planche-nuage-mode="polygone" onClick={()=>changerRecadrage("polygone")}>{t("planche.nuage.mode.polygone")}</button>
+          </div>
+          {recadrage==="polygone"&&<div data-planche-nuage-polygone>
+            {dessine?<>
+              <p className="inspecteur-aide" data-planche-nuage-sommets={sommets}>{t("planche.nuage.polygone.trace",{n:String(sommets)})}</p>
+              <button type="button" data-planche-nuage-polygone-terminer onClick={terminer}>{t("planche.nuage.polygone.terminer")}</button>{" "}
+              <button type="button" onClick={annulerTrace}>{t("planche.nuage.polygone.annuler")}</button>
+            </>:<>
+              <button type="button" data-planche-nuage-polygone-dessiner disabled={etat!=="pret"} onClick={dessiner}>{t("planche.nuage.polygone.dessiner")}</button>{" "}
+              {contourActif&&<button type="button" data-planche-nuage-polygone-retirer onClick={retirerContour}>{t("planche.nuage.polygone.retirer")}</button>}
+            </>}
+            {contourActif&&<p className="inspecteur-aide" data-planche-nuage-positions={positionsRecadrees}>{t("planche.nuage.polygone.retenus",{n:String(positionsRecadrees)})}</p>}
+          </div>}
           {boite && <p className="inspecteur-aide" data-planche-nuage-boite>{boite}</p>}
           <label className="planche-nuage-accrocher">
             <input type="checkbox" checked={accrocher} onKeyDown={arreter} onChange={(e) => onAccrocher(e.target.checked)} data-planche-nuage-accrocher /> {t("planche.nuage.accrocher")} <small>{t("planche.nuage.accrocher.aide")}</small>
@@ -104,6 +143,10 @@ export function PanneauNuage({
             </button>
           </div>
           <p className="planche-nuage-resultat" data-planche-nuage-resultat={resultat ? "plan" : "choisis"}>{resultat ?? t("planche.nuage.choisis", { n: String(choisis) })}</p>
+          {planDisponible&&<div className="planche-debit-barre" role="group" aria-label={t("planche.nuage.plan.poser")}>
+            <button type="button" data-planche-nuage-poser="travail" onClick={()=>poserPlan("travail")}>{t("planche.nuage.plan.travail")}</button>
+            <button type="button" data-planche-nuage-poser="face" onClick={()=>poserPlan("face")}>{t("planche.nuage.plan.face")}</button>
+          </div>}
         </>
       )}
       {erreur && <p className="planche-message" role="alert" data-planche-nuage-erreur>{erreur}</p>}
@@ -113,6 +156,6 @@ export function PanneauNuage({
 }
 
 /** Bulle « Boîte de découpe : poignées dans la vue », posée sur la vue (maquette validée). */
-export function BulleNuage() {
-  return <p className="planche-nuage-bulle" data-planche-nuage-bulle>{t("planche.nuage.bulle")}</p>;
+export function BulleNuage({mode}:{mode:"boite"|"polygone"}) {
+  return <p className="planche-nuage-bulle" data-planche-nuage-bulle>{t(mode==="boite"?"planche.nuage.bulle":"planche.nuage.polygone.bulle")}</p>;
 }

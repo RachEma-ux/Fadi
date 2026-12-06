@@ -25,6 +25,7 @@
     "@tanstack/react-query-persist-client": "~5.104.0",
     "@unlazy/react": "2.0.1",
     "dexie": "~4.4.6",
+    "laz-perf": "0.0.7",
     "manifold-3d": "3.5.4",
     "maplibre-gl": "6.12.0",
     "meshoptimizer": "^1.1.1",

@@ -4,6 +4,7 @@
  * fichier rangé une fois.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
@@ -59,6 +60,32 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect((await a.post("/sandbox/references").set("Content-Type", "application/octet-stream").set("X-Fadi-Format", "obj").send(OBJ)).body.champs).toEqual(["nom"]);
     const r = await a.post("/sandbox/references").set("Content-Type", "application/octet-stream").set("X-Fadi-Format", "obj").set("X-Fadi-Nom", "a.obj").send(OBJ);
     expect((await b.get(`/sandbox/references/${r.body.fichier.id}`)).status).toBe(404);
+  });
+
+  it("archive le LAZ original au compte, refuse une fausse extension ou un format waveform", async () => {
+    const a = await compte("references-laz@example.com");
+    const b = await compte("references-laz-temoin@example.com");
+    const chemin = "../../../web/e2e/fixtures/nuage-laz/";
+    const vrai = readFileSync(new URL(`${chemin}nuage-7.laz`, import.meta.url));
+    const las = readFileSync(new URL(`${chemin}nuage-7.las`, import.meta.url));
+    const envoyer = (octets: Buffer) => a.post("/sandbox/references").set("Content-Type", "application/octet-stream")
+      .set("X-Fadi-Format", "laz").set("X-Fadi-Nom", "releve.laz").send(octets);
+    expect((await envoyer(las)).status).toBe(415);
+    const waveform = Buffer.from(vrai);
+    waveform[104] = 128 + 10;
+    expect((await envoyer(waveform)).status).toBe(415);
+    const archive = await envoyer(vrai);
+    expect(archive.status).toBe(201);
+    expect(archive.body.fichier).toMatchObject({ format: "laz", taille: vrai.length, empreinte: createHash("sha256").update(vrai).digest("hex") });
+    const url = `/sandbox/references/${archive.body.fichier.id}`;
+    const relecture = await a.get(url).buffer(true).parse((res, fin) => {
+      const morceaux:Buffer[]=[];
+      res.on("data",(c:Buffer)=>morceaux.push(c));
+      res.on("end",()=>fin(null,Buffer.concat(morceaux)));
+    });
+    expect(relecture.status).toBe(200);
+    expect(relecture.body).toEqual(vrai);
+    expect((await b.get(url)).status).toBe(404);
   });
 
   it("signatures : IFC, STL ASCII et binaire, OBJ texte, PDF", () => {

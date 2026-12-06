@@ -711,14 +711,16 @@ import {
   empreinteLot,
   type SortieLot,
   ErreurNuagePoints,
-  ajusterPlan,
+  ajouterFaceContour,
+  controlerPolygoneNuage,
+  proposerPosePlanNuage,
+  recadrerNuage,
+  type PointRecadrageNuage,
   empriseNuage,
   estNuage,
   formatNuageDuNom,
-  lireNuagePoints,
   nuageDansProjet,
   placementNuageDefaut,
-  trancheNuage,
   type BoiteNuage,
   type NuagePointsLu,
   type FichierLot,
@@ -908,6 +910,7 @@ import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeS
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
+import { lireNuageArchive } from "./lire-nuage";
 import { ETAT_TELEMETRE_INITIAL, PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
 import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemetre, lireServicesTelemetre, oublierProfilTelemetre } from "./telemetre-client";
 import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
@@ -1089,6 +1092,7 @@ interface CrochetRecette {
       /** (Cas 4, lot C3, étape 1) Emprise du terrain dessinée dans la vue, ou `null`. */
       empriseTerrain: () => { largeur: number; profondeur: number } | null;
       poigneesNuage: () => { x: number; y: number }[] | null;
+      couleursNuage: () => { nuage:number; tranche:number } | null;
       /** Lots 4 à 6 : matière et balise courantes, hauteur d'œil, moteur booléen chargé, emprise et caméra. */
       materiau: () => string | null;
       balise: () => string | null;
@@ -3793,6 +3797,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       empriseTerrain: () => vueRef.current?.empriseTerrainAffichee() ?? null,
       /** (Cas 4, lot C4, étape 7f) Coins de la boîte du nuage à l'écran (px), panneau ouvert. */
       poigneesNuage: () => vueRef.current?.poigneesNuageEcran() ?? null,
+      couleursNuage: () => vueRef.current?.couleursNuageAffichees() ?? null,
       materiau: () => materiauRef.current,
       balise: () => baliseRef.current,
       // Cas 2, lot 4 : échelle nominale rendue et plans de rognage de la vue (recette).
@@ -7819,7 +7824,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             const l = await lireFabricantGltf([{ nom: `archive.${octets[0] === 123 ? "gltf" : r.format}`, octets: await deplierSiZip(octets) }]);
             etat = { positions: positionsReference(maillagesDeScene(l.lecture, r.axe ?? "z")).positions };
           } else {
-            etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
+            etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "laz" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
           }
         } catch {
           etat = "introuvable";
@@ -12458,6 +12463,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [choisisNuage, setChoisisNuage] = useState<readonly Vec3[]>([]);
   const [resultatNuage, setResultatNuage] = useState<string | null>(null);
   const [erreurNuage, setErreurNuage] = useState<string | null>(null);
+  const [recadrageNuage, setRecadrageNuage] = useState<"boite"|"polygone">("boite");
+  const [polyNuage, setPolyNuage] = useState<readonly PointRecadrageNuage[]|null>(null);
+  const [traceNuage, setTraceNuage] = useState<readonly PointRecadrageNuage[]|null>(null);
+  const [planNuagePose, setPlanNuagePose] = useState<{contexte:string;choisis:readonly Vec3[];candidat:Extract<ReturnType<typeof proposerPosePlanNuage>,{ok:true}>}|null>(null);
+  const importNuageEnCours = useRef<AbortController|null>(null);
+  const annulerTraceNuage = useCallback(()=>{ setTraceNuage(null); setErreurNuage(null); },[]);
+  useEffect(()=>() => importNuageEnCours.current?.abort(), [indexPlanches.courante]);
+  useEffect(()=>{ if(panneau!=="nuage")setTraceNuage(null); },[panneau]);
+
   const liaisonTelemetreRef = useRef<LiaisonTelemetre | null>(null);
   const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>(ETAT_TELEMETRE_INITIAL);
   // Profil en usage (reconnu à la connexion, appris ou saisi ensuite) : lu par chaque trame reçue.
@@ -12476,10 +12490,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, []);
   // Les points choisis et le plan ajusté appartiennent à un nuage dans une pose : changer de nuage, d'échelle ou de
   // placement les retire (revue de #536) ; la tranche (altitude, épaisseur) les garde.
-  const contexteNuage = nuageCourant ? `${nuageCourant.id}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}` : null;
+  const contexteNuage = nuageCourant ? `${nuageCourant.id}|${nuageCourant.fichier.empreinte}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}` : null;
   useEffect(() => {
     setChoisisNuage([]);
     setResultatNuage(null);
+    setPlanNuagePose(null);
+    setTraceNuage(null);
+    setPolyNuage(null);
+    setRecadrageNuage("boite");
   }, [contexteNuage]);
   const millimetres = (v: string): number | null => {
     const n = Number(v.replace(/[\s\u00a0\u202f']/g, "").replace(",", "."));
@@ -12495,7 +12513,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       void (async () => {
         let etat: NuagePointsLu | "introuvable";
         try {
-          etat = lireNuagePoints(`releve.${r.format}`, new Uint8Array(await lireFichierReference(r.fichier.id)));
+          etat = await lireNuageArchive(`releve.${r.format}`, await lireFichierReference(r.fichier.id));
         } catch {
           etat = "introuvable";
         }
@@ -12509,16 +12527,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const boiteNuage = nuageCourant ? (boitesNuages[nuageCourant.id] ?? empriseDuNuage?.boite ?? null) : null;
   const altitudeM = millimetres(altitudeNuage);
   const epaisseurM = millimetres(epaisseurNuage);
-  const trancheCourante = useMemo(() => (mondeNuage && altitudeM !== null && epaisseurM !== null && epaisseurM > 0 ? trancheNuage(mondeNuage, altitudeM, epaisseurM, boiteNuage) : new Float32Array(0)), [mondeNuage, altitudeM, epaisseurM, boiteNuage]);
+  const couleursNuage = luNuage && typeof luNuage === "object" ? luNuage.couleurs : undefined;
+  const polyActif = recadrageNuage==="polygone" ? polyNuage : null;
+  const nuageRecadre=useMemo(()=>mondeNuage?recadrerNuage(mondeNuage,{polygone:polyActif},couleursNuage):null,[mondeNuage,polyActif,couleursNuage]);
+  const trancheEtCouleurs = useMemo(() => nuageRecadre && altitudeM!==null && epaisseurM!==null && epaisseurM>0
+    ? recadrerNuage(nuageRecadre.points,{tranche:{altitude:altitudeM,epaisseur:epaisseurM},boite:recadrageNuage==="boite"?boiteNuage:null},nuageRecadre.couleurs)
+    : {points:new Float32Array(0)},[nuageRecadre,altitudeM,epaisseurM,boiteNuage,recadrageNuage]);
+  const trancheCourante = trancheEtCouleurs.points;
+  const effacerAjustementNuage = () => {setResultatNuage(null);setPlanNuagePose(null);};
+  const changerRecadrageNuage = (mode:"boite"|"polygone") => {
+    setRecadrageNuage(mode);setTraceNuage(null);setChoisisNuage([]);setErreurNuage(null);effacerAjustementNuage();
+  };
+  const validerTraceNuage = () => {
+    if(!traceNuage)return;
+    const refus=controlerPolygoneNuage(traceNuage);
+    if(refus){setErreurNuage(t(`planche.nuage.polygone.err.${refus}`));return;}
+    setPolyNuage(traceNuage);setTraceNuage(null);setErreurNuage(null);setChoisisNuage([]);effacerAjustementNuage();
+  };
+  const retirerRecadrageNuage = () => {
+    setTraceNuage(null);setPolyNuage(null);setErreurNuage(null);setChoisisNuage([]);effacerAjustementNuage();
+  };
   const nuageVisible = !!nuageCourant?.visible && !!mondeNuage;
   pointsMesuresRef.current = nuageVisible && accrocherNuage && trancheCourante.length >= 3 ? trancheCourante : null;
   boiteNuageRef.current = (b) => {
     if (!nuageCourant) return;
     setBoitesNuages((a) => ({ ...a, [nuageCourant.id]: b }));
-    setResultatNuage(null);
+    effacerAjustementNuage();
   };
   // Choix d'un point mesuré : outil Sélection, panneau ouvert ; le point le plus proche du rayon, dans la tolérance.
   choisirPointNuageRef.current = (ev) => {
+    if(traceNuage!==null && panneauRef.current==="nuage"){
+      if(ev.genre==="clic" && altitudeM!==null && traceNuage.length<128){
+        const {origine:o,direction:d}=ev.rayon;
+        if(Math.abs(d.z)>1e-9){
+          const k=(altitudeM-o.z)/d.z;
+          if(k>=0 && Number.isFinite(k)){ setTraceNuage([...traceNuage,{x:o.x+k*d.x,y:o.y+k*d.y}]);setErreurNuage(null); }
+        }
+        return true;
+      }
+      return ev.genre==="clic"||ev.genre==="appui"||ev.genre==="relache"||ev.genre==="glisser";
+    }
     if (ev.genre !== "clic" || panneauRef.current !== "nuage" || outilRef.current !== "selection" || trancheCourante.length < 3) return false;
     let meilleur: { p: Vec3; d: number } | null = null;
     const o = ev.rayon.origine;
@@ -12543,33 +12591,45 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    if (!nuageVisible || !mondeNuage || !boiteNuage || altitudeM === null || !nuageCourant) return v.poserNuage(null);
-    v.poserNuage({ cle: `${nuageCourant.fichier.empreinte}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}`, points: mondeNuage, tranche: trancheCourante, choisis: choisisNuage, altitude: altitudeM, boite: boiteNuage, poignees: panneau === "nuage" });
-  }, [nuageVisible, mondeNuage, trancheCourante, choisisNuage, altitudeM, boiteNuage, panneau, nuageCourant]);
+    if (!nuageVisible || !nuageRecadre || !boiteNuage || altitudeM === null || !nuageCourant) return v.poserNuage(null);
+    const poly= recadrageNuage==="polygone" && panneau==="nuage" ? traceNuage??polyActif : null;
+    v.poserNuage({ cle: `${contexteNuage}|${JSON.stringify(polyActif)}`, points: nuageRecadre.points,
+      ...(nuageRecadre.couleurs?{couleurs:nuageRecadre.couleurs}:{}), tranche: trancheCourante,
+      ...("couleurs" in trancheEtCouleurs&&trancheEtCouleurs.couleurs?{couleursTranche:trancheEtCouleurs.couleurs}:{}),
+      choisis: choisisNuage, altitude: altitudeM, boite: boiteNuage, poignees: panneau === "nuage" && recadrageNuage==="boite",
+      ...(poly?{polygone:poly.map(p=>({...p,z:altitudeM})),fermerPolygone:traceNuage===null}:{}) });
+  }, [nuageVisible, nuageRecadre, trancheCourante, trancheEtCouleurs, choisisNuage, altitudeM, boiteNuage, panneau, nuageCourant, contexteNuage, polyActif, traceNuage, recadrageNuage]);
   const chargerNuage = async (f: File, mode: "charger" | "recharger") => {
     setErreurNuage(null);
     setErreurReference(null);
+    setNoteReference(null);
     const planche = indexRef.current.courante;
     const refuser = (texte: string) => {
       setErreurNuage(texte);
       setErreurReference(texte);
     };
+    importNuageEnCours.current?.abort();
+    const controle=new AbortController();
+    importNuageEnCours.current=controle;
     let lu: NuagePointsLu;
     try {
-      lu = lireNuagePoints(f.name, new Uint8Array(await f.arrayBuffer()));
+      lu = await lireNuageArchive(f.name, await f.arrayBuffer(), controle.signal);
     } catch (e) {
+      if(controle.signal.aborted || indexRef.current.courante!==planche)return;
       return refuser(t(`planche.nuage.erreur.${e instanceof ErreurNuagePoints ? e.code : "illisible"}` as CleMessage));
     }
+    if(controle.signal.aborted || indexRef.current.courante!==planche)return;
     const format = lu.format;
     setNoteReference(t("planche.references.note.archivage"));
     let fichier: Awaited<ReturnType<typeof archiverFichierReference>>;
     try {
       fichier = await archiverFichierReference(f, format);
     } catch (e) {
+      if(controle.signal.aborted || indexRef.current.courante!==planche)return;
       setNoteReference(null);
       return refuser(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
     }
-    if (indexRef.current.courante !== planche) return;
+    if (controle.signal.aborted || indexRef.current.courante !== planche) return;
     setFichiersNuages((a) => ({ ...a, [fichier.empreinte]: lu }));
     const echelle = ECHELLES_UNITE[uniteReference];
     const m = histRef.current.present.modele;
@@ -15027,13 +15087,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerNuage = (id: IdCommandeNuage) => {
     setPanneau("nuage");
     if (id === "nuage" || !disponibiliteCommandeNuage(id).disponible) return;
-    const r = ajusterPlan(choisisNuage);
-    if (!r.ok) {
-      setResultatNuage(null);
-      return setErreurNuage(t(`planche.nuage.erreur.${r.erreur}`));
+    const r = proposerPosePlanNuage(choisisNuage);
+    if (!r.ok || !contexteNuage) {
+      effacerAjustementNuage();
+      return setErreurNuage(t(`planche.nuage.erreur.${!r.ok?r.erreur:"trop-peu"}`));
     }
     setErreurNuage(null);
-    setResultatNuage(t("planche.nuage.resultat", { n: String(r.points), moyen: String(Math.round(r.ecartMoyen * 1000)), max: String(Math.round(r.ecartMax * 1000)) }));
+    setPlanNuagePose({contexte:contexteNuage,choisis:choisisNuage,candidat:r});
+    setResultatNuage(t("planche.nuage.resultat", { n: String(r.plan.points), moyen: String(Math.round(r.plan.ecartMoyen * 1000)), max: String(Math.round(r.plan.ecartMax * 1000)) }));
+  };
+  const planNuageCourant=planNuagePose?.contexte===contexteNuage && planNuagePose?.choisis===choisisNuage ? planNuagePose.candidat : null;
+  const poserPlanNuage=(type:"travail"|"face")=>{
+    const r=planNuageCourant;
+    if(!r || readOnly)return;
+    if(type==="travail"){
+      const courant=histContexteRef.current.courant;
+      changerContexte({...contexteTemporaire(courant,r.repere),plan:"xy"});
+      setErreurNuage(null);setMessage(t("planche.nuage.plan.pose-travail"));
+      return;
+    }
+    if(dansRef.current!==undefined){setErreurNuage(t("planche.nuage.plan.racine"));return;}
+    try {
+      const m=histRef.current.present.modele;
+      const ajoute=ajouterFaceContour(m,r.contour,r.plan.normale);
+      if(ajoute.modele===m || !ajoute.rapport.crees.some(id=>!!ajoute.modele.racine.faces[id])){
+        setErreurNuage(t("planche.nuage.plan.face-refusee"));return;
+      }
+      poserHistorique(enregistrer(histRef.current,ajoute.modele,t("planche.nuage.plan.face")));
+      effacerAjustementNuage();setErreurNuage(null);setMessage(t("planche.nuage.plan.pose-face"));rafraichir();
+    } catch {setErreurNuage(t("planche.nuage.plan.face-refusee"));}
   };
   const ficheNuage = nuageCourant
     ? {
@@ -17017,7 +17099,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         data-planche-natif-fichier
       />
       {panneau === "lot-echange" && apercuLot && <ApercuManifeste texte={apercuLot.texte} archive={apercuLot.archive} />}
-      {panneau === "nuage" && nuageVisible && <BulleNuage />}
+      {panneau === "nuage" && nuageVisible && <BulleNuage mode={recadrageNuage} />}
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
@@ -17507,10 +17589,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 fiche={ficheNuage}
                 etat={luNuage === undefined || luNuage === "lecture" ? "lecture" : luNuage === "introuvable" ? "introuvable" : "pret"}
                 altitude={altitudeNuage}
-                onAltitude={(v) => { setAltitudeNuage(v); setResultatNuage(null); }}
+                onAltitude={(v) => { setAltitudeNuage(v); effacerAjustementNuage(); }}
                 epaisseur={epaisseurNuage}
-                onEpaisseur={(v) => { setEpaisseurNuage(v); setResultatNuage(null); }}
-                boite={texteBoiteNuage}
+                onEpaisseur={(v) => { setEpaisseurNuage(v); effacerAjustementNuage(); }}
+                boite={recadrageNuage==="boite"?texteBoiteNuage:null}
+                recadrage={recadrageNuage} changerRecadrage={changerRecadrageNuage}
+                dessiner={()=>{setTraceNuage([]);setErreurNuage(null);}}
+                dessine={traceNuage!==null} sommets={traceNuage?.length??0}
+                terminer={validerTraceNuage} annulerTrace={annulerTraceNuage} retirerContour={retirerRecadrageNuage}
+                contourActif={!!polyActif} positionsRecadrees={nuageRecadre?.points.length ? nuageRecadre.points.length/3 : 0}
+                avecCouleurs={!!couleursNuage} planDisponible={!!planNuageCourant&&!readOnly}
+                poserPlan={poserPlanNuage}
                 accrocher={accrocherNuage}
                 onAccrocher={setAccrocherNuage}
                 choisis={choisisNuage.length}
