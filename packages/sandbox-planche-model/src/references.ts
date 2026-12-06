@@ -15,8 +15,8 @@ import { maillagesPlanche } from "./representation.js";
 
 /** (Étape 7) Les formats des fabricants servent aussi aux relevés au capteur posés en référence. */
 /** (Étape 7f) Les nuages de points (LAS, XYZ, PTS, PLY sans faces) sont aussi des références, marquées `nuage`. */
-export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "las" | "laz" | "xyz" | "pts" | "planche";
-export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "las", "laz", "xyz", "pts"];
+export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx" | "las" | "laz" | "xyz" | "pts" | "planche";
+export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "las", "laz", "xyz", "pts"];
 // (F19, lot 3) « planche » : une Planche du compte, jamais un fichier choisi (hors de `FORMATS_REFERENCE`).
 const estFormatReference = (v: unknown): v is FormatReference => typeof v === "string" && (v === "planche" || (FORMATS_REFERENCE as readonly string[]).includes(v));
 

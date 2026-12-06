@@ -1395,7 +1395,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-alleger-import node apps/web/e2e/planche-alleger-import.mjs 2>&1 | tee -a e2e.log
       - name: Recette F15 lot R, allègement — vrai Worker avec images pendant le calcul, deux occurrences, matières et poses conservées, refus motivé, Annuler, 412 px (apps/web/e2e/planche-f15r-allegement.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f15r node apps/web/e2e/planche-f15r-allegement.mjs 2>&1 | tee -a e2e.log
@@ -1540,10 +1540,15 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-fabricants node apps/web/e2e/planche-fabricants.mjs 2>&1 | tee -a e2e.log
       - name: Recette F15 lot 4, glTF séparés, Draco et meshopt — compagnons du lot, axes Y/Z, export relu, octets d'archive restitués, GLB tronqué refusé (apps/web/e2e/planche-fabricants-gltf-compresse.mjs)
-        if: ${{ matrix.shard == 'planche-suite' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fabricants-gltf-compresse node apps/web/e2e/planche-fabricants-gltf-compresse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot 7, import FBX — lecteur ufbx en WASM dans un Worker, paramètres déclarés avant la pose, refus explicites, archive du fichier exact, Annuler (apps/web/e2e/planche-fabricant-fbx.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabricant-fbx node apps/web/e2e/planche-fabricant-fbx.mjs 2>&1 | tee -a e2e.log
       - name: Recette KML / KMZ (cas 4, lot C4, étape 7b) — projection par l'API (EPSG:2154 connu, LV95 par .prj), polygone troué en groupe, lignes et points en guides étiquetés, archivé (apps/web/e2e/planche-kml.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1575,7 +1580,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-nuage node apps/web/e2e/planche-nuage.mjs 2>&1 | tee -a e2e.log
       - name: Recette Nuages F15.5 — LAZ local et couleurs (apps/web/e2e/planche-nuage-laz.mjs)
-        if: ${{ matrix.shard == 'planche-suite' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-nuage-laz node apps/web/e2e/planche-nuage-laz.mjs 2>&1 | tee -a e2e.log

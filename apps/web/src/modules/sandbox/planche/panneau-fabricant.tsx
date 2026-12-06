@@ -65,8 +65,10 @@ export function PanneauFabricant({
   lu,
   unite,
   onUnite,
+  uniteAChoisir,
   axe,
   onAxe,
+  axeAChoisir,
   executer,
   disponibilite,
   onChoisirFichier,
@@ -74,14 +76,17 @@ export function PanneauFabricant({
   erreur,
   note,
   progression,
+  annulerLecture,
   alleger,
   onAlleger,
 }: {
   lu: ResumeFabricant | null;
   unite: number;
   onUnite: (metres: number) => void;
+  uniteAChoisir?: boolean;
   axe: AxeHaut;
   onAxe: (a: AxeHaut) => void;
+  axeAChoisir?: boolean;
   executer: (id: IdCommandeFabricant) => void;
   disponibilite: (id: IdCommandeFabricant) => Disponibilite;
   onChoisirFichier: () => void;
@@ -89,6 +94,7 @@ export function PanneauFabricant({
   erreur: string | null;
   note: string | null;
   progression: string | null;
+  annulerLecture?: () => void;
   alleger?: AllegerFabricant;
   onAlleger?: (x: { coche?: boolean; part?: number; ecart?: string }) => void;
 }) {
@@ -109,12 +115,16 @@ export function PanneauFabricant({
         {lu.gltf.images > 0 && <p>{t("planche.fabricant.lot.images", {n: String(lu.gltf.images)})}</p>}
         {lu.gltf.normales && <p>{t("planche.fabricant.lot.normales")}</p>}
       </section>}
+      {annulerLecture && <button type="button" onClick={annulerLecture} data-planche-fbx-annuler>{t("planche.fabricant.fbx.annuler")}</button>}
+      {lu?.format==="FBX" && <p className="inspecteur-aide">{t("planche.fabricant.fbx.textures")}</p>}
       {lu && (
         <>
           <div className="planche-ifc-coches">
             <label>
               {t("planche.fabricant.unite")}{" "}
-              <select value={String(unite)} onKeyDown={arreter} onChange={(e) => onUnite(Number(e.target.value))} data-planche-fabricant-unite>
+              <select value={uniteAChoisir ? "" : String(unite)} onKeyDown={arreter} onChange={(e) => onUnite(Number(e.target.value))} data-planche-fabricant-unite>
+                {uniteAChoisir && <option value="" disabled>{t("planche.fabricant.fbx.choisir-unite")}</option>}
+                {!uniteAChoisir && !UNITES_FABRICANT.some(u=>u.metres===unite) && <option value={String(unite)}>{unite} m</option>}
                 {UNITES_FABRICANT.map((u) => (
                   <option key={u.id} value={String(u.metres)}>
                     {t(`planche.fabricant.unite.${u.id}` as "planche.fabricant.unite.m")}
@@ -125,12 +135,13 @@ export function PanneauFabricant({
             <small>{t(lu.uniteLue ? "planche.fabricant.unite.lue" : "planche.fabricant.unite.declaree")}</small>
             <span>{t("planche.fabricant.axe")}</span>
             <label>
-              <input type="radio" name="planche-fabricant-axe" checked={axe === "z"} onKeyDown={arreter} onChange={() => onAxe("z")} data-planche-fabricant-axe="z" /> {t("planche.fabricant.axe.z")}
+              <input type="radio" name="planche-fabricant-axe" checked={!axeAChoisir && axe === "z"} onKeyDown={arreter} onChange={() => onAxe("z")} data-planche-fabricant-axe="z" /> {t("planche.fabricant.axe.z")}
             </label>
             <label>
-              <input type="radio" name="planche-fabricant-axe" checked={axe === "y"} onKeyDown={arreter} onChange={() => onAxe("y")} data-planche-fabricant-axe="y" /> {t("planche.fabricant.axe.y")}
+              <input type="radio" name="planche-fabricant-axe" checked={!axeAChoisir && axe === "y"} onKeyDown={arreter} onChange={() => onAxe("y")} data-planche-fabricant-axe="y" /> {t("planche.fabricant.axe.y")}
             </label>
             <small>{t(lu.axeLu ? "planche.fabricant.axe.lu" : "planche.fabricant.axe.declare")}</small>
+            {(uniteAChoisir || axeAChoisir) && <p role="status">{t("planche.fabricant.fbx.parametres")}</p>}
           </div>
           <dl className="planche-dxf-calques">
             <div>

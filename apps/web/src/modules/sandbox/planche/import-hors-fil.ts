@@ -133,3 +133,35 @@ export function noterPose(msPose: number): void {
   ecrireDebit((dernierImport.triangles / (dernierImport.ms + msPose)) * 1000);
   dernierImport = null;
 }
+
+export type IssueLectureFbx =
+  | { readonly genre:"fbx-lu"; readonly lecture:LectureScene }
+  | { readonly genre:"erreur"; readonly code:string }
+  | { readonly genre:"annule" };
+
+/** Lecture de la fiche avant confirmation : même travailleur, aucun effet sur le dessin et aucun stockage. */
+export function lireFbxHorsFil(donnees:Uint8Array, creer:()=>TravailleurImport=creerTravailleur) {
+  let w: TravailleurImport | null = null;
+  let regle = false;
+  let delai: ReturnType<typeof setTimeout> | undefined;
+  let finir: (x:IssueLectureFbx)=>void = () => {};
+  const issue = new Promise<IssueLectureFbx>(r=>{finir=r;});
+  const clore=(i:IssueLectureFbx)=>{
+    if(regle)return;
+    regle=true;
+    clearTimeout(delai);
+    w?.terminate();
+    finir(i);
+  };
+  try {
+    w=creer();
+    w.onmessage=({data:m})=>{
+      if (m.genre==="fbx-lu")clore(m);
+      else if (m.genre==="erreur")clore({genre:"erreur",code:m.code});
+    };
+    w.onerror=()=>clore({genre:"erreur",code:"illisible"});
+    delai=setTimeout(()=>clore({genre:"erreur",code:"trop-grand"}),BUDGET_IMPORT_S*1000);
+    w.postMessage({genre:"lire-fbx",donnees});
+  } catch { clore({genre:"erreur",code:"illisible"}); }
+  return {issue,annuler:()=>clore({genre:"annule"})};
+}

@@ -88,6 +88,22 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect((await b.get(url)).status).toBe(404);
   });
 
+  it("FBX : archive du fichier exact, refus de la substitution et lecture privée", async () => {
+    const oktets=readFileSync(new URL("../../../web/e2e/fixtures/planche-fbx-synthetique.fbx",import.meta.url));
+    const a=await compte("reference-fbx-a@example.com"), b=await compte("reference-fbx-b@example.com");
+    const sauver=(data:Buffer)=>a.post("/sandbox/references").set("Content-Type","application/octet-stream")
+      .set("X-Fadi-Format","fbx").set("X-Fadi-Nom","temoin.fbx").send(data);
+    expect((await sauver(IFC)).status).toBe(415);
+    const r=await sauver(oktets);
+    expect(r.status).toBe(201);
+    expect(r.body.fichier).toMatchObject({format:"fbx",empreinte:createHash("sha256").update(oktets).digest("hex")});
+    const id=r.body.fichier.id;
+    const lu=await a.get(`/sandbox/references/${id}`).buffer(true)
+      .parse((res,fin)=>{const o:Buffer[]=[];res.on("data",(q:Buffer)=>o.push(q));res.on("end",()=>fin(null,Buffer.concat(o)));});
+    expect(lu.status).toBe(200);expect(lu.body).toEqual(oktets);
+    expect((await b.get(`/sandbox/references/${id}`)).status).toBe(404);
+  });
+
   it("signatures : IFC, STL ASCII et binaire, OBJ texte, PDF", () => {
     expect(contenuConforme("ifc", IFC)).toBe(true);
     expect(contenuConforme("stl", STL)).toBe(true);
@@ -100,6 +116,13 @@ describe("Fichiers des références — /sandbox/references", () => {
     // F15, lot 1 : le SVG ouvert est archivé tel quel.
     expect(contenuConforme("svg", Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>'))).toBe(true);
     expect(contenuConforme("svg", Buffer.from("<html><body></body></html>"))).toBe(false);
+    const fbx=Buffer.alloc(27);
+    Buffer.from("Kaydara FBX Binary  \x00\x1a\x00","latin1").copy(fbx);
+    fbx.writeUInt32LE(7400,23);
+    expect(contenuConforme("fbx",fbx)).toBe(true);
+    expect(contenuConforme("fbx",fbx.subarray(0,24))).toBe(false);
+    expect(contenuConforme("fbx",Buffer.from("FBXHeaderExtension: {\n FBXVersion: 7400\n}"))).toBe(true);
+    expect(contenuConforme("fbx",Buffer.from("glTF data from another format"))).toBe(false);
     expect(contenuConforme("glb", Buffer.from("glTF\x02\0\0\0\0\0\0\0", "latin1"))).toBe(true);
     expect(contenuConforme("gltf", Buffer.from('{"asset":{"version":"2.0"}}'))).toBe(true);
     // « asset » après un gros tampon intégré (au-delà des 64 premiers Kio) : accepté ; JSON sans « asset » : refusé.

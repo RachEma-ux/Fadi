@@ -5,7 +5,7 @@
  *
  * Routes montées sous `/sandbox/references` (compte connecté exigé, 401 sinon) :
  *
- *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : obj, stl, ifc, pdf, ifczip, gltf, glb, ply, 3mf, dae, 3ds, kml, kmz, prj, las, laz, xyz, pts ou svg)
+ *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : obj, stl, ifc, pdf, ifczip, gltf, glb, ply, 3mf, dae, 3ds, fbx, kml, kmz, prj, las, laz, xyz, pts ou svg)
  *               → 201 { fichier: { id, nom, format, taille, empreinte, ajouteLe } } (200 si ce même fichier était déjà
  *               rangé pour ce compte) ; contenu qui ne ressemble pas au format annoncé → 415 ; nom illisible → 400 ;
  *               plus de 60 Mo → 413.
@@ -22,7 +22,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 
 /** Taille maximale d'un fichier de référence (choix Fadi : maquette d'un bâtiment courant, relevé décimé). */
 export const LIMITE_FICHIER_REFERENCE = 60 * 1024 * 1024;
-const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg"] as const;
+const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg"] as const;
 type FormatReference = (typeof FORMATS)[number];
 
 /** Le contenu ressemble-t-il au format annoncé ? (signature, jamais d'après le seul nom). */
@@ -50,6 +50,18 @@ export function contenuConforme(format: FormatReference, o: Buffer): boolean {
   if (format === "3mf") return o.length >= 4 && o.readUInt32LE(0) === 0x04034b50;
   if (format === "dae") return /<COLLADA[\s>]/.test(tete);
   if (format === "3ds") return o.length >= 6 && o.readUInt16LE(0) === 0x4d4d && o.readUInt32LE(2) <= o.length;
+  // FBX : filtre de l’archive seulement ; lecture réelle et plafonds dans le Worker Fabricants.
+  if (format === "fbx") {
+    if (o.length > 32 * 1024 * 1024) return false;
+    if (tete.startsWith("Kaydara FBX Binary  \x00\x1a\x00")) {
+      if (o.length < 27) return false;
+      const version = o.readUInt32LE(23);
+      return version >= 3000 && version <= 8000;
+    }
+    return !tete.includes("\x00") &&
+      /(?:^|\n)\s*FBXHeaderExtension[ \t]*:[ \t]*\{/.test(tete) &&
+      /(?:^|\n)\s*FBXVersion[ \t]*:[ \t]*[3-8]\d{3}\b/.test(tete);
+  }
   // KML / KMZ et .prj du système (lot C4, étape 7b).
   if (format === "kml") return /<kml[\s>]/.test(tete);
   if (format === "kmz") return o.length >= 4 && o.readUInt32LE(0) === 0x04034b50;
@@ -93,7 +105,7 @@ sandboxReferencesRouter.use(prive);
 sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS ou SVG attendu, conforme au format annoncé." });
+  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, FBX, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS ou SVG attendu, conforme au format annoncé." });
   let nom: string;
   try {
     nom = decodeURIComponent(String(req.headers["x-fadi-nom"] ?? "")).trim();

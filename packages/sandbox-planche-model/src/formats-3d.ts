@@ -5,7 +5,7 @@
  * matière lue : nom et couleur), l'unité et l'axe vertical quand le fichier les porte. L'utilisateur confirme l'unité et
  * l'axe vertical (Y ou Z) avant la pose. Un maillage posé plusieurs fois par des poses rigides devient un composant
  * (une définition, plusieurs occurrences) ; sinon chaque pose est un groupe. Les textures, normales, couleurs par
- * sommet, animations et caméras ne sont pas lues (déclaré). FBX, 3DM et USD sont refusés avec leur motif : leur lecture
+ * sommet, animations et caméras ne sont pas lues (déclaré). FBX est lu dans le travailleur d’import grâce à ufbx. 3DM et USD sont refusés avec leur motif : leur lecture
  * demande une bibliothèque (ajout prévu plus tard, sur accord du maître d'ouvrage du 27 novembre 2026).
  * Pur : ni DOM, ni React.
  */
@@ -14,10 +14,10 @@ import { ErreurImport, lireMaillages, trianglesDuMaillage, type MaillageLu } fro
 import { lireZip } from "./zip.js";
 import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXml } from "./xml-mini.js";
 
-export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds";
-export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply"];
+export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
+export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply", "fbx"];
 /** Formats reconnus mais refusés (motif dit à l'utilisateur). */
-export type FormatRefuse = "fbx" | "3dm" | "usd";
+export type FormatRefuse = "3dm" | "usd";
 export type AxeHaut = "z" | "y";
 
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
@@ -739,14 +739,14 @@ export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabrican
 }
 
 export const MOTIFS_REFUS: Readonly<Record<FormatRefuse, string>> = {
-  fbx: "FBX est un format propriétaire non publié : sa lecture demande une bibliothèque. Exportez en glTF (.glb), COLLADA ou OBJ.",
   "3dm": "3DM se lit avec la bibliothèque OpenNURBS, non intégrée. Exportez en glTF (.glb), 3MF ou OBJ.",
   usd: "USD (et USDZ) demande la bibliothèque OpenUSD, non intégrée. Exportez en glTF (.glb) ou OBJ.",
 };
 
-export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "fbx" || f === "3dm" || f === "usd";
+export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "usd";
 
 export function lireScene(format: FormatFabricant, octets: Uint8Array): LectureScene {
+  if (format === "fbx") throw new ErreurImport("illisible", "FBX : lecture dans le travailleur d’import requise.");
   const texte = () => new TextDecoder().decode(octets);
   const l = format === "glb" ? lireGlb(octets) : format === "gltf" ? lireGltf(texte()) : format === "ply" ? lirePly(octets) : format === "3mf" ? lire3mf(octets) : format === "dae" ? lireDae(texte()) : lire3ds(octets);
   if (l.objets.length === 0 || l.objets.every((o) => o.triangles.length === 0)) throw new ErreurImport("vide", "Aucun maillage triangulé dans ce fichier.");
