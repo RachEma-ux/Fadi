@@ -374,6 +374,18 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 
 Release de production et recette d'usage par le maître d'ouvrage.
 
+## SU-2 — Qualification documentaire des sources candidates (5 décembre 2026)
+
+Branche `claude/geodata-su2-qualification` (programme Source universelle, `source-universelle/PROGRAMME.md`). Registre
+`docs/geodata/sources/registre/registre-universel-v2.json` (révision parente `01ff54f1…6a624`, repris de #688) :
+35 candidats revus sur pages officielles, **22 passent de C à D** (12 mondiaux, 10 marocains sur des jeux ODbL de
+data.gov.ma), **13 restent C** avec les manques dans `limites` ; 34 fiches D ont leur page de licence lue. Niveaux :
+D 64 → 86, C 35 → 13 (R 6, V 3, X 1 inchangés ; 109 entrées, 737 liens). Droits par usage : 0 → 42 entrées avec au moins
+un usage autorisé (33 avec les huit), 5 avec au moins un refus explicite (GEM, EM-DAT, WDPA, Global Fishing Watch,
+Mubawab) ; `autorisation_exploitation` reste `false`, connecteurs non testés, couverture effective inconnue. Contrôle :
+`node scripts/geodata/verifier-registre.mjs` conforme, `node --test scripts/geodata/verifier-registre.test.mjs` 7/7.
+Détail : `source-universelle/SU-2/QUALIFICATION.md`.
+
 ## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
 
 - Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
