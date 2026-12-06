@@ -487,7 +487,12 @@ SU-6b **implémenté** sur `claude/geodata-su6b-champs` ; non fusionné, non acc
 réel tant qu'aucune source qualifiée n'en publie), couche refusée si une version citée n'est pas publiée, publique,
 qualifiée, non synthétique, aux droits consultation / calcul / commercial autorisés ; révision immuable ; routes
 `GET /champs`, `/champs/:id`, `/champs/:id/echantillon`, `/recits`, `/recits/:id` (E0 : aucune valeur servie). Tests :
-7 purs (`lib/geodata/champs.test.ts`), suite DB-3 `routes/geodata-champs.test.ts` à constater en CI.
+7 purs (`lib/geodata/champs.test.ts`), suite DB-3 `routes/geodata-champs.test.ts` verte en CI ; **fusionné** (#732).
+
+SU-6c **implémenté** sur `claude/geodata-su6c-client` ; non accepté. Volet « Champs et récits » (Alt+F) : couches
+qualifiées avec niveau affiché, couche sur la carte seulement en repère géographique (emprise seule en E0), animation
+E2 / E3, lecture au point « non évaluée » jamais zéro, lecteur de récit. Tests : `champs-ops.test.ts` (9), raccourcis,
+règle d'or ; recette `geodata.mjs` (Alt+F, état vide, anglais).
 
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 
