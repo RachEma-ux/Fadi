@@ -1,0 +1,22 @@
+{
+  "base": "185fcbd8f464d3888b594a711d4ffdcaf51511da",
+  "refs": {
+    "derives.ts": "037d3d7b4d8d2b19e216529faafc8a189cd12644",
+    "fixtures-synthetiques.ts": "87c5b853fe34af1547267dcb86a9eb9270a8f3fb",
+    "stockage.ts": "2acce1be141164450d188affa3b10ec948da072a"
+  },
+  "version": "GDAL 3.10.3, released 2025/04/01",
+  "node": "v24.22.3",
+  "raw": [
+    {"largeur":60,"hauteur":40,"i":-1,"phase":"echauffement","ms":689.195655,"valides":2360,"courbes":4,"octets":4971,"sha256":"63f315526fa3f53b403367b6e395e8a694f70e5984ee2abfd5a778a358e104be"},
+    {"largeur":60,"hauteur":40,"i":0,"phase":"mesure","ms":667.3982589999998,"valides":2360,"courbes":4,"octets":4971,"sha256":"63f315526fa3f53b403367b6e395e8a694f70e5984ee2abfd5a778a358e104be"},
+    {"largeur":60,"hauteur":40,"i":1,"phase":"mesure","ms":791.6984069999999,"valides":2360,"courbes":4,"octets":4971,"sha256":"63f315526fa3f53b403367b6e395e8a694f70e5984ee2abfd5a778a358e104be"},
+    {"largeur":60,"hauteur":40,"i":2,"phase":"mesure","ms":725.4786410000002,"valides":2360,"courbes":4,"octets":4971,"sha256":"63f315526fa3f53b403367b6e395e8a694f70e5984ee2abfd5a778a358e104be"},
+    {"largeur":60,"hauteur":40,"i":3,"phase":"mesure","ms":638.5848929999997,"valides":2360,"courbes":4,"octets":4971,"sha256":"63f315526fa3f53b403367b6e395e8a694f70e5984ee2abfd5a778a358e104be"},
+    {"largeur":192,"hauteur":128,"i":-1,"phase":"echauffement","ms":944.8943399999998,"valides":24448,"courbes":19,"octets":6365,"sha256":"71da5d54109593c089c9d6f3be8b131e4c46b26f2279fcd8fb4986897eb07c0e"},
+    {"largeur":192,"hauteur":128,"i":0,"phase":"mesure","ms":755.8257640000002,"valides":24448,"courbes":19,"octets":6365,"sha256":"71da5d54109593c089c9d6f3be8b131e4c46b26f2279fcd8fb4986897eb07c0e"},
+    {"largeur":192,"hauteur":128,"i":1,"phase":"mesure","ms":762.5163630000006,"valides":24448,"courbes":19,"octets":6365,"sha256":"71da5d54109593c089c9d6f3be8b131e4c46b26f2279fcd8fb4986897eb07c0e"},
+    {"largeur":192,"hauteur":128,"i":2,"phase":"mesure","ms":677.7610769999992,"valides":24448,"courbes":19,"octets":6365,"sha256":"71da5d54109593c089c9d6f3be8b131e4c46b26f2279fcd8fb4986897eb07c0e"},
+    {"largeur":192,"hauteur":128,"i":3,"phase":"mesure","ms":690.9247029999997,"valides":24448,"courbes":19,"octets":6365,"sha256":"71da5d54109593c089c9d6f3be8b131e4c46b26f2279fcd8fb4986897eb07c0e"}
+  ]
+}

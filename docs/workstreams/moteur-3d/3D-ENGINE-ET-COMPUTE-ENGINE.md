@@ -13,7 +13,7 @@ Les étapes 1–6 de [ADR-MOTEUR3D-01](../../continuity/decisions/ADR-MOTEUR3D-0
 Les opérations du diagramme utilisent les services de calcul existants, orchestrés selon le coût et la durée. 
 | Lot CE | Contribution |
 |---|---|
-| CE-00 | Audit de code, caractérisation des calculs, cache, stockage, ordonnanceur, jobs, inventaire C01–C31 à actualiser |
+| CE-00 | [Caractérisation C01–C31 à base fixée, bancs et traces](ce-00/README.md) ; les mesures locales n'attestent pas le GPU ou le mobile |
 | CE-01 | Contrats neutres de tâche/résultat, définition de diagramme et frontières ; proposition ADR à valider |
 | CE-02 | Réemploi des primitives ordonnanceur/Workers Studio ; pas d'exécution universelle imposée |
 | CE-03 | Pilote local prévu, préserver son périmètre et mesurer les interactions |

@@ -1,0 +1,48 @@
+{
+  "base": "185fcbd8f464d3888b594a711d4ffdcaf51511da",
+  "variante": "base",
+  "blob": "00c9270ed701c9df5051d7e7daaea1872551f661",
+  "pg": {
+    "db": "ce00_jetable",
+    "moteur": "PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "postgis": "POSTGIS=\"3.5.2 dea6d0a\" [EXTENSION] PGSQL=\"170\" GEOS=\"3.13.1-CAPI-1.19.2\" PROJ=\"9.6.0 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/home/agent/.local/share/proj DATABASE_PATH=/usr/share/proj/proj.db\" (compiled against PROJ 9.5.1) LIBXML=\"2.9.14\" LIBJSON=\"0.18\" LIBPROTOBUF=\"1.5.1\" WAGYU=\"0.5.0 (Internal)\""
+  },
+  "aire": 103586102.48448181,
+  "chevauchement": {
+    "aireHorsObservee": 0,
+    "aireHorsAttendue": 36255134.972831726
+  },
+  "limites": "SQL exact, PostGIS réel, corpus synthétique. Hors auth/HTTP, verrous et persistance d'analyse.",
+  "raw": [
+    {"n":100,"i":-2,"phase":"echauffement","ms":3.1799279999999612,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":-1,"phase":"echauffement","ms":2.6171790000000215,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":0,"phase":"mesure","ms":2.4806619999999953,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":1,"phase":"mesure","ms":2.4819950000000404,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":2,"phase":"mesure","ms":2.2321570000000293,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":3,"phase":"mesure","ms":2.552550999999994,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":4,"phase":"mesure","ms":2.460651999999982,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":5,"phase":"mesure","ms":4.480199000000027,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":6,"phase":"mesure","ms":2.3302459999999883,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":100,"i":7,"phase":"mesure","ms":3.588844999999992,"hors":102715500.53775734,"unites":100,"sha256":"ae41741e427ba773789ddcfbc30ef032ac1ff289d1f71aebdcf160ecab1c2803"},
+    {"n":2500,"i":-2,"phase":"echauffement","ms":36.620401000000015,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":-1,"phase":"echauffement","ms":37.224440999999956,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":0,"phase":"mesure","ms":37.57905599999998,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":1,"phase":"mesure","ms":37.70138099999997,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":2,"phase":"mesure","ms":40.063355,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":3,"phase":"mesure","ms":37.85163699999998,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":4,"phase":"mesure","ms":39.84844099999998,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":5,"phase":"mesure","ms":37.80834299999992,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":6,"phase":"mesure","ms":38.67366199999992,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":2500,"i":7,"phase":"mesure","ms":39.52951399999995,"hors":81823668.3948999,"unites":2500,"sha256":"3fbd613f2d41bf889d5b9ea686396738702434cbc4bd8e50f88bdc99038004aa"},
+    {"n":5001,"i":-2,"phase":"echauffement","ms":75.16748800000005,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":-1,"phase":"echauffement","ms":76.344648,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":0,"phase":"mesure","ms":73.57684699999993,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":1,"phase":"mesure","ms":75.22712299999989,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":2,"phase":"mesure","ms":75.78098400000022,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":3,"phase":"mesure","ms":78.39835599999992,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":4,"phase":"mesure","ms":75.43870700000002,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":5,"phase":"mesure","ms":83.4403339999999,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":6,"phase":"mesure","ms":73.80309899999997,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"},
+    {"n":5001,"i":7,"phase":"mesure","ms":79.840103,"hors":60066683.54753524,"unites":5000,"sha256":"a81e6e18418906d04f27b93312582ebd75f0f4f5a416aeb0da138b59295aeab9"}
+  ]
+}

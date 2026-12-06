@@ -1,0 +1,30 @@
+{
+  "base": "185fcbd8f464d3888b594a711d4ffdcaf51511da",
+  "refs": {
+    "import-planche.worker.ts": "82c92df552dd1c662f3a1ecd8190b7ea728200aa",
+    "import-hors-fil.ts": "dd11bb857da15c4ff6fd0fb9ab3256b225d4e5e7"
+  },
+  "node": "v24.22.3",
+  "preuves": [
+    "surplafond 2400/2000",
+    "annulation",
+    "fichier illisible"
+  ],
+  "limites": "mesure inclut démarrage Worker et copie du message, pas le clic ou la pose navigateur",
+  "raw": [
+    {"i":-1,"phase":"echauffement","triangles":120,"octets":5059,"ms":591.029996,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":0,"phase":"mesure","triangles":120,"octets":5059,"ms":587.79288,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":1,"phase":"mesure","triangles":120,"octets":5059,"ms":540.7301270000003,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":2,"phase":"mesure","triangles":120,"octets":5059,"ms":530.9383560000001,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":3,"phase":"mesure","triangles":120,"octets":5059,"ms":525.4230239999997,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":4,"phase":"mesure","triangles":120,"octets":5059,"ms":605.4290430000001,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":5,"phase":"mesure","triangles":120,"octets":5059,"ms":524.8284329999997,"sha256":"7c6a7fc54e0b840cf5e10997dc08e87b6d93434a898aea4d4687a62a03dbdd12","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":-1,"phase":"echauffement","triangles":1200,"octets":57779,"ms":583.2039570000006,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":0,"phase":"mesure","triangles":1200,"octets":57779,"ms":593.3699139999999,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":1,"phase":"mesure","triangles":1200,"octets":57779,"ms":631.150995,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":2,"phase":"mesure","triangles":1200,"octets":57779,"ms":657.1016449999997,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":3,"phase":"mesure","triangles":1200,"octets":57779,"ms":627.9953440000008,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":4,"phase":"mesure","triangles":1200,"octets":57779,"ms":603.6646029999993,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]},
+    {"i":5,"phase":"mesure","triangles":1200,"octets":57779,"ms":601.1899330000015,"sha256":"236249f1697b85ae4952e62b606990cfe9be3399ec6b50f56decc959bd6e249a","phases":["lecture","insertion","insertion","insertion"]}
+  ]
+}

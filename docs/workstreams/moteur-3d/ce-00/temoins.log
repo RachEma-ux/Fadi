@@ -1,0 +1,12 @@
+
+ RUN  v5.0.3 (copie locale)/apps/web
+
+
+ Test Files  6 passed (6)
+      Tests  50 passed (50)
+   Start at  08:34:59
+   Duration  4.45s (transform 82%, import 17%, tests 1%)
+
+  Transform  transforming modules took 14.05s · 82% of tracked time, re-done on every run
+             persist transforms across runs with fsModuleCache: true
+             learn more: https://vitest.dev/guide/improving-performance#caching-between-reruns

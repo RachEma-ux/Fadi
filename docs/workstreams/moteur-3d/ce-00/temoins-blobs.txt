@@ -1,0 +1,6 @@
+ac6a045afc5d9322dc73c2871f3898a3edce97d9 src/modules/studio/taches/ordonnanceur.test.ts
+bf6ccab2836eaff79601925eb02a06c4ec72cdf2 src/modules/studio/taches/pool-studio.test.ts
+f7dd6fcd07b28ef4aa7194f73ef5a9a5fb83f238 src/modules/studio/taches/transferts.test.ts
+79614582d79c49a2663388443a2e472ab20d4f7f src/modules/studio/taches/plantage-integrite.preuves-c.test.ts
+09e40a1e8d2986afd113c744238b3d472c33b7ef src/modules/studio/taches/statuts-if007.test.ts
+b5134a4c2aaca47e49df16748f7a4bc41937b88b src/modules/studio/workers/hote-worker.test.ts

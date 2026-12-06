@@ -1,0 +1,48 @@
+{
+  "base": "185fcbd8f464d3888b594a711d4ffdcaf51511da",
+  "variante": "candidate-7450782580",
+  "blob": "87af8bd9d6406f6ed34bd5db74c132f29df2f770",
+  "pg": {
+    "db": "ce00_jetable",
+    "moteur": "PostgreSQL 17.12 (Debian 17.12-0+deb13u1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "postgis": "POSTGIS=\"3.5.2 dea6d0a\" [EXTENSION] PGSQL=\"170\" GEOS=\"3.13.1-CAPI-1.19.2\" PROJ=\"9.6.0 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/home/agent/.local/share/proj DATABASE_PATH=/usr/share/proj/proj.db\" (compiled against PROJ 9.5.1) LIBXML=\"2.9.14\" LIBJSON=\"0.18\" LIBPROTOBUF=\"1.5.1\" WAGYU=\"0.5.0 (Internal)\""
+  },
+  "aire": 103586102.48448181,
+  "chevauchement": {
+    "aireHorsObservee": 36255134.972831726,
+    "aireHorsAttendue": 36255134.972831726
+  },
+  "limites": "SQL exact, PostGIS réel, corpus synthétique. Hors auth/HTTP, verrous et persistance d'analyse.",
+  "raw": [
+    {"n":100,"i":-2,"phase":"echauffement","ms":6.1498989999999765,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":-1,"phase":"echauffement","ms":4.945360999999991,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":0,"phase":"mesure","ms":7.618383999999992,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":1,"phase":"mesure","ms":4.792249999999996,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":2,"phase":"mesure","ms":5.19887300000002,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":3,"phase":"mesure","ms":4.893353000000019,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":4,"phase":"mesure","ms":4.9495780000000025,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":5,"phase":"mesure","ms":7.178800999999993,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":6,"phase":"mesure","ms":5.349491,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":100,"i":7,"phase":"mesure","ms":7.761630000000025,"hors":102992339.83897819,"unites":100,"sha256":"f63aab561da3fd2b9b008c05397e486c77cdb4b27e711c3adcff59a02fc4dc34"},
+    {"n":2500,"i":-2,"phase":"echauffement","ms":102.39533700000004,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":-1,"phase":"echauffement","ms":103.141593,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":0,"phase":"mesure","ms":95.61550800000003,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":1,"phase":"mesure","ms":109.77803499999993,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":2,"phase":"mesure","ms":113.02018699999996,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":3,"phase":"mesure","ms":98.79726800000003,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":4,"phase":"mesure","ms":112.7101090000001,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":5,"phase":"mesure","ms":175.70652799999993,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":6,"phase":"mesure","ms":99.63636399999996,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":2500,"i":7,"phase":"mesure","ms":104.05178599999999,"hors":92198742.0023759,"unites":2500,"sha256":"ed1a41f5cb55dc5ce44a110650ad71241892d5915f8c8d7f8c70e0ca79cda2d5"},
+    {"n":5001,"i":-2,"phase":"echauffement","ms":50.30611799999997,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":-1,"phase":"echauffement","ms":45.618946999999935,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":0,"phase":"mesure","ms":46.72951200000011,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":1,"phase":"mesure","ms":46.55387699999983,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":2,"phase":"mesure","ms":46.04826400000002,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":3,"phase":"mesure","ms":45.27979400000004,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":4,"phase":"mesure","ms":45.39806300000009,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":5,"phase":"mesure","ms":46.38162800000009,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":6,"phase":"mesure","ms":47.03921500000001,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"},
+    {"n":5001,"i":7,"phase":"mesure","ms":45.024664999999914,"hors":null,"unites":0,"sha256":"e56ef4292a851b9b7d4c3ee7b43b397028578df255d54508bb04f798c124fb80"}
+  ]
+}

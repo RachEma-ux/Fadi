@@ -1,0 +1,29 @@
+{
+  "base": "185fcbd8f464d3888b594a711d4ffdcaf51511da",
+  "refs": {
+    "traitement.ts": "dcbb1070b42fe6657043901a5d481198aa26efe9",
+    "exports.ts": "da88ef8f08fa7dae42d8bb5e9bf281d555b72d7a",
+    "stockage.ts": "2acce1be141164450d188affa3b10ec948da072a",
+    "fixtures-synthetiques.ts": "87c5b853fe34af1547267dcb86a9eb9270a8f3fb"
+  },
+  "postgis": "POSTGIS=\"3.5.2 dea6d0a\" [EXTENSION] PGSQL=\"170\" GEOS=\"3.13.1-CAPI-1.19.2\" PROJ=\"9.6.0 NETWORK_ENABLED=OFF URL_ENDPOINT=https://cdn.proj.org USER_WRITABLE_DIRECTORY=/home/agent/.local/share/proj DATABASE_PATH=/usr/share/proj/proj.db\" (compiled against PROJ 9.5.1) LIBXML=\"2.9.14\" LIBJSON=\"0.18\" LIBPROTOBUF=\"1.5.1\" WAGYU=\"0.5.0 (Internal)\"",
+  "controles": [
+    "original, dérivés et rejeu idempotent",
+    "export en file puis production",
+    "intégrité fichiers",
+    "refus autre compte",
+    "expiration"
+  ],
+  "limites": "services métier réels, pas de route HTTP, corpus synthétique",
+  "mesures": [
+    {"nom":"import","ms":17.909684000000027},
+    {"nom":"traitement","ms":873.6908470000001,"courbes":39,"surfaceM2":300},
+    {"nom":"rejeu-identique","ms":53.18784699999992},
+    {"nom":"enfile-geotiff","ms":7.128928999999971},
+    {"nom":"enfile-courbes-geojson","ms":2.550856000000067},
+    {"nom":"enfile-courbes-dxf","ms":1.9293190000000777},
+    {"nom":"artefact-geotiff","ms":88.74980099999993,"taille":1451,"sha256":"9eec7a20aa899276e2b337b85b6e8e0af5afe4cd08217cdd9368bde88d4574e9"},
+    {"nom":"artefact-courbes-geojson","ms":6.099336999999878,"taille":19285,"sha256":"ebd5d3916a192d4cbe91c9008b654594aa05b852157a73da124357a9a411aa19"},
+    {"nom":"artefact-courbes-dxf","ms":6.816518000000087,"taille":108809,"sha256":"ef217841c9a14c0f68b5b1278737fe94bdf94f61ba03b45a2b5a2c5e229e2f8d"}
+  ]
+}
