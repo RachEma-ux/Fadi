@@ -160,3 +160,32 @@
     display: none;
   }
 }
+
+[data-planche-scenes-lot] {
+  border-block: 1px solid var(--atelier-ligne);
+  margin-block-end: .6rem;
+  padding: .35rem .15rem;
+}
+
+[data-planche-scenes-lot] summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .2rem;
+}
+
+[data-planche-scenes-lot] label {
+  display: block;
+  margin: .2rem 0;
+  overflow-wrap: anywhere;
+}
+
+[data-planche-scenes-lot] fieldset {
+  min-width: 0;
+  margin: .4rem 0;
+  padding: .3rem .5rem;
+}
+
+[data-planche-scenes-lot] input:not([type="checkbox"]),
+[data-planche-scenes-lot] select {
+  max-width: 100%;
+}

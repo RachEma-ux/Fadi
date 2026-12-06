@@ -9,11 +9,13 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import "./liste-scenes.css";
+import { LotScenes, type ActionsLotsScenes } from "./lot-scenes-ui";
 
 /** Élément en cours de renommage dans la ligne. */
 export type EditionListe = CibleListe | null;
 
 export interface ActionsListeScenes {
+  lots?: ActionsLotsScenes;
   appliquer: (s: Scene) => void;
   renommer: (cible: CibleListe, nom: string) => void;
   dupliquer: (id: Id) => void;
@@ -96,6 +98,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
           <IconeSandbox nom="dossierNouveau" /> {t("planche.scenes.dossier.nouveau")}
         </button>
       </div>
+      {!lecture && actions.lots && <LotScenes modele={modele} active={active} actions={actions.lots} />}
       {elements.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
       <ul className="planche-liste-panneau planche-liste-scenes-arbre">
         {lignesAffichees.map((l) => {

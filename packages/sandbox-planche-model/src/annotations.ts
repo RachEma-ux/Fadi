@@ -246,7 +246,7 @@ export interface Scene {
    */
   readonly repere?: CaptureRepere;
   /** (Cas 2, lot 4) État de la vue mémorisé : balises visibles, plans actifs, objets masqués, style ; absent = caméra seule. */
-  readonly etat?: import("./balises-l4.js").EtatScene;
+  readonly etat?: Partial<import("./balises-l4.js").EtatScene>;
   /** (Cas 2, lot 4) Échelle nominale (dénominateur, 100 pour 1:100) d'une scène en projection parallèle. */
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
