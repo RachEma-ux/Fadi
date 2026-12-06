@@ -242,3 +242,19 @@ describe("métrés", () => {
     expect(aireMetree(m, "materiau", [], [tab])).toBeNull();
   });
 });
+
+it("CSV Planche : explique le volume partiel sans changer le schéma ou la valeur numérique",()=>{
+  const {m,vol,ter}=modeleEssai();
+  const lib={
+    entetes:["Objet","Genre","Nombre","Arêtes (m)","Faces (m²)","Volume (m³)"] as const,
+    genre:{groupe:"groupe",composant:"composant",geometrie:"géométrie"},geometrie:"Géométrie",
+    total:"Total",nonEvalue:"non évalué",volumePartiel:libellesCopie.volumePartiel,
+  };
+  const r=metre(m,{portee:"selection",ids:[vol,ter]});
+  const lignes=csvMetre(r,lib).trimEnd().split("\r\n");
+  expect(lignes[0]).toBe("﻿Objet;Genre;Nombre;Arêtes (m);Faces (m²);Volume (m³)");
+  expect(lignes[2]).toBe("Terrasse;groupe;1;14,00;12,00;non évalué");
+  expect(lignes.at(-1)).toBe('Total;"Volume de 1 objets sur 2 ; non compté : Terrasse.";2;78,00;170,00;120,00');
+  expect(csvMetre(metre(m,{portee:"selection",ids:[vol]}),lib)).toContain("Total;;1;64,00;158,00;120,00");
+  expect(csvMetre(metre(m,{portee:"selection",ids:[ter]}),lib)).toContain("Total;;1;14,00;12,00;non évalué");
+});

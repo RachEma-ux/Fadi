@@ -306,7 +306,8 @@ export const nombreFr = (v: number, decimales = 2): string => v.toFixed(decimale
  */
 export function csvMetre(
   r: Metre,
-  libelles: { readonly entetes: readonly [string, string, string, string, string, string]; readonly genre: Readonly<Record<GenreLigneMetre, string>>; readonly geometrie: string; readonly total: string; readonly nonEvalue: string },
+  libelles: { readonly entetes: readonly [string, string, string, string, string, string]; readonly genre: Readonly<Record<GenreLigneMetre, string>>; readonly geometrie: string; readonly total: string; readonly nonEvalue: string;
+    readonly volumePartiel?: (evalues: number, nombre: number, exclus: readonly string[]) => string },
 ): string {
   const cellule = (s: string): string => (/[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   const vol = (v: number | null): string => (v === null ? libelles.nonEvalue : nombreFr(v));
@@ -314,7 +315,11 @@ export function csvMetre(
   for (const l of r.lignes) {
     lignes.push([l.genre === "geometrie" ? libelles.geometrie : l.nom, libelles.genre[l.genre], String(l.nombre), nombreFr(l.aretes), nombreFr(l.faces), vol(l.volume)].map(cellule).join(";"));
   }
-  lignes.push([libelles.total, "", String(r.total.nombre), nombreFr(r.total.aretes), nombreFr(r.total.faces), vol(r.total.volume)].map(cellule).join(";"));
+  // Le libellé Total, les six colonnes et les nombres restent stables ; la cellule Genre du total porte la note intermédiaire.
+  const noteTotal = r.total.volume !== null && r.total.volumesEvalues < r.total.nombre
+    ? libelles.volumePartiel?.(r.total.volumesEvalues,r.total.nombre,r.total.nonEvalues) ?? ""
+    : "";
+  lignes.push([libelles.total, noteTotal, String(r.total.nombre), nombreFr(r.total.aretes), nombreFr(r.total.faces), vol(r.total.volume)].map(cellule).join(";"));
   return `﻿${lignes.join("\r\n")}\r\n`;
 }
 

@@ -6907,6 +6907,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     geometrie: t("planche.metres.geometrie"),
     total: t("planche.metres.total"),
     nonEvalue: t("planche.metres.non-evalue"),
+    volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => t("planche.metres.motif.partiel", {
+      evalues: String(evalues), nombre: String(nombre), noms: exclus.map(nom=>nom||t("planche.metres.geometrie")).join(", "),
+    }),
   });
   const copierMetres = () => {
     if (!metreCourant) return;
