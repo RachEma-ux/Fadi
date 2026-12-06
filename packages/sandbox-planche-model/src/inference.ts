@@ -37,6 +37,7 @@ import {
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
 import { facesSousCalepinage } from "./calepinage.js";
+import type { CalageTexture } from "./calage-texture.js";
 
 export type TypeInference =
   | "extremite"
@@ -207,6 +208,13 @@ export interface AreteVisible {
   readonly verrouillee?: boolean;
 }
 
+/** (F12, lot 5b) Calage d'une face porté en coordonnées monde : origine transformée, axes tournés et normés. */
+function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
+  const o = appliquer(M, k.origine);
+  const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(M, { x: k.origine.x + d.x, y: k.origine.y + d.y, z: k.origine.z + d.z }), o));
+  return { ...k, origine: o, axeU: dir(k.axeU), ...(k.axeV ? { axeV: dir(k.axeV) } : {}), ...(k.axe ? { axe: dir(k.axe) } : {}) };
+}
+
 export interface FaceVisible {
   readonly id: Id;
   readonly exterieur: readonly Vec3[];
@@ -224,6 +232,8 @@ export interface FaceVisible {
   readonly horsAccrochage?: boolean;
   /** (Cas 2, lot 4) Portée par une balise verrouillée. */
   readonly verrouillee?: boolean;
+  /** (F12, lot 5b) Calage de la texture, en coordonnées monde. */
+  readonly calage?: CalageTexture;
 }
 
 export interface CentreVisible {
@@ -1150,6 +1160,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
         ...(mat ? { materiau: mat } : {}),
         ...(balF ? { balise: balF } : {}),
         ...(verrouille || verrou(f.balise) ? { verrouillee: true } : {}),
+        ...(f.calage ? { calage: calageMonde(M, f.calage) } : {}),
       });
     }
     for (const k of Object.values(c.courbes)) {
