@@ -1141,6 +1141,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-locaux node apps/web/e2e/planche-locaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des zones thermiques (famille F17, lot 7) — Maj+B Maj+Z, zone de deux locaux en un pas, refus motivé, parois proposées puis confirmées dans la vue et au tableau, export Maj+I E refusé avec ses motifs puis gbXML téléchargé et relu (apps/web/e2e/planche-zones-thermiques.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-zones-thermiques node apps/web/e2e/planche-zones-thermiques.mjs 2>&1 | tee -a e2e.log
       - name: Recette des murs (cas 4, étape 4) — outil Mur, barre d'options, jonction en L, murs depuis les arêtes (apps/web/e2e/planche-murs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
