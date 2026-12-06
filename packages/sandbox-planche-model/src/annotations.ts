@@ -20,7 +20,7 @@ import type { SolPlinthes } from "./sols-plinthes.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
-import type { Fond } from "./fonds.js";
+import type { Fond, OriginalFond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
 import type { ParametresMatiere } from "./matieres-parametriques.js";
 import type { Reference } from "./references.js";
@@ -731,6 +731,8 @@ export interface Annotations {
   readonly reserves?: Readonly<Record<Id, Reserve>>;
   /** (Cas 4, lot C4, étape 1) Fonds calés (images posées à plat) ; absent = aucun. */
   readonly fonds?: Readonly<Record<Id, Fond>>;
+  /** Originaux utilisés comme lois par image, archivés avec le dessin, jamais affichés comme fonds. */
+  readonly imagesVariation?: Readonly<Record<Id, OriginalFond>>;
   /** (F12, lot 5a) Images des textures de matières, une par empreinte (`tx-<empreinte>`). */
   readonly textures?: Readonly<Record<Id, ImageTexture>>;
   /** (Cas 4, lot C4, étape 3) Références verrouillées (maquettes reçues, non fusionnées) ; absent = aucune. */
@@ -796,6 +798,7 @@ export interface AnnotationsMutables {
   appareils: Record<Id, AppareilElectrique>;
   cables: Record<Id, CableElectrique>;
   fonds: Record<Id, Fond>;
+  imagesVariation: Record<Id, OriginalFond>;
   textures: Record<Id, ImageTexture>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;

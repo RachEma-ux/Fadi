@@ -189,3 +189,4 @@ export * from "./dispersion-native.js";
 export * from "./variation-occurrences.js";
 export * from "./variation-faces.js";
 export * from "./variation-localisee.js";
+export * from "./variation-loi-native.js";

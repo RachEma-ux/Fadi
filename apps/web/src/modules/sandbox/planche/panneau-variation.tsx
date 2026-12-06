@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   appliquer, appliquerDispersionNative, appliquerVariationOccurrences, contexte, dispersionNative, positionsFace,
   peutVarierDansVariante, preparerOccurrencesPourVariation, proposerVariationFaces, proposerVariationOccurrences, pousserTirerFaces, type Modele, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
-export type ModeVariation = "disperser" | "varier";
+export type ModeVariation = "disperser" | "varier" | "loi";
 export interface MarqueVariation { readonly position: Vec3; readonly retiree?: boolean }
 type Apercu = { readonly avant: Modele; readonly cle: string; readonly apres: Modele; readonly marques: readonly MarqueVariation[]; readonly idsAvant: readonly string[]; readonly contexteAvant: string; readonly resume: string; readonly selection: readonly string[] };
 type Chiffre = "quantite" | "ecart" | "r0" | "r1" | "e0" | "e1" | "dx" | "dy" | "dz" | "h0" | "h1" | "retirer" | "proportion";
@@ -22,8 +22,15 @@ const erreurs = {
 } as const;
 const nombre = (s: string) => /^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(s.trim()) ? Number(s.trim().replace(",", ".")) : NaN;
 
-export function PanneauVariation({ mode, modele, dans, ids, cleContexte, lecture, afficher, appliquerResultat, retour }: {
-  readonly mode: ModeVariation; readonly modele: Modele; readonly dans: string | undefined; readonly ids: readonly string[];
+/** Le même panneau dynamique héberge hasard, dispersion et la rubrique de variation déterministe. */
+export function PanneauVariation({ mode, rubriqueLoi, ...props }: { mode: ModeVariation; rubriqueLoi?: ReactNode } & Omit<Parameters<typeof PanneauVariationHistorique>[0], "mode">) {
+  return mode === "loi"
+    ? <section className="planche-controle" data-planche-variation="loi">{rubriqueLoi}</section>
+    : <PanneauVariationHistorique {...props} mode={mode} />;
+}
+
+function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lecture, afficher, appliquerResultat, retour }: {
+  readonly mode: Exclude<ModeVariation, "loi">; readonly modele: Modele; readonly dans: string | undefined; readonly ids: readonly string[];
   readonly cleContexte: string; readonly lecture: boolean; readonly afficher: (marques: readonly MarqueVariation[]) => void;
   readonly appliquerResultat: (a: Apercu) => boolean; readonly retour: () => void;
 }) {

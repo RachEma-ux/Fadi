@@ -345,7 +345,7 @@ export function disponibiliteControle(
 }
 
 /** Extension « Composants dynamiques » : ouvrir le panneau, redessiner le composant sélectionné (règle d'or). */
-export type IdCommandeDynamique = "composant-dynamique" | "redessiner-composant" | "disperser-faces" | "varier-hasard";
+export type IdCommandeDynamique = "composant-dynamique" | "redessiner-composant" | "disperser-faces" | "varier-hasard" | "varier-loi";
 export interface CommandeDynamique {
   readonly id: IdCommandeDynamique;
   readonly picto: Pictogramme;
@@ -356,6 +356,7 @@ export interface CommandeDynamique {
 export const COMMANDES_DYNAMIQUE: readonly CommandeDynamique[] = [
   { id: "disperser-faces", ...depuisRegistre("disperser-faces"), libelle: "planche.varier.disperser", court: "planche.varier.disperser" },
   { id: "varier-hasard", ...depuisRegistre("varier-hasard"), libelle: "planche.varier.varier", court: "planche.varier.varier" },
+  { id: "varier-loi", ...depuisRegistre("varier-loi"), libelle: "planche.varier.loi", court: "planche.varier.loi" },
   { id: "composant-dynamique", ...depuisRegistre("composant-dynamique"), libelle: "planche.dynamique.ouvrir", court: "planche.dynamique.court.ouvrir" },
   { id: "redessiner-composant", ...depuisRegistre("redessiner-composant"), libelle: "planche.dynamique.redessiner", court: "planche.dynamique.court.redessiner" },
 ];
@@ -364,7 +365,7 @@ export const COMMANDES_DYNAMIQUE: readonly CommandeDynamique[] = [
 export function disponibiliteDynamique(id: IdCommandeDynamique, s: { readonly dynamique: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "composant-dynamique") return { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if (id === "disperser-faces" || id === "varier-hasard") return { disponible: true, motif: null };
+  if (id === "disperser-faces" || id === "varier-hasard" || id === "varier-loi") return { disponible: true, motif: null };
   return s.dynamique ? { disponible: true, motif: null } : { disponible: false, motif: "planche.dynamique.motif.selection" };
 }
 

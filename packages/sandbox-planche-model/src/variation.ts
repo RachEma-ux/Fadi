@@ -107,10 +107,13 @@ export function graineDerivee(graine: Graine, i: number): number {
 export interface LoiAttracteur {
   readonly genre: "attracteur";
   readonly point: Vec3;
+  /** Autres points dans le même repère ; le plus influent l’emporte. */
+  readonly autres?: readonly Vec3[];
   /** Rayon d'influence en mètres, strictement positif. */
   readonly rayon: number;
   /** Décroissance : linéaire (par défaut) ou douce (lissée aux deux bouts). */
-  readonly courbe?: "lineaire" | "douce";
+  readonly courbe?: "lineaire" | "douce" | "puissance";
+  readonly puissance?: number;
   readonly inverse?: boolean;
 }
 
@@ -147,20 +150,24 @@ export interface PointVarie {
   readonly n: number;
 }
 
+const loisPuissance = (loi: LoiAttracteur) => loi.puissance ?? NaN;
 const borner = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 
 /** Contrôle d'une loi avant usage : rend le motif du refus, ou `null`. */
 export function controlerLoi(loi: LoiVariation): string | null {
   switch (loi.genre) {
     case "attracteur":
-      return Number.isFinite(loi.rayon) && loi.rayon > 0 ? null : "Attracteur : un rayon strictement positif, en mètres.";
+      if (!Number.isFinite(loi.rayon) || loi.rayon <= 0) return "Attracteur : un rayon strictement positif, en mètres.";
+      if (![loi.point, ...(loi.autres ?? [])].every((p) => [p.x, p.y, p.z].every(Number.isFinite))) return "Attracteurs : coordonnées finies attendues.";
+      if (loi.courbe === "puissance" && (!Number.isFinite(loi.puissance) || loisPuissance(loi) <= 0)) return "Attracteurs : puissance strictement positive attendue.";
+      return null;
     case "formule":
       return loi.formule.trim() === "" ? "Formule vide." : null;
     case "image": {
       if (!Number.isInteger(loi.largeur) || !Number.isInteger(loi.hauteur) || loi.largeur < 1 || loi.hauteur < 1) return "Image : largeur et hauteur en pixels, entières et positives.";
       if (loi.gris.length !== loi.largeur * loi.hauteur) return "Image : le nombre de niveaux de gris ne correspond pas à la largeur × la hauteur.";
       if (loi.gris.some((g) => !(g >= 0 && g <= 255))) return "Image : niveaux de gris de 0 à 255.";
-      if (!(loi.taille[0] > 0 && loi.taille[1] > 0)) return "Image : dimensions en mètres strictement positives.";
+      if (!loi.taille.every((x) => Number.isFinite(x) && x > 0)) return "Image : dimensions en mètres strictement positives.";
       return null;
     }
   }
@@ -170,11 +177,18 @@ export function controlerLoi(loi: LoiVariation): string | null {
 export function valeurLoi(loi: LoiVariation, p: PointVarie): number {
   const motif = controlerLoi(loi);
   if (motif) throw new RangeError(motif);
+  return valeurLoiValide(loi, p);
+}
+
+function valeurLoiValide(loi: LoiVariation, p: PointVarie): number {
   switch (loi.genre) {
     case "attracteur": {
-      const d = Math.hypot(p.position.x - loi.point.x, p.position.y - loi.point.y, p.position.z - loi.point.z);
+      const distance = (a: Vec3) => Math.hypot(p.position.x - a.x, p.position.y - a.y, p.position.z - a.z);
+      let d = distance(loi.point);
+      for (const a of loi.autres ?? []) d = Math.min(d, distance(a));
       let t = borner(1 - d / loi.rayon);
       if (loi.courbe === "douce") t = t * t * (3 - 2 * t);
+      if (loi.courbe === "puissance") t **= loisPuissance(loi);
       return loi.inverse ? 1 - t : t;
     }
     case "formule": {
@@ -210,7 +224,11 @@ export const interpoler = (min: number, max: number, t: number): number => min +
 
 /** Valeurs d'une loi pour une suite de positions (rangs 0…n-1), entre `min` et `max`. */
 export function varierParLoi(loi: LoiVariation, positions: readonly Vec3[], min: number, max: number): number[] {
-  return positions.map((position, i) => interpoler(min, max, valeurLoi(loi, { position, i, n: positions.length })));
+  if (!positions.length) return [];
+  // En particulier pour une image, valider les pixels une seule fois par sélection.
+  const motif = controlerLoi(loi);
+  if (motif) throw new RangeError(motif);
+  return positions.map((position, i) => interpoler(min, max, valeurLoiValide(loi, { position, i, n: positions.length })));
 }
 
 /** Valeurs tirées au hasard entre `min` et `max`, une par élément, reproductibles pour une graine (élément par élément). */

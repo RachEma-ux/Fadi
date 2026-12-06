@@ -730,12 +730,37 @@ export class VuePlanche {
     this.rendre();
   }
 
+  private textureImageVariation: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } | null = null;
+
   /**
    * (Cas 4, lot C1, suite point 6) Aperçu du congé ou du chanfrein : lignes ouvertes en bleu (nouvelles arêtes), en rouge
    * les arêtes ou angles refusés. `null` efface.
    */
-  poserApercuConge(d: { readonly bleu: readonly (readonly Vec3[])[]; readonly rouge: readonly (readonly Vec3[])[] } | null): void {
+  poserApercuConge(d: { readonly bleu: readonly (readonly Vec3[])[]; readonly rouge: readonly (readonly Vec3[])[]; readonly image?: { readonly canvas: HTMLCanvasElement; readonly coins: readonly Vec3[] } } | null): void {
     vider(this.groupeConge);
+    const image = d?.image;
+    if (this.textureImageVariation?.canvas !== image?.canvas) {
+      this.textureImageVariation?.texture.dispose();
+      this.textureImageVariation = null;
+    }
+    if (image?.coins.length === 4) {
+      if (!this.textureImageVariation) {
+        const texture = new THREE.CanvasTexture(image.canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        this.textureImageVariation = { canvas: image.canvas, texture };
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(image.coins.flatMap((p) => [p.x, p.y, p.z]), 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+      geo.setIndex([0, 1, 2, 0, 2, 3]);
+      const plan = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        map: this.textureImageVariation.texture, side: THREE.DoubleSide, transparent: true, opacity: 0.52,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }));
+      plan.name = "image-loi";
+      plan.renderOrder = 3;
+      this.groupeConge.add(plan);
+    }
     if (d) {
       const lignes = (liste: readonly (readonly Vec3[])[], couleur: string, nom: string) => {
         const pts = liste.flatMap((c) => c.slice(1).flatMap((b, i) => {
@@ -937,6 +962,8 @@ export class VuePlanche {
   }
 
   detruire(): void {
+    this.textureImageVariation?.texture.dispose();
+    this.textureImageVariation = null;
     window.clearTimeout(this.minuterieResolution);
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);

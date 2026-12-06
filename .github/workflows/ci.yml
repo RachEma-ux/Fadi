@@ -1936,6 +1936,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-dispersion-variation node apps/web/e2e/planche-dispersion-variation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 3, Varier par une loi — loi saisie, image archivée, aperçu, un pas d'annulation (apps/web/e2e/planche-variation-loi.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-variation-loi node apps/web/e2e/planche-variation-loi.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
