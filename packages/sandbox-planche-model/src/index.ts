@@ -180,3 +180,6 @@ export * from "./nuanciers.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
+
+export * from "./gabarits-documentaires.js";
+export * from "./edition-gabarits-documentaires.js";

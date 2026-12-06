@@ -875,6 +875,8 @@ import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
+import { PanneauGabaritsDocumentaires } from "./panneau-gabarits-documentaires";
+import { creerFeuilleDepuisGabarit, etatsGabaritDocumentaire, lierRoleDocumentaire, preparerPermisModificatif } from "@parcours/sandbox-planche-model";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
@@ -6938,7 +6940,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [motifNomsFeuilles, setMotifNomsFeuilles] = useState("{numero}-{nom}-{indice}");
   const [erreurFeuille, setErreurFeuille] = useState<string | null>(null);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+  const libellesFeuille = (): LibellesFeuille => ({ documentaire: { metreSource: t("planche.d7.metres-source"), sansSol: t("planche.d7.sans-sol"), materiauNonRenseigne: t("planche.d7.fini-inconnu"), soleilLegal: t("planche.d7.heure-legale"), soleilSolaire: t("planche.d7.heure-solaire") }, vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -6963,7 +6965,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // (C2, D2c) Lisibilité avant émission : défauts signalés, rien n'est corrigé ; « Émettre quand même » reprend l'émission.
   const [lisibilite, setLisibilite] = useState<{ readonly defauts: readonly DefautLisibilite[]; readonly feuilles: readonly string[]; readonly reprendre: (() => void) | null } | null>(null);
   const [defautMontre, setDefautMontre] = useState<number | null>(null);
+  const gabaritLocalIncomplet = (f: Feuille, p: CompositionFeuille) =>
+    etatsGabaritDocumentaire(f, p.fenetres).some(r => r.etat !== "prete");
   const controlerAvant = (feuilles: readonly Feuille[], pages: readonly CompositionFeuille[], polices: PolicesPdf | null, reprendre: (() => void) | null): boolean => {
+    if (feuilles.some((f, i) => pages[i] && gabaritLocalIncomplet(f, pages[i]!))) {
+      setLisibilite(null);
+      setErreurFeuille(t("planche.d7.incomplet"));
+      return false;
+    }
     const defauts = controlerLisibilite(pages, polices ? { polices } : {});
     setDefautMontre(null);
     if (!defauts.length) {
@@ -7149,8 +7158,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const fichiers: { nom: string; texte: string }[] = [];
     let vides = 0;
     for (const f of feuillesListe.filter((x) => cocheesDxf.has(x.id))) {
+      const page = composerFeuille(m, f, libellesFeuille());
+      if (gabaritLocalIncomplet(f, page)) return setErreurDxf(t("planche.d7.incomplet"));
       const base = nomFichierFeuille(motifNomsFeuilles, f, "dxf").replace(/\.dxf$/, "");
-      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille())) });
+      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(page) });
       else
         f.fenetres.forEach((w, i) => {
           const texte = dxfVue(m, f, w.id, { separateur: LANGUE_INTERFACE === "en" ? "." : "," });
@@ -11972,9 +11983,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       } else if (x.sortie === "dxf") {
         const f = x.feuille;
         if (!f) continue;
-        fichiers.push({ sortie: "dxf", nom: x.nom, donnees: texte(dxfFeuille(composerFeuille(m, f, libellesFeuille()))), details: `feuille ${f.numero} « ${f.nom} », DXF R2000 en millimètres papier` });
+        const p = composerFeuille(m, f, libellesFeuille());
+        if (gabaritLocalIncomplet(f, p)) return refuser(t("planche.d7.incomplet"));
+        fichiers.push({ sortie: "dxf", nom: x.nom, donnees: texte(dxfFeuille(p)), details: `feuille ${f.numero} « ${f.nom} », DXF R2000 en millimètres papier` });
       } else if (x.sortie === "pdf") {
         const pages = feuillesListe.map((f) => composerFeuille(m, f, libellesFeuille()));
+        if (feuillesListe.some((f,i) => gabaritLocalIncomplet(f,pages[i]!))) return refuser(t("planche.d7.incomplet"));
         const denses = hachuresTropDenses(pages);
         if (denses) return refuser(t("planche.lot.erreur.densite", { familles: String(denses) }));
         const octets = pdfFeuilles(pages, x.nom.replace(/\.pdf$/, ""));
@@ -17221,6 +17235,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "feuilles" && (
               <>
+              <PanneauGabaritsDocumentaires feuille={feuilleChoisie} composition={compositionFeuille} lecture={readOnly}
+                creer={(type, nom, echelle) => {
+                  if (readOnly || (type === "modificatif" && !feuilleChoisie)) return;
+                  const r = operationFeuille(type === "modificatif" && feuilleChoisie
+                    ? preparerPermisModificatif(hist.present.modele, feuilleChoisie.id, echelle)
+                    : creerFeuilleDepuisGabarit(hist.present.modele, type, nom, echelle), t("planche.d7.creer"), null);
+                  if (r?.ok) { setFeuilleChoisie(r.id); setFenetreChoisie(null); }
+                }}
+                lier={(role, id) => {
+                  if (readOnly || !feuilleChoisie) return;
+                  operationFeuille(lierRoleDocumentaire(hist.present.modele, feuilleChoisie.id, role, id), t("planche.d7.titre"), null);
+                }} choisir={setFenetreChoisie} />
               <PanneauFeuilles
                 feuilles={feuillesListe}
                 choisie={feuilleChoisie}

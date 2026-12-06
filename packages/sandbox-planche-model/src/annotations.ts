@@ -638,6 +638,8 @@ export interface Feuille {
   readonly sens: "paysage" | "portrait";
   readonly cartouche: { readonly projet: string; readonly phase: string; readonly date: string };
   readonly fenetres: readonly FenetreVue[];
+  /** (C2 D7) Rôles documentaires, liés aux fenêtres natives locales à cette feuille. */
+  readonly gabaritDocumentaire?: import("./gabarits-documentaires.js").GabaritDocumentaire;
   /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
   readonly textes?: { readonly titres: number; readonly cotes: number };
   /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
