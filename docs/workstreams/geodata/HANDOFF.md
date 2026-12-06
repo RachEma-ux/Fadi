@@ -209,6 +209,12 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
 
+## SU-6 — point de reprise (6 décembre 2026)
+
+SU-6a (contrats purs) sur `claude/geodata-su6-champs-recit`. Prochaine action : SU-6b, tables `geodata_champs_*` chargées
+depuis des versions qualifiées seulement, puis SU-6c (rendu, niveaux affichés). Grille E0–E3 et plan :
+`source-universelle/SU-6/PLAN.md`.
+
 ## SU-2 — point de reprise (5 décembre 2026)
 
 Qualification documentaire P1 faite sur la branche `claude/geodata-su2-qualification` (non poussée par l'agent ; le

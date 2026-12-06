@@ -441,3 +441,10 @@ non exploitable commercialement) ; rattachements fiche → sous-famille et lectu
 (`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
 `GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
 `geodata.mjs` et requête PostGIS réelle : à constater en CI.
+
+## SU-6 — Champs environnementaux, niveau E0–E3, récit analytique (programme « Source universelle », #687)
+
+État : **SU-6a implémenté** sur `claude/geodata-su6-champs-recit` ; non fusionné, non accepté. Preuves :
+`source-universelle/SU-6/HISTORIQUE.md`. Contrats purs `geodata-model/src/champs-recit.ts` (niveau déduit de la preuve,
+couches de champs scalaires / vectoriels versionnées, échantillonnage sans extrapolation ni zéro, évaluation d'un récit
+contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
