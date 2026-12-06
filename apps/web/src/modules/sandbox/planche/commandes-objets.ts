@@ -345,7 +345,7 @@ export function disponibiliteControle(
 }
 
 /** Extension « Composants dynamiques » : ouvrir le panneau, redessiner le composant sélectionné (règle d'or). */
-export type IdCommandeDynamique = "composant-dynamique" | "redessiner-composant" | "disperser-faces" | "varier-hasard" | "varier-loi";
+export type IdCommandeDynamique = "ajuster-face-dynamique" | "composant-dynamique" | "redessiner-composant" | "disperser-faces" | "varier-hasard" | "varier-loi";
 export interface CommandeDynamique {
   readonly id: IdCommandeDynamique;
   readonly picto: Pictogramme;
@@ -354,6 +354,7 @@ export interface CommandeDynamique {
   readonly raccourci: string;
 }
 export const COMMANDES_DYNAMIQUE: readonly CommandeDynamique[] = [
+  { id: "ajuster-face-dynamique", ...depuisRegistre("ajuster-face-dynamique"), libelle: "planche.ajuster-dynamique.titre", court: "planche.ajuster-dynamique.titre" },
   { id: "disperser-faces", ...depuisRegistre("disperser-faces"), libelle: "planche.varier.disperser", court: "planche.varier.disperser" },
   { id: "varier-hasard", ...depuisRegistre("varier-hasard"), libelle: "planche.varier.varier", court: "planche.varier.varier" },
   { id: "varier-loi", ...depuisRegistre("varier-loi"), libelle: "planche.varier.loi", court: "planche.varier.loi" },

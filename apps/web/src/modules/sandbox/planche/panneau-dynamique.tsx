@@ -7,6 +7,8 @@
  * (Annuler). Aucun code : des formules.
  */
 import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, choixOptionGroupe, contexteFormule, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
+import { positionOptionDynamique } from "@parcours/sandbox-planche-model";
+import { CurseurDynamique, ReglagePlage } from "./curseur-dynamique";
 import { type ReactNode, useState } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
@@ -237,6 +239,7 @@ function PanneauDynamiqueSeul({
   affichage: AffichageLongueur;
 }) {
   const [refus, setRefus] = useState(false);
+  const [plageRefusee,setPlageRefusee]=useState<string|null>(null);
   const [horsLimites, setHorsLimites] = useState(false);
   /** Une description que la relecture de la Planche refuserait (trop longue, trop d'entrées) n'est pas enregistrée. */
   const onDefinir = (d: ComposantDynamique | null) => {
@@ -301,7 +304,10 @@ function PanneauDynamiqueSeul({
           {options.map((p) => (
             <label key={p.nom} className="planche-debit-champ">
               <span>{p.option!.libelle || p.nom}</span>
-              {p.option!.choix?.length ? (
+              {p.option!.plage&&typeof valeurs[p.nom]==="number"?(
+                <CurseurDynamique nom={p.nom} valeur={valeurs[p.nom] as number} plage={p.option!.plage} lecture={lecture}
+                  valider={v=>onOption(p.nom,String(v))} afficher={v=>afficherValeur(p,v,affichage)} />
+              ):p.option!.choix?.length ? (
                 <select value={p.valeur} disabled={lecture} onKeyDown={arreter} onChange={(e) => onOption(p.nom, e.target.value)} data-planche-dynamique-option={p.nom}>
                   {!p.option!.choix.some((c) => c.valeur === p.valeur) && <option value={p.valeur}>{p.valeur}</option>}
                   {p.option!.choix.map((c) => <option key={c.valeur} value={c.valeur}>{c.libelle}</option>)}
@@ -341,6 +347,15 @@ function PanneauDynamiqueSeul({
                 />
               </div>
             )}
+            {p.option&&!p.option.choix?.length&&<>
+              <ReglagePlage key={JSON.stringify(p.option.plage??null)} plage={p.option.plage} lecture={lecture} valider={plage=>{
+                const valeur=valeurs[p.nom];
+                if(plage&&(typeof valeur!=="number"||positionOptionDynamique(valeur,plage)===null)){setPlageRefusee(p.nom);return;}
+                setPlageRefusee(null);
+                majParametre(i,{...p,option:{libelle:p.option!.libelle,...(plage?{plage}:{})}});
+              }} />
+              {plageRefusee===p.nom&&<p role="alert" data-plage-refus>{t("planche.ajuster-dynamique.plage-refus")}</p>}
+            </>}
           </fieldset>
         ))}
         {refus && <p className="inspecteur-aide" role="alert">{t("planche.dynamique.parametre.invalide")}</p>}

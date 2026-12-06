@@ -1941,6 +1941,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-variation-loi node apps/web/e2e/planche-variation-loi.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 4, Ajuster à la face — LenX et LenY sur une face inclinée, écart entre deux faces parallèles, options bornées au curseur (apps/web/e2e/planche-ajuster-dynamique.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ajuster-dynamique node apps/web/e2e/planche-ajuster-dynamique.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

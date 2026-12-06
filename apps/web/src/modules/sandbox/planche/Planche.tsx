@@ -873,6 +873,8 @@ import type { PanneauControle as TypePanneauControle, VueControle } from "./pann
 import { motifResteSolide } from "./motif-solide";
 import { PanneauVariation, type MarqueVariation, type ModeVariation } from "./panneau-variation";
 import { RubriqueVariationLoi, type CiblePointageLoi, type ImageProjeteeLoi } from "./rubrique-variation-loi";
+import { definirPoseDynamique, evaluerParametres, contexteFormule, type FaceAjustement, type MotifPoseDynamique } from "@parcours/sandbox-planche-model";
+import { CurseurDynamique } from "./curseur-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
@@ -1413,6 +1415,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, []);
   const ciblePointageLoiRef = useRef<CiblePointageLoi | null>(null);
   const demanderPointageLoi = useCallback((c: CiblePointageLoi | null) => { ciblePointageLoiRef.current = c; }, []);
+  const captureAjustementRef=useRef(false);
+  const pointerAjustementRef=useRef<(ev:EvenementOutil)=>boolean>(()=>false);
+  const [ajustement,setAjustement]=useState<{modele:Modele;source:string;mode:"face"|"entre";faces:readonly FaceAjustement[];erreur:MotifPoseDynamique|null}|null>(null);
   const pointerLoiRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   useEffect(() => { if (panneau !== "dynamique") setModeVariation(null); }, [panneau]);
 
@@ -3759,6 +3764,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (pointerAjustementRef.current(ev)) return;
           if (pointerLoiRef.current(ev)) return;
           if (choisirDepartCalepinageRef.current(ev)) return;
           if (evenementCalageRef.current(ev)) return;
@@ -3767,7 +3773,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           envoyer(ev);
         },
         // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
-        outilCamera: () => (!captureEscalierRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
+        outilCamera: () => (!captureEscalierRef.current && !captureAjustementRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
@@ -11062,7 +11068,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return definitionDynamique ? redessinerDynamique(m, definitionDynamique).erreurs : [];
   }, [definitionDynamique, cleGroupeDynamique, hist.present.modele]);
   const disponibiliteCommandeDynamique = (id: IdCommandeDynamique) => {
-    const d = id === "redessiner-composant" ? composantSelectionne() : null;
+    const d = id === "redessiner-composant" || (id === "ajuster-face-dynamique" && dansRef.current===undefined) ? composantSelectionne() : null;
     const groupe = id === "redessiner-composant" && d === null && groupeSelectionne() !== null;
     return disponibiliteDynamique(id, { dynamique: groupe || (d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined), lecture: readOnly });
   };
@@ -11074,6 +11080,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return;
     }
     setModeVariation(null);
+    if (id === "ajuster-face-dynamique") {
+      const source=selectionRef.current[0],m=histRef.current.present.modele;
+      if(!source||selectionRef.current.length!==1||dansRef.current!==undefined||!m.racine.occurrences[source]||m.racine.occurrences[source]?.verrouille)return;
+      setAjustement({modele:m,source,mode:"face",faces:[],erreur:null});
+      setPanneau("dynamique");
+      return;
+    }
     if (id === "composant-dynamique") {
       setPanneau("dynamique");
       return;
@@ -11092,8 +11105,63 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const choisirOptionDynamique = (nom: string, valeur: string) => {
     const d = composantSelectionne();
-    if (d) operer(t("planche.dynamique.options"), (m) => ({ modele: definirParametre(m, d, nom, valeur).modele }));
+    if (d) operer(t("planche.dynamique.options"), (m) => {
+      const r=definirParametre(m,d,nom,valeur);
+      const e=r.erreurs[0];
+      return {modele:r.modele,...(e?{message:t(`planche.dynamique.erreur.${e.cle}` as CleMessage,e.args)}:{})};
+    });
   };
+  const ajustementActif=!!ajustement&&!readOnly&&ajustement.modele===hist.present.modele&&panneau==="dynamique"
+    &&dans===undefined&&selectionRef.current.length===1&&selectionRef.current[0]===ajustement.source;
+  captureAjustementRef.current=ajustementActif;
+  const apercuAjuste=useMemo(()=>{
+    if(!ajustementActif||!ajustement)return null;
+    const [a,b]=ajustement.faces;if(!a)return null;
+    if(ajustement.mode==="face")return definirPoseDynamique(ajustement.modele,ajustement.source,{type:"face",face:a});
+    return b?definirPoseDynamique(ajustement.modele,ajustement.source,{type:"entre",premiere:a,seconde:b}):null;
+  },[ajustement,ajustementActif]);
+  useEffect(()=>{
+    if(ajustement&&!ajustementActif)setAjustement(null);
+  },[ajustement,ajustementActif]);
+  useEffect(()=>{
+    if(apercuAjuste?.ok){
+      vueRef.current?.majModele(apercuAjuste.modele);
+      return ()=>vueRef.current?.majModele(histRef.current.present.modele);
+    }
+  },[apercuAjuste]);
+  pointerAjustementRef.current=(ev)=>{
+    if(!ajustementActif||!ajustement)return false;
+    if(ev.genre==="echap"){setAjustement(null);return true;}
+    if(ev.genre!=="clic")return ev.genre==="appui"||ev.genre==="relache"||ev.genre==="glisser";
+    if(ajustement.faces.length>=(ajustement.mode==="face"?1:2))return true;
+    const selectionVisible=contexte();
+    const el=viser(ajustement.modele,ev.rayon,ev.tolerance,()=>false,selectionVisible.etatTravaux,selectionVisible.etage);
+    const occ=el?cibleDans(el,undefined):null;
+    if(!el||el.genre!=="face"||(occ?.genre==="occurrence"&&occ.id===ajustement.source)){
+      setAjustement({...ajustement,erreur:"face-invalide"});return true;
+    }
+    setAjustement({...ajustement,faces:[...ajustement.faces,{contour:el.exterieur}],erreur:null});
+    return true;
+  };
+  const poserAjustement=()=>{
+    if(!ajustementActif||!ajustement||histRef.current.present.modele!==ajustement.modele||!apercuAjuste?.ok)return;
+    poserHistorique(enregistrer(histRef.current,apercuAjuste.modele,t("planche.ajuster-dynamique.titre")));
+    setAjustement(null);rafraichir();
+  };
+  const definitionVueOption=!ajustementActif&&panneau==="dynamique"&&!readOnly?definitionDynamique:null;
+  const modeleVueOption=hist.present.modele;
+  const dynamiqueVueOption=definitionVueOption?modeleVueOption.definitions[definitionVueOption]?.dynamique:undefined;
+  const valeursVueOption=useMemo(()=>definitionVueOption&&dynamiqueVueOption
+    ?evaluerParametres(dynamiqueVueOption,contexteFormule(modeleVueOption,definitionVueOption)).valeurs:{},
+    [definitionVueOption,dynamiqueVueOption,modeleVueOption]);
+  const bornesVueOption=dynamiqueVueOption?.parametres.filter(p=>p.option?.plage&&typeof valeursVueOption[p.nom]==="number")??[];
+  const prevoirOptionVue=(nom:string,v:number|null)=>{
+    if(!definitionVueOption||histRef.current.present.modele!==modeleVueOption)return;
+    if(v===null){vueRef.current?.majModele(modeleVueOption);return;}
+    const r=definirParametre(modeleVueOption,definitionVueOption,nom,String(v));
+    vueRef.current?.majModele(r.erreurs.length?modeleVueOption:r.modele);
+  };
+  const erreurAjuste=ajustement?.erreur??(apercuAjuste&&!apercuAjuste.ok?apercuAjuste.raison:null);
   /** Lot L17 : pièce de profilé sélectionnée seule dans le contexte ouvert (bloc d'édition sous l'Info entité). */
   const pieceSelectionnee = (): string | null => {
     const sel = selectionRef.current;
@@ -13649,6 +13717,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if(ajustementActif&&ajustement){
+      const lignes=ajustement.faces.filter(f=>f.contour.length).map(f=>[...f.contour,f.contour[0]!]);
+      return v.poserApercuConge(lignes.length?(erreurAjuste?{bleu:[],rouge:lignes}:{bleu:lignes,rouge:[]}):null);
+    }
     if (panneau === "dynamique" && modeVariation) {
       const m = hist.present.modele;
       const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -13686,7 +13758,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin, modeVariation, marquesVariation, lignesLoi, pointsLoi, imageLoi, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin, ajustementActif, ajustement, erreurAjuste, modeVariation, marquesVariation, lignesLoi, pointsLoi, imageLoi, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -18650,6 +18722,33 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           }}
         />
       )}
+      {ajustementActif&&ajustement&&<section role="dialog" aria-label={t("planche.ajuster-dynamique.titre")}
+        className="planche-controle" data-planche-ajuster-dynamique style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:8,padding:".75rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxWidth:"min(23rem, calc(100% - 2rem))"}}>
+        <h3>{t("planche.ajuster-dynamique.titre")}</h3>
+        <label>{t("planche.ajuster-dynamique.mode")}{" "}<select data-ajustement-mode value={ajustement.mode} onChange={e=>setAjustement({...ajustement,mode:e.currentTarget.value==="entre"?"entre":"face",faces:[],erreur:null})}>
+          <option value="face">{t("planche.ajuster-dynamique.face")}</option><option value="entre">{t("planche.ajuster-dynamique.entre")}</option>
+        </select></label>
+        <p>{t(ajustement.mode==="entre"&&ajustement.faces.length===1?"planche.ajuster-dynamique.seconde":"planche.ajuster-dynamique.choisir")}</p>
+        {apercuAjuste?.ok&&<output data-ajustement-largeur={apercuAjuste.largeur}>
+          {formaterLongueurUnite(apercuAjuste.largeur,uniteProjet,SEPARATEUR_DECIMAL)}
+          {apercuAjuste.hauteur!==undefined?` × ${formaterLongueurUnite(apercuAjuste.hauteur,uniteProjet,SEPARATEUR_DECIMAL)}`:""}
+        </output>}
+        {erreurAjuste&&<p role="alert" data-ajustement-refus>{t(`planche.ajuster-dynamique.err.${erreurAjuste}`)}
+          {apercuAjuste&&!apercuAjuste.ok&&apercuAjuste.erreurs?.[0]?` ${t(`planche.dynamique.erreur.${apercuAjuste.erreurs[0].cle}` as CleMessage,apercuAjuste.erreurs[0].args)}`:""}
+        </p>}
+        <button type="button" data-ajustement-valider disabled={!apercuAjuste?.ok} onClick={poserAjustement}>{t("planche.ajuster-dynamique.poser")}</button>{" "}
+        <button type="button" data-ajustement-reprendre onClick={()=>setAjustement({...ajustement,faces:[],erreur:null})}>{t("planche.ajuster-dynamique.reprendre")}</button>{" "}
+        <button type="button" data-ajustement-annuler onClick={()=>setAjustement(null)}>{t("planche.ajuster-dynamique.annuler")}</button>
+      </section>}
+      {definitionVueOption&&bornesVueOption.length>0&&<section data-planche-dynamique-curseurs-vue className="planche-controle"
+        aria-label={t("planche.ajuster-dynamique.regler-vue")}
+        style={{position:"absolute",left:"1rem",bottom:"4rem",zIndex:7,padding:".5rem",background:"var(--couleur-fond, Canvas)",border:"1px solid currentColor",borderRadius:8,maxHeight:"12rem",overflowY:"auto"}}>
+        {bornesVueOption.map(p=><label key={`${definitionVueOption}/${p.nom}`}>{p.option!.libelle||p.nom}{" "}
+          <CurseurDynamique nom={p.nom} valeur={valeursVueOption[p.nom] as number} plage={p.option!.plage!} lecture={false}
+            prevoir={v=>prevoirOptionVue(p.nom,v)} valider={v=>choisirOptionDynamique(p.nom,String(v))}
+            afficher={v=>String(v).replace(".",SEPARATEUR_DECIMAL)}/>
+        </label>)}
+      </section>}
       {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} chemin={exportGabarit.chemin} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer

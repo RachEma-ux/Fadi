@@ -413,6 +413,7 @@ const commandes: EntreeSandbox[] = [
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("disperser-faces", "dynamique", "chart-dots-3", "Ctrl+Maj+Espace, Maj+Q, I", "panneau-dynamique", true),
   c("varier-hasard", "dynamique", "arrows-random", "Ctrl+Maj+Espace, Maj+Q, V", "panneau-dynamique", true),
+  c("ajuster-face-dynamique", "dynamique", "arrow-narrow-right", "Ctrl+Maj+Espace, Maj+Q, A", "panneau-dynamique", true),
   c("varier-loi", "dynamique", "math-integral", "Ctrl+Maj+Espace, Maj+Q, Y", "panneau-dynamique", true),
   c("composant-dynamique", "dynamique", "math-function", "Maj+F7", "panneau-dynamique", true),
   c("redessiner-composant", "dynamique", "refresh", "Maj+F11", "panneau-dynamique", true),
