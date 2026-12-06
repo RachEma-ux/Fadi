@@ -255,11 +255,26 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
   );
 }
 
+/** Les symboles papier historiques conservent leur comportement même si leur fenêtre d'échelle a disparu. */
+function ancragesValides(symboles: Feuille["symboles"], fenetres: readonly FenetreVue[]): boolean {
+  return (symboles ?? []).every(({ ancrageDetail: a }) =>
+    !a || a.orphelin || fenetres.some((w) => w.id === a.fenetre && w.nature === "detail" && !!w.detail));
+}
+
+function orphelinerSymboles(f: Feuille, retirees: ReadonlySet<string>): Feuille {
+  if (!f.symboles?.some((s) => s.ancrageDetail && retirees.has(s.ancrageDetail.fenetre))) return f;
+  return { ...f, symboles: f.symboles.map((s) => {
+    const a = s.ancrageDetail;
+    return a && retirees.has(a.fenetre) && !a.orphelin ? { ...s, ancrageDetail: { ...a, orphelin: true } } : s;
+  }) };
+}
+
 /** (C2, D4c) Tableau des points, symboles, flèches ; numéros de points uniques sur toute la feuille. */
 function reperageFeuilleValide(w: Record<string, unknown>): boolean {
   if (w["tableauPoints"] !== undefined && !estTableauPoints(w["tableauPoints"])) return false;
   if (w["symboles"] !== undefined && !estSymbolesPoses(w["symboles"])) return false;
   if (w["fleches"] !== undefined && !estFleches(w["fleches"])) return false;
+  if (!ancragesValides(w["symboles"] as Feuille["symboles"], w["fenetres"] as FenetreVue[])) return false;
   const numeros = (w["fenetres"] as FenetreVue[]).flatMap((f) => (f.pointsCoordonnes ?? []).map((p) => p.numero));
   return new Set(numeros).size === numeros.length;
 }
@@ -328,6 +343,7 @@ export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): Resu
   if (suivante.fleches === undefined) delete suivante.fleches;
   const e = verifierFeuille(suivante as Feuille);
   if (e) return { ok: false, erreur: e };
+  if (!ancragesValides(suivante.symboles, suivante.fenetres)) return { ok: false, erreur: "symbole" };
   return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[id] = suivante as Feuille)).modele, id };
 }
 
@@ -427,7 +443,9 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Modi
   const fenetres = f.fenetres.map((w) => (w.id === fenetre ? suivante : autre && w.id === autre.id ? autre : w));
   // (C2, D3b) Une fenêtre dont un détail est tiré garde une nature de coupe ou de plan d'étage.
   if (!detailsValides(fenetres)) return { ok: false, erreur: "detail-source" };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres })).modele, id: fenetre };
+  const detailRemplace = x.detail && (!suivante.detail || suivante.detail.source !== x.detail.source || suivante.detail.repere !== x.detail.repere);
+  const avecSymboles = detailRemplace ? orphelinerSymboles(f, new Set([fenetre])) : f;
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...avecSymboles, fenetres })).modele, id: fenetre };
 }
 
 /**
@@ -494,7 +512,7 @@ export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): Resul
     const { lien: _l, ...r } = w;
     return r;
   });
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: restantes })).modele, id: fenetre };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...orphelinerSymboles(f, retirees), fenetres: restantes })).modele, id: fenetre };
 }
 
 /** Nom de fichier d'une feuille selon un motif ({numero}, {nom}, {indice}, {projet}, {phase}) ; caractères sûrs seulement. */
@@ -1692,6 +1710,37 @@ export function retirerControle(m: Modele, feuille: Id, id: string): ResultatFeu
 
 // ————————————————————————————————————————————————————————————— (C2, D4c) Repérage sur la feuille
 
+/** Repère du détail : exactement le rectangle choisi lors de l'extraction, même si le dessin y est vide. */
+function cadreSymboleDetail(f: Feuille, id: string) {
+  const w = f.fenetres.find((x) => x.id === id);
+  if (!w || w.nature !== "detail" || !w.detail || !echelleValide(w.echelle)) return null;
+  const src = f.fenetres.find((x) => x.id === w.detail?.source);
+  if (!src || (src.nature !== "coupe" && src.nature !== "plan-etage")) return null;
+  return { w, cadre: w.detail.cadre, k: 1000 / w.echelle };
+}
+
+function pointDetailDepuisPapier(f: Feuille, id: string, p: P2): P2 | null {
+  const r = cadreSymboleDetail(f, id);
+  if (!r || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+  const q = { x: r.cadre.min.x + (p.x - r.w.x) / r.k, y: r.cadre.max.y - (p.y - r.w.y) / r.k };
+  return pointDansDetail(r.cadre, q) ? q : null;
+}
+
+function pointDansDetail(cadre: DetailVue["cadre"], p: P2): boolean {
+  const e = 1e-9;
+  return p.x >= cadre.min.x - e && p.x <= cadre.max.x + e && p.y >= cadre.min.y - e && p.y <= cadre.max.y + e;
+}
+
+/** Centre en mm papier, ou null pour un lien orphelin / un détail recadré en dehors du point. */
+export function centreSymboleFeuille(f: Feuille, s: SymbolePose): P2 | null {
+  const a = s.ancrageDetail;
+  if (!a) return { x: s.x, y: s.y };
+  if (a.orphelin) return null;
+  const r = cadreSymboleDetail(f, a.fenetre);
+  if (!r || !pointDansDetail(r.cadre, a.point)) return null;
+  return { x: r.w.x + (a.point.x - r.cadre.min.x) * r.k, y: r.w.y + (r.cadre.max.y - a.point.y) * r.k };
+}
+
 /** Tableau des points, légende des notes (au-dessus du cartouche), symboles du gabarit, flèches de principe. */
 function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }): void {
   const rang = taille * 1.8;
@@ -1723,10 +1772,12 @@ function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: Li
   for (const sp of f.symboles ?? []) {
     const def = bib.find((x) => x.nom === sp.nom);
     if (!def) continue;
+    const centre = centreSymboleFeuille(f, sp);
+    if (!centre) continue;
     const t = taillePapierSymbole(f, sp);
     const c = Math.cos((sp.rotation * Math.PI) / 180);
     const sn = Math.sin((sp.rotation * Math.PI) / 180);
-    const P = (q: P2): P2 => ({ x: sp.x + (q.x * c - q.y * sn) * t, y: sp.y + (q.x * sn + q.y * c) * t });
+    const P = (q: P2): P2 => ({ x: centre.x + (q.x * c - q.y * sn) * t, y: centre.y + (q.x * sn + q.y * c) * t });
     for (const [a, b] of traitsSymbole(def.svg).traits) prims.push({ genre: "trait", a: P(a), b: P(b), epaisseur: 0.25 });
   }
   for (const fl of f.fleches ?? []) {
@@ -1851,7 +1902,20 @@ export function modifierSurface(m: Modele, feuille: Id, fenetre: string, id: str
 }
 
 /** (159) Pose un symbole du gabarit sur la feuille ; taille mm papier, ou mètres réels à l'échelle de la fenêtre. */
-export function poserSymbole(m: Modele, feuille: Id, v: Omit<SymbolePose, "id">): ResultatFeuille {
+export function poserSymbole(m: Modele, feuille: Id, v: Omit<SymbolePose, "id" | "ancrageDetail">): ResultatFeuille {
+  return poserSymboleInterne(m, feuille, v);
+}
+
+/** (C2, D5a) Pose depuis un clic papier dans le détail explicite. L'échelle réelle, si demandée, suit ce détail. */
+export function poserSymboleLieDetail(m: Modele, feuille: Id, fenetre: string, v: Omit<SymbolePose, "id" | "ancrageDetail" | "fenetre">, tailleReelle = false): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  if (!f) return { ok: false, erreur: "absent" };
+  const point = pointDetailDepuisPapier(f, fenetre, v);
+  if (!point) return { ok: false, erreur: "symbole" };
+  return poserSymboleInterne(m, feuille, { ...v, ...(tailleReelle ? { fenetre } : {}), ancrageDetail: { fenetre, point } });
+}
+
+function poserSymboleInterne(m: Modele, feuille: Id, v: Omit<SymbolePose, "id">): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   if (!f) return { ok: false, erreur: "absent" };
   const def = symbolesGabarit(m).find((x) => x.nom === v.nom);
@@ -1873,7 +1937,15 @@ export function modifierSymbole(m: Modele, feuille: Id, id: string, v: Partial<P
     const reste = f.symboles!.filter((x) => x.id !== id);
     return modifierFeuille(m, feuille, { symboles: reste.length ? reste : undefined });
   }
+  const a = s.ancrageDetail;
   const suivant = { ...s, ...v, rotation: ((((v.rotation ?? s.rotation) % 360) + 360) % 360) };
+  if (a && (v.x !== undefined || v.y !== undefined)) {
+    const centre = centreSymboleFeuille(f, s);
+    if (!centre) return { ok: false, erreur: "symbole" };
+    const point = pointDetailDepuisPapier(f, a.fenetre, { x: v.x ?? centre.x, y: v.y ?? centre.y });
+    if (!point) return { ok: false, erreur: "symbole" };
+    return modifierFeuille(m, feuille, { symboles: f.symboles!.map((x) => x.id === id ? { ...suivant, ancrageDetail: { ...a, point } } : x) });
+  }
   return modifierFeuille(m, feuille, { symboles: f.symboles!.map((x) => (x.id === id ? suivant : x)) });
 }
 

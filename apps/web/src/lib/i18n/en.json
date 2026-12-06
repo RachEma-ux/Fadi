@@ -1,4 +1,9 @@
 {
+"Ancrage": "Anchor",
+"Sur la feuille": "On the sheet",
+"Lié à ce détail": "Attached to this detail",
+"Cliquez dans le détail actif. Aucun symbole placé.": "Click inside the active detail. No symbol placed.",
+"Cliquez dans le détail actif pour placer le symbole.": "Click inside the active detail to place the symbol.",
 "Plan de situation 2D": "2D site plan",
 "Contour de la zone · nord en haut": "Zone boundary · north is up",
 "Plan indisponible pour cette géométrie.": "Plan unavailable for this geometry.",

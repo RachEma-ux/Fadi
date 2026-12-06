@@ -1084,7 +1084,10 @@ export function PanneauFeuilles({
   const [premierSommet, setPremierSommet] = useState<Id | null>(null);
   useEffect(() => setPremierSommet(null), [choisie?.id, cotation?.fenetre, cotation?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   // (C2, D4c) Repérage : saisie du mode en cours (note choisie, contour, flèche, symbole).
-  const saisie = useSaisieReperage(reperage, donneesReperage);
+  const sourceDetail = w?.detail && choisie?.fenetres.find((f) => f.id === w.detail?.source);
+  const detailActif = w?.nature === "detail" && wc && wc.largeur > 0 && wc.hauteur > 0 &&
+    (sourceDetail?.nature === "coupe" || sourceDetail?.nature === "plan-etage") ? w.id : null;
+  const saisie = useSaisieReperage(reperage, donneesReperage, detailActif);
   const toucherSommet = (id: Id) => {
     if (reperage && (reperage.mode === "point" || reperage.mode === "note") && reperage.fenetre) {
       const so = modele?.racine.sommets[id];

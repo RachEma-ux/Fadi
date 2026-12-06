@@ -58,6 +58,13 @@ export interface SymboleGabarit {
   readonly taille: number;
   readonly reel?: true;
 }
+/** Ancrage D5a en mètres dans le repère du détail, sans modifier le lien d'échelle D4c. */
+export interface AncrageSymboleDetail {
+  readonly fenetre: string;
+  readonly point: P2;
+  readonly orphelin?: true;
+}
+
 /** Symbole posé sur la feuille (centre en mm) ; taille en mm papier, ou en mètres réels à l'échelle de `fenetre`. */
 export interface SymbolePose {
   readonly id: string;
@@ -67,6 +74,7 @@ export interface SymbolePose {
   readonly rotation: number;
   readonly taille: number;
   readonly fenetre?: string;
+  readonly ancrageDetail?: AncrageSymboleDetail;
 }
 /** Flèche de principe : polyligne en mm papier, pointe au dernier point. */
 export interface FlechePrincipe {
@@ -126,8 +134,14 @@ export function estNotesPosees(v: unknown): v is readonly NotePosee[] {
 export function estSurfacesFenetre(v: unknown): v is readonly SurfaceFenetre[] {
   return Array.isArray(v) && v.length > 0 && v.length <= SURFACES_MAX && v.every((x) => objet(x) && idLocal(x["id"]) && Array.isArray(x["contour"]) && x["contour"].length >= 3 && x["contour"].length <= 2000 && x["contour"].every(estP2) && (x["motif"] === undefined || texte(x["motif"], 64)) && texte(x["legende"], 120, true)) && uniques(v as SurfaceFenetre[]);
 }
+function estAncrageSymboleDetail(v: unknown): v is AncrageSymboleDetail {
+  return objet(v) && typeof v["fenetre"] === "string" && /^v[0-9]{1,15}$/.test(v["fenetre"]) &&
+    estP2(v["point"]) && (v["orphelin"] === undefined || v["orphelin"] === true);
+}
 export function estSymbolesPoses(v: unknown): v is readonly SymbolePose[] {
-  return Array.isArray(v) && v.length > 0 && v.length <= SYMBOLES_MAX && v.every((x) => objet(x) && idLocal(x["id"]) && texte(x["nom"], 80) && fini(x["x"]) && fini(x["y"]) && fini(x["rotation"]) && fini(x["taille"]) && (x["taille"] as number) > 0 && (x["fenetre"] === undefined || texte(x["fenetre"], 16))) && uniques(v as SymbolePose[]);
+  return Array.isArray(v) && v.length > 0 && v.length <= SYMBOLES_MAX && v.every((x) => objet(x) && idLocal(x["id"]) && texte(x["nom"], 80) && fini(x["x"]) && fini(x["y"]) && fini(x["rotation"]) && fini(x["taille"]) && (x["taille"] as number) > 0 && (x["fenetre"] === undefined || texte(x["fenetre"], 16)) &&
+    (x["ancrageDetail"] === undefined || (estAncrageSymboleDetail(x["ancrageDetail"]) &&
+      (x["fenetre"] === undefined || x["fenetre"] === x["ancrageDetail"].fenetre)))) && uniques(v as SymbolePose[]);
 }
 export function estFleches(v: unknown): v is readonly FlechePrincipe[] {
   return Array.isArray(v) && v.length > 0 && v.length <= FLECHES_MAX && v.every((x) => objet(x) && idLocal(x["id"]) && Array.isArray(x["points"]) && x["points"].length >= 2 && x["points"].length <= 200 && x["points"].every(estP2)) && uniques(v as FlechePrincipe[]);
