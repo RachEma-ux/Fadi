@@ -18,6 +18,7 @@
  */
 import type { Id, Modele } from "./geometrie-libre.js";
 import { exporterGltf } from "./echanges-gltf.js";
+import { lireAnimationCalquesC2, type AnimationCalquesC2 } from "./presentation-calques.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
@@ -377,14 +378,23 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
  * Prépare la scène de présentation de la Planche : versions complète et allégée, avec caméras, étiquettes et plan de vol.
  * Rien n'est écrit dans le modèle. Même modèle, mêmes octets.
  */
-export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number } = {}): ScenePresentation {
+export function preparerScenePresentation(m: Modele, o: { readonly nom?: string; readonly budget?: number; readonly ecartMax?: number;
+  readonly calquesC2?: {readonly animation:AnimationCalquesC2;readonly occurrences:ReadonlyMap<Id,string>} } = {}): ScenePresentation {
   const budget = o.budget ?? BUDGET_TRIANGLES_ALLEGEE;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
-  const e = exporterGltf(m, o.nom ?? "Planche");
+  const animation = lireAnimationCalquesC2(o.calquesC2?.animation);
+  const attaches = o.calquesC2?.occurrences;
+  const ids = new Set(animation?.calques.map(c=>c.id));
+  // Une déclaration non résolue est ignorée entièrement, sans choisir de groupe par son nom.
+  const pose = animation && attaches && attaches.size === ids.size &&
+    new Set(attaches.values()).size === ids.size &&
+    [...attaches].every(([id,calque])=>ids.has(calque)&&!!m.racine.occurrences[id]&&!m.racine.occurrences[id]!.masquee)
+    && animation.calques.every(c=>c.locaux.every(l=>!!m.annotations?.locaux?.[l])) ? animation : null;
+  const e = exporterGltf(m, o.nom ?? "Planche", pose ? attaches : undefined);
   const base = decomposerGlb(e.octets);
   const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", ...(champDeVision !== null ? { champDeVision } : {}), plans } });
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", ...(champDeVision !== null ? { champDeVision } : {}), plans, ...(pose ? { animationCalquesC2: pose } : {}) } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
   const complete = ecrireAccesseurs(jsonComplet, tableaux);

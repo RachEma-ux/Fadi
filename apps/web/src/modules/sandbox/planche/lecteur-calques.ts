@@ -1,0 +1,59 @@
+import { Vector3, type Object3D } from "three";
+import { preparerCalquesC2, type SceneLecteur } from "@parcours/sandbox-planche-model";
+
+/** Calques et éclairages du lecteur seulement. Ne change ni les données du modèle ni la direction du soleil. */
+export function brancherCalquesLecteur(s:SceneLecteur,racine:Object3D,lampes:ReadonlyMap<string,Object3D>) {
+  const animation=s.animationCalquesC2;
+  if(!animation)return null;
+  const connus=new Set(animation.calques.map(c=>c.id));
+  const poses=preparerCalquesC2(s,connus,animation.chapitres);
+  if(!poses)return null;
+  const noeuds=new Map<string,Object3D>();
+  let incoherent=false;
+  racine.traverse(o=>{
+    const id:unknown=o.userData.fadi?.calquePresentation;
+    if(id===undefined)return;
+    if(typeof id!=="string"||!connus.has(id)||noeuds.has(id)||o===racine){incoherent=true;return;}
+    noeuds.set(id,o);
+  });
+  if(incoherent||noeuds.size!==connus.size)return null;
+  for(const o of noeuds.values()){
+    for(let p=o.parent;p&&p!==racine;p=p.parent)if(p.userData.fadi?.calquePresentation!==undefined)return null;
+  }
+  const base=(o:Object3D)=>{
+    const visible=o.visible, origine=o.position.clone(), parent=o.parent;
+    if(parent&&(!Number.isFinite(parent.matrixWorld.determinant())||Math.abs(parent.matrixWorld.determinant())<1e-12)) return null;
+    const axe=parent?parent.worldToLocal(new Vector3(0,1,0)).sub(parent.worldToLocal(new Vector3())):new Vector3(0,1,0);
+    return {bouger:(decalage:number,afficher:boolean)=>{
+      o.position.copy(origine).addScaledVector(axe,decalage);
+      o.visible=visible&&afficher;
+    }};
+  };
+  const groupes=new Map<string,NonNullable<ReturnType<typeof base>>[]>();
+  const localVersCalque=new Map<string,string>();
+  for(const ref of animation.calques){
+    const maillage=base(noeuds.get(ref.id)!);
+    if(!maillage)return null;
+    const l=[maillage];
+    for(const local of ref.locaux){
+      localVersCalque.set(local,ref.id);
+      const lampe=lampes.get(local);
+      if(lampe){const assise=base(lampe);if(!assise)return null;l.push(assise);}
+    }
+    groupes.set(ref.id,l);
+  }
+  let dernierePose:number|undefined, dernierMode:boolean|undefined;
+  let courant=new Map<string,{readonly visible:boolean;readonly decalageM:number}>();
+  return {
+    poser(t:number,reduit:boolean){
+      if(dernierePose===t&&dernierMode===reduit)return;
+      dernierePose=t;dernierMode=reduit;
+      courant=new Map(poses(t,reduit).map(p=>[p.calqueId,p]));
+      for(const [id,ensemble] of groupes){
+        const p=courant.get(id);
+        for(const o of ensemble)o.bouger(p?.decalageM??0,p?.visible??true);
+      }
+    },
+    parLocal(local:string){const id=localVersCalque.get(local);return id?courant.get(id):undefined;},
+  };
+}

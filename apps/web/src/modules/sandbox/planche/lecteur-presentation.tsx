@@ -7,6 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
+import { brancherCalquesLecteur } from "./lecteur-calques";
 import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -261,12 +262,16 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           // Posée à hauteur des yeux (1,2 m au-dessus du sol du local), sous la coupe de l'étage.
           if (e) poses.push({ e, p: o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.2, 0)) });
         });
+        const lampes = new Map<string, THREE.PointLight>();
         if (a.environnement)
           poses.slice(0, 12).forEach((x) => {
             const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
             l.position.copy(x.p).add(new THREE.Vector3(0, 0.8, 0));
             scene3.add(l);
+            lampes.set(x.e.local, l);
           });
+        scene3.updateMatrixWorld(true);
+        const calquesAnimables = brancherCalquesLecteur(s, gltf.scene, lampes);
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
         setEffets([a.environnement && "ciel", soleil.castShadow && "ombres", composer && a.halo && "halo", composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
@@ -305,6 +310,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             derniereProgression = temoinProgression;
             el.setAttribute("data-planche-lecteur-progression", temoinProgression);
           }
+          calquesAnimables?.poser(courante, reduit);
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
@@ -321,8 +327,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             poses.forEach((x, k) => {
               const d = div[k] as HTMLElement | undefined;
               if (!d) return;
-              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && (c === null || x.p.y < c);
-              const v = x.p.clone().project(camera);
+              const animation = calquesAnimables?.parLocal(x.e.local);
+              const pose = x.p.clone();
+              pose.y += animation?.decalageM ?? 0;
+              const visible = animation?.visible !== false && a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && (c === null || pose.y < c);
+              const v = pose.project(camera);
               const dedans = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
               d.style.display = dedans ? "" : "none";
               if (dedans) d.style.transform = `translate(${((v.x + 1) / 2) * r.width}px, ${((1 - v.y) / 2) * r.height}px) translate(0, -50%)`;
