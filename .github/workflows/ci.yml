@@ -1931,6 +1931,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 2, Disperser et Varier au hasard — graine, aperçu, espacement refusé, annulation en un pas, variante active (apps/web/e2e/planche-dispersion-variation.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dispersion-variation node apps/web/e2e/planche-dispersion-variation.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

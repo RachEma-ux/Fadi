@@ -183,3 +183,9 @@ export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
+
+export * from "./dispersion-faces.js";
+export * from "./dispersion-native.js";
+export * from "./variation-occurrences.js";
+export * from "./variation-faces.js";
+export * from "./variation-localisee.js";

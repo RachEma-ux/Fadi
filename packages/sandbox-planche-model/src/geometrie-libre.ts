@@ -3484,16 +3484,88 @@ export interface PoseDisperser {
   readonly position: Vec3;
   readonly angle: number;
   readonly echelle: number;
+  /** Facultative : l'axe Z local est aligné sur cette normale avant la rotation d'angle. */
+  readonly normale?: Vec3;
 }
 export function matricePose(origine: Vec3, p: PoseDisperser): Matrice4 {
   const e = p.echelle;
-  return composer(translation(p.position), composer(rotation(v3(0, 0, 0), v3(0, 0, 1), (p.angle * Math.PI) / 180), composer(echelle(v3(0, 0, 0), v3(e, e, e)), translation(scale(origine, -1)))));
+  const rotationAngle = rotation(v3(0, 0, 0), v3(0, 0, 1), (p.angle * Math.PI) / 180);
+  let orientation = rotationAngle;
+  if (p.normale !== undefined) {
+    const n = normalize(p.normale);
+    if (len(n) < 0.9 || ![n.x, n.y, n.z].every(Number.isFinite)) throw new RangeError("Normale de pose invalide.");
+    const axe = cross(AXE_Z, n);
+    const sinus = len(axe);
+    if (sinus > 1e-12) orientation = composer(rotation(v3(0, 0, 0), scale(axe, 1 / sinus), Math.atan2(sinus, n.z)), rotationAngle);
+    else if (n.z < 0) orientation = composer(rotation(v3(0, 0, 0), AXE_X, Math.PI), rotationAngle);
+  }
+  return composer(translation(p.position), composer(orientation, composer(echelle(v3(0, 0, 0), v3(e, e, e)), translation(scale(origine, -1)))));
 }
 export function disposer(m: Modele, entites: readonly Id[], origine: Vec3, poses: readonly PoseDisperser[], o: OptionsContexte = {}): Resultat {
   if (poses.length === 0) throw new RangeError("Aucune pose : rien n'a été copié.");
   for (const p of poses) if (!(p.echelle > 0) || !Number.isFinite(p.echelle) || !Number.isFinite(p.angle)) throw new RangeError("Pose invalide : échelle positive et angle fini attendus.");
   const ms = poses.map((p) => matricePose(origine, p));
   return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
+}
+
+/** Transforme, remplace et retire des occurrences dans une seule transaction native. */
+export interface ModificationVariationOccurrence {
+  readonly id: Id;
+  readonly translation: Vec3;
+  readonly angle: number;
+  readonly echelle: number;
+  readonly definition?: Id;
+  readonly materiau?: Id;
+}
+export function appliquerVariationOccurrences(m: Modele, variations: readonly ModificationVariationOccurrence[], retires: readonly Id[], o: OptionsContexte = {}): Resultat {
+  const ids = [...variations.map((v) => v.id), ...retires];
+  if (ids.length === 0 || ids.length > 2000 || new Set(ids).size !== ids.length) throw new RangeError("Variation : sélection vide, en double ou hors plafond.");
+  const ici = contexte(m, o.dans);
+  const defContexte = o.dans === undefined ? undefined : trouverOccurrence(m, o.dans)?.definition;
+  const boucle = (id: Id): boolean => {
+    if (defContexte === undefined) return false;
+    const vus = new Set<Id>();
+    const pile = [id];
+    while (pile.length) {
+      const d = pile.pop()!;
+      if (d === defContexte) return true;
+      if (vus.has(d)) continue;
+      vus.add(d);
+      const definition = m.definitions[d];
+      if (definition) for (const e of Object.values(definition.contenu.occurrences)) pile.push(e.definition);
+    }
+    return false;
+  };
+  for (const id of ids) {
+    const objet = ici.occurrences[id];
+    if (!objet || objet.masquee || objet.verrouille || objet.copieDe) throw new RangeError("Variation : objet absent, masqué, verrouillé ou lié.");
+  }
+  for (const v of variations) {
+    const objet = ici.occurrences[v.id]!;
+    if (![v.translation.x, v.translation.y, v.translation.z, v.angle, v.echelle].every(Number.isFinite) || v.echelle <= 0 || v.echelle ** 3 < EPS) throw new RangeError("Variation : transformation invalide.");
+    if (v.materiau !== undefined && !m.annotations?.materiaux[v.materiau]) throw new RangeError("Variation : matière inconnue.");
+    if (v.definition !== undefined && (m.definitions[v.definition]?.genre !== "composant" || boucle(v.definition) || objet.ouverture || objet.ifc || objet.donnees)) throw new RangeError("Variation : définition ou remplacement incompatible.");
+  }
+  return operer(m, o.dans, (t, c) => {
+    refuserVerrouilles(c, ids, t);
+    for (const v of variations) {
+      const objet = c.occurrences.get(v.id)!;
+      const pivot = appliquer(objet.transformation, v3(0,0,0));
+      const M = composer(translation(v.translation), composer(rotation(pivot, AXE_Z, (v.angle * Math.PI) / 180), echelle(pivot, v3(v.echelle, v.echelle, v.echelle))));
+      transformerSurPlace(t, c, [v.id], M);
+      const actualise = c.occurrences.get(v.id)!;
+      if (v.definition !== undefined || v.materiau !== undefined) c.occurrences.set(v.id, { ...actualise, ...(v.definition !== undefined ? { definition: v.definition } : {}), ...(v.materiau !== undefined ? { materiau: v.materiau } : {}) });
+    }
+    for (const id of retires) c.occurrences.delete(id);
+    if (o.dans === undefined) {
+      for (const [id, escalier] of Object.entries(t.annotations.escaliersV2)) {
+        if (!retires.includes(escalier.occurrence)) continue;
+        delete t.annotations.escaliersV2[id];
+        t.annotationsSales = true;
+      }
+    }
+    t.effacerAnnotations(retires);
+  });
 }
 
 export interface OptionsRotation extends OptionsContexte {

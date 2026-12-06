@@ -411,6 +411,8 @@ const commandes: EntreeSandbox[] = [
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("disperser-faces", "dynamique", "chart-dots-3", "Ctrl+Maj+Espace, Maj+Q, I", "panneau-dynamique", true),
+  c("varier-hasard", "dynamique", "arrows-random", "Ctrl+Maj+Espace, Maj+Q, V", "panneau-dynamique", true),
   c("composant-dynamique", "dynamique", "math-function", "Maj+F7", "panneau-dynamique", true),
   c("redessiner-composant", "dynamique", "refresh", "Maj+F11", "panneau-dynamique", true),
   // Extension « Emplacement » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
