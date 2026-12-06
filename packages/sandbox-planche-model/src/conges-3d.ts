@@ -9,7 +9,7 @@
  * - deux arêtes choisies : les deux bandes se rejoignent en onglet sur le plan qui passe par la troisième arête ;
  * - trois arêtes choisies : coin arrondi (triangle sphérique de centre à r des trois faces), triangle pour un chanfrein.
  * Tout autre sommet, un rayon qui ne tient pas ou une arête libre : rien n'est modifié, l'arête est dite (refus d'ensemble,
- * la forme reste fermée). Matières et balises des faces gardées ; la bande prend la matière de la première face. Un pas.
+ * la forme reste fermée). Matières et balises des faces gardées ; la bande prend la matière et la balise de la première face. Un pas.
  */
 import { type FaceExplicite, type Id, type Modele, contexte, newell, remplacerFaces } from "./geometrie-libre.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
@@ -109,13 +109,13 @@ function croiser(P1: Vec3, u1: Vec3, P2: Vec3, u2: Vec3): Vec3 | null {
 }
 
 /** Facette orientée pour que sa normale suive `vers`. */
-function orientee(pts: Vec3[], vers: Vec3, base: { readonly materiauRecto?: string | undefined; readonly materiauVerso?: string | undefined }): FaceExplicite {
+function orientee(pts: Vec3[], vers: Vec3, base: { readonly materiauRecto?: string | undefined; readonly materiauVerso?: string | undefined; readonly balise?: Id | undefined }): FaceExplicite {
   let n = newell(pts);
   if (dot(n, vers) < 0) {
     pts = [...pts].reverse();
     n = scale(n, -1);
   }
-  return { boucles: [pts], normale: normalize(n), materiauRecto: base.materiauRecto, materiauVerso: base.materiauVerso };
+  return { boucles: [pts], normale: normalize(n), materiauRecto: base.materiauRecto, materiauVerso: base.materiauVerso, balise: base.balise };
 }
 
 export function apercuConge3D(m: Modele, selection: readonly Id[], p: ParametresConge3D, dans?: Id): ApercuConge3D {

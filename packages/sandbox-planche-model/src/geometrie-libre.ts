@@ -2171,6 +2171,31 @@ export function effacerArete(m: Modele, arete: Id, o: OptionsContexte = {}): Res
   });
 }
 
+/**
+ * Coupe locale du congé : conserve les tronçons restants. Une courbe interrompue
+ * ne représente plus sa définition d'origine ; ses tronçons deviennent indépendants.
+ */
+export function effacerTronconConge(m: Modele, arete: Id, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const a = c.aretes.get(arete);
+    if (!a) throw new Error(`Arête inconnue : ${arete}`);
+    const k = a.courbe ? c.courbes.get(a.courbe) : undefined;
+    // Effacer avant de délier les tronçons : ne pas changer la cicatrisation de l'effacement.
+    effacerAretesInterne(t, c, [arete]);
+    const reste = k ? c.courbes.get(k.id) : undefined;
+    if (reste) {
+      for (const id of reste.aretes) {
+        const troncon = c.aretes.get(id);
+        if (troncon) {
+          const { courbe: _courbe, ...independant } = troncon;
+          c.aretes.set(id, independant);
+        }
+      }
+      c.courbes.delete(reste.id);
+    }
+  });
+}
+
 /** Inverse la face : normale opposée, boucles retournées, matériaux recto/verso échangés. */
 export function inverserFace(m: Modele, face: Id, o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (_t, c) => {
