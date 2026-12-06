@@ -68,7 +68,11 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
       const r = await requeteEdition(base + "/editions", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ indice: indiceEmis, version: s.version, tentative, organisation: organisation || null }) });
       if (!actif.current) return;
-      if (r.status === 422 && (await r.clone().json().catch(() => null))?.error === "gabarit_incomplet") { setMessage(t("planche.d7.incomplet")); return; }
+      if (r.status === 422) {
+        const e = (await r.clone().json().catch(() => null))?.error;
+        if (e === "gabarit_incomplet") { setMessage(t("planche.d7.incomplet")); return; }
+        if (e === "pv_source_indisponible") { setMessage(t("planche.d8.pv-refus")); return; }
+      }
       if (r.status === 409) { setMessage(msg("collision")); return; }
       if (!r.ok) throw new Error();
       const edition = await r.json() as EditionFeuilleServeur;

@@ -9,6 +9,8 @@
  * - Composition en primitives (mm, y vers le bas), rendue en SVG (aperçu) et en PDF vectoriel multipage à l'échelle
  *   exacte : 1 mm de la feuille = 1 mm du PDF ; relecture du fichier émis pour contrôler ses formats.
  */
+import { composerReperesChantier, type RepereChantierCompose } from "./chantier-feuille-rendu.js";
+import { estChantierFeuille } from "./chantier-feuille.js";
 import { cadrerSerieFacades } from "./cadrage-facades.js";
 import { surfacesMetreesParBalise } from "./metres.js";
 import { versionsTerrainDocumentaire } from "./site-documentaire.js";
@@ -262,6 +264,7 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     (w["reperes"] === undefined || typeof w["reperes"] === "boolean") &&
     (w["controles"] === undefined || estControles(w["controles"])) &&
     (w["gabaritDocumentaire"] === undefined || estGabaritDocumentaire(w["gabaritDocumentaire"])) &&
+    (w["chantier"] === undefined || estChantierFeuille(w["chantier"])) &&
     reperageFeuilleValide(w)
   );
 }
@@ -310,6 +313,7 @@ export function numeroFeuilleSuivant(m: Modele): string {
 function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | null {
   if (!texteBorne(f.numero, NUMERO_MAX, false)) return "numero";
   if (!texteBorne(f.nom, NOM_MAX)) return "nom";
+  if (f.chantier !== undefined && !estChantierFeuille(f.chantier)) return "lien";
   if (f.gabaritDocumentaire !== undefined && !estGabaritDocumentaire(f.gabaritDocumentaire)) return "lien";
   if (!texteBorne(f.indice, INDICE_MAX)) return "indice";
   if (!FORMATS_A.includes(f.format) || (f.sens !== "paysage" && f.sens !== "portrait")) return "format";
@@ -404,7 +408,8 @@ export function ajouterFenetre(m: Modele, feuille: Id, v: Omit<FenetreVue, "id">
   if ("lien" in v) return { ok: false, erreur: "lien" };
   const e = verifierFenetre(m, v);
   if (e) return { ok: false, erreur: e };
-  const idsDeVues = [...f.fenetres.map(x => x.id), ...Object.values(f.gabaritDocumentaire?.liens ?? {})];
+  const idsDeVues = [...f.fenetres.map(x => x.id), ...Object.values(f.gabaritDocumentaire?.liens ?? {}),
+    ...(f.chantier?.epingles ?? []).map(x=>x.fenetre), ...(f.chantier?.remarques ?? []).map(x=>x.fenetre)];
   const n = Math.max(0, ...idsDeVues.map(x => Number(x.slice(1)))) + 1;
   const id = `v${n}`;
   const fenetres = [...f.fenetres, { ...v, id }];
@@ -613,6 +618,7 @@ export interface CompositionFeuille {
   readonly ouvertes?: readonly { readonly fenetre: string; readonly points: readonly P2[] }[];
   /** (C2, D3a, D7-S-003) Bords des zones à hauteur locale (mm papier), par fenêtre : aperçu seulement. */
   readonly zonesCoupe?: readonly { readonly fenetre: string; readonly points: readonly P2[] }[];
+  readonly reperesChantier?: readonly RepereChantierCompose[];
 }
 export const CALQUE_DESSIN = "dessin";
 export const CALQUE_COTES = "cotes";
@@ -902,7 +908,7 @@ function sommetsDistincts(l: readonly { readonly id: Id; readonly x: number; rea
 }
 
 /** (C2, D5) Une référence explicite perdue ne doit pas produire silencieusement une autre vue. */
-function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): boolean {
+export function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): boolean {
   if (w.nature === "detail" && w.detail) {
     const src = fenetres.find((x) => x.id === w.detail?.source);
     return !src || (src.nature !== "coupe" && src.nature !== "plan-etage") || vuePerimee(m, src, fenetres);
@@ -922,6 +928,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   const cadre = { x: CADRE.reliure, y: CADRE.marge, largeur: largeur - CADRE.reliure - CADRE.marge, hauteur: hauteur - 2 * CADRE.marge };
   prims.push({ genre: "cadre", ...cadre, epaisseur: 0.7 });
   const fenetres: FenetreComposee[] = [];
+  const reperesChantier: RepereChantierCompose[] = [];
   const plagesRevision: { id: string; debut: number; fin: number }[] = [];
   const ouvertes: { fenetre: string; points: P2[] }[] = [];
   const zonesCoupe: { fenetre: string; points: P2[] }[] = [];
@@ -1234,6 +1241,19 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       const q = prims[j]!;
       if (q.genre === "texte") hw = Math.max(hw, q.y - w.y + 1);
     }
+    if (brut.versVue && p.cadre && p.traits.length > 0) {
+      const marques = composerReperesChantier(m,f,w,scene,brut.versVue,p.cadre,X);
+      for (const rep of marques) {
+        const pt=rep.point;
+        reperesChantier.push(rep);
+        if (!pt) continue;
+        // Le repère n'étend pas la géométrie mesurable ; pin vectoriel et identifiant, aucun contenu photo dans le SVG/PDF.
+        prims.push({genre:"trait",a:{x:pt.x-1.2,y:pt.y},b:{x:pt.x+1.2,y:pt.y},epaisseur:.3});
+        prims.push({genre:"trait",a:{x:pt.x,y:pt.y-1.2},b:{x:pt.x,y:pt.y+1.2},epaisseur:.3});
+        prims.push({genre:"texte",x:pt.x,y:pt.y-w.y<4?pt.y+4:pt.y-2,taille:2.4,
+          ancre:pt.x-w.x>lw/2?"fin":"debut",texte:rep.precedent});
+      }
+    }
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
     let axeFacade: FenetreComposee["axeFacade"];
@@ -1322,7 +1342,9 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     ...(utilises.has(CALQUE_COTES) ? [{ id: CALQUE_COTES, nom: noms.cotes }] : []),
     { id: CALQUE_HABILLAGE, nom: noms.habillage },
   ];
-  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(instantane ? { revision: instantane } : {}), ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
+  // Une vue projetée mais hors papier ne peut pas valider une réserve pour l'annexe.
+  const enPapier = reperesChantier.map(r => fenetres.some(w=>w.id===r.fenetre&&!w.depasse) ? r : {...r,point:null});
+  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, ...(enPapier.length?{reperesChantier:enPapier}:{}), mire, calques, ...(instantane ? { revision: instantane } : {}), ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
 }
 
 /** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */

@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, modifierFeuille, pdfFeuilles, relirePdf, supprimerFenetre, svgFeuille } from "./feuilles.js";
+import { ajouterRectangle, baliserOccurrences, grouper, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { modifierBalise } from "./balises-l4.js";
+import { lireModelePlanche } from "./delta.js";
+import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
+import { pagesProcesVerbal } from "./chantier-feuille-rendu.js";
+import { estChantierFeuille } from "./chantier-feuille.js";
+import { modifierChantierFeuille } from "./edition-chantier-feuille.js";
+import { comparerDocumentsVariantes, preparerComparaisonDocumentaire, rendreComparaisonDocumentaire } from "./comparaison-documentaire.js";
+import { creerVariante, suivreVariante } from "./variantes.js";
+
+const L={projet:"Projet",phase:"Phase",titre:"Titre",date:"Date",numero:"N°",indice:"Indice",echelles:"Échelles",vueDessus:"Dessus"};
+const v=(x:number,y:number,z=0)=>({x,y,z});
+const ok=<T extends {ok:boolean}>(r:T):Extract<T,{ok:true}>=>{
+  if(!r.ok)throw new Error(JSON.stringify(r));
+  return r as Extract<T,{ok:true}>;
+};
+const photo="data:image/jpeg;base64,AAAB";
+function fixture(){
+  const sol=ajouterRectangle(modeleVide(),v(0,0),v(4,0),v(0,3)).modele;
+  const r=ok(creerReserve(sol,{point:v(1,1),objet:null,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Contrôler le seuil.",photo}));
+  const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+  const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+  const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+  const fi=ok(modifierFeuille(li.modele,f.id,{indice:"A"}));
+  return {m:fi.modele,f:f.id,w:w.id,r:r.id,s:Object.keys(sol.racine.sommets)[0]!};
+}
+const feuille=(m:Modele,id:string)=>m.annotations!.feuilles![id]!;
+const page=(m:Modele,id:string)=>composerFeuille(m,feuille(m,id),L);
+
+describe("C2 D8 · repères, revue et PV",()=>{
+  it("suit le repère de fenêtre sans dupliquer la photo privée dans la feuille",()=>{
+    const {m,f,w,r}=fixture();
+    const rep=page(m,f).reperesChantier![0]!;
+    expect(rep).toMatchObject({id:r,genre:"reserve",fenetre:w,point:{x:50,y:50}});
+    expect(JSON.stringify(feuille(m,f))).not.toContain(photo);
+    expect(svgFeuille(page(m,f))).not.toContain(photo);
+    const b=ok(modifierFenetre(m,f,w,{x:45,y:38}));
+    expect(page(b.modele,f).reperesChantier![0]?.point).toEqual({x:55,y:58});
+    expect(b.modele.annotations!.reserves![r]!.photo).toBe(photo);
+  });
+  it("ne transfère pas un repère vers une fenêtre suivante ni une autre réserve",()=>{
+    const {m,f,w,r}=fixture();
+    const a=ok(supprimerFenetre(m,f,w));
+    const b=ok(ajouterFenetre(a.modele,f,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    expect(b.id).not.toBe(w);
+    expect(feuille(b.modele,f).chantier?.epingles).toEqual([{reserve:r,fenetre:w}]);
+    expect(page(b.modele,f).reperesChantier).toBeUndefined();
+    const c=ok(supprimerReserve(m,r));
+    expect(page(c.modele,f).reperesChantier?.[0]?.point).toBeNull();
+    expect(feuille(c.modele,f).chantier?.epingles).toHaveLength(1);
+  });
+  it("une remarque conserve son repère et son indice, distincte de la réserve",()=>{
+    const {m,f,w,r,s}=fixture();
+    const a=ok(modifierChantierFeuille(m,f,{type:"remarque",fenetre:w,sommet:s,texte:"Vérifier la cote."}));
+    const b=ok(leverReserve(a.modele,r,"2026-12-07"));
+    const c=ok(modifierFeuille(b.modele,f,{indice:"B"}));
+    const lu=lireModelePlanche(JSON.parse(JSON.stringify(c.modele)))!;
+    expect(feuille(lu,f).chantier?.remarques).toMatchObject([{texte:"Vérifier la cote.",indice:"A",sommet:s}]);
+    expect(page(lu,f).reperesChantier?.find(r=>r.genre==="remarque")?.point).toBeTruthy();
+    expect(estChantierFeuille({...feuille(lu,f).chantier,pv:["q9"]})).toBe(false);
+  });
+  it("émet le PV natif paginé, avec états distincts par indice et refus si la source disparaît",()=>{
+    const {m,f,r}=fixture();
+    const a=ok(modifierChantierFeuille(m,f,{type:"pv",reserves:[r]}));
+    const p1=page(a.modele,f);
+    const pa=pagesProcesVerbal(a.modele,feuille(a.modele,f),p1);
+    expect(pa.ok).toBe(true); if(!pa.ok) return;
+    const pdfA=pdfFeuilles([p1,...pa.pages],"D8 A");
+    expect(relirePdf(pdfA)).toMatchObject({sansAjustement:true,pages:[{}, {largeur:210,hauteur:297}]});
+    const b=ok(leverReserve(a.modele,r,"2026-12-07"));
+    const pb=pagesProcesVerbal(b.modele,feuille(b.modele,f),page(b.modele,f));
+    if(!pb.ok)throw new Error("PV B");
+    expect(pa.pages[0]?.primitives.some(p=>p.genre==="texte"&&p.texte.includes("Ouverte"))).toBe(true);
+    expect(pb.pages[0]?.primitives.some(p=>p.genre==="texte"&&p.texte.includes("Levée"))).toBe(true);
+    expect(JSON.stringify(pa.pages)).not.toContain(photo);
+    const abs=ok(supprimerReserve(a.modele,r));
+    expect(pagesProcesVerbal(abs.modele,feuille(abs.modele,f),page(abs.modele,f))).toEqual({ok:false});
+  });
+});
+describe("C2 D8 · comparaison documentaire locale",()=>{
+  it("compare deux plans avec la même échelle et le même cadrage sans changer la variante active",()=>{
+    const {m,f,w}=fixture();
+    const a=ok(creerVariante(m,"B"));
+    const ajout=ajouterRectangle(a.modele,v(7,2),v(2,0),v(0,4)).modele;
+    const variant=suivreVariante(a.modele,ajout);
+    const avant=JSON.stringify(variant);
+    const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+    const r=comparerDocumentsVariantes(variant,null,a.id,s,{...s,zoom:2},true);
+    expect(r[0]?.echelle).toBe(100);expect(r[0]?.cadre).toEqual(r[1]?.cadre);
+    expect(r[0]?.svg).not.toEqual(r[1]?.svg);
+    expect(JSON.stringify(variant)).toBe(avant);
+    const e=comparerDocumentsVariantes(variant,null,a.id,s,{...s,fenetre:"v130"},false);
+    expect(e[0]).not.toBeNull();expect(e[1]).toBeNull();
+  });
+  it("emploie une orientation native et refuse une scène perdue d’un seul côté en mode indépendant",()=>{
+    const {m}=fixture();
+    const a=ok(creerVariante(m,"B"));
+    const p={type:"vue",scene:null,angle:40,zoom:1} as const;
+    const r=comparerDocumentsVariantes(a.modele,null,a.id,p,{...p,scene:"sPerdue",angle:90},true);
+    expect(r[0]?.cadre).toEqual(r[1]?.cadre);
+    expect(r[0]?.svg).toContain("<line");
+    const desync=comparerDocumentsVariantes(a.modele,null,a.id,p,{...p,scene:"sPerdue"},false);
+    expect(desync[0]).not.toBeNull();expect(desync[1]).toBeNull();
+  });
+});
+
+it("applique plusieurs zooms à la même projection de comparaison sans la modifier",()=>{
+  const {m,f,w}=fixture();
+  const a=ok(creerVariante(m,"B"));
+  const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+  const projections=preparerComparaisonDocumentaire(a.modele,null,a.id,s,s,true);
+  const avant=JSON.stringify(projections);
+  const le1=rendreComparaisonDocumentaire(projections,1,1,true);
+  const le2=rendreComparaisonDocumentaire(projections,2,1,true);
+  expect(le1[0]?.svg).not.toBe(le2[0]?.svg);
+  expect(le2[0]?.cadre).toEqual(le2[1]?.cadre);
+  expect(le1[0]?.echelle).toBe(le2[0]?.echelle);
+  expect(JSON.stringify(projections)).toBe(avant);
+});
+
+describe("C2 D8 · visibilité de la fenêtre (relecture Codex #737)",()=>{
+  /** Rectangle groupé en un objet balisé « Mobilier » (caché au-delà du 1:50 selon le test) et un rectangle libre ; fenêtre au 1:100. */
+  function balise(){
+    const sol=ajouterRectangle(modeleVide(),v(0,0),v(4,0),v(0,3));
+    const g=grouper(sol.modele,[...Object.keys(sol.modele.racine.faces),...Object.keys(sol.modele.racine.aretes)]);
+    let b="";
+    // Un second rectangle, sans balise, garde la fenêtre non vide quand l'objet balisé est caché.
+    const autre=ajouterRectangle(g.modele,v(5,0),v(1,0),v(0,1)).modele;
+    const ann=modifierAnnotations(autre,(a,id)=>{b=id("b");a.balises[b]={id:b,nom:"Mobilier",couleur:"#808080",visible:true};}).modele;
+    const m0=baliserOccurrences(ann,[g.occurrence],b).modele;
+    const r=ok(creerReserve(m0,{point:v(1,1),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Contrôler le seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    return {m:li.modele,f:f.id,w:w.id,r:r.id,b};
+  }
+  it("le repère d'une réserve suit sa source cachée par l'échelle : ni marque ni PV",()=>{
+    const {m,f,r,b}=balise();
+    expect(page(m,f).reperesChantier?.[0]?.point).not.toBeNull();
+    const c=modifierBalise(m,b,{echelleMax:50}).modele;
+    expect(page(c,f).reperesChantier?.[0]?.point).toBeNull();
+    const pv=ok(modifierChantierFeuille(c,f,{type:"pv",reserves:[r]}));
+    expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f),page(pv.modele,f))).toEqual({ok:false});
+  });
+  it("la comparaison applique les balises cachées par la fenêtre ou par l'échelle",()=>{
+    const {m,f,w,b}=balise();
+    const a=ok(creerVariante(m,"B"));
+    const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+    expect(comparerDocumentsVariantes(a.modele,null,a.id,s,s,true)[0]).not.toBeNull();
+    const traits=(x:Modele)=>(comparerDocumentsVariantes(x,null,a.id,s,s,true)[0]?.svg.match(/<line/g)??[]).length;
+    const tous=traits(a.modele);
+    expect(tous).toBeGreaterThan(4);
+    expect(traits(modifierBalise(a.modele,b,{echelleMax:50}).modele)).toBe(4);
+    expect(traits(ok(modifierFenetre(a.modele,f,w,{remplacements:{cachees:[b]}})).modele)).toBe(4);
+  });
+});
+
+it("la comparaison applique le seuil de détail de la fenêtre (relecture Codex #737)",()=>{
+  const {m,f,w}=fixture();
+  const petit=ajouterRectangle(m,v(2,2),v(0.01,0),v(0,0.01)).modele;
+  const a=ok(creerVariante(petit,"B"));
+  const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+  const traits=(x:Modele)=>(comparerDocumentsVariantes(x,null,a.id,s,s,true)[0]?.svg.match(/<line/g)??[]).length;
+  expect(traits(a.modele)).toBe(8);
+  const seuil=ok(modifierFenetre(a.modele,f,w,{detailOmis:0.5})).modele;
+  expect(traits(seuil)).toBe(4);
+});
