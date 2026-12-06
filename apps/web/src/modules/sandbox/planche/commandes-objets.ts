@@ -1,3 +1,4 @@
+import { analyserRangement, verifierSourceRangement, type DemandeRangement, type ApercuRangement } from "@parcours/sandbox-planche-model";
 /**
  * Commandes d'objet de la Planche (lot Objets O-1, D-202, D-203) : Grouper, Créer un composant, Éclater. Chacune a sa
  * propre icône, sa place dans la barre d'actions flottante et un raccourci clavier (règle d'or, `AGENTS.md`) ; leur
@@ -161,8 +162,8 @@ export const COMMANDES_NAVIGATEUR: readonly CommandeNavigateur[] = [
 export function disponibiliteNavigateur(id: IdCommandeNavigateur, s: EtatSelectionObjets): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
   if (id === "groupe-vide") return { disponible: true, motif: null };
-  if (s.objets === 0 || s.objets !== s.entites) return { disponible: false, motif: id === "renommer" ? "planche.objets.motif.renommer" : "planche.objets.motif.deplacer" };
-  if (id === "renommer") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.renommer" };
+  if (id === "renommer") return s.objets === 1 && s.entites === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.renommer" };
+  if (s.entites === 0) return { disponible: false, motif: "planche.objets.motif.deplacer" };
   if (s.verrouilles) return { disponible: false, motif: "planche.objets.motif.verrouille" };
   return { disponible: true, motif: null };
 }
@@ -208,6 +209,36 @@ export function ciblesDeplacement(m: Modele, deplaces: readonly string[], dans: 
     }
   };
   parcourir(m.racine, 0);
+  return r;
+}
+
+export interface CibleRangement extends CibleDeplacement {
+  readonly chemin: readonly string[];
+  readonly apercu: Extract<ApercuRangement, { ok: true }>;
+}
+
+/** Afficher chaque occurrence physique, pas seulement l’identifiant d’un enfant partagé. */
+export function ciblesRangement(m: Modele, d: Pick<DemandeRangement, "ids" | "source">,
+  nom: (id: string) => string, racine: string): CibleRangement[] {
+  const r: CibleRangement[] = [];
+  const S = verifierSourceRangement(m, d);
+  if (!S.ok) return r;
+  const verifier = (chemin: readonly string[]) => {
+    const a = analyserRangement(m, { ...d, cible: chemin }, S);
+    const id = chemin.at(-1);
+    if (a.ok && (a.peutToutes || a.peutUnique)) r.push({ id, chemin, nom: id ? nom(id) : racine, profondeur: chemin.length, apercu: a });
+  };
+  verifier([]);
+  const parcourir = (c: Modele["racine"], p: readonly string[]) => {
+    if (p.length >= 16 || r.length >= 5000) return;
+    for (const o of Object.values(c.occurrences)) {
+      const dfn = m.definitions[o.definition];
+      if (!dfn || o.verrouille) continue;
+      const chemin = [...p, o.id];
+      verifier(chemin); parcourir(dfn.contenu, chemin);
+    }
+  };
+  parcourir(m.racine, []);
   return r;
 }
 
