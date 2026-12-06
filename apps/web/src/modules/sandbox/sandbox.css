@@ -10625,3 +10625,62 @@
 .sandbox-planche .planche-zones-coupe-couche:last-child {
   border-right: 0;
 }
+/* (F12, lot 1d, maquette f12-lot1d validée le 6.12.2026) Matière d'une couche de mur : pastille et liste des matières. */
+.sandbox-planche .planche-types-murs-matiere {
+  white-space: nowrap;
+}
+.sandbox-planche .planche-types-murs-matiere .planche-types-murs-etait {
+  display: block;
+  margin: 0.1rem 0 0;
+  white-space: normal;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-types-murs-matiere select {
+  max-width: 9.5rem;
+  margin-left: 0.3rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  font: inherit;
+}
+.sandbox-planche .planche-types-murs-matiere .planche-pastille,
+.sandbox-planche [data-planche-info-mur-couche-matiere] .planche-pastille {
+  display: inline-block;
+  width: 1rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+  border: 1px solid var(--atelier-ligne);
+  vertical-align: middle;
+}
+.sandbox-planche .planche-types-murs-couches td.planche-types-murs-matiere + td button {
+  padding: 0 0.1rem;
+}
+.sandbox-planche .planche-types-murs-couches td input:not(.planche-types-murs-epaisseur) {
+  width: 6.5rem;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-types-murs-couches thead {
+    display: none;
+  }
+  .sandbox-planche .planche-types-murs-couches tr {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr auto;
+    gap: 0.2rem 0.4rem;
+    padding: 0.3rem 0;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-types-murs-couches td {
+    border-top: 0;
+    padding: 0;
+  }
+  .sandbox-planche .planche-types-murs-couches td.planche-types-murs-matiere {
+    grid-column: 2 / 4;
+    white-space: normal;
+  }
+  .sandbox-planche .planche-types-murs-couches td input:not(.planche-types-murs-epaisseur) {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-types-murs-matiere select {
+    max-width: calc(100% - 2rem);
+  }
+}

@@ -488,10 +488,14 @@ export interface Mur {
   readonly type?: Id;
 }
 
-/** (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). */
+/**
+ * (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). (F12, lot 1d) Matière facultative de la couche
+ * (`annotations.materiaux`) : les faces de la couche la prennent (recto) à la construction du mur.
+ */
 export interface CoucheMur {
   readonly nom: string | null;
   readonly epaisseur: number;
+  readonly materiau?: Id;
 }
 
 /** Genre d'une baie (D4-F5-038) : il décide de sa représentation en plan (battant et arc, vantaux, trou seul). */
