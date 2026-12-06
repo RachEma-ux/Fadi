@@ -139,6 +139,11 @@ export interface MoteurCarte {
    * composition (jamais enregistré), masqué à l'export comme le contour territorial.
    */
   afficherSite(site: { lon: number; lat: number; rayonM: number } | null): void;
+  /**
+   * Site de projet privé (SU-3) : contour (GeoJSON WGS 84, repère geographic) et cercles des périmètres définis ; calque
+   * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.
+   */
+  afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
   /**

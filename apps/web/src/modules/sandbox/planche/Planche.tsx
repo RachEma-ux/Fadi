@@ -791,10 +791,12 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
+import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
-import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil } from "./ensoleillement-hors-fil";
+import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil, type CalculOmbreVoisins, calculerOmbreVoisinsHorsFil } from "./ensoleillement-hors-fil";
 import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
+import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
+import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
@@ -5632,7 +5634,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (id === "ombres-cumulees") setNoteCumul(motif);
   };
   const executerSoleil = (id: IdCommandeSoleil) => {
-    const d = disponibiliteSoleil(id, etatSoleil());
+    const d = disponibiliteSoleil(id, etatSoleil(id));
     if (!d.disponible) {
       if (d.motif) {
         setMessage(t(d.motif));
@@ -5645,7 +5647,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       choisirOutil(ID_COURSE_SOLAIRE);
       return;
     }
-    if (id === "heures-ensoleillement") {
+    if (id === "ombre-voisins") {
+      setPanneau("ombres");
+      lancerVoisins();
+    } else if (id === "heures-ensoleillement") {
       setPanneau("ombres");
       lancerHeures();
     } else if (id === "capturer-ombre") {
@@ -5745,7 +5750,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // — Série d'images (lot 1) : scènes cochées (toutes par défaut), une image PNG par scène dans un seul .zip.
   const [scenesExclues, setScenesExclues] = useState<ReadonlySet<string>>(() => new Set());
   const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
-  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures || !!avancementCumul, serieEnCours, resultatEnsoleillement: !!resultatHeures });
+  const etatSoleil = (id?: IdCommandeSoleil) => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: id === "ombre-voisins" ? !!avancementVoisins : !!avancementHeures || !!avancementCumul, serieEnCours, resultatEnsoleillement: !!resultatHeures, voisins: facesDesVoisins.length, projet: maillagesProjet.length });
   /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
   const piedImage = (o: OptionsAffichage): [string, string] => {
     const { annee, jour, heure } = o;
@@ -6038,8 +6043,150 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     telechargerFichier(new Blob(["\ufeff", texte], { type: "text/csv;charset=utf-8" }), fichier);
     setMessage(t("planche.f17.heures.csv-fait", { f: fichier }));
   };
-  // Poignée du pas : ancre au premier point de la grille, le long de la première arête de la première face.
-  const ancreHeures = grilleHeures?.ok ? ancrePas(facesHeures, grilleHeures.points) : null;
+  // — Ombre sur les voisins (F17, lot 5, maquettes validées le 5 décembre 2026, n° 103) : voisins (faces ou objets) et
+  // projet (objets de premier niveau) pris dans la sélection par « Prendre la sélection » ; dates d'un jour ; même pas de
+  // grille que les heures d'ensoleillement ; calcul avant / après dans le travailleur du lot 3, annulable, sans résultat
+  // partiel ; tableau par face et par date, carte de différence et légende commune en affichage seul ; seuil avec sa source.
+  const [designationVoisins, setDesignationVoisins] = useState<DesignationVoisins>({ cles: [], prefixes: [] });
+  const [projetVoisins, setProjetVoisins] = useState<readonly string[]>([]);
+  const [datesVoisins, setDatesVoisins] = useState<readonly DateEtude[]>([{ mois: 3, jour: 20 }, { mois: 6, jour: 21 }, { mois: 12, jour: 21 }]);
+  const [heuresVoisins, setHeuresVoisins] = useState({ de: 0, a: 24, pasMinutes: 10 });
+  const [avancementVoisins, setAvancementVoisins] = useState<{ faits: number; total: number } | null>(null);
+  const [resultatVoisins, setResultatVoisins] = useState<{
+    resultat: ResultatOmbreVoisins;
+    noms: readonly string[];
+    faces: readonly FaceAnalyse[];
+    dates: readonly DateEtude[];
+    projet: string | null;
+    contours: readonly { positions: readonly number[]; triangles: readonly number[] }[];
+  } | null>(null);
+  const [noteVoisins, setNoteVoisins] = useState<string | null>(null);
+  const [ongletVoisins, setOngletVoisins] = useState(0);
+  const [carteVoisins, setCarteVoisins] = useState<CarteOmbreVoisins>("ajoutee");
+  const [seuilVoisins, setSeuilVoisins] = useState({ seuil: "", source: "" });
+  const calculVoisinsRef = useRef<CalculOmbreVoisins | null>(null);
+  const toutesFacesVoisins = useMemo(() => (designationVoisins.cles.length + designationVoisins.prefixes.length > 0 ? facesAnalyse(hist.present.modele) : []), [hist.present.modele, designationVoisins]);
+  const facesDesVoisins = useMemo(() => facesVoisinsDesignees(toutesFacesVoisins, designationVoisins), [toutesFacesVoisins, designationVoisins]);
+  const grilleVoisins = useMemo(() => (facesDesVoisins.length > 0 ? grilleAnalyse(facesDesVoisins, pasHeures) : null), [facesDesVoisins, pasHeures]);
+  const maillagesProjet = useMemo(() => (projetVoisins.length > 0 ? maillagesPlanche(hist.present.modele).filter((x) => projetVoisins.includes(x.id)) : []), [hist.present.modele, projetVoisins]);
+  const periodesVoisins: readonly PeriodeAnalyse[] = datesVoisins.map((d) => ({ du: d, au: d, pasJours: 1, de: heuresVoisins.de, a: heuresVoisins.a, pasMinutes: heuresVoisins.pasMinutes }));
+  // Instants annoncés (plafond du socle, toutes dates ensemble) : pas de temps de chaque journée, soleil levé ou non.
+  const instantsVoisins = heuresVoisins.de < heuresVoisins.a ? Math.max(1, Math.round(((heuresVoisins.a - heuresVoisins.de) * 60) / heuresVoisins.pasMinutes)) * datesVoisins.length : null;
+  const texteNoms = (noms: readonly string[]) => noms.slice(0, 3).join(", ") + (noms.length > 3 ? "…" : "");
+  const texteVoisins = (() => {
+    if (facesDesVoisins.length === 0) return null;
+    const noms = nomsFacesHeures(facesDesVoisins).map((n, i) => facesDesVoisins[i]!.objet ?? n);
+    const n = facesDesVoisins.length;
+    return t(n === 1 ? "planche.f17.voisins.voisins-valeur-1" : "planche.f17.voisins.voisins-valeur", { noms: texteNoms([...new Set(noms)]), n: String(n) });
+  })();
+  const texteProjet = maillagesProjet.length === 0 ? null : t(maillagesProjet.length === 1 ? "planche.f17.voisins.projet-valeur-1" : "planche.f17.voisins.projet-valeur", { noms: texteNoms(maillagesProjet.map((x) => x.nom)), n: String(maillagesProjet.length) });
+  const refusVoisinsTexte = (r: { refus: string; total?: number }): string => {
+    if (r.refus === "voisins") return t("planche.f17.voisins.refus.voisins");
+    if (r.refus === "projet") return t("planche.f17.voisins.refus.projet");
+    if (r.refus === "chevauchement") return t("planche.f17.voisins.refus.chevauchement");
+    if (r.refus === "periodes") return t("planche.f17.voisins.refus.periodes");
+    if (r.refus === "trop" && r.total === undefined) return t("planche.f17.voisins.refus.instants", { max: String(MAX_INSTANTS_ANALYSE) });
+    return refusHeuresTexte(r);
+  };
+  // Refus annoncé avant le calcul, dans l'ordre du calcul pur (`preparerOmbreVoisins`).
+  const refusVoisins = (() => {
+    if (!emplacementActif) return t("planche.f17.heures.refus.emplacement");
+    if (projetVoisins.length > 0 && maillagesProjet.length === 0) return t("planche.f17.voisins.refus.projet");
+    if (facesDesVoisins.some((f) => projetVoisins.includes((f.chemin[0] as string | undefined) ?? "racine"))) return t("planche.f17.voisins.refus.chevauchement");
+    if (datesVoisins.length === 0) return t("planche.f17.voisins.refus.periodes");
+    if (grilleVoisins && !grilleVoisins.ok) return refusHeuresTexte(grilleVoisins);
+    if (instantsVoisins === null) return t("planche.f17.heures.refus.heures");
+    if (instantsVoisins > MAX_INSTANTS_ANALYSE) return t("planche.f17.voisins.refus.instants", { max: String(MAX_INSTANTS_ANALYSE) });
+    return null;
+  })();
+  const prendreVoisins = () => {
+    if (designationSelection.cles.length + designationSelection.prefixes.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.voisins"));
+    setNoteVoisins(null);
+    setDesignationVoisins(designationSelection);
+  };
+  const prendreProjet = () => {
+    const ids = designationProjet(hist.present.modele, cheminRef.current, dansRef.current, selectionRef.current);
+    if (ids.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.projet"));
+    setNoteVoisins(null);
+    setProjetVoisins(ids);
+  };
+  const lancerVoisins = () => {
+    if (calculVoisinsRef.current) return;
+    const faces = facesDesVoisins;
+    if (faces.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.voisins"));
+    if (maillagesProjet.length === 0) return setNoteVoisins(t("planche.f17.voisins.refus.projet"));
+    setNoteVoisins(null);
+    setAvancementVoisins({ faits: 0, total: grilleVoisins?.ok ? grilleVoisins.total * 2 * periodesVoisins.length : 0 });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
+    const dates = datesVoisins;
+    const projet = texteProjet;
+    const contours = maillagesProjet.map((x) => ({ positions: x.positions, triangles: x.triangles }));
+    const calcul = calculerOmbreVoisinsHorsFil(
+      { voisins: faces, projet: new Set(projetVoisins), maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periodes: periodesVoisins, lieu: lieuHeures },
+      (faits, total) => setAvancementVoisins({ faits, total }),
+    );
+    calculVoisinsRef.current = calcul;
+    const entrees = entreesHeures;
+    void calcul.issue.then((issue) => {
+      if (calculVoisinsRef.current !== calcul) return;
+      calculVoisinsRef.current = null;
+      setAvancementVoisins(null);
+      if (entreesHeuresRef.current !== entrees) return setNoteVoisins(t("planche.f17.heures.perime"));
+      if (!issue) return setNoteVoisins(t("planche.f17.heures.annule"));
+      if (issue.genre === "erreur") return setNoteVoisins(t("planche.f17.heures.erreur", { m: issue.message }));
+      if (issue.genre === "refus") return setNoteVoisins(refusVoisinsTexte(issue));
+      setOngletVoisins(0);
+      setCarteVoisins("ajoutee");
+      setResultatVoisins({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces, dates, projet, contours });
+    });
+  };
+  const annulerVoisins = () => {
+    const c = calculVoisinsRef.current;
+    if (!c) return;
+    calculVoisinsRef.current = null;
+    c.annuler();
+    setAvancementVoisins(null);
+    setNoteVoisins(t("planche.f17.heures.annule"));
+  };
+  useEffect(() => () => calculVoisinsRef.current?.annuler(), []);
+  useEffect(() => {
+    const c = calculVoisinsRef.current;
+    if (c) {
+      calculVoisinsRef.current = null;
+      c.annuler();
+      setAvancementVoisins(null);
+      setNoteVoisins(t("planche.f17.heures.perime"));
+    }
+    if (resultatVoisins) {
+      setResultatVoisins(null);
+      setNoteVoisins(t("planche.f17.heures.perime"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entreesHeures]);
+  const effacerVoisins = () => {
+    setResultatVoisins(null);
+    setNoteVoisins(null);
+  };
+  /** « 21 juin, après : 728 / 1 248 » : date et passe en cours d'après les points faits. */
+  const texteAvancementVoisins = (a: { faits: number; total: number }): string => {
+    const n = Math.max(1, datesVoisins.length);
+    const pts = a.total / (2 * n);
+    const passe = pts > 0 ? Math.min(2 * n - 1, Math.floor(Math.max(0, a.faits - 1) / pts)) : 0;
+    const d = datesVoisins[Math.floor(passe / 2)];
+    const loc = LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR";
+    return t("planche.f17.voisins.avancement", { date: d ? nomDateF17(d.mois, d.jour) : "", etat: t(passe % 2 ? "planche.f17.voisins.etat-apres" : "planche.f17.voisins.etat-avant"), f: a.faits.toLocaleString(loc), t: a.total.toLocaleString(loc) });
+  };
+  const periodeVoisinsAffichee = resultatVoisins ? resultatVoisins.resultat.periodes[Math.min(ongletVoisins, resultatVoisins.resultat.periodes.length - 1)] ?? null : null;
+  const carteVoisinsCalc = useMemo(() => (periodeVoisinsAffichee ? valeursCarteVoisins(periodeVoisinsAffichee, carteVoisins) : null), [periodeVoisinsAffichee, carteVoisins]);
+  const comparaisonVoisins: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
+    if (!periodeVoisinsAffichee || (!seuilVoisins.seuil.trim() && !seuilVoisins.source.trim())) return { comparaison: null, refus: null };
+    const v = Number(seuilVoisins.seuil.trim().replace(",", "."));
+    const c = comparerSeuilVoisins(periodeVoisinsAffichee, { heuresParJour: seuilVoisins.seuil.trim() ? v : Number.NaN, source: seuilVoisins.source });
+    return c.ok ? { comparaison: c.comparaison, refus: null } : { comparaison: null, refus: t(c.refus === "source" ? "planche.f17.heures.refus-source" : "planche.f17.heures.refus-seuil") };
+  })();
+  // Poignée du pas : ancre au premier point de la grille, le long de la première arête de la première face (heures
+  // d'ensoleillement d'abord, sinon voisins : le pas est commun aux deux sections).
+  const ancreHeures = grilleHeures?.ok ? ancrePas(facesHeures, grilleHeures.points) : grilleVoisins?.ok ? ancrePas(facesDesVoisins, grilleVoisins.points) : null;
   surPasGrilleRef.current = ({ rayon, pas }) => {
     if (pas !== undefined) return setPasHeures(bornerPas(pas));
     if (rayon && ancreHeures) {
@@ -6049,10 +6196,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // Affichage dans la vue : la carte (résultat) ou la grille des faces choisies quand le panneau Ombres est ouvert.
   const cleAnalyseVue = JSON.stringify([
-    resultatCumul ? "cumul" : resultatHeures ? "carte" : panneau === "ombres" && grilleHeures?.ok ? "grille" : null,
+    resultatCumul ? "cumul" : resultatHeures ? "carte" : resultatVoisins ? `voisins-${ongletVoisins}-${carteVoisins}` : panneau === "ombres" && (grilleHeures?.ok || grilleVoisins?.ok || maillagesProjet.length > 0) ? "grille" : null,
     resultatHeures ? resultatHeures.resultat.faces.length : grilleHeures?.ok ? grilleHeures.total : 0,
+    grilleVoisins?.ok ? grilleVoisins.total : 0,
     pasHeures,
     designationHeures,
+    designationVoisins,
+    projetVoisins,
   ]);
   const derniereCarteRef = useRef<unknown>(null);
   useEffect(() => {
@@ -6075,19 +6225,33 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return;
     }
     derniereCarteRef.current = null;
-    if (panneau === "ombres" && grilleHeures?.ok) {
-      const points = grilleHeures.points.flatMap((pts, i) => pts.map((q) => ({ position: q.position, normale: facesHeures[i]!.normale, cote: Math.sqrt(q.aire) })));
+    if (resultatVoisins && periodeVoisinsAffichee && carteVoisinsCalc) {
+      const { valeurs, classes } = carteVoisinsCalc;
+      const points = resultatVoisins.resultat.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatVoisins.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: couleurPointVoisins(valeurs[i]?.[k] ?? null, classes) })));
+      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null, contours: resultatVoisins.contours });
+      return;
+    }
+    if (panneau === "ombres" && (grilleHeures?.ok || grilleVoisins?.ok || maillagesProjet.length > 0)) {
+      const points = [
+        ...(grilleHeures?.ok ? grilleHeures.points.flatMap((pts, i) => pts.map((q) => ({ position: q.position, normale: facesHeures[i]!.normale, cote: Math.sqrt(q.aire) }))) : []),
+        ...(grilleVoisins?.ok ? grilleVoisins.points.flatMap((pts, i) => pts.map((q) => ({ position: q.position, normale: facesDesVoisins[i]!.normale, cote: Math.sqrt(q.aire) }))) : []),
+      ];
       const a = ancreHeures;
-      v.poserAnalyseSolaire({ mode: "grille", points, poignee: a ? { point: { x: a.ancre.x + a.u.x * pasHeures, y: a.ancre.y + a.u.y * pasHeures, z: a.ancre.z + a.u.z * pasHeures }, texte: t("planche.f17.heures.metres", { n: nombreF17(pasHeures, pasHeures % 1 === 0 ? 0 : 1) }) } : null });
+      v.poserAnalyseSolaire({
+        mode: "grille",
+        points,
+        poignee: a ? { point: { x: a.ancre.x + a.u.x * pasHeures, y: a.ancre.y + a.u.y * pasHeures, z: a.ancre.z + a.u.z * pasHeures }, texte: t("planche.f17.heures.metres", { n: nombreF17(pasHeures, pasHeures % 1 === 0 ? 0 : 1) }) } : null,
+        contours: maillagesProjet.map((x) => ({ positions: x.positions, triangles: x.triangles })),
+      });
       return;
     }
     v.poserAnalyseSolaire(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleAnalyseVue, resultatHeures, resultatCumul, grilleHeures, panneau]);
+  }, [cleAnalyseVue, resultatHeures, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
-    const d = disponibiliteSoleil(id, etatSoleil());
+    const d = disponibiliteSoleil(id, etatSoleil(id));
     return (
       <button key={id} type="button" className={principal ? "est-principal" : undefined} aria-pressed={actif} disabled={!d.disponible} title={d.disponible ? `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})` : t(d.motif ?? "planche.debit.motif.lecture")} aria-label={t(c.libelle)} onClick={() => executerSoleil(id)} data-planche-commande={id}>
         <Pictogramme picto={c.picto} /> {t(c.court)} <span className="planche-f17-raccourci">{afficherRaccourci(c.raccourci)}</span>
@@ -14412,7 +14576,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.kml.motif.fichier"), executer: () => executerKml(c.id) };
         }),
         ...COMMANDES_SOLEIL.map((c) => {
-          const d = disponibiliteSoleil(c.id, etatSoleil());
+          const d = disponibiliteSoleil(c.id, etatSoleil(c.id));
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.debit.motif.lecture"), executer: () => executerSoleil(c.id) };
         }),
         ...COMMANDES_TERRAIN.map((c) => {
@@ -15085,8 +15249,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         })()}
         {resultatCumul && classesCumul ? (
           <LegendeAnalyse classes={classesCumul} titre={t("planche.f17.cumul.legende")} classe={(de, a) => t("planche.f17.cumul.legende-classe", { de: nombreF17(de, 0), a: nombreF17(a, 0) })} />
+        ) : resultatHeures && classesHeures ? (
+          <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />
         ) : (
-          resultatHeures && classesHeures && <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />
+          resultatVoisins && carteVoisinsCalc && (
+            <LegendeAnalyse
+              classes={carteVoisinsCalc.classes}
+              titre={t(carteVoisins === "ajoutee" ? "planche.f17.voisins.legende-ajoutee" : "planche.f17.heures.legende")}
+              {...(carteVoisins === "ajoutee" ? { zero: { couleur: COULEUR_SANS_OMBRE, texte: t("planche.f17.voisins.sans-ombre") } } : {})}
+            />
+          )
         )}
         {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
@@ -17288,6 +17460,55 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                         setResultatCumul(null);
                         setNoteCumul(null);
                       }}
+                    />
+                    <SectionOmbreVoisins
+                      voisins={texteVoisins}
+                      projet={resultatVoisins ? resultatVoisins.projet : texteProjet}
+                      onPrendreVoisins={prendreVoisins}
+                      onViderVoisins={() => {
+                        setNoteVoisins(null);
+                        setDesignationVoisins({ cles: [], prefixes: [] });
+                      }}
+                      onPrendreProjet={prendreProjet}
+                      onViderProjet={() => {
+                        setNoteVoisins(null);
+                        setProjetVoisins([]);
+                      }}
+                      pas={pasHeures}
+                      reglagePas={outilId === ID_PAS_GRILLE}
+                      onReglerPas={() => choisirOutil(outilRef.current === ID_PAS_GRILLE ? "selection" : ID_PAS_GRILLE)}
+                      points={grilleVoisins ? (grilleVoisins.ok ? grilleVoisins.total : (grilleVoisins.total ?? null)) : 0}
+                      dates={datesVoisins}
+                      onDates={(d) => {
+                        setNoteVoisins(null);
+                        setDatesVoisins(d);
+                      }}
+                      de={heuresVoisins.de}
+                      a={heuresVoisins.a}
+                      pasMinutes={heuresVoisins.pasMinutes}
+                      onHeures={(h) => {
+                        setNoteVoisins(null);
+                        setHeuresVoisins(h);
+                      }}
+                      instants={instantsVoisins}
+                      calculer={boutonSoleil("ombre-voisins", false, true)}
+                      avancement={avancementVoisins ? { ...avancementVoisins, texte: texteAvancementVoisins(avancementVoisins) } : null}
+                      onAnnuler={annulerVoisins}
+                      refus={noteVoisins ?? (facesDesVoisins.length > 0 || projetVoisins.length > 0 ? refusVoisins : null)}
+                      resultat={resultatVoisins?.resultat ?? null}
+                      nomsResultat={resultatVoisins?.noms ?? []}
+                      datesResultat={resultatVoisins?.dates ?? []}
+                      legale={!!emplacementActif?.fuseau}
+                      onglet={ongletVoisins}
+                      onOnglet={setOngletVoisins}
+                      carte={carteVoisins}
+                      onCarte={setCarteVoisins}
+                      seuil={seuilVoisins.seuil}
+                      source={seuilVoisins.source}
+                      onSeuil={(seuil, source) => setSeuilVoisins({ seuil, source })}
+                      comparaison={comparaisonVoisins.comparaison}
+                      refusSeuil={comparaisonVoisins.refus}
+                      onEffacer={effacerVoisins}
                     />
                   </>
                 }

@@ -21,6 +21,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ResultatRecherche } from "../client";
 import { ICONE_EMPLACEMENTS, LIBELLE_EMPLACEMENTS, RACCOURCI_EMPLACEMENTS } from "./Emplacements";
+import { ICONE_SITE_PRIVE, LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./SitePrive";
 
 /** Écart entre deux groupes de la barre d'outils (px), repris entre la barre d'outils et la mini-barre. */
 export const ECART_GROUPES = 8;
@@ -105,6 +106,8 @@ export interface ProprietesRecherche {
   navigation: { ouverte: boolean; onBasculer(ouverte: boolean): void; contenu: ReactNode };
   /** « Emplacements Projets » (27 novembre 2026) : panneau des emplacements à ouvrir dans la Planche, en bas de la mini-barre. */
   emplacements?: { ouvert: boolean; onBasculer(): void };
+  /** « Site de projet » (SU-3) : volet du site de l'étude ; `actif` : un site privé est actif (garde ouverte). */
+  sitePrive?: { ouvert: boolean; actif: boolean; onBasculer(): void };
 }
 
 export function BarreRecherche(p: ProprietesRecherche) {
@@ -231,6 +234,13 @@ export function BarreRecherche(p: ProprietesRecherche) {
             <button type="button" className="gd-outil" title={`${LIBELLE_EMPLACEMENTS} : enregistrer un emplacement et l'ouvrir dans la Planche (${RACCOURCI_EMPLACEMENTS})`} aria-label={LIBELLE_EMPLACEMENTS}
               aria-keyshortcuts={RACCOURCI_EMPLACEMENTS} aria-pressed={p.emplacements.ouvert} onClick={p.emplacements.onBasculer} data-gd-mini-emplacements>
               <Picto d={ICONE_EMPLACEMENTS} />
+            </button>
+          )}
+          {p.sitePrive && (
+            <button type="button" className="gd-outil gd-outil-pastille" title={`${LIBELLE_SITE_PRIVE} : localiser le site (KML / KMZ privé, dessin, zone, emplacement) et déclarer ses périmètres (${RACCOURCI_SITE_PRIVE})`} aria-label={LIBELLE_SITE_PRIVE}
+              aria-keyshortcuts={RACCOURCI_SITE_PRIVE} aria-pressed={p.sitePrive.ouvert} onClick={p.sitePrive.onBasculer} data-gd-mini-site-prive={p.sitePrive.actif ? "actif" : "inactif"}>
+              <Picto d={ICONE_SITE_PRIVE} />
+              {p.sitePrive.actif && <span className="gd-pastille gd-pastille-site" title="Site privé actif" aria-hidden="true" />}
             </button>
           )}
         </div>
