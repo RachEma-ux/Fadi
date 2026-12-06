@@ -878,6 +878,7 @@ import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { OngletsNomenclatures, PanneauNomenclatures, type OngletMetres } from "./panneau-nomenclatures";
+import { PanneauParois } from "./panneau-parois";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
@@ -17540,7 +17541,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               </>
             )}
             {panneau === "metres" && <OngletsNomenclatures ouvert={ongletMetres} onChoisir={setOngletMetres} />}
-            {panneau === "metres" && ongletMetres !== "metres" && (
+            {panneau === "metres" && (ongletMetres === "parois" || ongletMetres === "enveloppe") && (
+              <PanneauParois onglet={ongletMetres} modele={hist.present.modele} portee={porteeMetres}
+                selection={metresMesuresRef.current} onPortee={setPorteeMetres} onMontrer={surlignerNomenclature}
+                onExporter={(csv,nom) => telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), nom)} />
+            )}
+            {panneau === "metres" && (ongletMetres === "matieres" || ongletMetres === "composants") && (
               <PanneauNomenclatures key={ongletMetres} onglet={ongletMetres} modele={hist.present.modele}
                 portee={porteeMetres} selection={metresMesuresRef.current} chemin={cheminRef.current}
                 visible={vueRef.current?.lireInventaireVisible()} nombreChoisis={metresMesuresRef.current.length}
