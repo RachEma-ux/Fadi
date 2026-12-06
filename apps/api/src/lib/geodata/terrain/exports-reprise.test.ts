@@ -1,14 +1,15 @@
 /**
- * Reprise des exports après une perte de connexion (constat du 6 décembre 2026 sur `traiterUnExport`) : si l'accusé du
- * COMMIT se perd, effacer les octets laissait un export « prêt » sans fichier. Sans base : client simulé, volume réel.
- * Le chemin complet (COMMIT réussi ou annulé, puis relecture) est couvert sur base dans geodata-terrain-services.test.ts.
+ * Reprise des exports après une perte de connexion (constat X1 du 6 décembre 2026 : un accusé d'écriture perdu ne doit
+ * pas effacer les octets d'un export « prêt ») et bail des prises (lot B5 : prise courte, plafond, travail hors
+ * transaction). Sans base : client simulé, volume réel. Le chemin complet (écriture réussie ou non dont l'accusé se perd,
+ * bail, plafond, relecture) est couvert sur base dans geodata-terrain-services.test.ts (CI, garde DB-3).
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reconcilierExports, traiterUnExport } from "./exports.js";
+import { reconcilierExports, SQL_PRENDRE_EXPORT, TENTATIVES_EXPORT_MAX, traiterUnExport } from "./exports.js";
 import { StockageTerrain } from "./stockage.js";
 
 let racine: string;
@@ -37,72 +38,74 @@ function client(reponses: [RegExp, unknown[] | Error][]) {
   return { c: { query } as unknown as PoolClient, requetes };
 }
 
-describe("reprise des exports après une perte de connexion", () => {
-  it("connexion perdue pendant l'export : erreur remontée, octets gardés, aucun échec consigné ni ROLLBACK sur la connexion morte", async () => {
+const pris = (id: string, tentatives = 0) => ({ id, terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10, tentatives });
+
+describe("reprise des exports après une perte de connexion (X1) et bail des prises (B5)", () => {
+  it("prise en transaction courte : tentative comptée, bail et jeton posés, puis travail hors transaction", async () => {
+    const { c, requetes } = client([
+      [/FOR UPDATE SKIP LOCKED/, [pris("gdte_0")]],
+      [/geodata_terrain_versions/, new Error("version introuvable")],
+    ]);
+    await traiterUnExport(c, stockage);
+    expect(requetes.slice(0, 4).map((r) => r.split(" ")[0])).toEqual(["BEGIN", "SELECT", "UPDATE", "COMMIT"]);
+    expect(requetes[2]).toMatch(/tentatives = tentatives \+ 1, bail_expire_le = now\(\) \+ make_interval.*bail_jeton = \$3/);
+    // Aucune transaction ouverte pendant la fabrication (constat X3) : plus de BEGIN après la prise.
+    expect(requetes.slice(4).filter((r) => r === "BEGIN")).toEqual([]);
+  });
+
+  it("connexion perdue pendant l'export : erreur remontée, octets gardés, aucun échec consigné", async () => {
     repertoire("gdte_1");
     const { c, requetes } = client([
-      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_1", terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10 }]],
+      [/FOR UPDATE SKIP LOCKED/, [pris("gdte_1")]],
       [/geodata_terrain_versions/, perte()],
     ]);
     await expect(traiterUnExport(c, stockage)).rejects.toThrow(/Connection terminated/);
     expect(existsSync(join(racine, "exports", "gdte_1", "courbes.geojson"))).toBe(true);
-    expect(requetes.some((r) => /etat = 'echec'/.test(r) || r === "ROLLBACK")).toBe(false);
+    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
   });
 
-  const prise = (id: string) => [/^SELECT id, terrain_version_id/, [{ id, terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10 }]] as [RegExp, unknown[]];
-  const controle = /^SELECT etat FROM geodata_terrain_exports WHERE id = \$1 FOR UPDATE SKIP LOCKED/;
-
-  it("autre erreur : contrôle sous verrou de ligne, octets effacés et échec consigné", async () => {
-    repertoire("gdte_2");
+  it("autre erreur : octets de la prise effacés, échec consigné par le seul détenteur du jeton", async () => {
     const { c, requetes } = client([
-      [controle, [{ etat: "en_attente" }]],
-      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_2", terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10 }]],
+      [/FOR UPDATE SKIP LOCKED/, [pris("gdte_2", 1)]],
       [/geodata_terrain_versions/, new Error("version introuvable")],
     ]);
     expect(await traiterUnExport(c, stockage)).toBe(true);
-    expect(existsSync(join(racine, "exports", "gdte_2"))).toBe(false);
-    expect(requetes).toContain("ROLLBACK");
-    const i = requetes.findIndex((r) => controle.test(r));
-    expect(requetes[i - 1]).toBe("BEGIN");
-    expect(requetes.findIndex((r) => /etat = 'echec'/.test(r))).toBeGreaterThan(i);
-    expect(requetes.at(-1)).toBe("COMMIT");
+    expect(existsSync(join(racine, "exports", "gdte_2", "2"))).toBe(false);
+    const echec = requetes.find((r) => /etat = 'echec'/.test(r));
+    expect(echec).toMatch(/AND bail_jeton = \$2/);
   });
 
-  // Revue de Dot sur #753 : après le ROLLBACK, un second travailleur peut prendre l'export et le terminer.
-  it("autre erreur, export terminé entre-temps par un autre travailleur (« prêt ») : octets gardés, aucun échec", async () => {
+  // Revue de Dot sur #753 (course entre deux travailleurs) : un autre travailleur qui a repris l'export après expiration
+  // du bail travaille dans son propre répertoire ; l'échec de cette prise n'efface que le sien.
+  it("autre erreur, export repris par un autre travailleur : seul le répertoire de cette prise part", async () => {
+    mkdirSync(join(racine, "exports", "gdte_6", "3"), { recursive: true });
+    writeFileSync(join(racine, "exports", "gdte_6", "3", "courbes.geojson"), "{}");
+    const { c, requetes } = client([
+      [/FOR UPDATE SKIP LOCKED/, [pris("gdte_6", 1)]],
+      [/geodata_terrain_versions/, new Error("version introuvable")],
+    ]);
+    expect(await traiterUnExport(c, stockage)).toBe(true);
+    expect(existsSync(join(racine, "exports", "gdte_6", "2"))).toBe(false);
+    expect(existsSync(join(racine, "exports", "gdte_6", "3", "courbes.geojson"))).toBe(true);
+    expect(requetes.find((r) => /etat = 'echec'/.test(r))).toMatch(/AND bail_jeton = \$2/);
+  });
+
+  it(`plafond : un export déjà pris ${TENTATIVES_EXPORT_MAX} fois sans issue est abandonné, motif consigné, octets effacés`, async () => {
     repertoire("gdte_3");
-    const { c, requetes } = client([
-      [controle, [{ etat: "pret" }]], prise("gdte_3"),
-      [/geodata_terrain_versions/, new Error("version introuvable")],
-    ]);
+    const { c, requetes } = client([[/FOR UPDATE SKIP LOCKED/, [pris("gdte_3", TENTATIVES_EXPORT_MAX)]]]);
     expect(await traiterUnExport(c, stockage)).toBe(true);
-    expect(existsSync(join(racine, "exports", "gdte_3", "courbes.geojson"))).toBe(true);
-    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
+    expect(requetes.find((r) => /etat = 'echec'/.test(r))).toBeDefined();
+    expect(requetes.some((r) => /geodata_terrain_versions/.test(r))).toBe(false);
+    expect(existsSync(join(racine, "exports", "gdte_3"))).toBe(false);
   });
 
-  it("autre erreur, export en cours chez un autre travailleur (ligne verrouillée) : rien n'est effacé ni consigné", async () => {
-    repertoire("gdte_4");
-    const { c, requetes } = client([
-      [controle, []], prise("gdte_4"),
-      [/geodata_terrain_versions/, new Error("version introuvable")],
-    ]);
-    expect(await traiterUnExport(c, stockage)).toBe(true);
-    expect(existsSync(join(racine, "exports", "gdte_4", "courbes.geojson"))).toBe(true);
-    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
+  it("file vide ou exports sous bail actif : rien n'est pris (la requête de prise écarte les baux actifs)", async () => {
+    const { c } = client([]);
+    expect(await traiterUnExport(c, stockage)).toBe(false);
+    expect(SQL_PRENDRE_EXPORT).toMatch(/bail_expire_le IS NULL OR bail_expire_le < now\(\)/);
   });
 
-  it("autre erreur, contrôle coupé par la base : l'erreur remonte, octets gardés", async () => {
-    repertoire("gdte_5");
-    const { c, requetes } = client([
-      [controle, perte()], prise("gdte_5"),
-      [/geodata_terrain_versions/, new Error("version introuvable")],
-    ]);
-    await expect(traiterUnExport(c, stockage)).rejects.toThrow(/Connection terminated/);
-    expect(existsSync(join(racine, "exports", "gdte_5", "courbes.geojson"))).toBe(true);
-    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
-  });
-
-  it("relecture : « prêt » gardé, « en attente » libre effacé, « en attente » verrouillé ailleurs gardé, sans export ou expiré effacé", async () => {
+  it("relecture : « prêt » gardé, « en attente » sans prise effacé, « en attente » sous bail gardé, sans export ou expiré effacé", async () => {
     for (const id of ["gdte_pret", "gdte_libre", "gdte_pris", "gdte_expire", "gdte_inconnu"]) repertoire(id);
     const { c, requetes } = client([
       [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_libre" }]],
@@ -111,6 +114,7 @@ describe("reprise des exports après une perte de connexion", () => {
     expect(await reconcilierExports(c, stockage)).toBe(3);
     const restants = ["gdte_pret", "gdte_libre", "gdte_pris", "gdte_expire", "gdte_inconnu"].filter((id) => existsSync(join(racine, "exports", id)));
     expect(restants).toEqual(["gdte_pret", "gdte_pris"]);
+    expect(requetes.find((r) => /FOR UPDATE SKIP LOCKED/.test(r))).toMatch(/bail_expire_le IS NULL OR bail_expire_le < now\(\)/);
     expect(requetes[0]).toBe("BEGIN");
     expect(requetes.at(-1)).toBe("COMMIT");
   });

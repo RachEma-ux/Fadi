@@ -283,7 +283,8 @@ async function principal(): Promise<void> {
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
           const orphelins = await reconcilierExports(client, stockage());
           if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
-          while (await traiterUnExport(client, stockage())) n++;
+          // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
+          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
         }),

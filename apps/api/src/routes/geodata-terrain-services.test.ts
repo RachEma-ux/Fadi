@@ -254,73 +254,104 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await u.post(`${API}/exports`).send({ versionId: b, format: "geotiff", emprise })).status).toBe(403);
   });
 
-  it("exports : accusé du COMMIT perdu — les octets restent jusqu'à la relecture de l'état ; transaction annulée, export refait", async () => {
+  it("exports (B5) : prise sous bail, écriture finale dont l'accusé se perd, relecture, plafond de prises ; aucune transaction pendant la préparation", async () => {
     const u = await compte("lecteur@example.test");
+    const autre = await compte("autre@example.test");
     const a = await jeu("test-a", A);
     const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
     const emprise = [sw[0], sw[1], ne[0], ne[1]];
+    const demander = async () => (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
     const perte = () => Object.assign(new Error("Connection terminated unexpectedly"), { code: "57P01" });
-    // Client dont le COMMIT est exécuté (ou annulé) puis « perdu » : l'erreur arrive comme une coupure de la connexion.
+    // Client dont l'écriture finale (« prêt ») est exécutée ou non, puis « perdue » : l'erreur arrive comme une coupure.
     // Enveloppe simple, pas un Proxy : le client de la base de test a une propriété `query` figée (invariant de Proxy).
-    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean, erreur: () => Error = perte) => ({
+    // « erreur » : l'instruction n'est pas envoyée et une erreur qui n'est pas une perte de connexion remonte.
+    const envelopper = (c: import("pg").PoolClient, avant: (texte: string) => Promise<"suite" | "perdu-apres" | "perdu" | "erreur">, erreur: () => Error = perte) => ({
       query: async (texte: unknown, ...reste: unknown[]) => {
-        if (texte !== "COMMIT") return (c.query as (...x: unknown[]) => unknown).call(c, texte, ...reste);
-        await c.query(commitReussi ? "COMMIT" : "ROLLBACK");
+        const passer = () => (c.query as (...x: unknown[]) => Promise<unknown>).call(c, texte, ...reste);
+        const choix = typeof texte === "string" ? await avant(texte) : "suite";
+        if (choix === "suite") return passer();
+        if (choix === "erreur") throw Object.assign(new Error("erreur inattendue"), { code: "XX000" });
+        if (choix === "perdu-apres") await passer();
         throw erreur();
       },
     }) as unknown as import("pg").PoolClient;
-    const etat = async (id: string) => (await pool.query("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [id])).rows[0].etat;
+    const coupeALaFin = (c: import("pg").PoolClient, ecritureFaite: boolean) =>
+      envelopper(c, async (texte) => (texte.includes("SET etat = 'pret'") ? (ecritureFaite ? "perdu-apres" : "perdu") : "suite"));
+    const ligne = async (id: string) => (await pool.query("SELECT etat, tentatives, bail_jeton, bail_expire_le > now() AS bail_actif, motif_echec FROM geodata_terrain_exports WHERE id = $1", [id])).rows[0];
     const c = await pool.connect();
     try {
-      // 1. COMMIT réussi, accusé perdu : l'export est « prêt », son fichier est gardé et la relecture ne l'efface pas.
-      const reussi = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
-      await expect(traiterUnExport(coupeAuCommit(c, true), stockage)).rejects.toThrow(/Connection terminated/);
-      expect(await etat(reussi)).toBe("pret");
-      expect(existsSync(join(racine, "exports", reussi))).toBe(true);
+      // 1. Écriture « prêt » faite, accusé perdu : export prêt, fichier gardé, la relecture ne l'efface pas.
+      const reussi = await demander();
+      await expect(traiterUnExport(coupeALaFin(c, true), stockage)).rejects.toThrow(/Connection terminated/);
+      expect(await ligne(reussi)).toMatchObject({ etat: "pret", tentatives: 1, bail_jeton: null });
       expect(await reconcilierExports(c, stockage)).toBe(0);
       const f = await u.get(`${API}/exports/${reussi}/fichier`).buffer(true);
       expect(f.status).toBe(200);
       expect(JSON.parse(f.text).fadi).toMatchObject({ equidistance: 20 });
-      // 2. Transaction annulée, accusé perdu : l'export reste « en attente », la relecture efface ses octets, il est refait.
-      const annule = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
-      await expect(traiterUnExport(coupeAuCommit(c, false), stockage)).rejects.toThrow(/Connection terminated/);
-      expect(await etat(annule)).toBe("en_attente");
-      expect(existsSync(join(racine, "exports", annule))).toBe(true);
-      expect(await reconcilierExports(c, stockage)).toBe(1);
-      expect(existsSync(join(racine, "exports", annule))).toBe(false);
-      expect(existsSync(join(racine, "exports", reussi))).toBe(true);
-      expect(await traiterUnExport(c, stockage)).toBe(true);
-      expect(await etat(annule)).toBe("pret");
-      // 3. COMMIT appliqué puis 08007 (issue de transaction inconnue, revue de Dot) : connexion perdue, octets gardés.
-      const inconnu = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
-      await expect(traiterUnExport(coupeAuCommit(c, true, () => Object.assign(new Error("transaction resolution unknown"), { code: "08007" })), stockage)).rejects.toThrow(/resolution unknown/);
-      expect(await etat(inconnu)).toBe("pret");
+      expect((await autre.get(`${API}/exports/${reussi}/fichier`)).status).toBe(404);
+      // 2. Écriture non faite, accusé perdu : export en attente sous bail ; ni repris ni effacé tant que le bail court.
+      const interrompu = await demander();
+      await expect(traiterUnExport(coupeALaFin(c, false), stockage)).rejects.toThrow(/Connection terminated/);
+      expect(await ligne(interrompu)).toMatchObject({ etat: "en_attente", tentatives: 1, bail_actif: true });
+      expect(await traiterUnExport(c, stockage)).toBe(false);
       expect(await reconcilierExports(c, stockage)).toBe(0);
-      expect(existsSync(join(racine, "exports", inconnu))).toBe(true);
-      // 4. COMMIT appliqué puis une autre erreur : l'état est relu avant d'effacer ; « prêt » garde ses octets, sans échec.
-      const autreErreur = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
-      expect(await traiterUnExport(coupeAuCommit(c, true, () => Object.assign(new Error("erreur inattendue au COMMIT"), { code: "XX000" })), stockage)).toBe(true);
-      expect(await etat(autreErreur)).toBe("pret");
-      expect(existsSync(join(racine, "exports", autreErreur))).toBe(true);
-      // 5. Course entre deux travailleurs (revue de Dot sur #753) : COMMIT annulé puis une autre erreur ; pendant le
-      // ROLLBACK du premier, un second travailleur prend l'export et le termine. Le contrôle sous verrou de ligne voit
-      // « prêt » : le répertoire du second est gardé, aucun échec n'est consigné.
-      const course = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      expect(existsSync(join(racine, "exports", interrompu))).toBe(true);
+      // Bail échu (travailleur jugé arrêté) : la relecture efface les octets, la prise suivante refait l'export.
+      await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() - interval '1 second' WHERE id = $1", [interrompu]);
+      expect(await reconcilierExports(c, stockage)).toBe(1);
+      expect(existsSync(join(racine, "exports", interrompu))).toBe(false);
+      expect(await traiterUnExport(c, stockage)).toBe(true);
+      expect(await ligne(interrompu)).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null });
+      // Idempotence : refait après interruption, le fichier est identique à celui d'une prise sans incident.
+      const [e1, e2] = (await pool.query("SELECT empreinte FROM geodata_terrain_exports WHERE id = ANY($1) ORDER BY cree_le", [[reussi, interrompu]])).rows.map((l) => l.empreinte);
+      expect(e2).toBe(e1);
+      // 3. Plafond : un export pris trois fois sans issue est abandonné à la prise suivante, motif consigné.
+      const tombe = await demander();
+      await pool.query("UPDATE geodata_terrain_exports SET tentatives = 3, bail_expire_le = now() - interval '1 second', bail_jeton = 'ancien' WHERE id = $1", [tombe]);
+      expect(await traiterUnExport(c, stockage)).toBe(true);
+      expect(await ligne(tombe)).toMatchObject({ etat: "echec", tentatives: 3, bail_jeton: null });
+      expect((await ligne(tombe)).motif_echec).toMatch(/Abandonné après 3 prises interrompues/);
+      // 4. Aucune transaction ouverte pendant la préparation : la ligne reste modifiable par une autre connexion.
+      const libre = await demander();
+      const autreConnexion = await pool.connect();
+      try {
+        const prise = traiterUnExport(envelopper(c, async (texte) => {
+          if (texte.includes("SET etat = 'pret'")) {
+            // Pendant la préparation : une écriture concurrente sur la ligne n'attend aucun verrou.
+            await autreConnexion.query("SET lock_timeout = '1s'");
+            await autreConnexion.query("UPDATE geodata_terrain_exports SET motif_echec = NULL WHERE id = $1", [libre]);
+          }
+          return "suite";
+        }), stockage);
+        expect(await prise).toBe(true);
+      } finally { autreConnexion.release(); }
+      expect((await ligne(libre)).etat).toBe("pret");
+      // 5. Écriture « prêt » faite puis 08007 (issue inconnue, revue de Dot) : traité comme une perte de connexion,
+      // octets gardés, la relecture ne les efface pas.
+      const inconnu = await demander();
+      await expect(traiterUnExport(envelopper(c, async (texte) => (texte.includes("SET etat = 'pret'") ? "perdu-apres" : "suite"),
+        () => Object.assign(new Error("transaction resolution unknown"), { code: "08007" })), stockage)).rejects.toThrow(/resolution unknown/);
+      expect(await ligne(inconnu)).toMatchObject({ etat: "pret", bail_jeton: null });
+      expect(await reconcilierExports(c, stockage)).toBe(0);
+      expect((await u.get(`${API}/exports/${inconnu}/fichier`)).status).toBe(200);
+      // 6. Course entre deux travailleurs (revue de Dot sur #753) : le bail du premier expire pendant sa préparation, un
+      // second reprend l'export et le termine ; le premier échoue ensuite (erreur hors connexion). Il n'efface que le
+      // répertoire de sa prise et n'écrit pas l'échec (jeton repris) : l'export reste « prêt », avec son fichier.
+      const course = await demander();
       const c2 = await pool.connect();
       try {
-        let second: Promise<boolean> | undefined;
-        const annuleAuCommit = coupeAuCommit(c, false, () => Object.assign(new Error("erreur inattendue au COMMIT"), { code: "XX000" }));
-        const premier = {
-          query: async (texte: unknown, ...reste: unknown[]) => {
-            const r = await (annuleAuCommit.query as (...x: unknown[]) => unknown)(texte, ...reste);
-            if (texte === "ROLLBACK" && !second) await (second = traiterUnExport(c2, stockage));
-            return r;
-          },
-        } as unknown as import("pg").PoolClient;
+        let repris = false;
+        const premier = envelopper(c, async (texte) => {
+          if (repris || !texte.includes("geodata_terrain_versions")) return "suite";
+          repris = true;
+          await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() - interval '1 second' WHERE id = $1", [course]);
+          expect(await traiterUnExport(c2, stockage)).toBe(true);
+          return "erreur";
+        });
         expect(await traiterUnExport(premier, stockage)).toBe(true);
-        expect(await second).toBe(true);
       } finally { c2.release(); }
-      expect(await etat(course)).toBe("pret");
+      expect(await ligne(course)).toMatchObject({ etat: "pret", tentatives: 2, motif_echec: null });
+      expect(existsSync(join(racine, "exports", course, "1"))).toBe(false);
       const fc = await u.get(`${API}/exports/${course}/fichier`).buffer(true);
       expect(fc.status).toBe(200);
       expect(JSON.parse(fc.text).fadi).toMatchObject({ equidistance: 20 });
