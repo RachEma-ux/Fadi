@@ -20,6 +20,7 @@ import {
 import { lireDxf, type LectureDxf } from "../import/import-dxf-ui";
 import { lireIfc, type LectureIfc } from "../import/import-ifc-ui";
 import type { Progression } from "./hote-worker";
+import { NATURE_DIAGRAMME_SITE, calculerDiagrammeSite, type EntreeDiagrammeSite } from "../taches/pilote-diagramme-ce04";
 import type { Traitements } from "./protocole";
 
 export const MESSAGE_LECTURE_IMPOSSIBLE = "Lecture du fichier impossible.";
@@ -86,6 +87,7 @@ export function composerFeuille(document: StudioDocument, options: StudioSheetOp
 }
 
 export const TRAITEMENTS_STUDIO: Traitements = {
+  [NATURE_DIAGRAMME_SITE]: { executer: (c: EntreeDiagrammeSite) => calculerDiagrammeSite(c) },
   "dxf.lire": { executer: (c: ChargeDxf, progresser) => lireDxfSource(c, progresser) },
   "ifc.lire": { executer: (c: ChargeIfc, progresser) => lireIfcSource(c, progresser) },
   "feuille.composer": {
