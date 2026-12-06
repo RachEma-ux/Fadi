@@ -6211,7 +6211,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Le fichier est archivé tel quel en base avec sa source avant tout calcul (règle « Interface ≠ base de données ») ; un
   // archivage refusé refuse le calcul. Carte et légende en affichage seul ; le modèle n'est pas modifié.
   const entreeMeteoRef = useRef<HTMLInputElement | null>(null);
-  const [meteoIrr, setMeteoIrr] = useState<{ readonly nom: string; readonly texte: string; readonly meteo: FichierMeteo } | null>(null);
+  const [meteoIrr, setMeteoIrr] = useState<{ readonly nom: string; readonly texte: string; readonly octets: Uint8Array; readonly meteo: FichierMeteo } | null>(null);
   const [sourceIrr, setSourceIrr] = useState("");
   const [ecartIrr, setEcartIrr] = useState(String(ECART_LIEU_PROPOSE_KM));
   const [periodeIrr, setPeriodeIrr] = useState<PeriodeIrradiation>({ du: { mois: 1, jour: 1 }, au: { mois: 12, jour: 31 } });
@@ -6224,13 +6224,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [archiveIrr, setArchiveIrr] = useState<{ readonly cle: string; readonly id: string } | null>(null);
   const calculIrrRef = useRef<CalculIrradiation | null>(null);
   const lireFichierMeteo = (f: File) => {
-    void f.text().then((texte) => {
+    // Octets d'origine gardés pour l'archivage tel quel (BOM et octets invalides compris) ; une copie décodée sert à la lecture.
+    void f.arrayBuffer().then((tampon) => {
+      const octets = new Uint8Array(tampon);
+      const texte = new TextDecoder().decode(octets);
       const lu = lireEpw(texte);
       if (!lu.ok) {
         setNoteIrr(texteLectureEpw(lu));
         return;
       }
-      setMeteoIrr({ nom: f.name.split(/[\\/]/).pop()!.slice(-80), texte, meteo: lu.meteo });
+      setMeteoIrr({ nom: f.name.split(/[\\/]/).pop()!.slice(-80), texte, octets, meteo: lu.meteo });
+      // Chaque fichier lu est archivé de nouveau, même s'il porte le même nom et la même taille que le précédent.
+      setArchiveIrr(null);
       setResultatIrr(null);
       setNoteIrr(null);
       setMessage(t("planche.f17.irradiation.lu", { nom: f.name }));
@@ -6265,11 +6270,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setNoteIrr(null);
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     // Archivage du fichier tel quel, avec sa source (une seule fois par fichier et par source).
-    const cle = `${meteoIrr!.nom}\u0000${sourceIrr.trim()}\u0000${meteoIrr!.texte.length}`;
+    const cle = `${meteoIrr!.nom}\u0000${sourceIrr.trim()}\u0000${meteoIrr!.octets.length}`;
     if (archiveIrr?.cle !== cle) {
       setArchivageIrr(true);
       setNoteIrr(t("planche.f17.irradiation.archivage.en-cours"));
-      const issue = await archiverFichierExtension("planche-meteo", { nom: meteoIrr!.nom, texte: meteoIrr!.texte }, undefined, sourceIrr.trim());
+      const issue = await archiverFichierExtension("planche-meteo", { nom: meteoIrr!.nom, texte: meteoIrr!.texte }, meteoIrr!.octets, sourceIrr.trim());
       setArchivageIrr(false);
       if (!issue.ok) return setNoteIrr(texteArchivageRefuse(issue.motif));
       setArchiveIrr({ cle, id: issue.archive.id });
