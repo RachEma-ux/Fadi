@@ -76,6 +76,11 @@ export class StockageTerrain {
     return p;
   }
 
+  /** Noms des répertoires présents sous `exports/` (un par export), relus pour la réconciliation des tours interrompus. */
+  async repertoiresExports(): Promise<string[]> {
+    return (await readdir(join(this.racine, "exports"), { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => e.name);
+  }
+
   /** Octets occupés par tout le volume terrain (dépôt, travail, originaux, dérivés) : base du quota (TER-D7). */
   utilisation(): Promise<number> {
     return tailleDossier(this.racine);

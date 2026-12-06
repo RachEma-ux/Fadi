@@ -15,6 +15,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { PoolClient } from "pg";
 import { dxfCourbes, geojsonCourbes, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
+import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -141,11 +142,45 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
       [t.id, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
     await c.query("COMMIT");
   } catch (e) {
+    // Connexion perdue (pendant le travail ou sur l'accusé du COMMIT) : l'issue de la transaction est inconnue. Les octets
+    // sont gardés et le tour remonte ; `reconcilierExports`, sur une connexion neuve, relit l'état avant d'effacer quoi que
+    // ce soit (sinon un COMMIT réussi dont l'accusé se perd laisserait un export « prêt » sans fichier).
+    if (connexionPerdue(e)) throw e;
     await c.query("ROLLBACK").catch(() => undefined);
     await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
     await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', motif_echec = $2 WHERE id = $1 AND etat = 'en_attente'", [t.id, ((e as Error).message || String(e)).slice(0, 2000)]);
   }
   return true;
+}
+
+/**
+ * Répertoires d'exports laissés par un tour interrompu (connexion perdue) : l'état est relu sur la connexion courante.
+ * Un export « prêt » garde ses octets ; un export revenu « en attente » (transaction annulée) perd les siens et sera
+ * refait — seulement s'il n'est pas en cours chez un autre travailleur (verrou pris sans attendre) ; un répertoire sans
+ * export, ou d'un export en échec ou expiré, est effacé. Renvoie le nombre de répertoires effacés.
+ */
+export async function reconcilierExports(c: PoolClient, stockage: StockageTerrain): Promise<number> {
+  const noms = await stockage.repertoiresExports();
+  if (!noms.length) return 0;
+  await c.query("BEGIN");
+  try {
+    const garder = new Set<string>();
+    const lignes = (await c.query<{ id: string; etat: string }>("SELECT id, etat FROM geodata_terrain_exports WHERE id = ANY($1)", [noms])).rows;
+    const libres = new Set((await c.query<{ id: string }>(
+      "SELECT id FROM geodata_terrain_exports WHERE id = ANY($1) AND etat = 'en_attente' FOR UPDATE SKIP LOCKED", [noms])).rows.map((l) => l.id));
+    for (const l of lignes) if (l.etat === "pret" || (l.etat === "en_attente" && !libres.has(l.id))) garder.add(l.id);
+    let n = 0;
+    for (const nom of noms) {
+      if (garder.has(nom)) continue;
+      await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
+      n++;
+    }
+    await c.query("COMMIT");
+    return n;
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
 }
 
 /** Exports expirés : fichiers effacés du volume, état « expiré » (la demande reste tracée). */

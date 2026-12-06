@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromFile } from "geotiff";
@@ -19,7 +19,7 @@ import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
-import { traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { ecrireFixture, ficheSynthetique, type OptionsFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
 import { newId } from "../lib/ids.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -252,6 +252,48 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(d).toMatch(/Equidistance : 10 m/);
     const b = await jeu("test-export-inconnu", { ...A, origine: [2663000, 1210500] }, { fiche: { droits: { ...ficheSynthetique()["droits"] as object, export: "inconnu" } } });
     expect((await u.post(`${API}/exports`).send({ versionId: b, format: "geotiff", emprise })).status).toBe(403);
+  });
+
+  it("exports : accusé du COMMIT perdu — les octets restent jusqu'à la relecture de l'état ; transaction annulée, export refait", async () => {
+    const u = await compte("lecteur@example.test");
+    const a = await jeu("test-a", A);
+    const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
+    const emprise = [sw[0], sw[1], ne[0], ne[1]];
+    const perte = () => Object.assign(new Error("Connection terminated unexpectedly"), { code: "57P01" });
+    // Client dont le COMMIT est exécuté (ou annulé) puis « perdu » : l'erreur arrive comme une coupure de la connexion.
+    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean) => new Proxy(c, {
+      get(cible, nom, recepteur) {
+        if (nom !== "query") return Reflect.get(cible, nom, recepteur);
+        return async (texte: unknown, ...reste: unknown[]) => {
+          if (texte !== "COMMIT") return (cible.query as (...x: unknown[]) => unknown)(texte, ...reste);
+          await cible.query(commitReussi ? "COMMIT" : "ROLLBACK");
+          throw perte();
+        };
+      },
+    });
+    const etat = async (id: string) => (await pool.query("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [id])).rows[0].etat;
+    const c = await pool.connect();
+    try {
+      // 1. COMMIT réussi, accusé perdu : l'export est « prêt », son fichier est gardé et la relecture ne l'efface pas.
+      const reussi = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      await expect(traiterUnExport(coupeAuCommit(c, true), stockage)).rejects.toThrow(/Connection terminated/);
+      expect(await etat(reussi)).toBe("pret");
+      expect(existsSync(join(racine, "exports", reussi))).toBe(true);
+      expect(await reconcilierExports(c, stockage)).toBe(0);
+      const f = await u.get(`${API}/exports/${reussi}/fichier`).buffer(true);
+      expect(f.status).toBe(200);
+      expect(JSON.parse(f.text).fadi).toMatchObject({ equidistance: 20 });
+      // 2. Transaction annulée, accusé perdu : l'export reste « en attente », la relecture efface ses octets, il est refait.
+      const annule = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      await expect(traiterUnExport(coupeAuCommit(c, false), stockage)).rejects.toThrow(/Connection terminated/);
+      expect(await etat(annule)).toBe("en_attente");
+      expect(existsSync(join(racine, "exports", annule))).toBe(true);
+      expect(await reconcilierExports(c, stockage)).toBe(1);
+      expect(existsSync(join(racine, "exports", annule))).toBe(false);
+      expect(existsSync(join(racine, "exports", reussi))).toBe(true);
+      expect(await traiterUnExport(c, stockage)).toBe(true);
+      expect(await etat(annule)).toBe("pret");
+    } finally { c.release(); }
   });
 
   it("publication et retour arrière : la nouvelle version remplace l'ancienne, l'ancienne se republie ; rôle exigé", async () => {
