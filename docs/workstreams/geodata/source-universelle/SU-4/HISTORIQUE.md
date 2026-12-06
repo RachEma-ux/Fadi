@@ -35,3 +35,4 @@ Branche créée depuis `claude/geodata-su1-registre-en-base` (`b87a0093`, PR #70
   `npm run build` réussi ; `scripts/check-module-deps.mjs` conforme. Commits `4650cd3d`, `085bd0a4`, `d99cebd3`.
 - Non exécuté sur ce poste : recette `apps/web/e2e/geodata.mjs` (PostGIS absent, pas de démon Docker), requête
   `SQL_PUBLICATIONS` sur PostGIS réel, contrôle `scripts/validation/migration-montee-version.mjs` : à constater en CI.
+| 2026-12-06 | 01 h 20 | Superviseur : revue Codex (P2) — premier rang du pays calculé sur les seules versions publiées et consultables ; test ajouté. |

@@ -121,3 +121,13 @@ describe("matrice de disponibilité : lecture (SU-4)", () => {
     for (const q of [SQL_PUBLICATIONS, SQL_UNITE, SQL_PAYS, SQL_LIENS, SQL_SOURCES]) expect(q).not.toMatch(/INSERT|UPDATE|DELETE/);
   });
 });
+
+describe("premier rang du pays", () => {
+  it("calculé sur les seules versions publiées et consultables (une version retirée ne fixe pas le rang)", () => {
+    const sousRequete = SQL_PUBLICATIONS.slice(SQL_PUBLICATIONS.indexOf("SELECT min(t2.rang)"), SQL_PUBLICATIONS.indexOf("), pub AS"));
+    expect(sousRequete).toContain("tv2.etat = 'publiee'");
+    expect(sousRequete).toContain("tv2.espace_id IS NULL");
+    expect(sousRequete).toContain("tv2.droits->>'consultation' = 'autorise'");
+  });
+});
+

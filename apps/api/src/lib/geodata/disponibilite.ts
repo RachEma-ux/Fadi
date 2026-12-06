@@ -131,13 +131,15 @@ export const SQL_LIENS_FICHES = "SELECT fiche_cle, sous_famille, justification F
  * source de prix non suspendue) de chaque fiche rattachée, avec sa présence dans le territoire :
  *   - `objets_dans_territoire` : au moins un objet de la couche dans une unité du territoire (null pour un raster) ;
  *   - `emprise_intersecte` : l'emprise de la couche recoupe le territoire (null sans emprise).
- * Territoire : l'unité ($2, rang $3 facultatif) du pays $1, ou toutes les unités de premier rang du pays si $2 est nul.
+ * Territoire : l'unité ($2, rang $3 facultatif) du pays $1, ou toutes les unités de premier rang du pays si $2 est nul —
+ * premier rang calculé sur les seules versions publiées et consultables (une version retirée ne fixe pas le rang).
  */
 export const SQL_PUBLICATIONS = `WITH terr AS (
     SELECT t.geom FROM geodata_territoires t JOIN geodata_versions tv ON tv.id = t.version_id
      WHERE tv.etat = 'publiee' AND tv.espace_id IS NULL AND tv.droits->>'consultation' = 'autorise' AND t.pays = $1
        AND (($2::text IS NOT NULL AND t.code = $2 AND ($3::int IS NULL OR t.rang = $3))
-         OR ($2::text IS NULL AND t.rang = (SELECT min(t2.rang) FROM geodata_territoires t2 WHERE t2.pays = $1)))
+         OR ($2::text IS NULL AND t.rang = (SELECT min(t2.rang) FROM geodata_territoires t2 JOIN geodata_versions tv2 ON tv2.id = t2.version_id
+                WHERE t2.pays = $1 AND tv2.etat = 'publiee' AND tv2.espace_id IS NULL AND tv2.droits->>'consultation' = 'autorise')))
   ), pub AS (
     SELECT DISTINCT ON (s.cle) s.cle AS fiche, v.id AS version_id, c.id AS couche_id, c.titre, s.producteur, v.libelle, v.periode, v.licence,
            v.attribution, v.droits, v.qualification, c.type_geometrie, c.emprise
