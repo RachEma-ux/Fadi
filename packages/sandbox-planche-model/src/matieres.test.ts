@@ -24,9 +24,9 @@ describe("F12 lot 1 — matières du modèle", () => {
   it("compte l'emploi : faces (recto ou verso, une fois) et objets ; le défaut sous la clé vide", () => {
     const { m } = base();
     const e = emploiMatieres(m);
-    expect(e["m1"]).toEqual({ faces: 4, objets: 0 });
-    expect(e["m2"]).toEqual({ faces: 1, objets: 0 });
-    expect(e["m3"]).toEqual({ faces: 0, objets: 0 });
+    expect(e["m1"]).toEqual({ faces: 4, objets: 0, couches: 0 });
+    expect(e["m2"]).toEqual({ faces: 1, objets: 0, couches: 0 });
+    expect(e["m3"]).toEqual({ faces: 0, objets: 0, couches: 0 });
     expect(e[""]!.faces).toBe(1);
   });
 
@@ -51,12 +51,12 @@ describe("F12 lot 1 — matières du modèle", () => {
 
   it("remplace partout : rectos, versos et objets, la matière remplacée reste listée", () => {
     const { m } = base();
-    expect(bilanRemplacement(m, "m1")).toEqual({ rectos: 3, versos: 1, objets: 0, definitionsPartagees: 0, occurrencesPartagees: 0 });
+    expect(bilanRemplacement(m, "m1")).toEqual({ rectos: 3, versos: 1, objets: 0, couches: 0, definitionsPartagees: 0, occurrencesPartagees: 0 });
     const r = remplacerMatiere(m, "m1", "m2");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const e = emploiMatieres(r.modele);
-    expect(e["m1"]).toEqual({ faces: 0, objets: 0 });
+    expect(e["m1"]).toEqual({ faces: 0, objets: 0, couches: 0 });
     expect(e["m2"]!.faces).toBe(5);
     expect(r.modele.annotations!.materiaux["m1"]).toBeDefined();
     expect(remplacerMatiere(m, "m1", "m1")).toEqual({ ok: false, erreur: "meme" });
@@ -68,7 +68,7 @@ describe("F12 lot 1 — matières du modèle", () => {
   it("remplace dans la sélection seulement", () => {
     const { m, faces } = base();
     const r = remplacerMatiere(m, "m1", "m2", { genre: "selection", dans: undefined, ids: [faces[0]!] });
-    expect(r.ok && r.bilan).toEqual({ rectos: 1, versos: 0, objets: 0, definitionsPartagees: 0, occurrencesPartagees: 0 });
+    expect(r.ok && r.bilan).toEqual({ rectos: 1, versos: 0, objets: 0, couches: 0, definitionsPartagees: 0, occurrencesPartagees: 0 });
     expect(r.ok && emploiMatieres(r.modele)["m1"]!.faces).toBe(3);
   });
 
@@ -83,7 +83,7 @@ describe("F12 lot 1 — matières du modèle", () => {
     expect(b.definitionsPartagees).toBe(1);
     expect(b.occurrencesPartagees).toBe(2);
     const p = peindreOccurrences(c, [occ], "m3").modele;
-    expect(emploiMatieres(p)["m3"]).toEqual({ faces: 0, objets: 1 });
+    expect(emploiMatieres(p)["m3"]).toEqual({ faces: 0, objets: 1, couches: 0 });
     expect(bilanRemplacement(p, "m3").objets).toBe(1);
   });
 
