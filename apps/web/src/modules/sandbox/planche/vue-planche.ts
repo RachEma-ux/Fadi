@@ -10,6 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
+import { cleImageTexture, coordonneesCalees, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -52,6 +53,8 @@ const COULEUR_DERNIER_RESULTAT = "#9aa5b5";
 const COULEUR_SELECTION = "#1a5fd6";
 /** Plans de niveau (cas 4, niveaux d'étage) : même bleu que les étiquettes de niveau. */
 const COULEUR_NIVEAU = "#1a5fd6";
+/** (F17, lot 5) Objets du projet sur la carte de l'ombre sur les voisins : l'ocre des courses solaires de mars. */
+const COULEUR_PROJET_ANALYSE = "#b54708";
 /** Faces hors enveloppe (cas 4, étape 7c), toujours avec une hachure. */
 const COULEUR_HORS_ENVELOPPE = "#d6336c";
 const COULEUR_SURVOL = "#5b8fe8";
@@ -223,6 +226,32 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
   return g;
 }
 
+/**
+ * (F12, lot 5a ; validation 111) Géométrie des faces d'une même texture, coordonnées de texture à l'échelle : plaquage
+ * plan de chaque face (départ au premier sommet, motif le long de la première arête), une unité = la taille réelle du
+ * motif. Une face dégénérée garde des coordonnées nulles.
+ */
+export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<TextureMatiere, "largeur" | "hauteur">): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  for (const f of faces) {
+    const tri = trianglesFace(f);
+    // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
+    const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
+    for (const p of tri) {
+      pos.push(p.x, p.y, p.z);
+      nor.push(f.normale.x, f.normale.y, f.normale.z);
+    }
+    uv.push(...c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
 /** Rectangle d'un plan de coupe : contour, quatre languettes aux coins, petite flèche du côté coupé. */
 function rectanglePlan(origine: Vec3, u: Vec3, w: Vec3, demiU: number, demiW: number, couleur: string, normale: THREE.Vector3, pas: number): THREE.Object3D[] {
   const O = v3(origine);
@@ -251,6 +280,8 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
   return g;
 }
 
+/** (F12, lot 5b) Poignées de « Caler la texture » : rouge déplace, verte tourne, bleue étire (couleurs des axes). */
+const COULEURS_POIGNEES_CALAGE = { deplacer: "#d62828", tourner: "#2a9d3c", etirer: "#2f6fed" } as const;
 /** (Cas 2, lot 7) Couleurs du surlignage des différences : celles des états « conforme », « à reprendre », « refusé ». */
 const COULEUR_DIFF_AJOUTE = "#2f6f4f";
 const COULEUR_DIFF_MODIFIE = "#b54708";
@@ -327,6 +358,10 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
+  private readonly groupeCalepinage = new THREE.Group();
+  /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
+  private readonly groupeCalage = new THREE.Group();
   /** (F21, lot 1) Symboles des appareils électriques posés et aperçu de la trame de luminaires. */
   private readonly groupeReseaux = new THREE.Group();
   private etiquettesReseaux: Etiquette[] = [];
@@ -398,6 +433,10 @@ export class VuePlanche {
   private readonly demiAxes: { ligne: THREE.Line; direction: THREE.Vector3 }[] = [];
   private facesRecto: THREE.Mesh | null = null;
   private facesVerso: THREE.Mesh | null = null;
+  /** (F12, lot 5a) Faces texturées, un maillage par texture (recto) et un verso commun ; visées comme les autres faces. */
+  private facesTexturees: THREE.Mesh[] = [];
+  /** Textures des matières, gardées par empreinte d'une mise à jour à l'autre. */
+  private texturesMatieres = new Map<string, THREE.Texture>();
   private geometrie: GeometrieVisible = { aretes: [], faces: [], centres: [] };
   private largeur = 1;
   private hauteur = 1;
@@ -478,7 +517,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -688,11 +727,70 @@ export class VuePlanche {
   }
 
   /**
+   * (F12, lot 4 ; maquette `f12-lot4a-apercu.png`) Aperçu du calepinage, rien n'est dans le modèle : contours des
+   * éléments en bleu, point de départ en jaune, axe du motif en pointillé (repère monde). `null` efface.
+   */
+  poserApercuCalepinage(d: { readonly contours: readonly (readonly Vec3[])[]; readonly depart: Vec3; readonly axe: readonly [Vec3, Vec3] } | null): void {
+    vider(this.groupeCalepinage);
+    if (d) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const pts = d.contours.flatMap((c) => c.flatMap((a, i) => [v(a), v(c[(i + 1) % c.length]!)]));
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#2f6fed", depthTest: false }));
+      l.renderOrder = 4;
+      l.name = "elements";
+      l.userData["polylignes"] = d.contours.length;
+      const axe = new THREE.Line(new THREE.BufferGeometry().setFromPoints(d.axe.map(v)), new THREE.LineDashedMaterial({ color: "#1f1f1f", dashSize: 0.08, gapSize: 0.06, depthTest: false }));
+      axe.computeLineDistances();
+      axe.renderOrder = 5;
+      axe.name = "axe";
+      const depart = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v(d.depart)]), new THREE.PointsMaterial({ color: "#f2c200", size: 12, sizeAttenuation: false, depthTest: false }));
+      depart.renderOrder = 6;
+      depart.name = "depart";
+      this.groupeCalepinage.add(l, axe, depart);
+    }
+    this.rendre();
+  }
+
+  /**
+   * (F12, lot 5b ; maquette f12-lot5c-caler.png) Poignées de « Caler la texture » (rouge déplace, verte tourne, bleue
+   * étire la taille du motif) et cadre pointillé d'un motif, en coordonnées monde. `null` efface.
+   */
+  poserApercuCalage(d: { readonly deplacer: Vec3; readonly tourner: Vec3; readonly etirer: Vec3; readonly cadre: readonly Vec3[] } | null): void {
+    vider(this.groupeCalage);
+    if (d) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const cadre = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(d.cadre.map(v)), new THREE.LineDashedMaterial({ color: "#1f1f1f", dashSize: 0.05, gapSize: 0.04, depthTest: false }));
+      cadre.computeLineDistances();
+      cadre.renderOrder = 5;
+      cadre.name = "cadre";
+      this.groupeCalage.add(cadre);
+      for (const [nom, p, couleur] of [["deplacer", d.deplacer, COULEURS_POIGNEES_CALAGE.deplacer], ["tourner", d.tourner, COULEURS_POIGNEES_CALAGE.tourner], ["etirer", d.etirer, COULEURS_POIGNEES_CALAGE.etirer]] as const) {
+        const pt = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v(p)]), new THREE.PointsMaterial({ color: couleur, size: 14, sizeAttenuation: false, depthTest: false }));
+        pt.renderOrder = 6;
+        pt.name = nom;
+        this.groupeCalage.add(pt);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Poignées de calage montrées (recette) : leurs noms, vide sans barre. */
+  poigneesCalageAffichees(): readonly string[] {
+    return this.groupeCalage.children.filter((x) => x instanceof THREE.Points).map((x) => x.name);
+  }
+
+  /** Nombre de contours d'éléments de l'aperçu du calepinage (recette) ; `null` sans aperçu. */
+  apercuCalepinageAffiche(): number | null {
+    const l = this.groupeCalepinage.children.find((x) => x.name === "elements");
+    return l ? Number(l.userData["polylignes"] ?? 0) : null;
+  }
+
+  /**
    * (F21, lot 1 ; maquettes `f21-lot1a-poser-appareil.png`, `f21-lot1b-trame-luminaires.png`) Symboles des appareils
    * posés (trait sombre, repère à côté) et aperçu de la trame de luminaires (bleu, rien n'est posé). Les symboles sont
    * dérivés du modèle par `symboleAppareil` ; la vue ne calcule rien. `null` efface.
    */
-  poserReseaux(d: { readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[] } | null): void {
+  poserReseaux(d: { readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[]; /** (Lot 2) Chemins des câbles posés : le câble choisi en bleu, les autres en gris. */ readonly cables?: readonly { readonly chemin: readonly Vec3[]; readonly choisi: boolean }[] } | null): void {
     vider(this.groupeReseaux);
     for (const e of this.etiquettesReseaux) e.el.remove();
     this.etiquettesReseaux = [];
@@ -711,6 +809,9 @@ export class VuePlanche {
       };
       lignes(d.appareils.flatMap((a) => a.lignes), "#1f1f1f", "appareils", true);
       lignes(d.trame, "#2f6fed", "trame", false);
+      const cables = d.cables ?? [];
+      if (cables.some((c) => !c.choisi)) lignes(cables.filter((c) => !c.choisi).map((c) => c.chemin), "#7c8b86", "cables", true);
+      if (cables.some((c) => c.choisi)) lignes(cables.filter((c) => c.choisi).map((c) => c.chemin), "#2f6fed", "cable-choisi", false);
       for (const a of d.appareils) {
         const el = document.createElement("div");
         el.className = "planche-etiquette planche-reseaux-repere";
@@ -724,7 +825,7 @@ export class VuePlanche {
     this.rendre();
   }
 
-  /** Nombre de polylignes dessinées pour les réseaux : « appareils » et « trame » (recette). */
+  /** Nombre de polylignes dessinées pour les réseaux : « appareils », « trame », « cables » et « cable-choisi » (recette). */
   reseauxAffiches(): Readonly<Record<string, number>> {
     const r: Record<string, number> = {};
     for (const x of this.groupeReseaux.children) r[x.name] = Number(x.userData["polylignes"] ?? 0);
@@ -965,7 +1066,34 @@ export class VuePlanche {
       const a = opaciteDe(f);
       if (a < 1) translucides.set(a, [...(translucides.get(a) ?? []), f]);
     }
-    const g = geometrieFaces(translucides.size ? dansContexte.filter((f) => opaciteDe(f) === 1) : dansContexte, couleurDe);
+    // (F12, lot 5a) Faces dont la matière porte une texture (et son image) : regroupées par texture, dessinées à l'échelle.
+    // Seulement dans le rendu en couleurs de matière, opaque ; sinon, et pour toutes les autres faces, le rendu ne change pas.
+    const textures = modele.annotations?.textures ?? {};
+    const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string } | null => {
+      if (o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
+      const t = materiaux[f.materiau]?.texture;
+      const image = t ? textures[cleImageTexture(t.empreinte)]?.image : undefined;
+      return t && image ? { t, image } : null;
+    };
+    const parTexture = new Map<string, { t: TextureMatiere; image: string; faces: FaceVisible[] }>();
+    const texturees = new Set<FaceVisible>();
+    for (const f of dansContexte) {
+      if (opaciteDe(f) !== 1) continue;
+      const x = textureDe(f);
+      if (!x) continue;
+      const cle = `${x.t.empreinte}:${x.t.largeur}:${x.t.hauteur}`;
+      const lot = parTexture.get(cle) ?? { ...x, faces: [] };
+      lot.faces.push(f);
+      parTexture.set(cle, lot);
+      texturees.add(f);
+    }
+    for (const [e, tx] of this.texturesMatieres) {
+      if (!textures[cleImageTexture(e)]) {
+        tx.dispose();
+        this.texturesMatieres.delete(e);
+      }
+    }
+    const g = geometrieFaces(translucides.size || texturees.size ? dansContexte.filter((f) => opaciteDe(f) === 1 && !texturees.has(f)) : dansContexte, couleurDe);
     const transparent = o.rayonsX;
     const base = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent };
     const recto = o.modeFace === "lignes-cachees" ? new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base }) : new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base });
@@ -978,6 +1106,21 @@ export class VuePlanche {
     // Statut des travaux : arêtes à la couleur de leur statut, celles à démolir en tirets ; toujours tracées, même sans « Arêtes ».
     const statuees = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && a.statut);
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
+    this.facesTexturees = [];
+    if (o.modeFace !== "filaire" && texturees.size) {
+      for (const lot of parTexture.values()) {
+        const m = new THREE.Mesh(geometrieFacesTexturees(lot.faces, lot.t), new THREE.MeshLambertMaterial({ color: "#ffffff", map: this.textureMatiere(lot.t.empreinte, lot.image), side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+        m.castShadow = m.receiveShadow = o.ombres;
+        m.userData["texture"] = lot.t.empreinte;
+        m.userData["faces"] = (this.facesTexturees.find((x) => x.userData["texture"] === lot.t.empreinte)?.userData["faces"] ?? 0) + lot.faces.length;
+        this.facesTexturees.push(m);
+        this.groupeModele.add(m);
+      }
+      const dos = new THREE.Mesh(geometrieFaces([...texturees]), new THREE.MeshLambertMaterial({ color: COULEUR_VERSO, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      dos.receiveShadow = o.ombres;
+      this.facesTexturees.push(dos);
+      this.groupeModele.add(dos);
+    }
     if (o.modeFace !== "filaire")
       for (const [a, fs] of translucides) {
         const voile = new THREE.Mesh(geometrieFaces(fs, couleurDe), new THREE.MeshLambertMaterial({ color: "#ffffff", vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: a, depthWrite: false }));
@@ -1458,6 +1601,8 @@ export class VuePlanche {
     readonly mode: "grille" | "carte";
     readonly points: readonly { readonly position: Vec3; readonly normale: Vec3; readonly cote: number; readonly couleur?: string }[];
     readonly poignee: { readonly point: Vec3; readonly texte: string } | null;
+    /** (F17, lot 5) Objets du projet, dessinés en arêtes ocre tiretées par-dessus la carte (affichage seul). */
+    readonly contours?: readonly { readonly positions: readonly number[]; readonly triangles: readonly number[] }[];
   } | null): void {
     vider(this.groupeAnalyse);
     for (const e of this.etiquettesAnalyse) e.el.remove();
@@ -1492,6 +1637,17 @@ export class VuePlanche {
         m.name = "carte-analyse";
         this.groupeAnalyse.add(m);
       }
+    }
+    for (const c of d?.contours ?? []) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([...c.positions], 3));
+      g.setIndex([...c.triangles]);
+      const l = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), new THREE.LineDashedMaterial({ color: COULEUR_PROJET_ANALYSE, dashSize: 0.6, gapSize: 0.4, depthTest: false }));
+      g.dispose();
+      l.computeLineDistances();
+      l.renderOrder = 3;
+      l.name = "projet-analyse";
+      this.groupeAnalyse.add(l);
     }
     if (d?.poignee) {
       const p = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.poignee.point)]), new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 14, sizeAttenuation: false, depthTest: false }));
@@ -1590,6 +1746,28 @@ export class VuePlanche {
   /** Guides, cotes, textes, plans de coupe (lot 4) ; les annotations sélectionnées sont en couleur de sélection / orange. */
   /** Textures des fonds calés (cas 4, lot C4, étape 1), gardées d'une mise à jour à l'autre tant que l'image ne change pas. */
   private texturesFonds = new Map<string, { cle: string; texture: THREE.Texture }>();
+
+  /** (F12, lot 5a) Texture d'une matière par son empreinte : chargée une fois, répétée, en couleurs sRGB. */
+  private textureMatiere(empreinte: string, image: string): THREE.Texture {
+    const deja = this.texturesMatieres.get(empreinte);
+    if (deja) return deja;
+    const texture = new THREE.TextureLoader().load(image, () => this.rendre());
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    this.texturesMatieres.set(empreinte, texture);
+    return texture;
+  }
+
+  /** (F12, lot 5a) Faces texturées dessinées (recette : contrôle du rendu) : empreinte → nombre de faces. */
+  facesTextureesAffichees(): Record<string, number> {
+    const n: Record<string, number> = {};
+    for (const m of this.facesTexturees) {
+      const e = m.userData["texture"] as string | undefined;
+      if (e) n[e] = (m.userData["faces"] as number) ?? 0;
+    }
+    return n;
+  }
 
   private textureFond(id: string, image: string): THREE.Texture {
     const cle = `${image.length}:${image.slice(-48)}`;
@@ -2620,7 +2798,7 @@ export class VuePlanche {
   /** Point visé sous le curseur : faces du modèle, sinon sol (z = 0), sinon la cible de la caméra. */
   private pointVise(ecran: Point2): THREE.Vector3 {
     const r = this.rayon(ecran);
-    const cibles = [this.facesRecto, this.facesVerso].filter((m): m is THREE.Mesh => m !== null);
+    const cibles = [this.facesRecto, this.facesVerso, ...this.facesTexturees].filter((m): m is THREE.Mesh => m !== null);
     const touche = this.lanceur.intersectObjects(cibles, false)[0];
     if (touche) return touche.point;
     if (Math.abs(r.direction.z) > 1e-6) {

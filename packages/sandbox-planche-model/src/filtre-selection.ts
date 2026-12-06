@@ -6,7 +6,7 @@
  */
 import { type Contexte, type Face, type Id, type Modele, contexte } from "./geometrie-libre.js";
 import { genreAnnotation } from "./annotations.js";
-import { type Vec3, add, cross, dot, len, scale } from "./vecteur.js";
+import { type Vec3, add, cross, dot, len, scale, sub } from "./vecteur.js";
 
 /** Types d'éléments, dans l'ordre de l'encadré. */
 export const TYPES_FILTRE = ["faces", "aretes", "groupes", "composants", "cotes", "textes", "guides", "plans"] as const;
@@ -103,7 +103,11 @@ export function facesRetournees(c: Contexte): ReadonlySet<Id> {
   /** Vecteur aire d'une boucle (somme des produits vectoriels). */
   const aire = (b: readonly Id[]): Vec3 => {
     let s: Vec3 = { x: 0, y: 0, z: 0 };
-    for (let i = 0; i < b.length; i++) s = add(s, cross(pos(b[i]!), pos(b[(i + 1) % b.length]!)));
+    if (b.length === 0) return s;
+    // Sur un site géoréférencé, les grands produits des coordonnées absolues
+    // peuvent faire perdre le signe des petites faces. Une origine propre à la boucle suffit.
+    const origine = pos(b[0]!);
+    for (let i = 0; i < b.length; i++) s = add(s, cross(sub(pos(b[i]!), origine), sub(pos(b[(i + 1) % b.length]!), origine)));
     return scale(s, 0.5);
   };
   const retournees = new Set<Id>();
@@ -136,7 +140,8 @@ export function facesRetournees(c: Contexte): ReadonlySet<Id> {
       }
     }
     if (!fermee || !coherente) continue;
-    // Volume signé de la coque orientée comme la face de départ : V = Σ (point de la face · aire) / 3.
+    // Volume signé de l’enveloppe fermée : une seule origine de référence pour toutes les faces.
+    const origine = pos(depart.exterieur[0]!);
     let v = 0;
     for (const [id, inv] of inverse) {
       const f = c.faces[id]!;
@@ -145,7 +150,7 @@ export function facesRetournees(c: Contexte): ReadonlySet<Id> {
       if (n === 0) continue;
       const u = scale(ext, 1 / n);
       const net = f.trous.reduce((s, t) => s - len(aire(t)), n);
-      v += ((inv ? -1 : 1) * dot(pos(f.exterieur[0]!), scale(u, net))) / 3;
+      v += ((inv ? -1 : 1) * dot(sub(pos(f.exterieur[0]!), origine), scale(u, net))) / 3;
     }
     if (Math.abs(v) < 1e-12) continue;
     // Volume négatif : l'orientation de la face de départ regarde vers l'intérieur.

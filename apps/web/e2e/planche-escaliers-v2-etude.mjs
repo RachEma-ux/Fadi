@@ -9,6 +9,17 @@ export async function verifierEtudeEscalierV2({ page }) {
   const poser = section.getByRole("button", { name: "Poser l’étude dans la Planche" });
   const dialogue = page.locator("[data-planche-saisie-extension]");
   const statut = section.getByRole("status");
+  const attendreDialogueCourbe = async () => {
+    try {
+      await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
+    } catch (cause) {
+      const reçu = await statut.textContent({ timeout: 1000 }).catch(() => null);
+      const type = await choix.inputValue({ timeout: 1000 }).catch(() => null);
+      const titre = await dialogue.getByRole("heading").textContent({ timeout: 1000 }).catch(() => null);
+      throw new Error("Dialogue de pose courbe non ouvert : " + JSON.stringify({ reçu, type, titre }), { cause });
+    }
+  };
+
   const etat = () => page.evaluate(() => {
     const h = window.fadiPlanche, m = h.modele();
     return {
@@ -27,7 +38,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   await carte.locator("#champ-largeur").fill("1,00");
   assert.equal(await choix.inputValue(), "courbe");
   await poser.click();
-  await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
+  await attendreDialogueCourbe();
   assert.equal(await choix.isDisabled(), true);
   assert.deepEqual(await etat(), avant);
   await dialogue.locator("[data-planche-saisie-annuler]").click();
@@ -35,7 +46,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   assert.deepEqual(await etat(), avant);
 
   await poser.click();
-  await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
+  await attendreDialogueCourbe();
   await dialogue.locator('[data-saisie-champ="largeur"]').fill("1,05");
   await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
@@ -85,7 +96,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   // Un tronçon reste facultatif. Un retrait qui ne peut pas porter le pied ne crée même pas l'escalier.
   const demanderGarde = async (retrait) => {
     await poser.click();
-    await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
+    await attendreDialogueCourbe();
     const rive = dialogue.locator('[data-saisie-champ="gardeRive"]');
     assert.equal(await rive.inputValue(), "aucune");
     await rive.selectOption("principale-g");

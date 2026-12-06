@@ -1,0 +1,124 @@
+/**
+ * Onglet Source (programme « Source universelle », SU-1 ; repris de la PR #688) : registre universel des sources, lu en
+ * base par l'API (D-GD-29 : aucune source, aucune taxonomie ni légende dans ce code). La carte reste à gauche ; le
+ * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
+ * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté.
+ */
+import { useEffect, useState } from "react";
+import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
+import { api, type CoucheRecue, type DiagnosticSourceRecu, type RegistreSourcesRecu } from "../client";
+
+const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
+const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e === "refuse" ? "refusé" : "non qualifié");
+
+type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
+
+export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerCatalogue, onCentrer }: {
+  couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
+  onRechargerCatalogue: () => void; onCentrer: (c: CoucheRecue) => void;
+}) {
+  const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
+  const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
+  const [reessai, setReessai] = useState(0);
+  const [mode, setMode] = useState<"registre" | "publie">("registre");
+  const [q, setQ] = useState(""), [texte, setTexte] = useState("");
+  const [domaine, setDomaine] = useState(""), [famille, setFamille] = useState(""), [sous, setSous] = useState(""), [preuve, setPreuve] = useState("");
+  const [diagnostics, setDiagnostics] = useState<Record<string, EtatDiagnostic>>({});
+
+  // Recherche envoyée au serveur après une courte pause de saisie.
+  useEffect(() => { const t = setTimeout(() => setTexte(q.trim().slice(0, 120)), 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => {
+    let vivant = true;
+    setEtat("chargement");
+    api.registreSources({ domaine, famille, sousFamille: sous, niveauPreuve: preuve, texte })
+      .then((r) => { if (vivant) { setRegistre(r.registre); setEtat("pret"); } })
+      .catch(() => { if (vivant) setEtat("erreur"); });
+    return () => { vivant = false; };
+  }, [reessai, domaine, famille, sous, preuve, texte]);
+
+  const verifier = (id: string) => {
+    setDiagnostics((d) => ({ ...d, [id]: { etat: "chargement" } }));
+    api.diagnosticSource(id)
+      .then((r) => setDiagnostics((d) => ({ ...d, [id]: { etat: "pret", d: r } })))
+      .catch(() => setDiagnostics((d) => ({ ...d, [id]: { etat: "erreur" } })));
+  };
+
+  const preuves = new Map((registre?.niveauxPreuve ?? []).map((n) => [n.code, n.libelle]));
+  const familles = (registre?.familles ?? []).filter((f) => !domaine || f.domaine === domaine);
+  const sousFamilles = (registre?.sousFamilles ?? []).filter((s) => (!domaine || s.famille.startsWith(domaine)) && (!famille || s.famille === famille));
+  const couchesFiltrees = (couches ?? []).filter((c) => normaliser([c.titre, c.version.source.producteur, c.version.source.titre].join(" ")).includes(normaliser(q.trim())));
+  const filtresActifs = !!(domaine || famille || sous || preuve || texte);
+
+  return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel>
+    <h2>Source</h2>
+    <p><strong>Territoire sélectionné</strong> : <span translate={territoire ? "no" : undefined}>{territoire ?? "Aucun territoire sélectionné"}</span></p>
+    <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
+    <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
+      <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")}>Registre documentaire</button>
+      <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Données publiées</button>
+    </div>
+    <div className="gd-source-filtres">
+      <label>Rechercher une source<input type="search" value={q} maxLength={120} onChange={(e) => setQ(e.target.value)} data-gd-source-recherche /></label>
+      {mode === "registre" && registre && <>
+        <label>Domaine<select value={domaine} onChange={(e) => { setDomaine(e.target.value); setFamille(""); setSous(""); }} data-gd-source-domaine><option value="">Tous les domaines</option>{registre.domaines.map((d) => <option key={d.code} value={d.code} translate="no">{d.code} — {d.nom}</option>)}</select></label>
+        <label>Famille<select value={famille} onChange={(e) => { setFamille(e.target.value); setSous(""); }}><option value="">Toutes les familles</option>{familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}</select></label>
+        <label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label>
+        <label>Niveau de preuve<select value={preuve} onChange={(e) => setPreuve(e.target.value)} data-gd-source-preuve><option value="">Toutes les preuves</option>{registre.niveauxPreuve.map((n) => <option key={n.code} value={n.code} translate="no">{n.code} — {n.libelle}</option>)}</select></label>
+      </>}
+    </div>
+    {mode === "registre" ? <>
+      <p>Le registre n’active aucun connecteur.</p>
+      {etat === "chargement" && <p role="status">Chargement du registre…</p>}
+      {etat === "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
+      {etat === "pret" && !registre && <div className="gd-source-vide" data-gd-source-vide>
+        <p><strong>Registre absent de la base</strong></p>
+        <p>Le registre universel des sources n’est pas encore chargé en base. Il y arrive par la chaîne d’import ; l’interface n’en garde aucune copie.</p>
+      </div>}
+      {etat === "pret" && registre && <>
+        <p role="status" data-gd-source-compte><strong>{registre.sources.length} / {registre.total}</strong> <span>Références</span></p>
+        {!registre.sources.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
+        {registre.sources.map((s) => {
+          const diag = diagnostics[s.id];
+          return <details key={s.id} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
+            <p>Source documentaire, sans autorisation d’exploitation.</p>
+            <button type="button" onClick={() => verifier(s.id)} data-gd-source-diagnostic>Diagnostiquer les conditions d’acquisition</button>
+            {diag?.etat === "chargement" && <p role="status">Diagnostic en cours…</p>}
+            {diag?.etat === "erreur" && <p role="alert">Diagnostic indisponible.</p>}
+            {diag?.etat === "pret" && <div role="status" className="gd-source-diagnostic" data-gd-source-diagnostic-resultat>
+              <p><strong>Diagnostic d’acquisition</strong> — <span>aucune exécution</span></p>
+              {diag.d.evaluations.map((e) => <div key={`${e.modalite}-${e.portee}`}>
+                <p><strong>{estModalite(e.modalite) ? LIBELLES_MODALITES[e.modalite] : e.modalite}</strong> : <span>{e.admissible ? "admissible" : "bloquée"}</span></p>
+                {!!e.motifs.length && <ul>{e.motifs.map((m) => <li key={m}>{libelleMotif(m as MotifBlocage, LIBELLES_USAGES)}</li>)}</ul>}
+              </div>)}
+              <p>Budget et durée de cache : évalués seulement avec un plan d’acquisition.</p>
+            </div>}
+            <dl>
+              <dt>Identifiant</dt><dd translate="no">{s.id}</dd>
+              <dt>Niveau de preuve</dt><dd translate="no">{s.niveau_preuve} — {preuves.get(s.niveau_preuve) ?? s.niveau_preuve}</dd>
+              <dt>Territoire déclaré</dt><dd translate="no">{s.territoire_declare}</dd>
+              <dt>Preuve documentaire</dt><dd translate="no">{s.preuve}</dd>
+              <dt>Accès documentaire</dt><dd translate="no">{s.acces}</dd>
+              <dt>Formats</dt><dd translate="no">{s.formats}</dd>
+              <dt>Licence indicative</dt><dd translate="no">{s.licence_indicative}</dd>
+              <dt>Couverture effective</dt><dd translate="no">{s.couverture_effective}</dd>
+              <dt>Vérification du connecteur</dt><dd translate="no">{s.verification_connecteur}</dd>
+              <dt>Stockage effectif</dt><dd translate="no">{s.stockage_effectif}</dd>
+              <dt>Politique candidate</dt><dd translate="no">{s.politique_candidate.join(", ")}</dd>
+              <dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={s.droits[u] ?? "inconnu"}>{LIBELLES_USAGES[u]} : {etatDroit(s.droits[u])}</li>)}</ul></dd>
+              <dt>Limites</dt><dd translate="no">{s.limites}</dd>
+              <dt>Sous-famille</dt><dd translate="no">{s.taxonomie.join(", ")}</dd>
+            </dl>
+            {lienHttps(s.url_documentaire) && <a href={lienHttps(s.url_documentaire)!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Voir la documentation</a>}
+          </details>;
+        })}
+      </>}
+    </> : <>
+      <h3>Couches accessibles par le catalogue serveur</h3><p>Aucune couverture déduite du catalogue.</p>
+      {erreurCatalogue && <div role="alert"><p>Catalogue indisponible</p><p>{erreurCatalogue}</p><button type="button" onClick={onRechargerCatalogue}>Réessayer</button></div>}
+      {!erreurCatalogue && !couches && <p>Chargement du catalogue…</p>}
+      {!erreurCatalogue && couches && !couchesFiltrees.length && <p>Aucune couche publiée accessible.</p>}
+      {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id}><summary translate="no">{c.titre}</summary><dl><dt>Producteur</dt><dd translate="no">{c.version.source.producteur}</dd><dt>Version de données</dt><dd translate="no">{c.version.libelle}</dd><dt>Licence</dt><dd translate="no">{c.version.licence}</dd><dt>Couverture</dt><dd translate="no">{c.version.source.couverture}</dd><dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={c.version.droits[u]}>{LIBELLES_USAGES[u]} : {etatDroit(c.version.droits[u])}</li>)}</ul></dd></dl><button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button></details>)}
+    </>}
+  </aside>;
+}

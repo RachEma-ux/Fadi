@@ -19,6 +19,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BaseClient, BaseResponse } from "geotiff";
+import { sortieRefusee } from "../confidentialite.js";
 import {
   adresseAutorisee, adresseDistante, blocsDePlage, CompteurBudget, lireContentRange, lirePlage, memeSource, planEviction, redirectionRefusee, suitesContigues,
   DALLE, type AcquisitionDistante, type BudgetDistant, type DeclarationTerrain, type EpinglageDistant,
@@ -383,6 +384,9 @@ export class ClientServiceDistant extends BaseClient {
     let r: Response;
     const signaux = [AbortSignal.timeout(this.delaiMs), ...(signal ? [signal] : [])];
     const echec = (e: ErreurDistante) => { this.derniereErreur = e; return e; };
+    // Garde SU-3 : site privé actif dans l'espace du demandeur → aucune lecture distante, avant tout appel.
+    const refus = sortieRefusee("terrain-distant");
+    if (refus) throw echec(new ErreurDistante("refuse", refus));
     try {
       r = await fetch(this.url, { headers: headers ?? {}, signal: AbortSignal.any(signaux), redirect: "error" });
     } catch (e) {

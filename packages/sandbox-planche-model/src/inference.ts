@@ -36,6 +36,8 @@ import {
   transformerNormale,
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
+import { facesSousCalepinage } from "./calepinage.js";
+import type { CalageTexture } from "./calage-texture.js";
 
 export type TypeInference =
   | "extremite"
@@ -206,6 +208,13 @@ export interface AreteVisible {
   readonly verrouillee?: boolean;
 }
 
+/** (F12, lot 5b) Calage d'une face porté en coordonnées monde : origine transformée, axes tournés et normés. */
+function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
+  const o = appliquer(M, k.origine);
+  const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(M, { x: k.origine.x + d.x, y: k.origine.y + d.y, z: k.origine.z + d.z }), o));
+  return { ...k, origine: o, axeU: dir(k.axeU), ...(k.axeV ? { axeV: dir(k.axeV) } : {}), ...(k.axe ? { axe: dir(k.axe) } : {}) };
+}
+
 export interface FaceVisible {
   readonly id: Id;
   readonly exterieur: readonly Vec3[];
@@ -223,6 +232,8 @@ export interface FaceVisible {
   readonly horsAccrochage?: boolean;
   /** (Cas 2, lot 4) Portée par une balise verrouillée. */
   readonly verrouillee?: boolean;
+  /** (F12, lot 5b) Calage de la texture, en coordonnées monde. */
+  readonly calage?: CalageTexture;
 }
 
 export interface CentreVisible {
@@ -1108,6 +1119,15 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   }
   const variante = (pile: readonly Id[], id: Id) => pile.length === 0 && horsVariante.has(id);
   const verrou = (b: Id | undefined) => !!b && balises?.[b]?.verrouillee === true;
+  /** Occurrence parcourue : ni masquée, ni hors variante, ni d'un autre étage, ni semblable masqué, ni sous balise masquée. */
+  const occurrenceParcourue = (oc: Occurrence, pile: readonly Id[]): boolean =>
+    !(oc.masquee || variante(pile, oc.id)) &&
+    !(o.etage && pile.length === 0 && oc.niveau !== undefined && oc.niveau !== o.etage) &&
+    !(defOuverte !== undefined && oc.definition === defOuverte && !estOuvert([...pile, oc.id])) &&
+    !(oc.balise && balises && balises[oc.balise] && !balises[oc.balise]!.visible);
+  /** (F12, lot 4) Occurrence dont les faces sont dessinées : parcourue, dans l'isolement et dans l'état affiché. */
+  const occurrenceMontree = (oc: Occurrence, pile: readonly Id[], statut: StatutTravaux | undefined): boolean =>
+    occurrenceParcourue(oc, pile) && etatIsolement([...pile, oc.id]) !== "dehors" && montreDansEtat(oc.statut ?? statut, o.etat);
   const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false): void => {
     if (profondeur > 32) return;
     const isolement = etatIsolement(pile);
@@ -1125,8 +1145,10 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       const bal = a.balise ?? balise;
       aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
     }
+    // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
+    const couvertes = facesSousCalepinage(m, c, (oc) => occurrenceMontree(oc, pile, statut));
     for (const f of Object.values(c.faces)) {
-      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id)) continue;
+      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id) || couvertes.has(f.id)) continue;
       const mat = f.materiauRecto ?? materiau;
       const balF = f.balise ?? balise;
       faces.push({
@@ -1138,6 +1160,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
         ...(mat ? { materiau: mat } : {}),
         ...(balF ? { balise: balF } : {}),
         ...(verrouille || verrou(f.balise) ? { verrouillee: true } : {}),
+        ...(f.calage ? { calage: calageMonde(M, f.calage) } : {}),
       });
     }
     for (const k of Object.values(c.courbes)) {
@@ -1159,10 +1182,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     }
     for (const oc of Object.values(c.occurrences)) {
       // Objet masqué (lot 5) ou balise masquée (calque invisible, P-9) : l'objet n'est ni affiché ni accroché.
-      if (oc.masquee || variante(pile, oc.id)) continue;
-      if (o.etage && pile.length === 0 && oc.niveau !== undefined && oc.niveau !== o.etage) continue;
-      if (defOuverte !== undefined && oc.definition === defOuverte && !estOuvert([...pile, oc.id])) continue;
-      if (oc.balise && balises && balises[oc.balise] && !balises[oc.balise]!.visible) continue;
+      if (!occurrenceParcourue(oc, pile)) continue;
       const st = oc.statut ?? statut;
       const d = m.definitions[oc.definition];
       // (Cas 2, lot 2) Objet ou balise exclu de l'accrochage : affiché, marqué `horsAccrochage`.

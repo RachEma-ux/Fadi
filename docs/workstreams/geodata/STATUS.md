@@ -373,3 +373,48 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 ## Préconditions de clôture
 
 Release de production et recette d'usage par le maître d'ouvrage.
+
+## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
+
+- Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
+  Elle reprend intégralement #705 (fermée, `68ab1d5d`) et le diff CG-D révisé ; rien de #705 n'est perdu.
+- CG-A : noyau `packages/geodata-model/src/colorgram/` livré par **Codex 1** (commit `11d33581`), revu et corrigé par
+  Claude dans #705 (8 défauts : ambiance et verrou non validés à l'exécution, métadonnées non réhydratables, Origine
+  par position, nuances et hasard non finis, sortie non revalidée, textes non bornés). Suivi : `colorgram/CG-A/`.
+  Test ajouté dans #704 : Origine avec verrou après suppression (cas relevé par CG-D), rouge sur l'ancien noyau.
+- CG-B : panneau `panneaux/colorgram/` de **Codex 2**, roue dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de
+  projet, #707), ambiances affichées en français (`en.json`), pastille rétablie après un refus de l'hôte.
+- CG-D : recette révisée de **Dot** (issuecomment-7442375224, SHA-256 `26ffaf3a…da08`), en remplacement de la première :
+  `apps/web/e2e/colorgram/` (modèle, fixtures, oracles, Chromium T1–T17 + mobile + course R/B/R 2D/3D simulée) et
+  `colorgram/CG-D/` (audit, matrice). Hors CI pour l'instant ; commandes dans `colorgram/CG-D/matrice.md`.
+- Preuves locales (5.12) : `npm run typecheck` vert ; `geodata-model` 342 tests verts (45 Colorgram) ; web GeoData 112
+  tests verts ; CG-D 49/49 (30 `node --test` + 19 Chromium sur la maquette d'empreinte `c4bd207a…fa2`) ; `npm run
+  build` vert. CI : sur la PR.
+- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio), branchement de CG-D
+  dans la CI.
+
+## SU-3 — Site de projet et import KML / KMZ confidentiel (5 décembre 2026)
+
+État : **Implémenté**, non fusionné (branche `claude/geodata-su3-site-projet`). Dossier :
+`source-universelle/SU-3/` (MISSION, PLAN, HISTORIQUE).
+
+- Modèle pur : `packages/geodata-model/src/site-prive.ts`, `kml-site.ts` ; `site-prive.test.ts` (10 tests, fixtures
+  synthétiques) conforme ; suite du paquet 307/307.
+- API : migration `0023_geodata_sites.sql`, `routes/geodata/sites.ts` (garde `gardeSitesPrives`),
+  `lib/geodata/confidentialite.ts`, refus dans `terrain/distant.ts` ; test de garde dans `distant.test.ts` conforme
+  (11/11) ; suite `routes/geodata-sites.test.ts` **non exécutée** en local (garde DB-3 fermée, PostGIS absent).
+- Web : `panneaux/SitePrive.tsx`, `site-prive-ops.ts` (+ test), mini-barre, Alt+B, calque du site masqué à l'export ;
+  tests du module GeoData conformes.
+- Vérifications locales : `npm run typecheck` et `npm run build` conformes ; tests web 1 969 réussis (cliquet Design
+  corrigé), API 1 259 réussis hors base. Recette e2e `geodata.mjs` non lancée (aucune base PostGIS locale).
+
+## SU-1 — Registre universel en base (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su1-registre-en-base` (reprise corrigée de la PR #688) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-1/HISTORIQUE.md` (tests et recette locale sur PostgreSQL sans PostGIS).
+Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`src/registre/`), modalités `permanent` /
+`distant` / `hybride` (+ `a-la-demande`, portée `commune` / `privee`), porte d'acquisition sur `USAGES` ; tables
+`geodata_registre_*` (migrations 0023 / 0024) chargées par `geodata-reference --archiver` / `--registre-sources`,
+idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
+exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
+tourner en CI (PostGIS absent du poste de l'agent).

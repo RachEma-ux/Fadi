@@ -5,18 +5,23 @@ const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDispo
 const alt = (key: string, code = `Key${key.toUpperCase()}`) => ({ altKey: true, key, code });
 
 describe("table unique des raccourcis (P3)", () => {
-  it("19 lettres Alt (groupes Alt+N et Alt+A retirés avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
+  it("Alt+W ouvre Colorgram (Alt+B reste à Site de projet, #707) lorsque la carte est disponible et hors saisie", () => {
+    expect(commandeDeTouche(alt("w"), libre)).toBe("colorgram");
+    expect(commandeDeTouche(alt("w"), { ...libre, carteDisponible: false })).toBeNull();
+    expect(commandeDeTouche(alt("w"), { ...libre, saisie: true })).toBeNull();
+  });
+  it("21 lettres Alt (Colorgram Alt+W ; groupes Alt+N et Alt+A retirés avec la colonne à plat), deux flèches et « ? », chacune une seule fois ; tables des barres dérivées et inchangées", () => {
     const touches = RACCOURCIS.map((x) => x.touche);
     expect(new Set(touches).size).toBe(touches.length);
-    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(19);
-    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q" });
+    expect(touches.filter((t) => /^Alt\+[A-Z]$/.test(t))).toHaveLength(21);
+    expect(RACCOURCIS_BARRE).toEqual({ etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K", site: "Alt+Q", colorgram: "Alt+W" });
     expect(RACCOURCIS_TERRAIN).toEqual({ terrain: "Alt+H", altitude: "Alt+O", profil: "Alt+U" });
     expect(RACCOURCIS_BARRE_BAS).toEqual({ carte: "Alt+X", chercher: "Alt+R", couches: "Alt+C", enregistrer: "Alt+E" });
   });
 
   it("sans Alt, rien ; touche inconnue, rien ; minuscule, majuscule et code physique équivalents", () => {
     expect(commandeDeTouche({ altKey: false, key: "m", code: "KeyM" }, libre)).toBeNull();
-    expect(commandeDeTouche(alt("w"), libre)).toBeNull();
+    expect(commandeDeTouche(alt("y"), libre)).toBeNull();
     expect(commandeDeTouche(alt("m"), libre)).toBe("mini-carte");
     expect(commandeDeTouche(alt("M"), libre)).toBe("mini-carte");
     expect(commandeDeTouche({ altKey: true, key: "µ", code: "KeyM" }, libre)).toBe("mini-carte");
@@ -44,6 +49,12 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, libre)).toBe("aide-raccourcis");
     expect(commandeDeTouche({ altKey: false, key: "?", code: "Slash" }, { ...libre, saisie: true })).toBeNull();
     expect(RACCOURCIS.every((x) => x.libelle.length > 0)).toBe(true);
+  });
+
+  it("Alt+B ouvre le site de l'étude (SU-3), hors saisie, même sans carte", () => {
+    expect(commandeDeTouche(alt("b"), libre)).toBe("site-prive");
+    expect(commandeDeTouche(alt("b"), { ...libre, carteDisponible: false })).toBe("site-prive");
+    expect(commandeDeTouche(alt("b"), { ...libre, saisie: true })).toBeNull();
   });
 
   it("flèches : Alt+↑ remonte si un niveau est choisi, Alt+↓ descend si la fiche le permet", () => {

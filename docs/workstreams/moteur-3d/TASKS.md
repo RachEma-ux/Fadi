@@ -2,7 +2,6 @@
 
 ## À faire
 
-- [ ] MOTEUR_3D-03 — Déplacer la table de désignation et la libération GPU de Studio dans le noyau. (Issue #558)
 - [ ] MOTEUR_3D-04 — Création commune du moteur WebGL2 / WebGPU avec repli déclaré. (Issue #558)
 - [ ] MOTEUR_3D-05 — Extraire le lecteur de scène de `scene3d.ts` ; `Scene3D` le compose. (Issue #558)
 - [ ] MOTEUR_3D-06 — Parcours guidé par le défilement, lecture seule, sur le lecteur. (Issue #558)
@@ -11,9 +10,12 @@
 
 - [ ] GDE-8.0 — Cadrage et audit, Issue #682 ; documentation proposée, audit de code complet et tests à réaliser.
 
-- [ ] MOTEUR_3D-02 — Implémentation proposée dans `feat/558-navigation-partagee`. Revue et non-régression navigateur à consigner. (Issue #558)
+
+- [ ] MOTEUR_3D-03 — Extraction picking/GPU sur `feat/558-picking-gpu`. Preuves navigateur et intégration à relever.
 
 ## Terminé
+
+- [x] MOTEUR_3D-02 — Navigation intégrée par #690. CI de main et préproduction à relever.
 
 - [x] MOTEUR_3D-01 — ADR acceptée, PR #559 fusionnée le 3 décembre 2026 ; déploiement non vérifié.
 
@@ -34,3 +36,13 @@
 
 - [ ] GDE-8.1–8.3 : contrats, calques sémantiques, premier flux 2D et gabarits après validation des dépendances.
 - [ ] GDE-8.4–8.11 : lecteur partagé/SIG, axonométrie, éclaté, styles, catalogue, C2, exports, intégration et recette, selon dépendances et autorisations.
+
+## Incrément 2D des zones GeoData
+
+Suivi 8.3 : contour de zone consultable dans Études. Restent les couches versionnées, composition enregistrée et export autorisé. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Le plan comprend une barre d’échelle indicative au centre de la projection.
+
+P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme-p118.mjs. Les couches analytiques et le transfert vers Studio restent ouverts.
+
+- [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).

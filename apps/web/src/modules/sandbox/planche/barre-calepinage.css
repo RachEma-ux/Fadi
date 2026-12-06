@@ -1,0 +1,103 @@
+/* Barre « Calepiner » (famille F12, lot 4 ; maquettes f12-lot4a-apercu.png, f12-lot4e-telephone.png). */
+.sandbox-planche .planche-calepinage-barre {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sandbox-planche .planche-calepinage-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+}
+.sandbox-planche .planche-calepinage-raccourci {
+  font-weight: 400;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-calepinage-barre .planche-calepinage-motif-liste {
+  display: none;
+}
+.sandbox-planche .planche-calepinage-barre select {
+  min-height: 32px;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--flottant-fond, #fff);
+}
+.sandbox-planche .planche-calepinage-nom-ligne {
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-calepinage-matiere {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-calepinage-pastille {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 3px;
+}
+.sandbox-planche .planche-calepinage-retirer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-calepinage-decompte,
+.sandbox-planche .planche-calepinage-invite,
+.sandbox-planche .planche-calepinage-refus {
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  background: var(--atelier-fond-doux, #e8efe9);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-calepinage-refus {
+  color: rgba(180, 35, 24, 0.85);
+  font-weight: 600;
+}
+.sandbox-planche .planche-calepinage-barre .planche-mur-commande.est-principal:not(:disabled) {
+  color: #ffffff;
+  background: #1b4d42;
+  border-color: #1b4d42;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-options-outil.planche-calepinage-barre {
+    max-height: 62vh;
+  }
+  .sandbox-planche .planche-calepinage-barre .planche-calepinage-motifs {
+    display: none;
+  }
+  .sandbox-planche .planche-calepinage-barre .planche-calepinage-motif-liste {
+    display: inline-flex;
+  }
+}
+.sandbox-planche .planche-calepinage-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.7rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-calepinage-info dt {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-calepinage-info dd {
+  margin: 0;
+}
+.sandbox-planche .planche-calepinage-info .planche-mur-commande.est-principal:not(:disabled) {
+  color: #ffffff;
+  background: #1b4d42;
+  border-color: #1b4d42;
+}
+.sandbox-planche .planche-calepinage-aide {
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+}

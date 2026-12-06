@@ -35,7 +35,11 @@ describe("GeoData — module autonome (GEO 04)", () => {
     // seule fois dans `panneaux/Emplacements.tsx`. C'est un nom d'interface : aucun identifiant ni contexte de projet.
     const LIBELLE = 'export const LIBELLE_EMPLACEMENTS = "Emplacements Projets";';
     expect(code(join(RACINE, "panneaux/Emplacements.tsx"))).toContain(LIBELLE);
-    for (const f of sources) expect(sansCommentaires(code(f)).replace(LIBELLE, ""), rel(f)).not.toMatch(PROJET);
+    // Seconde exception (SU-3, 5 décembre 2026) : le libellé « Site de projet » décidé par le maître d'ouvrage, écrit une
+    // seule fois dans `panneaux/SitePrive.tsx` ; le site est privé à l'espace, sans identifiant ni contexte de projet.
+    const SITE = 'export const LIBELLE_SITE_PRIVE = "Site de projet";';
+    expect(code(join(RACINE, "panneaux/SitePrive.tsx"))).toContain(SITE);
+    for (const f of sources) expect(sansCommentaires(code(f)).replace(LIBELLE, "").replace(SITE, ""), rel(f)).not.toMatch(PROJET);
   });
 
   it("serveur : seul client.ts appelle, et seulement /geodata/api", () => {

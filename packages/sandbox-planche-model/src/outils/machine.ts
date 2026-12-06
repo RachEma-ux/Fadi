@@ -336,9 +336,17 @@ export interface ContexteOutil {
   readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
   /** (Famille F07, lot 3, point 94) Valeurs de la barre d'options de l'outil Rampe. */
   readonly parametresRampe?: import("./rampe.js").ParametresOutilRampe;
+  /** (Famille F07, lot 5, point 99) Valeurs saisies dans la barre de l'outil Menuiserie (contrôlées selon le genre de la baie visée). */
+  readonly parametresMenuiserie?: import("../menuiseries-generees.js").ParametresMenuiserie;
+  /** (Famille F07, lot 6) Sol et plinthe saisis dans la barre de l'outil Sol et plinthes. */
+  readonly parametresSolPlinthes?: import("../sols-plinthes.js").ParametresSolPlinthes;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   /** (Famille F21, lot 1) Appareil à poser (panneau Réseaux électriques) ; absent = rien de choisi. */
   readonly parametresAppareil?: import("./appareil-electrique.js").ParametresOutilAppareil;
+  /** (Famille F21, lot 2) Circuit du câble à tracer (panneau Réseaux électriques) ; absent = aucun circuit choisi. */
+  readonly parametresCable?: import("./tracer-cables.js").ParametresOutilCable;
+  /** (F21, lot 4) Paramètres de l'outil « Panneaux solaires » fournis par le panneau Réseaux électriques. */
+  readonly parametresSolaire?: import("./panneaux-solaires.js").ParametresOutilSolaire;
   readonly parametresBaie?: { readonly genre: import("../annotations.js").GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 };
   /** (Cas 4, étape 7b) Date du jour « AAAA-MM-JJ » (outil Réserve) ; absent = aucune réserve posée. */
   readonly aujourdhui?: string;

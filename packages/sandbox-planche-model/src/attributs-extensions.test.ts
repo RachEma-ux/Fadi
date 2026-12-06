@@ -48,6 +48,16 @@ describe("matières et balises d'une extension", () => {
     expect(ok(s.servir("balises.lire", null))).toEqual([{ id: d.balise, nom: "Mobilier", couleur: "#3366cc", visible: true }]);
   });
 
+  it("(F12, lot 5a) une matière texturée rend aussi sa texture, en lecture ; l'image ne passe pas", () => {
+    const d = depart();
+    const texture = { empreinte: "a".repeat(64), largeur: 1.2, hauteur: 0.2, licence: "licence d'essai", largeurPx: 4, hauteurPx: 2, type: "image/png" as const };
+    const m = modifierAnnotations(d.modele, (a) => {
+      a.materiaux[d.matiere] = { ...a.materiaux[d.matiere]!, texture };
+    }).modele;
+    const { s } = planche(m);
+    expect(ok(s.servir("matieres.lire", null))).toEqual([{ id: d.matiere, nom: "Chêne", couleur: "#b08040", motif: null, opacite: 1, texture: { empreinte: texture.empreinte, largeur: 1.2, hauteur: 0.2, licence: "licence d'essai", auteur: null } }]);
+  });
+
   it("applique une matière à une face et à un objet, une balise à un objet, en un seul pas ; la lecture les rend", () => {
     const d = depart();
     const { etat, s } = planche(d.modele);

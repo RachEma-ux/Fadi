@@ -58,10 +58,10 @@ import {
 import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
-import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, vider } from "./ressources-gpu";
+import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, vider } from "../../../lib/moteur-3d/ressources-gpu";
 import { impactDe, SceneRendu } from "./scene-rendu";
 import { entreesArchitecture, entreesContenu, entreesLibres, type Lecture } from "./entrees-scene";
-import { designer } from "./picking";
+import { designer } from "../../../lib/moteur-3d/picking";
 import { basculerMembre, commandeDeplacerGroupe, commandeEchelleGroupe, commandePivoterGroupe, commandeSupprimerGroupe, membresGroupe } from "./groupe-3d";
 import {
   descriptionReduction, ETAT_QUALITE_INITIAL, observerTrame, paliersApplicables, PALIERS_QUALITE, rapportPixels, reglageEffectif, reglageQualite,

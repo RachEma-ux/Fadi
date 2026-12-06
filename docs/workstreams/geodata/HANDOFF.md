@@ -208,3 +208,29 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 ## Arrêt sûr
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
+
+## Colorgram — reprise (5 décembre 2026)
+
+PR #704 (CG-A + CG-B + CG-D, `claude/project-thread-lhoeos`). Prochaine action : CI verte sur la tête, fusion par la
+veille, puis CG-C (stockage) et CG-E (rendu 2D/3D) qui branchent l'hôte `PageGeoData({colorgram})`. Brancher la
+recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.md`) dans la CI. Retour arrière : revert du merge commit (aucune migration).
+
+## SU-3 — Site de projet (5 décembre 2026, 18 h 25, heure suisse)
+
+- Branche `claude/geodata-su3-site-projet` (agent spécialiste) ; le superviseur pousse, ouvre la PR, suit la CI.
+- Livré : site privé (`geodata_sites`, migration 0023), import KML / KMZ lu dans le navigateur (jamais envoyé), dessin,
+  reprise d'une zone d'étude ou d'un emplacement, périmètres déclarés (non définis par défaut), garde de confidentialité
+  côté serveur (site actif ⇒ aucune lecture distante), volet « Site de projet » (Alt+B).
+- Prochaine action : CI (suite DB-3 `geodata-sites.test.ts`, migration montée de version), puis décisions du maître
+  d'ouvrage listées dans `source-universelle/SU-3/PLAN.md` § Choix à valider (convergence avec `sites_projet` d'abord).
+
+## SU-1 — Registre universel en base (5 décembre 2026)
+
+- Branche `claude/geodata-su1-registre-en-base` (mission, plan, historique : `source-universelle/SU-1/`). Reprend #688
+  (à fermer au profit de la PR SU-1 une fois celle-ci fusionnée).
+- Prochaine action : PR par le superviseur, CI verte (dont `geodata.mjs` et la montée de version des migrations), fusion.
+  Si un autre lot a fusionné une migration 0023 avant, renuméroter 0023 / 0024.
+- Pour SU-2 : garder le format `source-registry-seed/2` ; tenir `comptages` à jour (un écart refuse le registre) ;
+  `verification_connecteur` / `couverture_effective` = `verifiee` seulement avec preuve ; `autorisation_exploitation`
+  reste `false` (refus du modèle et CHECK en base). Pour SU-4 / SU-5 : lire les modalités et la porte dans
+  `geodata-model` (`src/registre/`), ne pas les redéfinir.
