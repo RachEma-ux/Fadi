@@ -398,6 +398,18 @@ import {
   reglerTableCalques,
   reglagesDe,
   styleEffectif,
+  calageBoite,
+  calageCylindre,
+  calageDepuisReglages,
+  calerFaces,
+  copierCalage,
+  filDuBois,
+  glisserPoigneeCalage,
+  lireMesuresCalage,
+  poigneesCalage,
+  positionsFace,
+  reglagesCalage,
+  type PoigneeCalage,
 } from "@parcours/sandbox-planche-model";
 import { chargerPolicesPdf } from "./polices-pdf";
 import { etatUi, useEtatUi } from "../etat-ui";
@@ -947,6 +959,7 @@ import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
+import { BarreCalerTexture, lireSaisieCalage, saisieDeReglagesCalage, type SaisieCalage } from "./barre-caler-texture";
 import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
@@ -1088,6 +1101,8 @@ interface CrochetRecette {
       apercuCalepinage: () => number | null;
       /** (F12, lot 5a) Faces texturées dessinées dans la vue : empreinte → nombre de faces. */
       facesTexturees: () => Record<string, number> | null;
+      /** (F12, lot 5b) Poignées de « Caler la texture » dessinées dans la vue (noms), vide sans barre. */
+      poigneesCalage: () => readonly string[];
       /** F21, lot 1 : polylignes des symboles d'appareils et de l'aperçu de trame dessinées par la vue. */
       reseaux: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
@@ -1476,6 +1491,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const choisirDepartCalepinageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const mesuresCalepinageRef = useRef<(texte: string) => boolean>(() => false);
   const fermerCalepinageRef = useRef<() => boolean>(() => false);
+  /** (F12, lot 5b) Barre « Caler la texture » : poignées glissées et pipette dans la vue ; Mesures et Entrée ; Échap. */
+  const evenementCalageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const mesuresCalageRef = useRef<(texte: string) => boolean>(() => false);
+  const fermerCalageRef = useRef<() => boolean>(() => false);
   const choisirCoupeRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const captureEscalierRef = useRef<{
     cle: number; z: readonly [number, number]; etat: EtatCaptureEscalier;
@@ -2422,6 +2441,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Objets O-3 : le clavier (Alt + Maj + U / D / C) lit la même disponibilité que la barre et le menu, posée au rendu.
   const etatSelectionObjetsRef = useRef<() => EtatSelectionObjets>(() => ({ lecture: true, entites: 0, objets: 0, verrouilles: false }));
   const executerObjetRef = useRef<(id: IdCommandeObjet) => void>(() => {});
+  /** (F12, lot 5b) Commandes de matière lancées par le menu contextuel (« Texture unique » → Caler la texture). */
+  const executerMatiereRef = useRef<(id: IdCommandeMatiere) => void>(() => {});
   const executerNavigateurRef = useRef<(id: IdCommandeNavigateur) => void>(() => {});
   const executerVueRef = useRef<(id: IdCommandeVue) => void>(() => {});
   const executerCommandeRef = useRef<(c: EntreeRegistre) => void>(() => {});
@@ -2994,7 +3015,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           entrees.push({ id: "aligner-repere", libelle: t("planche.menu.aligner-axes"), grise: false, action: alignerAxes });
           entrees.push({ id: "inverser-faces", libelle: t("planche.menu.inverser-faces"), grise: readOnly, action: inverserSelection });
           entrees.push({ id: "orienter-faces", libelle: t("planche.menu.orienter-faces"), grise: readOnly, action: orienterSelection });
-          entrees.push({ id: "texture-unique", libelle: t("planche.menu.texture-unique"), grise: true });
+          // (F12, lot 5b, validation 111) « Texture unique » ouvre « Caler la texture » (Maj+M puis L).
+          entrees.push({ id: "texture-unique", libelle: t("planche.menu.caler-texture"), grise: readOnly || !faces.some((id) => { const mat = c.faces[id]?.materiauRecto; return !!(mat && m.annotations?.materiaux[mat]?.texture); }), action: () => executerMatiereRef.current("caler-texture") });
         }
         if (aretes.length > 0) {
           entrees.push({ id: adoucies ? "durcir" : "adoucir", libelle: t(adoucies ? "planche.menu.durcir" : "planche.menu.adoucir"), separateurAvant: true, grise: readOnly, action: () => adoucirSelection(!adoucies) });
@@ -3540,6 +3562,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return;
     }
     if (fermerCalepinageRef.current()) return;
+    if (fermerCalageRef.current()) return;
     setTexte(null);
     if (edition) {
       // Échap pendant la saisie d'un texte : le texte proposé reste (§4.26).
@@ -3579,6 +3602,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // Une saisie déjà validée n'est pas renvoyée : Entrée seule va à l'outil (confirmation du Mètre, fin de chaîne).
     const saisie = texteRef.current?.statut === "frappe" ? texteRef.current.texte.trim() : "";
     if (mesuresCalepinageRef.current(saisie)) return;
+    if (mesuresCalageRef.current(saisie)) return;
     if (attenteNomJalonRef.current) {
       if (!saisie) return setMessage(t("planche.version.jalon-taper-nom"));
       setAttenteNomJalon(false);
@@ -3697,6 +3721,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             return;
           }
           if (choisirDepartCalepinageRef.current(ev)) return;
+          if (evenementCalageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
@@ -3769,6 +3794,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
       facesTexturees: () => vueRef.current?.facesTextureesAffichees() ?? null,
+      poigneesCalage: () => vueRef.current?.poigneesCalageAffichees() ?? [],
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
@@ -13461,6 +13487,250 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     telechargerFichier(new Blob([texte], { type: "text/csv;charset=utf-8" }), `${nomFichierPlanche()}.calepinage.csv`);
     setNoteCalepinage(t("planche.calepinage.csv.fait"));
   };
+  // --- Caler la texture (F12, lot 5b, validation 111 ; maquettes f12-lot5c-caler.png, f12-lot5d-fil-pipette-projection.png,
+  // f12-lot5e-telephone.png) ----------------------------------------------------------------------------------------------
+  // La barre s'ouvre sur les faces texturées choisies ; l'aperçu (texture recalée, cadre et poignées) est dessiné dans la
+  // vue, rien n'entre dans le modèle avant « Caler » (ou Entrée), qui pose le calage en un pas. Fil du bois et chaque
+  // clic de la pipette sont aussi un pas chacun. Aucune taille n'est proposée : celle du fichier de la texture.
+  type CalageOuvert = { readonly faces: readonly string[]; readonly dans: string | undefined; readonly pipette: "source" | "cibles" | null; readonly source: string | null };
+  const [calageOuvert, setCalageOuvert] = useState<CalageOuvert | null>(null);
+  const [saisieCalage, setSaisieCalage] = useState<SaisieCalage | null>(null);
+  const glisseCalageRef = useRef<{ poignee: PoigneeCalage | null; fin: number }>({ poignee: null, fin: 0 });
+  const optionsCalage = (d: string | undefined) => (d !== undefined ? { dans: d } : {});
+  /** Faces du contexte dont la matière recto porte une texture. */
+  const facesAvecTexture = (m: Modele, ids: readonly string[], d: string | undefined): string[] => {
+    const c = contexteDe(m, d);
+    const mats = m.annotations?.materiaux ?? {};
+    return ids.filter((id) => {
+      const mat = c.faces[id]?.materiauRecto;
+      return !!(mat && mats[mat]?.texture);
+    });
+  };
+  /** Première face de la barre : contour, normale, calage et texture de sa matière. */
+  const premiereFaceCalage = (m: Modele, cal: CalageOuvert) => {
+    const c = contexteDe(m, cal.dans);
+    const f = c.faces[cal.faces[0] ?? ""];
+    const tex = f?.materiauRecto ? m.annotations?.materiaux[f.materiauRecto]?.texture : undefined;
+    if (!f || !tex) return null;
+    return { f, ext: positionsFace(c, f).exterieur, tex };
+  };
+  const saisieDepuisModele = (m: Modele, cal: CalageOuvert): SaisieCalage | null => {
+    const p = premiereFaceCalage(m, cal);
+    const r = p ? reglagesCalage(p.ext, p.f.normale, p.tex, p.f.calage) : null;
+    return p && r ? saisieDeReglagesCalage(r, p.f.calage?.projection ?? "plane") : null;
+  };
+  /** Modèle avec le calage saisi posé sur les faces de la barre ; `null` si rien ne change ou si la saisie est illisible. */
+  const appliquerCalage = (m: Modele, cal: CalageOuvert, s: SaisieCalage): Modele | null => {
+    const lu = lireSaisieCalage(s);
+    const p = premiereFaceCalage(m, cal);
+    if (!lu.ok || !p) return null;
+    const r = lu.reglages;
+    const o = optionsCalage(cal.dans);
+    const taille = { ...(Math.abs(r.largeur - p.tex.largeur) > 1e-9 ? { largeur: r.largeur } : {}), ...(Math.abs(r.hauteur - p.tex.hauteur) > 1e-9 ? { hauteur: r.hauteur } : {}) };
+    if (s.projection !== "plane") {
+      // Une projection déjà posée garde son repère (origine, axes, rayon) : rouvrir Caler sur une partie des faces ne
+      // décale rien ; un nouveau repère n'est calculé que si la projection change.
+      const avant = p.f.calage;
+      if (avant && avant.projection === s.projection) {
+        const { largeur: _l, hauteur: _h, ...repere } = avant;
+        return calerFaces(m, cal.faces, { ...repere, ...taille }, o);
+      }
+      const c = contexteDe(m, cal.dans);
+      const pts = cal.faces.flatMap((id) => (c.faces[id] ? positionsFace(c, c.faces[id]!).exterieur : []));
+      const k = s.projection === "boite" ? calageBoite(pts) : calageCylindre(pts);
+      return k ? calerFaces(m, cal.faces, { ...k, ...taille }, o) : null;
+    }
+    const defaut = r.decalageU === 0 && r.decalageV === 0 && r.angle === 0 && taille.largeur === undefined && taille.hauteur === undefined;
+    if (defaut) return calerFaces(m, cal.faces, null, o);
+    const k = calageDepuisReglages(p.ext, p.f.normale, p.tex, r);
+    return k ? calerFaces(m, cal.faces, k, o) : null;
+  };
+  const modeleCalage = useMemo(
+    () => (calageOuvert && saisieCalage ? appliquerCalage(hist.present.modele, calageOuvert, saisieCalage) : null),
+    [calageOuvert, saisieCalage, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const fermerCalage = () => {
+    setCalageOuvert(null);
+    setSaisieCalage(null);
+    glisseCalageRef.current = { poignee: null, fin: 0 };
+    vueRef.current?.poserApercuCalage(null);
+    vueRef.current?.majModele(histRef.current.present.modele);
+  };
+  const executerCalerTexture = () => {
+    if (calageOuvert) return fermerCalage();
+    if (readOnly) return;
+    const m = histRef.current.present.modele;
+    const faces = facesAvecTexture(m, selectionRef.current, dansRef.current);
+    const cal: CalageOuvert = { faces, dans: dansRef.current, pipette: null, source: null };
+    const s = faces.length ? saisieDepuisModele(m, cal) : null;
+    if (!s) return setMessage(t("planche.caler.sans-texture"));
+    setSaisieCalage(s);
+    setCalageOuvert(cal);
+    setMessage(t("planche.caler.intro"));
+  };
+  const poserCalage = () => {
+    const cal = calageOuvert;
+    const s = saisieCalage;
+    if (!cal || !s || !lireSaisieCalage(s).ok) return;
+    operer(t("planche.caler.operation"), (m) => {
+      const x = appliquerCalage(m, cal, s);
+      return x ? { modele: x, message: t("planche.caler.fait", { n: String(cal.faces.length) }) } : { modele: m, message: t("planche.caler.inchange") };
+    });
+    fermerCalage();
+  };
+  const filDuBoisCalage = () => {
+    const cal = calageOuvert;
+    if (!cal) return;
+    operer(t("planche.caler.fil"), (m) => {
+      const x = filDuBois(m, cal.faces, optionsCalage(cal.dans));
+      return x ? { modele: x, message: t("planche.caler.fil.fait", { n: String(cal.faces.length) }) } : { modele: m, message: t("planche.caler.inchange") };
+    });
+    const s = saisieDepuisModele(histRef.current.present.modele, cal);
+    if (s) setSaisieCalage(s);
+  };
+  const defautCalage = () => {
+    const cal = calageOuvert;
+    const p = cal ? premiereFaceCalage(histRef.current.present.modele, cal) : null;
+    if (p) setSaisieCalage(saisieDeReglagesCalage({ decalageU: 0, decalageV: 0, angle: 0, largeur: p.tex.largeur, hauteur: p.tex.hauteur }, "plane"));
+  };
+  const pipetteCalage = () => {
+    if (!calageOuvert) return;
+    const actif = calageOuvert.pipette !== null;
+    setCalageOuvert({ ...calageOuvert, pipette: actif ? null : "source", source: null });
+    setMessage(actif ? null : t("planche.caler.pipette.source"));
+  };
+  fermerCalageRef.current = () => {
+    if (!calageOuvert) return false;
+    if (calageOuvert.pipette !== null) {
+      // Échap termine la pipette ; la barre reste ouverte.
+      setCalageOuvert({ ...calageOuvert, pipette: null, source: null });
+      setMessage(null);
+      return true;
+    }
+    fermerCalage();
+    setMessage(t("planche.caler.abandon"));
+    return true;
+  };
+  mesuresCalageRef.current = (texte) => {
+    if (!calageOuvert || !saisieCalage) return false;
+    if (!texte) {
+      poserCalage();
+      return true;
+    }
+    const x = lireMesuresCalage(texte);
+    const lu = lireSaisieCalage(saisieCalage);
+    if (!x || !lu.ok) {
+      setMessage(t("planche.caler.mesures"));
+      return true;
+    }
+    setSaisieCalage(saisieDeReglagesCalage({ ...lu.reglages, ...x }, "plane"));
+    setTexte(null);
+    return true;
+  };
+  /** Point du plan de la première face visé par un rayon (repère du contexte de la barre). */
+  const pointPlanCalage = (ev: { readonly rayon: Rayon }, m: Modele, cal: CalageOuvert, pl: { ext: readonly Vec3[]; n: Vec3 }): Vec3 | null => {
+    const M = cal.dans !== undefined ? (matriceChemin(m, cheminRef.current) ?? IDENTITE) : IDENTITE;
+    const I = inverserMatrice(M);
+    if (!I || !pl.ext.length) return null;
+    const o = appliquerMatrice(I, ev.rayon.origine);
+    const d = sub(appliquerMatrice(I, { x: ev.rayon.origine.x + ev.rayon.direction.x, y: ev.rayon.origine.y + ev.rayon.direction.y, z: ev.rayon.origine.z + ev.rayon.direction.z }), o);
+    const den = d.x * pl.n.x + d.y * pl.n.y + d.z * pl.n.z;
+    if (Math.abs(den) < 1e-9) return null;
+    const a = pl.ext[0]!;
+    const k = ((a.x - o.x) * pl.n.x + (a.y - o.y) * pl.n.y + (a.z - o.z) * pl.n.z) / den;
+    return k < 0 ? null : { x: o.x + d.x * k, y: o.y + d.y * k, z: o.z + d.z * k };
+  };
+  /** Poignées en coordonnées monde (repère du contexte transformé), ou `null`. */
+  const poigneesCalageMonde = () => {
+    const cal = calageOuvert;
+    const lu = saisieCalage ? lireSaisieCalage(saisieCalage) : null;
+    if (!cal || !saisieCalage || saisieCalage.projection !== "plane" || cal.pipette !== null || !lu?.ok) return null;
+    const m = hist.present.modele;
+    const p = premiereFaceCalage(m, cal);
+    const h = p ? poigneesCalage(p.ext, p.f.normale, lu.reglages) : null;
+    if (!h) return null;
+    const M = cal.dans !== undefined ? (matriceChemin(m, chemin) ?? IDENTITE) : IDENTITE;
+    const w = (q: Vec3) => appliquerMatrice(M, q);
+    return { deplacer: w(h.deplacer), tourner: w(h.tourner), etirer: w(h.etirer), cadre: h.cadre.map(w) };
+  };
+  evenementCalageRef.current = (ev) => {
+    const cal = calageOuvert;
+    if (!cal || readOnly || ev.genre === "touche" || ev.genre === "saisie" || ev.genre === "echap") return false;
+    const m = histRef.current.present.modele;
+    if (cal.pipette !== null) {
+      // Pipette : un clic sur la face source, puis un clic par face cible (un pas chacun) ; l'appui et le glisser sont tenus.
+      if (ev.genre === "appui" || ev.genre === "glisser" || ev.genre === "relache") return true;
+      if (ev.genre !== "clic") return false;
+      const el = viser(m, ev.rayon, ev.tolerance);
+      const cible = el ? cibleDans(el, cal.dans) : null;
+      if (!cible || cible.genre !== "face") return true;
+      if (cal.pipette === "source") {
+        setCalageOuvert({ ...cal, pipette: "cibles", source: cible.id });
+        setMessage(t("planche.caler.pipette.cibles"));
+        return true;
+      }
+      const source = cal.source;
+      if (!source) return true;
+      operer(t("planche.caler.pipette"), (mm) => {
+        const x = copierCalage(mm, source, [cible.id], optionsCalage(cal.dans));
+        return x ? { modele: x, message: t("planche.caler.pipette.fait", { n: "1" }) } : { modele: mm, message: t("planche.caler.inchange") };
+      });
+      return true;
+    }
+    const g = glisseCalageRef.current;
+    if (ev.genre === "appui") {
+      const h = poigneesCalageMonde();
+      const v = vueRef.current;
+      if (!h || !v) return false;
+      for (const nom of ["deplacer", "tourner", "etirer"] as const) {
+        const e = v.versEcran(h[nom]);
+        if (e && Math.hypot(e.x - ev.ecran.x, e.y - ev.ecran.y) <= 14) {
+          glisseCalageRef.current = { poignee: nom, fin: 0 };
+          return true;
+        }
+      }
+      return false;
+    }
+    if (ev.genre === "glisser" || ev.genre === "relache") {
+      if (!g.poignee) return false;
+      const p = premiereFaceCalage(m, cal);
+      const lu = saisieCalage ? lireSaisieCalage(saisieCalage) : null;
+      const q = p ? pointPlanCalage(ev, m, cal, { ext: p.ext, n: p.f.normale }) : null;
+      if (p && q && lu?.ok) setSaisieCalage(saisieDeReglagesCalage(glisserPoigneeCalage(p.ext, p.f.normale, lu.reglages, g.poignee, q), "plane"));
+      if (ev.genre === "relache") glisseCalageRef.current = { poignee: null, fin: Date.now() };
+      return true;
+    }
+    // Le clic qui suit un glisser de poignée ne change pas la sélection.
+    if (ev.genre === "clic" && Date.now() - g.fin < 400) return true;
+    return false;
+  };
+  // La barre se ferme si ses faces disparaissent (Annuler) ou si l'on change de contexte.
+  useEffect(() => {
+    if (!calageOuvert) return;
+    let present = false;
+    try {
+      present = facesAvecTexture(hist.present.modele, calageOuvert.faces, calageOuvert.dans).length === calageOuvert.faces.length;
+    } catch {
+      present = false;
+    }
+    if (!present || dans !== calageOuvert.dans) fermerCalage();
+  }, [hist.present.modele, dans, calageOuvert]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Aperçu : la vue montre le modèle avec le calage saisi, puis le cadre et les poignées du motif.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v || !calageOuvert) return;
+    v.majModele(modeleCalage ?? hist.present.modele);
+    v.poserApercuCalage(poigneesCalageMonde());
+  }, [modeleCalage, calageOuvert, saisieCalage, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const barreCalage = (() => {
+    if (!calageOuvert || !saisieCalage) return null;
+    const m = hist.present.modele;
+    const p = premiereFaceCalage(m, calageOuvert);
+    if (!p) return null;
+    const mm = (x: number) => (Math.round(x * 1e4) / 10).toLocaleString("fr-CH");
+    const nom = calageOuvert.faces.length > 1 ? t("planche.caler.faces", { n: String(calageOuvert.faces.length) }) : (m.annotations?.materiaux[p.f.materiauRecto ?? ""]?.nom ?? "");
+    return { nom, taille: `${mm(p.tex.largeur)} × ${mm(p.tex.hauteur)}` };
+  })();
   // --- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) -------------------------------------------
   // Session ouverte sur la Planche et rattachée à un projet ; membres du projet seuls. Chaque opération terminée part au
   // serveur (`SuiviSession`), qui l'enregistre dans l'ordre d'arrivée ; le dessin enregistré devient celui de tous, un
@@ -13802,6 +14072,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const executerMatiere = (id: IdCommandeMatiere) => {
     if (id === "calepiner") return executerCalepiner();
+    if (id === "caler-texture") return executerCalerTexture();
     if (id === "materiaux") {
       if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
       setMatOnglet("modele");
@@ -13844,6 +14115,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setPanneau("materiaux");
     setMatDemande({ genre: "remplacer", id: courant });
   };
+  executerMatiereRef.current = executerMatiere;
   const executerSession = () => {
     if (panneau === "session-dessin") return setPanneau(null);
     setPanneau("session-dessin");
@@ -14620,7 +14892,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner" || c.id === "caler-texture") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -17921,6 +18193,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {/* (F16, lot 3) Pinceau de propriétés : barre dans la vue, cases de ce qui est recopié. */}
       {outilId === "pinceau-proprietes" && vue.pinceau && <BarrePinceau modele={vue.pinceau.modele} options={vue.pinceau.options} lecture={readOnly} onOption={(c, coche) => configurerOutil(c, coche ? "oui" : "non")} />}
       {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
+      {calageOuvert && saisieCalage && barreCalage && (
+        <BarreCalerTexture
+          saisie={saisieCalage}
+          onSaisie={setSaisieCalage}
+          nomFace={barreCalage.nom}
+          tailleFichier={barreCalage.taille}
+          plusieurs={calageOuvert.faces.length > 1}
+          pipette={calageOuvert.pipette}
+          possible={!readOnly}
+          lecture={readOnly}
+          onFilDuBois={filDuBoisCalage}
+          onPipette={pipetteCalage}
+          onDefaut={defautCalage}
+          onCaler={poserCalage}
+          onAnnuler={() => {
+            fermerCalage();
+            setMessage(t("planche.caler.abandon"));
+          }}
+        />
+      )}
       {calepinageOuvert && (
         <BarreCalepinage
           saisie={saisieCalepinage}

@@ -58,6 +58,7 @@ import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS
 import { triangulerFace } from "./maillage.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
+import type { CalageTexture } from "./calage-texture.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation } from "./annotations.js";
 import {
   type BoutPiece,
@@ -113,6 +114,8 @@ export interface Face {
   readonly masquee?: boolean;
   /** (Cas 2, lot 4) Balise de la face nue. */
   readonly balise?: Id;
+  /** (F12, lot 5b) Calage de la texture de sa matière (`calage-texture.ts`) ; absent = plaquage par défaut. */
+  readonly calage?: CalageTexture;
 }
 
 /** (F03, lot 0) « libre » : courbe de Bézier ou courbe par points, qui garde sa définition (`controle`). */
@@ -472,6 +475,31 @@ export function determinant3(m: Matrice4): number {
 }
 
 /** Normale transformée (inverse transposée de la partie linéaire), unitaire. */
+/**
+ * (F12, lot 5b) Calage de texture transporté par une transformation : origine et axes suivent la matrice (axes
+ * renormés, le second redressé perpendiculaire au premier), le rayon d'un cylindre suit l'échelle ; la taille du motif
+ * reste celle choisie (taille réelle de la texture).
+ */
+export function transformerCalage(m: Matrice4, k: CalageTexture): CalageTexture {
+  const o = appliquer(m, v3(0, 0, 0));
+  const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(m, d), o));
+  const axeU = dir(k.axeU);
+  const echelle = Math.cbrt(Math.abs(determinant3(m)));
+  let axeV: Vec3 | undefined;
+  if (k.axeV) {
+    const w = dir(k.axeV);
+    axeV = normalize(sub(w, scale(axeU, dot(w, axeU))));
+  }
+  return {
+    ...k,
+    origine: appliquer(m, k.origine),
+    axeU,
+    ...(axeV ? { axeV } : {}),
+    ...(k.axe ? { axe: dir(k.axe) } : {}),
+    ...(k.rayon !== undefined ? { rayon: k.rayon * echelle } : {}),
+  };
+}
+
 export function transformerNormale(m: Matrice4, n: Vec3): Vec3 {
   const g = (i: number): number => m[i] ?? 0;
   // Cofacteurs = det · (M⁻¹)ᵀ
@@ -1231,6 +1259,8 @@ interface Source {
   readonly role: "face" | "trou";
   /** Identifiant à reprendre (face déplacée par Pousser/Tirer) s'il est libre. */
   readonly idPrefere?: Id;
+  /** (F12, lot 5b) Calage de texture de la face copiée, déjà transformé pour la copie. */
+  readonly calage?: CalageTexture | undefined;
 }
 
 function egalCyclique(a: readonly Id[], b: readonly Id[]): boolean {
@@ -1408,6 +1438,7 @@ function reconstruirePlan(
     recto: string | undefined,
     verso: string | undefined,
     masquee?: boolean,
+    calage?: CalageTexture,
   ): void => {
     const r = regions[ri] as (typeof regions)[number];
     const n = orienter(normale);
@@ -1420,6 +1451,7 @@ function reconstruirePlan(
       ...(recto !== undefined ? { materiauRecto: recto } : {}),
       ...(verso !== undefined ? { materiauVerso: verso } : {}),
       ...(masquee ? { masquee: true } : {}),
+      ...(calage ? { calage } : {}),
     };
     c.faces.set(id, f);
     faites.add(ri);
@@ -1455,7 +1487,8 @@ function reconstruirePlan(
       const libre = candidates.find((a) => !prises.has(a.f.id));
       const id = libre ? libre.f.id : t.id("f");
       prises.add(id);
-      poser(ri, id, doyenne.f.normale, doyenne.f.materiauRecto, doyenne.f.materiauVerso);
+      // (F12, lot 5b) Une face coupée garde le calage de sa texture (coordonnées absolues du contexte).
+      poser(ri, id, doyenne.f.normale, doyenne.f.materiauRecto, doyenne.f.materiauVerso, undefined, doyenne.f.calage);
       continue;
     }
     const src = sources.find((s) => s.s.role === "face" && dansRegion2(ech, s.ext, s.trous));
@@ -1463,7 +1496,7 @@ function reconstruirePlan(
       const pref = src.s.idPrefere;
       const id = pref !== undefined && !c.faces.has(pref) && !prises.has(pref) ? pref : t.id("f");
       prises.add(id);
-      poser(ri, id, src.s.normale, src.s.materiauRecto, src.s.materiauVerso, src.s.masquee);
+      poser(ri, id, src.s.normale, src.s.materiauRecto, src.s.materiauVerso, src.s.masquee, src.s.calage);
       continue;
     }
     if (opts.auto) {
@@ -3400,6 +3433,8 @@ function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: 
       normale: transformerNormale(M, f.normale),
       materiauRecto: f.materiauRecto,
       materiauVerso: f.materiauVerso,
+      // (F12, lot 5b) La copie garde le calage de sa texture, transporté par la même transformation.
+      ...(f.calage ? { calage: transformerCalage(M, f.calage) } : {}),
       role: "face",
     }));
     insererGeometrie(t, c, segments, sources, false);
@@ -3996,6 +4031,18 @@ export function peindreFaces(m: Modele, faces: readonly Id[], materiau: Id | nul
       if (!f) continue;
       const { materiauRecto: _ancien, ...reste } = f;
       c.faces.set(id, materiau ? { ...reste, materiauRecto: materiau } : reste);
+    }
+  });
+}
+
+/** (F12, lot 5b) Pose ou retire (`null`) le calage de texture de faces du contexte, en un pas. */
+export function poserCalagesFaces(m: Modele, calages: ReadonlyMap<Id, CalageTexture | null>, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const [id, k] of calages) {
+      const f = c.faces.get(id);
+      if (!f) continue;
+      const { calage: _ancien, ...reste } = f;
+      c.faces.set(id, k ? { ...reste, calage: k } : reste);
     }
   });
 }
