@@ -1491,6 +1491,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-pdf-recu node apps/web/e2e/planche-pdf-recu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des finitions du PDF reçu (F15, lot 6) — aplats, finitions et témoin de réception (apps/web/e2e/planche-pdf-recu-finitions.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-pdf-recu-finitions node apps/web/e2e/planche-pdf-recu-finitions.mjs 2>&1 | tee -a e2e.log
       - name: Recette des feuilles en DXF et du statut des travaux (cas 4, lot C4, étape 5) — statut existant / à démolir / projeté, filtre d'état, couleurs, un DXF R2000 par feuille ou par vue (apps/web/e2e/planche-dxf.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

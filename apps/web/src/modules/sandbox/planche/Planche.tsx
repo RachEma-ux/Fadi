@@ -667,6 +667,7 @@ import {
   echellesDuTexte,
   estEchellePdf,
   insererPagePdf,
+  type RegroupementPdf,
   estPageVectorielle,
   lirePdfRecuAsync,
   deplierSiZip,
@@ -8038,6 +8039,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setReferenceChoisie(r.id);
   };
   // PDF reçu (lot C4, étape 4) : PDF lu dans le navigateur, original archivé en base, échelle confirmée avant insertion.
+  const [regrouperPdf,setRegrouperPdf]=useState<RegroupementPdf>("aucun");
+  const [reprendreAplatsPdf,setReprendreAplatsPdf]=useState(false);
+  const lecturePdfRef=useRef(0);
   const [pdfRecu, setPdfRecu] = useState<EtatPdf | null>(null);
   const [pagePdf, setPagePdf] = useState(0);
   const [modePdf, setModePdf] = useState<"mesure" | "barre" | null>(null);
@@ -8062,7 +8066,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const disponibiliteCommandePdf = (id: IdCommandePdf) =>
     disponibilitePdf(id, {
       page: pageCourantePdf !== null,
-      vectorielle: pageCourantePdf !== null && estPageVectorielle(pageCourantePdf),
+      vectorielle: pageCourantePdf !== null && (estPageVectorielle(pageCourantePdf) || reprendreAplatsPdf && !!pageCourantePdf.facesAplats?.length),
       image: pageCourantePdf !== null && pageCourantePdf.images.length > 0,
       proposee: echelleSaisiePdf !== null || echelleBarrePdf !== null || propositionPdf !== null,
       confirmee: echelleConfirmee !== null,
@@ -8077,21 +8081,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurPdf(null);
   };
   const lireFichierPdf = async (f: File) => {
+    const lecture=++lecturePdfRef.current;
     setErreurPdf(null);
     setNotePdf(null);
     const octets = new Uint8Array(await f.arrayBuffer());
     const lu = await lirePdfRecuAsync(octets);
+    if(lecture!==lecturePdfRef.current)return;
     if (!lu.ok) return setErreurPdf(t(`planche.pdf.erreur.${lu.erreur}`));
     setPdfRecu({ nom: f.name, fichier: null, pages: lu.pages });
+    setRegrouperPdf("aucun");
+    setReprendreAplatsPdf(false);
     changerPagePdf(0);
     setPanneau("pdf-recu");
     // L'original est archivé tel quel en base ; sans archive, la page reste consultable mais n'est pas insérée.
     setNotePdf(t("planche.pdf.note.archivage"));
     try {
       const fichier = await archiverFichierReference(f, "pdf");
+      if(lecture!==lecturePdfRef.current)return;
       setPdfRecu((a) => (a && a.nom === f.name ? { ...a, fichier: { id: fichier.id, empreinte: fichier.empreinte } } : a));
       setNotePdf(t("planche.pdf.note.lu", { nom: f.name, pages: String(lu.pages.length) }));
     } catch (e) {
+      if(lecture!==lecturePdfRef.current)return;
       setNotePdf(null);
       setErreurPdf(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
     }
@@ -8129,20 +8139,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const nom = t("planche.pdf.groupe", { nom: pdfRecu.nom, numero: String(page.numero) });
       const description = t("planche.pdf.description", { nom: pdfRecu.nom, numero: String(page.numero), echelle: echelleTexte, id: pdfRecu.fichier.id, empreinte: pdfRecu.fichier.empreinte });
       let erreur: string | null = null;
-      let compte = { traits: 0, arcs: 0, courbes: 0 };
-      const message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(LOCALE), arcs: page.arcs.length.toLocaleString(LOCALE), nom });
+      let message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(LOCALE), arcs: page.arcs.length.toLocaleString(LOCALE), nom });
       operer(t("planche.pdf.inserer-pdf"), (m) => {
-        const r = insererPagePdf(m, page, { echelle: echelleConfirmee, x, y, altitude, nom, description });
+        const r = insererPagePdf(m, page, { echelle: echelleConfirmee, x, y, altitude, nom, description,
+          regrouper:regrouperPdf,reprendreAplats:reprendreAplatsPdf,noms:{
+            aucunCalque:t("planche.pdf.f156.sans-calque"),couleurNonLue:t("planche.pdf.f156.couleur-non-lue"),
+            tirets:t("planche.pdf.f156.tirets"),aplats:t("planche.pdf.f156.aplats"),
+          } });
         if (!r.ok) {
           erreur = r.erreur;
           return null;
         }
-        compte = { traits: r.traits, arcs: r.arcs, courbes: r.courbes };
+        if(regrouperPdf!=="aucun"||reprendreAplatsPdf) message+=" "+t("planche.pdf.f156.pose",{balises:String(r.balises),faces:String(r.facesAplats)});
         return { modele: r.modele, message };
       });
       if (erreur) return setErreurPdf(t(`planche.pdf.erreur.${erreur}`));
       setErreurPdf(null);
-      return setNotePdf(compte.traits + compte.arcs + compte.courbes > 0 ? message : null);
+      return setNotePdf(message);
     }
     // Poser en fond : la plus grande image de la page, posée à l'échelle de la page.
     const img = [...page.images].sort((a, b) => b.largeurPx * b.hauteurPx - a.largeurPx * a.hauteurPx)[0];
@@ -17625,6 +17638,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             {panneau === "pdf-recu" && (
               <PanneauPdfRecu
                 pdf={pdfRecu}
+                regrouper={regrouperPdf}
+                onRegrouper={setRegrouperPdf}
+                reprendreAplats={reprendreAplatsPdf}
+                onReprendreAplats={setReprendreAplatsPdf}
                 choisie={pagePdf}
                 onChoisir={changerPagePdf}
                 mode={modePdf}
