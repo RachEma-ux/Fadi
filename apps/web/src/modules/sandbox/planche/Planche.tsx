@@ -917,7 +917,9 @@ import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
-import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
+import { creerResolveurTextures } from "./textures-servies";
+
+import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
 import { lireNuanciers } from "./nuanciers-client";
 import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -1058,6 +1060,9 @@ import { cheminVolumeOuvert, fermerVolume, finaliserVolume, MOTIF_RETOUCHE_VOLUM
 import { EncartVolumeOuvert, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
 
+/** (F12, lot 5c) Un résolveur pour toute la page : l'état des dérivés d'une image est lu une fois (relu s'il manque). */
+const resoudreTextureServie = creerResolveurTextures();
+
 /**
  * Instrumentation de la recette (lecture seule) : modèle du brouillon, outil actif, projection écran. Posée sur
  * `window.fadiPlanche` sans déclaration globale : la Planche de l'Atelier en déclare une avec son propre modèle
@@ -1104,6 +1109,8 @@ interface CrochetRecette {
       apercuCalepinage: () => number | null;
       /** (F12, lot 5a) Faces texturées dessinées dans la vue : empreinte → nombre de faces. */
       facesTexturees: () => Record<string, number> | null;
+      /** (F12, lot 5c) Source chargée de chaque texture : « planche », « original », « 1k.webp »… */
+      sourcesTextures: () => Record<string, string | null> | null;
       /** (F12, lot 5b) Poignées de « Caler la texture » dessinées dans la vue (noms), vide sans barre. */
       poigneesCalage: () => readonly string[];
       /** F21, lot 1 : polylignes des symboles d'appareils et de l'aperçu de trame dessinées par la vue. */
@@ -3752,6 +3759,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         },
         chemin: () => cheminRef.current,
         boiteNuage: (b) => boiteNuageRef.current(b),
+        // (F12, lot 5c) Images des textures servies par le serveur (dérivés, original, ou image de la bibliothèque).
+        resoudreTexture: resoudreTextureServie,
       });
     } catch {
       setWebgl("indisponible");
@@ -3797,6 +3806,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
       facesTexturees: () => vueRef.current?.facesTextureesAffichees() ?? null,
+      sourcesTextures: () => vueRef.current?.sourcesTextures() ?? null,
       poigneesCalage: () => vueRef.current?.poigneesCalageAffichees() ?? [],
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
@@ -16176,21 +16186,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     if (!readOnly) choisirOutil("peinture");
                   }
                 };
-                // (F12, lot 5a) Une matière texturée entre avec son image (lue par son empreinte, gardée une fois dans la
-                // Planche) ; sans image lisible, elle entre unie et le message le dit.
+                // (F12, lot 5a) Une matière texturée entre avec une copie de son image (lue par son empreinte, gardée une
+                // fois dans la Planche) quand elle tient dans ses bornes. (Lot 5c) Sinon, elle entre avec sa texture seule :
+                // l'image est servie par le serveur, en dérivés choisis par le moteur 3D, et le message le dit.
                 const m0 = histRef.current.present.modele;
                 if (!x.texture || matiereIssueDeBibliotheque(m0, x.id) || m0.annotations?.textures?.[cleImageTextureMatiere(x.texture.empreinte)]) return void poser();
+                if (!textureEmbarquable(x.texture)) {
+                  poser();
+                  return void setMessage(t("planche.textures.servie", { nom: x.nom }));
+                }
                 setMessage(t("planche.textures.chargement", { nom: x.nom }));
                 // L'image arrive plus tard : rien n'est posé si l'on a changé de Planche entre-temps.
                 const planche = indexRef.current.courante;
                 const empreinte = x.texture.empreinte;
                 void imageTextureBibliotheque(empreinte).then((image) => {
                   if (indexRef.current.courante !== planche) return;
-                  // Au-delà du budget d'images de la Planche (enregistrement borné par le serveur), la matière entre unie.
+                  // Au-delà du budget d'images de la Planche (enregistrement borné par le serveur), ou sans image lisible,
+                  // la texture entre sans copie : le serveur la sert.
                   const lourde = !!image && !imageTextureTient(histRef.current.present.modele, empreinte, image);
                   poser(image && !lourde ? image : undefined);
-                  if (!image) setMessage(t("planche.textures.sans-image", { nom: x.nom }));
-                  else if (lourde) setMessage(t("planche.textures.trop-lourde", { nom: x.nom }));
+                  if (!image || lourde) setMessage(t("planche.textures.servie", { nom: x.nom }));
                 });
               }}
               onRetirerTexture={(id) => {

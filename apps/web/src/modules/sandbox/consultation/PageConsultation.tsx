@@ -12,7 +12,8 @@ import { LOCALE } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
 import { versionFigee } from "../planche/panneau-consultations";
-import { lireConsultation } from "../planche/consultations-client";
+import { adressesTexturesConsultation, lireConsultation, lireTextureConsultation } from "../planche/consultations-client";
+import { creerResolveurTextures } from "../planche/textures-servies";
 import { VuePlanche } from "../planche/vue-planche";
 import "../sandbox.css";
 import "./page-consultation.css";
@@ -28,7 +29,12 @@ export function texteMesure(d: number, locale = LOCALE): string {
 }
 
 /** Instrumentation de la recette (lecture seule) : projection écran de la vue. */
-const fenetreRecette = (): { fadiConsultation?: { versEcran: (p: Vec3) => { x: number; y: number } | null } } => window as unknown as { fadiConsultation?: { versEcran: (p: Vec3) => { x: number; y: number } | null } };
+/** Accès de recette : projection à l'écran et (F12, lot 5c) source chargée de chaque texture. */
+interface AccesRecetteConsultation {
+  readonly versEcran: (p: Vec3) => { x: number; y: number } | null;
+  readonly sourcesTextures: () => Record<string, string | null>;
+}
+const fenetreRecette = (): { fadiConsultation?: AccesRecetteConsultation } => window as unknown as { fadiConsultation?: AccesRecetteConsultation };
 
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -77,9 +83,11 @@ export function PageConsultation() {
       },
       outilCamera: () => (modeRef.current === "orbiter" ? "orbite" : null),
       navigation: () => NAVIGATION_DEFAUT,
+      // (F12, lot 5c) Textures trop grandes pour voyager dans le dessin : servies par le lien, sans compte.
+      resoudreTexture: creerResolveurTextures({ lire: (e) => lireTextureConsultation(jeton, e), maintenant: () => Date.now(), adresses: adressesTexturesConsultation(jeton) }),
     });
     vueRef.current = v;
-    fenetreRecette().fadiConsultation = { versEcran: (p) => v.versEcran(p) };
+    fenetreRecette().fadiConsultation = { versEcran: (p) => v.versEcran(p), sourcesTextures: () => v.sourcesTextures() };
     v.majModele(modele);
     const e = v.emprise();
     if (e) v.cadrer(e);
@@ -89,7 +97,7 @@ export function PageConsultation() {
       vueRef.current = null;
       delete fenetreRecette().fadiConsultation;
     };
-  }, [modele, geometrie]);
+  }, [modele, geometrie, jeton]);
 
   const afficher = (v: VuePlanche, pts: readonly Vec3[], inference: ReturnType<typeof inferer> | null) => {
     const etiquettes = pts.length === 2 ? [{ point: { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2, z: (pts[0]!.z + pts[1]!.z) / 2 }, texte: texteMesure(distance(pts[0]!, pts[1]!)) }] : [];
