@@ -75,7 +75,7 @@ const fermer = (id) => page.locator(`[data-planche-panneau='${id}'] .canevas-fer
 const nbFaces = async () => Object.keys((await modele()).racine.faces).length;
 
 // --- Gabarit d'essai : balises « TN » et « TF » --------------------------------------------------------------------------
-const gabarit = { format: "fadi-gabarit/1", nom: "Agence · Coupes", source: "Gabarit d'essai de la recette (aucune donnée réelle)", unite: "m", pas: 0.001, balises: [{ nom: "TN", couleur: "#1d2a25" }, { nom: "TF", couleur: "#1d2a25" }], symboles: [{ nom: "Repère D5a", svg: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>', taille: 4 }] };
+const gabarit = { format: "fadi-gabarit/1", nom: "Agence · Coupes", source: "Gabarit d'essai de la recette (aucune donnée réelle)", unite: "m", pas: 0.001, balises: [{ nom: "TN", couleur: "#1d2a25" }, { nom: "TF", couleur: "#1d2a25" }], symboles: [{ nom: "Repère D5a", categorie: "detail-type", svg: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>', taille: 4 }] };
 await vue.focus();
 await page.keyboard.press("Control+Shift+9");
 const pGabarit = racine.locator("[data-planche-panneau='gabarit']");
@@ -314,6 +314,9 @@ await img.screenshot({ path: `${OUT}/4-detail-apercu.png` });
 await porte("poser-symbole", "Shift+S");
 const ancrage = panneau.locator("[data-planche-reperage-ancrage]");
 await ancrage.waitFor();
+const detailsTypes = panneau.locator("[data-planche-details-types]");
+check("D5 : détail type placé dans la bibliothèque du vrai gabarit", (await detailsTypes.locator("option").getAttribute("value")) === "Repère D5a");
+await panneau.locator("[data-planche-reperage-symbole]").selectOption("Repère D5a");
 check("D5a : ancrage papier par défaut", await ancrage.inputValue() === "papier");
 await img.click({ position: versImage(d.x + 15, d.y + 15) });
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].symboles?.length === 1);

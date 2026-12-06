@@ -169,6 +169,11 @@ await sommets.nth(2).click();
 await page.waitForFunction(() => (Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].pointsCoordonnes ?? []).length === 2);
 let w = (await feuille()).fenetres[0];
 check("P1 et P2 posés sur deux sommets", w.pointsCoordonnes.map((p) => p.numero).join(",") === "1,2");
+const wModele = await page.evaluate(() => window.fadiPlanche.modele());
+check("D5 : points liés à deux identifiants de sommets natifs distincts",
+  new Set(w.pointsCoordonnes.map((p) => p.sommet)).size === 2 &&
+  w.pointsCoordonnes.every((p) => p.sommet &&
+    Object.hasOwn(wModele.racine.sommets, p.sommet)));
 svg = await apercu();
 check("P1 et P2 numérotés sur l'aperçu", svg.includes(">P1<") && svg.includes(">P2<"));
 await panneau.locator("[data-planche-reperage-terminer]").click();
