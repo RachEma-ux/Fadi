@@ -24,6 +24,9 @@ import {
   cibleDans,
   configurerTexte3D,
   groupesFacesCoupe,
+  facadesEchelleCommune,
+  archiverFacadesCommunes,
+  type PasseImageFacade,
   lireGrilleLiee,
   poserGrilleNiveauxFacesCoupe,
   materialiserFacesCoupe,
@@ -6993,6 +6996,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [apercuPlan, setApercuPlan] = useState<ApercuPlan | null>(null);
   const [motifChoisiEtat, setMotifChoisi] = useState<string | null>(null);
   const [erreurPlan, setErreurPlan] = useState<string | null>(null);
+  const [facadesImages, setFacadesImages] = useState(false);
+  const [facadesOccupe, setFacadesOccupe] = useState(false);
+  const facadesOccupeRef = useRef(false);
   const [notePlan, setNotePlan] = useState<string | null>(null);
   const [tourPlan, setTourPlan] = useState(0);
   const titreMotifsRef = useRef<HTMLHeadingElement | null>(null);
@@ -7022,7 +7028,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const minuterie = window.setTimeout(() => setApercuPlan(calculerPlan()), 120);
     return () => window.clearTimeout(minuterie);
   }, [panneau, optionsPlan, hist.present.modele, tourPlan]); // eslint-disable-line react-hooks/exhaustive-deps
-  const disponibiliteCommandePlan = (id: IdCommandePlan) => disponibilitePlan(id, { dessin: !(apercuPlan?.vide ?? false), motifChoisi: motifChoisi !== null, lecture: readOnly });
+  const disponibiliteCommandePlan = (id: IdCommandePlan) => id === "exporter-facades-communes" && facadesOccupe
+    ? { disponible: false, motif: "planche.plan.f105.captures" as const }
+    : disponibilitePlan(id, { dessin: id === "exporter-facades-communes" ? !!boiteDuDessin(hist.present.modele) : !(apercuPlan?.vide ?? false),
+        motifChoisi: motifChoisi !== null, lecture: readOnly });
   const operationMotif = (r: ResultatMotif, libelle: string, message: string | null) => {
     if (!r.ok) return setErreurPlan(t(`planche.plan.erreur.${r.erreur === "fichier" ? "absent" : r.erreur}`));
     setErreurPlan(null);
@@ -7040,6 +7049,55 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "motifs-hachure") {
       setPanneau("plan-vectoriel");
       window.setTimeout(() => titreMotifsRef.current?.focus(), 0);
+      return;
+    }
+    if (id === "exporter-facades-communes") {
+      if (facadesOccupeRef.current) return;
+      setPanneau("plan-vectoriel");
+      setErreurPlan(null);
+      setNotePlan(null);
+      const m = histRef.current.present.modele;
+      const r = facadesEchelleCommune(m, optionsPlan.echelle);
+      if (!r.ok) return setErreurPlan(t(`planche.plan.f105.erreur.${r.erreur}`));
+      const fichier = `${nomFichierPlanche()}-facades-1-${optionsPlan.echelle}.zip`;
+      const emettre = (images: readonly PasseImageFacade[] = []) => {
+        const archive = archiverFacadesCommunes(r.facades, new Date(), images);
+        telechargerFichier(new Blob([archive as BlobPart], { type: "application/zip" }), fichier);
+        noterEmissionRef.current("ZIP", fichier, "emission");
+        setNotePlan(t("planche.plan.f105.exporte", { fichier, echelle: String(optionsPlan.echelle) }));
+      };
+      if (!facadesImages) return emettre();
+      const vue = vueRef.current;
+      const boite = boiteDuDessin(m);
+      if (!vue || !boite || cheminRef.current.length) return setErreurPlan(t("planche.plan.f105.erreur.image"));
+      facadesOccupeRef.current = true;
+      setFacadesOccupe(true);
+      const opts = vue.lireOptions();
+      // On restitue le style avant d'attendre les PNG : aucune caméra ni option n'est laissée dans un état intermédiaire.
+      const aCapturer = async () => {
+        const images: PasseImageFacade[] = [];
+        for (const modeFace of ["ombre", "monochrome", "filaire", "lignes-cachees"] as const) {
+          if (histRef.current.present.modele !== m || vueRef.current !== vue) throw new Error("model-changed");
+          let capture: Promise<Blob | null>[];
+          const avant = vue.lireOptions();
+          try {
+            vue.majOptions({ modeFace, ombres: modeFace === "ombre" ? opts.ombres : false, aretes: true,
+              aretesArriere: false, rayonsX: false, objetsMasques: false, geometrieMasquee: false });
+            capture = r.facades.vues.map((p) => vue.capturerFacadeOrthographique(p.axeVue, p.cadre, boite));
+          } finally { vue.majOptions(avant); }
+          const pngs = await Promise.all(capture);
+          for (const [i, png] of pngs.entries()) {
+            if (!png) throw new Error("capture");
+            images.push({ facade: r.facades.vues[i]!.id, passe: modeFace, png: new Uint8Array(await png.arrayBuffer()) });
+          }
+        }
+        if (histRef.current.present.modele !== m || vueRef.current !== vue) throw new Error("model-changed");
+        emettre(images);
+      };
+      void aCapturer().catch(() => setErreurPlan(t("planche.plan.f105.erreur.image"))).finally(() => {
+        facadesOccupeRef.current = false;
+        setFacadesOccupe(false);
+      });
       return;
     }
     if (id === "exporter-plan-svg") {
@@ -17495,6 +17553,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   choisi={motifChoisi}
                   lecture={readOnly}
                   onOptions={setOptionsPlan}
+                  facadesImages={facadesImages}
+                  onFacadesImages={setFacadesImages}
+                  facadesOccupe={facadesOccupe}
                   onChoisir={(id) => { setMotifChoisi(id); setErreurPlan(null); }}
                   onModifierMotif={modifierUnMotif}
                   onAssocier={associerUnMotif}

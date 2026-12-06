@@ -104,6 +104,7 @@ export * from "./evenements-extensions.js";
 export * from "./fichiers-extensions.js";
 export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
+export * from "./facades-communes.js";
 export * from "./feuilles.js";
 export * from "./vues-derivees.js";
 export * from "./echelles.js";
