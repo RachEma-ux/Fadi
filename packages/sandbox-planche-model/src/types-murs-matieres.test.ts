@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { CoucheMur } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { type Modele, contexte, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { nettoyerModele } from "./controle.js";
 import { bilanRemplacement, emploiMatieres, remplacerMatiere, supprimerMatiere } from "./matieres.js";
 import { murIntact, mursDuModele, poserMurs } from "./murs.js";
 import { creerTypeMur, estTypeMur, modifierTypeMur, murConformeAuType } from "./types-murs.js";
@@ -109,5 +110,11 @@ describe("F12 lot 1d : matière d'une couche de mur", () => {
     expect(emploiMatieres(t.modele)["mp"]).toEqual({ faces: 0, objets: 0, couches: 1 });
     const r = remplacerMatiere(t.modele, "mp", "mb");
     expect(r.ok && r.modele.annotations!.typesMurs![t.id]!.couches).toEqual([{ nom: null, epaisseur: 0.1, materiau: "mb" }]);
+  });
+  it("le nettoyage garde la matière d'une couche, même sans mur posé (relecture Codex #745)", () => {
+    const t = ok(creerTypeMur(avecMatieres(modeleVide()), "Mur ext. 238", COUCHES));
+    const r = nettoyerModele(t.modele);
+    expect(Object.keys(r.modele.annotations!.materiaux!).sort()).toEqual(["mb", "ml"]);
+    expect(r.retires.materiauxInutilises).toBe(1);
   });
 });
