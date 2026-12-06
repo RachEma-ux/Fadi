@@ -1800,7 +1800,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-coloris node apps/web/e2e/planche-coloris.mjs 2>&1 | tee -a e2e.log
       - name: Recette F12 lot 1d, matière par couche de mur — colonne Matière des Types de murs (aucune par défaut, matières de la Planche), « était » et alerte, Appliquer en un pas, chaque couche peinte, Info entité, mur intact, emploi « couche de type de mur », suppression avec report, relecture par le serveur, téléphone (apps/web/e2e/planche-couches-matieres.mjs)
-        if: ${{ matrix.shard == 'planche-suite' }}
+        if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-couches-matieres node apps/web/e2e/planche-couches-matieres.mjs 2>&1 | tee -a e2e.log
