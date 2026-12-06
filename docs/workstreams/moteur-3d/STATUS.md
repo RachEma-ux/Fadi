@@ -11,6 +11,11 @@ Mis à jour : 2026-12-20 (UTC).
 - **Reporté sur main `465f026c`, non fusionné.** Stock `38ykf3-m11` (`d803d49d`, 6.12). Calques et éclairages locaux animés dans le lecteur partagé : `presentation-calques.ts`, `lecteur-calques.ts`, fiches `LOT11-RACCORDEMENT-C2-CALQUES.md` et `RECETTE-11-C2-CALQUES.md`.
 - Mouvement réduit : main porte déjà A6b (Dot, item 104, `c5d229a2`). Le lecteur garde ce branchement ; `progressionAfficheeLecteur` du lot 11 reste exportée et testée, sans être branchée. Preuves : tests ciblés modèle et web, typecheck modèle et web ; aucune recette visuelle.
 
+## Mission #682 lot 03, picking et GPU dans l'Atelier et la Planche (20.12.2026)
+
+- **Reporté sur main `465f026c`, non fusionné.** Stock `38ykf3-m03` (`70e81eaf`, 6.12). La table de picking commune et le registre des ressources GPU sont adoptés dans l'Atelier (`scene3d.ts`) et la Planche (`vue-planche.ts`, outils de sélection). Fiches : `RECETTE-03-ADOPTION-PICKING-GPU.md` et `adoption-hotes.test.ts`.
+- Preuves du report : tests ciblés web et modèle, typecheck modèle et web. Recettes Chromium à rejouer à l'intégration.
+
 ## G17, diagramme multicouche des Études (20.12.2026)
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
@@ -235,7 +240,7 @@ Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification,
 
 ### Étape 3 — Désignation et ressources GPU
 
-La navigation de l’étape 2 est intégrée dans main par #690 (ca2b60fd). L’étape 3 déplace la table triangle–objet et les fonctions GPU avec leurs tests dans `lib/moteur-3d`. Studio garde sa scène incrémentale et appelle les mêmes fonctions. La matrice EX-101 suit les deux primitives à leur nouvel emplacement. Le suivi de la CI et la recette navigateur restent associés à la PR de l’étape 3.
+La navigation de l’étape 2 est intégrée par #690 (ca2b60fd) et l’extraction Studio par #691 (976682d). Le [candidat de raccordement Atelier/Planche](RECETTE-03-ADOPTION-PICKING-GPU.md) est distinct et part de `185fcbd8`. Il ne remplace ni le picking métier de Planche ni les ressources partagées de Studio. Pas de CI, de fusion, de recette Chromium ou de préproduction attestées pour ce candidat.
 
 ## Incrément 2D des zones GeoData
 

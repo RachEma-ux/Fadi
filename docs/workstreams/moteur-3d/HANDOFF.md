@@ -15,6 +15,15 @@ Mis à jour : 2026-12-20 (UTC).
 - Résolution : le mouvement réduit d'A6b est conservé (`mediaMouvement`, `cameraLecteurSansTransition`). Les calques du lot 11 y sont ajoutés : `brancherCalquesLecteur`, la pose à chaque image et le décalage des étiquettes.
 - À décider à l'intégration : garder ou retirer `progressionAfficheeLecteur`, qui fait doublon avec A6b. Recette visuelle du mouvement réduit et des calques à jouer.
 
+## Checkpoint Mission #682 lot 03, picking et GPU (20.12.2026)
+
+- Report du stock `38ykf3-m03` sur main `465f026c`, avec trois conflits.
+- `scene3d.ts` : main a regroupé les lots par `regrouperEnLots` et `geometrieDuLot` ; le lot 03 y attache sa table `tablePicking`, construite depuis `lot.maillages`, et inscrit ses géométries dans `ProprietairesGpu`.
+- `vue-planche.ts` : la libération du relief de main et celle des groupes transitoires du lot 03 sont gardées toutes les deux.
+- `independance.test.ts` : picking et ressources GPU sont ajoutés aux imports admis de main.
+- Fixture de `adoption-hotes.test.ts` : largeur, hauteur et caméra sont lues sur `lecteur`, depuis le lecteur commun de main.
+- À rejouer : les recettes Chromium atelier-nouveau, atelier-canevas, planche-objets et planche-filtre-selection.
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).
@@ -158,7 +167,7 @@ Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire lié
 
 ### Étape 3 — Point de reprise
 
-Branche `feat/558-picking-gpu`, base `ca2b60fd` après #690. Vérifier les recettes Studio avant de préparer l’initialisation commune WebGL2/WebGPU de l’étape 4.
+Extraction de Studio dans #691, après #690. Candidat suivant : [adoption précise par hôte et recette](RECETTE-03-ADOPTION-PICKING-GPU.md) sur `185fcbd8`. Vérifier les témoins des deux hôtes et le retour de ressources avant de préparer l’initialisation commune de l’étape 4.
 
 ## Incrément 2D des zones GeoData
 

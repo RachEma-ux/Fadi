@@ -1,0 +1,10 @@
+TypeScript modèle (exit): 0
+TypeScript Web (exit): 0
+=== Web ===
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Duration  6.72s (transform 81%, import 17%, tests 2%)
+=== Modèle Planche ===
+ Test Files  47 passed (47)
+      Tests  475 passed (475)
+   Duration  3.74s (transform 43%, tests 29%, import 27%, worker 1%)
