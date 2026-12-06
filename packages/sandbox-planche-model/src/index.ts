@@ -187,3 +187,8 @@ export * from "./revision-feuille.js";
 
 export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
+
+export * from "./chantier-feuille.js";
+export * from "./edition-chantier-feuille.js";
+export * from "./chantier-feuille-rendu.js";
+export * from "./comparaison-documentaire.js";

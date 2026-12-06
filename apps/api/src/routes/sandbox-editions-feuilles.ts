@@ -2,7 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import QRCode from "qrcode";
-import { cadrerNuagesRevision, comparerInstantanesRevision, composerFeuille, etatsGabaritDocumentaire, hachuresTropDenses, IDENTIFIANT_PLANCHE, lireModelePlanche, pdfFeuilles, relirePdf, type LibellesFeuille, type InstantaneRevision, type PrimitiveFeuille } from "@parcours/sandbox-planche-model";
+import { cadrerNuagesRevision, comparerInstantanesRevision, composerFeuille, etatsGabaritDocumentaire, hachuresTropDenses, IDENTIFIANT_PLANCHE, lireModelePlanche, pagesProcesVerbal, pdfFeuilles, relirePdf, type LibellesFeuille, type InstantaneRevision, type PrimitiveFeuille } from "@parcours/sandbox-planche-model";
 import { ServiceRefuse, exigerUsage, sourcePubliee, terrainActive } from "../lib/geodata/terrain/services.js";
 import { geodataActive } from "../lib/geodata/acces.js";
 import { pool } from "../db/client.js";
@@ -173,9 +173,11 @@ sandboxEditionsFeuillesRouter.post("/:id/feuilles/:feuille/editions", async (req
     const ancien = courant.rows[0]?.instantane;
     const instantane = page.revision!;
     const nuages = ancien ? tracerNuages(ancien, instantane, entree.indice) : [];
-    const pdf = Buffer.from(pdfFeuilles([{ ...page, primitives: [...page.primitives, ...nuages] }], nom));
+    const pv = pagesProcesVerbal(modele,f,page);
+    if (!pv.ok) { await db.query("ROLLBACK"); return void res.status(422).json({ error: "pv_source_indisponible" }); }
+    const pdf = Buffer.from(pdfFeuilles([{ ...page, primitives: [...page.primitives, ...nuages] }, ...pv.pages], nom));
     const lu = relirePdf(pdf);
-    if (!lu || lu.pages.length !== 1 || !lu.sansAjustement) {
+    if (!lu || lu.pages.length !== 1 + pv.pages.length || !lu.sansAjustement) {
       await db.query("ROLLBACK"); return void res.status(422).json({ error: "sortie_non_imprimable" });
     }
     if (pdf.byteLength > maxPdf) { await db.query("ROLLBACK"); return void res.status(413).json({ error: "pdf_trop_volumineux" }); }
