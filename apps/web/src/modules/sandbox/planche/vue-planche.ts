@@ -36,6 +36,9 @@ interface EntreeTextureMatiere {
   chargee: boolean;
   cle: string | null;
   demandee: string | null;
+  /** (F12, lot 6) Copie de la Planche déjà demandée (longueur et fin du data URI) : une réduction, Annuler ou « Revenir à
+   *  l'original » la remplacent sous la même empreinte, et la vue doit la recharger. */
+  copie: string | null;
   readonly enAttente: Set<THREE.MeshLambertMaterial>;
   t: TextureMatiere;
   faces: readonly FaceVisible[];
@@ -1794,7 +1797,7 @@ export class VuePlanche {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.anisotropy = 4;
-      x = { texture, chargee: false, cle: null, demandee: null, enAttente: new Set(), t, faces, besoin: null, charger: () => undefined };
+      x = { texture, chargee: false, cle: null, demandee: null, copie: null, enAttente: new Set(), t, faces, besoin: null, charger: () => undefined };
       this.texturesMatieres.set(t.empreinte, x);
     }
     const entree = x;
@@ -1823,7 +1826,13 @@ export class VuePlanche {
       });
     };
     entree.charger = charger;
-    if (image && !entree.chargee && entree.demandee === null) charger(image, "planche");
+    // La copie de la Planche se (re)charge quand elle change, tant qu'aucune image du serveur ne l'a remplacée (en ligne,
+    // le dérivé ou l'original servis restent préférés, lot 5c).
+    const copie = image ? `${image.length}:${image.slice(-48)}` : null;
+    if (image && copie !== entree.copie && (entree.cle === null || entree.cle === "planche")) {
+      entree.copie = copie;
+      charger(image, "planche");
+    } else if (image && !entree.chargee && entree.demandee === null) charger(image, "planche");
     entree.besoin = null;
     this.resoudreResolution(entree);
     return entree;
@@ -1870,6 +1879,13 @@ export class VuePlanche {
   sourcesTextures(): Record<string, string | null> {
     const r: Record<string, string | null> = {};
     for (const [e, x] of this.texturesMatieres) r[e] = x.cle;
+    return r;
+  }
+
+  /** (F12, lot 6) Largeur en pixels de l'image chargée pour chaque texture (recette : la copie réduite est bien dessinée). */
+  largeursTextures(): Record<string, number | null> {
+    const r: Record<string, number | null> = {};
+    for (const [e, x] of this.texturesMatieres) r[e] = x.chargee ? ((x.texture.image as { width?: number } | null)?.width ?? null) : null;
     return r;
   }
 

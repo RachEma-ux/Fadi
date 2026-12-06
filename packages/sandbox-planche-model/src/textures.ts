@@ -64,6 +64,17 @@ export interface ImageTexture {
   readonly empreinte: string;
   /** data:image/png|jpeg;base64,… */
   readonly image: string;
+  /**
+   * (F12, lot 6) Copie réduite : pixels de l'image gardée, plus petits que ceux de l'original (`TextureMatiere`), qui
+   * reste archivé sous la même empreinte (bibliothèque, serveur) ; absente = copie entière.
+   */
+  readonly reduction?: ReductionTexture;
+}
+
+/** (F12, lot 6) Pixels d'une copie réduite. */
+export interface ReductionTexture {
+  readonly largeurPx: number;
+  readonly hauteurPx: number;
 }
 
 export const cleImageTexture = (empreinte: string): Id => `tx-${empreinte}`;
@@ -93,8 +104,15 @@ export function estImageTexture(id: Id, v: unknown): v is ImageTexture {
   const t = v as Record<string, unknown>;
   return (
     typeof t["empreinte"] === "string" && RE_EMPREINTE.test(t["empreinte"]) && t["id"] === id && id === cleImageTexture(t["empreinte"]) &&
-    typeof t["image"] === "string" && t["image"].length <= IMAGE_TEXTURE_MAX && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t["image"])
+    typeof t["image"] === "string" && t["image"].length <= IMAGE_TEXTURE_MAX && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(t["image"]) &&
+    (t["reduction"] === undefined || estReduction(t["reduction"]))
   );
+}
+
+function estReduction(v: unknown): v is ReductionTexture {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  return Object.keys(r).every((k) => k === "largeurPx" || k === "hauteurPx") && estPx(r["largeurPx"]) && estPx(r["hauteurPx"]);
 }
 
 // --- Lecture des en-têtes d'image (PNG, JPEG) ------------------------------------------------------------------------
@@ -365,4 +383,121 @@ export function choisirDerive(derives: readonly EtatDerive[], voulu: NiveauDeriv
   for (const niveau of candidats)
     for (const format of formats) if (derives.some((d) => d.niveau === niveau && d.format === format && d.etat === "pret")) return { niveau, format };
   return null;
+}
+
+// --- (F12, lot 6) Poids des textures, réduction annulable, textures manquantes ---------------------------------------
+
+/** Octets d'une image en data URI (base64 décodé). */
+export function octetsDataUri(image: string): number {
+  const i = image.indexOf(",");
+  const b64 = i < 0 ? "" : image.slice(i + 1);
+  const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - pad);
+}
+
+/** Une image employée par les matières du modèle : qui l'emploie, et la copie gardée dans la Planche. */
+export interface TextureDuModele {
+  readonly empreinte: string;
+  /** Texture de la première matière qui l'emploie (pixels et type de l'original, taille réelle, licence). */
+  readonly texture: TextureMatiere;
+  readonly matieres: readonly { readonly id: Id; readonly nom: string; readonly couleur: string }[];
+  /** Faces (recto ou verso) et objets peints avec l'une de ces matières. */
+  readonly faces: number;
+  readonly objets: number;
+  /** Copie gardée dans la Planche (octets et réduction) ; `null` : aucune (servie par le serveur, ou manquante). */
+  readonly copie: { readonly octets: number; readonly reduction: ReductionTexture | null } | null;
+}
+
+/**
+ * Relevé des textures du modèle (Info modèle, section Textures) : une ligne par image employée par au moins une matière,
+ * triée par nom de la première matière. `emploi` : faces et objets de chaque matière (`emploiMatieres`).
+ */
+export function releveTextures(m: Modele, emploi: Readonly<Record<string, { readonly faces: number; readonly objets: number }>>): readonly TextureDuModele[] {
+  const par = new Map<string, { texture: TextureMatiere; matieres: { id: Id; nom: string; couleur: string }[]; faces: number; objets: number }>();
+  for (const x of Object.values(m.annotations?.materiaux ?? {})) {
+    if (!x.texture) continue;
+    const l = par.get(x.texture.empreinte) ?? { texture: x.texture, matieres: [], faces: 0, objets: 0 };
+    l.matieres.push({ id: x.id, nom: x.nom, couleur: x.couleur });
+    l.faces += emploi[x.id]?.faces ?? 0;
+    l.objets += emploi[x.id]?.objets ?? 0;
+    par.set(x.texture.empreinte, l);
+  }
+  return [...par.entries()]
+    .map(([empreinte, l]) => {
+      const img = m.annotations?.textures?.[cleImageTexture(empreinte)];
+      return { empreinte, ...l, copie: img ? { octets: octetsDataUri(img.image), reduction: img.reduction ?? null } : null };
+    })
+    .sort((a, b) => a.matieres[0]!.nom.localeCompare(b.matieres[0]!.nom, "fr"));
+}
+
+/** Pixels de la copie gardée (réduite ou entière). */
+export const pixelsCopie = (t: TextureMatiere, img: Pick<ImageTexture, "reduction"> | undefined): ReductionTexture => img?.reduction ?? { largeurPx: t.largeurPx, hauteurPx: t.hauteurPx };
+
+/**
+ * Niveaux de réduction proposés pour une copie : ceux des dérivés du lot 5c (`NIVEAUX_DERIVES`), strictement plus petits
+ * que la copie actuelle, du plus grand au plus petit ; jamais agrandie.
+ */
+export function niveauxReduction(t: TextureMatiere, img: Pick<ImageTexture, "reduction"> | undefined): readonly { readonly niveau: NiveauDerive; readonly largeurPx: number; readonly hauteurPx: number }[] {
+  const actuel = pixelsCopie(t, img);
+  const cote = Math.max(actuel.largeurPx, actuel.hauteurPx);
+  return NIVEAUX_DERIVES.filter((n) => n.cote < cote)
+    .map((n) => {
+      const d = dimensionsDerive({ largeur: t.largeurPx, hauteur: t.hauteurPx }, n.id);
+      return { niveau: n.id, largeurPx: d.largeur, hauteurPx: d.hauteur };
+    })
+    .reverse();
+}
+
+/** Poids des copies si l'image `cle` était remplacée par `image`. */
+const poidsAvec = (m: Modele, cle: Id, image: string): number =>
+  Object.values(m.annotations?.textures ?? {}).reduce((s, x) => s + (x.id === cle ? 0 : x.image.length), 0) + image.length;
+
+export type ResultatReduction = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly motif: "sans-copie" | "pixels" | "image" | "budget" };
+
+/**
+ * Réduit la copie gardée d'une texture, en un pas : `image` (même type que l'original, aux pixels `pixels`, plus petits
+ * que la copie actuelle) remplace la copie sous la même empreinte. Refusé si la texture n'a pas de copie, si les pixels ne
+ * réduisent pas, si l'image est mal formée, ou si le total des images dépasserait le budget de la Planche (un nouvel
+ * encodage peut peser plus lourd que l'original, même à pixels réduits).
+ */
+export function reduireTexture(m: Modele, empreinte: string, image: string, pixels: ReductionTexture): ResultatReduction {
+  const cle = cleImageTexture(empreinte);
+  const img = m.annotations?.textures?.[cle];
+  const t = Object.values(m.annotations?.materiaux ?? {}).find((x) => x.texture?.empreinte === empreinte)?.texture;
+  if (!img || !t) return { ok: false, motif: "sans-copie" };
+  const actuel = pixelsCopie(t, img);
+  if (!(pixels.largeurPx <= actuel.largeurPx && pixels.hauteurPx <= actuel.hauteurPx && Math.max(pixels.largeurPx, pixels.hauteurPx) < Math.max(actuel.largeurPx, actuel.hauteurPx))) return { ok: false, motif: "pixels" };
+  const nouvelle: ImageTexture = { id: cle, empreinte, image, reduction: { largeurPx: pixels.largeurPx, hauteurPx: pixels.hauteurPx } };
+  if (!image.startsWith(`data:${t.type};`) || !estImageTexture(cle, nouvelle)) return { ok: false, motif: "image" };
+  if (poidsAvec(m, cle, image) > IMAGES_TEXTURES_MAX_PLANCHE) return { ok: false, motif: "budget" };
+  return {
+    ok: true,
+    modele: modifierAnnotations(m, (a) => {
+      a.textures[cle] = nouvelle;
+    }).modele,
+  };
+}
+
+export type RetourOriginal = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly motif: "sans-reduction" | "image" | "trop-grande" | "budget" };
+
+/**
+ * Revient à l'original d'une copie réduite, en un pas : `image` (data URI de l'original, dont l'appelant a vérifié
+ * l'empreinte) remplace la copie. Refusé si l'original ne voyage pas dans la Planche (plus de 4 096 px) ou ne tient
+ * plus dans le budget des images.
+ */
+export function revenirOriginalTexture(m: Modele, empreinte: string, image: string): RetourOriginal {
+  const cle = cleImageTexture(empreinte);
+  const img = m.annotations?.textures?.[cle];
+  const t = Object.values(m.annotations?.materiaux ?? {}).find((x) => x.texture?.empreinte === empreinte)?.texture;
+  if (!img?.reduction || !t) return { ok: false, motif: "sans-reduction" };
+  if (!textureEmbarquable(t)) return { ok: false, motif: "trop-grande" };
+  const entiere: ImageTexture = { id: cle, empreinte, image };
+  if (!image.startsWith(`data:${t.type};`) || !estImageTexture(cle, entiere)) return { ok: false, motif: "image" };
+  if (poidsAvec(m, cle, image) > IMAGES_TEXTURES_MAX_PLANCHE) return { ok: false, motif: "budget" };
+  return {
+    ok: true,
+    modele: modifierAnnotations(m, (a) => {
+      a.textures[cle] = entiere;
+    }).modele,
+  };
 }

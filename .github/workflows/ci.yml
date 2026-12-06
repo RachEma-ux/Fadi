@@ -1776,6 +1776,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-textures-servies node apps/web/e2e/planche-textures-servies.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 6, poids des textures et textures manquantes — section Textures d'Info modèle (copie entière, servie par le serveur, manquante), poids et jauge du budget, Réduire aux niveaux des dérivés en un pas, Annuler, Revenir à l'original relu sur le serveur, Sélectionner ses faces, avis avant le lien de consultation et avant l'export .planche, téléphone (apps/web/e2e/planche-poids-textures.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-poids-textures node apps/web/e2e/planche-poids-textures.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
