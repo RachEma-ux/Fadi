@@ -77,7 +77,11 @@ export function resoudreFicheQualifiee(nom: string, dossier: string | null = dos
   try { fiche = JSON.parse(octets.toString("utf8")) as Record<string, unknown>; } catch { return ABSENTE; }
   const version = fiche["version"] as Record<string, unknown> | undefined;
   if (fiche["cle"] !== nom || !version || typeof version !== "object") return ABSENTE;
-  const relatifs = [version["fichier"], (version["tableau"] as Record<string, unknown> | undefined)?.["fichier"]]
+  // Tout fichier que la chaîne d'import lit compte dans le budget : données, tableau et annexes (douars, concepts,
+  // tableau de bord, prix publiés).
+  const annexes = version["annexes"] && typeof version["annexes"] === "object" ? Object.values(version["annexes"] as Record<string, unknown>) : [];
+  const relatifs = [version["fichier"], (version["tableau"] as Record<string, unknown> | undefined)?.["fichier"],
+    ...annexes.map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>)["fichier"] : undefined))]
     .filter((f): f is string => typeof f === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$/.test(f) && !f.includes(".."));
   const livres = relatifs.map((f) => join(dossier, f));
   const toutLivre = typeof version["fichier"] === "string" && livres.every((f) => existsSync(f));

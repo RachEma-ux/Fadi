@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS geodata_acquisitions_executions (
   cree_le timestamptz NOT NULL DEFAULT now(),
   demarre_le timestamptz,
   bail_expire_le timestamptz,
+  -- Jeton de la prise en cours : seule l'instance qui le détient renouvelle le bail et consigne l'issue.
+  bail_jeton text,
   termine_le timestamptz,
   stockage text CONSTRAINT geodata_acquisitions_executions_stockage_ck CHECK (stockage IS NULL OR stockage IN ('versions-publiees', 'cache-borne', 'aucune-copie')),
   octets bigint CONSTRAINT geodata_acquisitions_executions_octets_ck CHECK (octets IS NULL OR octets >= 0),

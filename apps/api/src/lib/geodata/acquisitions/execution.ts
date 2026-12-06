@@ -16,10 +16,11 @@
  */
 import { sortieRefusee } from "../confidentialite.js";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   appelExterne, budgetDepasse, stockagePour, transitionPlan, type Stockage, type TypeCible,
 } from "@parcours/geodata-model";
@@ -74,9 +75,15 @@ export interface OptionsTravailleur {
   readonly garde?: GardeSortie;
   /** Durée du bail d'une exécution prise (ms) ; à son expiration, une autre instance la reprend. */
   readonly bailMs?: number;
+  /**
+   * Connexion distincte qui renouvelle le bail pendant le travail de l'adaptateur (tous les tiers de bail) : un adaptateur
+   * plus long que le bail n'est pas repris par une autre instance. Absente : le bail n'est pas renouvelé (tests).
+   */
+  readonly renouvellement?: Pick<Pool, "query">;
 }
 
-export type IssueExecution = "aucune" | "terminee" | "echouee" | "annulee";
+/** « supplantee » : le bail a été repris par une autre instance ; cette instance ne modifie ni l'exécution ni le plan. */
+export type IssueExecution = "aucune" | "terminee" | "echouee" | "annulee" | "supplantee";
 
 const BAIL_DEFAUT_MS = 30 * 60 * 1000;
 
@@ -97,11 +104,15 @@ async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> 
   }
 }
 
+/** Jeton de bail : chaque prise en pose un ; seule l'instance qui le détient écrit l'issue de l'exécution. */
+const CLAUSE_BAIL = "id = $1 AND etat = 'en-cours' AND bail_jeton = $2";
+
 /** Échec consigné : exécution « échouée », plan « échoué » s'il est encore en cours, provenance et journal. */
-async function echouer(c: PoolClient, executionId: string, planId: string, acteur: string | null, message: string, motifs: readonly string[] = []): Promise<IssueExecution> {
+async function echouer(c: PoolClient, executionId: string, jeton: string, planId: string, acteur: string | null, message: string, motifs: readonly string[] = []): Promise<IssueExecution> {
   return enTransaction(c, async () => {
     const [p] = (await c.query<LignePlan>(SQL_PLAN_VERROU, [planId])).rows;
-    await c.query("UPDATE geodata_acquisitions_executions SET etat = 'echouee', termine_le = now(), bail_expire_le = NULL, erreur = $2 WHERE id = $1", [executionId, message.slice(0, 2000)]);
+    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'echouee', termine_le = now(), bail_expire_le = NULL, erreur = $3 WHERE ${CLAUSE_BAIL}`, [executionId, jeton, message.slice(0, 2000)]);
+    if (!maj.rowCount) return "supplantee" as const;
     if (p && transitionPlan(p.etat, "echouer", false).ok) {
       await c.query("UPDATE geodata_acquisitions_plans SET etat = 'echoue', motifs = CASE WHEN cardinality($2::text[]) > 0 THEN $2::text[] ELSE motifs END, maj_le = now() WHERE id = $1", [planId, motifs]);
     }
@@ -117,30 +128,48 @@ async function echouer(c: PoolClient, executionId: string, planId: string, acteu
  * plan annulé pendant l'exécution n'est pas marqué terminé).
  */
 export async function traiterUneExecution(c: PoolClient, o: OptionsTravailleur): Promise<IssueExecution> {
+  const bailMs = o.bailMs ?? BAIL_DEFAUT_MS;
+  const jeton = randomUUID();
   const prise = await enTransaction(c, async () => {
     const [e] = (await c.query<{ id: string; plan_id: string; tentative: number; lance_par: string | null }>(SQL_PRENDRE_EXECUTION)).rows;
     if (!e) return null;
     await c.query(
-      "UPDATE geodata_acquisitions_executions SET etat = 'en-cours', demarre_le = coalesce(demarre_le, now()), bail_expire_le = now() + make_interval(secs => $2::float8 / 1000) WHERE id = $1",
-      [e.id, o.bailMs ?? BAIL_DEFAUT_MS],
+      "UPDATE geodata_acquisitions_executions SET etat = 'en-cours', demarre_le = coalesce(demarre_le, now()), bail_expire_le = now() + make_interval(secs => $2::float8 / 1000), bail_jeton = $3 WHERE id = $1",
+      [e.id, bailMs, jeton],
     );
     return e;
   });
   if (!prise) return "aucune";
+  // Bail renouvelé tant que cette instance travaille, sur une connexion distincte (hors des transactions de l'adaptateur).
+  const renouveler = o.renouvellement;
+  const minuterie = renouveler ? setInterval(() => {
+    void renouveler.query(
+      `UPDATE geodata_acquisitions_executions SET bail_expire_le = now() + make_interval(secs => $3::float8 / 1000) WHERE ${CLAUSE_BAIL}`,
+      [prise.id, jeton, bailMs],
+    ).catch(() => undefined);
+  }, Math.max(1000, Math.floor(bailMs / 3))) : null;
+  try {
+    return await traiterPrise(c, o, prise, jeton);
+  } finally {
+    if (minuterie) clearInterval(minuterie);
+  }
+}
+
+async function traiterPrise(c: PoolClient, o: OptionsTravailleur, prise: { id: string; plan_id: string; tentative: number; lance_par: string | null }, jeton: string): Promise<IssueExecution> {
   const acteur = prise.lance_par;
   const [plan] = (await c.query<LignePlan>(SQL_PLAN, [prise.plan_id])).rows;
   if (!plan || plan.etat !== "en-cours") {
-    await c.query("UPDATE geodata_acquisitions_executions SET etat = 'annulee', termine_le = now(), bail_expire_le = NULL, erreur = 'Plan qui n''est plus en cours : rien n''est exécuté.' WHERE id = $1", [prise.id]);
-    return "annulee";
+    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'annulee', termine_le = now(), bail_expire_le = NULL, erreur = 'Plan qui n''est plus en cours : rien n''est exécuté.' WHERE ${CLAUSE_BAIL}`, [prise.id, jeton]);
+    return maj.rowCount ? "annulee" : "supplantee";
   }
   // Porte réévaluée côté serveur : une activation révoquée, une fiche modifiée ou un droit retiré arrête tout.
   const verdict = await evaluerEnBase(c, demandeDe(plan), o.resoudre);
-  if (!verdict.admissible) return echouer(c, prise.id, plan.id, acteur, `Conditions qui ne tiennent plus : ${verdict.motifs.join(", ")}.`, verdict.motifs);
+  if (!verdict.admissible) return echouer(c, prise.id, jeton, plan.id, acteur, `Conditions qui ne tiennent plus : ${verdict.motifs.join(", ")}.`, verdict.motifs);
   const fiche = o.resoudre({ type: plan.cible_type, fiche: plan.cible_fiche });
   const refus = (o.garde ?? gardePorteePrivee)(plan, fiche);
-  if (refus) return echouer(c, prise.id, plan.id, acteur, refus, ["confidentialite"]);
+  if (refus) return echouer(c, prise.id, jeton, plan.id, acteur, refus, ["confidentialite"]);
   const adaptateur = o.adaptateurs.find((a) => a.type === plan.cible_type);
-  if (!adaptateur) return echouer(c, prise.id, plan.id, acteur, `Aucun adaptateur « ${plan.cible_type} » dans ce travailleur.`, ["adaptateur"]);
+  if (!adaptateur) return echouer(c, prise.id, jeton, plan.id, acteur, `Aucun adaptateur « ${plan.cible_type} » dans ce travailleur.`, ["adaptateur"]);
   const [l] = acteur ? (await c.query<{ email: string }>("SELECT email FROM users WHERE id = $1", [acteur])).rows : [];
   await provenance(c, plan.id, "execution.demarree", acteur, { executionId: prise.id, fiche: plan.cible_fiche, adresse: fiche.adresse, details: { tentative: prise.tentative, modalite: plan.modalite, versionRef: fiche.versionRef } });
 
@@ -148,21 +177,23 @@ export async function traiterUneExecution(c: PoolClient, o: OptionsTravailleur):
   try {
     r = await adaptateur.executer({ client: c, plan, execution: { id: prise.id, tentative: prise.tentative }, fiche, lanceur: { id: acteur, courriel: l?.email ?? null } });
   } catch (e) {
-    return echouer(c, prise.id, plan.id, acteur, (e as Error).message || String(e));
+    return echouer(c, prise.id, jeton, plan.id, acteur, (e as Error).message || String(e));
   }
   const depasse = budgetDepasse({ octets: Number(plan.budget_octets), requetes: plan.budget_requetes }, { octets: r.octets ?? 0, requetes: r.requetes ?? 0 });
-  if (depasse) return echouer(c, prise.id, plan.id, acteur, depasse, ["budget"]);
-  if (r.stockage !== stockagePour(plan.modalite)) return echouer(c, prise.id, plan.id, acteur, `Stockage « ${r.stockage} » différent de celui de la modalité : rien n'est consigné comme terminé.`);
+  if (depasse) return echouer(c, prise.id, jeton, plan.id, acteur, depasse, ["budget"]);
+  if (r.stockage !== stockagePour(plan.modalite)) return echouer(c, prise.id, jeton, plan.id, acteur, `Stockage « ${r.stockage} » différent de celui de la modalité : rien n'est consigné comme terminé.`);
 
   return enTransaction(c, async () => {
     const [p] = (await c.query<LignePlan>(SQL_PLAN_VERROU, [plan.id])).rows;
     const annule = p?.etat !== "en-cours";
-    await c.query(
-      `UPDATE geodata_acquisitions_executions SET etat = $2, termine_le = now(), bail_expire_le = NULL, stockage = $3, octets = $4, requetes = $5, empreinte = $6,
-         ressource = $7, resultat = $8, erreur = CASE WHEN $2 = 'annulee' THEN 'Plan annulé pendant l''exécution : le résultat reste dans sa chaîne de revue.' ELSE NULL END
-       WHERE id = $1`,
-      [prise.id, annule ? "annulee" : "terminee", r.stockage, r.octets, r.requetes, r.empreinte, r.ressource, JSON.stringify(r.details)],
+    const maj = await c.query(
+      `UPDATE geodata_acquisitions_executions SET etat = $3, termine_le = now(), bail_expire_le = NULL, stockage = $4, octets = $5, requetes = $6, empreinte = $7,
+         ressource = $8, resultat = $9, erreur = CASE WHEN $3 = 'annulee' THEN 'Plan annulé pendant l''exécution : le résultat reste dans sa chaîne de revue.' ELSE NULL END
+       WHERE ${CLAUSE_BAIL}`,
+      [prise.id, jeton, annule ? "annulee" : "terminee", r.stockage, r.octets, r.requetes, r.empreinte, r.ressource, JSON.stringify(r.details)],
     );
+    // Bail repris par une autre instance (processus jugé arrêté) : elle seule consigne l'issue.
+    if (!maj.rowCount) return "supplantee" as const;
     if (!annule) await c.query("UPDATE geodata_acquisitions_plans SET etat = 'termine', maj_le = now() WHERE id = $1", [plan.id]);
     await provenance(c, plan.id, annule ? "execution.annulee" : "execution.terminee", acteur, {
       executionId: prise.id, fiche: plan.cible_fiche, adresse: fiche.adresse, empreinte: r.empreinte,

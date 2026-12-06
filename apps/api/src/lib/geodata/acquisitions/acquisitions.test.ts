@@ -52,6 +52,14 @@ describe("SU-5 — fiches approuvées relues dans le dépôt", () => {
     expect(f).toMatchObject({ trouvee: true, methode: "livree", adresse: null });
     expect(f.fichiersLivres.length).toBeGreaterThan(0);
   });
+  it("fiche qualifiée : les annexes lues par la chaîne d'import comptent dans les fichiers livrés (budget d'octets)", () => {
+    const f = resoudreFicheQualifiee("hcp-rgph2024-royaume");
+    const noms = f.fichiersLivres.map((x) => x.replace(/\\/g, "/").split("/").slice(-2).join("/"));
+    expect(noms).toEqual(expect.arrayContaining([
+      "donnees/hcp-rgph2024-royaume.geojson", "donnees/hcp-rgph2024-royaume.csv",
+      "donnees/hcp-rgph2024-concepts.json", "donnees/hcp-rgph2024-tableau-de-bord.json",
+    ]));
+  });
   it("liste fermée : un nom inconnu, un chemin ou une adresse ne désignent rien", () => {
     for (const n of ["inconnue-xyz", "../terrain/x", "https://exemple.test/a", "A-MAJ"]) {
       expect(resoudreFiche({ type: "terrain", fiche: n }).trouvee).toBe(false);

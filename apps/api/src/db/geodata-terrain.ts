@@ -176,7 +176,7 @@ async function principal(): Promise<void> {
       try {
         do {
           let issue;
-          while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
+          while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche, renouvellement: pool })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
           if (pause > 0) await new Promise((r) => setTimeout(r, Math.max(5, pause) * 1000));
         } while (pause > 0);
       } finally {
