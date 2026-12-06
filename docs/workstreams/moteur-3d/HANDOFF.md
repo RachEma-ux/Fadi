@@ -15,6 +15,11 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A5b (6.12.2026)
+
+- Caméras du lecteur dans `lib/moteur-3d/cameras.ts` ; Atelier branché ; 3 recettes Atelier vertes en local.
+- Prochaine action : A5c (rendu à la demande, capture PNG, classe lecteur composée par `Scene3D`).
+
 ## Checkpoint voie A, lot A5a (6.12.2026)
 
 - Lots groupés extraits dans `lib/moteur-3d/lots.ts` ; Atelier branché ; P.118 : 308 appels, 69 128 triangles, identiques.

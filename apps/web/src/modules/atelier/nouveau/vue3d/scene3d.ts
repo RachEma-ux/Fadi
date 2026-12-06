@@ -12,6 +12,7 @@ import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
 import { creerMoteur } from "../../../../lib/moteur-3d/initialisation";
 import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
+import { ajusterCameraParallele, lirePointDeVue, placerPointDeVue, projeterSurEcran, type PointDeVue } from "../../../../lib/moteur-3d/cameras";
 
 export type VueTechnique = "perspective" | "dessus" | "coupe-ns" | "coupe-eo" | "facade-sud" | "facade-nord" | "facade-est" | "facade-ouest";
 export type Presentation = "batiment" | "niveau" | "eclate" | "eclate-horizontal" | "eclate-classes" | "eclate-groupes";
@@ -537,11 +538,8 @@ export class Scene3D {
   private echelleOrtho = 20;
 
   /** Caméra courante (vue enregistrée, D-053) : position et point visé, repère local en mètres. */
-  pointDeVue(): { position: { x: number; y: number; z: number }; cible: { x: number; y: number; z: number } } {
-    const r = (v: number) => Math.round(v * 1000) / 1000;
-    const p = this.camera.position;
-    const c = this.controles.target;
-    return { position: { x: r(p.x), y: r(p.y), z: r(p.z) }, cible: { x: r(c.x), y: r(c.y), z: r(c.z) } };
+  pointDeVue(): PointDeVue {
+    return lirePointDeVue(this.camera, this.controles.target);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -608,28 +606,19 @@ export class Scene3D {
 
   /** Position à l'écran (px) d'un point du modèle, ou null s'il est derrière la caméra (annotations 3D, D-090). */
   versEcran(p: { x: number; y: number; z: number }): { x: number; y: number } | null {
-    const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
-    if (v.z > 1 || v.z < -1) return null;
-    return { x: ((v.x + 1) / 2) * this.largeur, y: ((1 - v.y) / 2) * this.hauteur };
+    return projeterSurEcran(p, this.camera, this.largeur, this.hauteur);
   }
 
   /** Replace la caméra perspective sur un point de vue enregistré (après `appliquerOptions`). */
-  placerPointDeVue(v: { position: { x: number; y: number; z: number }; cible: { x: number; y: number; z: number } }): void {
+  placerPointDeVue(v: PointDeVue): void {
     if (this.camera !== this.perspective) return;
-    this.perspective.position.set(v.position.x, v.position.y, v.position.z);
-    this.controles.target.set(v.cible.x, v.cible.y, v.cible.z);
+    placerPointDeVue(this.perspective, this.controles.target, v);
     this.controles.update();
     this.rendre();
   }
 
   private ajusterOrtho(): void {
-    const a = this.largeur / this.hauteur;
-    const e = this.echelleOrtho;
-    this.ortho.left = -e;
-    this.ortho.right = e;
-    this.ortho.top = e / a;
-    this.ortho.bottom = -e / a;
-    this.ortho.updateProjectionMatrix();
+    ajusterCameraParallele(this.ortho, this.echelleOrtho, this.largeur, this.hauteur);
   }
 
   /** Mise en évidence de la sélection (maillages superposés). */
