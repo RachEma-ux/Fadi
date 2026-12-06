@@ -61,12 +61,14 @@ Les sorties JSON contiennent l’ordre et les temps bruts, non un seuil de CI.
   La lecture d’une zone protégée ou d’une révision obsolète, via la route
   HTTP d’analyse, n’est pas exercée dans le banc SQL. Le contrôle demandeur
   du cycle des exports est exercé au niveau service, pas via une session HTTP.
-- **Navigateur côté Claude** : C02/C03 sur Worker Chromium, C05/06/07 sur
-  chargement OCCT réel, C09 pose, C10 réduction, C13/C23 rendu, C15/16
-  quota et séparation des comptes dans le vrai navigateur, C25/26/28/30/31
-  déroulés natifs. Les cases correspondantes ne sont pas converties à tort
-  en mesures Node. Pas de vraie sonde GPU, de mesure d’un téléphone, de WebGPU
-  ou de consommation d’octets GPU : sujet du lot 16.
+- **Mesures navigateur hors des bancs fournis** : le lot CE-00 ne livre
+  pas de lanceur ni de verdict Chromium pour le Worker (C02/C03), OCCT
+  (C05/C06/C07), la pose et la réduction (C09/C10), le rendu (C13/C23),
+  les quotas et comptes (C15/C16) ou les déroulés natifs (C25/C26/C28/C30/C31).
+  Les preuves Node/PostGIS de ces lignes ne valent pas mesures navigateur.
+  Le lot 16 fournit un pilote indépendant à périmètre limité, pas une recette
+  navigateur complète des 31 composants. Téléphone physique, WebGPU et
+  consommation d’octets GPU ne sont pas mesurés par CE-00.
 - Transport de source externe, S3, envoi mail, compose préprod, publication
   C2 par HTTP et client MCP ne sont pas exercés dans cette recette. Les
   mécanismes décrits restent identifiés à leur frontière métier.
