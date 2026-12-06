@@ -21,8 +21,13 @@ import {
 export type NoticeColorgram = { texte: string; erreur: boolean } | null;
 type Hote = Omit<ColorgramProps<Mood>, "onClose">;
 
-export function useColorgram({ carte, ouvert, onCarte }: {
+export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: {
   carte: CarteRecue | null;
+  /**
+   * Identifiant de la carte qui vient d'être créée depuis la carte locale (« Enregistrer sous » d'une carte jamais
+   * enregistrée) : seule cette carte reprend la session locale. Ouvrir une carte existante part de sa palette enregistrée.
+   */
+  localeEnregistreeSous?: { readonly current: string | null };
   /** Panneau ouvert : les lectures serveur n'ont lieu qu'à la première ouverture pour une carte. */
   ouvert: boolean;
   /** Carte révisée par « Enregistrer le style avec la carte » : l'hôte de la page met à jour sa carte. */
@@ -48,12 +53,12 @@ export function useColorgram({ carte, ouvert, onCarte }: {
     const c = carteRef.current;
     const avant = sessionRef.current;
     // Carte locale qui vient d'être enregistrée : la session de la page est gardée et rattachée à la carte.
-    if (c && avant.mapId === SESSION_LOCALE) setSession({ ...avant, mapId: cle, baseMapRevision: String(c.revision) });
+    if (c && avant.mapId === SESSION_LOCALE && localeEnregistreeSous?.current === c.id) setSession({ ...avant, mapId: cle, baseMapRevision: String(c.revision) });
     else if (avant.mapId !== cle) setSession(sessionNeuve(cle, String(c?.revision ?? 0), paletteDeCarte(c), horlogeNavigateur));
     setNotice(c ? null : { texte: MESSAGES.carteNonEnregistree, erreur: false });
     chargee.current = null;
     return () => { const s = synchro.current; synchro.current = null; if (s) void s.vider().finally(() => s.arreter()); };
-  }, [cle, setSession]);
+  }, [cle, setSession, localeEnregistreeSous]);
 
   const relirePalettes = useCallback(async () => {
     try {
@@ -66,7 +71,10 @@ export function useColorgram({ carte, ouvert, onCarte }: {
   useEffect(() => {
     if (!ouvert || chargee.current === cle) return;
     chargee.current = cle;
-    let annule = false;
+    let annule = false, fini = false;
+    // Rappels de la synchronisation : sans effet une fois la carte active changée (l'écriture de l'ancienne carte peut
+    // finir après l'ouverture de la nouvelle).
+    const active = () => (carteRef.current?.id ?? SESSION_LOCALE) === cle;
     if (!catalogueLu.current) {
       catalogueLu.current = true;
       apiColorgram.catalogue().then((c) => { const a = adapterCatalogue(c); setCatalogue(a); setEtats(a.etats); },
@@ -76,21 +84,24 @@ export function useColorgram({ carte, ouvert, onCarte }: {
     if (cle === SESSION_LOCALE) return;
     const ecrire = (k: string, r: number | null, s: SessionColorgram) => apiColorgram.ecrireBrouillon(k, r, s);
     const rappels = {
-      ecrit: () => setNotice((n) => (n?.erreur ? null : n)),
+      ecrit: () => { if (active()) setNotice((n) => (n?.erreur ? null : n)); },
       conflit: (b: Parameters<typeof sessionDuBrouillon>[0] | null) => {
+        if (!active()) return;
         const s = b ? sessionDuBrouillon(b) : null;
         if (s) setSession(s);
         setNotice({ texte: MESSAGES.conflitBrouillon, erreur: true });
       },
-      erreur: (m: string) => setNotice({ texte: m, erreur: true }),
+      erreur: (m: string) => { if (active()) setNotice({ texte: m, erreur: true }); },
     };
     apiColorgram.brouillon(cle).then((b) => {
       if (annule) return;
+      fini = true;
       const s = sessionDuBrouillon(b);
       synchro.current = new SynchroBrouillon(cle, b.revision, ecrire, rappels);
       if (s) setSession(s); else setNotice({ texte: MESSAGES.brouillonIllisible, erreur: true });
     }, (e: unknown) => {
       if (annule) return;
+      fini = true;
       // 404 : aucun brouillon encore, il sera créé à la première modification ; autre échec : travail local seulement.
       if ((e as { statut?: number }).statut === 404) {
         synchro.current = new SynchroBrouillon(cle, null, ecrire, rappels);
@@ -99,7 +110,8 @@ export function useColorgram({ carte, ouvert, onCarte }: {
       }
       else { chargee.current = null; setNotice({ texte: `${MESSAGES.brouillonIndisponible} ${messageErreur(e)}`, erreur: true }); }
     });
-    return () => { annule = true; };
+    // Panneau fermé avant la réponse : le chargement reprendra à la prochaine ouverture.
+    return () => { annule = true; if (!fini && chargee.current === cle) chargee.current = null; };
   }, [ouvert, cle, setSession, relirePalettes]);
 
   const changer = useCallback((s: SessionColorgram, immediat = false) => {
