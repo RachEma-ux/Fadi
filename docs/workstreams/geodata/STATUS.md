@@ -454,8 +454,7 @@ tourner en CI (PostGIS absent du poste de l'agent).
 
 ## SU-5 — Acquisition contrôlée et stockage sélectif (programme « Source universelle », #687)
 
-État : **Implémenté** sur `claude/geodata-su5-acquisition` (partie de la branche SU-1, PR #706) ; non fusionné, non
-accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
+État : **Fusionné** (#722, 6 décembre 2026, CI verte) ; non accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
 Modèle pur `geodata-model/src/registre/plan-acquisition.ts` (machine d'états, demande stricte sans adresse ni géométrie,
 porte de SU-1 avec usage commercial toujours exigé, adaptateurs, stockage sélectif, activation, éviction du cache hybride) ;
 migration 0027 (`geodata_acquisitions_activations`, `_plans`, `_executions`, `_provenance`) ; activation par le responsable
@@ -475,6 +474,13 @@ non exploitable commercialement) ; rattachements fiche → sous-famille et lectu
 (`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
 `GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
 `geodata.mjs` et requête PostGIS réelle : à constater en CI.
+
+## SU-6 — Champs environnementaux, niveau E0–E3, récit analytique (programme « Source universelle », #687)
+
+État : **SU-6a fusionné** (#723, 6 décembre 2026) ; non accepté. Preuves :
+`source-universelle/SU-6/HISTORIQUE.md`. Contrats purs `geodata-model/src/champs-recit.ts` (niveau déduit de la preuve,
+couches de champs scalaires / vectoriels versionnées, échantillonnage sans extrapolation ni zéro, évaluation d'un récit
+contre les révisions disponibles) ; 9 tests. SU-6b (base, API) et SU-6c (rendu) restent à faire.
 
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 
