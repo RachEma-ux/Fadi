@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BUDGET_IMPRESSION, exporterStlImpression, type CibleImpression, type MaillageImpression, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
-import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilsImpression, type ProfilImpression } from "./profils-impression";
+import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilImpression, supprimerProfilImpression, cleProfilImpression, type ProfilImpression } from "./profils-impression";
 import type { DemandeImpression, ReponseImpression } from "./impression-3d.worker";
 
 type Rapport = Extract<ReponseImpression, { genre: "fini" }>["rapport"];
@@ -31,17 +31,33 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const [nom, setNom] = useState("");
   const [profilsUi, setProfilsUi] = useState<{ compte: string; profils: readonly ProfilImpression[] } | null>(null);
   const [profilRefuse, setProfilRefuse] = useState(false);
+  const [profilEnCours, setProfilEnCours] = useState(false);
+  const sessionProfils = useRef<{ compte: string; arret: AbortController; ecriture: boolean } | null>(null);
   const profils = profilsUi?.compte === compte ? profilsUi.profils : [];
+  const profilsLus = compte !== null && profilsUi?.compte === compte;
   useEffect(() => {
-    setProfilRefuse(false); setNom("");
-    if (compte === null) { setProfilsUi(null); return; }
-    try { setProfilsUi({ compte, profils: lireProfilsImpression(window.localStorage, compte) }); }
-    catch { setProfilsUi({ compte, profils: [] }); setProfilRefuse(true); }
-  }, [compte]);
-  const modifierProfils = (p: readonly ProfilImpression[]) => {
+    setProfilRefuse(false); setProfilEnCours(false); setNom(""); setProfilsUi(null);
     if (compte === null) return;
-    try { enregistrerProfilsImpression(window.localStorage, compte, p); setProfilsUi({ compte, profils: p }); setProfilRefuse(false); }
-    catch { setProfilRefuse(true); }
+    const session = { compte, arret: new AbortController(), ecriture: false };
+    sessionProfils.current = session;
+    void lireProfilsImpression(compte, session.arret.signal).then(
+      (p) => { if (sessionProfils.current === session) setProfilsUi({ compte, profils: p }); },
+      () => { if (sessionProfils.current === session) setProfilRefuse(true); },
+    );
+    return () => { sessionProfils.current = null; session.arret.abort(); };
+  }, [compte]);
+  const modifierProfils = (modifier: (compte: string, signal: AbortSignal) => Promise<readonly ProfilImpression[]>) => {
+    const session = sessionProfils.current;
+    if (!profilsLus || !session || session.compte !== compte || session.ecriture) return;
+    session.ecriture = true;
+    setProfilEnCours(true); setProfilRefuse(false);
+    void modifier(session.compte, session.arret.signal).then(
+      (p) => { if (sessionProfils.current === session) setProfilsUi({ compte: session.compte, profils: p }); },
+      () => { if (sessionProfils.current === session) setProfilRefuse(true); },
+    ).finally(() => {
+      session.ecriture = false;
+      if (sessionProfils.current === session) setProfilEnCours(false);
+    });
   };
   const [phase, setPhase] = useState<Phase | null>(null);
   const [forcer, setForcer] = useState(false);
@@ -109,10 +125,10 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
     setNom(p.nom);
     setChamps({ x: String(p.plateauMm[0]), y: String(p.plateauMm[1]), z: String(p.plateauMm[2]), echelle: String(p.echelle), seuil: String(p.seuilMm) });
   };
-  const nomPropre = nom.trim();
-  const memeNom = (p: ProfilImpression) => p.nom.toLocaleLowerCase("fr") === nomPropre.toLocaleLowerCase("fr");
+  const nomPropre = nom.normalize("NFC").trim();
+  const memeNom = (p: ProfilImpression) => cleProfilImpression(p.nom) === cleProfilImpression(nomPropre);
   const enregistre = profils.some(memeNom);
-  const enregistrable = compte !== null && ok && nomPropre.length > 0 && !/[\x00-\x1f\x7f]/.test(nomPropre) && (enregistre || profils.length < MAX_PROFILS_IMPRESSION);
+  const enregistrable = profilsLus && !profilEnCours && ok && nomPropre.length > 0 && !/[\x00-\x1f\x7f]/.test(nomPropre) && (enregistre || profils.length < MAX_PROFILS_IMPRESSION);
   return (
     <section className="planche-controle" data-planche-impression-3d>
       <p className="inspecteur-aide">{t("planche.impression.aide")}</p>
@@ -127,14 +143,14 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
       </fieldset>
       <fieldset>
         <legend>{t("planche.impression.profil")}</legend>
-        <p className="inspecteur-aide">{t(compte ? "planche.impression.profil-local" : "planche.impression.profil-compte")}</p>
+        <p className="inspecteur-aide">{t(compte ? "planche.impression.profil-serveur" : "planche.impression.profil-compte")}</p>
         {profilRefuse && <p role="alert">{t("planche.impression.profil-refus")}</p>}
         {profils.length > 0 && <select aria-label={t("planche.impression.profil")} data-impression-profils value="" onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { const p = profils.find((p) => p.nom === e.target.value); if (p) prendre(p); }}>
           <option value="">{t("planche.impression.charger")}</option>{profils.map((p) => <option value={p.nom} key={p.nom}>{p.nom}</option>)}
         </select>}
         <input aria-label={t("planche.impression.nom")} data-impression-nom maxLength={60} value={nom} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setNom(e.target.value)} />
-        <button type="button" data-impression-enregistrer disabled={!enregistrable} onClick={() => modifierProfils([...profils.filter((p) => !memeNom(p)), { nom: nomPropre, plateauMm: [x, y, z], echelle, seuilMm }])}>{t("planche.impression.enregistrer")}</button>
-        {enregistre && <button type="button" onClick={() => modifierProfils(profils.filter((p) => !memeNom(p)))}>{t("planche.impression.supprimer")}</button>}
+        <button type="button" data-impression-enregistrer disabled={!enregistrable} onClick={() => modifierProfils((c, signal) => enregistrerProfilImpression(c, { nom: nomPropre, plateauMm: [x, y, z], echelle, seuilMm }, signal))}>{t("planche.impression.enregistrer")}</button>
+        {enregistre && <button type="button" data-impression-supprimer disabled={profilEnCours} onClick={() => modifierProfils((c, signal) => supprimerProfilImpression(c, nomPropre, signal))}>{t("planche.impression.supprimer")}</button>}
       </fieldset>
       <p>{t("planche.impression.budget", { rayons: String(BUDGET_IMPRESSION.rayons), tests: String(BUDGET_IMPRESSION.tests) })}</p>
       <button type="button" data-impression-lancer disabled={!ok || (!tout && !selection.length) || occupe} onClick={lancer}>{t("planche.impression.lancer")}</button>

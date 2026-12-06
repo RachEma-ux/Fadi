@@ -1,15 +1,30 @@
-import { expect, it } from "vitest";
-import { enregistrerProfilsImpression, lireProfilsImpression } from "./profils-impression";
+import { afterEach, expect, it, vi } from "vitest";
+import { enregistrerProfilImpression, lireProfilsImpression, supprimerProfilImpression } from "./profils-impression";
 
-it("isole le profil par compte confirmé dans le même navigateur et valide les nombres", () => {
-  const carte = new Map<string, string>();
-  const stockage = { getItem: (s: string) => carte.get(s) ?? null, setItem: (k: string, v: string) => { carte.set(k, v); } };
-  const profil = { nom: "Mon plateau", plateauMm: [180, 120, 20], echelle: 20, seuilMm: 10.1 };
-  enregistrerProfilsImpression(stockage, "Compte A", [profil]);
-  expect(lireProfilsImpression(stockage, "Compte B")).toEqual([]);
-  expect(lireProfilsImpression(stockage, "Compte A")).toEqual([profil]);
-  expect(() => enregistrerProfilsImpression(stockage, "", [profil])).toThrow();
-  expect(() => enregistrerProfilsImpression(stockage, "Compte A", [{ ...profil, echelle: Infinity }])).toThrow();
-  expect(() => enregistrerProfilsImpression(stockage, "Compte A", [profil, { ...profil, nom: "MON PLATEAU" }])).toThrow();
-  expect(lireProfilsImpression(stockage, "Compte A")).toEqual([profil]);
+const p = { nom: "Plateau / Écran", plateauMm: [200, 150, 120] as const, echelle: 20, seuilMm: 0.6 };
+const signal = new AbortController().signal;
+afterEach(() => vi.unstubAllGlobals());
+
+it("passe par le client Planche avec la session, pas le stockage local", async () => {
+  const appeler = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ compte: "mon compte", profils: [p] })));
+  vi.stubGlobal("fetch", appeler);
+  const options = { signal, credentials: "include", cache: "no-store", headers: { Accept: "application/json", "X-Fadi-Compte": "mon%20compte" } };
+  expect(await lireProfilsImpression("mon compte", signal)).toEqual([p]);
+  expect(appeler).toHaveBeenNthCalledWith(1, "/sandbox/preferences/profils-impression", { ...options, method: "GET" });
+  await enregistrerProfilImpression("mon compte", p, signal);
+  expect(appeler).toHaveBeenNthCalledWith(2, "/sandbox/preferences/profils-impression", {
+    ...options, method: "PUT", headers: { ...options.headers, "Content-Type": "application/json" }, body: JSON.stringify(p),
+  });
+  await supprimerProfilImpression("mon compte", p.nom, signal);
+  expect(appeler).toHaveBeenNthCalledWith(3, "/sandbox/preferences/profils-impression?nom=Plateau+%2F+%C3%89cran", { ...options, method: "DELETE" });
+});
+
+it("refuse une réponse du compte changé ou hors contrat", async () => {
+  const appeler = vi.fn()
+    .mockImplementationOnce(() => Promise.resolve(Response.json({ compte: "autre", profils: [p] })))
+    .mockImplementationOnce(() => Promise.resolve(Response.json({ compte: "compte", profils: [{ ...p, echelle: 0 }] })))
+    .mockImplementationOnce(() => Promise.resolve(Response.json({ compte: "compte", profils: [p, { ...p, nom: "PLATEAU / E\u0301CRAN" }] })))
+    .mockImplementationOnce(() => Promise.resolve(Response.json({}, { status: 409 })));
+  vi.stubGlobal("fetch", appeler);
+  for (let n = 0; n < 4; n++) await expect(lireProfilsImpression("compte", signal)).rejects.toThrow();
 });

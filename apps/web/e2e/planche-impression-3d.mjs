@@ -112,15 +112,31 @@ try {
   assert.deepEqual(await page.evaluate(() => window.fadiPlanche.selection()), [f.face]);
   assert.equal(await page.evaluate(() => window.fadiPlanche.pas()), 0);
 
-  await bouton("nom").fill("Mon plateau témoin");
-  await bouton("enregistrer").click();
-  await bouton("profils").locator("option").filter({ hasText: "Mon plateau témoin" }).waitFor({ state: "attached" });
+  const profilTemoin = { nom: "Mon plateau témoin", plateauMm: [180, 120, 20], echelle: 20, seuilMm: 10.1 };
+  const estProfil = (methode) => (r) => new URL(r.url()).pathname === "/sandbox/preferences/profils-impression" && r.request().method() === methode;
+  await bouton("nom").fill(profilTemoin.nom);
+  const [enregistre] = await Promise.all([page.waitForResponse(estProfil("PUT")), bouton("enregistrer").click()]);
+  assert(enregistre.ok());
+  assert((await enregistre.json()).profils.some((p) => p.nom === profilTemoin.nom));
+  await bouton("profils").locator("option").filter({ hasText: profilTemoin.nom }).waitFor({ state: "attached" });
   await ouvrir();
-  await ouvrirControle();
-  await bouton("profils").selectOption("Mon plateau témoin");
+  const [relu] = await Promise.all([page.waitForResponse(estProfil("GET")), ouvrirControle()]);
+  assert(relu.ok());
+  assert.match(relu.headers()["cache-control"] ?? "", /no-store/);
+  const temoins = (await relu.json()).profils;
+  assert.deepEqual(temoins.find((p) => p.nom === profilTemoin.nom), profilTemoin);
+  await bouton("profils").selectOption(profilTemoin.nom);
   assert.equal(await choix("x").inputValue(), "180");
   assert.equal(await choix("echelle").inputValue(), "20");
   await page.screenshot({ path: `${OUT}/impression-3d.png` });
+  const [supprime] = await Promise.all([page.waitForResponse(estProfil("DELETE")), bouton("supprimer").click()]);
+  assert(supprime.ok());
+  assert.deepEqual((await supprime.json()).profils, []);
+  await ouvrir();
+  const [sansProfil] = await Promise.all([page.waitForResponse(estProfil("GET")), ouvrirControle()]);
+  assert(sansProfil.ok());
+  assert.deepEqual((await sansProfil.json()).profils, []);
+  assert.equal(await bouton("profils").count(), 0);
   assert.deepEqual(erreurs, []);
   console.log("Impression 3D : plateau, parois, interruptions, profils et deux exports contrôlés.");
 } finally { await browser.close(); }
