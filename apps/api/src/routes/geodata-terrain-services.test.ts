@@ -261,16 +261,14 @@ describe("services numériques du terrain (TER-04)", () => {
     const emprise = [sw[0], sw[1], ne[0], ne[1]];
     const perte = () => Object.assign(new Error("Connection terminated unexpectedly"), { code: "57P01" });
     // Client dont le COMMIT est exécuté (ou annulé) puis « perdu » : l'erreur arrive comme une coupure de la connexion.
-    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean) => new Proxy(c, {
-      get(cible, nom, recepteur) {
-        if (nom !== "query") return Reflect.get(cible, nom, recepteur);
-        return async (texte: unknown, ...reste: unknown[]) => {
-          if (texte !== "COMMIT") return (cible.query as (...x: unknown[]) => unknown)(texte, ...reste);
-          await cible.query(commitReussi ? "COMMIT" : "ROLLBACK");
-          throw perte();
-        };
+    // Enveloppe simple, pas un Proxy : le client de la base de test a une propriété `query` figée (invariant de Proxy).
+    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean) => ({
+      query: async (texte: unknown, ...reste: unknown[]) => {
+        if (texte !== "COMMIT") return (c.query as (...x: unknown[]) => unknown).call(c, texte, ...reste);
+        await c.query(commitReussi ? "COMMIT" : "ROLLBACK");
+        throw perte();
       },
-    });
+    }) as unknown as import("pg").PoolClient;
     const etat = async (id: string) => (await pool.query("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [id])).rows[0].etat;
     const c = await pool.connect();
     try {
