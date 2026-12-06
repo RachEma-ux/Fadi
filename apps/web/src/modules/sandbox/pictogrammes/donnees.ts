@@ -19,6 +19,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:epaissir": {"trait":[["path",{"d":"M4 15c4-5 12-5 16 0"}],["path",{"d":"M4 19c4-5 12-5 16 0"}],["path",{"d":"M4 15v4"}],["path",{"d":"M20 15v4"}],["path",{"d":"M12 9V4"}],["path",{"d":"M10 6l2-2l2 2"}]]},
   "fadi:etirer": {"trait":[["path",{"d":"M3 9h13v6h-13z"}],["path",{"d":"M8 5v14"}],["path",{"d":"M13 5v14"}],["path",{"d":"M18 12h4"}],["path",{"d":"M20 10l2 2l-2 2"}]]},
   "fadi:fiche-objet": {"trait":[["path",{"d":"M4 3h16v18H4z"}],["path",{"d":"M7 8h6m-6 5h6m-6 4h6"}],["path",{"d":"M16 8v9m-1-8l1-1l1 1m-2 7l1 1l1-1"}]]},
+  "fadi:habiller-feuille": {"trait":[["path",{"d":"M4 3h16v18H4z"}],["path",{"d":"M7 7h6m-3 0v5"}],["path",{"d":"M7 17l4-4l3 2l3-4"}],["path",{"d":"M17 11v3m-3-3h3"}]]},
   "fadi:lire-pente": {"trait":[["path",{"d":"M3 20h18"}],["path",{"d":"M3 20l18-12"}],["path",{"d":"M10 20a7 7 0 0 0-1.2-3.9"}],["path",{"d":"M14 7l4 3"}],["path",{"d":"M18 7v3h-3"}]]},
   "fadi:menuiserie": {"trait":[["path",{"d":"M4 3h16v16h-16z"}],["path",{"d":"M12 3v16"}],["path",{"d":"M4 11h16"}],["path",{"d":"M3 21h18"}]]},
   "fadi:metres": {"trait":[["path",{"d":"M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"}],["path",{"d":"M8 7v10"}],["path",{"d":"M11 7v10"}],["path",{"d":"M14 7v10"}],["path",{"d":"M17 7v10"}],["path",{"d":"M6 15l12 -6"}]]},

@@ -106,6 +106,8 @@ export * from "./feuilles.js";
 export * from "./feuille-trio.js";
 export * from "./fiche-objet-geometrie.js";
 export * from "./fiche-objet.js";
+export * from "./habillage-feuille.js";
+export * from "./edition-habillage-feuille.js";
 export * from "./vues-derivees.js";
 export * from "./echelles.js";
 export * from "./sorties.js";

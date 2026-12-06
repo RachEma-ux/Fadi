@@ -631,6 +631,8 @@ export interface ElevationVue {
  * vide reste vide), fenêtres de vue. Préfixe « k ».
  */
 export interface Feuille {
+  /** F10.C2.2 : dessins indépendants des vues, dans le repère papier de la feuille. */
+  readonly habillages?: readonly import("./habillage-feuille.js").HabillageFeuille[];
   readonly id: Id;
   readonly numero: string;
   readonly nom: string;

@@ -882,6 +882,7 @@ import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import { FicheObjetUi } from "./fiche-objet-ui";
+import { poserHabillageFeuille, retirerHabillageFeuille } from "@parcours/sandbox-planche-model";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
@@ -7316,6 +7317,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // (C2, D5) Plan de coupe des trois vues côte à côte et du jeu de trois feuilles : le seul plan, ou celui choisi.
   const [planTrio, setPlanTrio] = useState<string | null>(null);
   const [ficheObjetOuverte, setFicheObjetOuverte] = useState(false);
+  const [habillageFeuilleId, setHabillageFeuilleId] = useState<string | null>(null);
+  const cleHabillage = feuilleChoisie ? JSON.stringify([indexPlanches.courante, feuilleChoisie.id]) : null;
+  useEffect(() => {
+    if (panneau !== "feuilles" || readOnly || habillageFeuilleId !== cleHabillage) setHabillageFeuilleId(null);
+  }, [panneau, readOnly, cleHabillage, habillageFeuilleId]);
   const libellesFeuille = (): LibellesFeuille => ({
     ficheObjet: {
       face: t("planche.feuilles.fiche.vue.face"), dessus: t("planche.feuilles.fiche.vue.dessus"),
@@ -8387,6 +8393,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!disponibiliteCommandeFeuille(id).disponible) return;
     setPanneau("feuilles");
     const m = hist.present.modele;
+    if (id === "habiller-feuille") {
+      if (!feuilleChoisie) return;
+      setFicheObjetOuverte(false);
+      setEchelleVraie(false);
+      setCadrageDetail(null);
+      setCotation(null);
+      setReperage(null);
+      setHabillageFeuilleId(cleHabillage);
+      return;
+    }
+    setHabillageFeuilleId(null);
     if (id === "fiche-objet") {
       setEchelleVraie(false);
       setFicheObjetOuverte(true);
@@ -17726,6 +17743,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 }}
               />}
               <PanneauFeuilles
+                habillagePapier={feuilleChoisie && habillageFeuilleId !== null && habillageFeuilleId === cleHabillage ? {
+                  poser: dessin => !!operationFeuille(poserHabillageFeuille(hist.present.modele, feuilleChoisie.id, dessin), t("planche.feuilles.habiller-feuille"), null)?.ok,
+                  retirer: id => !!operationFeuille(retirerHabillageFeuille(hist.present.modele, feuilleChoisie.id, id), t("planche.feuilles.habillage.retirer"), null)?.ok,
+                  fermer: () => setHabillageFeuilleId(null),
+                } : undefined}
                 feuilles={feuillesListe}
                 choisie={feuilleChoisie}
                 composition={compositionFeuille}

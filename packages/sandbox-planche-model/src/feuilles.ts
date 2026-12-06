@@ -28,6 +28,7 @@ import { LIBELLES_D4C, type LibellesD4c, type NotePosee, type SurfaceFenetre, ty
 import { symbolesGabarit } from "./balises-l4.js";
 import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, projeterProfil, projeterToiture, verifierProfil, verifierToiture } from "./vues-profils-toiture.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
+import { estListeHabillagesFeuille, type HabillageFeuille } from "./habillage-feuille.js";
 import { donneesFicheObjet, estVueFicheObjet, projeterVueFicheObjet, sourceVueFicheObjetDisponible, type GenreVueFicheObjet } from "./fiche-objet-geometrie.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
@@ -253,6 +254,7 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     liensValides(w["fenetres"] as FenetreVue[]) &&
     detailsValides(w["fenetres"] as FenetreVue[]) &&
     (w["textes"] === undefined || textesValides(w["textes"])) &&
+    (w["habillages"] === undefined || estListeHabillagesFeuille(w["habillages"])) &&
     (w["mire"] === undefined || typeof w["mire"] === "boolean") &&
     (w["sortie"] === undefined || estSortieFeuille(w["sortie"])) &&
     (w["allonge"] === undefined || (ALLONGES[w["format"] as number] ?? []).includes(w["allonge"] as 3)) &&
@@ -311,6 +313,7 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (!FORMATS_A.includes(f.format) || (f.sens !== "paysage" && f.sens !== "portrait")) return "format";
   if (![f.cartouche.projet, f.cartouche.phase, f.cartouche.date].every((x) => texteBorne(x, CHAMP_MAX))) return "cartouche";
   if (f.textes !== undefined && !textesValides(f.textes)) return "textes";
+  if (f.habillages !== undefined && !estListeHabillagesFeuille(f.habillages)) return "position";
   if (f.mire !== undefined && typeof f.mire !== "boolean") return "mire";
   if (f.sortie !== undefined && !estSortieFeuille(f.sortie)) return "sortie";
   if (f.allonge !== undefined && !(ALLONGES[f.format] ?? []).includes(f.allonge)) return "allonge";
@@ -339,6 +342,18 @@ export function creerFeuille(m: Modele, v: { readonly numero: string; readonly n
 /** Modifie les champs d'une feuille (numéro, nom, indice, format, sens, cartouche) en un pas. */
 /** Champs modifiables d'une feuille ; `undefined` retire l'allonge ou le rouleau (retour au format A). */
 export type ModificationFeuille = Partial<Omit<Feuille, "id" | "fenetres" | "allonge" | "rouleau" | "tableauPoints" | "symboles" | "fleches">> & { readonly allonge?: Feuille["allonge"] | undefined; readonly rouleau?: Feuille["rouleau"] | undefined; readonly tableauPoints?: Feuille["tableauPoints"] | undefined; readonly symboles?: Feuille["symboles"] | undefined; readonly fleches?: Feuille["fleches"] | undefined };
+/** Les éléments papier ne sont ni recadrés ni redimensionnés lorsqu'un format plus petit est choisi. */
+export function habillageDansCadre(m: Modele, f: Feuille, h: HabillageFeuille): boolean {
+  const { largeur, hauteur } = dimensionsFeuille(f, f.rouleau ? longueurRouleau(m, f) : undefined);
+  const points = h.genre === "texte" ? [
+    { x: h.point.x, y: h.point.y - h.hauteur },
+    { x: h.point.x + largeurTexteFeuille(h.texte, h.hauteur), y: h.point.y },
+  ] : h.points;
+  const margeTrait = h.genre === "texte" ? 0 : h.plume / 2;
+  return points.every(p => p.x >= CADRE.reliure + margeTrait && p.x <= largeur - CADRE.marge - margeTrait &&
+    p.y >= CADRE.marge + margeTrait && p.y <= hauteur - CADRE.marge - margeTrait);
+}
+
 export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): ResultatFeuille {
   const f = m.annotations?.feuilles?.[id];
   if (!f) return { ok: false, erreur: "absent" };
@@ -352,6 +367,10 @@ export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): Resu
   const e = verifierFeuille(suivante as Feuille);
   if (e) return { ok: false, erreur: e };
   if (!ancragesValides(suivante.symboles, suivante.fenetres)) return { ok: false, erreur: "symbole" };
+  const dimensionsChangees = suivante.format !== f.format || suivante.sens !== f.sens ||
+    suivante.allonge !== f.allonge || suivante.rouleau !== f.rouleau;
+  if ((dimensionsChangees || v.habillages !== undefined) &&
+    suivante.habillages?.some(h => !habillageDansCadre(m, suivante as Feuille, h))) return { ok: false, erreur: "position" };
   return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[id] = suivante as Feuille)).modele, id };
 }
 
@@ -1145,6 +1164,13 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
   // (C2, D4c) Tableau des points, légende des notes, symboles du gabarit et flèches de principe : habillage de la feuille.
   const debutReperage = prims.length;
+  for (const h of f.habillages ?? []) {
+    if (h.genre === "texte") {
+      prims.push({ genre: "texte", x: h.point.x, y: h.point.y, taille: h.hauteur, texte: h.texte, calque: CALQUE_HABILLAGE });
+    } else {
+      for (let i = 1; i < h.points.length; i++) prims.push({ genre: "trait", a: h.points[i-1]!, b: h.points[i]!, epaisseur: h.plume, calque: CALQUE_HABILLAGE });
+    }
+  }
   reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre, perimees);
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective" && !perimees.has(w.id)).map((w) => w.echelle))].sort((a, b) => a - b);
