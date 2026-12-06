@@ -645,6 +645,8 @@ const commandes: EntreeSandbox[] = [
   c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
   // F12 lot 4 (validation 100) : calepiner un revêtement sur la face choisie (barre dans la vue, groupe posé en un pas).
   c("calepiner", "matiere", "grid-pattern", "Ctrl+Maj+Espace, Maj+M, Maj+R", "outils", true),
+  // F12, lot 5b (validation 111) : Caler la texture d'une face (barre, poignées, Fil du bois, Pipette, projections).
+  c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

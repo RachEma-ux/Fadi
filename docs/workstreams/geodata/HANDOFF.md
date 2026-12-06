@@ -209,6 +209,12 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
 
+## Colorgram — reprise (5 décembre 2026)
+
+PR #704 (CG-A + CG-B + CG-D, `claude/project-thread-lhoeos`). Prochaine action : CI verte sur la tête, fusion par la
+veille, puis CG-C (stockage) et CG-E (rendu 2D/3D) qui branchent l'hôte `PageGeoData({colorgram})`. Brancher la
+recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.md`) dans la CI. Retour arrière : revert du merge commit (aucune migration).
+
 ## SU-3 — Site de projet (5 décembre 2026, 18 h 25, heure suisse)
 
 - Branche `claude/geodata-su3-site-projet` (agent spécialiste) ; le superviseur pousse, ouvre la PR, suit la CI.
