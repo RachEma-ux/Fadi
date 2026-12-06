@@ -1951,6 +1951,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-formules-aidees node apps/web/e2e/planche-formules-aidees.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 6a, schémas paramétriques — vrai Worker Scripts, quatre graphes (poteaux, escalier, hélice, spirale), réouverture et delta, relance sans doublon, cycle, annulation et résultat périmé refusés (apps/web/e2e/planche-schema-parametrique.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-schema-parametrique.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

@@ -750,6 +750,7 @@ export interface Annotations {
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
   readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
+  readonly schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
 }
 
@@ -805,6 +806,7 @@ export interface AnnotationsMutables {
   planDeVol?: PlanDeVol;
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
+  schemasParametriques?: import("./schema-parametrique.js").SchemasParametriques;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
 }
 

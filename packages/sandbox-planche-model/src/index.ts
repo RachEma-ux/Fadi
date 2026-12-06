@@ -192,3 +192,5 @@ export * from "./variation-occurrences.js";
 export * from "./variation-faces.js";
 export * from "./variation-localisee.js";
 export * from "./variation-loi-native.js";
+export * from "./schema-parametrique.js";
+export * from "./schema-parametrique-planche.js";

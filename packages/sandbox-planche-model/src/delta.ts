@@ -7,6 +7,7 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { estSchemasParametriques, type SchemasParametriques } from "./schema-parametrique.js";
 import { type NoteProjet, estNoteProjet, estNotesProjet } from "./reperage-feuille.js";
 import { estTableEchelles } from "./echelles.js";
 import { estTableCalques, estTablePlumes } from "./sorties.js";
@@ -101,6 +102,7 @@ export interface DeltaAnnotations {
   readonly planDeVol?: PlanDeVol | null;
   readonly presentation?: ReglagesPresentation | null;
   readonly exigencesBim?: EnsembleExigences | null;
+  readonly schemasParametriques?: SchemasParametriques | null;
   readonly zonesThermiques?: DonneesZonesThermiques | null;
 }
 
@@ -202,6 +204,7 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.exigencesBim = ab.exigencesBim ?? null;
     a = true;
   }
+  if (!memeValeur(aa.schemasParametriques, ab.schemasParametriques)) { an.schemasParametriques = ab.schemasParametriques ?? null; a = true; }
   if (!memeValeur(aa.zonesThermiques, ab.zonesThermiques)) {
     an.zonesThermiques = ab.zonesThermiques ?? null;
     a = true;
@@ -272,6 +275,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.exigencesBim !== undefined) {
       if (delta.annotations.exigencesBim === null) delete an["exigencesBim"];
       else an["exigencesBim"] = delta.annotations.exigencesBim;
+    }
+    if (delta.annotations.schemasParametriques !== undefined) {
+      if (delta.annotations.schemasParametriques === null) delete an["schemasParametriques"];
+      else an["schemasParametriques"] = delta.annotations.schemasParametriques;
     }
     if (delta.annotations.zonesThermiques !== undefined) {
       if (delta.annotations.zonesThermiques === null) delete an["zonesThermiques"];
@@ -459,6 +466,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
+    if (an["schemasParametriques"] !== undefined && !estSchemasParametriques(an["schemasParametriques"])) return null;
     if (an["zonesThermiques"] !== undefined && !estDonneesZones(an["zonesThermiques"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
@@ -487,6 +495,8 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
         if (!(t === null || estReglagesPresentation(t))) return false;
       } else if (k === "exigencesBim") {
         if (!(t === null || estEnsembleExigences(t))) return false;
+      } else if (k === "schemasParametriques") {
+        if (!(t === null || estSchemasParametriques(t))) return false;
       } else if (k === "zonesThermiques") {
         if (!(t === null || estDonneesZones(t))) return false;
       } else return false;
