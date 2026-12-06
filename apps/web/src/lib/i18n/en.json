@@ -1,4 +1,7 @@
 {
+"Non enregistrable": "Not recordable",
+"Déplacer la sélection : Δ ({delta}) m": "Move selection: Δ ({delta}) m",
+"Description du geste enregistrée": "Operation description saved",
 "Détails types d’agence": "Office standard details",
 "Créer et cocher le jeu de trois feuilles": "Create and select the three-sheet set",
 "Le jeu conserve vos feuilles existantes et coche les trois nouvelles pour l’export PDF.": "The set keeps your existing sheets and selects the three new ones for PDF export.",

@@ -11,6 +11,7 @@
  * - Ctrl et Alt sont des bascules à l'appui ; Maj agit tant qu'elle est maintenue ;
  * - Échap annule l'opération en cours (sinon : sans effet, l'interface gère le retour à l'outil précédent).
  */
+import type { TraceOperation } from "../operations-rejouables.js";
 import type { CoucheMur } from "../annotations.js";
 import type { PlanDeTravail } from "../reperes.js";
 import type { OptionsAccrochage } from "../inference.js";
@@ -396,6 +397,8 @@ export interface Transition<E> {
   readonly remplaceDernier?: boolean;
   /** Libellé de l'opération pour l'historique (« Ligne », « Rectangle »…). */
   readonly operation?: string;
+  /** F20.1 : descriptif du geste validé, null si ce geste ne peut pas être décrit sans ses cibles. */
+  readonly operationRejouable?: TraceOperation;
   /** (Ajout lot 2, optionnel) Nouveau contexte d'édition : id d'occurrence, ou `null` = retour à la racine. */
   readonly dans?: string | null;
   /** (Objets O-2) Chemin complet du nouveau contexte (racine → `dans`), quand `dans` est donné. */

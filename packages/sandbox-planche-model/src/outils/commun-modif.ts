@@ -3,7 +3,7 @@
  * Décalage, Suivez-moi, Retourner, Diviser. Aucune logique d'outil ici : visée d'un élément, conversion vers le
  * contexte d'édition, boîte englobante, formatage, verrous par flèches.
  */
-import { type Contexte, type Id, type Modele, contexte } from "../geometrie-libre.js";
+import { type Contexte, type Id, type Modele, type Matrice4, appliquer, composer, contexte, positionsFace } from "../geometrie-libre.js";
 import { saisieDuProjet } from "../saisie-projet.js";
 import { type Inference, type Verrou, etatOutil, geometrieVisible } from "../inference.js";
 import { type ContexteSaisie } from "../saisie-vcb.js";
@@ -145,6 +145,44 @@ export function boiteDe(points: readonly Vec3[]): Boite | null {
     max = v3(Math.max(max.x, p.x), Math.max(max.y, p.y), Math.max(max.z, p.z));
   }
   return { min, max, centre: v3((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2) };
+}
+
+/** Centre du choix dans le contexte d'édition exact : deux occurrences partagées peuvent porter les mêmes IDs locaux. */
+export function centreSelectionRejouable(ctx: ContexteOutil, ids: readonly Id[]): Vec3 | null {
+  if (!ids.length) return null;
+  // Le témoin ne doit jamais empêcher l'opération validée, même si le repère n'est plus calculable.
+  try {
+    const c = contexte(ctx.modele, ctx.dans);
+    const points: Vec3[] = [];
+    const sommetsOcc = (q: Contexte, W: Matrice4, profondeur: number): void => {
+      if (profondeur > 60) throw new RangeError("Sélection trop imbriquée.");
+      for (const v of Object.values(q.sommets)) points.push(appliquer(W, v.position));
+      for (const o of Object.values(q.occurrences)) {
+        const d = ctx.modele.definitions[o.definition];
+        if (d) sommetsOcc(d.contenu, composer(W, o.transformation), profondeur + 1);
+      }
+    };
+    const extremites = (id: Id): void => {
+      const a = c.aretes[id];
+      if (!a) return;
+      if (c.sommets[a.a]) points.push(c.sommets[a.a]!.position);
+      if (c.sommets[a.b]) points.push(c.sommets[a.b]!.position);
+    };
+    for (const id of new Set(ids)) {
+      const v = c.sommets[id], f = c.faces[id], o = c.occurrences[id], courbe = c.courbes[id];
+      if (v) points.push(v.position);
+      else if (f) for (const p of positionsFace(c, f).exterieur) points.push(p);
+      else if (o) {
+        const d = ctx.modele.definitions[o.definition];
+        if (d) sommetsOcc(d.contenu, o.transformation, 0);
+      } else if (courbe) {
+        for (const a of courbe.aretes) extremites(a);
+      } else extremites(id);
+    }
+    return boiteDe(points)?.centre ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Les 12 arêtes de la boîte (polylignes de 2 points). */

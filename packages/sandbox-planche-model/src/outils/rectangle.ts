@@ -10,6 +10,8 @@
  *   Maj maintenue : plan inféré courant verrouillé.
  * - Inférence « Carré » (relevée). « Section dorée » : documentée par l'aide en ligne (grand côté = petit côté × nombre d'or).
  */
+import { centreSelectionRejouable } from "./commun-modif.js";
+import { ancrageTrace, operationRejouable } from "../operations-rejouables.js";
 import { ajouterRectangle } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -138,6 +140,8 @@ function creer(etat: EtatRectangle, ctx: ContexteOutil, p: ParamsRectangle, text
       },
       modele: r.modele,
       operation: outil(ID_RECTANGLE).libelle,
+      operationRejouable: operationRejouable({ genre: "rectangle", cote1: g.cote1, cote2: g.cote2,
+        ancrage: ancrageTrace(g.coin, centreSelectionRejouable({ modele: base, selection: ctx.selection, separateurDecimal: ctx.separateurDecimal }, ctx.selection)) }),
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (e) {

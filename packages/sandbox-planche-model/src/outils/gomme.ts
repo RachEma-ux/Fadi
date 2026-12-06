@@ -12,6 +12,7 @@
  * - Ctrl + Maj : retirer de la liste en cours de gommage (instr, nv).
  * Masquer et réafficher sont chacun un pas d'annulation (une transition avec `modele`).
  */
+import { operationRejouable } from "../operations-rejouables.js";
 import { type Id, type Modele, type Resultat, aretesDeLaCourbe, contexte, effacerEntites, modifierAretes } from "../geometrie-libre.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { type Cible, cibleDans, etapeCatalogue, mesuresVides, optionsDans, viser } from "./selection.js";
@@ -100,6 +101,7 @@ function transitionAppliquee(etat: EtatGomme, ids: readonly Id[], mode: ModeGomm
     etat,
     modele: r.modele,
     operation: r.operation,
+    operationRejouable: mode === "effacer" ? operationRejouable({ genre: "effacer", cible: "trait" }) : null,
     ...(mode === "effacer" && restants.length !== ctx.selection.length ? { selection: restants } : {}),
   };
 }

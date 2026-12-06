@@ -12,6 +12,7 @@
  * de rotation, un 2ᵉ appui la libère ; un glisser depuis le centre définit un axe de rotation quelconque (centre au
  * point d'appui, axe vers le point relâché), puis départ et angle comme d'habitude.
  */
+import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { type Id, tourner } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -29,6 +30,7 @@ import {
 } from "./commun-formes.js";
 import {
   VECTEUR_AXE,
+  centreSelectionRejouable,
   axeDeToucheFleche,
   consigneDe,
   enLocal,
@@ -117,11 +119,14 @@ function appliquer(e: EtatPivoter, ctx: ContexteOutil, p: ParamsPivoter, texte: 
       ...(p.copies !== null ? { copies: p.copies } : p.copie ? { copie: true } : {}),
     });
     const copie = p.copie || p.copies !== null;
+    const pivot = pivotRelatif(L.point(p.centre), centreSelectionRejouable({ ...ctx, modele: base }, p.entites));
     return {
       etat: { ...retour(e), entites: p.entites, texte, erreur: null, derniere: { avant: base, apres: r.modele, params: p } },
       modele: r.modele,
       selection: copie ? idsSelectionnables(r.rapport.crees) : p.entites,
       operation: copie ? "Rotation et copie" : "Rotation",
+      operationRejouable: pivot ? operationRejouable({ genre: "tourner", pivotRelatif: pivot, axe, angle: p.angle, copie,
+        ...(p.copies !== null ? { reseau: { copies: p.copies } } : {}) }) : null,
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (err) {

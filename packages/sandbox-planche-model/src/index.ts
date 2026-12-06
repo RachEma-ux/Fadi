@@ -76,6 +76,7 @@ export * from "./echanges-coordonnees.js";
 export * from "./saisie-vcb.js";
 export * from "./catalogue-outils.js";
 export * from "./outils/index.js";
+export * from "./operations-rejouables.js";
 export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";

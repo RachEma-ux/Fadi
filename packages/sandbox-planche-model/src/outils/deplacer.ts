@@ -15,6 +15,7 @@
  * sur une poignée fait pivoter l'objet autour de la normale de cette face passant par son centre : angle au curseur
  * (accroché aux multiples de 15°) ou saisi, sens du curseur ; Échap abandonne.
  */
+import { operationRejouable, pivotRelatif } from "../operations-rejouables.js";
 import { type Id, type Reseau, axesDesPieces, contexte, copier, deplacer, tourner } from "../geometrie-libre.js";
 import { type Inference, type ModeAlt, type Verrou, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -26,6 +27,7 @@ import {
   VECTEUR_AXE,
   axeDeToucheFleche,
   boiteDe,
+  centreSelectionRejouable,
   pointsDe,
   consigneDe,
   enLocal,
@@ -150,8 +152,12 @@ function tournerPoignee(e: EtatDeplacer, ctx: ContexteOutil, angle: number, text
   if (Math.abs(angle) < 1e-12) return { etat: { ...e, rotation: null, texte, erreur: "Angle nul : rien n'a été tourné." } };
   try {
     const L = enLocal(ctx);
-    const r = tourner(ctx.modele, rot.entites, L.point(rot.centre), normalize(L.vecteur(rot.centre, rot.normale)), angle, optionsDans(ctx));
-    return { etat: { ...retour(e), rotation: null, texte, erreur: null, derniere: null }, modele: r.modele, selection: rot.entites, operation: "Rotation" };
+    const centre = L.point(rot.centre);
+    const axe = normalize(L.vecteur(rot.centre, rot.normale));
+    const r = tourner(ctx.modele, rot.entites, centre, axe, angle, optionsDans(ctx));
+    const pivot = pivotRelatif(centre, centreSelectionRejouable(ctx, rot.entites));
+    return { etat: { ...retour(e), rotation: null, texte, erreur: null, derniere: null }, modele: r.modele, selection: rot.entites, operation: "Rotation",
+      operationRejouable: pivot ? operationRejouable({ genre: "tourner", pivotRelatif: pivot, axe, angle, copie: false }) : null };
   } catch (err) {
     return { etat: { ...e, rotation: null, texte, erreur: messageErreur(err) } };
   }
@@ -247,6 +253,7 @@ function appliquer(
       modele: r.modele,
       selection: p.copie ? (ordre === "reseau" ? [] : idsSelectionnables(r.rapport.crees)) : p.entites,
       operation: p.copie ? (e.mode === "tampon" ? "Tamponner" : "Copier") : "Déplacer",
+      operationRejouable: operationRejouable(p.copie ? { genre: "copier", delta: p.vecteur, reseau: p.reseau ?? { copies: 1 } } : { genre: "deplacer", delta: p.vecteur }),
       ...(remplace ? { remplaceDernier: true } : {}),
     };
   } catch (err) {

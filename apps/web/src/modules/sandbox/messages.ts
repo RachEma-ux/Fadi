@@ -9,6 +9,9 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "planche.f20.operation-non-enregistrable": "Non enregistrable",
+  "planche.f20.operation-deplacement": "Déplacer la sélection : Δ ({delta}) m",
+  "planche.f20.operation-decrite": "Description du geste enregistrée",
   "planche.sauvegarde.chargement": "Lecture du brouillon local…",
   "planche.sauvegarde.attente": "Modifications non enregistrées",
   "planche.sauvegarde.enregistrement": "Enregistrement local…",
@@ -7601,6 +7604,9 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "planche.f20.operation-non-enregistrable": "Not recordable",
+  "planche.f20.operation-deplacement": "Move selection: Δ ({delta}) m",
+  "planche.f20.operation-decrite": "Operation description saved",
   "panneau.fonds": "Registered backdrops",
   "planche.fonds.fonds": "Registered backdrops (image or scanned plan)",
   "planche.fonds.court.fonds": "Backdrops",

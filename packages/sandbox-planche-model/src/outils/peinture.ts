@@ -9,6 +9,7 @@
  * La matière courante vient du panneau Matériaux (`ctx.materiauCourant`, absent = matière par défaut). Prélever :
  * un clic charge la matière de la face et bascule vers la Peinture.
  */
+import { operationRejouable } from "../operations-rejouables.js";
 import { type Id, contexte, entitesConnectees, peindreFaces, peindreFacesPartout, peindreOccurrences } from "../geometrie-libre.js";
 import { contexteSaisie, mesures, messageErreur } from "./commun-formes.js";
 import { consigneDe, viseeElement, vueModif } from "./commun-modif.js";
@@ -54,7 +55,7 @@ function peindre(etat: EtatPeinture, ev: Extract<EvenementOutil, { genre: "clic"
   try {
     if (cible.genre === "occurrence") {
       const r = peindreOccurrences(ctx.modele, [cible.id], materiau, o);
-      return { etat, modele: r.modele, selection: ctx.selection, operation: "Peindre" };
+      return { etat, modele: r.modele, selection: ctx.selection, operation: "Peindre", operationRejouable: operationRejouable({ genre: "peindre", materiau, cible: "objet" }) };
     }
     if (cible.genre !== "face") return { etat: { ...etat, erreur: "Cliquez sur une face ou un objet à peindre." } };
     const c = contexte(ctx.modele, ctx.dans);
@@ -67,7 +68,8 @@ function peindre(etat: EtatPeinture, ev: Extract<EvenementOutil, { genre: "clic"
       const connexes = entitesConnectees(ctx.modele, cible.id, o).filter((id) => c.faces[id] && c.faces[id]!.materiauRecto === actuel);
       r = peindreFaces(ctx.modele, connexes.length ? connexes : [cible.id], materiau, o);
     } else r = peindreFaces(ctx.modele, [cible.id], materiau, o);
-    return { etat, modele: r.modele, selection: ctx.selection, operation: "Peindre" };
+    return { etat, modele: r.modele, selection: ctx.selection, operation: "Peindre",
+      operationRejouable: etat.maj && !etat.ctrl ? null : operationRejouable({ genre: "peindre", materiau, cible: etat.ctrl ? "faces-connectees" : "face" }) };
   } catch (err) {
     return { etat: { ...etat, erreur: messageErreur(err) } };
   }

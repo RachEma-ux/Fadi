@@ -43,6 +43,7 @@ import {
   diviserCourbes,
   eclater,
   effacerEntites,
+  type TraceOperation,
   etendreSelection,
   exporterObj,
   exporterStl,
@@ -2091,7 +2092,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const tir = tirTelemetreRef.current;
         const modele = ev.genre === "saisie" && tir && ev.texte === tir.texte ? marquerAretesMesurees(ctx.modele, tr.modele, tir.metres) : tr.modele;
         if (ev.genre === "saisie") tirTelemetreRef.current = null;
-        poserHistorique(enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
+        poserHistorique(enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null));
         change = true;
       }
       if (tr.selection) {
@@ -2207,7 +2208,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const tr = m.configurer(etatMachineRef.current, option, valeur, ctx);
       etatMachineRef.current = tr.etat;
       // F03, lot 1 : une option peut créer (boutons « Fermer » et « Terminer » du tracé des courbes libres) : un pas.
-      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
+      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true, tr.operationRejouable ?? null));
       if (tr.selection) setSelection(tr.selection);
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
@@ -2221,7 +2222,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
   const appliquer = useCallback(
     (tr: Transition<unknown>, operation: string) => {
-      if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true));
+      if (tr.modele && tr.modele !== histRef.current.present.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? operation, tr.remplaceDernier === true, tr.operationRejouable));
       if (tr.selection) setSelection(tr.selection);
       setMessage(null);
       rafraichir();
@@ -2431,13 +2432,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
-    (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null } | null) => {
+    (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null; operationRejouable?: TraceOperation } | null) => {
       if (readOnly) return false;
       try {
         const r = fn(histRef.current.present.modele, dansRef.current);
         if (!r) return false;
         const change = r.modele !== histRef.current.present.modele;
-        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false));
+        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false, r.operationRejouable));
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
         setMessage(r.message ?? null);
@@ -2478,7 +2479,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return selectionRef.current.filter((id) => c[genre][id]);
   }, []);
 
-  const effacerSelection = useCallback(() => operer(t("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, selectionRef.current, o()).modele, selection: [] })), [operer, o]);
+  const effacerSelection = useCallback(() => operer(t("planche.menu.effacer"), (m) => ({ modele: effacerEntites(m, selectionRef.current, o()).modele, selection: [], operationRejouable: { genre: "effacer", cible: "selection" } })), [operer, o]);
   const masquerSelection = useCallback(
     () =>
       operer(t("planche.menu.masquer"), (m, dans) => {
@@ -10927,6 +10928,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (readOnly || !id) return setMessage(t("planche.volume.finaliser.motif"));
     finaliserVolumeChoisi(id);
   };
+  const traceGeste = hist.present.operationRejouable;
+  const texteTraceGeste = traceGeste === undefined ? null : traceGeste === null
+    ? t("planche.f20.operation-non-enregistrable")
+    : traceGeste.genre === "deplacer"
+      ? t("planche.f20.operation-deplacement", { delta: [traceGeste.delta.x, traceGeste.delta.y, traceGeste.delta.z].map((n) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 }).format(n)).join(" ; ") })
+      : t("planche.f20.operation-decrite");
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
@@ -18350,6 +18357,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           {panneau === "plan-vectoriel" && apercuPlan && <span className="planche-plan-etat" data-planche-plan-etat>{vue.consigne ? " | " : ""}{t("planche.plan.etat", { echelle: String(optionsPlan.echelle), traits: String(apercuPlan.classes), motifs: String(apercuPlan.motifs) })}</span>}
           {verrouInapplicable && <span className="planche-reperes-avertissement" data-reperes-verrou-inapplicable> | {verrouInapplicable}</span>}
           {dans === undefined && liensDesFaces(hist.present.modele, selectionRef.current).length > 0 && <span className="planche-lien" data-planche-lien> | {t("planche.lien.lie")}</span>}
+          {(!etatBarre || (traceGeste === null && !vue.erreur && !message)) && texteTraceGeste && <span data-planche-operation-rejouable={traceGeste?.genre ?? "non-enregistrable"}> | {texteTraceGeste}</span>}
           {etatBarre && (() => {
             // Lot L19 (EX-ERR-01) : un refus codé montre son message, puis son recours traduit ; le code reste lisible.
             const d = separerDiagnostic(etatBarre);

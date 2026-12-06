@@ -12,6 +12,8 @@
  * l'inférence courante (le segment « Alt = … » disparaît de la consigne) ; Alt = cycle des inférences linéaires,
  * appliqué au RELÂCHEMENT. Échap : annule le segment en cours, vide Mesures, l'outil reste actif.
  */
+import { centreSelectionRejouable } from "./commun-modif.js";
+import { ancrageTrace, operationRejouable } from "../operations-rejouables.js";
 import { axesDeSaisie, contraindreAuPlan, formaterNombre, planDeTravailDe } from "./commun-formes.js";
 import { controlerRessaut, pointChanfrein, saisieDuProjet } from "../saisie-projet.js";
 import { REPERE_DU_MODELE } from "../reperes.js";
@@ -207,7 +209,7 @@ function poser(e: EtatLigne, ctx: ContexteOutil, q: Vec3, texte: string | null):
   const suite: EtatLigne = ferme
     ? { ...finChaine(e), dernier, texte, erreur: null, inference: null }
     : { ...avecAcquis(e, depart), depart: q, dernier, texte, erreur: null, verrouMaj: null };
-  return { etat: suite, modele: r.modele, operation: "Ligne" };
+  return { etat: suite, modele: r.modele, operation: "Ligne", operationRejouable: operationRejouable({ genre: "ligne", delta: sub(L(q), L(depart)), ancrage: ancrageTrace(L(depart), centreSelectionRejouable(ctx, ctx.selection)) }) };
 }
 
 function saisir(e: EtatLigne, ctx: ContexteOutil, texte: string): Transition<EtatLigne> {
@@ -257,7 +259,7 @@ function saisir(e: EtatLigne, ctx: ContexteOutil, texte: string): Transition<Eta
   const L = versContexteEdition({ ...ctx, modele: d.modeleAvant });
   const q = add(d.depart, scale(d.direction, res.valeur));
   const r = ajouterSegment(d.modeleAvant, L(d.depart), L(q), optionsDans(ctx));
-  return { etat: avecTexte, modele: r.modele, remplaceDernier: true, operation: "Ligne" };
+  return { etat: avecTexte, modele: r.modele, remplaceDernier: true, operation: "Ligne", operationRejouable: operationRejouable({ genre: "ligne", delta: sub(L(q), L(d.depart)), ancrage: ancrageTrace(L(d.depart), centreSelectionRejouable({ ...ctx, modele: d.modeleAvant }, ctx.selection)) }) };
 }
 
 /**
