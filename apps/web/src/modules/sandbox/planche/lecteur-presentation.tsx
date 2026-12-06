@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
@@ -81,6 +81,19 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const couche = useRef<HTMLDivElement>(null);
   const barre = useRef<HTMLElement>(null);
   const visee = useRef(0);
+  const mediaMouvement = useRef(false);
+  const [mouvementReduit, setMouvementReduit] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const actualiser = () => {
+      mediaMouvement.current = media.matches;
+      setMouvementReduit(media.matches);
+    };
+    actualiser();
+    media.addEventListener("change", actualiser);
+    return () => media.removeEventListener("change", actualiser);
+  }, []);
   const [version, setVersion] = useState<Version>(versionInitiale);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -258,15 +271,16 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (fini) return;
           const dt = Math.min(0.1, (maintenant - derniere) / 1000);
           derniere = maintenant;
-          courante = courante < 0 ? visee.current : amortir(courante, visee.current, dt);
-          const cam = cameraLecteur(s, courante);
+          const reduit = mediaMouvement.current;
+          courante = reduit || courante < 0 ? visee.current : amortir(courante, visee.current, dt);
+          const cam = reduit ? cameraLecteurSansTransition(s, courante) : cameraLecteur(s, courante);
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
           }
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
-          if (passeGrain) passeGrain.uniforms.t.value = (maintenant / 1000) % 100;
+          if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
           if (composer) composer.render();
           else renderer.render(scene3, camera);
           const i = planCourantLecteur(s, courante);
@@ -396,7 +410,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   const chiffres = scene ? chiffresLecteur(scene) : null;
   const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
   return (
-    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
+    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-mouvement={mouvementReduit ? "reduit" : "standard"} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
       <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
         {scene?.etiquettes.map((e) => (
           <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} data-planche-lecteur-etiquette={e.numero}>

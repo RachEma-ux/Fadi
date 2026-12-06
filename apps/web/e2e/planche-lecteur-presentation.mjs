@@ -148,6 +148,21 @@ await page.keyboard.press("Escape");
 await lecteur.waitFor({ state: "detached" });
 check("Échap : la Planche revient, rien n'y est écrit", (await pas()) === pas0, `${pas0} → ${await pas()}`);
 
+// --- Préférence système : le lecteur passe aux coupes franches sans supprimer la navigation manuelle. ---
+await page.emulateMedia({ reducedMotion: "reduce" });
+await ouvrir();
+await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
+await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+await lecteur.locator("[data-planche-lecteur-suivant]").click();
+await page.locator("[data-planche-lecteur-plan='2']").waitFor();
+await page.keyboard.press("End");
+await page.locator("[data-planche-lecteur-plan='3']").waitFor();
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
+check("A6b : préférence système modifiable et navigation manuelle conservée", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3");
+await page.keyboard.press("Escape");
+await lecteur.waitFor({ state: "detached" });
+
 // --- Téléphone : version allégée ------------------------------------------------------------------------------------
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(500);
