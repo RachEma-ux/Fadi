@@ -30,6 +30,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_versions", "public.geodata_zones", "public.schema_migrations",
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
+  // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.
+  "public.sandbox_feuille_editions", "public.sandbox_feuille_visas",
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
@@ -84,6 +86,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
   "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
   "public.geodata_registre_sous_familles",
+  // GeoData « Source universelle », SU-5 (migration 0027) : activations, plans d'acquisition, exécutions, provenance.
+  "public.geodata_acquisitions_activations", "public.geodata_acquisitions_executions", "public.geodata_acquisitions_plans",
+  "public.geodata_acquisitions_provenance",
   // GeoData « Source universelle », SU-4 (migration 0026) : correspondances de la matrice de disponibilité.
   "public.geodata_disponibilite_chargements", "public.geodata_disponibilite_fiches", "public.geodata_disponibilite_territoires",
   // GeoData terrain (TER-02, #383).

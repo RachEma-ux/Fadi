@@ -45,8 +45,8 @@ const source = (id = "gdtv_test"): SourceTerrain => ({
 let racine: string;
 let service: ServiceDistant;
 let serveur: Server;
-const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT> } = {}) => {
-  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport });
+const demarrer = async (o: { quotaCache?: number; budget?: Partial<typeof BUDGET_DISTANT_DEFAUT>; ttlMs?: number; maintenant?: () => number } = {}) => {
+  service = new ServiceDistant({ racine, sources: SOURCES, quotaCache: o.quotaCache ?? 1e9, quotaVolume: 2e9, budget: { ...BUDGET_DISTANT_DEFAUT, ...o.budget }, transport, ttlMs: o.ttlMs ?? null, maintenant: o.maintenant });
   await service.demarrer();
   serveur = service.serveur();
   await new Promise<void>((ok) => serveur.listen(0, "127.0.0.1", ok));
@@ -111,6 +111,25 @@ describe("cache borné, évincé du moins récemment utilisé", () => {
     await service.evincer();
     const blocs = readdirSync(join(racine, "cache-distant", FICHE.cle), { recursive: true }).filter((f) => /(^|\/)b\d+$/.test(String(f)));
     expect(blocs.length).toBeLessThanOrEqual(1);
+  });
+
+  it("stockage hybride (SU-5) : un bloc dont la durée de vie est passée n'est plus servi ; relu à l'origine, il est évincé d'abord", async () => {
+    let t = 1_000_000;
+    await demarrer({ ttlMs: 60_000, maintenant: () => t });
+    await service.lire(FICHE.cle, "N47E008", 0, 1023);
+    const apres1 = origine.requetes;
+    t += 30_000;
+    expect((await service.lire(FICHE.cle, "N47E008", 0, 1023)).depuisCache).toBe(true);
+    expect(origine.requetes).toBe(apres1);
+    t += 31_000;
+    const relu = await service.lire(FICHE.cle, "N47E008", 0, 1023);
+    expect(relu.depuisCache).toBe(false);
+    expect(origine.requetes).toBe(apres1 + 1);
+    await service.lire(FICHE.cle, "N47E009", 0, 1023);
+    t += 61_000;
+    await service.evincer();
+    expect(service.etat().cache.blocs).toBe(0);
+    expect(service.etat().compteurs.evinces).toBeGreaterThanOrEqual(2);
   });
 
   it("lectures concurrentes de plages qui se recouvrent : chaque bloc lu une fois, aucune écriture en conflit", async () => {

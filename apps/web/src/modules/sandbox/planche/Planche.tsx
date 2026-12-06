@@ -879,6 +879,7 @@ import { PanneauLocaux } from "./panneau-locaux";
 import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParois, type MotifRefusAffiche, SectionConstructions, SectionParois, SectionZonesThermiques, couleurZone, nomParoi } from "./panneau-zones-thermiques";
 import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
+import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
@@ -17793,6 +17794,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "feuilles" && (
+              <>
               <PanneauFeuilles
                 feuilles={feuillesListe}
                 choisie={feuilleChoisie}
@@ -17865,6 +17867,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 erreur={erreurFeuille}
                 note={noteFeuille}
               />
+              {feuilleChoisie && <PanneauEditionsFeuilles key={plancheCourante + ":" + feuilleChoisie.id}
+                planche={plancheCourante} feuille={feuilleChoisie.id} indice={feuilleChoisie.indice} modele={hist.present.modele} lecture={readOnly} composition={compositionFeuille} />}
+              </>
             )}
             {panneau === "plan-vectoriel" && (
               <>

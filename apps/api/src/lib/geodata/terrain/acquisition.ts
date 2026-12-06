@@ -20,14 +20,19 @@ export class AcquisitionRefusee extends Error {}
 
 const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
-async function telecharger(url: string, cible: string, attendue: string): Promise<{ empreinte: string; taille: number }> {
+async function telecharger(url: string, cible: string, attendue: string, maxOctets: number): Promise<{ empreinte: string; taille: number }> {
   const r = await fetch(url, { redirect: "error" });
   if (!r.ok || !r.body) throw new AcquisitionRefusee(`Téléchargement refusé par la source (HTTP ${r.status}).`);
   const part = `${cible}.part`;
   const h = createHash("sha256");
   let taille = 0;
   const flux = Readable.fromWeb(r.body as import("node:stream/web").ReadableStream<Uint8Array>);
-  flux.on("data", (m: Buffer) => { h.update(m); taille += m.length; });
+  flux.on("data", (m: Buffer) => {
+    h.update(m);
+    taille += m.length;
+    // Budget d'octets (plan d'acquisition SU-5) : le flux est coupé dès qu'il le dépasse, rien n'est déposé.
+    if (taille > maxOctets) flux.destroy(new AcquisitionRefusee(`Budget d'octets dépassé : plus de ${maxOctets} octets reçus ; téléchargement interrompu, rien n'est déposé.`));
+  });
   try {
     await pipeline(flux, createWriteStream(part, { flags: "wx" }));
   } catch (e) {
@@ -69,15 +74,20 @@ async function extraire(url: string, f: { ouest: number; sud: number; est: numbe
   return new Uint8Array(writeArrayBuffer(valeurs, meta as Parameters<typeof writeArrayBuffer>[1]));
 }
 
-/** Dépose l'original d'une fiche dans `depot/<fichier.nom>` ; renvoie son empreinte et sa taille. */
-export async function acquerir(stockage: StockageTerrain, d: DeclarationTerrain): Promise<{ empreinte: string; taille: number; cible: string }> {
+/**
+ * Dépose l'original d'une fiche dans `depot/<fichier.nom>` ; renvoie son empreinte et sa taille. `maxOctets` (budget d'un
+ * plan d'acquisition, SU-5) borne le fichier reçu ; sans lui, aucune borne (commande d'administration TER-02).
+ */
+export async function acquerir(stockage: StockageTerrain, d: DeclarationTerrain, o: { readonly maxOctets?: number } = {}): Promise<{ empreinte: string; taille: number; cible: string }> {
+  const max = o.maxOctets ?? Number.POSITIVE_INFINITY;
   await stockage.preparer();
   const cible = stockage.cheminDepot(d.fichier.nom);
   const a = d.acquisition;
   if (a.methode === "depot") throw new AcquisitionRefusee("Fiche « depot » : le fichier est déposé par l'exploitant, aucune adresse n'est lue.");
   if (a.methode === "distant") throw new AcquisitionRefusee("Fiche « distant » (fond mondial) : rien n'est téléchargé ; la source est lue à la demande, par plages, dans l'emprise affichée (--importer lit seulement son en-tête).");
-  if (a.methode === "telechargement") return { ...(await telecharger(a.url, cible, a.empreinte)), cible };
+  if (a.methode === "telechargement") return { ...(await telecharger(a.url, cible, a.empreinte, max)), cible };
   const octets = await extraire(a.url, a.fenetre);
+  if (octets.length > max) throw new AcquisitionRefusee(`Budget d'octets dépassé : extrait de ${octets.length} octets pour ${max} autorisés ; rien n'est déposé.`);
   const empreinte = sha256(octets);
   if (a.empreinte && a.empreinte !== empreinte) throw new AcquisitionRefusee(`Empreinte de l'extrait ${empreinte} différente de celle de la fiche ${a.empreinte} : la source a changé ; rien n'est déposé.`);
   await writeFile(`${cible}.part`, octets, { flag: "wx" });

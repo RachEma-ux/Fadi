@@ -12,6 +12,8 @@ import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
+
 setWorkerUrl(urlWorker);
 
 const PREFIXE = "gd-couche-";
@@ -333,8 +335,36 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Couches dont la valeur absente est hachurée sur la carte (P10) : attribut lisible par la recette, aucun rendu.
     conteneur.setAttribute("data-gd-hachures", voulues.filter((id) => carte.getLayer(`${id}-absentes`) && carte.getLayoutProperty(`${id}-absentes`, "visibility") === "visible").map((id) => id.slice(PREFIXE.length)).join(" "));
     (carte.getSource("gd-zones") as GeoJSONSource).setData(d.zones as FeatureCollection);
+    peindreColorgram(d.colorgram ?? [], d.zoneColorgram ?? null);
     attribution.options.customAttribution = [...d.attributions, ...(fond.attribution ? [fond.attribution] : [])];
     (attribution as unknown as { _updateAttributions(): void })._updateAttributions();
+  }
+
+  // Colorgram CG-E : couleur native de chaque propriété repeinte, relue avant la première peinture et rendue ensuite.
+  type ProprietePeinture = Parameters<CarteMapLibre["setPaintProperty"]>[1];
+  const natifsColorgram = new Map<string, Parameters<CarteMapLibre["setPaintProperty"]>[2]>();
+  function peindreColorgram(peintures: readonly { calque: string; propriete: string; valeur: string }[], zoneId: string | null) {
+    const voulues = new Map(peintures.filter((p) => zoneId !== null || !calqueZoneColorgram(p.calque)).map((p) => [`${p.calque}\u0000${p.propriete}`, p]));
+    for (const [cle, natif] of natifsColorgram) {
+      if (voulues.has(cle)) continue;
+      const [calque, propriete] = cle.split("\u0000") as [string, ProprietePeinture];
+      if (carte.getLayer(calque)) carte.setPaintProperty(calque, propriete, natif);
+      natifsColorgram.delete(cle);
+    }
+    for (const [cle, p] of voulues) {
+      if (!carte.getLayer(p.calque)) continue;
+      if (!natifsColorgram.has(cle)) natifsColorgram.set(cle, carte.getPaintProperty(p.calque, p.propriete as ProprietePeinture));
+      const natif = natifsColorgram.get(cle);
+      if (calqueZoneColorgram(p.calque)) {
+        // Les trois propriétés de couleur native sont des chaînes ou expressions de couleur ; conserver le style
+        // initial comme branche par défaut, jamais la peinture Colorgram du cycle précédent.
+        if (zoneId !== null && (typeof natif === "string" || Array.isArray(natif))) {
+          carte.setPaintProperty(p.calque, p.propriete as ProprietePeinture,
+            peintureZoneColorgram(zoneId, p.valeur, natif as string | ExpressionSpecification) as unknown as ExpressionSpecification);
+        }
+      } else carte.setPaintProperty(p.calque, p.propriete as ProprietePeinture, p.valeur);
+    }
+    conteneur.setAttribute("data-gd-colorgram", [...voulues.values()].map((p) => `${p.calque}:${p.propriete}=${p.valeur}`).join(" "));
   }
 
   /** Source des points d'étiquette d'une couche (un point par entité), lue seulement une fois un texte demandé. */

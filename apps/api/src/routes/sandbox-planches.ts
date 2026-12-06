@@ -37,6 +37,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
+import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
 export const LIMITE_PLANCHE = "8mb";
@@ -60,6 +61,7 @@ export const sandboxPlanchesRouter = Router();
 sandboxPlanchesRouter.use(requireAuth);
 sandboxPlanchesRouter.use(prive);
 sandboxPlanchesRouter.use(express.json({ limit: LIMITE_PLANCHE }));
+sandboxPlanchesRouter.use(sandboxEditionsFeuillesRouter);
 
 const introuvable = (res: Response) => void res.status(404).json({ error: "not_found", message: "Planche introuvable." });
 
