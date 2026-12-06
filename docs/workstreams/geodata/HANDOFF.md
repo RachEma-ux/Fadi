@@ -260,6 +260,21 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
   reste `false` (refus du modèle et CHECK en base). Pour SU-4 / SU-5 : lire les modalités et la porte dans
   `geodata-model` (`src/registre/`), ne pas les redéfinir.
 
+## SU-5 — Acquisition contrôlée (5 décembre 2026)
+
+- Branche `claude/geodata-su5-acquisition` (mission, plan, choix structurants, historique : `source-universelle/SU-5/`),
+  partie de la branche SU-1 : à rebaser sur `main` après la fusion de SU-1 (#706).
+- Prochaine action : PR par le superviseur ; CI verte (dont la suite DB-3 `geodata-acquisitions.test.ts` et la montée de
+  version des migrations). Migration **0027** : renuméroter si 0025 / 0026 (SU-3 / SU-4) ne sont pas fusionnées dans cet
+  ordre.
+- Après SU-3 : brancher `sortieRefusee` de la garde de confidentialité dans `GardeSortie`
+  (`lib/geodata/acquisitions/execution.ts`, `gardePorteePrivee` en place).
+- Exploitation : le travailleur tourne dans le service qui sort vers Internet (`terrain-import`), jamais dans l'API ;
+  aucun service ni cadence n'est ajouté au déploiement dans ce lot. Un plan hybride exige
+  `GEODATA_TERRAIN_DISTANT_TTL_S` (même valeur pour le service distant et le travailleur).
+- Décisions ouvertes (non bloquantes) : contrôle « quatre yeux » auteur ≠ autorisant ; adaptateur « distant sans copie » ;
+  bornage d'octets de la chaîne d'import pour les fiches qualifiées à adresse.
+
 ## SU-4 — Matrice de disponibilité (5 décembre 2026)
 
 - Branche `claude/geodata-su4-disponibilite` (mission, plan, historique : `source-universelle/SU-4/`), partie de SU-1 :

@@ -84,6 +84,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
   "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
   "public.geodata_registre_sous_familles",
+  // GeoData « Source universelle », SU-5 (migration 0027) : activations, plans d'acquisition, exécutions, provenance.
+  "public.geodata_acquisitions_activations", "public.geodata_acquisitions_executions", "public.geodata_acquisitions_plans",
+  "public.geodata_acquisitions_provenance",
   // GeoData « Source universelle », SU-4 (migration 0026) : correspondances de la matrice de disponibilité.
   "public.geodata_disponibilite_chargements", "public.geodata_disponibilite_fiches", "public.geodata_disponibilite_territoires",
   // GeoData terrain (TER-02, #383).

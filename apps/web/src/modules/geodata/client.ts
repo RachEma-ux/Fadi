@@ -232,6 +232,16 @@ export interface DiagnosticSourceRecu {
   conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
   evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
 }
+/** Plan d'acquisition (SU-5) : décidé par le serveur ; motifs en code (libellés calculés par le modèle). */
+export interface PlanAcquisitionRecu {
+  id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
+  modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
+  etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
+}
+export interface DemandePlanEnvoyee {
+  source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
+  budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
+}
 /** Matrice de disponibilité (SU-4) : calculée par le serveur à partir de la base ; `matrice: null` sans registre en base. */
 export interface DisponibiliteRecue {
   matrice: MatriceDisponibilite | null;
@@ -254,6 +264,10 @@ export const api = {
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
+  /** Plans d'acquisition d'une source (SU-5) et ce que ce compte peut faire ; le serveur contrôle chaque action. */
+  plansAcquisition: (source: string) => appeler<{ plans: PlanAcquisitionRecu[]; capacites: { preparer: boolean; autoriser: boolean } }>(`/acquisitions?source=${encodeURIComponent(source)}`),
+  creerPlanAcquisition: (corps: DemandePlanEnvoyee) => envoyer<{ plan: PlanAcquisitionRecu; stockage: string; droitsRequis: string[] }>("/acquisitions", "POST", corps),
+  agirPlanAcquisition: (id: string, action: "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler") => envoyer<{ plan: PlanAcquisitionRecu; execution: string | null }>(`/acquisitions/${encodeURIComponent(id)}/${action}`, "POST", {}),
   /** Matrice de disponibilité (SU-4) d'un pays ou d'une unité du découpage en base. */
   disponibilite: (pays: string, code: string | null, rang: number | null) => {
     const p = new URLSearchParams({ pays });
