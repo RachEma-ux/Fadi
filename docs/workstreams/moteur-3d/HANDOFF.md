@@ -15,6 +15,12 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A0 (6.12.2026)
+
+- Fil Claude « Reprendre la voie A du moteur 3D », branche `claude/project-thread-506oj1` (A0 et A1 dans une PR, commits séparés).
+- ADR-MOTEUR3D-02 rédigée au statut « Proposé », soumise au coordinateur pour acceptation. `codex/voie-a-lot-0` abandonnée.
+- Prochaine action : A1 (matrice de convergence), puis fiche et réalisation de A4 (initialisation WebGL2 / WebGPU), A2 et A3 étant déjà fusionnés.
+
 ## Checkpoint Mission Dot 07 (6.12.2026)
 
 - Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.

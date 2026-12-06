@@ -12,6 +12,13 @@ Mis à jour : 2026-12-06 (UTC).
 - `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
 - Essais B0e (local, non qualifiant) : l'API et le travailleur terrain s'arrêtaient à la coupure de la base ; correctif en PR séparée. Plafond de tentatives des exports et transaction ouverte pendant `gdal_translate` : constats séparés, préalables du B0e qualifié.
 
+## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
+
+- [ADR-MOTEUR3D-02](../../continuity/decisions/ADR-MOTEUR3D-02.md) au statut « Proposé » : l'étape 6 devient le portage du
+  lecteur C2 sur le lecteur générique de l'étape 5 (porte C2 sur A5), avec un adaptateur Planche ; l'étape 5 n'est pas
+  élargie ; recette de compatibilité fixée. Aucun code. Fiche : `analyses/missions/voie-a-lot-0-mission.md`.
+- Relevé `main@50a866bd` : étapes 2 (#690) et 3 (#691) fusionnées ; étapes 4 à 6 non engagées.
+
 ## Mission Dot, lot 07 (PR #744, 6.12.2026)
 
 - `verifierPreuveAnalytique` (geodata-model) refuse sans exception une entrée non typée, incomplète, de nature inconnue ou à preuve mal formée ; zéro reste distinct de l'absence. Tests geodata-model 438 verts sur la branche reportée sur `main@a13d87b`.
