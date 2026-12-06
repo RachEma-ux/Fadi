@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, modifierFeuille, pdfFeuilles, relirePdf, supprimerFenetre, svgFeuille } from "./feuilles.js";
-import { ajouterRectangle, baliserOccurrences, grouper, masquerEntites, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, baliserOccurrences, grouper, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterMotifs, associerMotif, familleSimple } from "./plan-vectoriel.js";
 import { ajouterScenes, capturerEtatScene, modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
 import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
@@ -198,4 +199,27 @@ describe("C2 D8 · repères selon la visibilité dessinée (relecture Codex #740
     const base=ok(activerVariante(a.modele,null)).modele;
     expect(page(base,f.id).reperesChantier?.find(x=>x.genre==="remarque")?.point).toBeNull();
   });
+});
+
+it("la comparaison suit le mode de poché de la fenêtre : natif hachuré, gris en aplat, aucun sans poche (revue de Dot #740)",()=>{
+  const sol=ajouterRectangle(modeleVide(),v(0,0),v(4,0),v(0,3)).modele;
+  const f0=Object.keys(sol.racine.faces)[0]!;
+  const boite=pousserTirer(sol,f0,sol.racine.faces[f0]!.normale.z>0?2:-2).modele;
+  let matiere="";
+  const peint0=modifierAnnotations(boite,(a,id)=>{matiere=id("m");a.materiaux[matiere]={id:matiere,nom:"Béton",couleur:"#808080"};}).modele;
+  const peint=peindreFaces(peint0,Object.keys(peint0.racine.faces),matiere).modele;
+  const mo=ajouterMotifs(peint,[{nom:"Béton",familles:[familleSimple(45,3)],source:{genre:"saisie"}}]);if(!mo.ok)throw new Error("motif");
+  const as=associerMotif(mo.modele,matiere,mo.ids[0]!);if(!as.ok)throw new Error("association");
+  const coupe=modifierAnnotations(as.modele,(a)=>{a.plansDeCoupe["c1"]={id:"c1",origine:v(0,0,1),normale:v(0,0,1),u:v(1,0,0),w:v(0,1,0),demiU:3,demiW:3,actif:true,inverse:false,nom:"Coupe 1"};}).modele;
+  const f=ok(creerFeuille(coupe,{numero:"D8",nom:"Plan"}));
+  const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"c1",echelle:50,x:40,y:30}));
+  const a=ok(creerVariante(w.modele,"B"));
+  const s={type:"plan",feuilleId:f.id,fenetre:w.id,zoom:1} as const;
+  const svg=(x:Modele,zoom=1)=>{const p=preparerComparaisonDocumentaire(x,null,a.id,s,s,true);return rendreComparaisonDocumentaire(p,zoom,1,true)[0]?.svg??"";};
+  const mode=(poche:"gris"|"aucun")=>ok(modifierFenetre(a.modele,f.id,w.id,{remplacements:{poche}})).modele;
+  expect(svg(a.modele)).toContain("url(#");
+  expect(svg(mode("gris"))).not.toContain("url(#");
+  expect(svg(mode("gris"),2)).not.toContain("url(#");
+  expect(svg(mode("gris"))).toMatch(/<path[^>]*fill=/);
+  expect(svg(mode("aucun"))).not.toContain("url(#");
 });

@@ -34,7 +34,9 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
     // Et même seuil de détail (D7-F11-065) : un trait omis sur la feuille n'est pas une différence documentaire.
     const seuil=w.detailOmis??(w.nature==="plan-etage"?DETAIL_OMIS_DEFAUT:0);
     const p:PlanProjete={...brut,traits:omettreDetails(brut.traits.filter(t=>!cachee(t.balise)),1000/w.echelle,seuil),
-      poches:w.remplacements?.poche==="aucun"?[]:brut.poches.filter(po=>!cachee(po.balise))};
+      poches:w.remplacements?.poche==="aucun"?[]:brut.poches.filter(po=>!cachee(po.balise))
+        // « Poché gris » : aplat sans le motif de la matière, comme sur la feuille.
+        .map(po=>w.remplacements?.poche==="gris"?{...po,materiau:null}:po)};
     return p.cadre&&p.traits.length?{p,echelle:w.echelle}:null;
   }
   const s=source.scene?m.annotations?.scenes?.[source.scene]:undefined;
