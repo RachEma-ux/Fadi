@@ -15,6 +15,12 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A5a (6.12.2026)
+
+- Lots groupés extraits dans `lib/moteur-3d/lots.ts` ; Atelier branché ; P.118 : 308 appels, 69 128 triangles, identiques.
+- Mesure locale : copier `atelier-nouveau.mjs` en y affichant `fadiMesures3D.appels` (base jetable, voir la mémoire du projet).
+- Prochaine action : A5b (caméras et cadrage), puis A5c.
+
 ## Checkpoint voie A, lot A4 (6.12.2026)
 
 - Étape 4 : `lib/moteur-3d/initialisation.ts` + tests ; Studio `moteur-3d.ts` et Atelier `scene3d.ts` branchés dessus.

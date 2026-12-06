@@ -11,6 +11,7 @@ import { CHAMP_DE_VISION_DEG } from "./camera";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
 import { creerMoteur } from "../../../../lib/moteur-3d/initialisation";
+import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
 
 export type VueTechnique = "perspective" | "dessus" | "coupe-ns" | "coupe-eo" | "facade-sud" | "facade-nord" | "facade-est" | "facade-ouest";
 export type Presentation = "batiment" | "niveau" | "eclate" | "eclate-horizontal" | "eclate-classes" | "eclate-groupes";
@@ -277,8 +278,8 @@ export class Scene3D {
     this.groupes.clear();
     this.lots = [];
     const cleNiveaux = JSON.stringify(etat.niveaux);
-    const parLot = new Map<string, Maillage[]>();
     const tous: Maillage[] = [];
+    const cles = new Map<Maillage, string>();
     for (const o of Object.values(etat.objets) as OccurrenceQuelconque[]) {
       const brut = this.maillage(etat, o, cleNiveaux);
       if (!brut) continue;
@@ -286,12 +287,11 @@ export class Scene3D {
       const st = this.styles[o.classe];
       const m = st && (st.couleur || st.opacite !== null) ? { ...brut, couleur: st.couleur ?? brut.couleur, opacite: st.opacite ?? brut.opacite } : brut;
       tous.push(m);
-      const cle = `${m.niveauId ?? "-"}|${m.couleur}|${m.opacite}|${classeEclate(o.classe)}|${o.groupeId ?? ""}`;
-      const l = parLot.get(cle) ?? [];
-      l.push(m);
-      parLot.set(cle, l);
+      cles.set(m, `${m.niveauId ?? "-"}|${m.couleur}|${m.opacite}|${classeEclate(o.classe)}|${o.groupeId ?? ""}`);
     }
-    for (const [cle, liste] of parLot) {
+    // Lots groupés du noyau partagé (ADR-MOTEUR3D-01, étape 5) : un tampon par niveau, matière, classe et groupe.
+    for (const lot of regrouperEnLots(tous, (m) => cles.get(m)!)) {
+      const cle = lot.cle;
       const niveauId = cle.split("|")[0]!;
       let groupe = this.groupes.get(niveauId);
       if (!groupe) {
@@ -300,32 +300,8 @@ export class Scene3D {
         this.groupes.set(niveauId, groupe);
         this.scene.add(groupe);
       }
-      let nbSommets = 0;
-      let nbIndices = 0;
-      for (const m of liste) {
-        nbSommets += m.positions.length / 3;
-        nbIndices += m.indices.length;
-      }
-      const positions = new Float32Array(nbSommets * 3);
-      const indices = nbSommets > 65535 ? new Uint32Array(nbIndices) : new Uint16Array(nbIndices);
-      const debuts: number[] = [];
-      const ids: string[] = [];
-      let s = 0;
-      let i = 0;
-      for (const m of liste) {
-        debuts.push(i / 3);
-        ids.push(m.objetId);
-        positions.set(m.positions, s * 3);
-        for (let k = 0; k < m.indices.length; k++) indices[i + k] = m.indices[k]! + s;
-        s += m.positions.length / 3;
-        i += m.indices.length;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      geo.setIndex(new THREE.BufferAttribute(indices, 1));
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
-      const premier = liste[0]!;
+      const geo = geometrieDuLot(lot);
+      const premier = lot.maillages[0]!;
       const mesh = new THREE.Mesh(geo, this.materiau(premier.couleur, premier.opacite));
       if (premier.opacite < 1) mesh.renderOrder = 2;
       groupe.add(mesh);
@@ -341,7 +317,7 @@ export class Scene3D {
         cachees.renderOrder = 3;
         groupe.add(cachees);
       }
-      this.lots.push({ maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material, debuts, ids, classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" });
+      this.lots.push({ maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material, debuts: lot.debuts, ids: lot.ids, classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" });
     }
     this.maillagesCourants = tous;
     this.cleChapeaux = "";
