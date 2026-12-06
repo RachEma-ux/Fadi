@@ -215,6 +215,9 @@ SU-6a (contrats purs) fusionné (#723). Prochaine action : SU-6b, tables `geodat
 depuis des versions qualifiées seulement, puis SU-6c (rendu, niveaux affichés). Grille E0–E3 et plan :
 `source-universelle/SU-6/PLAN.md`.
 
+SU-6b sur `claude/geodata-su6b-champs` (base, chargement qualifié, API de lecture). Prochaine action : SU-6c, client
+web et couche de champ sur la carte (niveau affiché, aucune valeur en E0), lecteur de récit.
+
 ## Colorgram CG-E — point de reprise (6 décembre 2026)
 
 CG-E1 (carte 2D) fusionné (#726). CG-E2 sur `claude/colorgram-cg-e2` : contrat commun des adaptateurs

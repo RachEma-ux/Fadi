@@ -36,6 +36,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/atelier-reseaux.test.ts',
   'src/routes/atelier-structure.test.ts',
   'src/routes/geodata-acquisitions.test.ts',
+  'src/routes/geodata-champs.test.ts',
   'src/routes/geodata-colorgram.test.ts',
   'src/routes/geodata-emplacements.test.ts',
   'src/routes/geodata-prix.test.ts',

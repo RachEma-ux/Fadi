@@ -16,3 +16,25 @@
 - Tests : 9 essais `champs-recit.test.ts`, valeurs synthétiques uniquement.
 - Revue Codex (#723) : dates inexistantes refusées (30 février, 24 h) ; l'échantillonnage ne parcourt plus toutes les
   valeurs de la couche à chaque point (contrôle léger O(pas), grilles des deux pas encadrants comparées).
+
+## 6 décembre 2026 — SU-6b, base et API
+
+- Décision (mode Auto) sur la provenance, laissée ouverte par SU-6a : une couche n'est chargée que si **chaque** entrée
+  de son résultat cite une version `geodata_versions` publiée, publique (sans espace), non synthétique, de source
+  qualifiée (pas « provisoire »), et dont les droits autorisent consultation, calcul et usage commercial (usage de Fadi
+  décidé commercial le 5 décembre). Sinon elle est refusée et dite dans le bilan d'import, jamais chargée à moitié.
+- Révision immuable : même identifiant × révision avec un autre contenu → l'import s'arrête, rien n'est écrit. Une
+  nouvelle révision remplace la courante ; l'ancienne reste lisible (`?revision=`), marquée retirée. Une seule révision
+  courante par couche (index unique partiel).
+- Une couche E0 est décrite (preuve, instants, grille) sans aucune valeur ; l'échantillon E0 répond `valeur: null`,
+  motif `niveau-illustratif`. Les résultats analytiques isolés ne sont pas encore en base : une référence de récit
+  « resultat » est dite inconnue (E0).
+- `champs/champs.json` livré vide : aucune donnée inventée ; le chargement réel attend une source qualifiée qui publie
+  un champ (fiche dans `docs/geodata/sources/`).
+- Contrôles : 7 tests purs verts ; migration 0033 et requêtes du chargement rejouées sur PostgreSQL local (unicité de
+  la révision courante vérifiée) ; suite DB-3 `geodata-champs.test.ts` non exécutable dans cette session (clé de
+  signature de la CI), à constater en CI.
+- Revue Codex (#732) : la valeur d'un résultat E0 n'est plus servie (provenance gardée) ; la qualification des versions
+  citées est revérifiée à chaque lecture (une version retirée coupe aussitôt la couche, anciennes révisions comprises :
+  409 `champ_non_qualifie` ; un récit la dit inconnue) ; le chargement des champs a lieu après la publication des fiches
+  et l'application des retraits déclarés.
