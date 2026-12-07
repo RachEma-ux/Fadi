@@ -11,3 +11,9 @@ Le lot SRC-0c reprend les sources de la [PR #769 au SHA 9e9228d5](https://github
 La nature et l’origine documentent le tri. Elles ne qualifient ni les droits, ni l’opposabilité, ni la couverture. Les domaines métier par famille se lisent à partir de la matrice. Le fichier de familles de la maquette de proposition ne constitue pas une deuxième projection.
 
 `node scripts/geodata/verifier-regroupements.mjs` contrôle les identifiants, les rattachements, les rangs et les compteurs documentaires. Les paires de références qui partagent plusieurs sous-familles sont comptées une fois. Le contrôle utilise exclusivement les fichiers du dépôt.
+
+## Import en base (migration 0043)
+
+La chaîne `geodata-reference --archiver` range le registre SU-1 avant ses regroupements. L’import vérifie la génération courante et les identifiants, puis archive les trois fichiers et le registre SU-1 effectivement vérifié à leur adresse de contenu. Il insère la génération et ses lignes dans la même transaction que le journal. Une répétition du même ensemble de fichiers reste inchangée. Ces copies historiques sont distinctes des fichiers livrés courants. Leur date de retrait les exclut du balayage des livraisons, et les références de la génération gardent leurs octets accessibles pour l’audit.
+
+Le retrait du code se fait par retour à l’image précédente. La migration ajoute des tables dont l’ancien code ne dépend pas. Le registre SU-1 et son mécanisme d’import restent utilisables. Les générations et archives déjà écrites sont conservées pour l’audit.

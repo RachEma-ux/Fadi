@@ -86,6 +86,11 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
   "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
   "public.geodata_registre_sous_familles",
+  // SRC-0d (migration 0043) : générations documentaires de regroupement de l’onglet Source.
+  "public.geodata_registre_regroupements_chargements", "public.geodata_registre_natures",
+  "public.geodata_registre_sources_natures", "public.geodata_registre_domaines_metier",
+  "public.geodata_registre_projection_metier", "public.geodata_registre_referentiels",
+  "public.geodata_registre_referentiels_sous_familles", "public.geodata_registre_referentiels_pistes",
   // GeoData « Source universelle », SU-5 (migration 0027) : activations, plans d'acquisition, exécutions, provenance.
   "public.geodata_acquisitions_activations", "public.geodata_acquisitions_executions", "public.geodata_acquisitions_plans",
   "public.geodata_acquisitions_provenance",
