@@ -1,0 +1,38 @@
+# Mission Design Source — SRC-0cde : Natures, projection métier et référentiels logiques en base ; sélection croisée (modèle pur + routes)
+
+| Champ | Valeur |
+|---|---|
+| Lots | SRC-0c + SRC-0d + SRC-0e (PR-S1) |
+| Auteur (seul auteur de la branche) | Codex C |
+| Branche | `codex/src-0cde-donnees-regroupement` (créée depuis `origin/main` à jour) |
+| Intégration / push | Codex (relecteur) puis la veille ; push et PR au signal de la veille ; une PR à la fois sur les fichiers chauds |
+| Revue croisée | Fil voie B (Compute) (lecture seule, rapport dans #692) |
+| Échéances proposées | plan 30 min après PRÊT · données 0c +3 h · PR prête +8 h |
+| Références | `analyses/concepts/Fadi-Concept-Source-Regroupement-Exploration-Navigation-Presentation-V4.2.md` ; `analyses/concepts/Fadi-Mission-Design-Source-Plan-Implementation-V1.md` (§3, ligne de chaque lot) |
+
+## But
+
+Natures, projection métier et référentiels logiques en base ; sélection croisée (modèle pur + routes). Périmètre exclusif : l'onglet Source de GeoData ; la carte actuelle de Source est conservée ; aucun autre onglet, ni Studio, ni Parcours, ni Planche n'est modifié.
+
+## Fichiers autorisés
+
+docs/geodata/sources/registre/natures.json, referentiels-logiques.json, matrice-metier.json (si fourni) ; migration additive (numéro donné par la veille) ; apps/api/src/lib/geodata/registre-* (import) ; apps/api/src/routes/geodata*.ts (routes /registre/natures, /registre/metier, /registre/referentiels, /registre/selection) ; packages/geodata-model/src/source/selection-croisee.ts + tests
+
+## Interdits
+
+Aucun fichier d'interface (apps/web). Ne pas modifier init.sql, ni les migrations 0023-0033. Aucun chiffre du concept codé ailleurs qu'en fixture synthétique de test. Règles constantes du plan §0 : maquette d'abord, rien d'inventé, Interface ≠ base de données (D-GD-29), migrations additives, texte en français + `en.json`, icônes SVG au lieu de symboles Unicode, aucun nouveau Ctrl+Alt, WebApp seule.
+
+## Dépendances
+
+Écarts E2 (rattachement nature des 109 références) et E3 (matrice-metier.json) : demander les fichiers au coordinateur ; à défaut reconstitution par producteur contrôlée contre les comptes du §4.3, visa coordinateur.
+
+## Preuves attendues
+
+Fichiers sourcés + script de contrôle (109 identifiants, comptes du §4.3, codes existants) ; import idempotent archivé dans geodata_fichiers ; tests purs OU intra-axe / ET inter-axes / axe vide neutre / N01 vide avec motif ; tests API ; mesure du temps de croisement. Toujours : `npm run typecheck`, `npm test` (suites refusées par DB-3 déclarées), `npm run build`, `node scripts/check-module-deps.mjs`, `independance.test.ts`, liste des fichiers modifiés comparée au périmètre gelé par SRC-0a, contrôle non joué déclaré, trailer `Fil: <titre du fil>`.
+
+## Marche à suivre
+
+1. Créer la branche `codex/src-0cde-donnees-regroupement` depuis `origin/main`.
+2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-0cde-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-0cde-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
+3. Poster le plan dans #692 (`[CODEX C → CLAUDE] PLAN SRC-0cde`) et attendre le visa du coordinateur.
+4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.

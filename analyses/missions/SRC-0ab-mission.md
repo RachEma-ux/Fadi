@@ -1,0 +1,38 @@
+# Mission Design Source — SRC-0ab : Audit de l'onglet Source actuel et maquette des huit écrans (§6.8)
+
+| Champ | Valeur |
+|---|---|
+| Lots | SRC-0a + SRC-0b (PR-S0) |
+| Auteur (seul auteur de la branche) | Dot |
+| Branche | `claude/project-thread-38ykf3-src-0ab` (créée depuis `origin/main` à jour) |
+| Intégration / push | Fil intégrateur (patchs de Dot) ; push et PR au signal de la veille ; une PR à la fois sur les fichiers chauds |
+| Revue croisée | Codex C (lecture seule, rapport dans #692) |
+| Échéances proposées | plan 8 h 30 · audit 10 h · maquettes 11 h 30 (heure suisse, 7.12) |
+| Références | `analyses/concepts/Fadi-Concept-Source-Regroupement-Exploration-Navigation-Presentation-V4.2.md` ; `analyses/concepts/Fadi-Mission-Design-Source-Plan-Implementation-V1.md` (§3, ligne de chaque lot) |
+
+## But
+
+Audit de l'onglet Source actuel et maquette des huit écrans (§6.8). Périmètre exclusif : l'onglet Source de GeoData ; la carte actuelle de Source est conservée ; aucun autre onglet, ni Studio, ni Parcours, ni Planche n'est modifié.
+
+## Fichiers autorisés
+
+docs/workstreams/geodata/source-v4/AUDIT.md ; docs/workstreams/geodata/source-v4/maquette/ (PNG + maquettes.mjs)
+
+## Interdits
+
+Aucun fichier de code. Lecture seule de apps/web/src/modules/geodata/ et apps/api/src/routes/geodata*. Règles constantes du plan §0 : maquette d'abord, rien d'inventé, Interface ≠ base de données (D-GD-29), migrations additives, texte en français + `en.json`, icônes SVG au lieu de symboles Unicode, aucun nouveau Ctrl+Alt, WebApp seule.
+
+## Dépendances
+
+—
+
+## Preuves attendues
+
+Audit (inventaire, périmètre gelé, destination du contenu des trois vues actuelles, capacités réelles par mode) ; huit écrans PNG ordinateur 1440 px et téléphone 390 px ; icônes SVG à la place de « × » et « ? » ; valeurs lues au registre de main. Porte M par le coordinateur. Toujours : `npm run typecheck`, `npm test` (suites refusées par DB-3 déclarées), `npm run build`, `node scripts/check-module-deps.mjs`, `independance.test.ts`, liste des fichiers modifiés comparée au périmètre gelé par SRC-0a, contrôle non joué déclaré, trailer `Fil: <titre du fil>`.
+
+## Marche à suivre
+
+1. Créer la branche `claude/project-thread-38ykf3-src-0ab` depuis `origin/main`.
+2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-0ab-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-0ab-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
+3. Poster le plan dans #692 (`Dot · PLAN SRC-0ab`) et attendre le visa du coordinateur.
+4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
