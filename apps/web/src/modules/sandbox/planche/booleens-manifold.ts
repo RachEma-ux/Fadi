@@ -6,7 +6,7 @@
  * Résultat déclaré « booléen de maillage » : jamais exact au sens B-Rep.
  */
 import type { AdaptateurBooleens, AdaptateurPlans, Maillage, PointPlan, PolygonePlan } from "@parcours/sandbox-planche-model";
-import { chargerManifold, operationsBooleennes, versMesh, type ManifoldT, type ModuleManifold, type SectionT } from "../../../lib/calcul/manifold";
+import { chargerManifold, memoriserSaufEchec, operationsBooleennes, versMesh, type ManifoldT, type ModuleManifold, type SectionT } from "../../../lib/calcul/manifold";
 
 type Module = ModuleManifold;
 
@@ -79,27 +79,25 @@ function plansManifold(M: Module): AdaptateurPlans {
  * l'adaptateur synchrone.
  */
 export function chargerBooleens(): Promise<AdaptateurBooleens> {
-  if (!chargement) {
-    chargement = (async () => {
-      const M = await chargerManifold();
-      return {
-        ...operationsBooleennes(M),
-        // Cas 2, lot 8 (n° 15) : union de contours plans (règle positive), recentrée pour la précision.
-        aireUnion: (contours) => {
-          const pts = contours.flat();
-          if (pts.length === 0) return 0;
-          const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-          const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-          const cs = new M.CrossSection(contours.map((c) => c.map((p) => [p[0] - cx, p[1] - cy] as [number, number])), "Positive");
-          try {
-            return cs.area();
-          } finally {
-            cs.delete();
-          }
-        },
-        plans: plansManifold(M),
-      };
-    })();
-  }
-  return chargement;
+  // Après un échec de chargement, la demande suivante réessaie (noyau et adaptateur).
+  return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
+    const M = await chargerManifold();
+    return {
+      ...operationsBooleennes(M),
+      // Cas 2, lot 8 (n° 15) : union de contours plans (règle positive), recentrée pour la précision.
+      aireUnion: (contours) => {
+        const pts = contours.flat();
+        if (pts.length === 0) return 0;
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        const cs = new M.CrossSection(contours.map((c) => c.map((p) => [p[0] - cx, p[1] - cy] as [number, number])), "Positive");
+        try {
+          return cs.area();
+        } finally {
+          cs.delete();
+        }
+      },
+      plans: plansManifold(M),
+    };
+  });
 }

@@ -147,8 +147,9 @@ interface Interne {
   annulerLiberation: (() => void) | null;
 }
 
-export class ErreurMoteur extends Error {
-  constructor(readonly code: CodeErreurMoteur, readonly moteur: string | null, message: string, readonly geste: GesteInacheve | null = null) {
+/** Erreur d'un moteur ; `Id` = identifiants du catalogue de l'hôte (Studio : `IdMoteur`). */
+export class ErreurMoteur<Id extends string = string> extends Error {
+  constructor(readonly code: CodeErreurMoteur, readonly moteur: Id | null, message: string, readonly geste: GesteInacheve | null = null) {
     super(message);
     this.name = "ErreurMoteur";
   }
@@ -328,10 +329,10 @@ export class GestionnaireRessources<Id extends string = string> {
     const geste = o.geste ?? null;
     this.phaseOutil(outil, "decouvert", { gesteConserve: geste }, true);
     if (geste) this.noter({ type: "geste-conserve", outil: geste.outil, detail: geste.libelleFR });
-    const refuser = (code: CodeErreurMoteur, message: string, moteur: string | null = null): never => {
+    const refuser = (code: CodeErreurMoteur, message: string, moteur: Id | null = null): never => {
       this.phaseOutil(outil, "erreur", { erreur: code });
       this.publier();
-      throw new ErreurMoteur(code, moteur, message, geste);
+      throw new ErreurMoteur<Id>(code, moteur, message, geste);
     };
     this.phaseOutil(outil, "verification");
     const refus = o.verifier?.() ?? null;
@@ -339,6 +340,10 @@ export class GestionnaireRessources<Id extends string = string> {
     this.phaseOutil(outil, "resolution");
     const moteurs = this.o.catalogue.deOutil(outil, groupe);
     if (!moteurs) return refuser("inconnu", `Barre sans moteur connu : ${groupe}`);
+    // Catalogue incohérent (moteur de l'outil absent de `ids`) : refus typé AVANT toute mutation ; l'outil précédent
+    // reste actif avec ses moteurs (revue de Codex D, #770).
+    const absent = moteurs.find((id) => !this.etats.has(id));
+    if (absent !== undefined) return refuser("inconnu", `Moteur absent du catalogue : ${absent}`, absent);
     const debut = this.maintenant();
     const generation = ++this.generationOutil;
     if (this.outilActif && this.outilActif !== outil) {
@@ -354,7 +359,8 @@ export class GestionnaireRessources<Id extends string = string> {
     } catch (err) {
       if (generation === this.generationOutil) {
         const code = err instanceof ErreurMoteur ? err.code : "echec-chargement";
-        return refuser(code, err instanceof Error ? err.message : String(err), err instanceof ErreurMoteur ? err.moteur : null);
+        // Les erreurs de chargement viennent de ce gestionnaire : leur moteur est un identifiant de son catalogue.
+        return refuser(code, err instanceof Error ? err.message : String(err), err instanceof ErreurMoteur ? (err.moteur as Id | null) : null);
       }
       throw err;
     }

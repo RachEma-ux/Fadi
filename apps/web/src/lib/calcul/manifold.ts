@@ -31,17 +31,27 @@ export interface MaillageManifold {
 
 let chargement: Promise<ModuleManifold> | null = null;
 
+/**
+ * Mémorise une promesse tant qu'elle est en cours ou réussie ; après un rejet, la demande suivante recommence (un échec
+ * transitoire du chargement, réseau par exemple, ne bloque pas les Planches pour toute la page — revue de Codex D, #770).
+ */
+export function memoriserSaufEchec<T>(lire: () => Promise<T> | null, ecrire: (p: Promise<T> | null) => void, creer: () => Promise<T>): Promise<T> {
+  const existante = lire();
+  if (existante) return existante;
+  const p = creer();
+  ecrire(p);
+  p.catch(() => { if (lire() === p) ecrire(null); });
+  return p;
+}
+
 /** Charge et initialise manifold-3d une seule fois pour la page ; les demandes suivantes reçoivent le même module. */
 export function chargerManifold(): Promise<ModuleManifold> {
-  if (!chargement) {
-    chargement = (async () => {
-      const { default: Module } = await import("manifold-3d");
-      const M = await Module();
-      M.setup();
-      return M;
-    })();
-  }
-  return chargement;
+  return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
+    const { default: Module } = await import("manifold-3d");
+    const M = await Module();
+    M.setup();
+    return M;
+  });
 }
 
 export function versMesh(M: ModuleManifold, m: MaillageNeutre): ManifoldT {
@@ -57,26 +67,35 @@ export function versMesh(M: ModuleManifold, m: MaillageNeutre): ManifoldT {
 
 /** Relit le résultat et libère l'objet manifold. */
 export function versMaillage(r: ManifoldT): MaillageManifold {
+  try {
+    return lireMaillage(r);
+  } finally {
+    r.delete();
+  }
+}
+
+function lireMaillage(r: ManifoldT): MaillageManifold {
   const mesh = r.getMesh();
   const positions: number[] = [];
   const np = mesh.numProp;
   for (let i = 0; i < mesh.vertProperties.length; i += np) positions.push(mesh.vertProperties[i] as number, mesh.vertProperties[i + 1] as number, mesh.vertProperties[i + 2] as number);
   const triangles = Array.from(mesh.triVerts);
   const faceID = mesh.faceID && mesh.faceID.length === triangles.length / 3 ? Array.from(mesh.faceID) : undefined;
-  r.delete();
   return { positions, triangles, ...(faceID ? { facesParTriangle: faceID } : {}) };
 }
 
 /** Booléens synchrones (union, différence, intersection) ; les objets intermédiaires sont toujours libérés. */
 export function operationsBooleennes(M: ModuleManifold) {
   const op = (f: (a: ManifoldT, b: ManifoldT) => ManifoldT) => (a: MaillageNeutre, b: MaillageNeutre): MaillageManifold => {
+    // Chaque objet construit est libéré, y compris quand une construction ou la lecture du résultat lève.
     const A = versMesh(M, a);
-    const B = versMesh(M, b);
+    let B: ManifoldT | undefined;
     try {
+      B = versMesh(M, b);
       return versMaillage(f(A, B));
     } finally {
       A.delete();
-      B.delete();
+      B?.delete();
     }
   };
   return {

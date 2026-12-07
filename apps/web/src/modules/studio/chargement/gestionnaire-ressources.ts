@@ -5,6 +5,7 @@
  * les tests et les rattachements du registre restent inchangés.
  */
 import {
+  ErreurMoteur as ErreurMoteurGenerique,
   GestionnaireRessources as GestionnaireGenerique,
   type CatalogueMoteurs,
   type CodeErreurMoteur,
@@ -17,7 +18,12 @@ import {
 } from "../../../lib/calcul/gestionnaire-ressources";
 import { fermetureMoteurs, MOTEURS, moteursDeOutil, type IdMoteur } from "./moteurs";
 
-export { ErreurMoteur } from "../../../lib/calcul/gestionnaire-ressources";
+/**
+ * Erreur d'un moteur de Studio : la classe du noyau (même `instanceof`), typée sur les identifiants de Studio
+ * (`moteur: IdMoteur | null`, contrat public inchangé depuis B4 — revue de Codex D, #770).
+ */
+export type ErreurMoteur = ErreurMoteurGenerique<IdMoteur>;
+export const ErreurMoteur = ErreurMoteurGenerique as new (...a: ConstructorParameters<typeof ErreurMoteurGenerique<IdMoteur>>) => ErreurMoteur;
 export type { ChargeurMoteur, CodeErreurMoteur, EtatActivation, GesteInacheve, OptionsActivation, PhaseActivation, PhaseMoteur, PolitiqueLiberation } from "../../../lib/calcul/gestionnaire-ressources";
 export type EtatMoteur = EtatMoteurGenerique<IdMoteur>;
 export type EvenementRessource = EvenementRessourceGenerique<IdMoteur>;
