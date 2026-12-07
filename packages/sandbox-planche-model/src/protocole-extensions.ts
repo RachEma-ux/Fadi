@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.13";
+export const VERSION_PROTOCOLE = "1.14";
 
 /** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -458,6 +458,8 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "locaux.lire": "modele.lire",
   "calage.lire": "modele.lire",
   "site.lire": "modele.lire",
+  "site.terrain-fini-lire": "modele.lire",
+  "site.terrain-fini-relever": "modele.modifier",
   "geometrie.rayon": "modele.lire",
   "objets.lire": "modele.lire",
   "geometrie.intersection": "modele.lire",

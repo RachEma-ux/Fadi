@@ -3,6 +3,7 @@
  *  - un relevé est tracé, puis le terrain fini est créé (copie du naturel) ;
  *  - (lot 5) l'outil Maj+T, M porte la cote d'un sommet saisie dans la boîte de l'extension, en un pas ; une ligne
  *    tracée sur le terrain est imposée comme rupture (Maj+T, Maj+M), à la cote des lignes ;
+ *  - (lot 5) le pinceau Maj+T, J n’écrit qu’à Appliquer, conserve le groupe et ses références, puis Undo/Rétablir ;
  *  - (lot 6) une emprise en lignes bouclées, des talus saisis : la cote d'équilibre est proposée (Maj+T, Maj+V) et placée
  *    dans le champ, la plateforme est posée (Maj+T, H) en un pas, les volumes de déblai et de remblai s'affichent et
  *    s'égalisent à la cote d'équilibre ; le terrain naturel reste intact.
@@ -61,6 +62,7 @@ page.on("filechooser", (f) => f.setFiles({ name: "releve.csv", mimeType: "text/c
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
+page.on("crash", () => console.error("Chromium : la page de recette a planté."));
 
 await inscrireDansLaPage(page, `site-terrassement-${Date.now()}@example.com`, "planche-site-terrassement-ci-123", BASE);
 await page.waitForURL(/\/(accueil|projets)$/);
@@ -84,7 +86,11 @@ const noms = async () => {
 };
 const balises = async () => Object.fromEntries(Object.values((await modele()).annotations?.balises ?? {}).map((b) => [b.nom, b.visible]));
 const avis = () => page.locator("[data-planche-avis-extension] [data-planche-avis-texte]").allTextContents();
-const attendreAvis = (motif) => page.waitForFunction((m) => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => new RegExp(m).test(e.textContent ?? "")), motif, { timeout: 30000 }).catch(async (e) => { await page.screenshot({ path: `${OUT}/echec.png` }); console.log("AVIS", motif, (await avis()).join(" | ")); throw e; });
+const attendreAvis = (motif) => page.waitForFunction((m) => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => new RegExp(m).test(e.textContent ?? "")), motif, { timeout: 30000 }).catch(async (e) => {
+  await page.screenshot({ path: `${OUT}/echec.png` }).catch((capture) => console.error("Capture indisponible :", capture.message));
+  console.log("AVIS", motif, (await avis().catch(() => [])).join(" | "));
+  throw e;
+});
 const fermerAvis = async () => {
   while ((await page.locator("[data-planche-avis-fermer]").count()) > 0) await page.locator("[data-planche-avis-fermer]").first().click();
 };
@@ -181,6 +187,89 @@ const ouvrirPanneau = async (nom) => {
   await onglet(f, nom);
   await page.waitForTimeout(600);
 };
+
+// ——— Lot 5 : pinceau (Maj+T, J). Aperçu natif sans écriture, un Undo, références et terrain naturel intacts.
+const structureTerrainFini = () => page.evaluate(() => {
+  const m = window.fadiPlanche.modele();
+  const o = Object.values(m.racine.occurrences).find((x) => m.definitions[x.definition].nom === "Terrain fini");
+  const c = m.definitions[o.definition].contenu;
+  return {
+    occurrence: o, points: c.sommets, aretes: c.aretes,
+    bords: Object.values(c.faces).map((v) => [v.id, v.exterieur, v.trous]),
+  };
+});
+const pointPinceauEcran = async (q) => {
+  const b = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  const e = await page.evaluate((p) => window.fadiPlanche.versEcran(p), q);
+  const pos = { x: b.x + e.x, y: b.y + e.y };
+  const visible = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("[data-planche-vue]"), pos);
+  if (!visible) throw new Error(`Le point du pinceau est couvert dans la vue : ${JSON.stringify(pos)}`);
+  return pos;
+};
+const activerPinceau = async () => {
+  await porte("Shift+T", "j");
+  await page.locator('[data-planche-outil-extension="extension:site:pinceau-terrain"]').waitFor();
+  await panneauSite.waitFor();
+  await f.locator('button[role="tab"][aria-selected="true"]:has-text("Retouches du terrain")').waitFor();
+};
+const tracerPinceau = async (a, b) => {
+  const p = await pointPinceauEcran(a), q = await pointPinceauEcran(b);
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move(q.x, q.y, { steps: 11 });
+  await page.mouse.up();
+};
+await fermerPanneau();
+await activerPinceau();
+const appliquerPinceau = f.getByRole("button", { name: "Appliquer le pinceau", exact: true });
+const annulerPinceau = f.getByRole("button", { name: "Annuler le pinceau", exact: true });
+const rayonPinceau = f.locator("#champ-pinceauRayon");
+const deltaPinceau = f.locator("#champ-pinceauDelta");
+check("Maj+T J active le pinceau natif sans toucher à Disperser", /extension:site:pinceau-terrain/.test((await vue.getAttribute("data-planche-curseur")) ?? ""));
+check("sans rayon ni variation : Appliquer est indisponible", await appliquerPinceau.isDisabled());
+const aP = { x: 15, y: 15, z: zDe(15, 15) }, bP = { x: 20, y: 15, z: zDe(20, 15) };
+await rayonPinceau.fill("4,5");
+await deltaPinceau.fill("+0,30");
+await deltaPinceau.press("Tab");
+await page.waitForTimeout(800);
+const beforePinceau = await structureTerrainFini(), pasAvantPinceau = await pas();
+const pointSurvole = await pointPinceauEcran(aP);
+await page.mouse.move(pointSurvole.x, pointSurvole.y);
+await page.waitForFunction(() => window.fadiPlanche.etatOutil()?.description?.contours?.length === 1);
+check("le survol affiche le cercle natif et les sommets réellement touchés", await page.evaluate(() => window.fadiPlanche.etatOutil().description.points.length > 0) && await pas() === pasAvantPinceau);
+await tracerPinceau(aP, bP);
+await appliquerPinceau.and(f.locator("button:enabled")).waitFor();
+check("le glisser-relâcher prépare un aperçu et ne modifie pas le modèle", await pas() === pasAvantPinceau && JSON.stringify(await structureTerrainFini()) === JSON.stringify(beforePinceau));
+await page.screenshot({ path: `${OUT}/0-pinceau-apercu.png` });
+await annulerPinceau.click();
+await appliquerPinceau.and(f.locator("button:disabled")).waitFor();
+check("Annuler l’aperçu garde le modèle et l’historique", await pas() === pasAvantPinceau && JSON.stringify(await structureTerrainFini()) === JSON.stringify(beforePinceau));
+await tracerPinceau(aP, bP);
+await appliquerPinceau.and(f.locator("button:enabled")).waitFor();
+await appliquerPinceau.click();
+await attendreAvis("Pinceau appliqué");
+const afterPinceau = await structureTerrainFini();
+check("Appliquer le pinceau effectue exactement un pas natif", await pas() === pasAvantPinceau + 1);
+check("l’identité et les métadonnées du terrain fini sont préservées", JSON.stringify(afterPinceau.occurrence) === JSON.stringify(beforePinceau.occurrence));
+check("les arêtes, les faces et la connectivité restent inchangées", JSON.stringify(afterPinceau.aretes) === JSON.stringify(beforePinceau.aretes) && JSON.stringify(afterPinceau.bords) === JSON.stringify(beforePinceau.bords));
+const avantPts = Object.values(beforePinceau.points);
+const apresPts = Object.values(afterPinceau.points);
+check("XY et les sommets hors influence sont intacts, Z est localement rehaussé",
+  avantPts.length === apresPts.length && avantPts.every((v) => Math.abs(v.position.x - afterPinceau.points[v.id].position.x) < 1e-7 && Math.abs(v.position.y - afterPinceau.points[v.id].position.y) < 1e-7)
+  && avantPts.some((v) => afterPinceau.points[v.id].position.z > v.position.z + 0.1)
+  && avantPts.some((v) => Math.abs(afterPinceau.points[v.id].position.z - v.position.z) < 1e-8));
+check("terrain naturel inchangé par le pinceau", await naturel() === naturelAvant);
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("Control+z");
+await page.waitForFunction((attendu) => window.fadiPlanche.pas() === attendu, pasAvantPinceau, { timeout: 5000 });
+check("Undo rétablit point par point le terrain fini", JSON.stringify(await structureTerrainFini()) === JSON.stringify(beforePinceau));
+await page.keyboard.press("Control+Shift+z");
+await page.waitForTimeout(500);
+check("Rétablir rejoue exactement le même relief et la même identité", JSON.stringify(await structureTerrainFini()) === JSON.stringify(afterPinceau));
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(500);
+await fermerAvis();
 
 // ——— Lot 5 : cote d'un sommet (outil Maj+T, M), saisie dans la boîte de l'extension.
 await fermerPanneau();

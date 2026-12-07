@@ -52,6 +52,11 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.14 (famille F09, lot 5) : demandes réservées à l'extension Site.
+ *   site.terrain-fini-lire { id }  sommets/faces du groupe fini et jeton de version d'aperçu, ou motif.
+ *   site.terrain-fini-relever { id, version, altitudes: [[idSommet, z], …], langue }  Z seulement, en un pas.
+ *   Le groupe, ses références et sa connectivité restent inchangés ; toute écriture périmée est refusée.
+ *
  * Protocole 1.13 (famille F09, lot 7) :
  *   planche.modele.disposer(objets, origine, poses)   copies des objets en une opération, une par pose [x, y, z, angle
  *                                               en degrés autour de la verticale, échelle uniforme] : l'origine va au

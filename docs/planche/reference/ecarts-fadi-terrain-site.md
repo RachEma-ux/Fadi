@@ -52,3 +52,15 @@ lit dans les services de terrain **publiés par GeoData**, sans importer ni modi
 `apps/web/e2e/planche-terrain.mjs` (tranche planche de la CI et liste du déployeur de préproduction) : les services de
 terrain de GeoData y sont **simulés** (plan incliné d'essai, un point sans donnée, aucune donnée réelle) ; GeoData n'est ni
 importé ni modifié par la Planche.
+
+### Retouches du terrain fini (F09, lot 5) : pinceau
+
+Dans **Site et terrain → Retouches du terrain**, choisissez le terrain fini lorsque plusieurs existent, puis saisissez
+le rayon au sol et la variation signée en mètres. **Ctrl+Maj+Espace, Maj+T, J** ouvre le pinceau natif : le survol
+montre le rayon, un clic ou un glisser-relâcher prépare un aperçu. Le panneau indique le nombre de sommets et la
+variation au centre. **Appliquer le pinceau** écrit en un Undo/Rétablir ; **Échap** ou **Annuler le pinceau** n'écrit
+rien. La décroissance de la variation est continue au bord et un sommet ne cumule pas les passages d'un même geste.
+Le terrain naturel n'est jamais ciblé, ni les trous traversés. Sont refusés : cible verrouillée, invisible, périmée,
+définition partagée ou changement nécessaire de connectivité (par exemple pli d'une face polygonale). La cote des
+sommets change sans remplacer l'occurrence, sa balise, sa définition ni ses références. Les analyses précédentes sont
+à recalculer. **Maj+T, O** reste Disperser ; le pinceau de propriétés BIM n'est pas concerné.
