@@ -14,9 +14,10 @@ const source=(niveau:number,dx:number):FacesPolygonales=>{
   for(const [a,b,c] of triangles)div(sommets[a!]!,sommets[b!]!,sommets[c!]!,niveau);
   return pts.map(f=>[f]);
 };
-export function casVolumeMesure(n:number){
+/** `ecart` : décalage du témoin B ; 3 rend les deux octaèdres disjoints (intersection refusée, contre-revue #761). */
+export function casVolumeMesure(n:number,ecart=0.743){
   const a=creerGroupeDepuisFaces(modeleVide(),source(n,0),{nom:"Témoin A"});
-  const b=creerGroupeDepuisFaces(a.modele,source(n,0.743),{nom:"Témoin B"});
+  const b=creerGroupeDepuisFaces(a.modele,source(n,ecart),{nom:"Témoin B"});
   if(!estSolide(b.modele,a.occurrence)||!estSolide(b.modele,b.occurrence))throw Error("fixture non solide");
   const d=b.modele.definitions[a.definition]!;
   const modele:Modele={...b.modele,

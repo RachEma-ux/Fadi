@@ -20,8 +20,8 @@ import {casVolumeMesure} from ${JSON.stringify(sourceVolume)};
 import {chargerBooleens} from ${JSON.stringify(booleensVolume)};
 import {recalculerVolume} from "@parcours/sandbox-planche-model";
 const moteur=await chargerBooleens();
-export function calcule(n){
- const f=casVolumeMesure(n),x=recalculerVolume(f.modele,moteur,f.occ);
+export function calcule(n,ecart){
+ const f=casVolumeMesure(n,ecart),x=recalculerVolume(f.modele,moteur,f.occ);
  if(!x.ok)throw Error(x.motif);
  return {modele:x.modele,occ:f.occ};
 }

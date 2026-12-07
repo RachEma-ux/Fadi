@@ -10415,12 +10415,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     try{
       const p=preparerRecalculVolume(m,occ,choix.sources,{composantPartage:true});
       const poser=(resultat:IssueRecalculVolume)=>{
-        if(!courant())return;
+        if(!courant()){viderGestesVolume();return;}
+        // Contre-revue #761 (Codex E) : un refus géométrique (ou une pose impossible) clôt la file. Les gestes en attente
+        // partaient de la liste refusée ; les rejouer effacerait le motif affiché et poserait un état que l'utilisateur
+        // n'a pas vu.
+        let refus=true;
         operer(t("planche.volume.liste.nom"),avant=>{
           if(avant!==p.base)return null;
           const r=poserRecalculVolume(p,resultat);
+          refus=!r.ok;
           return {modele:r.modele,message:r.ok?null:t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(r.motif??"")})};
         });
+        if(refus)viderGestesVolume();
       };
       if(!recalculVolumeHorsFilRequis(p.travail)){
         if(booleensRef.current){poser(calculerRecalculVolume(p.travail,booleensRef.current));return;}
@@ -10458,6 +10464,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         else{viderGestesVolume();setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));}
       });
     }catch(e){
+      viderGestesVolume();
       if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
     }
   };
