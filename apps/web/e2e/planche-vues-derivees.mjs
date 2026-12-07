@@ -14,7 +14,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { boiteApercuStable } from "./lib-apercu-feuille.mjs";
+import { cliquerApercu } from "./lib-apercu-feuille.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
@@ -188,12 +188,17 @@ await img.waitFor();
 const f = Object.values((await modele()).annotations.feuilles)[0];
 const largeur = f.sens === "paysage" ? 420 : 297;
 const hauteur = f.sens === "paysage" ? 297 : 420;
-const versImage = (ib, x, y) => ({ x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height });
-const [lw, hw] = ((await panneau.locator("[data-planche-fenetre-taille]").getAttribute("data-planche-fenetre-taille")) ?? "0x0").split("x").map(Number);
+// Fenêtre et taille relues juste avant chaque clic (E-16, #770) : jamais une mesure antérieure au geste précédent.
+const tailleFenetre = async () => ((await panneau.locator("[data-planche-fenetre-taille]").getAttribute("data-planche-fenetre-taille")) ?? "0x0").split("x").map(Number);
+const cliquerDansFenetre = async (fx, fy) => {
+  const wf = await fenetre();
+  const [lw, hw] = await tailleFenetre();
+  await cliquerApercu(page, img, wf.x + lw * fx, wf.y + hw * fy, largeur, hauteur);
+};
 check("mode dessin : l'aperçu attend le premier coin", (await img.getAttribute("data-planche-apercu-dessin")) === "premier");
-await img.click({ position: versImage(await boiteApercuStable(page, img), w.x + lw * 0.6, w.y + hw * 0.2) });
+await cliquerDansFenetre(0.6, 0.2);
 await page.waitForFunction(() => document.querySelector("[data-planche-feuille-apercu]")?.getAttribute("data-planche-apercu-dessin") === "second");
-await img.click({ position: versImage(await boiteApercuStable(page, img), w.x + lw * 0.9, w.y + hw * 0.6) });
+await cliquerDansFenetre(0.9, 0.6);
 await page.waitForFunction(() => (Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].etage?.zones ?? []).length === 2);
 w = await fenetre();
 const z2 = w.etage.zones[1].contour;
