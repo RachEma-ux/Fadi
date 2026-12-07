@@ -174,11 +174,12 @@ await page.keyboard.press("Home");
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 await page.waitForFunction(() => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) === 0);
 const camera1 = await cameraRendue(), progression1 = await progression();
+check("témoin de caméra : position et orientation posées après lookAt (revue #759)", /^-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}\|(-?\d\.\d{5},){3}-?\d\.\d{5}$/.test(camera1 ?? ""), camera1 ?? "");
 await page.mouse.move(fenetre.width / 2, fenetre.height / 2);
 await page.mouse.wheel(0, 40);
 await page.waitForFunction((p) => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) > p, progression1);
 const dansLePlan = await relever(400);
-check("A6b réduit : petit défilement dans le plan 1, progression modifiée, cadrage rendu fixe",
+check("A6b réduit : petit défilement dans le plan 1, progression modifiée, cadrage rendu fixe (position et orientation)",
   (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && (await progression()) > progression1 && dansLePlan.length === 1 && dansLePlan[0] === camera1,
   `${progression1} → ${await progression()} ; ${JSON.stringify(dansLePlan)} / ${camera1}`);
 const sautReduit = relever(900);

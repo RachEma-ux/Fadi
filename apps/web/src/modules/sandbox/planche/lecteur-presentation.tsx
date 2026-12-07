@@ -280,8 +280,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
           }
-          // Témoin observable (A6b) : position de caméra réellement posée et progression, écrits seulement au changement.
-          const temoin = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}`;
+          // Témoin observable (A6b) : position ET orientation de la caméra réellement posées (après lookAt), et progression,
+          // écrits seulement au changement. L'orientation (quaternion) fait voir une visée qui bouge à position fixe
+          // (revue Codex A de #759).
+          const q = camera.quaternion;
+          const temoin = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}|${q.x.toFixed(5)},${q.y.toFixed(5)},${q.z.toFixed(5)},${q.w.toFixed(5)}`;
           if (temoin !== temoinCamera) {
             temoinCamera = temoin;
             el.setAttribute("data-planche-lecteur-camera", temoin);
