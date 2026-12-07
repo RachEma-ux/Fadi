@@ -254,6 +254,41 @@ describe("services numériques du terrain (TER-04)", () => {
     expect((await u.post(`${API}/exports`).send({ versionId: b, format: "geotiff", emprise })).status).toBe(403);
   });
 
+  it("exports : droits revalidés au téléchargement ; droit retiré ou source retirée → 403 journalisé, version remplacée restituable", async () => {
+    const u = await compte("lecteur@example.test");
+    const a = await jeu("test-export-droits", { ...A, origine: [2664000, 1210500], valeur: (c) => 400 + c });
+    const sw = await lonLat(2664003, 1210488), ne = await lonLat(2664017, 1210497);
+    const emprise = [sw[0], sw[1], ne[0], ne[1]];
+    const demande = await u.post(`${API}/exports`).send({ versionId: a, format: "geotiff", emprise });
+    expect(demande.status).toBe(202);
+    const c = await pool.connect();
+    try { while (await traiterUnExport(c, stockage)); } finally { c.release(); }
+    const fichier = `${API}/exports/${demande.body.id}/fichier`;
+    expect((await u.get(fichier)).status).toBe(200);
+    const droit = (usage: string, valeur: string) =>
+      pool.query("UPDATE geodata_terrain_versions SET declaration = jsonb_set(declaration, ARRAY['droits', $2::text], to_jsonb($3::text)) WHERE id = $1", [a, usage, valeur]);
+    await droit("telechargement", "refuse");
+    const refus = await u.get(fichier);
+    expect([refus.status, refus.body.error]).toEqual([403, "usage_refuse"]);
+    await droit("telechargement", "autorise");
+    await droit("export", "inconnu");
+    expect((await u.get(fichier)).status).toBe(403);
+    await droit("export", "autorise");
+    expect((await u.get(fichier)).status).toBe(200);
+    // Version remplacée par une publication plus récente : version immuable, mêmes droits, toujours restituable.
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'remplace' WHERE id = $1", [a]);
+    expect((await u.get(fichier)).status).toBe(200);
+    // Source retirée : plus servie, téléchargement refusé.
+    await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [a]);
+    const retiree = await u.get(fichier);
+    expect(retiree.status).toBe(403);
+    const { rows } = await pool.query<{ resultat: string; motif: string }>(
+      "SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [demande.body.id]);
+    expect(rows.map((r) => [r.resultat, r.motif ?? null])).toEqual([
+      ["succes", null], ["refus", "usage_refuse"], ["refus", "usage_refuse"], ["succes", null], ["succes", null], ["refus", "source_indisponible"],
+    ]);
+  });
+
   it("exports (B5) : prise sous bail, écriture finale dont l'accusé se perd, relecture, plafond de prises ; aucune transaction pendant la préparation", async () => {
     const u = await compte("lecteur@example.test");
     const autre = await compte("autre@example.test");

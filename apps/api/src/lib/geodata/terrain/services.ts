@@ -119,6 +119,18 @@ export async function sourcePubliee(ex: Executeur, id: string): Promise<SourceTe
   return versSource(l);
 }
 
+/**
+ * Source d'un export à sa restitution (téléchargement du fichier prêt) : mêmes contrôles qu'à la demande (version
+ * servie, consultation autorisée), revalidés à chaque téléchargement. Une version remplacée par une publication plus
+ * récente reste restituable (version immuable, mêmes droits déclarés) ; une version retirée, en quarantaine ou dans un
+ * autre état ne l'est plus. Refus 403 motivé, sans rien révéler de la version.
+ */
+export async function sourceRestituable(ex: Executeur, id: string): Promise<SourceTerrain> {
+  const [l] = (await ex.query<LigneSource>(`${SELECT_SOURCES} WHERE v.id = $1 AND v.etat IN ('publie', 'remplace') AND ${SERVIE} AND v.declaration->'droits'->>'consultation' = 'autorise'`, [id])).rows;
+  if (!l) throw new ServiceRefuse(403, "source_indisponible", "La source de cet export n'est plus servie : téléchargement refusé.");
+  return versSource(l);
+}
+
 /** Usage autorisé par les droits de la version, sinon 403 motivé (un droit inconnu bloque). */
 export function exigerUsage(s: SourceTerrain, usage: keyof DroitsVersion): void {
   const e = s.droits[usage];
