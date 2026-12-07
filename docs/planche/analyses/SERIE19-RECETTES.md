@@ -24,3 +24,7 @@ Sources produit relues au SHA de référence : `packages/sandbox-planche-model/s
 Les trois préimages de recettes correspondent aux blobs GitHub du SHA de référence. Syntaxe vérifiée avec `node --check` pour les trois scripts. Les suites modèle existantes « niveaux », « murs-scan » et « volume-batiment » ont réussi (30 tests). Les deux témoins numériques ont également été rejoués dans le modèle pur : lecture du raster synthétique et génération du volume 4,20 m / 0,31 m.
 
 **Chromium non joué.** Le lanceur système retourne `/usr/bin/chromium: 153: exec: /usr/lib/chromium/chromium: not found` (code 127). Les contrôles navigateur de ces trois scripts restent à exécuter sur le banc d’intégration.
+
+## Rejeu Chromium (complément)
+
+Rejeu ultérieur de Dot ([#692, commentaire 7468575059](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7468575059)), sur les trois mêmes scripts, identiques octet pour octet : Chromium 141.0.7390.37, `planche-etage.mjs` 22/22, `planche-volume-batiment.mjs` 17/17 et `planche-murs-scan.mjs` 24/24, soit 63/63. Les recettes jouées sur le banc d'intégration et dans la CI de la PR font foi.

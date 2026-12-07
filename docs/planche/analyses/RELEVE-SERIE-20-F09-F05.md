@@ -1,0 +1,42 @@
+# Série 20 — Relevé Planche F09.2 à F09.6 et F05.2
+
+Relevé en lecture seule sur `main` [9755fa75 (#749)](https://github.com/RachEma-ux/Fadi/commit/9755fa752055142027fbce57da26d20a38651f29). Les 13 fichiers ciblés (extensions, panneaux, modèle et recettes) ont les mêmes blobs que [bff74e9f (#758)](https://github.com/RachEma-ux/Fadi/commit/bff74e9f854f2f4f121d1b40d8c8566af41d2ec7) ; le raccord `Planche.tsx` a changé, lu sur la nouvelle tête (blob `bfa5c19a72231bda01913271c5d06fa760a2c827`, l.18861–18885). La CI Chromium ci-dessous est celle de **bff74e9f**, pas une validation navigateur globale du commit #749. Aucun verdict de préprod.
+
+## F09 — Terrain et urbanisme
+
+Le panneau est `apps/web/extensions/site/pages/panneau.js:23–34`. Les témoignages de modèle ci-dessous sont dans `apps/web/src/modules/sandbox/planche/extension-site.test.ts` (« Site test »), sauf le gabarit. Les témoignages navigateur sont dans `apps/web/e2e/planche-site-analyse.mjs` (« Analyse ») et `apps/web/e2e/planche-site-terrassement.mjs` (« Terrassement »).
+
+| Critère | État et preuve | Reste |
+| --- | --- | --- |
+| F09.2 Draper un tracé | Présent, copie distincte qui suit la crête, terrain et original intacts ; un pas, Undo et réouverture. Site test 745–805 ; Analyse 250–304, observé sur Chromium. | Pas de nouveau code indiqué. |
+| F09.2 Poser les objets | Présent : `poserSelection`, `apps/web/extensions/site/code.js:2814`. Site test 872–888 : chaque occurrence conserve XY et rejoint le sol selon son point d’insertion, objet hors emprise non déplacé. | Témoin unitaire ; la recette Analyse ne commande pas la pose de la sélection. |
+| F09.2 Profil de voirie | Présent : axe drapé, chaussée/bordures/trottoirs, groupe distinct, refus des entrées invalides. Site test 890–945 ; Analyse 328–338, groupe « Voirie — chaussée 6 m » et terrain intact. | Pas de nouveau code indiqué. |
+| F09.3 Rogner | Présent : masque ou efface l’extérieur, un pas, trou refusé ; naturel verrouillé le reste si terrain fini. Site test 975–1048 ; Analyse 350–375, emprise contrôlée. | La variante Effacer et le verrou sont des preuves unitaires. |
+| F09.3 Arbres du relevé | Présent : DXF calque ARBRES, dimensions attribut/cercle, pose à la cote, texte pour indimensionné, hors terrain ignoré. Site test 1050–1076 ; Analyse 378–398, 1 arbre et 1 texte observés. | Ne pas confondre avec Disperser du lot 7. |
+| F09.4 Tableau et export | Présent : état et règles sourcées, CSV avec provenance, absence = non évalué. Site test 1103–1168 ; Analyse 447–462, table chargée et export au bon en-tête. | Le calcul conforme/hors règle avec données complètes est testé au niveau extension ; le navigateur teste des valeurs non évaluées. |
+| F09.4 Gabarit non convexe | Présent : extension existante Gabarits et servitudes, `apps/web/extensions/gabarits-servitudes/code.js:308–312,556+`, divisions convexes et tangentes conservatrices aux rentrants. `extension-gabarits-servitudes.test.ts:218–239` (L, retrait 2 m, refus contour croisé) ; Analyse 486–491 (75 m², deux parties et groupe construit). | Le gabarit construit n'est pas une preuve de conformité cadastrale. La recette navigateur ne prouve pas que les deux champs de métrés restent chiffrés après rafraîchissement : le journal imprime « non évalué » pour volume et emprise dans le panneau bien que l'avis annonce 353 m³. |
+| F09.5 Cote d’un sommet | Présent : aperçu, cote saisie, un pas et naturel préservé, Site test 1227–1250 ; Terrassement 185–202, 431,18 → 435,00 m. | Pas de nouveau code indiqué. |
+| F09.5 Retourner une arête | Présent : intérieure retournée en un pas, arête de bord refusée, Site test 1253–1273 ; `site/code.js:3500+` (quadrilatère non convexe refusé). | Témoin de l’extension, pas de geste navigateur pour cet outil dans Terrassement. |
+| F09.5 Rupture imposée | Présent : suit les cotes des segments, hors terrain refusé sans mutation ; Site test 1275–1297 et Terrassement 206–215 (une ligne, un pas). | Pas de nouveau code indiqué. |
+| F09.5 Pinceau | **Absent du parcours terrain relevé** : onglet Retouches limité à la rupture (`site/pages/panneau.js:31`), manifeste `site/fiche.json:39` expose le pointage, pas de pinceau dans l’extension Site. Les pinceaux de propriétés globaux ne déforment pas le terrain. | Définir le geste et sa maquette avant code ; ne pas déclarer le lot 5 complet. |
+| F09.6 Plateforme, talus, volumes et équilibre | Présents : Site test 1349–1454, refus emprise/talus/cote, naturel intact, géométrie et volumes ; Terrassement 219–252 observe le champ à 430,90 m sans mutation, puis plateforme/talus en un pas, 46,8 m³ déblai, 47,5 m³ remblai et solde +0,7 m³, dans la tolérance du témoin. | Pas d’égalité mathématique exacte revendiquée pour le scénario arrondi. |
+
+## F05.2 — Le correctif géoréférencé n'est pas le lot Navigateur complet
+
+[#708 est fusionnée](https://github.com/RachEma-ux/Fadi/pull/708) et se limite au modèle : `packages/sandbox-planche-model/src/filtre-selection.test.ts:119–133` valide mêmes comptes et Garder/Retirer sur la coque éloignée. `docs/planche/missions/f05-lot-02.md` le décrit comme **prérequis du lot 1**, pas comme définition ou fermeture du lot 2 ; sa fiche de préparation ne fait pas foi pour un statut « hors main ».
+
+| Critère | État et preuve sur 9755fa75 | Reste |
+| --- | --- | --- |
+| Filtres du Navigateur | **Partiel** : champ texte qui filtre le nom et descend dans les branches pendant la recherche, `apps/web/src/modules/sandbox/planche/panneaux-objets.tsx:2060–2078,2123`. Le filtrage de géométrie #708 est indépendant. | Aucun filtre multicritère du Navigateur constaté ; préciser les critères à la maquette. |
+| Couleur de balise | **Global seulement** : bascules Styles/Affichage l.1597/1754 du même fichier. La ligne de l’arbre l.2186–2217 affiche l’icône de type, verrou/masquage, pas la couleur de balise. | Couleur de balise dans l’arbre non présente. |
+| Menu de ligne | **Absent** : boutons directs Cibler, Masquer, Supprimer et choix de ligne l.2201–2214. Pas de menu contextuel dans `NavigateurPlanche`. | Ne pas confondre avec le menu de Sélection sur le canevas. |
+| Remonter | **Partiel** : la racine est cliquable l.2125–2142 et le glisser-déposer peut changer de contexte l.2098–2103,2167–2184 ; aucune commande Remonter à la ligne. | Conserver les mécanismes O‑4 ; témoin d’une remontée explicite de contexte à définir. |
+| Suivi de sélection | **Partiel** : le panneau consomme la sélection de la vue (`Planche.tsx:18862–18872`) et les lignes visibles prennent l’état actif (panneau l.2151–2156). Le dépliage automatique l.2079–2085 concerne le renommage, pas le suivi de sélection. | Rendre visible une occurrence sélectionnée sous des parents fermés et vérifier les chemins imbriqués. |
+| Isoler depuis la ligne et recette | **Absent depuis la ligne** : raccord `Planche.tsx:18862–18885` sans commande Isoler, ni action dans la ligne. La recette `apps/web/e2e/planche-objets.mjs:528–561` prouve la barre et Alt+Maj+I (sans écrire le modèle), pas l’action depuis l’arbre. | Conserver le moteur d'isolement ; manque le déclenchement de ligne et son témoin UI. |
+
+## Contrôles et limites
+
+- Local Node 24.22.3 / Vitest 5.0.3, un worker : `extension-site`, `extension-gabarits-servitudes`, `filtre-selection`, **82/82** sur trois fichiers de tests identiques à main.
+- Chromium **141.0.7390.37** (Playwright v1194), journaux de la CI **bff74e9f** : [job Planche](https://github.com/RachEma-ux/Fadi/actions/runs/47728264285/job/146331453018), `planche-site-analyse.mjs` **35/35**, `planche-site-terrassement.mjs` **13/13** ; [job P2](https://github.com/RachEma-ux/Fadi/actions/runs/47728264285/job/146331453165), `planche-objets.mjs` **70/70** (O‑4/O‑5 historiques). Pas de replay Chromium local, ni de preuve navigateur pour Poser les objets, Retourner une arête ou le Navigateur lot 2 non implémenté. La [CI du nouveau main](https://github.com/RachEma-ux/Fadi/actions/runs/47731606925) était encore en cours au relevé.
+- Frontières sur [main #749, job 146342028749](https://github.com/RachEma-ux/Fadi/actions/runs/47731606996/job/146342028749) : `check-module-deps : 2841 fichiers, 15638 imports ; frontières et graphes de paquets conformes.`
+- Continuité sur [main #749, job 146342028556](https://github.com/RachEma-ux/Fadi/actions/runs/47731606877/job/146342028556) : `CONTINUITY_CHECK_OK : structure et checkpoints contrôlés.` C'est le contrôle CI sans `--changed-base`, pas une vérification différentielle locale d'une PR. Rapport sans changement produit dans `docs/planche/analyses/`.
