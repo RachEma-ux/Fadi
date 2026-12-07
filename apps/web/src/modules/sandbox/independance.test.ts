@@ -70,7 +70,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Bibliothèque d'éléments (écart 8, 28.11.2026) : murs, portes, fenêtres lus sous /sandbox/bibliotheque seulement, aucun codé.
     const bibliotheque = code(join(RACINE, "planche/bibliotheque-client.ts"));
     expect(bibliotheque).toContain('export const ADRESSE_BIBLIOTHEQUE = "/sandbox/bibliotheque";');
-    expect([...bibliotheque.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_BIBLIOTHEQUE"]);
+    expect([...bibliotheque.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_BIBLIOTHEQUE", "API_BOIS"]);
+    expect(bibliotheque).toContain('export const API_BOIS = "/sandbox/bibliotheque/bois";');
     expect(bibliotheque).not.toMatch(/https?:\/\//);
     // Bibliothèque de matières (F12, lot 2) : lue sous /sandbox/bibliotheque/matieres seulement, aucune codée ; la dernière
     // liste lue est gardée sous une clé « sandbox » pour le hors-ligne.

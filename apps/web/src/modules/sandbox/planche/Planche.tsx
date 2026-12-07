@@ -868,6 +868,10 @@ import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
 import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
+import type { ParametresOutilCaisson } from "@parcours/sandbox-planche-model";
+import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
+import { lireCatalogueBois, type CatalogueCaisson } from "./bibliotheque-client";
+import { lireSaisieCaisson, lireSaisieCaissonSauvee } from "./saisie-caisson";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
 import { PanneauProfiles, type ChoixSection } from "./panneau-profiles";
@@ -1561,6 +1565,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const ouvrirGardeCorpsRef = useRef<(id: string, occurrence: string) => void>(() => {});
   // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
+  const caissonRef = useRef<ParametresOutilCaisson | null>(null);
+  const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
+  const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
+  const [saisieCaisson, setSaisieCaisson] = useState(saisieCaissonVide);
+  const [catalogueCaisson, setCatalogueCaisson] = useState<CatalogueCaisson | null>(null);
+
   const ouvrirRampeRef = useRef<(id: string, occurrence: string) => void>(() => {});
   // Famille F07, lot 5 : valeurs de l'outil Menuiserie ; double-clic sur une menuiserie générée : son panneau s'ouvre.
   const menuiserieRef = useRef<ParametresMenuiserie | null>(null);
@@ -1892,6 +1902,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
+      ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
@@ -2153,6 +2164,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         change = true;
       } else if (solPlinthesOuvertClic && tr.dans) {
         ouvrirSolPlinthesRef.current(solPlinthesOuvertClic.id, tr.dans);
+        change = true;
+      } else if (tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double && !masqueesRef.current.has("outil:caisson") && !readOnly && ouvrirCaissonRef.current(tr.dans, ctx.modele)) {
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -8764,6 +8777,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     : altitudeDepartRampe === undefined
       ? null
       : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
+  const outilCaissonActif = outilId === "caisson" || outilId === "boite-en-caisson";
+  useEffect(() => {
+    if (!outilCaissonActif) return;
+    const ctrl = new AbortController();
+    setCatalogueCaisson(null);
+    void lireCatalogueBois(ctrl.signal).then(c => { if (!ctrl.signal.aborted) setCatalogueCaisson(c); });
+    return () => ctrl.abort();
+  }, [outilCaissonActif]);
+  useEffect(() => { if (outilId !== "caisson") setEditionCaisson(null); }, [outilId]);
+  ouvrirCaissonRef.current = (id, modele) => {
+    const occ = modele.racine.occurrences[id];
+    if (!occ || occ.verrouille) return false;
+    const saisi = lireSaisieCaissonSauvee(modele.definitions[occ.definition]?.donnees?.bois, SEPARATEUR_DECIMAL);
+    if (!saisi) return false;
+    setSelection([id]);
+    setSaisieCaisson(saisi);
+    setEditionCaisson(id);
+    choisirOutil("caisson");
+    return true;
+  };
+  const parametresCaisson = useMemo(() => {
+    if (!outilCaissonActif) return null;
+    const x = lireSaisieCaisson(saisieCaisson, catalogueCaisson, outilId === "boite-en-caisson", SEPARATEUR_DECIMAL);
+    return x && editionCaisson && outilId === "caisson" ? { ...x, edition:editionCaisson } : x;
+  }, [outilCaissonActif, saisieCaisson, catalogueCaisson, outilId, editionCaisson]);
+  useEffect(() => {
+    caissonRef.current = parametresCaisson;
+    rafraichir();
+  }, [parametresCaisson, rafraichir]);
   const parametresRampe = ((): ParametresOutilRampe | null => {
     const [largeur, pente, palier, epaisseur] = (["largeur", "pente", "palier", "epaisseur"] as const).map((c) => lireNombreSaisi(saisieRampe[c]));
     if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
@@ -19089,6 +19131,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
       {outilId === "garde-corps" && (
         <BarreGardeCorps saisie={saisieGardeCorps} onSaisie={setSaisieGardeCorps} agences={gardeCorpsAgence(hist.present.modele)} valide={parametresGardeCorps !== null} lecture={readOnly} ecrire={ecrireMetres} />
+      )}
+      {(outilId === "caisson" || outilId === "boite-en-caisson") && (
+        <BarreCaisson outilId={outilId} saisie={saisieCaisson} onSaisie={setSaisieCaisson} catalogue={catalogueCaisson}
+          matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresCaisson !== null}
+          onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} />
       )}
       {outilId === "rampe" && (
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />

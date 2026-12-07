@@ -127,6 +127,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "fadi:aligner",
   // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
   panneau: "fadi:panneau",
+  caisson: "fadi:caisson",
+  "boite-en-caisson": "fadi:boite-en-caisson",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -256,6 +258,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "aligner-face": "Alt+Maj+F",
   // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
   panneau: "Ctrl+Maj+Espace, Maj+B, 1",
+  caisson: "Ctrl+Maj+Espace, Maj+B, 3",
+  "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par

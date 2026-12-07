@@ -51,3 +51,12 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
   la source de la matière. Elle ne change pas l'épaisseur des panneaux déjà posés.
 - **Panneau dans un groupe ouvert** : il est posé dans le groupe ouvert (contexte d'édition), comme les autres outils.
 - **Débit** : les panneaux n'entrent pas encore dans la liste de débit (onglet Panneaux, lot 1 de F08).
+
+## § 5 — Caisson et Boîte en caisson (F08, lots 3 et 4)
+
+- **Caisson** : cliquer l'origine dans la vue, saisir largeur ; hauteur ; profondeur ; épaisseur, Entrée confirme. Le
+  caisson et ses panneaux de débit sont posés en un seul pas ; la matière vient du catalogue bois (référence exacte :
+  source, version, identifiant), jamais d'une valeur fournie par Fadi.
+- **Boîte en caisson** : cliquer la face avant verticale d'une boîte orthogonale, Entrée confirme ; la boîte devient un
+  caisson sans perdre son identité. Une boîte déformée est refusée (pas de conversion devinée).
+- Détail et vérifications : `docs/planche/analyses/F08-CAISSONS-CATALOGUE.md`.

@@ -3,6 +3,7 @@ import type { MachineOutil } from "./machine.js";
 import { machineProfile } from "./profile.js";
 import { machineProfilesAretes } from "./profiles-aretes.js";
 import { MACHINE_PANNEAU } from "./panneau.js";
+import { MACHINE_CAISSON, MACHINE_BOITE_EN_CAISSON } from "./caisson.js";
 import { machineAlignerFace, machineAllongerPiece, machineCoupeProfil, machineOnglet } from "./assemblages-pieces.js";
 
-export const MACHINES_PROFILES: readonly MachineOutil<any>[] = [machineProfile, machineProfilesAretes, machineOnglet, machineCoupeProfil, machineAllongerPiece, machineAlignerFace, MACHINE_PANNEAU];
+export const MACHINES_PROFILES: readonly MachineOutil<any>[] = [machineProfile, machineProfilesAretes, machineOnglet, machineCoupeProfil, machineAllongerPiece, machineAlignerFace, MACHINE_PANNEAU, MACHINE_CAISSON, MACHINE_BOITE_EN_CAISSON];

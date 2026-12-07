@@ -48,7 +48,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
     mesurer: ["metre", "cotation", "rapporteur", "texte", "lire-pente"],
   },
   volumes: {
-    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "appareil-electrique", "tracer-cables", "panneaux-solaires", "panneau"],
+    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "appareil-electrique", "tracer-cables", "panneaux-solaires", "panneau", "caisson", "boite-en-caisson"],
     modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face", "rendre-coplanaire", "etirer", "copier-chemin", "projeter-face", "deformer", "plier"],
     mesurer: ["metre", "cotation", "plan-de-coupe", "texte", "lire-pente"],
   },
@@ -126,6 +126,8 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   "allonger-piece": "volumes",
   "aligner-face": "volumes",
   panneau: "volumes",
+  caisson: "volumes",
+  "boite-en-caisson": "volumes",
   epaissir: "volumes",
   mur: "volumes",
   baie: "volumes",

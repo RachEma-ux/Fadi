@@ -1291,6 +1291,29 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "caisson", libelle: "Caisson", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [
+      e("Click the cabinet origin in the view.", "Cliquez l’origine du caisson dans la vue.", "Width; height; depth; thickness", "Largeur ; hauteur ; profondeur ; épaisseur", "longueur"),
+      e("Press Enter to confirm the cabinet.", "Appuyez sur Entrée pour confirmer le caisson.", null, null, "aucune"),
+    ],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Le caisson et ses panneaux de débit sont posés en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
+  },
+  {
+    id: "boite-en-caisson", libelle: "Boîte en caisson", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [
+      e("Click the vertical front face of an orthogonal box.", "Cliquez la face avant verticale d’une boîte orthogonale.", null, null, "aucune"),
+      e("Press Enter to confirm the cabinet.", "Appuyez sur Entrée pour confirmer le caisson.", null, null, "aucune"),
+    ],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "La boîte devient un caisson sans perdre son identité.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 5", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",
