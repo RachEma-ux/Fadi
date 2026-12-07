@@ -1,0 +1,21 @@
+# Design Source · Backlog SRC-6ab
+
+PR-S7 · Codex E · branche locale `codex/src-6ab-qualification-essais`. Les identifiants ci-dessous repèrent les tâches de cette branche au sein des deux sous-lots. Les dates et heures sont en UTC. [Mission](SRC-6ab-mission.md) · [Plan](SRC-6ab-plan-execution.md) · [Règle de suivi](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474830812)
+
+| Id | Tâche | État | Preuve ou blocage | Date et heure (UTC) |
+|---|---|---|---|---|
+| SRC-6ab.1 | Consigner la fiche, le plan et le visa | fait | Premier commit `ba48d130` après rebase. Fiche identique à la référence #769. [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7473241665) | 2026-12-07 05:55 |
+| SRC-6ab.2 | Soumettre la maquette de lecture et appliquer les deux corrections de libellé | fait | [Maquette révisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7473988697) · [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777) | 2026-12-07 06:40 |
+| SRC-6ab.3 | Ouvrir le backlog et obtenir le visa du fil Design Source | en cours | Backlog dans le prochain commit documentaire. Visa de ce backlog attendu. | 2026-12-07 07:20 |
+| SRC-6a.1 | Relever les éditions et vérifier les grilles, archives et droits documentaires | fait | [Dossier SRC-6a](../../docs/geodata/sources/references/src-6a-qualification.json), huit SHA-256 concordants, géotransformations GDAL vérifiées, 89 tests d'archive, de sources et de capture mail passent. [Point](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474173000) | 2026-12-07 06:43 |
+| SRC-6a.2 | Lire et qualifier les clauses primaires GLO-90, par usage | bloqué | Les deux références officielles sont identifiées dans le dossier. L'accès aux PDF du producteur est bloqué depuis le poste Cloud. Les conditions du canal de diffusion et les clauses par usage restent à vérifier. | 2026-12-07 07:12 |
+| SRC-6a.3 | Relever les preuves sur le banc et soumettre la porte Q | bloqué | PR-S1/SRC-0c et accès au banc autorisé attendus. Le dossier décrit les preuves, sans décision Q. | 2026-12-07 06:43 |
+| SRC-6b.1 | Préparer le cahier d'essais et ses preuves | en cours | `docs/workstreams/geodata/source-v4/ESSAIS.md` rédigé localement. [Arbitrage demandé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474173000) pour les checkpoints `STATUS.md` et `HANDOFF.md` exigés par la CI. | 2026-12-07 06:43 |
+| SRC-6b.2 | Jouer le scénario 10.1, altimétrie Bloc et Parcelle | bloqué | Non joué. Porte Q, rattachement parcellaire attesté et banc PR-S5 attendus. P.118 réel exige l'original privé autorisé. | 2026-12-07 06:43 |
+| SRC-6b.3 | Jouer le scénario 10.2, population et habitat | bloqué | Non joué. HCP RGPH 2024 qualifié, commune appariée et banc requis. Comparaison WorldPop selon l'édition qualifiée disponible. | 2026-12-07 06:43 |
+| SRC-6b.4 | Jouer le scénario 10.3, marché immobilier | bloqué | Non joué. Édition FeenWay et droits à vérifier sur le banc. Une seconde édition qualifiée est nécessaire pour la comparaison. | 2026-12-07 06:43 |
+| SRC-6b.5 | Jouer le scénario 10.4, équipements et mobilité | bloqué | Non joué. Territoire, éditions et usages autorisés restent à identifier sur le banc. | 2026-12-07 06:43 |
+| SRC-6ab.4 | Contrôler sur la base courante et obtenir une CI verte | bloqué | Rebase sur `84d1ca87`, diff et contrôle de continuité verts. Sur la base précédente `849aeda5`, build, typecheck et dépendances verts. Au rejeu local, 1 336 tests API exécutés et 2 047 tests web passent. Les 39 suites DB-3 refusent le lancement sans cible autorisée. Exécution DB-3 en CI attendue. | 2026-12-07 07:27 |
+| SRC-6ab.5 | Faire relire les deux sous-lots au fil voie B et obtenir FEU VERT | à faire | Revue attendue sur les preuves et le SHA de remise. | 2026-12-07 07:20 |
+| SRC-6ab.6 | Consigner la publication de la branche | en cours | [Push de la branche autorisé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474953077). | 2026-12-07 07:25 |
+| SRC-6ab.7 | Consigner l'accord de PR, la fusion, la préproduction et la mémoire datée | à faire | Création de la PR au signal écrit. Fusion et préproduction relèvent de la veille et du maître d'ouvrage. Aucun déploiement ou activation n'est demandé à Codex E. | 2026-12-07 07:20 |

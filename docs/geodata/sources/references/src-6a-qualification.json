@@ -1,0 +1,148 @@
+{
+  "lot": "SRC-6a",
+  "titre": "Dossier de qualification ciblée et preuves d'archives",
+  "date_constat": "2026-12-07",
+  "archives_revision": "cc836aa6305d8e7283656906366d1bb2aef06089",
+  "porte_q": {
+    "etat": "en attente",
+    "motif": "La revue documentaire et les contrôles d'archives ne qualifient aucun usage sur le banc. La décision attend SRC-0c, PR-S1, les versions accessibles sur un banc autorisé et les preuves d'usage correspondantes."
+  },
+  "references_communes": [
+    "analyses/missions/SRC-6ab-mission.md",
+    "docs/geodata/sources/registre/registre-universel-v2.json",
+    "docs/geodata/sources/registre/disponibilite-correspondances.json",
+    "docs/workstreams/geodata/source-universelle/SU-2/QUALIFICATION.md",
+    "docs/workstreams/geodata/source-universelle/SU-4/PLAN.md"
+  ],
+  "lecture_maquette": {
+    "visa": "https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777",
+    "droits": "La colonne Droits affiche le jeu de droits de la référence. Le droit inconnu du registre se lit « non qualifié ». La réserve GLO-90 et la preuve manquante se lisent sous « Qualification à faire ».",
+    "resolution": "La ligne d'état indique la grille effectivement livrée. « Qualification à faire » porte le motif d'inaptitude à l'échelle parcellaire."
+  },
+  "sources": [
+    {
+      "registre": "GL-COPDEM",
+      "natures_documentaires": ["N04", "N07"],
+      "fiche": "docs/geodata/sources/copernicus-dem-mar-altitude.json",
+      "edition": "Copernicus DEM GLO-90 (COG AWS Open Data), lu le 2026-10-25",
+      "periode": "Acquisitions TanDEM-X 2011–2015",
+      "preuve_documentaire": "La fiche d'édition déclare les huit droits autorisés et l'attribution DLR, Airbus et ESA. La revue SU-2 du 5 décembre 2026 porte sur WorldDEM-30 et demande une lecture de la licence GLO-90 distincte.",
+      "source_canal": "https://github.com/awslabs/open-data-registry/blob/6d5510eb8c5c5a9595015e8c04a7bec9f6c52ad3/datasets/copernicus-dem.yaml",
+      "constat_canal": "Consulté le 7 décembre 2026. Le catalogue publié par AWS identifie le GLO-90 et le compartiment copernicus-dem-90m comme disponibles gratuitement au public sous les termes de la licence Copernicus. Le catalogue renvoie à cette licence pour ses conditions.",
+      "renvois_primaires": [
+        "https://github.com/eu-cdse/documentation/blob/a55a485f67b905a08bd30457e821887be22c813a/APIs/SentinelHub/Data/DEM.qmd#L36-L44",
+        "https://github.com/eu-cdse/eometadatatool/blob/a3e88af56f5beae176562ee5c132efa4f6e889a1/eometadatatool/stac/copdem-cog/template/collection_copdem_cog_90.json#L234-L240"
+      ],
+      "constat_renvois": "Consultés le 7 décembre 2026. La documentation CDSE identifie la licence COP-DEM-GLO-90-F de WorldDEM-90 et renvoie à la page 15 de l'annexe ESA du 31 octobre 2022. Le catalogue STAC CDSE de la collection GLO-90 renvoie à l'avis juridique Copernicus DEM de juin 2025. Les deux PDF restent à lire pour qualifier les clauses par usage.",
+      "preuve_manquante": "Texte primaire GLO-90 pour cette édition et son canal de diffusion. Les tentatives HTTPS depuis le poste Cloud vers les références publiques ont reçu HTTP 403 au tunnel.",
+      "origine": "MNS de 90 m nominal comprenant le bâti et la végétation.",
+      "livraison": "Grille Fadi à 0,01° (environ 1,1 km), moyenne par cellule.",
+      "aptitude_parcelle": "Grille inadaptée à l'altimétrie parcellaire. Le profil et le calcul à cette échelle demandent une source adaptée.",
+      "non_qualifie": "Droits spécifiques à GLO-90 et couverture effective sur le banc. Une lecture de l'emprise SU-4 ne suffit pas à connaître la présence de cellules valides au site.",
+      "fichiers_verifies": [
+        {
+          "chemin": "docs/geodata/sources/donnees/copernicus-dem-mar-altitude.tif",
+          "sha256": "23c459c7891f0cf3b35cd9577876f948e33ecdb630de70d92c6e8e992c88d0e7"
+        }
+      ]
+    },
+    {
+      "registre": "GL-WC",
+      "natures_documentaires": ["N04", "N07"],
+      "fiche": "docs/geodata/sources/esa-worldcover-mar-occupation-sol.json",
+      "edition": "ESA WorldCover 10 m 2021 v200, lu le 2026-10-25",
+      "periode": "2021",
+      "preuve_documentaire": "La revue SU-2 du 5 décembre 2026 rattache les huit droits du produit à la licence CC BY 4.0 d'ESA pour les éditions 2020 et 2021. Fournir l'attribution de l'ESA et du consortium WorldCover.",
+      "source_producteur": "https://esa-worldcover.org/en/data-access",
+      "origine": "Carte source à 10 m nominal. L'exactitude globale déclarée concerne le produit d'origine.",
+      "livraison": "Grille Fadi à 0,01° (environ 1,1 km), classe physique majoritaire par cellule.",
+      "aptitude_parcelle": "Grille inadaptée à la caractérisation parcellaire.",
+      "non_qualifie": "Connecteur, disponibilité et couverture effective du territoire demandé à constater. L'aptitude dépend de l'échelle et des cellules valides.",
+      "fichiers_verifies": [
+        {
+          "chemin": "docs/geodata/sources/donnees/esa-worldcover-mar-occupation-sol.tif",
+          "sha256": "5d6b59b87fb53d60a7e6b5931ba447f39601b704a37096e6fa71784ff345b799"
+        }
+      ]
+    },
+    {
+      "registre": "MA-HCP-RGPH",
+      "natures_documentaires": ["N02"],
+      "fiche": "docs/geodata/sources/hcp-rgph2024-population-communes.json",
+      "edition": "RGPH 2024, population légale et indicateurs communaux",
+      "periode": "Recensement de septembre 2024",
+      "preuve_documentaire": "SU-2, le 5 décembre 2026, documente les huit droits des valeurs HCP sous CC BY 4.0 selon les CGU v1.0 §3, sous réserve d'une mention contraire propre au fichier. Les contours sources OpenStreetMap, extraits le 23 octobre 2026, relèvent de l'ODbL 1.0. Fournir les deux crédits et indiquer le retraitement.",
+      "source_producteur": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html",
+      "livraison": "Le tableau de correspondance recense 1 487 appariements, 16 unités HCP sans contour et 11 contours non appariés. Le GeoJSON livré contient 1 487 entités.",
+      "controle": "Le témoin Casablanca porte le code HCP 6141010. La table d'origine l'associe à r4072985. Le contour livré est l'union des descendants suivant D-GD-42. L'intervalle de simplification de 20 m décrit le traitement.",
+      "non_qualifie": "L'opposabilité, la précision d'un contour et l'échelle Bloc restent non qualifiées. Une comparaison au niveau commune garde le code, le concept, l'unité et la période. Les motifs sans objet, non publiée et non appariée restent distincts. Un rapprochement avec WorldPop exige l'édition exacte de l'estimation.",
+      "pieces": [
+        "docs/geodata/sources/correspondances/hcp-rgph2024-communes.csv",
+        "docs/geodata/sources/donnees/hcp-rgph2024-concepts.json",
+        "docs/workstreams/geodata/CONTOURS-NIVEAUX.md"
+      ],
+      "fichiers_verifies": [
+        {
+          "chemin": "docs/geodata/sources/donnees/hcp-rgph2024-population-communes.csv",
+          "sha256": "dbfe093d1bbb4609be6cda7b37769b67cba8744164402b22c1a6fa51d3430a23"
+        },
+        {
+          "chemin": "docs/geodata/sources/donnees/hcp-rgph2024-population-communes.geojson",
+          "sha256": "e5819f46341304e04c3c2fb0f213426ba7f60b28e98d74c5c839d85956c3a380"
+        },
+        {
+          "chemin": "docs/geodata/sources/decoupage/originaux/hcp-rgph2024-population-legale.xlsx",
+          "sha256": "7e9d3d402cc2fd0d9c4fc941c4f23c6a5e5ddcbefbba80b7540267f8e2728dca"
+        }
+      ]
+    },
+    {
+      "registre": "MA-FEEN",
+      "natures_documentaires": ["N06", "N07"],
+      "fiche": "docs/geodata/sources/feenway-barometre-casablanca.json",
+      "edition": "Baromètre FeenWay Casablanca du 30 octobre 2026",
+      "periode": "Annonces en ligne du 28 février au 30 octobre 2026",
+      "preuve_documentaire": "Le dossier Prix consigne la déclaration CC BY 4.0 dans le JSON-LD du baromètre et l'attribution demandée avec lien. Le contour de la commune relève de l'ODbL. Le registre Prix marque cette édition active. Le registre universel maintient MA-FEEN en requalification avec les huit droits inconnus.",
+      "source_producteur": "https://www.feenway.com/prix-immobilier/casablanca",
+      "livraison": "Prix demandés dans les annonces, agrégats publiés recopiés. Le CSV d'archive contient 66 lignes, dont 64 agrégats recoupés et deux indicateurs ville. Le GeoJSON contient une géométrie pour la commune de Casablanca. Les quartiers commerciaux dépourvus de limites publiées restent tabulaires.",
+      "non_qualifie": "Les droits des annonces, des photos, des API et des produits amont demandent leurs propres preuves. Une comparaison entre deux éditions attend une seconde édition qualifiée. Les prix demandés, transactions et références fiscales restent distincts. L'agrégat FeenWay se lit séparément de ses contributeurs pour éviter le double comptage.",
+      "pieces": [
+        "docs/workstreams/geodata/PRIX-SOURCES.md",
+        "docs/geodata/sources/prix/prix-sources.json"
+      ],
+      "fichiers_verifies": [
+        {
+          "chemin": "docs/geodata/sources/donnees/feenway-barometre-casablanca-2026-10-30.csv",
+          "sha256": "13615dd604681a61b8a5d39c521255678f246914318066d41e4b4d285a61829e"
+        },
+        {
+          "chemin": "docs/geodata/sources/donnees/feenway-barometre-casablanca-indicateurs.csv",
+          "sha256": "7d07907ada13a925ba344b4699fecd94a011b47201f22ea7533b4266b0153ad9"
+        },
+        {
+          "chemin": "docs/geodata/sources/donnees/feenway-barometre-casablanca.geojson",
+          "sha256": "98b3f160017b667510daf90cc8631c1bc17175e01d80db34eb73a2e3e4f58aba"
+        }
+      ]
+    }
+  ],
+  "grilles_verifiees": {
+    "methodes": ["sha256sum", "gdalinfo -json"],
+    "sources": ["GL-COPDEM", "GL-WC"],
+    "systeme": "WGS 84",
+    "dimensions_pixels": [1625, 1525],
+    "geotransformation": [-17.2, 0.01, 0, 35.95, 0, -0.01],
+    "valeur_sans_donnee": -9999
+  },
+  "natures_reference": "PR #769 au commit 9e9228d5, analyses/concepts/donnees-source-v4/natures-109.json",
+  "controles_sur_banc": {
+    "etat": "non joués",
+    "attendus": [
+      "Identifier le SHA du banc, sa cible, la date, le territoire attesté et l'identifiant précis de la version.",
+      "Lire /geodata/api/registre-sources, le diagnostic par usage, /geodata/api/disponibilite et les fiches de couche par GET.",
+      "Consigner la preuve d'identité, de couverture, d'aptitude et de droit par usage. Une emprise raster SU-4 peut intersecter le territoire même en l'absence de cellules valides au site.",
+      "Vérifier la fidélité de l'affichage après la porte M sur SRC-2 et SRC-4. La vue Source à cc836aa6 ne montre pas la précision de version dans Données publiées.",
+      "Jouer les scénarios du §10 après la porte Q et disponibilité de PR-S5 et des fonctions SRC-4 requises."
+    ]
+  }
+}
