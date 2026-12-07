@@ -6,13 +6,15 @@
  * aucun projet, brouillon, préférences et feuille de style propres (`sandbox.css`, limitée à `.sandbox-planche`).
  * Chargée à la demande (three.js, Manifold) par la page du Sandbox (`PageSandbox.tsx`).
  */
+import { useAuth } from "../../lib/auth-context";
 import { Planche } from "./planche/Planche";
 
 export default function SandboxPlanche() {
+  const compte = useAuth().user?.id ?? null;
   return (
     <div className="sandbox-planche" data-sandbox-planche>
       <div className="sandbox-planche-travail">
-        <Planche />
+        <Planche compteImagesBlender={compte} />
       </div>
     </div>
   );

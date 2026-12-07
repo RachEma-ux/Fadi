@@ -1,6 +1,8 @@
 import "./panneau-blender.css";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { LOCALE, traduireTexteInterface } from "../../../lib/i18n";
+import { garderImageBlender, listerImagesBlender, retirerImageBlender, type ImageBlenderGardee, type PorteeImagesBlender } from "./images-blender-locales";
 import { creerClientBlender, ErreurBlender, type EtatBlender, type ErreurBlenderCode, type CameraBlender } from "./blender-client";
 
 type Libelle = "titre"|"fermer"|"detacher"|"rattacher"|"reouvrir"|"fenetre-refusee"|"detache"|"origine"|"code"|
@@ -16,8 +18,45 @@ interface Props {
   readonly exporter: () => Uint8Array | null;
   readonly camera: () => CameraBlender | null;
   readonly preparer: (octets: Uint8Array, signal: AbortSignal) => PropositionRetourBlender | Promise<PropositionRetourBlender>;
-  readonly garder: (image: Blob) => void;
+  readonly stockage: PorteeImagesBlender | null;
+  readonly telecharger: (image: Blob) => void;
   readonly fermer: () => void;
+}
+
+const LIBELLES_GARDES = {
+  titre: "Images gardées",
+  notice: "Gardées dans ce navigateur. Non synchronisées.",
+  vide: "Aucune image gardée dans cette Planche.",
+  garder: "Garder dans cette Planche",
+  telecharger: "Télécharger le PNG",
+  attente: "Enregistrement local…",
+  succes: "Image gardée dans cette Planche.",
+  deja: "Cette image est déjà gardée.",
+  impossible: "Image non gardée : espace de stockage indisponible.",
+  quota: "Image non gardée : limite des images locales atteinte.",
+  lecture: "Les images locales ne sont pas accessibles.",
+  image: "Rendu Blender gardé",
+  provenance: "Blender",
+  nonContractuelle: "Image non contractuelle",
+  ouvrir: "Ouvrir",
+  fermer: "Fermer l’image",
+  retirer: "Retirer de cette Planche",
+  confirmer: "Confirmer le retrait",
+  annuler: "Annuler",
+  retiree: "Image retirée de cette Planche.",
+  retraitRefuse: "Image non retirée : stockage indisponible.",
+};
+type LibellesGardes = typeof LIBELLES_GARDES;
+const dateImage = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
+
+function VignetteGardee({ image, texte }: { readonly image: ImageBlenderGardee; readonly texte: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const suivante = URL.createObjectURL(image.png);
+    setUrl(suivante);
+    return () => URL.revokeObjectURL(suivante);
+  }, [image.png]);
+  return url ? <img src={url} alt={texte} /> : null;
 }
 
 export function PanneauBlender(p: Props) {
@@ -42,6 +81,62 @@ export function PanneauBlender(p: Props) {
     return () => { cycle.current?.abort(); client.oublier(); fenetreRef.current?.close(); };
   }, [client]);
   useEffect(() => () => { if (image) URL.revokeObjectURL(image.url); }, [image]);
+  const [libelles, setLibelles] = useState<LibellesGardes>(LIBELLES_GARDES);
+  useEffect(() => {
+    let actif = true;
+    void Promise.all(Object.entries(LIBELLES_GARDES).map(async ([k, v]) => [k, await traduireTexteInterface(v)] as const))
+      .then(l => { if (actif) setLibelles(Object.fromEntries(l) as LibellesGardes); });
+    return () => { actif = false; };
+  }, []);
+  const [gardees, setGardees] = useState<readonly ImageBlenderGardee[]>([]);
+  const [avis, setAvis] = useState<{ readonly cle: keyof LibellesGardes; readonly erreur?: boolean } | null>(null);
+  const [operation, setOperation] = useState(false);
+  const [supprimer, setSupprimer] = useState<string | null>(null);
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  const stockageCycle = useRef<AbortController | null>(null);
+  const cleCompte = p.stockage?.compte, clePlanche = p.stockage?.planche;
+  useEffect(() => {
+    const ac = new AbortController();
+    stockageCycle.current = ac;
+    setGardees([]); setAvis(null); setSupprimer(null); setOuverte(null); setOperation(false);
+    if (cleCompte && clePlanche) void listerImagesBlender({ compte: cleCompte, planche: clePlanche })
+      .then(r => { if (!ac.signal.aborted) setGardees(r); })
+      .catch(() => { if (!ac.signal.aborted) setAvis({ cle: "lecture", erreur: true }); });
+    return () => ac.abort();
+  }, [cleCompte, clePlanche]);
+  const garder = async (png: Blob) => {
+    const cible = props.current.stockage, ac = stockageCycle.current;
+    if (!cible || !ac || ac.signal.aborted || props.current.lecture || operation) return;
+    setOperation(true); setAvis({ cle: "attente" });
+    try {
+      const r = await garderImageBlender(cible, png, ac.signal);
+      const liste = await listerImagesBlender(cible);
+      if (!ac.signal.aborted) {
+        setGardees(liste);
+        setAvis({ cle: r === "gardee" ? "succes" : "deja" });
+      }
+    } catch(e) {
+      if (!ac.signal.aborted) setAvis({ cle: e instanceof Error && e.message === "quota-images" ? "quota" : "impossible", erreur: true });
+    } finally {
+      if (!ac.signal.aborted) setOperation(false);
+    }
+  };
+  const retirer = async (id: string) => {
+    const cible = props.current.stockage, ac = stockageCycle.current;
+    if (!cible || !ac || ac.signal.aborted || props.current.lecture || operation) return;
+    setOperation(true);
+    try {
+      if (!await retirerImageBlender(cible, id)) throw new Error("image-introuvable");
+      const liste = await listerImagesBlender(cible);
+      if (!ac.signal.aborted) {
+        setGardees(liste); setSupprimer(null); setOuverte(null); setAvis({ cle: "retiree" });
+      }
+    } catch {
+      if (!ac.signal.aborted) setAvis({ cle: "retraitRefuse", erreur: true });
+    } finally {
+      if (!ac.signal.aborted) setOperation(false);
+    }
+  };
   const diagnostic = (e: unknown) => {
     if (e instanceof ErreurBlender && e.code === "portee") return;
     if (e instanceof ErreurBlender && e.code === "deconnecte") {
@@ -172,10 +267,33 @@ export function PanneauBlender(p: Props) {
         await client.camera(c, s);
       })}>{texte("camera")}</button>
       <button type="button" disabled={commandes || !etat?.objets} onClick={() => void action(s => client.rendre(s))}>{texte("rendre")}</button>
-      <button type="button" disabled={!image || p.lecture} onClick={() => image && !props.current.lecture && props.current.garder(image.blob)}>{texte("garder")}</button>
+      <button type="button" disabled={!image || p.lecture || !p.stockage || operation} onClick={() => image && void garder(image.blob)}>{libelles.garder}</button>
+      <button type="button" disabled={!image || p.lecture} onClick={() => image && !props.current.lecture && props.current.telecharger(image.blob)}>{libelles.telecharger}</button>
       <button type="button" disabled={commandes || !etat?.objets || suivi.current.retour !== null}
         onClick={() => void action(async s => { if (!etat) return; const commande = await client.rapporter(s); if (!s.aborted) suivi.current.retour = {modele:etat.revisionModele, commande}; })}>{texte("rapporter")}</button>
     </div>
+    <section className="planche-blender-gardees" aria-label={libelles.titre} data-planche-blender-gardees>
+      <h3>{libelles.titre}</h3>
+      <p>{libelles.notice}</p>
+      {!gardees.length && <p>{libelles.vide}</p>}
+      {gardees.map(g => <article key={g.id} data-planche-image-blender-gardee data-empreinte={g.empreinte}>
+        <figure className={ouverte === g.id ? "planche-blender-garde-ouverte" : undefined}>
+          <VignetteGardee image={g} texte={libelles.image} />
+          <figcaption><strong>{libelles.provenance}</strong> · {libelles.nonContractuelle}
+            <br /><time dateTime={g.enregistreLe}>{dateImage.format(new Date(g.enregistreLe))}</time>
+          </figcaption>
+        </figure>
+        <div className="planche-blender-garde-commandes">
+          <button type="button" aria-expanded={ouverte === g.id}
+            onClick={() => setOuverte(ouverte === g.id ? null : g.id)}>{ouverte === g.id ? libelles.fermer : libelles.ouvrir}</button>
+          {!p.lecture && (supprimer === g.id ? <>
+            <button type="button" disabled={operation} onClick={() => void retirer(g.id)}>{libelles.confirmer}</button>
+            <button type="button" onClick={() => setSupprimer(null)}>{libelles.annuler}</button>
+          </> : <button type="button" disabled={operation} onClick={() => setSupprimer(g.id)}>{libelles.retirer}</button>)}
+        </div>
+      </article>)}
+      {avis && <p role={avis.erreur ? "alert" : "status"}>{libelles[avis.cle]}</p>}
+    </section>
     {message && <p role="alert">{texte(message)}</p>}
     {proposition && <div data-blender-proposition>
       <p>{texte("proposition")} · {texte("objets")} {proposition.objets}</p>

@@ -1,6 +1,6 @@
 /** F23.3 bis : recette Chromium du vrai panneau et du Worker d’import, compagnon HTTP simulé. */
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -77,8 +77,26 @@ try {
   await nom("Envoyer la Planche visible").click();
   await nom("Caméra = vue de la Planche").click();await nom("Rendre").click();
   await panneau.getByText("Blender, non contractuelle").waitFor();
-  const veut=page.waitForEvent("download");await nom("Garder l’image").click();
+  const veut=page.waitForEvent("download");await nom("Télécharger le PNG").click();
   assert.equal((await veut).suggestedFilename(),"blender-non-contractuel.png");
+  // La garde n'est pas le téléchargement : elle écrit le document dans cette Planche, sans octets sortants.
+  const requetesImage=[],base64Png=png.toString("base64"),empreinte=createHash("sha256").update(png).digest("hex");
+  const surveillerImage=r=>{
+    if(new URL(r.url()).origin!==new URL(base).origin)return;
+    const corps=r.postDataBuffer();
+    if(corps&&(corps.indexOf(png)!==-1||corps.toString().includes(base64Png)))requetesImage.push("octets-image");
+    if((r.headers()["content-type"]??"").includes("image/png")&&r.method()!=="GET")requetesImage.push("image-upload");
+  };
+  contexte.on("request",surveillerImage);
+  const garde=panneau.locator("[data-planche-image-blender-gardee]");
+  await nom("Garder dans cette Planche").click();
+  await panneau.getByText("Image gardée dans cette Planche.",{exact:true}).waitFor();
+  await garde.getByText("Image non contractuelle",{exact:false}).waitFor();
+  assert.equal(await garde.getAttribute("data-empreinte"),empreinte);
+  assert.equal(await garde.count(),1);
+  await nom("Garder dans cette Planche").click();
+  await panneau.getByText("Cette image est déjà gardée.",{exact:true}).waitFor();
+  assert.equal(await garde.count(),1);
   const pas=await page.evaluate(()=>window.fadiPlanche.pas());
   await nom("Rapporter le modèle").click();
   const proposition=panneau.locator("[data-blender-proposition]");await proposition.waitFor();
@@ -95,7 +113,28 @@ try {
   deconnecte=true;await panneau.getByRole("status").getByText(/Connexion perdue/).waitFor();
   await page.setViewportSize({width:412,height:860});
   const geom=await panneau.boundingBox();assert.ok(geom && geom.x>=0 && geom.x+geom.width<=413);
+  // La vignette conservée reste visible après fermeture et rechargement, sans le compagnon.
+  await page.reload();
+  await page.waitForFunction(()=>!!window.fadiPlanche);
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='ouvrir']").click();
+  await page.locator(`[data-planche-ouvrir-compte='${id}']`).or(page.locator(`[data-planche-ouvrir='${id}']`)).first().click();
+  await page.waitForFunction(()=>window.fadiPlanche?.modele().racine.faces.f9);
+  await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("b");
+  await garde.waitFor();
+  assert.equal(await garde.getAttribute("data-empreinte"),empreinte);
+  const imageRelue=await garde.locator("img").evaluate(async el=>{
+    const r=await fetch(el.src);const digest=await crypto.subtle.digest("SHA-256",await r.arrayBuffer());
+    return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+  });
+  assert.equal(imageRelue,empreinte);
+  await garde.getByRole("button",{name:"Retirer de cette Planche",exact:true}).click();
+  await garde.getByRole("button",{name:"Confirmer le retrait",exact:true}).click();
+  await panneau.getByText("Aucune image gardée dans cette Planche.",{exact:true}).waitFor();
+  assert.equal(await garde.count(),0);
+  assert.deepEqual(requetesImage,[]);
+  contexte.off("request",surveillerImage);
   assert.deepEqual(ordre,["/appairer","/appairer","/deposer","/camera","/rendre","/rapporter","/rapporter"]);
   assert.deepEqual(erreurs,[]);
-  console.log("F23.3 bis : panneau et Worker réels, compagnon simulé, gestes, refus, pose unique, détachement et 412 px.");
+  console.log("F23.3 bis : panneau et Worker réels, compagnon simulé, gestes, refus, pose unique, détachement, 412 px et image gardée locale relue ; aucun upload. ");
 } finally { await navigateur.close(); }

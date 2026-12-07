@@ -1170,6 +1170,7 @@ const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
 const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown as { fadiPlanche?: CrochetRecette };
 
 export interface PropsPlanche {
+  readonly compteImagesBlender?: string | null;
   /** Lecture seule (jamais en Sandbox : la Planche y est entièrement à soi). */
   readOnly?: boolean;
 }
@@ -1301,7 +1302,7 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
 
-export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
+export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
   const [consultation, setConsultation] = useState<{ readonly jalon: Jalon | null; readonly retour: Historique | null } | null>(null);
@@ -16638,7 +16639,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
 
       {panneau === "blender" && (
-        <PanneauBlender key={indexPlanches.courante}
+        <PanneauBlender key={JSON.stringify([compteImagesBlender, indexPlanches.courante])}
+          stockage={compteImagesBlender ? { compte: compteImagesBlender, planche: indexPlanches.courante } : null}
           texte={(k) => t(`planche.blender.${k}`)}
           origine={typeof location === "undefined" ? "" : location.origin}
           lecture={readOnly || sessionUi !== null || dans !== undefined}
@@ -16667,7 +16669,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             if (propose.occurrences.length === 0) throw new ErreurBlender("format");
             return {objets:propose.objets, accepter:() => viable() && operer(t("planche.blender.import-operation"), () => ({modele:propose.modele,selection:propose.occurrences}))};
           }}
-          garder={(image) => telechargerFichier(image, "blender-non-contractuel.png")}
+          telecharger={(image) => telechargerFichier(image, "blender-non-contractuel.png")}
           fermer={() => setPanneau(null)} />
       )}
       {/* Volet : au bureau, `display: contents` (barre d'outils à gauche, pied en bas, comme avant) ; au téléphone,
