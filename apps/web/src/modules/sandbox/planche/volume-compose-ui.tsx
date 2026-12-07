@@ -83,12 +83,13 @@ export function motifVolumeAffiche(motif: string): string {
  * est une commande (icône, « Outils ▾ », raccourci Maj+Q) qui agit sur la ligne courante ; les contrôles de la ligne
  * appellent la même commande.
  */
-export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdition,courante,choisir,executer,disponibilite}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
+export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdition,courante,choisir,executer,disponibilite,enAttente}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
   readonly lecture:boolean; readonly motifEdition:string|null; readonly provisoire:boolean;readonly erreur:string|null;
-  readonly courante:string|null; readonly choisir:(id:string)=>void;
+  readonly courante:string|null; readonly choisir:(id:string)=>void; readonly enAttente:number;
   readonly executer:(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>void;
   readonly disponibilite:(id:IdCommandeListeVolume)=>CleMessage|null}){
-  const bloquee=lecture||liste.ouvert||provisoire;
+  // Contre-revue #761 : pendant un recalcul, les gestes restent permis et attendent leur tour (rejoués dans l'ordre).
+  const bloquee=lecture||liste.ouvert;
   const titre=(id:IdCommandeListeVolume)=>{const c=commandeListeVolume(id);return `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`;};
   const annuler=commandeListeVolume("annuler-recalcul-volume");
   const changer=commandeListeVolume("changer-operation-volume"), activer=commandeListeVolume("activer-operation-volume");
@@ -98,13 +99,14 @@ export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdit
     {provisoire&&<p><span role="status">{t("planche.volume.liste.calcul")}</span>{" "}
       <button type="button" onClick={()=>executer(annuler.id)} disabled={disponibilite(annuler.id)!==null} title={titre(annuler.id)}
         data-planche-volume-annuler data-planche-commande={annuler.id}><Pictogramme picto={annuler.picto}/> {t("planche.volume.liste.annuler")}</button></p>}
+    {enAttente>0&&<p role="status" data-planche-volume-en-attente={enAttente}>{t("planche.volume.liste.en-attente",{nombre:String(enAttente)})}</p>}
     {erreur&&<p role="alert">{erreur}</p>}
     {motifEdition&&<p className="inspecteur-aide">{motifEdition}</p>}
     {liste.ouvert&&<p>{t("planche.volume.liste.fermer")}</p>}
     {liste.motif&&<p role="status">{t("planche.volume.liste.dernier", {motif:motifVolumeAffiche(liste.motif)})}</p>}
     <ol>{liste.sources.map(s=><li key={s.id} data-planche-volume-operation={s.id} data-planche-volume-active={String(s.active)}
       data-planche-volume-courante={String(s.id===courante)} aria-current={s.id===courante?"true":undefined}
-      onClick={()=>{if(!s.base)choisir(s.id);}}>
+      onClick={()=>{if(!s.base)choisir(s.id);}} onFocus={()=>{if(!s.base)choisir(s.id);}}>
       <strong>{s.nom}</strong>{" "}{s.compose&&<small>{t("planche.volume.liste.compose")}</small>}
       {s.id===courante&&<small> · {t("planche.volume.liste.courante")}</small>}
       {s.base?<span> · {t("planche.volume.role.base")}</span>:<div>

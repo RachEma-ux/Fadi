@@ -2555,7 +2555,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Le moteur booléen est chargé à l'entrée, à défaut à la sortie (le contexte change une fois le recalcul fait). Un refus
   // (géométrie libre restée dans le volume, boucle) laisse le volume ouvert et le contexte inchangé.
   volumesContexteRef.current = (avant, apres, poser) => {
-    if(fermetureVolumeEnCours.current){annulerFermetureVolume();return;}
+    // Contre-revue #761 : une navigation pendant une fermeture lourde l'annule puis s'applique (la dernière l'emporte).
+    if(fermetureVolumeEnCours.current)annulerFermetureVolume();
     const m0 = histRef.current.present.modele;
     const planche=indexRef.current.courante;
     let k = 0;
@@ -10379,7 +10380,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const calculVolumeCompose=useRef<{occ:string; modele:Modele; planche:string; annuler:()=>void}|null>(null);
   const [volumeProvisoire,setVolumeProvisoire]=useState(false);
   const [erreurRecalculVolume,setErreurRecalculVolume]=useState<string|null>(null);
+  /** Contre-revue #761 : gestes faits pendant un recalcul, rejoués dans l'ordre à son issue (aucun n'est perdu). */
+  const fileGestesVolume=useRef<{occ:string;id:IdCommandeListeVolume;ligne?:string;operation?:OperationVolume}[]>([]);
+  const [gestesVolumeEnFile,setGestesVolumeEnFile]=useState(0);
+  const viderGestesVolume=useCallback(()=>{fileGestesVolume.current=[];setGestesVolumeEnFile(0);},[]);
   const annulerRecalculVolume=useCallback(()=>{
+    fileGestesVolume.current=[];
+    setGestesVolumeEnFile(0);
     const precedent=calculVolumeCompose.current;
     calculVolumeCompose.current=null;
     precedent?.annuler();
@@ -10389,8 +10396,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const c=calculVolumeCompose.current;
     if(c&&(c.occ!==occVolumeCompose||c.modele!==hist.present.modele||c.planche!==indexPlanches.courante||lectureVolumeCompose))
       annulerRecalculVolume();
+    else if(fileGestesVolume.current.some(g=>g.occ!==occVolumeCompose)||lectureVolumeCompose)viderGestesVolume();
     setErreurRecalculVolume(null);
-  },[occVolumeCompose,hist.present.modele,indexPlanches.courante,lectureVolumeCompose,annulerRecalculVolume]);
+  },[occVolumeCompose,hist.present.modele,indexPlanches.courante,lectureVolumeCompose,annulerRecalculVolume,viderGestesVolume]);
   useEffect(()=>()=>{const c=calculVolumeCompose.current;calculVolumeCompose.current=null;c?.annuler();},[]);
   const editerListeVolumeCompose=(occ:string,action:EditionSourceVolume)=>{
     if(lectureVolumeCompose||sessionUiRef.current!==null||calculVolumeCompose.current)return;
@@ -10431,9 +10439,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         avecBooleens(moteur=>{
           if(!clore())return;
           try{poser(calculerRecalculVolume(p.travail,moteur));}
-          catch(e){setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
+          catch(e){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
         },err=>{
-          if(clore())setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));
+          if(clore()){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));}
         });
         return;
       }
@@ -10447,7 +10455,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setVolumeProvisoire(false);
         if(!courant()||!issue)return;
         if(issue.genre==="fini")poser(issue.resultat);
-        else setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));
+        else{viderGestesVolume();setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));}
       });
     }catch(e){
       if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
@@ -10462,17 +10470,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if(!listeVolumeCompose||!ligneVolumeCourante||listeVolumeCompose.ouvert)return "planche.volume.commande.motif";
     if(lectureVolumeCompose)return "planche.volume.liste.lecture";
     if(sessionUi!==null)return "planche.volume.liste.session";
-    if(volumeProvisoire)return "planche.volume.liste.calcul";
     const x=ligneVolumeCourante;
     if((id==="activer-operation-volume"&&!x.basculer)||(id==="monter-operation-volume"&&!x.monter)||(id==="descendre-operation-volume"&&!x.descendre))
       return "planche.volume.commande.motif-geste";
     return null;
   };
+  const executerListeVolumeRef=useRef<(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>void>(()=>{});
+  useEffect(()=>{
+    if(calculVolumeCompose.current||volumeProvisoire||!fileGestesVolume.current.length)return;
+    const g=fileGestesVolume.current.shift()!;
+    setGestesVolumeEnFile(fileGestesVolume.current.length);
+    if(g.occ===occVolumeCompose)executerListeVolumeRef.current(g.id,g.ligne,g.operation);
+    else viderGestesVolume();
+  });
   const executerListeVolume=(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>{
     if(id==="annuler-recalcul-volume")return annulerRecalculVolume();
     const x=ligne!==undefined?listeVolumeCompose?.sources.find(y=>y.id===ligne):ligneVolumeCourante;
     if(!occVolumeCompose||!x||x.base)return;
     setLigneVolume(x.id);
+    if(calculVolumeCompose.current){
+      // Recalcul en cours : le geste attend son tour, il sera rejoué sur la liste à jour.
+      fileGestesVolume.current.push({occ:occVolumeCompose,id,ligne:x.id,...(operation?{operation}:{})});
+      setGestesVolumeEnFile(fileGestesVolume.current.length);
+      return;
+    }
     if(disponibiliteListeVolume(id)!==null&&ligne===undefined)return;
     if(id==="changer-operation-volume"){
       const ordre=["union","soustraction","intersection"] as const;
@@ -10480,6 +10501,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }else if(id==="activer-operation-volume")editerListeVolumeCompose(occVolumeCompose,{type:"activer",id:x.id,actif:!x.active});
     else editerListeVolumeCompose(occVolumeCompose,{type:"deplacer",id:x.id,sens:id==="monter-operation-volume"?-1:1});
   };
+  executerListeVolumeRef.current=executerListeVolume;
 
   const longueurL8 = (texte: string, cle: string): number => {
     const x = lireNombreSaisi(texte);
@@ -18673,7 +18695,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
                 provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
                 motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
-                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume}
+                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
                 executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
             )}
             {panneau === "info-entite" && calepinageChoisi && (
