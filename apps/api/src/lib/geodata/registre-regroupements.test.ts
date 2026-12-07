@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 import { chargerRegroupements, chargerRegroupementsDans, lireMetierRegroupements, lireReferencesRegroupements, type FichiersRegroupements } from "./registre-regroupements.js";
 
@@ -200,6 +200,21 @@ describe("SRC-0e — disponibilité de la matrice courante", () => {
     });
     expect(ex.requetes).toEqual([]);
     await lireReferencesRegroupements(ex.client, generation);
-    expect(ex.requetes[0]?.valeurs).toEqual(["1", false]);
+    expect(ex.requetes[0]?.valeurs).toEqual(["1", false, generation.statutMetier]);
+  });
+
+  it("projette des domaines uniques sans perdre les liens métier qui les justifient", async () => {
+    const statut = "proposition_soumise_validation";
+    const liensMetier = [
+      { sousFamille: "A04.01", domaine: "M01", statut, regle: "exception explicite à valider", etat: "à valider" },
+      { sousFamille: "A04.02", domaine: "M01", statut, regle: "héritage famille à valider", etat: "à valider" },
+    ];
+    const query = vi.fn().mockResolvedValue({ rows: [{ id: "ESSAI-A", liensMetier }] });
+    const resultats = await lireReferencesRegroupements({ query } as Executeur, {
+      id: "1", empreinte: "courante", registreEmpreinte: shaRegistre, chargeLe: new Date(),
+      statutMetier: statut, metierDisponible: true,
+    });
+    expect(query).toHaveBeenCalledWith(expect.any(String), ["1", true, statut]);
+    expect(resultats).toEqual([{ id: "ESSAI-A", domainesMetier: ["M01"], liensMetier }]);
   });
 });

@@ -417,8 +417,18 @@ export async function lireReferentielsRegroupements(ex: Executeur, generation: G
   return rows;
 }
 
+interface LienMetierReference {
+  readonly sousFamille: string;
+  readonly domaine: string;
+  readonly statut: string;
+  readonly regle: string;
+  readonly etat: string;
+}
+
 export async function lireReferencesRegroupements(ex: Executeur, generation: GenerationRegroupements) {
-  const { rows } = await ex.query<ReferenceSelectionSource & { jeuOuService: string; niveauPreuve: string }>(
+  const { rows } = await ex.query<Omit<ReferenceSelectionSource, "domainesMetier"> & {
+    jeuOuService: string; niveauPreuve: string; liensMetier: LienMetierReference[];
+  }>(
     `SELECT s.id, s.producteur, s.jeu_ou_service AS "jeuOuService", s.niveau_preuve AS "niveauPreuve",
             s.territoire_declare AS "territoireDeclare", NULL::text AS "produitId",
             COALESCE((
@@ -428,16 +438,23 @@ export async function lireReferencesRegroupements(ex: Executeur, generation: Gen
             ), '[]'::jsonb) AS natures,
             ARRAY(SELECT l.sous_famille FROM geodata_registre_liens l
                    WHERE l.source_id = s.id AND l.retire_le IS NULL ORDER BY l.sous_famille) AS "sousFamilles",
-            ARRAY(SELECT DISTINCT p.domaine
-                    FROM geodata_registre_liens l
-                    JOIN geodata_registre_projection_metier p ON p.sous_famille = l.sous_famille AND p.chargement_id = $1
-                   WHERE $2::boolean AND l.source_id = s.id AND l.retire_le IS NULL ORDER BY p.domaine) AS "domainesMetier"
+            COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'sousFamille', p.sous_famille, 'domaine', p.domaine, 'statut', $3::text, 'regle', p.regle, 'etat', p.etat
+              ) ORDER BY p.sous_famille, p.domaine)
+                FROM geodata_registre_liens l
+                JOIN geodata_registre_projection_metier p ON p.sous_famille = l.sous_famille AND p.chargement_id = $1
+               WHERE $2::boolean AND l.source_id = s.id AND l.retire_le IS NULL
+            ), '[]'::jsonb) AS "liensMetier"
        FROM geodata_registre_sources s
       WHERE s.retire_le IS NULL
       ORDER BY s.ordre, s.id`,
-    [generation.id, generation.metierDisponible],
+    [generation.id, generation.metierDisponible, generation.statutMetier],
   );
-  return rows;
+  return rows.map((reference) => ({
+    ...reference,
+    domainesMetier: [...new Set(reference.liensMetier.map((lien) => lien.domaine))].sort(),
+  }));
 }
 
 /** Une paire de références est comptée une fois, même si elle partage plusieurs sous-familles. */

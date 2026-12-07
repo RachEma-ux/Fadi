@@ -259,7 +259,9 @@ describe("SRC-0e — API de regroupement Source", () => {
       expect((await lireMetier()).body).toMatchObject({ ...indisponible, domaines: [], regroupements: { revision: generation.empreinte } });
       expect((await selection("M01")).body).toMatchObject({ metier: indisponible, references: [] });
       expect((await selection("M01,Z91")).body).toMatchObject({
-        metier: indisponible, references: [{ id: A, domainesMetier: [] }, { id: B, domainesMetier: [] }],
+        metier: indisponible, references: [
+          { id: A, domainesMetier: [], liensMetier: [] }, { id: B, domainesMetier: [], liensMetier: [] },
+        ],
       });
       expect((await a.get(`${API}/registre/natures`)).body.natures).toHaveLength(3);
       expect((await a.get(`${API}/registre/referentiels`)).body.referentiels).toHaveLength(1);
@@ -281,5 +283,20 @@ describe("SRC-0e — API de regroupement Source", () => {
     }
     expect((await lireMetier()).body).toMatchObject({ statut: "proposition_soumise_validation", regroupements: { revision: generation.empreinte } });
     expect((await selection("M01")).body.references).toHaveLength(2);
+  });
+
+  it("expose le statut, la règle et l’état de chaque lien métier d’une référence sélectionnée", async () => {
+    await transaction((ex) => chargerRegroupementsDans(ex, fichiers));
+    const reponse = await a.get(`${API}/registre/selection`).query({ familles: "M01", territoire: T1 });
+    const statut = "proposition_soumise_validation";
+    expect(reponse.status).toBe(200);
+    expect(reponse.body.metier).toEqual({ statut });
+    expect(reponse.body.references).toHaveLength(1);
+    expect(reponse.body.references[0]).toMatchObject({
+      id: A, domainesMetier: ["M01"], liensMetier: [
+        { sousFamille: "Z91.01", domaine: "M01", statut, regle: "exception explicite à valider", etat: "à valider" },
+        { sousFamille: "Z91.02", domaine: "M01", statut, regle: "héritage famille à valider", etat: "à valider" },
+      ],
+    });
   });
 });
