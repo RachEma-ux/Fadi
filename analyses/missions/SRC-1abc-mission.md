@@ -36,3 +36,7 @@ Ordre exact des quatre blocs ; trois vues parallèles résorbées sans perte ; l
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-1abc-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-1abc-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
 3. Poster le plan dans #692 (`Dot · PLAN SRC-1abc`) et attendre le visa du coordinateur.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
+
+## Mise à jour 7 h 20 : référence d'acceptation
+
+La maquette V4.2 validée (concept §6.8, §14) fait foi pour les écrans 1, 2, 5, 6, 7 et 8 : captures dans `analyses/concepts/maquette-source-v4.2-validee/` et dans `docs/workstreams/geodata/source-v4/maquette/` après PR-S0. Les captures FR de la recette sont comparées à ces écrans. Les valeurs viennent de l'API, jamais de la maquette. Les symboles « × », « › » et « ? » deviennent des icônes SVG. Nature et niveau de preuve s'affichent séparément (critères 27 à 29).

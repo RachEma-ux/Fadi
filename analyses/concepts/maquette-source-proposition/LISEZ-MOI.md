@@ -16,3 +16,5 @@ Fournie par Roch le 7 décembre 2026 (6 h 50 heure suisse), fichier HTML autonom
 Données : la maquette ne contient **ni** la liste des natures des 109 références (seulement les comptes 47 / 3 / 47 / 6 / 4 / 1 + 1 inconnue, identiques au concept), **ni** `matrice-metier.json` (seulement la correspondance des 15 domaines vers les familles, écran 6).
 
 Symbole Unicode visible (« › » des fils d’Ariane et des listes) : à remplacer par des icônes SVG dans l'implémentation (règle de Roch).
+
+**Remplacée le 7 décembre 2026 (7 h 20)** par la maquette V4.2 validée, retrouvée par le lien du concept §15 : `../maquette-source-v4.2-validee/`. Les écarts des écrans 1, 5 et 8 ci-dessus n'existent pas dans la version validée. Ce dossier reste comme trace.

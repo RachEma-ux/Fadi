@@ -29,3 +29,30 @@ Le fichier est versé tel quel. Schéma `fadi-proposition/vue-metier/1`, statut 
 - A04 (imagerie) est rattachée à M01 : la lacune de l'écran 6 venait de la maquette, pas des données. `domaines-metier-familles.json` n'est plus nécessaire et reste comme trace.
 
 **Statut pour SRC-0c/0d/0e** (lecture du coordinateur) : la matrice est chargée telle quelle, avec son statut. Chaque rattachement garde sa règle (« héritage famille » ou « exception explicite ») et l'état « à valider ». L'API et l'interface l'affichent ; rien n'est présenté comme validé. La lecture métier par sous-famille devient possible, avec cette mention.
+
+## Archive de récupération (Roch, 7 décembre 2026, 7 h 09) : plus aucune nature reconstituée
+
+Les prototypes `Fadi-GeoData-Source-V4.html` et `V4.1.html` de l'archive embarquent le registre projeté (`<script id="data">`, commit `ceea5f49`, blob du registre `ca86aeef` identique sur main). On y trouve la nature de chacune des 109 références, sur l'ancienne échelle N1–N6 (convertie en N02–N07 par le prototype lui-même). `outils/confirmer-v41.py` confronte ces natures à `natures-109.json` :
+
+- **48 des 50 lignes reconstituées sont confirmées** par la nature principale du prototype. Leur origine devient « prototype V4.1 (nature principale) ».
+- **2 lignes sont fixées par le concept V4.2 §4.3**, qui prévaut sur le prototype puisque ce tri a été validé par Roch :
+  - GL-CLIMATECENTRAL est en N06 (cité parmi les exemples N06) ; le prototype V4.1 donnait N04 + N07.
+  - GL-GBIF est en N04 (absent des six exemples N05, et comptes N04 47 / N05 6) ; le prototype V4.1 donnait N05.
+- 57 des 59 lignes de la maquette concordent avec le prototype. Deux diffèrent, et la maquette V4.2 validée l'emporte :
+  - GL-GEOB : N04 dans la V4.2, N05 dans la V4.1 ;
+  - GL-MOBILITY (flux GTFS) : « inconnue » dans la V4.2, N05 dans la V4.1.
+  L'écart reste visible dans le champ `ecart_prototype_v41`.
+- **29 natures supplémentaires** (surtout N07 « dérivée », cumulable) sont gardées dans `natures_supplementaires_proposees`, avec l'origine « prototype V4.1, à valider avec justification ». Elles ne comptent pas dans les comptes du §4.3 et ne sont jamais présentées comme validées.
+- Comptes après mise à jour, identiques au §4.3 : N02 47, N03 3, N04 47, N05 6, N06 4, N07 1, inconnue 1, N01 0.
+
+Conséquence pour SRC-0c/0d : la valeur « reconstitué » de la colonne de provenance disparaît. Restent :
+- « maquette V4.2 » ;
+- « prototype V4.1 » ;
+- « concept V4.2 §4.3 » ;
+- et, pour les natures supplémentaires, « proposée, à valider ».
+
+Autres données du prototype, non reprises :
+- `pairs` compte 378 paires, contre 376 au concept §1 et §4.5 : à recompter en SRC-0c depuis le registre, sans reprendre le chiffre du prototype ;
+- `population_regions` (RGPH 2024) et `checks` sont déjà au dépôt (CSV versionné), donc rien de nouveau.
+
+L'archive complète est rangée dans le dossier du projet : `analyses/concepts/recuperation-2026-12-07/`, HTML compris, mais hors commit.

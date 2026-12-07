@@ -40,3 +40,7 @@ Fichiers sourcés + script de contrôle (109 identifiants, comptes du §4.3, cod
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-0cde-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-0cde-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
 3. Poster le plan dans #692 (`[CODEX C → CLAUDE] PLAN SRC-0cde`) et attendre le visa du coordinateur.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
+
+## Mise à jour 7 h 20 : archive de récupération
+
+Les 109 natures sont désormais toutes attestées : 59 viennent de la maquette V4.2, 48 du prototype V4.1, 2 du concept V4.2 §4.3. La provenance en base prend ces trois valeurs ; « reconstitué » disparaît. Les 29 natures supplémentaires du prototype (surtout N07) sont chargées dans une table à part ou une colonne distincte, avec l'état « proposée, à valider ». Elles ne comptent pas dans les comptes du §4.3 et l'API les signale comme telles. Le nombre de paires de recouvrement (376 au concept, 378 dans le prototype) est recalculé depuis le registre et jamais copié. Le contrôle des comptes du §4.3 reste un test, mais sur la fixture synthétique seulement : aucun chiffre en dur.

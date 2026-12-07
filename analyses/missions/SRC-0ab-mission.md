@@ -44,3 +44,7 @@ Audit (inventaire, périmètre gelé, destination du contenu des trois vues actu
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-0ab-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-0ab-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
 3. Poster le plan dans #692 (`Dot · PLAN SRC-0ab`) et attendre le visa du coordinateur.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
+
+## Mise à jour 7 h 20 : maquette V4.2 validée retrouvée
+
+La maquette validée des huit écrans (concept §15) est versée en captures dans `analyses/concepts/maquette-source-v4.2-validee/`. **SRC-0b ne refait plus aucun écran.** Il dépose dans `docs/workstreams/geodata/source-v4/maquette/` les huit captures de la maquette validée, telles quelles, avec un relevé écran par écran : sections du concept couvertes, composants SourcePanel touchés, icônes SVG à substituer à « × », « › » et « ? », libellés à passer dans en.json. Il ajoute une variante anglaise des écrans 1 et 5 seulement si l'audit SRC-0a l'exige. La porte M est franchie par la maquette validée elle-même. Le coordinateur contrôle seulement la conformité du relevé. Échéance de SRC-0b ramenée à 10 h 30. Les natures ne sont plus reconstituées, ni par Dot ni par personne : voir `analyses/concepts/donnees-source-v4/LISEZ-MOI.md`.

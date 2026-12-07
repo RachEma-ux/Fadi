@@ -1,13 +1,13 @@
 {
- "statut": "proposition — 59 natures relevées dans la maquette fournie par Roch, 50 reconstituées ; à viser par le coordinateur avant tout chargement en base",
+ "statut": "109 natures sans reconstitution : 59 relevées dans la maquette V4.2, 48 confirmées par le prototype V4.1, 2 fixées par le concept V4.2 §4.3 ; tri validé par Roch le 7 décembre 2026 (concept V4.2), définitions juridiques à confirmer",
  "concept": "V4.2 §4.3 : N01 vide (aucune opposabilité attestée) ; N02 47, N03 3, N04 47, N05 6, N06 4, N07 1, inconnue 1",
  "comptes_controles": {
   "N07": 1,
+  "N05": 6,
   "N04": 47,
   "N02": 47,
-  "inconnue": 1,
-  "N05": 6,
   "N06": 4,
+  "inconnue": 1,
   "N03": 3
  },
  "references": [
@@ -21,31 +21,39 @@
    "source_id": "GL-AIRPORTS",
    "producteur": "OurAirports contributors",
    "nature": "N05",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-AQUA",
    "producteur": "FAO",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-CAMS",
    "producteur": "ECMWF / Copernicus CAMS",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-CANOPY",
    "producteur": "Meta / WRI et auteurs du modèle",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-CH-OFS",
    "producteur": "Office fédéral de la statistique",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-CH-SWISSTOPO",
@@ -57,73 +65,105 @@
    "source_id": "GL-CHIRPS",
    "producteur": "UCSB Climate Hazards Center",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-CLIMATECENTRAL",
    "producteur": "Climate Central",
    "nature": "N06",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "concept V4.2 §4.3 (Climate Central cité en N06) ; prototype V4.1 : N04 + N07",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-CMIP",
    "producteur": "WCRP et centres producteurs",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-COPDEM",
    "producteur": "Copernicus / Airbus D&S",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-ECMWF",
    "producteur": "ECMWF",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-EMDAT",
    "producteur": "CRED / UCLouvain",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-EPSG",
    "producteur": "IOGP",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-ERA5",
    "producteur": "ECMWF / Copernicus C3S",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-ERA5L",
    "producteur": "ECMWF / Copernicus C3S",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-FAO",
    "producteur": "FAO",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-FIRMS",
    "producteur": "NASA / fournisseurs MODIS et VIIRS",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-FLOOD",
    "producteur": "Commission européenne JRC / CEMS",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-FR-DVF",
@@ -141,13 +181,13 @@
    "source_id": "GL-GBIF",
    "producteur": "Producteurs de jeux GBIF",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "concept V4.2 §4.3 (absent des six exemples N05, comptes N04 47 / N05 6) ; prototype V4.1 : N05"
   },
   {
    "source_id": "GL-GEBCO",
    "producteur": "GEBCO / IHO / IOC",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-GEDI",
@@ -159,61 +199,96 @@
    "source_id": "GL-GEDTM",
    "producteur": "OpenLandMap / auteurs GEDTM30",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GEM",
    "producteur": "Global Earthquake Model Foundation",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GEOB",
    "producteur": "William & Mary geoLab et sources amont",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "ecart_prototype_v41": [
+    "N05"
+   ]
   },
   {
    "source_id": "GL-GEOLOGY",
    "producteur": "OneGeology / services géologiques nationaux",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-GFS",
    "producteur": "NOAA NCEP",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GFW",
    "producteur": "Université du Maryland (Hansen/UMD/Google/USGS/NASA) ; Global Forest Watch = plateforme de diffusion",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GHSL",
    "producteur": "Commission européenne JRC",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GLOBALFISH",
    "producteur": "FAO et producteurs Global Fishing Watch",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GSA",
    "producteur": "Banque mondiale ESMAP / Solargis",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-GWA",
    "producteur": "DTU / Banque mondiale ESMAP",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-HYDRO",
@@ -225,13 +300,17 @@
    "source_id": "GL-ICON",
    "producteur": "DWD",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-IGS",
    "producteur": "International GNSS Service",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-ILO",
@@ -249,31 +328,38 @@
    "source_id": "GL-MARINE",
    "producteur": "Copernicus Marine Service",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-MIN",
    "producteur": "USGS",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-MOBILITY",
    "producteur": "Fournisseurs et autorités de transport",
    "nature": "inconnue",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "ecart_prototype_v41": [
+    "N05"
+   ]
   },
   {
    "source_id": "GL-NE",
    "producteur": "Natural Earth contributors",
    "nature": "N05",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-NOM",
    "producteur": "OSM / Nominatim",
    "nature": "N05",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-OSM",
@@ -291,13 +377,13 @@
    "source_id": "GL-PROJ",
    "producteur": "PROJ contributors",
    "nature": "N05",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-RAMSAR",
    "producteur": "Convention sur les zones humides",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-S1",
@@ -321,31 +407,47 @@
    "source_id": "GL-SOIL",
    "producteur": "ISRIC",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-SRTM",
    "producteur": "NASA / USGS",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-UNESCO",
    "producteur": "UNESCO / États parties",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-VIIRS",
    "producteur": "Earth Observation Group / NOAA VIIRS",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-WC",
    "producteur": "ESA / consortium WorldCover",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-WDI",
@@ -357,31 +459,39 @@
    "source_id": "GL-WDPA",
    "producteur": "UNEP-WCMC / IUCN / fournisseurs nationaux",
    "nature": "N04",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "GL-WPOP",
    "producteur": "WorldPop / Université de Southampton",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "GL-WPP",
    "producteur": "ONU DESA Population Division",
    "nature": "N04",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "MA-AGRI",
    "producteur": "Département de l'agriculture",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-AIR",
    "producteur": "ONDA / DGAC",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-ANEF",
@@ -393,7 +503,7 @@
    "source_id": "MA-ANRT",
    "producteur": "ANRT",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-AVITO",
@@ -405,7 +515,7 @@
    "source_id": "MA-BAM",
    "producteur": "Bank Al-Maghrib",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-CAD",
@@ -423,13 +533,13 @@
    "source_id": "MA-COST",
    "producteur": "Ministère de l'aménagement du territoire national, de l'urbanisme, de l'habitat et de la politique de la ville (MATNUHPV)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-CULT",
    "producteur": "Ministère de la jeunesse, de la culture et de la communication (MJCC)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-DGI",
@@ -447,7 +557,7 @@
    "source_id": "MA-DOM",
    "producteur": "Direction des domaines de l'État / collectivités",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-EDU",
@@ -459,31 +569,35 @@
    "source_id": "MA-ENER",
    "producteur": "Ministère de la transition énergétique / ANRE / MASEN",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-ENV",
    "producteur": "Département du développement durable / réseaux de surveillance",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-FEEN",
    "producteur": "FeenWay",
    "nature": "N06",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "MA-FISH",
    "producteur": "Département de la pêche maritime (INRH non couvert)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-GEO",
    "producteur": "Ministère chargé de la géologie / service géologique",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-HCP-BDS",
@@ -501,7 +615,11 @@
    "source_id": "MA-HCP-PROJ",
    "producteur": "HCP",
    "nature": "N02",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "MA-HCP-RGPH",
@@ -519,19 +637,23 @@
    "source_id": "MA-IPAI",
    "producteur": "Bank Al-Maghrib et ANCFCC",
    "nature": "N02",
-   "origine": "maquette (écran 7)"
+   "origine": "maquette (écran 7)",
+   "natures_supplementaires_proposees": [
+    "N07"
+   ],
+   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
   },
   {
    "source_id": "MA-LAW",
    "producteur": "Secrétariat général du gouvernement",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-MEF",
    "producteur": "Ministère de l'économie et des finances / TGR",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-MUB",
@@ -543,13 +665,13 @@
    "source_id": "MA-NARSA",
    "producteur": "NARSA",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-OC",
    "producteur": "Office des Changes",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-OMPIC",
@@ -561,25 +683,25 @@
    "source_id": "MA-ONEE",
    "producteur": "ONEE et sociétés régionales multiservices",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-OPEN",
    "producteur": "Producteurs publics marocains (portail MTNRA)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-PERMIT",
    "producteur": "Communes et agences urbaines",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-PORT",
    "producteur": "Ministère de l'équipement et de l'eau (trafic ANP non couvert)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-RAIL",
@@ -615,19 +737,19 @@
    "source_id": "MA-SOC",
    "producteur": "Ministère de la solidarité, de l'insertion sociale et de la famille (MSISF)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-SOIL",
    "producteur": "INRA Maroc / laboratoires",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-TOUR",
    "producteur": "Ministère du tourisme (MTAESS)",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-TRANSIT",
@@ -639,7 +761,7 @@
    "source_id": "MA-URBA",
    "producteur": "Agences urbaines / Ministère de l'urbanisme",
    "nature": "N02",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "MA-WATER",
@@ -651,7 +773,7 @@
    "source_id": "PRIVATE-GEOTECH",
    "producteur": "Bureau géotechnique mandaté",
    "nature": "N03",
-   "origine": "reconstitué (par producteur, contrôlé contre les comptes du concept §4.3)"
+   "origine": "prototype V4.1 (nature principale)"
   },
   {
    "source_id": "PRIVATE-STUDY",
