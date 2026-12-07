@@ -39,13 +39,42 @@ try{
   const cases=liste.getByRole("checkbox");
   assert.equal(await cases.count(),1,"la source de base n'a pas de commande qui la désactive");
   const pas=()=>p.evaluate(()=>window.fadiPlanche.pas());
+  // Revue #761 : premier geste au chargement à froid du moteur (chemin léger) puis « Active » tout de suite : la liste
+  // reste bloquée pendant le chargement, le second geste n'est jamais perdu en silence (refusé, puis rejouable).
+  const menuLeger=liste.getByRole("combobox");
+  const op0=await menuLeger.inputValue(), op1=op0==="intersection"?"union":"intersection";
+  const n0=await pas();
+  await menuLeger.selectOption(op1);
+  await cases.click({force:true,timeout:2000}).catch(()=>{});
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+1,n0);
+  await p.waitForTimeout(300);
+  assert.equal(await pas(),n0+1,"un seul pas pour le premier geste");
+  assert.equal(await menuLeger.inputValue(),op1);
+  assert.equal(await liste.locator('[data-planche-volume-active="false"]').count(),0,"le second geste n'est pas parti sur une liste périmée");
+  assert.equal(await cases.isDisabled(),false,"liste rendue à la fin du calcul");
+  // Les gestes sont des commandes (registre, Outils, raccourci Maj+Q) sur la ligne courante.
+  assert.equal(await liste.locator("[data-planche-volume-courante='true']").count(),1);
+  for(const id of ["changer-operation-volume","activer-operation-volume","monter-operation-volume","descendre-operation-volume"])
+    assert.equal(await liste.locator(`[data-planche-commande='${id}']`).count(),1,id);
+  await menuLeger.selectOption(op0);
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+2,n0);
   const n=await pas();
-  await cases.click();
+  await p.locator("[data-planche-vue]").focus();
+  await p.keyboard.press("Control+Shift+Space");
+  await p.keyboard.press("Shift+Q");
+  await p.locator("[data-planche-deux-temps-commande='activer-operation-volume']").waitFor();
+  await p.keyboard.press("Shift+A");
   await p.waitForFunction(i=>window.fadiPlanche.pas()===i+1,n);
+  assert.equal(await liste.locator('[data-planche-volume-active="false"]').count(),1);
+  await cases.click();
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+2,n);
+  assert.equal(await liste.locator('[data-planche-volume-active="false"]').count(),0);
+  await cases.click();
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+3,n);
   assert.equal(await liste.locator('[data-planche-volume-active="false"]').count(),1);
   const undo=p.locator("[data-planche-annuler]").first();
   if(await undo.isVisible())await undo.click();else{await cases.evaluate(e=>e.blur());await p.keyboard.press("Control+z");}
-  await p.waitForFunction(i=>window.fadiPlanche.pas()===i,n);
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+2,n);
   await p.evaluate(o=>window.fadiPlanche.choisir([o]),petit.occ);
   await liste.waitFor();
   assert.equal(await cases.count(),1);

@@ -67,6 +67,18 @@ const MESSAGES = {
   "boucle": "Un volume composé ne peut pas se contenir lui-même.",
 } as const;
 export type CleVolume = keyof typeof MESSAGES;
+/**
+ * Clé et paramètres d'un motif noté (texte français du modèle), pour l'afficher dans la langue de l'interface ;
+ * `null` si le motif ne vient pas de ce module (le motif brut est alors seul disponible).
+ */
+export function lireMotifVolume(motif: string): { readonly cle: CleVolume; readonly args: Readonly<Record<string, string>> } | null {
+  for (const [cle, gabarit] of Object.entries(MESSAGES) as [CleVolume, string][]) {
+    const motifRe = new RegExp(`^${gabarit.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, "(?<$1>.*)")}$`, "su");
+    const r = motifRe.exec(motif);
+    if (r) return { cle, args: { ...(r.groups ?? {}) } };
+  }
+  return null;
+}
 export class ErreurVolume extends Error {
   constructor(
     readonly cle: CleVolume,

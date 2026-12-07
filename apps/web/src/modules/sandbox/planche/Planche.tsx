@@ -868,7 +868,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -1083,8 +1083,8 @@ import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
-import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume } from "@parcours/sandbox-planche-model";
-import { EncartVolumeOuvert, ListeOperationsVolume, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
+import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
+import { EncartVolumeOuvert, ListeOperationsVolume, motifVolumeAffiche, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
 
 /** (F12, lot 5c) Un résolveur pour toute la page : l'état des dérivés d'une image est lu une fois (relu s'il manque). */
@@ -10353,7 +10353,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       echecL8(err);
     }
   };
-  const avecBooleens = (fn: (b: AdaptateurBooleens) => void) => {
+  const avecBooleens = (fn: (b: AdaptateurBooleens) => void, echec?: (err: unknown) => void) => {
     if (booleensRef.current) return fn(booleensRef.current);
     setBooleens("chargement");
     setNoteL8(t("planche.l8.chargement"));
@@ -10366,6 +10366,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       (err: unknown) => {
         setBooleens("echec");
         setNoteL8(t("planche.solides.echec", { motif: err instanceof Error ? err.message : String(err) }));
+        echec?.(err);
       },
     );
   };
@@ -10410,11 +10411,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         operer(t("planche.volume.liste.nom"),avant=>{
           if(avant!==p.base)return null;
           const r=poserRecalculVolume(p,resultat);
-          return {modele:r.modele,message:r.ok?null:t("planche.volume.liste.dernier",{motif:r.motif??""})};
+          return {modele:r.modele,message:r.ok?null:t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(r.motif??"")})};
         });
       };
       if(!recalculVolumeHorsFilRequis(p.travail)){
-        avecBooleens(moteur=>{if(courant())poser(calculerRecalculVolume(p.travail,moteur));});
+        if(booleensRef.current){poser(calculerRecalculVolume(p.travail,booleensRef.current));return;}
+        // Revue #761 : moteur pas encore chargé. Le calcul est provisoire (contrôles bloqués, annulable) jusqu'à son
+        // issue, pour qu'un second geste ne parte pas sur la même liste ; un échec du chargement s'affiche dans la liste.
+        let annule=false;
+        const cle={occ,modele:m,planche:id,annuler:()=>{annule=true;}};
+        calculVolumeCompose.current=cle;
+        setVolumeProvisoire(true);
+        const clore=()=>{
+          if(annule||calculVolumeCompose.current!==cle)return false;
+          calculVolumeCompose.current=null;
+          setVolumeProvisoire(false);
+          return courant();
+        };
+        avecBooleens(moteur=>{
+          if(!clore())return;
+          try{poser(calculerRecalculVolume(p.travail,moteur));}
+          catch(e){setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
+        },err=>{
+          if(clore())setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));
+        });
         return;
       }
       const c=recalculerVolumeHorsFil(p.travail);
@@ -10430,8 +10450,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         else setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));
       });
     }catch(e){
-      if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:e instanceof Error?e.message:String(e)}));
+      if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
     }
+  };
+  /** Revue #761 : ligne courante de la liste « Opérations du volume », sur laquelle agissent ses commandes. */
+  const [ligneVolume,setLigneVolume]=useState<string|null>(null);
+  const ligneVolumeCourante=listeVolumeCompose?(listeVolumeCompose.sources.find(x=>x.id===ligneVolume&&!x.base)??listeVolumeCompose.sources.find(x=>!x.base)??null):null;
+  const disponibiliteListeVolume=(id:IdCommandeListeVolume):CleMessage|null=>{
+    if(id==="annuler-recalcul-volume")return volumeProvisoire?null:"planche.volume.commande.motif-calcul";
+    if(readOnly)return "planche.objets.motif.lecture";
+    if(!listeVolumeCompose||!ligneVolumeCourante||listeVolumeCompose.ouvert)return "planche.volume.commande.motif";
+    if(lectureVolumeCompose)return "planche.volume.liste.lecture";
+    if(sessionUi!==null)return "planche.volume.liste.session";
+    if(volumeProvisoire)return "planche.volume.liste.calcul";
+    const x=ligneVolumeCourante;
+    if((id==="activer-operation-volume"&&!x.basculer)||(id==="monter-operation-volume"&&!x.monter)||(id==="descendre-operation-volume"&&!x.descendre))
+      return "planche.volume.commande.motif-geste";
+    return null;
+  };
+  const executerListeVolume=(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>{
+    if(id==="annuler-recalcul-volume")return annulerRecalculVolume();
+    const x=ligne!==undefined?listeVolumeCompose?.sources.find(y=>y.id===ligne):ligneVolumeCourante;
+    if(!occVolumeCompose||!x||x.base)return;
+    setLigneVolume(x.id);
+    if(disponibiliteListeVolume(id)!==null&&ligne===undefined)return;
+    if(id==="changer-operation-volume"){
+      const ordre=["union","soustraction","intersection"] as const;
+      editerListeVolumeCompose(occVolumeCompose,{type:"operation",id:x.id,operation:operation??ordre[(ordre.indexOf(x.operation)+1)%ordre.length]!});
+    }else if(id==="activer-operation-volume")editerListeVolumeCompose(occVolumeCompose,{type:"activer",id:x.id,actif:!x.active});
+    else editerListeVolumeCompose(occVolumeCompose,{type:"deplacer",id:x.id,sens:id==="monter-operation-volume"?-1:1});
   };
 
   const longueurL8 = (texte: string, cle: string): number => {
@@ -15582,7 +15629,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "version") executerVersion(c.id as IdCommandeVersion);
     else if (c.famille === "modelisation") executerModelisation(c.id as IdCommandeModelisation);
     else if (c.famille === "lien") detacherLienSelection();
-    else if (c.famille === "volume-compose") finaliserVolumeSelection();
+    else if (c.famille === "volume-compose") { if (c.id === COMMANDE_FINALISER_VOLUME.id) finaliserVolumeSelection(); else executerListeVolume(c.id as IdCommandeListeVolume); }
     else if (dans !== undefined) fermerContexte(c.id as IdCommandeContexte);
   };
   etatVueRef.current = etatVue;
@@ -15601,6 +15648,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         { id: COMMANDE_DETACHER_LIEN.id, picto: COMMANDE_DETACHER_LIEN.picto, nom: t(COMMANDE_DETACHER_LIEN.libelle), raccourci: COMMANDE_DETACHER_LIEN.raccourci, motif: lienSelectionne() ? null : t("planche.lien.motif"), executer: detacherLienSelection },
         // F04, lot 1 : Finaliser le volume composé, grisé sans volume composé fermé (et non verrouillé) sélectionné.
         { id: COMMANDE_FINALISER_VOLUME.id, picto: COMMANDE_FINALISER_VOLUME.picto, nom: t(COMMANDE_FINALISER_VOLUME.libelle), raccourci: COMMANDE_FINALISER_VOLUME.raccourci, motif: readOnly ? t("planche.objets.motif.lecture") : volumeAFinaliser() ? null : t("planche.volume.finaliser.motif"), executer: finaliserVolumeSelection },
+        // F04.2 (revue #761) : gestes de la liste « Opérations du volume », sur sa ligne courante.
+        ...COMMANDES_LISTE_VOLUME.map((c) => {
+          const m = disponibiliteListeVolume(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: m ? t(m) : null, executer: () => executerListeVolume(c.id) };
+        }),
         // Objets O-4 : Nouveau groupe vide, Déplacer vers un groupe…, Renommer.
         ...commandesNavigateur(),
         // Objets O-5 : Isoler, Masquer le reste du modèle.
@@ -18619,9 +18671,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
             {panneau === "info-entite" && listeVolumeCompose && occVolumeCompose && (
               <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
-                provisoire={volumeProvisoire} erreur={erreurRecalculVolume} annuler={annulerRecalculVolume}
+                provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
                 motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
-                modifier={action=>editerListeVolumeCompose(occVolumeCompose,action)}/>
+                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume}
+                executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
             )}
             {panneau === "info-entite" && calepinageChoisi && (
               <SectionCalepinage
