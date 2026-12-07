@@ -43,15 +43,22 @@ describe("Bloc Présentation de Source", () => {
     expect(html).toContain("Aperçu du mode actif");
   });
 
-  it("désactive chaque mode indisponible et associe son motif visible à la commande", () => {
+  it("associe chaque commande désactivée à son motif nommé sous la grille mobile", () => {
     const html = rendu("3d");
-    for (const [bouton, mode] of boutons(html).slice(2)) {
+    const liste = html.match(/<ul class="gd-source-presentation-motifs"[^>]*>.*?<\/ul>/)?.[0] ?? "";
+    expect(liste).not.toBe("");
+    expect(html.indexOf(liste)).toBeGreaterThan(html.lastIndexOf("</button>"));
+
+    const noms = ["Diagramme", "Série temporelle", "Profil / Coupe", "3D"];
+    for (const [index, [bouton, mode]] of boutons(html).slice(2).entries()) {
       const etat = MODES[mode as ModePresentationSource];
       if (etat.disponible) throw new Error(`Mode disponible dans la fixture : ${mode}`);
       const description = bouton.match(/aria-describedby="([^"]+)"/)?.[1];
       expect(description).toBeTruthy();
       expect(bouton).toContain('disabled=""');
-      expect(bouton).toContain(`id="${description}" class="gd-source-presentation-detail">${etat.motif}<`);
+      expect(bouton).toContain(`aria-hidden="true" class="gd-source-presentation-detail">${etat.motif}<`);
+      expect(liste).toContain(`<li><strong>${noms[index]}</strong>: <span id="${description}">${etat.motif}</span></li>`);
+      expect(html.split(`id="${description}"`)).toHaveLength(2);
     }
     expect(html).not.toContain('aria-pressed="true"');
     expect(html).not.toContain("Aperçu du mode actif");

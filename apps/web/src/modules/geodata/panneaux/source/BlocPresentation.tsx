@@ -32,6 +32,10 @@ interface BlocPresentationProps {
 
 export function BlocPresentation({ modeActif, modes, choisirMode, note, children }: BlocPresentationProps) {
   const id = useId();
+  const motifs = COMMANDES.flatMap(({ mode, libelle }) => {
+    const etat = modes[mode];
+    return etat.disponible ? [] : [{ mode, libelle, motif: etat.motif }];
+  });
 
   return <section className="gd-source-presentation" aria-labelledby={`${id}-titre`}>
     <header className="gd-source-presentation-entete">
@@ -54,10 +58,16 @@ export function BlocPresentation({ modeActif, modes, choisirMode, note, children
               <span className="gd-source-presentation-libelle-court">{libelleCourt}</span>
             </> : libelle}
           </strong>
-          <span id={idDetail} className="gd-source-presentation-detail">{etat.disponible ? etat.aide : etat.motif}</span>
+          <span id={etat.disponible ? idDetail : undefined} aria-hidden={etat.disponible ? undefined : true}
+            className="gd-source-presentation-detail">{etat.disponible ? etat.aide : etat.motif}</span>
         </button>;
       })}
     </div>
+    {motifs.length > 0 && <ul className="gd-source-presentation-motifs" role="list">
+      {motifs.map(({ mode, libelle, motif }) => <li key={mode}>
+        <strong>{libelle}</strong>{": "}<span id={`${id}-${mode}-detail`}>{motif}</span>
+      </li>)}
+    </ul>}
     {modeActif !== null && modes[modeActif].disponible && children}
   </section>;
 }
