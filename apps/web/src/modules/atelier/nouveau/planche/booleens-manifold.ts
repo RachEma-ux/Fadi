@@ -6,7 +6,7 @@
  * Résultat déclaré « booléen de maillage » : jamais exact au sens B-Rep.
  */
 import type { AdaptateurBooleens } from "@parcours/planche-model";
-import { chargerManifold, memoriserSaufEchec, operationsBooleennes } from "../../../../lib/calcul/manifold";
+import { memoriserSaufEchec } from "../../../../lib/calcul/memoire";
 
 let chargement: Promise<AdaptateurBooleens> | null = null;
 
@@ -16,5 +16,9 @@ let chargement: Promise<AdaptateurBooleens> | null = null;
  */
 export function chargerBooleens(): Promise<AdaptateurBooleens> {
   // Après un échec de chargement, la demande suivante réessaie (noyau et adaptateur).
-  return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, () => chargerManifold().then((M) => operationsBooleennes(M)));
+  return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
+    // Noyau importé à la demande : il ne doit jamais entrer dans le chemin d'ouverture de la Planche (#761 × #770).
+    const { chargerManifold, operationsBooleennes } = await import("../../../../lib/calcul/manifold");
+    return operationsBooleennes(await chargerManifold());
+  });
 }

@@ -6,7 +6,8 @@
  * Résultat déclaré « booléen de maillage » : jamais exact au sens B-Rep.
  */
 import type { AdaptateurBooleens, AdaptateurPlans, Maillage, PointPlan, PolygonePlan } from "@parcours/sandbox-planche-model";
-import { chargerManifold, memoriserSaufEchec, operationsBooleennes, versMesh, type ManifoldT, type ModuleManifold, type SectionT } from "../../../lib/calcul/manifold";
+import { memoriserSaufEchec } from "../../../lib/calcul/memoire";
+import type { ManifoldT, ModuleManifold, SectionT, versMesh as VersMesh } from "../../../lib/calcul/manifold";
 
 type Module = ModuleManifold;
 
@@ -43,7 +44,7 @@ function versPolygones(cs: SectionT): PolygonePlan[] {
   return sortie;
 }
 
-function plansManifold(M: Module): AdaptateurPlans {
+function plansManifold(M: Module, versMesh: typeof VersMesh): AdaptateurPlans {
   const sections = (solides: readonly Maillage[], f: (s: ManifoldT) => SectionT): PolygonePlan[] => {
     const parts: SectionT[] = [];
     try {
@@ -81,6 +82,8 @@ function plansManifold(M: Module): AdaptateurPlans {
 export function chargerBooleens(): Promise<AdaptateurBooleens> {
   // Après un échec de chargement, la demande suivante réessaie (noyau et adaptateur).
   return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
+    // Noyau importé à la demande : il ne doit jamais entrer dans le chemin d'ouverture de la Planche (#761 × #770).
+    const { chargerManifold, operationsBooleennes, versMesh } = await import("../../../lib/calcul/manifold");
     const M = await chargerManifold();
     return {
       ...operationsBooleennes(M),
@@ -97,7 +100,7 @@ export function chargerBooleens(): Promise<AdaptateurBooleens> {
           cs.delete();
         }
       },
-      plans: plansManifold(M),
+      plans: plansManifold(M, versMesh),
     };
   });
 }

@@ -29,20 +29,11 @@ export interface MaillageManifold {
   readonly facesParTriangle?: number[];
 }
 
+import { memoriserSaufEchec } from "./memoire";
+
 let chargement: Promise<ModuleManifold> | null = null;
 
-/**
- * Mémorise une promesse tant qu'elle est en cours ou réussie ; après un rejet, la demande suivante recommence (un échec
- * transitoire du chargement, réseau par exemple, ne bloque pas les Planches pour toute la page — revue de Codex D, #770).
- */
-export function memoriserSaufEchec<T>(lire: () => Promise<T> | null, ecrire: (p: Promise<T> | null) => void, creer: () => Promise<T>): Promise<T> {
-  const existante = lire();
-  if (existante) return existante;
-  const p = creer();
-  ecrire(p);
-  p.catch(() => { if (lire() === p) ecrire(null); });
-  return p;
-}
+export { memoriserSaufEchec } from "./memoire";
 
 /** Charge et initialise manifold-3d une seule fois pour la page ; les demandes suivantes reçoivent le même module. */
 export function chargerManifold(): Promise<ModuleManifold> {
