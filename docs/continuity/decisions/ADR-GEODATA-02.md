@@ -677,6 +677,18 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      une position (en dessous, dans, au-dessus) sans pourcentage ; sinon la comparaison est refusée avec les dimensions
      incompatibles. Le référentiel DGI de
      Casablanca (édition 2015, copies tierces, sans mention de réutilisation) reste bloqué.
+   - D-GD-60 (7 décembre 2026) — **niveau métier Bloc dans Source**. `geodata_blocs` porte l’identité unique formée par
+     la source qualifiée et son code Bloc. `geodata_blocs_revisions` porte les révisions immuables, avec le nom et le type
+     attestés, le quartier parent, la provenance, la précision, le statut et la version GeoData. La révision référence
+     l’objet géométrique de `geodata_objets` rattaché à une version publiée. Cette version conserve la géométrie unique.
+     Un retrait change le statut et conserve la preuve de révision. Le Bloc reste hors de `geodata_niveaux_administratifs`.
+     Le quartier parent et sa version sont explicitement attestés dans une version publique qualifiée. L’objet publié
+     porte le niveau `quartier` et la référence textuelle `preuve_decoupage` de la source. Un parent absent ou non
+     qualifié empêche le chargement, avec un motif. Les liens de parenté et d’appartenance viennent de la source.
+     Les chevauchements sont conservés et chaque appartenance multiple porte son attestation. Les agrégats dédupliquent
+     par identité et révision. Les révisions incompatibles ou les identités ambiguës rendent l’agrégat non évalué, avec
+     motif. Une surface exige un repère projeté qualifié. La structure est livrée sans donnée réelle et Source affiche
+     « Blocs non définis » en l’absence de découpage qualifié. [Décision D-GD-60](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480903236) · [Arbitrage sur la preuve](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481611748)
 
 ## Conséquences
 
