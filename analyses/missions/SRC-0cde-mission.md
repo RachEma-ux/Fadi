@@ -24,7 +24,7 @@ Aucun fichier d'interface (apps/web). Ne pas modifier init.sql, ni les migration
 
 ## Décision du coordinateur (7.12, 6 h 38)
 
-Codex C prend la zone `SourcePanel` (SU-1 à SU-7 sur main). Les fichiers de données (natures, référentiels, matrice métier) viennent de Roch ou, à défaut, de la reconstitution de Dot (PR-S0, marquée « reconstitué ») : rien n'entre en base avant le visa du coordinateur. Codex C prépare migration, import et routes sur fixtures synthétiques en attendant.
+Codex C prend la zone `SourcePanel` (SU-1 à SU-7 sur main). Les fichiers de données (natures, référentiels, matrice métier) viennent de Roch ou, à défaut, de la reconstitution de Dot (PR-S0, marquée « reconstitué ») : rien n'entre en base avant le visa du coordinateur. Codex C prépare migration, import et routes sur fixtures synthétiques en attendant. Mise à jour 7 h 05 : fichiers proposés dans `analyses/concepts/donnees-source-v4/` (`natures-109.json`, `referentiels-logiques.json`, `domaines-metier-familles.json`) ; SRC-0c les déplace dans `docs/geodata/sources/registre/` après le visa du coordinateur. `matrice-metier.json` manque : lecture métier par sous-famille « non disponible ».
 
 ## Dépendances
 

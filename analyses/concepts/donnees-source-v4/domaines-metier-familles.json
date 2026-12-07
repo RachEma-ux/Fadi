@@ -1,0 +1,127 @@
+{
+ "statut": "correspondance au niveau des FAMILLES relevée dans la maquette fournie par Roch (écran 6) ; ne remplace pas matrice-metier.json (333 rattachements par sous-famille), qui reste à fournir",
+ "domaines_metier": [
+  {
+   "code": "M01",
+   "nom": "Territoire, cartographie, géodésie",
+   "familles": [
+    "A01",
+    "A02",
+    "A03"
+   ]
+  },
+  {
+   "code": "M02",
+   "nom": "Foncier, cadastre, réglementation",
+   "familles": [
+    "B01",
+    "B02"
+   ]
+  },
+  {
+   "code": "M03",
+   "nom": "Topographie, géologie, géotechnique",
+   "familles": [
+    "C01",
+    "C02",
+    "C03"
+   ]
+  },
+  {
+   "code": "M04",
+   "nom": "Météorologie, climatologie",
+   "familles": [
+    "D01"
+   ]
+  },
+  {
+   "code": "M05",
+   "nom": "Hydrologie, océanographie",
+   "familles": [
+    "C04",
+    "C05"
+   ]
+  },
+  {
+   "code": "M06",
+   "nom": "Environnement, végétation, biodiversité",
+   "familles": [
+    "D02",
+    "D03",
+    "D04"
+   ]
+  },
+  {
+   "code": "M07",
+   "nom": "Risques naturels et technologiques",
+   "familles": [
+    "D05"
+   ]
+  },
+  {
+   "code": "M08",
+   "nom": "Population, démographie, société",
+   "familles": [
+    "E01",
+    "E03"
+   ]
+  },
+  {
+   "code": "M09",
+   "nom": "Urbanisation, habitat, bâti",
+   "familles": [
+    "B03",
+    "B04",
+    "E02"
+   ]
+  },
+  {
+   "code": "M10",
+   "nom": "Économie, emploi, activités",
+   "familles": [
+    "F01",
+    "F02"
+   ]
+  },
+  {
+   "code": "M11",
+   "nom": "Marché immobilier, construction",
+   "familles": [
+    "F03",
+    "F06"
+   ]
+  },
+  {
+   "code": "M12",
+   "nom": "Mobilité, transport",
+   "familles": [
+    "G01",
+    "G02"
+   ]
+  },
+  {
+   "code": "M13",
+   "nom": "Énergie, réseaux techniques",
+   "familles": [
+    "G03",
+    "G04"
+   ]
+  },
+  {
+   "code": "M14",
+   "nom": "Équipements, services, patrimoine",
+   "familles": [
+    "E04",
+    "E05"
+   ]
+  },
+  {
+   "code": "M15",
+   "nom": "Agriculture, ressources naturelles",
+   "familles": [
+    "F04",
+    "F05"
+   ]
+  }
+ ]
+}
