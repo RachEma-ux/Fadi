@@ -40,3 +40,11 @@ Nature et preuve séparées ; huit droits en pastilles ; ordre du registre avec 
 ## Mise à jour 7 h 20 : référence d'acceptation
 
 La maquette V4.2 validée (concept §6.8, §14) fait foi pour les écrans 3 et 4 : captures dans `analyses/concepts/maquette-source-v4.2-validee/` et dans `docs/workstreams/geodata/source-v4/maquette/` après PR-S0. Les captures FR de la recette sont comparées à ces écrans. Les valeurs viennent de l'API, jamais de la maquette. Les symboles « × », « › » et « ? » deviennent des icônes SVG. Nature et niveau de preuve s'affichent séparément (critères 27 à 29).
+
+## Décision de Roch (7.12, 7 h 15) : natures supplémentaires et design
+
+- **Les 29 natures supplémentaires sont prises en compte.** Il s'agit de N07 « dérivée » en seconde nature pour 29 références (ERA5, Copernicus DEM, WorldPop, GHSL, CMIP, FeenWay, HCP projections…). Elles cessent d'être « à part » : chaque référence porte une nature principale et, au besoin, des natures supplémentaires. Les deux sont en base, avec leur provenance (« prototype V4.1, retenue par Roch le 7 décembre 2026 »), exposées par l'API et affichées.
+- **Comptes de l'axe Nature.** Chaque nature affiche le nombre de références qui la portent, à quelque rang que ce soit, puis la part en nature principale : N07 = 30 références, dont 1 en nature principale. Les autres comptes ne changent pas (N02 47, N03 3, N04 47, N05 6, N06 4, inconnue 1, N01 0). Le filtre Nature retient une référence si l'une quelconque de ses natures est sélectionnée (OU dans l'axe, §6.2). Les comptes sont lus via l'API, jamais codés en dur.
+- **Design** : la maquette V4.2 validée (`analyses/concepts/maquette-source-v4.2-validee/`) reste la seule référence. La maquette « proposition » de 6 h 50 n'a plus valeur que de trace.
+
+Pour SRC-2 (fiches) : la fiche fournisseur et produit, ainsi que le tableau des pistes de la fiche de donnée, affichent toutes les natures de la référence (la principale d'abord), chacune avec sa provenance, à côté du niveau de preuve.

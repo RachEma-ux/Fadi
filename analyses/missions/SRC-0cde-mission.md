@@ -44,3 +44,11 @@ Fichiers sourcés + script de contrôle (109 identifiants, comptes du §4.3, cod
 ## Mise à jour 7 h 20 : archive de récupération
 
 Les 109 natures sont désormais toutes attestées : 59 viennent de la maquette V4.2, 48 du prototype V4.1, 2 du concept V4.2 §4.3. La provenance en base prend ces trois valeurs ; « reconstitué » disparaît. Les 29 natures supplémentaires du prototype (surtout N07) sont chargées dans une table à part ou une colonne distincte, avec l'état « proposée, à valider ». Elles ne comptent pas dans les comptes du §4.3 et l'API les signale comme telles. Le nombre de paires de recouvrement (376 au concept, 378 dans le prototype) est recalculé depuis le registre et jamais copié. Le contrôle des comptes du §4.3 reste un test, mais sur la fixture synthétique seulement : aucun chiffre en dur.
+
+## Décision de Roch (7.12, 7 h 15) : natures supplémentaires et design
+
+- **Les 29 natures supplémentaires sont prises en compte.** Il s'agit de N07 « dérivée » en seconde nature pour 29 références (ERA5, Copernicus DEM, WorldPop, GHSL, CMIP, FeenWay, HCP projections…). Elles cessent d'être « à part » : chaque référence porte une nature principale et, au besoin, des natures supplémentaires. Les deux sont en base, avec leur provenance (« prototype V4.1, retenue par Roch le 7 décembre 2026 »), exposées par l'API et affichées.
+- **Comptes de l'axe Nature.** Chaque nature affiche le nombre de références qui la portent, à quelque rang que ce soit, puis la part en nature principale : N07 = 30 références, dont 1 en nature principale. Les autres comptes ne changent pas (N02 47, N03 3, N04 47, N05 6, N06 4, inconnue 1, N01 0). Le filtre Nature retient une référence si l'une quelconque de ses natures est sélectionnée (OU dans l'axe, §6.2). Les comptes sont lus via l'API, jamais codés en dur.
+- **Design** : la maquette V4.2 validée (`analyses/concepts/maquette-source-v4.2-validee/`) reste la seule référence. La maquette « proposition » de 6 h 50 n'a plus valeur que de trace.
+
+Pour SRC-0c/0d : soit une table `geodata_source_natures (source_id, nature, rang, provenance)` (rang 1 = principale), soit un tableau ordonné dans la table des références, au choix de Codex C, justifié dans le plan. Pour SRC-0e : la sélection croisée lit toutes les natures. Les tests portent sur une fixture synthétique qui comprend une référence à deux natures.

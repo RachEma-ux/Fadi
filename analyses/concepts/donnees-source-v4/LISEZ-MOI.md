@@ -56,3 +56,5 @@ Autres données du prototype, non reprises :
 - `population_regions` (RGPH 2024) et `checks` sont déjà au dépôt (CSV versionné), donc rien de nouveau.
 
 L'archive complète est rangée dans le dossier du projet : `analyses/concepts/recuperation-2026-12-07/`, HTML compris, mais hors commit.
+
+**Décision de Roch, 7 décembre 2026, 7 h 15** : « Les 29 … sont à prendre en compte. » Le champ devient `natures_supplementaires`, avec l'origine « prototype V4.1, retenue par Roch ». `comptes_toutes_natures` donne N07 = 30 (dont 1 en nature principale) ; les autres comptes sont inchangés. Le design de référence reste la maquette V4.2 validée.

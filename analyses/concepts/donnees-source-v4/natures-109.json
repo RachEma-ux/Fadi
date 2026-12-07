@@ -1,5 +1,5 @@
 {
- "statut": "109 natures sans reconstitution : 59 relevées dans la maquette V4.2, 48 confirmées par le prototype V4.1, 2 fixées par le concept V4.2 §4.3 ; tri validé par Roch le 7 décembre 2026 (concept V4.2), définitions juridiques à confirmer",
+ "statut": "109 natures sans reconstitution : 59 relevées dans la maquette V4.2, 48 confirmées par le prototype V4.1, 2 fixées par le concept V4.2 §4.3 ; tri validé par Roch le 7 décembre 2026 (concept V4.2), définitions juridiques à confirmer ; 29 natures supplémentaires (N07) retenues par Roch le 7 décembre 2026 (7 h 15) : la nature N07 porte 30 références, dont 1 en nature principale",
  "concept": "V4.2 §4.3 : N01 vide (aucune opposabilité attestée) ; N02 47, N03 3, N04 47, N05 6, N06 4, N07 1, inconnue 1",
  "comptes_controles": {
   "N07": 1,
@@ -34,20 +34,20 @@
    "producteur": "ECMWF / Copernicus CAMS",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-CANOPY",
    "producteur": "Meta / WRI et auteurs du modèle",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-CH-OFS",
@@ -66,50 +66,50 @@
    "producteur": "UCSB Climate Hazards Center",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-CLIMATECENTRAL",
    "producteur": "Climate Central",
    "nature": "N06",
    "origine": "concept V4.2 §4.3 (Climate Central cité en N06) ; prototype V4.1 : N04 + N07",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-CMIP",
    "producteur": "WCRP et centres producteurs",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-COPDEM",
    "producteur": "Copernicus / Airbus D&S",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-ECMWF",
    "producteur": "ECMWF",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-EMDAT",
@@ -128,20 +128,20 @@
    "producteur": "ECMWF / Copernicus C3S",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-ERA5L",
    "producteur": "ECMWF / Copernicus C3S",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-FAO",
@@ -160,10 +160,10 @@
    "producteur": "Commission européenne JRC / CEMS",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-FR-DVF",
@@ -200,20 +200,20 @@
    "producteur": "OpenLandMap / auteurs GEDTM30",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GEM",
    "producteur": "Global Earthquake Model Foundation",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GEOB",
@@ -235,60 +235,60 @@
    "producteur": "NOAA NCEP",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GFW",
    "producteur": "Université du Maryland (Hansen/UMD/Google/USGS/NASA) ; Global Forest Watch = plateforme de diffusion",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GHSL",
    "producteur": "Commission européenne JRC",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GLOBALFISH",
    "producteur": "FAO et producteurs Global Fishing Watch",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GSA",
    "producteur": "Banque mondiale ESMAP / Solargis",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-GWA",
    "producteur": "DTU / Banque mondiale ESMAP",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-HYDRO",
@@ -301,10 +301,10 @@
    "producteur": "DWD",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-IGS",
@@ -356,10 +356,10 @@
    "producteur": "OSM / Nominatim",
    "nature": "N05",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-OSM",
@@ -408,20 +408,20 @@
    "producteur": "ISRIC",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-SRTM",
    "producteur": "NASA / USGS",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-UNESCO",
@@ -434,20 +434,20 @@
    "producteur": "Earth Observation Group / NOAA VIIRS",
    "nature": "N04",
    "origine": "prototype V4.1 (nature principale)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-WC",
    "producteur": "ESA / consortium WorldCover",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-WDI",
@@ -466,20 +466,20 @@
    "producteur": "WorldPop / Université de Southampton",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "GL-WPP",
    "producteur": "ONU DESA Population Division",
    "nature": "N04",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "MA-AGRI",
@@ -582,10 +582,10 @@
    "producteur": "FeenWay",
    "nature": "N06",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "MA-FISH",
@@ -616,10 +616,10 @@
    "producteur": "HCP",
    "nature": "N02",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "MA-HCP-RGPH",
@@ -638,10 +638,10 @@
    "producteur": "Bank Al-Maghrib et ANCFCC",
    "nature": "N02",
    "origine": "maquette (écran 7)",
-   "natures_supplementaires_proposees": [
+   "natures_supplementaires": [
     "N07"
    ],
-   "natures_supplementaires_origine": "prototype V4.1, à valider avec justification (concept V4.2 §4.3)"
+   "natures_supplementaires_origine": "prototype V4.1, retenue par Roch le 7 décembre 2026 (7 h 15)"
   },
   {
    "source_id": "MA-LAW",
@@ -787,5 +787,14 @@
    "nature": "N03",
    "origine": "maquette (écran 7)"
   }
- ]
+ ],
+ "comptes_toutes_natures": {
+  "N07": 30,
+  "N05": 6,
+  "N04": 47,
+  "N02": 47,
+  "N06": 4,
+  "inconnue": 1,
+  "N03": 3
+ }
 }
