@@ -3,7 +3,7 @@
  * un navigateur qui l'expose, un adaptateur, la règle de l'hôte et une vue qui sait le rendre ; sinon repli déclaré.
  */
 import { describe, expect, it } from "vitest";
-import { choisirMoteur, creerMoteur, verifierMoteurWebGpu, type RenduMoteur } from "./initialisation";
+import { choisirMoteur, creerMoteur, estRepliSilencieux, type RenduMoteur } from "./initialisation";
 
 const gpuAvec = (adaptateur: unknown) => ({ requestAdapter: async () => adaptateur });
 const faux = (nom: string): RenduMoteur & { nom: string } => ({ nom, setPixelRatio() {}, setSize() {}, render() {}, dispose() {}, localClippingEnabled: false });
@@ -60,14 +60,28 @@ describe("creerMoteur — création sur le canevas", () => {
     expect(erreur).toMatchObject({ moteur: "webgl2", repli: { raison: "erreur-webgpu", detail: "init refusée" } });
   });
 
-  it("WebGPURenderer replié sur son moteur WebGL2 : refusé, libéré, WebGL2 créé et repli déclaré (jamais affiché WebGPU)", async () => {
+  it("sans adaptateur GPU : le canevas n'est jamais touché par WebGPU, WebGL2 créé, repli « adaptateur absent »", async () => {
+    let essais = 0;
+    const c = await creerMoteur(canevas, "webgpu", { gpu: gpuAvec(null), ouvrirWebGl2, ouvrirWebGpu: async () => { essais++; return faux("webgpu"); } });
+    expect(essais).toBe(0);
+    expect(c).toMatchObject({ moteur: "webgl2", repli: { raison: "adaptateur-absent" } });
+    expect((c.rendu as unknown as { nom: string }).nom).toBe("webgl2");
+    const enErreur = await creerMoteur(canevas, "webgpu", { gpu: { requestAdapter: async () => { throw new Error("adaptateur refusé"); } }, ouvrirWebGl2, ouvrirWebGpu: async () => { essais++; return faux("webgpu"); } });
+    expect(essais).toBe(0);
+    expect(enErreur).toMatchObject({ moteur: "webgl2", repli: { raison: "erreur-webgpu", detail: "adaptateur refusé" } });
+  });
+
+  it("WebGPURenderer replié sur son moteur WebGL2 : gardé (jamais libéré, le contexte resterait perdu), annoncé WebGL2 avec repli", async () => {
     let libere = false;
+    let webgl2Cree = 0;
     const replie = Object.assign(faux("webgpu-replie"), { backend: { isWebGPUBackend: false }, dispose() { libere = true; } });
-    expect(() => verifierMoteurWebGpu(replie)).toThrow(/WebGPU non ouvert/);
-    expect(libere).toBe(true);
-    const vrai = Object.assign(faux("webgpu"), { backend: { isWebGPUBackend: true } });
-    expect(verifierMoteurWebGpu(vrai)).toBe(vrai);
-    const c = await creerMoteur(canevas, "webgpu", { gpu: gpuAvec({}), ouvrirWebGl2, ouvrirWebGpu: async () => verifierMoteurWebGpu(Object.assign(faux("x"), { backend: {} })) });
-    expect(c).toMatchObject({ moteur: "webgl2", repli: { raison: "erreur-webgpu", detail: "WebGPU non ouvert (moteur de repli WebGL2 de three/webgpu)" } });
+    expect(estRepliSilencieux(replie)).toBe(true);
+    expect(estRepliSilencieux(Object.assign(faux("webgpu"), { backend: { isWebGPUBackend: true } }))).toBe(false);
+    expect(estRepliSilencieux(faux("double sans backend"))).toBe(false);
+    const c = await creerMoteur(canevas, "webgpu", { gpu: gpuAvec({}), ouvrirWebGl2: (cv, p) => { webgl2Cree++; return ouvrirWebGl2(cv, p); }, ouvrirWebGpu: async () => replie });
+    expect(c).toMatchObject({ moteur: "webgl2", repli: { raison: "erreur-webgpu", detail: "WebGPU non ouvert : moteur de repli WebGL2 de three/webgpu" } });
+    expect(c.rendu).toBe(replie);
+    expect(libere).toBe(false);
+    expect(webgl2Cree).toBe(0);
   });
 });

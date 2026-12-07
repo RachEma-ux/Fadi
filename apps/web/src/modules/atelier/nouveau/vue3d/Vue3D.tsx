@@ -134,7 +134,11 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const conteneur = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
-  const [pret, setPret] = useState(false);
+  // Génération de la scène prête (0 : en préparation). Un nombre, pas un booléen : quand le moteur se crée sans attente
+  // (WebGL2, repli sans adaptateur GPU), « pas prête » puis « prête » seraient regroupés par React en un seul rendu et les
+  // effets qui chargent le modèle ne rejoueraient pas sur la nouvelle scène (vue vide après bascule WebGPU / WebGL2).
+  const [pret, setPret] = useState(0);
+  const generationScene = useRef(0);
   const [moteur, setMoteur] = useState<"webgl2" | "webgpu" | null>(null);
   const [webgpu, setWebgpu] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -213,7 +217,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
     let annule = false;
     const s = new Scene3D(canvas);
     sceneRef.current = s;
-    setPret(false);
+    setPret(0);
     s.initialiser(webgpu)
       .then((m) => {
         if (annule) return;
@@ -221,7 +225,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
         const r = conteneur.current?.getBoundingClientRect();
         s.redimensionner(r?.width ?? 800, r?.height ?? 600);
         s.majNavigation(etatUi.get().navigation);
-        setPret(true);
+        setPret(++generationScene.current);
       })
       .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
     return () => {
@@ -336,7 +340,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
 
   const pousserActif = ui.outil === "pousser";
   // Manipulateur à poignées : outil Sélection, sélection modifiable (calques non verrouillés).
-  const poigneesActives = pret && ui.outil === "selection" && !readOnly && ui.selection.length > 0 && ui.selection.every((id) => { const o = etat.objets[id]; return o && !(o.calqueId && etat.calques[o.calqueId]?.verrouille); });
+  const poigneesActives = pret > 0 && ui.outil === "selection" && !readOnly && ui.selection.length > 0 && ui.selection.every((id) => { const o = etat.objets[id]; return o && !(o.calqueId && etat.calques[o.calqueId]?.verrouille); });
   // Flèche verticale : seulement si chaque objet sélectionné porte un décalage de base (sinon il suit son niveau).
   const avecZ = poigneesActives && ui.selection.every((id) => { const p = etat.objets[id]?.params as { decalageBase?: { value: number } } | undefined; return typeof p?.decalageBase?.value === "number"; });
   useEffect(() => {

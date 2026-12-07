@@ -45,8 +45,15 @@ Mis à jour : 2026-12-06 (UTC).
   complet de la recette `atelier-nouveau` (lots, arêtes et sélection compris), mesuré avant / après chaque sous-lot de A5.
   Le second est la preuve de non-régression de la voie A ; le premier n'est pas rejoué.
 - Repli WebGL2 affiché comme WebGPU : `WebGPURenderer` replie de lui-même sur son moteur WebGL2 sans erreur ; le noyau
-  refuse désormais ce repli silencieux (`verifierMoteurWebGpu`, moteur libéré), crée un `WebGLRenderer` et déclare le
-  repli : l'Atelier affiche « WebGL2 (WebGPU indisponible, repli) ».
+  déclare ce repli silencieux (`estRepliSilencieux`) : l'Atelier affiche « WebGL2 (WebGPU indisponible, repli) ».
+- Revue de Dot (Chromium réel sans adaptateur GPU) : libérer ce moteur de repli perdait le contexte WebGL du canevas
+  (`WEBGL_lose_context`), le `WebGLRenderer` suivant ne dessinait plus rien. Corrigé : l'adaptateur est demandé **avant**
+  de toucher le canevas (sans adaptateur : `WebGLRenderer` direct, repli `adaptateur-absent`) ; un repli silencieux de
+  three/webgpu est **gardé** (jamais libéré) et annoncé WebGL2. Second défaut trouvé par la recette, déjà présent sur
+  main : basculer la case WebGPU (ou revenir en WebGL2) laissait une vue vide, React regroupant « pas prête » puis
+  « prête » quand le moteur se crée sans attente ; `Vue3D` compte désormais les générations de scène. Preuve : recette
+  `apps/web/e2e/moteur-3d-sans-gpu.mjs` (tranche atelier de la CI), rouge sur cdc76d12 (contexte perdu, 0 triangle),
+  verte après (69 088 triangles, 303 appels après repli, orbite, retour WebGL2, aucune erreur).
 
 ## Voie A, lot A5a — lots groupés dans le noyau (étape 5, 6.12.2026)
 

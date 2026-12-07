@@ -74,7 +74,7 @@ export interface MoteurCree<R extends RenduMoteur = RenduMoteur> {
   moteur: Moteur3d;
   rendu: R;
   /** Repli déclaré quand WebGPU était demandé ; null sinon. */
-  repli: { raison: "webgpu-absent" | "erreur-webgpu"; detail: string } | null;
+  repli: { raison: "webgpu-absent" | "adaptateur-absent" | "erreur-webgpu"; detail: string } | null;
 }
 
 export interface OptionsCreation {
@@ -90,27 +90,27 @@ export interface OptionsCreation {
 }
 
 /**
- * `WebGPURenderer` replie de lui-même sur son moteur WebGL2 quand WebGPU ne s'ouvre pas : ce repli silencieux est refusé
- * ici (le moteur est libéré) pour que `creerMoteur` le déclare et crée un vrai `WebGLRenderer`.
+ * `WebGPURenderer` replie de lui-même sur son moteur WebGL2 quand WebGPU ne s'ouvre pas. Ce moteur de repli **fonctionne** :
+ * il est gardé tel quel, mais déclaré comme WebGL2 avec repli. Il ne faut jamais le libérer pour en créer un autre sur le
+ * même canevas : sa libération perd le contexte WebGL (`WEBGL_lose_context`) et le moteur suivant n'aurait plus rien pour
+ * dessiner (revue de Dot sur #754, Chromium sans adaptateur GPU).
  */
-export function verifierMoteurWebGpu(rendu: RenduMoteur & { backend?: { isWebGPUBackend?: boolean } }): RenduMoteur {
-  if (rendu.backend?.isWebGPUBackend !== true) {
-    rendu.dispose();
-    throw new Error("WebGPU non ouvert (moteur de repli WebGL2 de three/webgpu)");
-  }
-  return rendu;
+export function estRepliSilencieux(rendu: RenduMoteur & { backend?: { isWebGPUBackend?: boolean } }): boolean {
+  return rendu.backend !== undefined && rendu.backend.isWebGPUBackend !== true;
 }
 
 async function ouvrirWebGpuThree(canvas: HTMLCanvasElement, antialias: boolean): Promise<RenduMoteur> {
   const module = await import("three/webgpu");
   const r = new module.WebGPURenderer({ canvas, antialias });
   await r.init();
-  return verifierMoteurWebGpu(r as unknown as RenduMoteur);
+  return r as unknown as RenduMoteur;
 }
 
 /**
- * Crée le moteur sur le canevas : WebGPU si demandé, exposé par le navigateur et ouvert sans erreur ; sinon WebGL2, avec la
- * raison du repli. Le type du rendu est laissé à l'hôte (`R`), qui sait quelle partie de l'API three.js il emploie.
+ * Crée le moteur sur le canevas : WebGPU si demandé, exposé par le navigateur, doté d'un adaptateur et ouvert sans erreur ;
+ * sinon WebGL2, avec la raison du repli. L'adaptateur est demandé **avant** de toucher le canevas : sans adaptateur, le
+ * canevas reste vierge pour `WebGLRenderer`. Le type du rendu est laissé à l'hôte (`R`), qui sait quelle partie de l'API
+ * three.js il emploie.
  */
 export async function creerMoteur<R extends RenduMoteur = RenduMoteur>(canvas: HTMLCanvasElement, demande: Moteur3d, options: OptionsCreation = {}): Promise<MoteurCree<R>> {
   const antialias = options.antialias ?? true;
@@ -119,11 +119,19 @@ export async function creerMoteur<R extends RenduMoteur = RenduMoteur>(canvas: H
     const gpu = "gpu" in options ? options.gpu : gpuDuNavigateur();
     if (!gpu) repli = { raison: "webgpu-absent", detail: "navigator.gpu absent" };
     else {
-      try {
-        const rendu = await (options.ouvrirWebGpu ?? ouvrirWebGpuThree)(canvas, antialias);
-        return { moteur: "webgpu", rendu: rendu as R, repli: null };
-      } catch (e) {
-        repli = { raison: "erreur-webgpu", detail: messageErreur(e) };
+      let adaptateur: unknown = null;
+      try { adaptateur = await gpu.requestAdapter(); } catch (e) { repli = { raison: "erreur-webgpu", detail: messageErreur(e) }; }
+      if (!repli && !adaptateur) repli = { raison: "adaptateur-absent", detail: "requestAdapter() → null" };
+      if (!repli) {
+        try {
+          const rendu = await (options.ouvrirWebGpu ?? ouvrirWebGpuThree)(canvas, antialias);
+          if (estRepliSilencieux(rendu)) {
+            return { moteur: "webgl2", rendu: rendu as R, repli: { raison: "erreur-webgpu", detail: "WebGPU non ouvert : moteur de repli WebGL2 de three/webgpu" } };
+          }
+          return { moteur: "webgpu", rendu: rendu as R, repli: null };
+        } catch (e) {
+          repli = { raison: "erreur-webgpu", detail: messageErreur(e) };
+        }
       }
     }
   }

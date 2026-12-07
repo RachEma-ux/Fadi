@@ -18,7 +18,9 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Checkpoint revue Codex A de #754 (7.12.2026)
 
-- Repli silencieux de `WebGPURenderer` refusé dans `initialisation.ts` (test ajouté) ; preuves 24 (banc synthétique du lot 0)
+- Repli silencieux de `WebGPURenderer` déclaré WebGL2 dans `initialisation.ts`, gardé sans libération (revue de Dot :
+  la libération perdait le contexte sans GPU) ; adaptateur demandé avant de toucher le canevas ; recette
+  `moteur-3d-sans-gpu.mjs` (CI, tranche atelier) ; bascule WebGPU / WebGL2 de `Vue3D` réparée (générations de scène) ; preuves 24 (banc synthétique du lot 0)
   et 308 (P.118 complet) séparées dans STATUS et ADR-MOTEUR3D-02.
 - Prochaine action : CI verte de #754, fusion par la veille ; puis PR A6 (branche locale `voie-a-a6-local`) ; Codex A
   code A8 après la fusion ; A9 : visionneuse autonome de la Planche (`visionneuse.ts`, hors ligne) conservée (décision du coordinateur, 7.12).

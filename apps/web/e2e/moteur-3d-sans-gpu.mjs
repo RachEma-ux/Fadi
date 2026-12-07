@@ -1,0 +1,84 @@
+/**
+ * Recette du repli WebGL2 sans adaptateur GPU (voie A, lot A4 ; revue de Dot sur #754). Chromium sans GPU expose
+ * `navigator.gpu` mais `requestAdapter()` rend null : en cochant « WebGPU » dans la vue 3D de l'Atelier, le moteur doit
+ * replier sur WebGL2, le déclarer, garder un contexte vivant et dessiner le P.118 (triangles et appels > 0), sans erreur.
+ *
+ *   BASE_URL=http://localhost:3001 node apps/web/e2e/moteur-3d-sans-gpu.mjs
+ */
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3001";
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs += 1;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+const page = await ctx.newPage();
+const erreursPage = [];
+page.on("pageerror", (e) => erreursPage.push(e.message));
+page.on("console", (m) => { if (process.env.DIAG) console.log("console", m.type(), m.text().slice(0, 300)); if (m.type() === "error" && /context|WebGL|WebGPU/i.test(m.text())) erreursPage.push(m.text()); });
+
+try {
+  await inscrireDansLaPage(page, `sans-gpu-${Date.now()}@example.com`, "sans-gpu-pass-123", BASE);
+  await page.waitForURL(/\/(projets|accueil)/);
+  await page.goto(`${BASE}/projets`);
+  await page.locator('.example-card button:has-text("Importer")').first().click();
+  await page.waitForURL(/\/projets\/proj_/, { timeout: 60000 });
+  await page.goto(`${page.url().split("?")[0]}?module=atelier`);
+  await page.waitForSelector(".plan2d .plan-objets [data-objet]", { timeout: 30000 });
+  const banc = await page.evaluate(async () => ({ gpu: "gpu" in navigator, adaptateur: navigator.gpu ? (await navigator.gpu.requestAdapter()) !== null : false }));
+  check("banc sans GPU : navigator.gpu exposé, aucun adaptateur", banc.gpu && !banc.adaptateur, JSON.stringify(banc));
+
+  await page.locator('.barre-mode button:has-text("3D")').click({ timeout: 60000 });
+  await page.waitForFunction(() => (window.fadiMesures3D?.rendus?.length ?? 0) > 0 && window.fadiMesures3D.triangles > 0, null, { timeout: 30000 });
+  check("WebGL2 par défaut : P.118 dessiné", await page.evaluate(() => window.fadiMesures3D.moteur === "webgl2" && window.fadiMesures3D.triangles > 1000));
+
+  const caseWebGpu = page.getByRole("checkbox", { name: "WebGPU", exact: true });
+  check("case WebGPU active (navigator.gpu exposé)", await caseWebGpu.isEnabled());
+  const n0 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
+  await caseWebGpu.check();
+  // La scène est recréée : attendre une image du nouveau moteur, ou l'échec annoncé.
+  await page.waitForFunction(
+    (n) => /repli|indisponible/.test(document.querySelector(".vue3d")?.textContent ?? "") && (window.fadiMesures3D?.rendus?.length ?? 0) > 0,
+    n0, { timeout: 30000 },
+  ).catch(() => {});
+  await page.waitForTimeout(1500);
+  const etat = await page.evaluate(() => {
+    const c = document.querySelector(".vue3d-canevas canvas, canvas.vue3d-canevas, .vue3d canvas");
+    const gl = c?.getContext("webgl2");
+    return {
+      moteur: window.fadiMesures3D?.moteur,
+      triangles: window.fadiMesures3D?.triangles ?? 0,
+      appels: window.fadiMesures3D?.appels ?? 0,
+      contextePerdu: gl ? gl.isContextLost() : null,
+      texte: [...document.querySelectorAll(".vue3d *")].map((e) => e.childNodes.length === 1 && e.firstChild.nodeType === 3 ? e.textContent : "").find((t) => /WebGL2|WebGPU|Rendu 3D indisponible/.test(t ?? "")) ?? "",
+    };
+  });
+  check("repli déclaré : moteur WebGL2 annoncé « repli »", etat.moteur === "webgl2" && /repli/.test(etat.texte) && !/indisponible :/.test(etat.texte), etat.texte);
+  check("contexte WebGL2 vivant (isContextLost faux)", etat.contextePerdu === false, String(etat.contextePerdu));
+  check("P.118 dessiné après repli (triangles et appels > 0)", etat.triangles > 1000 && etat.appels > 0, `${etat.triangles} triangles, ${etat.appels} appels`);
+  // Une orbite après repli rend encore des images.
+  const r0 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
+  const boite = await page.locator(".vue3d-canevas").boundingBox();
+  await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
+  await page.mouse.down();
+  for (let k = 0; k < 10; k++) { await page.mouse.move(boite.x + boite.width / 2 + k * 6, boite.y + boite.height / 2); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const r1 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
+  check("orbite après repli : nouvelles images rendues", r1 > r0, `${r1 - r0} images`);
+  await caseWebGpu.uncheck();
+  await page.waitForTimeout(1500);
+  check("retour WebGL2 : P.118 dessiné", await page.evaluate(() => window.fadiMesures3D.moteur === "webgl2" && window.fadiMesures3D.triangles > 1000));
+  check("aucune erreur de page ni de contexte", erreursPage.length === 0, erreursPage.slice(0, 3).join(" ; "));
+} catch (e) {
+  check("recette menée à son terme", false, e instanceof Error ? e.message : String(e));
+} finally {
+  await browser.close();
+}
+console.log(echecs === 0 ? "\nRecette moteur 3D sans GPU : OK" : `\n${echecs} échec(s)`);
+process.exit(echecs === 0 ? 0 : 1);
