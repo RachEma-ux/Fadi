@@ -22,6 +22,24 @@ const erreursPage = [];
 page.on("pageerror", (e) => erreursPage.push(e.message));
 page.on("console", (m) => { if (process.env.DIAG) console.log("console", m.type(), m.text().slice(0, 300)); if (m.type() === "error" && /context|WebGL|WebGPU/i.test(m.text())) erreursPage.push(m.text()); });
 
+/**
+ * Action qui recrée la scène 3D (case WebGPU) : attend un **nouvel** objet de mesures (nouvelle génération) et une image de
+ * cette génération qui dessine le P.118 ; vérifie que la génération a son propre canevas (l'ancien est retiré du document).
+ */
+async function nouvelleGeneration(action, nom) {
+  await page.evaluate(() => {
+    window.__mesuresAvant = window.fadiMesures3D;
+    window.__canevasAvant = document.querySelector("canvas.vue3d-canevas");
+  });
+  await action();
+  await page.waitForFunction(
+    () => window.fadiMesures3D && window.fadiMesures3D !== window.__mesuresAvant && window.fadiMesures3D.rendus.length > 0 && window.fadiMesures3D.triangles > 1000,
+    null, { timeout: 30000 },
+  );
+  const canevas = await page.evaluate(() => ({ neuf: document.querySelector("canvas.vue3d-canevas") !== window.__canevasAvant, ancienRetire: !window.__canevasAvant?.isConnected }));
+  check(`${nom} : nouvelle génération, canevas neuf, ancien retiré`, canevas.neuf && canevas.ancienRetire, JSON.stringify(canevas));
+}
+
 try {
   await inscrireDansLaPage(page, `sans-gpu-${Date.now()}@example.com`, "sans-gpu-pass-123", BASE);
   await page.waitForURL(/\/(projets|accueil)/);
@@ -39,14 +57,7 @@ try {
 
   const caseWebGpu = page.getByRole("checkbox", { name: "WebGPU", exact: true });
   check("case WebGPU active (navigator.gpu exposé)", await caseWebGpu.isEnabled());
-  const n0 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
-  await caseWebGpu.check();
-  // La scène est recréée : attendre une image du nouveau moteur, ou l'échec annoncé.
-  await page.waitForFunction(
-    (n) => /repli|indisponible/.test(document.querySelector(".vue3d")?.textContent ?? "") && (window.fadiMesures3D?.rendus?.length ?? 0) > 0,
-    n0, { timeout: 30000 },
-  ).catch(() => {});
-  await page.waitForTimeout(1500);
+  await nouvelleGeneration(() => caseWebGpu.check(), "case WebGPU cochée");
   const etat = await page.evaluate(() => {
     const c = document.querySelector(".vue3d-canevas canvas, canvas.vue3d-canevas, .vue3d canvas");
     const gl = c?.getContext("webgl2");
@@ -71,9 +82,17 @@ try {
   await page.waitForTimeout(300);
   const r1 = await page.evaluate(() => window.fadiMesures3D.rendus.length);
   check("orbite après repli : nouvelles images rendues", r1 > r0, `${r1 - r0} images`);
-  await caseWebGpu.uncheck();
-  await page.waitForTimeout(1500);
-  check("retour WebGL2 : P.118 dessiné", await page.evaluate(() => window.fadiMesures3D.moteur === "webgl2" && window.fadiMesures3D.triangles > 1000));
+  await nouvelleGeneration(() => caseWebGpu.uncheck(), "retour WebGL2");
+  check("retour WebGL2 : P.118 dessiné par la nouvelle génération", await page.evaluate(() => window.fadiMesures3D.moteur === "webgl2" && window.fadiMesures3D.triangles > 1000));
+  // Essai WebGPU abandonné aussitôt (revue de Codex A) : cocher puis décocher sans attendre ; la scène active doit garder
+  // un contexte vivant et dessiner, quel que soit le moment où l'essai abandonné se termine.
+  await nouvelleGeneration(async () => { await caseWebGpu.check(); await caseWebGpu.uncheck(); }, "essai WebGPU abandonné");
+  await page.waitForTimeout(1000); // laisse finir l'essai abandonné, s'il devait finir tard
+  const apres = await page.evaluate(() => {
+    const c = document.querySelector("canvas.vue3d-canevas");
+    return { moteur: window.fadiMesures3D?.moteur, triangles: window.fadiMesures3D?.triangles ?? 0, perdu: c?.getContext("webgl2")?.isContextLost() ?? null, canevas: document.querySelectorAll("canvas.vue3d-canevas").length };
+  });
+  check("essai abandonné : scène active en WebGL2, contexte vivant, P.118 dessiné, un seul canevas", apres.moteur === "webgl2" && apres.perdu === false && apres.triangles > 1000 && apres.canevas === 1, JSON.stringify(apres));
   check("aucune erreur de page ni de contexte", erreursPage.length === 0, erreursPage.slice(0, 3).join(" ; "));
 } catch (e) {
   check("recette menée à son terme", false, e instanceof Error ? e.message : String(e));

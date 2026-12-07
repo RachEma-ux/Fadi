@@ -539,7 +539,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
 
   return (
     <div className="vue3d" ref={conteneur}>
+      {/* Un canevas par moteur demandé : un essai WebGPU abandonné qui finirait tard en repli WebGL2 garde son propre
+          contexte, et sa libération ne peut pas faire perdre celui de la scène active (revue de Codex A, #754). */}
       <canvas
+        key={webgpu ? "moteur-webgpu" : "moteur-webgl2"}
         ref={canvasRef}
         className={`vue3d-canevas${pousserActif ? " outil-pousser" : ""}`}
         aria-label="Vue 3D du modèle : glisser pour tourner, clic droit ou deux doigts pour déplacer, molette ou pincement pour zoomer"

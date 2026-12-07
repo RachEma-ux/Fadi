@@ -11,6 +11,7 @@ import { CHAMP_DE_VISION_DEG } from "./camera";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
 import { Lecteur3D } from "../../../../lib/moteur-3d/lecteur";
+import { MoteurAbandonne } from "../../../../lib/moteur-3d/initialisation";
 import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
 import { lirePointDeVue, placerPointDeVue, projeterSurEcran, type PointDeVue } from "../../../../lib/moteur-3d/cameras";
 
@@ -196,9 +197,16 @@ export class Scene3D {
   /** Crée le moteur : WebGPU si demandé et disponible, sinon WebGL2. Renvoie le moteur effectif. */
   async initialiser(webgpu: boolean): Promise<"webgl2" | "webgpu"> {
     // Noyau partagé (ADR-MOTEUR3D-01, étape 4) : WebGPU si demandé et ouvert, sinon WebGL2 ; le repli est déclaré.
-    await this.lecteur.demarrer(webgpu ? "webgpu" : "webgl2", { antialias: true, powerPreference: "high-performance" });
+    // Une scène libérée pendant la sonde de l'adaptateur ne touche jamais le canevas (`MoteurAbandonne`).
+    try {
+      await this.lecteur.demarrer(webgpu ? "webgpu" : "webgl2", { antialias: true, powerPreference: "high-performance", abandonne: () => this.liberee });
+    } catch (e) {
+      if (e instanceof MoteurAbandonne) return this.mesures.moteur;
+      throw e;
+    }
     // Scène libérée pendant la création du moteur (démontage, double montage de StrictMode) : le moteur arrivé après est
-    // libéré aussitôt, sans contrôles ni écouteurs ni instrumentation.
+    // libéré aussitôt, sans contrôles ni écouteurs ni instrumentation. Il vit sur son propre canevas (`Vue3D` en crée un
+    // par génération) : sa libération ne peut pas faire perdre le contexte de la scène active.
     if (this.liberee) {
       this.lecteur.liberer();
       return this.mesures.moteur;

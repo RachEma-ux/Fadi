@@ -46,6 +46,12 @@ Mis à jour : 2026-12-06 (UTC).
   Le second est la preuve de non-régression de la voie A ; le premier n'est pas rejoué.
 - Repli WebGL2 affiché comme WebGPU : `WebGPURenderer` replie de lui-même sur son moteur WebGL2 sans erreur ; le noyau
   déclare ce repli silencieux (`estRepliSilencieux`) : l'Atelier affiche « WebGL2 (WebGPU indisponible, repli) ».
+- Seconde revue de Codex A (#692, 7472285599) : un essai WebGPU abandonné qui finissait tard en repli WebGL2 partageait le
+  canevas de la scène active, et sa libération en perdait le contexte. Corrigé deux fois : `Vue3D` donne un canevas neuf
+  à chaque génération (clé React), et `creerMoteur` lève `MoteurAbandonne` quand l'hôte a renoncé pendant la sonde de
+  l'adaptateur, avant de toucher le canevas (tests à deux générations). La sonde demande `featureLevel: "compatibility"`,
+  comme three.js (scénario « core absent, compatibility présente » testé). La recette sans GPU attend désormais un nouvel
+  objet de mesures et une image de chaque génération, et rejoue un essai WebGPU abandonné aussitôt (14 contrôles).
 - Revue de Dot (Chromium réel sans adaptateur GPU) : libérer ce moteur de repli perdait le contexte WebGL du canevas
   (`WEBGL_lose_context`), le `WebGLRenderer` suivant ne dessinait plus rien. Corrigé : l'adaptateur est demandé **avant**
   de toucher le canevas (sans adaptateur : `WebGLRenderer` direct, repli `adaptateur-absent`) ; un repli silencieux de
@@ -73,7 +79,8 @@ Mis à jour : 2026-12-06 (UTC).
 - Studio : `choisirMoteur3d` délègue au noyau, règle F.1-01 et moteurs rendus passés en paramètre ; types et textes
   inchangés, TR-EX-056 vert sans modification.
 - Atelier : `Scene3D.initialiser` crée son moteur par `creerMoteur` (mêmes paramètres, même `fadiMesures3D.moteur`).
-- Vue Planche, Planches posées de l'Atelier et lecteur C2 gardent leur `WebGLRenderer` (lots A6, A7, à part).
+- Vue Planche (Sandbox), mode Planche de l'Atelier et lecteur C2 gardent leur `WebGLRenderer` (lots A6, A7, à part) ; les
+  Planches posées en 3D sont dessinées par la scène de l'Atelier 3D (`Scene3D.majPlanches`), donc par son moteur.
 - Preuves locales : typecheck, build, `check-module-deps`, tests web (2 691) verts ; tests API sur base non lancés
   (cible DB-3, CI seulement) ; recettes navigateur Atelier et Studio à relever en CI.
 
@@ -101,7 +108,8 @@ décision. Relevé : `main@50a866bd`, 6 décembre 2026.
 | Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
 |---|---|---|---|---|---|
 | Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées ; P.118 complet : appels et triangles inchangés (308 et 69 128, recette `atelier-nouveau`) | 4, 5 | — |
-| Atelier, Planches posées | `atelier/nouveau/planche/vue-planche.ts` (1 345 l.) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
+| Atelier, mode Planche | `atelier/nouveau/planche/vue-planche.ts` (1 345 l., `WebGLRenderer` direct) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
+| Atelier, Planches posées en 3D | `Scene3D.majPlanches` (`atelier/nouveau/vue3d/scene3d.ts`) : feuilles posées dans la scène de l'Atelier 3D | celles de l'Atelier 3D (`Lecteur3D`, même moteur) | Suivent l'Atelier 3D, aucun moteur propre | 4, 5 | — |
 | Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
 | Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
 | Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (470 l., three.js direct) | aucune | Portage sur le lecteur générique, adaptateur Planche (ADR-02) | 6 | Chargeur GLB au noyau, profils de rendu |

@@ -24,7 +24,18 @@ export interface ChoixMoteur {
 }
 
 /** Accès minimal à WebGPU (sous-ensemble de `navigator.gpu`). */
-export interface AccesGpu { requestAdapter(): Promise<unknown | null> }
+export interface AccesGpu { requestAdapter(options?: { featureLevel?: string }): Promise<unknown | null> }
+
+/**
+ * Options de la sonde d'adaptateur : les mêmes que celles de `WebGPURenderer` (three r186, `WebGPUBackend.init`), qui
+ * demande le niveau « compatibility ». Sonder en « core » écarterait un appareil que three.js sait ouvrir.
+ */
+export const OPTIONS_ADAPTATEUR = { featureLevel: "compatibility" } as const;
+
+/** Création abandonnée en cours (l'hôte a libéré la scène avant que le moteur n'existe) : le canevas n'a pas été touché. */
+export class MoteurAbandonne extends Error {
+  constructor() { super("création du moteur abandonnée avant de toucher le canevas"); this.name = "MoteurAbandonne"; }
+}
 
 /** Verdict d'une règle propre à l'hôte (ex. F.1-01 de Studio) ; `detail` dit pourquoi elle refuse. */
 export interface VerdictRegle { autorisee: boolean; detail: string }
@@ -51,7 +62,7 @@ export async function choisirMoteur(demande: Moteur3d, gpu: AccesGpu | undefined
   const repli = (raison: RaisonRepli, detail: string): ChoixMoteur => ({ demande, moteur: defaut, repli: { raison, detail } });
   if (!gpu) return repli("webgpu-absent", "navigator.gpu absent");
   let adaptateur: unknown = null;
-  try { adaptateur = await gpu.requestAdapter(); } catch (e) { return repli("erreur-webgpu", messageErreur(e)); }
+  try { adaptateur = await gpu.requestAdapter(OPTIONS_ADAPTATEUR); } catch (e) { return repli("erreur-webgpu", messageErreur(e)); }
   if (!adaptateur) return repli("adaptateur-absent", "requestAdapter() → null");
   if (options.regle) {
     const v = options.regle();
@@ -85,6 +96,12 @@ export interface OptionsCreation {
   gpu?: AccesGpu | null;
   /** Création de WebGPU injectable (tests) ; par défaut `three/webgpu`, chargé à la demande. */
   ouvrirWebGpu?: (canvas: HTMLCanvasElement, antialias: boolean) => Promise<RenduMoteur>;
+  /**
+   * Vrai quand l'hôte a renoncé à ce moteur (scène libérée, autre génération demandée). Contrôlé après la sonde de
+   * l'adaptateur, seule attente avant de toucher le canevas : un moteur abandonné ne prend alors jamais le contexte
+   * d'une scène plus récente (`MoteurAbandonne` est levée).
+   */
+  abandonne?: () => boolean;
   /** Création de WebGL2 injectable (tests) ; par défaut `THREE.WebGLRenderer`. */
   ouvrirWebGl2?: (canvas: HTMLCanvasElement, parametres: THREE.WebGLRendererParameters) => RenduMoteur;
 }
@@ -120,7 +137,8 @@ export async function creerMoteur<R extends RenduMoteur = RenduMoteur>(canvas: H
     if (!gpu) repli = { raison: "webgpu-absent", detail: "navigator.gpu absent" };
     else {
       let adaptateur: unknown = null;
-      try { adaptateur = await gpu.requestAdapter(); } catch (e) { repli = { raison: "erreur-webgpu", detail: messageErreur(e) }; }
+      try { adaptateur = await gpu.requestAdapter(OPTIONS_ADAPTATEUR); } catch (e) { repli = { raison: "erreur-webgpu", detail: messageErreur(e) }; }
+      if (options.abandonne?.()) throw new MoteurAbandonne();
       if (!repli && !adaptateur) repli = { raison: "adaptateur-absent", detail: "requestAdapter() → null" };
       if (!repli) {
         try {

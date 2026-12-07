@@ -3,7 +3,7 @@
  * un navigateur qui l'expose, un adaptateur, la règle de l'hôte et une vue qui sait le rendre ; sinon repli déclaré.
  */
 import { describe, expect, it } from "vitest";
-import { choisirMoteur, creerMoteur, estRepliSilencieux, type RenduMoteur } from "./initialisation";
+import { choisirMoteur, creerMoteur, estRepliSilencieux, MoteurAbandonne, type RenduMoteur } from "./initialisation";
 
 const gpuAvec = (adaptateur: unknown) => ({ requestAdapter: async () => adaptateur });
 const faux = (nom: string): RenduMoteur & { nom: string } => ({ nom, setPixelRatio() {}, setSize() {}, render() {}, dispose() {}, localClippingEnabled: false });
@@ -69,6 +69,36 @@ describe("creerMoteur — création sur le canevas", () => {
     const enErreur = await creerMoteur(canevas, "webgpu", { gpu: { requestAdapter: async () => { throw new Error("adaptateur refusé"); } }, ouvrirWebGl2, ouvrirWebGpu: async () => { essais++; return faux("webgpu"); } });
     expect(essais).toBe(0);
     expect(enErreur).toMatchObject({ moteur: "webgl2", repli: { raison: "erreur-webgpu", detail: "adaptateur refusé" } });
+  });
+
+  it("la sonde demande le niveau « compatibility » comme three.js : core absent, compatibility présente → WebGPU", async () => {
+    const appels: unknown[] = [];
+    const gpu = { requestAdapter: async (o?: { featureLevel?: string }) => { appels.push(o ?? null); return o?.featureLevel === "compatibility" ? {} : null; } };
+    let ouvertures = 0;
+    const c = await creerMoteur(canevas, "webgpu", { gpu, ouvrirWebGl2, ouvrirWebGpu: async () => { ouvertures++; return Object.assign(faux("webgpu"), { backend: { isWebGPUBackend: true } }); } });
+    expect(appels).toEqual([{ featureLevel: "compatibility" }]);
+    expect(ouvertures).toBe(1);
+    expect(c).toMatchObject({ moteur: "webgpu", repli: null });
+    expect((await choisirMoteur("webgpu", gpu)).moteur).toBe("webgpu");
+  });
+
+  it("deux générations sur un canevas : l'ancienne, abandonnée pendant la sonde, ne touche jamais le canevas", async () => {
+    const touches: string[] = [];
+    let finSonde: ((a: unknown) => void) | null = null;
+    const gpuLent = { requestAdapter: () => new Promise<unknown>((r) => { finSonde = r; }) };
+    let ancienneAbandonnee = false;
+    const ancienne = creerMoteur(canevas, "webgpu", {
+      gpu: gpuLent, abandonne: () => ancienneAbandonnee,
+      ouvrirWebGpu: async () => { touches.push("webgpu-ancienne"); return faux("webgpu"); },
+      ouvrirWebGl2: (cv, p) => { touches.push("webgl2-ancienne"); return ouvrirWebGl2(cv, p); },
+    });
+    // L'hôte passe à WebGL2 : nouvelle génération, l'ancienne est abandonnée.
+    ancienneAbandonnee = true;
+    const active = await creerMoteur(canevas, "webgl2", { abandonne: () => false, ouvrirWebGl2: (cv, p) => { touches.push("webgl2-active"); return ouvrirWebGl2(cv, p); } });
+    finSonde!(null); // la sonde de l'ancienne finit tard (ici sans adaptateur : elle aurait ouvert WebGL2)
+    await expect(ancienne).rejects.toBeInstanceOf(MoteurAbandonne);
+    expect(touches).toEqual(["webgl2-active"]);
+    expect(active.moteur).toBe("webgl2");
   });
 
   it("WebGPURenderer replié sur son moteur WebGL2 : gardé (jamais libéré, le contexte resterait perdu), annoncé WebGL2 avec repli", async () => {

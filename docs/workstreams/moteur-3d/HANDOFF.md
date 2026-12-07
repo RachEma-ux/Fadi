@@ -22,8 +22,10 @@ Mis à jour : 2026-12-06 (UTC).
   la libération perdait le contexte sans GPU) ; adaptateur demandé avant de toucher le canevas ; recette
   `moteur-3d-sans-gpu.mjs` (CI, tranche atelier) ; bascule WebGPU / WebGL2 de `Vue3D` réparée (générations de scène) ; preuves 24 (banc synthétique du lot 0)
   et 308 (P.118 complet) séparées dans STATUS et ADR-MOTEUR3D-02.
-- Prochaine action : CI verte de #754, fusion par la veille ; puis PR A6 (branche locale `voie-a-a6-local`) ; Codex A
-  code A8 après la fusion ; A9 : visionneuse autonome de la Planche (`visionneuse.ts`, hors ligne) conservée (décision du coordinateur, 7.12).
+- Seconde revue de Codex A : canevas neuf par génération de scène, abandon avant de toucher le canevas
+  (`MoteurAbandonne`), sonde d'adaptateur en « compatibility », recette par génération.
+- Prochaine action : CI verte de #754, fusion par la veille ; puis une seule PR A6 + A8 (A8 réattribué au fil Claude
+  voie A le 7.12, #692 7471231952 ; branches locales `voie-a-a6-local`, `voie-a-a8-local`) ; A9 : visionneuse autonome de la Planche (`visionneuse.ts`, hors ligne) conservée (décision du coordinateur, 7.12).
 
 ## Checkpoint voie A, lot A5c (6.12.2026)
 
