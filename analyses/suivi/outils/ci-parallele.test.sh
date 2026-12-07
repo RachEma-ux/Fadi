@@ -27,8 +27,13 @@ jobs:
       - name: Recette c
         if: ${{ matrix.shard == 'planche' }}
         run: node apps/web/e2e/c.mjs
+      - name: Recettes d et e (une étape, deux recettes)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          node apps/web/e2e/d.mjs
+          node apps/web/e2e/e.mjs
 EOF
-for f in apps/web/e2e/a.mjs apps/web/e2e/b.mjs apps/web/e2e/c.mjs apps/web/e2e/lib-x.mjs z.txt x1.txt \
+for f in apps/web/e2e/a.mjs apps/web/e2e/b.mjs apps/web/e2e/c.mjs apps/web/e2e/d.mjs apps/web/e2e/e.mjs apps/web/e2e/lib-x.mjs z.txt x1.txt \
   apps/web/src/modules/sandbox/planche/Planche.tsx apps/web/src/modules/sandbox/messages.ts apps/web/src/lib/i18n/en.json \
   apps/api/src/db/migrations/0001_init.sql; do ecrire "$f" base; done
 valider base
@@ -65,9 +70,11 @@ ci_sed() { git checkout -q -b "pr$1" main; sed -i "$2" .github/workflows/ci.yml;
 ci_sed 21 "s/event_name == 'push'/event_name == 'pull_request'/"
 ci_sed 22 "s#run: node apps/web/e2e/a.mjs#run: OUT=x node apps/web/e2e/a.mjs#"
 branche 23 main apps/web/e2e/c.mjs
+# #24 : seconde recette d'une étape qui en lance deux (tranche p2, pas « toutes »).
+branche 24 main apps/web/e2e/e.mjs
 
 { echo '['; sep=""
-  for n in $(seq 1 23); do
+  for n in $(seq 1 24); do
     draft=false; base=main; [ $n = 3 ] && draft=true; [ $n = 4 ] && base=pr1
     printf '%s{"n":%s,"draft":%s,"base":"%s","sha":"%s"}\n' "$sep" $n $draft $base "$(git rev-parse pr$n)"; sep=,
   done; echo ']'; } > prs.json
@@ -88,6 +95,8 @@ attendu "exclue #21 change ci.yml hors des étapes de recette"
 attendu "paire refusée #22 + #23 : recettes e2e dans la même tranche (planche/planche)"
 attendu "paire refusée #11 + #22"
 absent "paire refusée #16 + #22"
+attendu "paire refusée #16 + #24 : recettes e2e dans la même tranche (p2/p2)"
+absent "paire refusée #11 + #24"
 attendu "paire refusée #18 + #19 : 1 fichier(s) commun(s) dont .github/workflows/ci.yml ; les deux sur ci.yml"
 absent "paire refusée #11 + #18"
 absent "paire refusée #16 + #19"
@@ -95,7 +104,7 @@ attendu "exclue #6 en conflit avec main"
 attendu "exclue #15 tête ancienne (4 fusions de main absentes, max 3)"
 attendu "proposition : #1 + #2 (têtes vérifiées : #1 $(git rev-parse pr1 | cut -c1-12), #2 $(git rev-parse pr2 | cut -c1-12))"
 attendu "#1 + #2, #1 + #7"
-attendu "(+69)"
+attendu "(+81)"
 attendu "paire refusée #9 + #16 : matrice : conflit #9 × #16"
 attendu "exclue #17 matrice : conflit avec main"
 attendu "exclue #20 matrice : Analyse indisponible"

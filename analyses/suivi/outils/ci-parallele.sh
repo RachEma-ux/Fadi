@@ -61,9 +61,12 @@ main=$(git rev-parse origin/main)
 #   recettes  : une ligne « recette<TAB>tranche<TAB>texte de l'étape » par étape de recette ;
 #   squelette : tout le reste, sans commentaires ni lignes vides (deux squelettes égaux = seules des recettes changent).
 etapes_ci() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk -v mode="$2" '
-  function fin(  t) {
+  function fin(  t, k, r) {
     if (n > 0) {
-      if (rec != "" && sh != "") { if (mode == "recettes") { t = blk; gsub(/\n/, "\037", t); print rec "\t" sh "\t" t } }
+      if (rec != "" && sh != "") {
+        # Une étape peut lancer plusieurs recettes : une ligne par recette, chacune avec sa tranche.
+        if (mode == "recettes") { t = blk; gsub(/\n/, "\037", t); k = split(substr(rec, 2), r, " "); for (i = 1; i <= k; i++) print r[i] "\t" sh "\t" t }
+      }
       else if (mode == "squelette") printf "%s", blk
     }
     n = 0; blk = ""; rec = ""; sh = ""
@@ -76,7 +79,11 @@ etapes_ci() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk -v mode="
     else { fin(); if (mode == "squelette") print }
     if (n > 0) {
       if ($0 ~ /matrix\.shard == /) { s = $0; sub(/.*matrix\.shard == ./, "", s); sub(/[^a-z0-9-].*/, "", s); sh = s }
-      if (rec == "" && match($0, /apps\/web\/e2e\/[A-Za-z0-9_.-]+\.m[jt]s/)) rec = substr($0, RSTART, RLENGTH)
+      l = $0
+      while (match(l, /apps\/web\/e2e\/[A-Za-z0-9_.-]+\.m[jt]s/)) {
+        f = substr(l, RSTART, RLENGTH); if (index(rec " ", " " f " ") == 0) rec = rec " " f
+        l = substr(l, RSTART + RLENGTH)
+      }
     }
   }
   END { fin() }'; }
