@@ -26,6 +26,10 @@ Aucun fichier de code. Lecture seule de apps/web/src/modules/geodata/ et apps/ap
 
 PR-S0 passe avant V02 et C5. Si Roch n'a pas fourni à 8 h la maquette des 8 écrans, la liste des natures des 109 références et `matrice-metier.json`, Dot les reconstitue dans cette PR : maquette d'après §6.3–§6.8, `docs/geodata/sources/registre/natures.json` et `referentiels-logiques.json` d'après §4.2–§4.3 ; chaque fichier et chaque valeur marqués « reconstitué » ; contrôle contre les comptes du §4.3 (N02 47, N03 3, N04 47, N05 6, N06 4, N07 1, inconnue 1, N01 0) ; visa du coordinateur avant tout chargement en base.
 
+## Maquette fournie par Roch (7.12, 6 h 50)
+
+La maquette « GeoData — Onglet Source (proposition) » est versée dans `analyses/concepts/maquette-source-proposition/` (captures + LISEZ-MOI ; HTML dans le dossier du projet et le Drive). **Elle remplace la reconstitution de la maquette** : SRC-0b reprend tels quels les écrans 2, 3, 4, 6 et 7 ; il **refait** les écrans 1 et 5 selon la configuration validée des quatre blocs (§6.2, §6.8 : carte ≈ 54 %, panneau ≈ 46 %, blocs numérotés, bloc Présentation 3 × 2) et adapte l'écran 8 aux sept natures N01–N07 ; boutons « Retenir », bloc Données retenues et bloc Présentation ajoutés d'après §6.4–§6.6 ; « › » remplacé par une icône SVG. Les natures des 109 références et `matrice-metier.json` ne sont **pas** dans la maquette : leur reconstitution reste due (marquée « reconstitué », contrôlée contre §4.3, visa avant la base).
+
 ## Dépendances
 
 —
