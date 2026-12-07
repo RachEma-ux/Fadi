@@ -30,11 +30,13 @@ import {ajouterRectangle,pousserTirer,grouper,modeleVide,v3,volume,volumeDe,empr
 import {recalculerVolumeHorsFil} from ${JSON.stringify(join(rep,"reduction-hors-fil.ts"))};
 import {chargerBooleens} from ${JSON.stringify(join(rep,"booleens-manifold.ts"))};
 let tues=0;
-globalThis.Worker=class {
+// Worker de navigateur simulé sur un fil Node : propriétés onmessage/onerror et écouteurs (hôte commun lib/calcul).
+globalThis.Worker=class extends EventTarget {
   constructor(){
+    super();
     this.fil=new Fil(new URL(${JSON.stringify(pathToFileURL(worker).href)}));
-    this.fil.on("message",data=>this.onmessage?.({data}));
-    this.fil.on("error",err=>this.onerror?.(err));
+    this.fil.on("message",data=>{const e=new MessageEvent("message",{data});this.onmessage?.(e);this.dispatchEvent(e);});
+    this.fil.on("error",err=>{const e=Object.assign(new Event("error"),{message:err?.message??String(err),error:err});this.onerror?.(e);this.dispatchEvent(e);});
   }
   postMessage(data){this.fil.postMessage(data);}
   terminate(){tues++;void this.fil.terminate();}

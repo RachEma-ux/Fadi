@@ -492,7 +492,14 @@ qualifiée, non synthétique, aux droits consultation / calcul / commercial auto
 SU-6c **implémenté** sur `claude/geodata-su6c-client` ; non accepté. Volet « Champs et récits » (Alt+F) : couches
 qualifiées avec niveau affiché, couche sur la carte seulement en repère géographique (emprise seule en E0), animation
 E2 / E3, lecture au point « non évaluée » jamais zéro, lecteur de récit. Tests : `champs-ops.test.ts` (9), raccourcis,
-règle d'or ; recette `geodata.mjs` (Alt+F, état vide, anglais).
+règle d'or ; recette `geodata.mjs` (Alt+F, état vide, anglais). **Fusionné** (#743).
+
+## SU-7 — Recette transversale P.118 (programme « Source universelle », #687)
+
+État : **SU-7a implémenté** sur `claude/geodata-su7-recette-p118` ; non accepté. Recette `apps/web/e2e/recette-p118.mjs`
+(site privé lu dans le navigateur, garde, Source, Champs et récits, Colorgram ; rapport sans coordonnée), étape CI sur KML
+synthétique. SU-7b (passage réel P.118) attend le fichier du site du maître d'ouvrage. Preuves :
+`source-universelle/SU-7/HISTORIQUE.md`.
 
 ## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
 

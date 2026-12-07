@@ -6,7 +6,12 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
-## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026)
+## CE-02 / CE-03, Voie B : lots B2 et B3 (7.12.2026)
+
+- `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
+- Pilote B3 : la réduction de maillage de la Planche Sandbox passe par `HoteWorker` (un hôte par calcul, délai 5 s, arrêt garanti, annulation) au lieu de son Worker ad hoc.
+
+## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026) — fusionnée (#752)
 
 - `ce-00/B0E-SERVEUR-LOCAL.md` (+ `b0e-essais.sh`, sortie brute) : essais du serveur en local, **non qualifiants** (PostgreSQL 16 local, sans conteneurs). Constat principal : API et travailleur terrain arrêtés à la coupure de la base (correctif [PR #751](https://github.com/RachEma-ux/Fadi/pull/751)). Constat séparé des exports : X1 accusé d'écriture perdu (relevé par Dot), X2 aucun plafond de tentatives, X3 transaction ouverte pendant `gdal_translate`.
 - `ADR-COMPUTE-01` **Accepté** (coordinateur, mode auto délégué, 6 décembre 2026 à 22 h 06, heure suisse) : vocabulaire des tâches, trois plans d'exécution, dossier neutre `apps/web/src/lib/calcul/`. Règle `frontieres.json` (lib/calcul ↛ modules, routes, lib/api, lib/auth-context, lib/access, lib/moteur-3d ; lib/moteur-3d ↛ lib/calcul), essai dans `scripts/check-frontieres.test.mjs` (43/43).

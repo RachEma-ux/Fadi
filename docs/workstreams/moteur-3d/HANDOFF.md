@@ -9,12 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
-## Checkpoint CE-00 / CE-01, Voie B (6.12.2026)
+## Checkpoint CE-02 / CE-03, Voie B (7.12.2026)
 
-- [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) (B0a à B0c) fusionnée à `main@fca83c4e`. Branche `claude/project-thread-ri1z3y` repartie de ce main : B0e (essais du serveur en local, non qualifiants, constat séparé des exports X1 à X3) et B1 (ADR-COMPUTE-01 accepté, règle `frontieres.json` pour `lib/calcul`).
-- Correctif de robustesse B0e : [PR #751](https://github.com/RachEma-ux/Fadi/pull/751) (branche `claude/project-thread-ri1z3y-pg-robustesse`).
-- Dernière preuve : `check-frontieres` 43/43, `check-continuity --changed-base origin/main` vert.
-- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B2 + B3 en une PR (préparés en local, avec « Unité de travail » Studio), B4, X1 (après #751), B5, OCCT. Fiches de décision : porte B0 (option A), OCCT (option B).
+- PR #748 (B0a à B0c) et #752 (B0e, B1, ADR-COMPUTE-01 acceptée) fusionnées ; main `a8edb7f0`. PR #751 (robustesse PostgreSQL) fusionnée ; #753 (X1, exports) en file.
+- Branche `claude/project-thread-ri1z3y` repartie de `main@a8edb7f0` : B2 (ordonnanceur, empreintes, transferts, enveloppe des messages, hôte de Worker et cœur du groupe de Workers déplacés dans `apps/web/src/lib/calcul/`, relais `export *` aux anciens chemins Studio, câblage Studio injecté) et B3 (protocole côté Worker dans `lib/calcul`, pilote Sandbox « Réduire le maillage » sur l'hôte commun).
+- Dernière preuve : typecheck, tests web, build, `check-module-deps` et recettes `planche-reduire-maillage`, `planche-objets-lourds`, `planche-lots-4-6`, `planche-volume-compose` verts en local sur la pile.
+- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B4 (gestionnaire de ressources C05, Manifold partagé), B5 après #753, OCCT option B en deux PR. Aucun gain de performance revendiqué avant B0d.
 
 ## Checkpoint Mission Dot 07 (6.12.2026)
 
