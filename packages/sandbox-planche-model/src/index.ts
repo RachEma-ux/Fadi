@@ -197,3 +197,4 @@ export * from "./chantier-feuille-rendu.js";
 export * from "./comparaison-documentaire.js";
 export * from "./catalogue-caissons.js";
 export type { ParametresOutilCaisson } from "./outils/caisson.js";
+export type { ParametresOutilAgencement } from "./outils/agencement-bois.js";

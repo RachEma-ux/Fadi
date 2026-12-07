@@ -56,7 +56,7 @@ function confirmer(e: Etat, ctx: ContexteOutil, boite: boolean): Transition<Etat
   if (!donnees?.ok) return { etat:{ ...e, erreur:INVALIDE } };
   return { etat:initial(), modele:donnees.modele, operation:p.edition ? "Modifier le caisson" : boite ? "Boîte en caisson" : "Caisson", selection:[donnees.occurrence] };
 }
-function viserBoite(ctx: ContexteOutil, ev: Extract<EvenementOutil, { genre:"clic" }>): Etat["cible"] {
+export function viserBoite(ctx: ContexteOutil, ev: Extract<EvenementOutil, { genre:"clic" }>): Etat["cible"] {
   const { el, cible } = viseeElement(ctx,ev);
   if (el?.genre !== "face" || cible?.genre !== "occurrence" || el.chemin.at(-1) !== cible.id) return null;
   const M = matriceChemin(ctx.modele, el.chemin), I = M ? inverserMatrice(M) : null;

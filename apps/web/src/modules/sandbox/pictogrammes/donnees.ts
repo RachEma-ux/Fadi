@@ -20,6 +20,8 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:eclater": {"trait":[["path",{"d":"M3 3h5v5H3z"}],["path",{"d":"M16 3h5v5h-5z"}],["path",{"d":"M3 16h5v5H3z"}],["path",{"d":"M16 16h5v5h-5z"}],["path",{"d":"M12 10v4"}],["path",{"d":"M10 12h4"}]]},
   "fadi:epaissir": {"trait":[["path",{"d":"M4 15c4-5 12-5 16 0"}],["path",{"d":"M4 19c4-5 12-5 16 0"}],["path",{"d":"M4 15v4"}],["path",{"d":"M20 15v4"}],["path",{"d":"M12 9V4"}],["path",{"d":"M10 6l2-2l2 2"}]]},
   "fadi:etirer": {"trait":[["path",{"d":"M3 9h13v6h-13z"}],["path",{"d":"M8 5v14"}],["path",{"d":"M13 5v14"}],["path",{"d":"M18 12h4"}],["path",{"d":"M20 10l2 2l-2 2"}]]},
+  "fadi:facades-tiroirs": {"trait":[["path",{"d":"M3 4h18v16H3zM3 12h18M10 8h4M10 16h4"}],["path",{"d":"M12 4v6"}]]},
+  "fadi:lineaire-niche": {"trait":[["path",{"d":"M3 5v14h18V5M6 9h12v7H6zM10 9v7M14 9v7"}],["path",{"d":"M3 5l3 2m15-2l-3 2"}]]},
   "fadi:lire-pente": {"trait":[["path",{"d":"M3 20h18"}],["path",{"d":"M3 20l18-12"}],["path",{"d":"M10 20a7 7 0 0 0-1.2-3.9"}],["path",{"d":"M14 7l4 3"}],["path",{"d":"M18 7v3h-3"}]]},
   "fadi:menuiserie": {"trait":[["path",{"d":"M4 3h16v16h-16z"}],["path",{"d":"M12 3v16"}],["path",{"d":"M4 11h16"}],["path",{"d":"M3 21h18"}]]},
   "fadi:metres": {"trait":[["path",{"d":"M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"}],["path",{"d":"M8 7v10"}],["path",{"d":"M11 7v10"}],["path",{"d":"M14 7v10"}],["path",{"d":"M17 7v10"}],["path",{"d":"M6 15l12 -6"}]]},

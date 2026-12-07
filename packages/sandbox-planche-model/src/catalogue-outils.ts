@@ -1314,6 +1314,23 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Target the cabinet or drawer box.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les façades ou le tiroir sont posés dans la scène native en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
+  },
+  {
+    id: "lineaire-niche", libelle: "Linéaire et niche", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Click the two ends of the run.", "Cliquez les deux bornes du linéaire.", "Run length", "Longueur du linéaire", "longueur")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les caissons standard gardent leurs dimensions et les fileurs suivent la niche relevée.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",

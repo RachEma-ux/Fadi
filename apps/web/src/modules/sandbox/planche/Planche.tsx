@@ -868,7 +868,8 @@ import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
 import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
-import type { ParametresOutilCaisson } from "@parcours/sandbox-planche-model";
+import type { ParametresOutilAgencement, ParametresOutilCaisson } from "@parcours/sandbox-planche-model";
+import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
 import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
 import { lireCatalogueBois, type CatalogueCaisson } from "./bibliotheque-client";
 import { lireSaisieCaisson, lireSaisieCaissonSauvee } from "./saisie-caisson";
@@ -1566,6 +1567,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
   const caissonRef = useRef<ParametresOutilCaisson | null>(null);
+  const agencementRef = useRef<ParametresOutilAgencement | null>(null);
+  const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
   const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
   const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
   const [saisieCaisson, setSaisieCaisson] = useState(saisieCaissonVide);
@@ -1903,6 +1906,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
+      ...(agencementRef.current ? { parametresAgencement: agencementRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
@@ -8778,13 +8782,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ? null
       : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
   const outilCaissonActif = outilId === "caisson" || outilId === "boite-en-caisson";
+  const outilAgencementActif = outilId === "facades-tiroirs" || outilId === "lineaire-niche";
+  const outilBoisActif = outilCaissonActif || outilAgencementActif;
   useEffect(() => {
-    if (!outilCaissonActif) return;
+    if (!outilBoisActif) return;
     const ctrl = new AbortController();
     setCatalogueCaisson(null);
     void lireCatalogueBois(ctrl.signal).then(c => { if (!ctrl.signal.aborted) setCatalogueCaisson(c); });
     return () => ctrl.abort();
-  }, [outilCaissonActif]);
+  }, [outilBoisActif]);
   useEffect(() => { if (outilId !== "caisson") setEditionCaisson(null); }, [outilId]);
   ouvrirCaissonRef.current = (id, modele) => {
     const occ = modele.racine.occurrences[id];
@@ -8806,6 +8812,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     caissonRef.current = parametresCaisson;
     rafraichir();
   }, [parametresCaisson, rafraichir]);
+  const parametresAgencement = useMemo(() => outilAgencementActif ? lireAgencement(saisieAgencement,catalogueCaisson,outilId) : null,
+    [outilAgencementActif,saisieAgencement,catalogueCaisson,outilId]);
+  useEffect(() => { agencementRef.current = parametresAgencement; rafraichir(); }, [parametresAgencement,rafraichir]);
   const parametresRampe = ((): ParametresOutilRampe | null => {
     const [largeur, pente, palier, epaisseur] = (["largeur", "pente", "palier", "epaisseur"] as const).map((c) => lireNombreSaisi(saisieRampe[c]));
     if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
@@ -19136,6 +19145,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         <BarreCaisson outilId={outilId} saisie={saisieCaisson} onSaisie={setSaisieCaisson} catalogue={catalogueCaisson}
           matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresCaisson !== null}
           onConfirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })} />
+      )}
+      {(outilId === "facades-tiroirs" || outilId === "lineaire-niche") && (
+        <BarreAgencementBois id={outilId} s={saisieAgencement} modifier={setSaisieAgencement} catalogue={catalogueCaisson}
+          matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresAgencement !== null}
+          confirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })}/>
       )}
       {outilId === "rampe" && (
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />

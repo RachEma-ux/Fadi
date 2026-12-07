@@ -60,3 +60,13 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
 - **Boîte en caisson** : cliquer la face avant verticale d'une boîte orthogonale, Entrée confirme ; la boîte devient un
   caisson sans perdre son identité. Une boîte déformée est refusée (pas de conversion devinée).
 - Détail et vérifications : `docs/planche/analyses/F08-CAISSONS-CATALOGUE.md`.
+
+## § 6 — Façades et tiroirs, Linéaire et niche (F08, lots 5 et 6)
+
+- **Façades et tiroirs** (Maj+B 5) : pointer la face avant d'un caisson, aperçu des rangées, colonnes, jeux et
+  recouvrements, puis confirmation. Remplacer la façade garde son occurrence et le corps du caisson. Coulisses et poignée
+  sont dessinées à leurs cotes explicites, hors débit ; aucune valeur standard de quincaillerie n'est présumée.
+- **Linéaire et niche** (Maj+B 6) : deux bornes, aperçu, correction dans Mesures, confirmation. Seules des largeurs
+  sourcées sont retenues ; un résultat trop court, trop complexe ou non sourcé est refusé. Ce n'est pas un assistant
+  automatique d'implantation.
+- Détail et vérifications : `docs/planche/analyses/F08-AGENCEMENT-BOIS.md`.

@@ -128,6 +128,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
   panneau: "fadi:panneau",
   caisson: "fadi:caisson",
+  "facades-tiroirs": "fadi:facades-tiroirs",
+  "lineaire-niche": "fadi:lineaire-niche",
   "boite-en-caisson": "fadi:boite-en-caisson",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
@@ -259,6 +261,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
   panneau: "Ctrl+Maj+Espace, Maj+B, 1",
   caisson: "Ctrl+Maj+Espace, Maj+B, 3",
+  "facades-tiroirs": "Ctrl+Maj+Espace, Maj+B, 5",
+  "lineaire-niche": "Ctrl+Maj+Espace, Maj+B, 6",
   "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
