@@ -304,9 +304,13 @@ export async function rejouerPropositionAgent(compte:string,planche:string,id:st
     demande:a.demande,bilan:a.bilan});
 }
 
-export function refuserPropositionAgent(compte:string,planche:string,id:string,empreinte:string):boolean{
-  const a=propositionsAgents.reserver(compte,planche,id,empreinte);if(!a)return false;
-  a.fermer("refusee");return true;
+// Contre-revue #767 (0bd90c42, point 3) : une issue indéterminée ne se refuse pas. Son COMMIT a peut-être été appliqué ;
+// la refuser masquerait l'issue (« refusee » pour l'agent alors que le journal porte l'application). Seule la
+// réconciliation la clôt.
+export function refuserPropositionAgent(compte:string,planche:string,id:string,empreinte:string):"refusee"|"absente"|"indeterminee"{
+  const a=propositionsAgents.reserver(compte,planche,id,empreinte);if(!a)return "absente";
+  if(a.indeterminee){a.fermer("indeterminee");return "indeterminee";}
+  a.fermer("refusee");return "refusee";
 }
 
 export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {

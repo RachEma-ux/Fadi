@@ -385,6 +385,11 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     let espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(coupe(true)).mockImplementationOnce(async()=>{throw new Error("base injoignable");});
     expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
     espion.mockRestore();
+    // Une issue indéterminée ne se refuse pas (contre-revue #767, point 3) : elle reste à réconcilier.
+    const refus=await a.post(`/sandbox/agents/propositions/maison/${p.id}/refuser`).send({empreinte:p.empreinte});
+    expect(refus.status).toBe(409);
+    expect(refus.body).toEqual({error:"indeterminee"});
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions[0]).toMatchObject({id:p.id,indeterminee:true});
     const plusTard=Date.now()+60*60*1000;
     let horloge=vi.spyOn(Date,"now").mockReturnValue(plusTard);
     try{
