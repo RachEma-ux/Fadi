@@ -26,7 +26,7 @@ export function parcoursNavigateur(modele: Modele, filtres: FiltresNavigateur, d
     const resultat: LigneNavigateur[] = [];
     for (const o of Object.values(c.occurrences)) {
       const d = modele.definitions[o.definition];
-      const balise = o.balise ? modele.annotations.balises[o.balise] : undefined;
+      const balise = o.balise ? modele.annotations?.balises[o.balise] : undefined;
       const chemin = [...parents, o.id];
       const nomPropre = o.nom ?? d?.nom ?? "";
       const nom = o.nom ?? `${d?.nom ?? objetSansNom} (${o.id})`;
@@ -72,7 +72,7 @@ export function motifRemonteeNavigateur(modele: Modele, chemin: readonly Id[], l
   for (let i = 0; i < chemin.length; i++) {
     const o = c.occurrences[chemin[i]!];
     if (!o) return "absent";
-    if (o.verrouille || (o.balise && modele.annotations.balises[o.balise]?.verrouillee)) return "verrouille";
+    if (o.verrouille || (o.balise && modele.annotations?.balises[o.balise]?.verrouillee)) return "verrouille";
     if (i === chemin.length - 1) break; // remonter une occurrence précise d'un composant partagé est valable
     if ((references.get(o.definition) ?? 0) > 1) return "partage";
     const d = modele.definitions[o.definition];

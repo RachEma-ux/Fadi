@@ -2124,7 +2124,7 @@ export function NavigateurPlanche({
   }, [menu]);
   const ligneMenu = menu && arbre.find((n) => cleCheminNavigateur(n.chemin) === menu.cle);
   const isoleLigne = (id: Id, chemin: readonly Id[]) => isolement?.ids.length === 1 && isolement.ids[0] === id && cleCheminNavigateur(isolement.chemin) === cleCheminNavigateur(chemin);
-  const balises = Object.values(modele.annotations.balises).sort((a, b) => a.nom.localeCompare(b.nom));
+  const balises = Object.values(modele.annotations?.balises ?? {}).sort((a, b) => a.nom.localeCompare(b.nom));
   /** Zone de dépôt d'une ligne : bord haut / bas = à côté (même parent), milieu = dedans. */
   const zoneDe = (e: EvenementGlisse<HTMLElement>): "dans" | "avant" | "apres" => {
     const r = e.currentTarget.getBoundingClientRect();
