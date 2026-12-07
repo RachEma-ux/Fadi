@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, grouper, modeleVide, v3 } from "@parcours/sandbox-planche-model";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock("../db/client.js", () => ({ pool: { query } }));
@@ -28,6 +28,22 @@ describe("F23.2 · quantités du modèle enregistré", () => {
     expect(await a.appelerOutil("planche_quantites",{plancheId:"a4"})).toMatchObject({
       erreur:false,contenu:{version:4,etat:"non_evalue",quantites:null},
     });
+  });
+  it("annonce le dépassement en unités partagées et ne livre ni total ni lignes tronqués",async()=>{
+    const ids=[...Object.keys(modele.racine.faces),...Object.keys(modele.racine.aretes)];
+    const t=grouper(modele,ids,{nom:"Panneau répété",genre:"composant"});
+    const o=t.modele.racine.occurrences[t.occurrence]!;
+    const trop={...t.modele,racine:{...t.modele.racine,
+      occurrences:Object.fromEntries(Array.from({length:10_000},(_,i)=>{
+        const id="o-"+i; return [id,{...o,id}];
+      })),
+    }};
+    query.mockResolvedValueOnce({rows:[{...fiche,modele:trop}]}).mockResolvedValueOnce({rows:[]});
+    const r=await a.appelerOutil("planche_quantites",{plancheId:"a4"});
+    expect(r).toMatchObject({erreur:false,contenu:{version:4,etat:"non_evalue",motif:"budget_metres_depasse",quantites:null}});
+    expect(r.contenu).not.toHaveProperty("total");
+    expect(r.contenu).not.toHaveProperty("lignes");
+    expect(r.contenu).not.toHaveProperty("encombrement");
   });
   it("hors portée : journal anonyme sans lire de Planche",async()=>{
     query.mockResolvedValueOnce({rows:[]});

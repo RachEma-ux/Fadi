@@ -14,7 +14,7 @@ import { z } from "zod";
 import {
   catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
-  dansPorteeJeton, lireModelePlanche, metre, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  dansPorteeJeton, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
@@ -176,7 +176,10 @@ async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantit
   if (!quantites) return { contenu: { ...fiche(l), unite: "m", modele: l.modele }, erreur: false };
   const modele = lireModelePlanche(l.modele);
   if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible", quantites: null }, erreur: false };
-  const mesures = metre(modele, { portee: "tout" });
+  const borne = metrePourAgent(modele);
+  if (!borne.ok) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue",
+    motif: borne.motif, quantites: null }, erreur: false };
+  const mesures = borne.mesures;
   const volumeEtat = mesures.total.volume === null ? "non_evalue" : mesures.total.volumesEvalues < mesures.total.nombre ? "partiel" : "evalue";
   return { contenu: { ...fiche(l), source: "version_enregistree", etat: "evalue",
     unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { ...mesures.total, volumeEtat }, encombrement: mesures.encombrement,
