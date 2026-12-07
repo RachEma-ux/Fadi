@@ -18,3 +18,8 @@ export * from "./business-checks.js";
 export * from "./documents.js";
 export * from "./example-report.js";
 export * from "./portees.js";
+export * from "./reference-modele.js";
+export * from "./reference-etude-studio.js";
+export * from "./contrat-etudes-studio-k5.js";
+export * from "./contrat-livrables-modele-k4.js";
+export * from "./portfolio-projet.js";

@@ -70,3 +70,10 @@ Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL
 CE-01 : proposition de résolution pour zone, composition, analyse, rendu et export documentée pour revue. L’historique des zones reste à arbitrer.
 
 Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.
+
+## Voie D2 / S04–P01 — tranche de réception privée (7.12.2026)
+
+- Base GitHub vérifiée `339b047936dea5305b4e6d5f5634a92b668643f4` (`-studio-k`), visa #692 / 7469707046. Maquette avant code : [Portfolio](MAQUETTE-D2-PORTFOLIO.md).
+- Validation K4/K5 mutualisée dans domain-model, façades Web conservées. Route privée par dossier et volet dans la vue d’ensemble du Parcours, en dehors des 21 étapes. Une version enregistre des références et empreintes immuables, pas une copie des conclusions ou fichiers ; relecture autorisée à chaque consultation. Le registre n’est pas simulé par le produit.
+- **Activation des résultats en attente de source métier qualifiée** : les dossiers Studio approuvent un manifeste de publication mais pas l'ensemble dossier + conclusions exactes K5 ; aucun registre K4 de cette portée n’est raccordé. Document, scénario S03, visa d’observation et partage de projet ne constituent pas une décision K4/K5.
+- Migration additive `0042_portfolio_projet.sql` réservée par Claude (#692 / 7470121075), séparée de l’autorité métier. Aucun stockage n’est créé opportunément par la route ; sans table ou sans autorité, elle reste non évaluée et aucune écriture n’est acceptée.

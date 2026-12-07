@@ -27,6 +27,7 @@ import { LibraryFold, SiteQualitiesFold } from "../programmation/ProgrammeCase";
 import { ProgrammeTransferFold } from "../programmation/ProgrammeTransferFold";
 import { HarmoniePanel, HarmonieToast, type HarmonieTab } from "./HarmoniePanel";
 import { StepForm } from "./StepForm";
+import { PortfolioProjet } from "./PortfolioProjet";
 import { useReachable } from "../../components/SyncIndicator";
 
 // Le moteur de l'Atelier (scripts, markup, feuille de style) n'est chargé qu'à la première ouverture des étapes 10 / 11 ou de l'Atelier.
@@ -460,6 +461,7 @@ export function ParcoursModule({ projectId }: { projectId: string }) {
         <section className="overview-head">
           <div className="overview-kicker">PARCOURS DU PROJET</div>
           <BaseDocuments project={project} />
+          {project?.id === projectId ? <PortfolioProjet key={projectId} dossier={projectId} /> : null}
           <h1>Étude du potentiel de la parcelle</h1>
           <p className="overview-sub">Un flux métier unique, de la parcelle existante jusqu’à la décision puis à l’engagement du projet.</p>
           <div className="overview-progress">

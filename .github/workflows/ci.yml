@@ -1947,6 +1947,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-barre.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Portfolio privé du dossier (D2, S04 + P01) — volet hors des 21 étapes, résultats validés seulement, « non évalué » sans autorité K4/K5, création refusée, anglais (apps/web/e2e/parcours-portfolio.mjs, base de recette jetable)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/parcours-portfolio BASE_URL=http://localhost:3001 FADI_RECETTE_DB_JETABLE=1 node apps/web/e2e/parcours-portfolio.mjs 2>&1 | tee -a e2e.log
       - name: Recette des barres d'outils de la Planche — bouton « Outils », barres d'opérations flottantes (apps/web/e2e/planche-barre-outils.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

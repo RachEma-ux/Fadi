@@ -6,6 +6,7 @@ import { ARCHIVE_IMPORT_LIMIT, ArchiveError, archiveFileName, normalizeImportedP
 import { db } from "../db/client.js";
 import { projectEffectiveAccess, projects, projectSteps, projectSupportGrants, stepFiles, users } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { portfolioRouter } from "./portfolio.js";
 import { newId } from "../lib/ids.js";
 import { ensureOwnerParticipation } from "../lib/project-access-db.js";
 import { EMPTY_STEP_CONTENT, PARCOURS_STEPS, exampleBaseDocuments } from "../data/parcours.js";
@@ -236,6 +237,7 @@ projectsRouter.post("/:projectId/copies", async (req, res) => {
 
 // --- Étapes du Parcours (module Parcours) et répartition (module Programmation)
 projectsRouter.use("/:projectId/steps", parcoursStepsRouter);
+projectsRouter.use("/:projectId/portfolio", portfolioRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);

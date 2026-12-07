@@ -70,3 +70,9 @@ Preuves locales : typecheck, build, quatre tests de géométrie/contrat et recet
 La proposition CE-01 se trouve dans le complément des deux moteurs. La réouverture d’une composition historique nécessite un arbitrage sur les révisions de zone disponibles ; le démonstrateur utilise la révision active. Le test P.118 peut produire une capture de la figure par la variable OUT.
 
 Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
+
+## Reprise D2 / S04–P01 (7.12.2026)
+- Voir [maquette](MAQUETTE-D2-PORTFOLIO.md) et STATUS. Base exacte `339b0479`, après K2–K5. Dictionnaire EN cumulatif avec D1 ; pas de dépendance de code aux scénarios S03.
+- Stockage : `apps/api/src/db/migrations/0042_portfolio_projet.sql` réservé dans #7470121075. Vérifier l'ordre à l'intégration avec les migrations des autres voies ; la version précédente de l'application ignore la table, aucun retour arrière destructif.
+- Pour activer des sources : fournir `AutoritePortfolio` portée dossier/projet par les décisions qualifiées, vérifier rôle et accès individuel dans les trois opérations, relire séparément décision et contenu exact, traiter retrait/péremption, refuser sans trace probante. Le montage application prend volontairement l'autorité non qualifiée ; pas de mode de démonstration activable en production.
+- `parcours-portfolio.mjs` prouve le fonctionnement produit **sans** autorité : grille, clavier, mobile, auth, refus. `apps/api/scripts/recette-portfolio-fixture.mts` est réservé à la boucle locale et à une base réellement jetable D2 ; seul ce banc injecte l’autorité de synthèse pour qualifier transactions, concurrence, historique et retraits. Son succès ne prouve pas l’existence d'une approbation réelle.
