@@ -78,7 +78,12 @@ etapes_ci() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk -v mode="
     else if (n > 0 && ind > dash) blk = blk $0 "\n"
     else { fin(); if (mode == "squelette") print }
     if (n > 0) {
-      if ($0 ~ /matrix\.shard == /) { s = $0; sub(/.*matrix\.shard == ./, "", s); sub(/[^a-z0-9-].*/, "", s); sh = s }
+      # Toutes les tranches nommées par l étape, condition composée comprise (a ou b).
+      l = $0
+      while (match(l, /matrix\.shard == .[a-z0-9-]+/)) {
+        t = substr(l, RSTART + 17, RLENGTH - 17); if (index(" " sh " ", " " t " ") == 0) sh = (sh == "" ? t : sh " " t)
+        l = substr(l, RSTART + RLENGTH)
+      }
       l = $0
       while (match(l, /apps\/web\/e2e\/[A-Za-z0-9_.-]+\.m[jt]s/)) {
         f = substr(l, RSTART, RLENGTH); if (index(rec " ", " " f " ") == 0) rec = rec " " f
@@ -88,9 +93,10 @@ etapes_ci() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk -v mode="
   }
   END { fin() }'; }
 # « recette tranche » d'après le ci.yml d'un commit.
-tranches_de() { etapes_ci "$1" recettes | cut -f1,2 | tr '\t' ' '; }
+# Une recette lancée par plusieurs étapes ou dans plusieurs tranches garde toutes ses tranches (liste séparée par « , »).
+tranches_de() { etapes_ci "$1" recettes | cut -f1,2 | awk -F'\t' '{ gsub(/ /, ",", $2); print $1 " " $2 }'; }
 declare -A tranche_main
-while read -r f t; do tranche_main[$f]=$t; done < <(tranches_de "$main")
+while read -r f t; do tranche_main[$f]="${tranche_main[$f]:+${tranche_main[$f]},}$t"; done < <(tranches_de "$main")
 
 declare -A sha fichiers groupes tranches motif
 # groupes_de <liste de fichiers> : groupes « un seul à la fois » touchés.
@@ -107,12 +113,12 @@ groupes_de() {
 # nouvelle tranche).
 tranches_touchees() {
   local e t="" x y; declare -A tr=()
-  while read -r x y; do [ -n "$x" ] && tr[$x]=$y; done < <(tranches_de "$2")
+  while read -r x y; do [ -n "$x" ] && tr[$x]="${tr[$x]:+${tr[$x]},}$y"; done < <(tranches_de "$2")
   for e in $(grep -E "$re_e2e" <<< "$1"); do t+=" ${tr[$e]:-${tranche_main[$e]:-toutes}}"; done
   if grep -Eq "$re_ci" <<< "$1"; then
     t+=" $(comm -3 <(etapes_ci "$3" recettes | sort) <(etapes_ci "$2" recettes | sort) | sed 's/^\t//' | cut -f2 | xargs)"
   fi
-  tr ' ' '\n' <<< "$t" | sed '/^$/d' | sort -u | xargs
+  tr ' ,' '\n\n' <<< "$t" | sed '/^$/d' | sort -u | xargs
 }
 # analyser <n> <sha> : remplit fichiers/groupes/tranches[n], ou motif[n] si la PR est écartée.
 analyser() {

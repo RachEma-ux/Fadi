@@ -32,8 +32,17 @@ jobs:
         run: |
           node apps/web/e2e/d.mjs
           node apps/web/e2e/e.mjs
+      - name: Recette g en planche
+        if: ${{ matrix.shard == 'planche' }}
+        run: node apps/web/e2e/g.mjs
+      - name: Recette g en p2
+        if: ${{ matrix.shard == 'p2' }}
+        run: node apps/web/e2e/g.mjs
+      - name: Recette h, condition composée
+        if: ${{ matrix.shard == 'atelier' || matrix.shard == 'complements' }}
+        run: node apps/web/e2e/h.mjs
 EOF
-for f in apps/web/e2e/a.mjs apps/web/e2e/b.mjs apps/web/e2e/c.mjs apps/web/e2e/d.mjs apps/web/e2e/e.mjs apps/web/e2e/lib-x.mjs z.txt x1.txt \
+for f in apps/web/e2e/a.mjs apps/web/e2e/b.mjs apps/web/e2e/c.mjs apps/web/e2e/d.mjs apps/web/e2e/e.mjs apps/web/e2e/g.mjs apps/web/e2e/h.mjs apps/web/e2e/lib-x.mjs z.txt x1.txt \
   apps/web/src/modules/sandbox/planche/Planche.tsx apps/web/src/modules/sandbox/messages.ts apps/web/src/lib/i18n/en.json \
   apps/api/src/db/migrations/0001_init.sql; do ecrire "$f" base; done
 valider base
@@ -72,9 +81,12 @@ ci_sed 22 "s#run: node apps/web/e2e/a.mjs#run: OUT=x node apps/web/e2e/a.mjs#"
 branche 23 main apps/web/e2e/c.mjs
 # #24 : seconde recette d'une étape qui en lance deux (tranche p2, pas « toutes »).
 branche 24 main apps/web/e2e/e.mjs
+# #25 : g.mjs, lancée en planche et en p2 ; #26 : h.mjs, condition composée atelier ou complements (revue Codex D de #768).
+branche 25 main apps/web/e2e/g.mjs
+branche 26 main apps/web/e2e/h.mjs
 
 { echo '['; sep=""
-  for n in $(seq 1 24); do
+  for n in $(seq 1 26); do
     draft=false; base=main; [ $n = 3 ] && draft=true; [ $n = 4 ] && base=pr1
     printf '%s{"n":%s,"draft":%s,"base":"%s","sha":"%s"}\n' "$sep" $n $draft $base "$(git rev-parse pr$n)"; sep=,
   done; echo ']'; } > prs.json
@@ -97,6 +109,11 @@ attendu "paire refusée #11 + #22"
 absent "paire refusée #16 + #22"
 attendu "paire refusée #16 + #24 : recettes e2e dans la même tranche (p2/p2)"
 absent "paire refusée #11 + #24"
+attendu "paire refusée #23 + #25 : recettes e2e dans la même tranche (planche/"
+attendu "paire refusée #16 + #25 : recettes e2e dans la même tranche (p2/"
+attendu "paire refusée #18 + #26 : recettes e2e dans la même tranche (atelier/"
+attendu "paire refusée #19 + #26 : recettes e2e dans la même tranche (complements/"
+absent "paire refusée #11 + #26"
 attendu "paire refusée #18 + #19 : 1 fichier(s) commun(s) dont .github/workflows/ci.yml ; les deux sur ci.yml"
 absent "paire refusée #11 + #18"
 absent "paire refusée #16 + #19"
@@ -104,7 +121,7 @@ attendu "exclue #6 en conflit avec main"
 attendu "exclue #15 tête ancienne (4 fusions de main absentes, max 3)"
 attendu "proposition : #1 + #2 (têtes vérifiées : #1 $(git rev-parse pr1 | cut -c1-12), #2 $(git rev-parse pr2 | cut -c1-12))"
 attendu "#1 + #2, #1 + #7"
-attendu "(+81)"
+attendu "(+103)"
 attendu "paire refusée #9 + #16 : matrice : conflit #9 × #16"
 attendu "exclue #17 matrice : conflit avec main"
 attendu "exclue #20 matrice : Analyse indisponible"
