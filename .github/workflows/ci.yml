@@ -1234,6 +1234,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-atelier-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-atelier-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette charpente native à partir de la toiture (F08.9, apps/web/e2e/planche-charpente-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de coupe (F08, lot 2) — porte Mise en page O et Maj+O, trait de scie saisi, placement guillotine, résumé et plan dans la vue, non évalué sans trait, plans-de-coupe.pdf (apps/web/e2e/planche-plan-decoupe.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

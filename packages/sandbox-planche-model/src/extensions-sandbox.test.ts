@@ -37,7 +37,7 @@ describe("Extensions du Sandbox — liste", () => {
   it("regroupe des outils existants : « Bois et menuiserie » (12 outils, 10 commandes, 2 panneaux) et « Volumes et solides » (7 outils)", () => {
     const bois = EXTENSIONS_SANDBOX.find((x) => x.id === "bois")!;
     const volumes = EXTENSIONS_SANDBOX.find((x) => x.id === "volumes")!;
-    expect(contenuExtension(bois)).toEqual({ outil: 12, commande: 10, panneau: 2 });
+    expect(contenuExtension(bois)).toEqual({ outil: 13, commande: 10, panneau: 2 });
     expect(contenuExtension(volumes)).toEqual({ outil: 7, commande: 0, panneau: 0 });
     expect(extensionDeCle("panneau:debit")?.id).toBe("bois");
     expect(extensionDeCle("outil:ligne")).toBeUndefined();
@@ -68,7 +68,7 @@ describe("Extensions du Sandbox — choix du compte", () => {
     expect(entreeOfferte("outil", "panneau", choix)).toBe(false);
     expect(entreeOfferte("outil", "union", choix)).toBe(true);
     expect(entreeOfferte("outil", "ligne", choix)).toBe(true);
-    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 24 - 27);
+    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 25 - 27);
   });
 
   it("retient le geste du compte tel quel, même quand il rejoint le réglage d'origine", () => {

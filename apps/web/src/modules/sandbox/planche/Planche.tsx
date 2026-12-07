@@ -869,6 +869,8 @@ import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
 import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
+import { apercuCharpenteCourant, trouverToitureCharpente, type EtatCharpente, type ParametresCharpente } from "@parcours/sandbox-planche-model";
+import { BarreCharpenteBois, charpenteVide, lireCharpente } from "./barre-charpente-bois";
 import { BarrePercagesBois, libellePercagesBois, lirePercagesBois, videPercagesBois } from "./barre-percages-bois";
 import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
 import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
@@ -1569,6 +1571,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
   const caissonRef = useRef<ParametresOutilCaisson | null>(null);
   const agencementRef = useRef<ParametresOutilAgencement | null>(null);
+  const charpenteRef = useRef<ParametresCharpente | null>(null);
+  const [saisieCharpente, setSaisieCharpente] = useState(charpenteVide);
   const percagesBoisRef = useRef<ParametresOutilPercagesBois | null>(null);
   const [saisiePercagesBois, setSaisiePercagesBois] = useState(videPercagesBois);
   const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
@@ -1910,6 +1914,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
       ...(agencementRef.current ? { parametresAgencement: agencementRef.current } : {}),
+      ...(charpenteRef.current ? { parametresCharpente: charpenteRef.current } : {}),
       ...(percagesBoisRef.current ? { parametresPercagesBois: percagesBoisRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
@@ -8787,6 +8792,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
   const outilCaissonActif = outilId === "caisson" || outilId === "boite-en-caisson";
   const outilAgencementActif = outilId === "facades-tiroirs" || outilId === "lineaire-niche";
+  const outilCharpenteActif = outilId === "charpente-bois";
+  const pCharpente = useMemo(() => outilCharpenteActif ? lireCharpente(saisieCharpente) : null, [outilCharpenteActif,saisieCharpente]);
+  useEffect(() => { charpenteRef.current = pCharpente; rafraichir(); }, [pCharpente,rafraichir]);
+  const eCharpente = outilCharpenteActif ? (etatMachineRef.current as EtatCharpente | null) ?? {} : {};
+  const mCharpente = hist.present.modele, sCharpente = vue.selection ?? [];
+  const tCharpente = outilCharpenteActif ? trouverToitureCharpente(mCharpente,eCharpente.cible??(sCharpente.length===1?sCharpente[0]:undefined)) : undefined;
+  const nCharpente = tCharpente ? mCharpente.racine.occurrences[tCharpente.occurrence]?.niveau : undefined;
   const outilPercagesBoisActif = outilId === "quincaillerie-percages";
   const outilBoisActif = outilCaissonActif || outilAgencementActif || outilPercagesBoisActif;
   useEffect(() => {
@@ -19208,6 +19220,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresAgencement !== null}
           confirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })}/>
       )}
+      {outilCharpenteActif && <BarreCharpenteBois s={saisieCharpente} changer={setSaisieCharpente}
+        toiture={tCharpente} niveau={nCharpente?mCharpente.annotations?.niveaux?.[nCharpente]?.nom:undefined}
+        erreur={eCharpente.erreur} lecture={readOnly} valide={pCharpente!==null}
+        apercu={apercuCharpenteCourant(eCharpente,{modele:mCharpente,selection:sCharpente,...(pCharpente?{parametresCharpente:pCharpente}:{})})}
+        configurer={configurerOutil}/>}
       {outilPercagesBoisActif && <BarrePercagesBois s={saisiePercagesBois} onSaisie={setSaisiePercagesBois} catalogue={catalogueCaisson}
         lecture={readOnly} valide={parametresPercagesBois!==null} onConfirmer={()=>envoyer({genre:"touche",touche:"Entree",etat:"enfoncee"})}
         svgDisponible={svgBoisCourant!==null} onSvg={()=>{if(svgBoisCourant)telechargerFichier(new Blob([svgBoisCourant],{type:"image/svg+xml"}),"gabarit-percages.svg");}}/>}

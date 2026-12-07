@@ -1340,6 +1340,15 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Select a native roof, then preview the timber axes.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les pièces de charpente rejoignent le Débit de la Planche.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 9", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",

@@ -198,6 +198,8 @@ export * from "./comparaison-documentaire.js";
 export * from "./catalogue-caissons.js";
 export type { ParametresOutilCaisson } from "./outils/caisson.js";
 export type { ParametresOutilAgencement } from "./outils/agencement-bois.js";
+export * from "./charpente-bois.js";
+export { apercuCharpenteCourant, MOTIFS_CHARPENTE, type EtatCharpente } from "./outils/charpente-bois.js";
 export * from "./quincaillerie-percages-bois.js";
 export * from "./quincaillerie-percages-natif.js";
 export * from "./commande-bois.js";

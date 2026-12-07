@@ -79,3 +79,9 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
 - La quincaillerie entre à la liste de débit avec sa référence, sa version, sa source et sa quantité.
 - Sorties d'atelier (F08.8, menu par familles Maj+S) : plan d'atelier J, liste de commande A4 Maj+J.
 - Détail et vérifications : `docs/planche/analyses/F08-PERCAGES-SORTIES-ATELIER.md`.
+
+## § 9 — Charpente depuis la toiture native (F08.9)
+
+Dans la porte Bâtiment, Maj+B puis **8**, la barre Charpente reprend la toiture native sélectionnée (type, niveau et côté d’égout). Saisir l’entraxe, les deux sections et leur provenance, puis demander un aperçu. Sans ces données, aucune pièce n’est évaluée. Les axes de chevrons et de pannes sablières/faîtières viennent du même calcul que dans l’Atelier. Le choix de l’égout est pris dans la toiture native. Poser crée un groupe de pièces dans la Planche, visible au Débit ; la toiture d’origine reste inchangée, y compris sa signature. La pose entière s’annule en un pas.
+
+Toiture plate, type non pris en charge ou toiture modifiée à la main : refus explicite. Fermes, liteaux et pannes intermédiaires : non évalués. Ce parcours ne dimensionne pas la structure.

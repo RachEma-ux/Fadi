@@ -51,7 +51,7 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
 
   it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères » et la famille Modification F02 et les familles Métrés F11 et Assistants F23), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
     expect(Object.keys(surMesure).sort()).toEqual([
-      "aligner", "allonger", "axes-affichage", "boite-en-caisson", "caisson", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-tiroirs",
+      "aligner", "allonger", "axes-affichage", "boite-en-caisson", "caisson", "charpente-bois", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "facades-tiroirs",
       "lineaire-niche", "lire-pente", "liste-commande-bois", "menuiserie", "metres", "onglet", "origine-composant", "panneau", "plan-atelier-bois", "plan-travail", "plan-verrou", "plier", "pousser", "profile",
       "projeter-face", "propositions", "quincaillerie-percages", "rampe", "rapporteur", "rendre-coplanaire", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent",
       "reperes-liste", "sol-plinthes", "suivez", "vue-normale",
