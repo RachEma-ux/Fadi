@@ -45,6 +45,13 @@ describe("BD-6.1 — purge des données techniques", () => {
       .resolves.toMatchObject({ ignore: "verrou-occupe", sessions: 0 });
   });
 
+  it("accepte la limite technique integer de PostgreSQL pour la rétention Studio et refuse son dépassement", () => {
+    expect(configRetention({ FADI_RETENTION_STUDIO_JOBS_JOURS: "2147483647" }).studioJobsJours).toBe(2_147_483_647);
+    expect(() => configRetention({ FADI_RETENTION_STUDIO_JOBS_JOURS: "2147483648" })).toThrow(
+      /FADI_RETENTION_STUDIO_JOBS_JOURS.*integer de PostgreSQL/,
+    );
+  });
+
   it("Studio est désactivé à l'installation et utilise les lots et le verrou de rétention une fois activé", async () => {
     const seules = {
       FADI_RETENTION_SESSIONS_JOURS: "desactive",
@@ -54,6 +61,7 @@ describe("BD-6.1 — purge des données techniques", () => {
     expect(retentionActive(configRetention({ ...seules, FADI_RETENTION_STUDIO_JOBS_JOURS: "  " }))).toBe(false);
     expect(retentionActive(configRetention({ ...seules, FADI_RETENTION_STUDIO_JOBS_JOURS: "desactive" }))).toBe(false);
     expect(() => configRetention({ ...seules, FADI_RETENTION_STUDIO_JOBS_JOURS: "-1" })).toThrow(/FADI_RETENTION_STUDIO_JOBS_JOURS/);
+    expect(() => configRetention({ ...seules, FADI_RETENTION_STUDIO_JOBS_JOURS: "1.5" })).toThrow(/FADI_RETENTION_STUDIO_JOBS_JOURS/);
     const config = configRetention({ ...seules, FADI_RETENTION_STUDIO_JOBS_JOURS: "17" });
     expect(retentionActive(config)).toBe(true);
 
