@@ -134,7 +134,7 @@
       "fiche": "docs/geodata/sources/feenway-barometre-casablanca.json",
       "edition": "Baromètre FeenWay Casablanca du 30 octobre 2026",
       "periode": "Annonces en ligne du 28 février au 30 octobre 2026",
-      "preuve_documentaire": "Le dossier Prix consigne la déclaration CC BY 4.0 dans le JSON-LD du baromètre et l'attribution demandée avec lien. Le contour de la commune relève de l'ODbL. Le registre Prix marque cette édition active. Le registre universel maintient MA-FEEN en requalification avec les huit droits inconnus.",
+      "preuve_documentaire": "Le dossier Prix consigne la déclaration CC BY 4.0 dans le JSON-LD du baromètre et l'attribution demandée avec lien. Le contour de la commune relève de l'ODbL. Le registre Prix marque la source FeenWay active et la rattache à la fiche de Casablanca. Le statut de l'édition et ses droits se vérifient séparément. Le registre universel maintient MA-FEEN en requalification avec les huit droits inconnus.",
       "source_producteur": "https://www.feenway.com/prix-immobilier/casablanca",
       "livraison": "Prix demandés dans les annonces, agrégats publiés recopiés. Le CSV d'archive contient 66 lignes, dont 64 agrégats recoupés et deux indicateurs ville. Le GeoJSON contient une géométrie pour la commune de Casablanca. Les quartiers commerciaux dépourvus de limites publiées restent tabulaires.",
       "non_qualifie": "Les droits des annonces, des photos, des API et des produits amont demandent leurs propres preuves. Une comparaison entre deux éditions attend une seconde édition qualifiée. Les prix demandés, transactions et références fiscales restent distincts. L'agrégat FeenWay se lit séparément de ses contributeurs pour éviter le double comptage.",
