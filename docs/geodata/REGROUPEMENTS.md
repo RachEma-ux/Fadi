@@ -1,0 +1,13 @@
+# Sources de regroupement GeoData
+
+Le lot SRC-0c reprend les sources de la [PR #769 au SHA 9e9228d5](https://github.com/RachEma-ux/Fadi/tree/9e9228d5ca9d205eddcbd5c43cc31d464774b9f2/analyses/concepts/donnees-source-v4) et le [visa PR-S1](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7473832285).
+
+| Fichier livré | Provenance et transformation |
+| --- | --- |
+| `natures.json` | `natures-109.json` (blob `fc447a6985dbca896aadee47286df5607ff476c9`) et les définitions du concept V4.2 §4.3. Ajout du schéma de livraison et du tableau de définitions. Les lignes, chaînes d’origine, écarts et comptes de contrôle de la source sont conservés. Le rang principal est la nature du champ `nature`. L’ordre de `natures_supplementaires` donne les rangs suivants. |
+| `referentiels-logiques.json` | Copie exacte de #769 (blob `edac8a3b4a3fdd13c5936986ecf3d52759746293`), avec les pistes dans l’ordre fourni. |
+| `matrice-metier.json` | Copie exacte du fichier fourni par Roch (blob `97e170dc2eacead7b70de075c13dbb47471d9a1b`). Le statut reste `proposition_soumise_validation`. Les règles de chaque rattachement restent « à valider ». |
+
+La nature et l’origine documentent le tri. Elles ne qualifient ni les droits, ni l’opposabilité, ni la couverture. Les domaines métier par famille se lisent à partir de la matrice. Le fichier de familles de la maquette de proposition ne constitue pas une deuxième projection.
+
+`node scripts/geodata/verifier-regroupements.mjs` contrôle les identifiants, les rattachements, les rangs et les compteurs documentaires. Les paires de références qui partagent plusieurs sous-familles sont comptées une fois. Le contrôle utilise exclusivement les fichiers du dépôt.
