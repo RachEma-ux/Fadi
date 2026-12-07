@@ -4,9 +4,9 @@ function interp(s, ctx){ return s.replace(/\{\{\s*([\w.$]+)\s*\}\}/g, (_,p)=>{co
 function rendre(node, ctx){
   if (node.nodeType===3){ node.textContent = interp(node.textContent, ctx); return; }
   if (node.nodeType!==1) return;
-  if (node.tagName==='SC-FOR'){
+  if (node.tagName==='SC-FOR' || (node.tagName==='TEMPLATE' && node.hasAttribute('list'))){
     const m=/\{\{\s*([\w.$]+)\s*\}\}/.exec(node.getAttribute('list')); const liste=get(ctx,m[1])||[]; const as=node.getAttribute('as');
-    const frag=document.createDocumentFragment(); const tpl=[...node.childNodes];
+    const frag=document.createDocumentFragment(); const tpl=[...(node.tagName==='TEMPLATE'?node.content.childNodes:node.childNodes)];
     liste.forEach((it,i)=>{ const c={...ctx,[as]:it,$index:i}; tpl.forEach(t=>{const k=t.cloneNode(true); frag.appendChild(k); rendre(k,c);}); });
     node.replaceWith(frag); return;
   }
