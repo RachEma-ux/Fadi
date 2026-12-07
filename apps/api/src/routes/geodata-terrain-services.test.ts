@@ -262,11 +262,11 @@ describe("services numériques du terrain (TER-04)", () => {
     const perte = () => Object.assign(new Error("Connection terminated unexpectedly"), { code: "57P01" });
     // Client dont le COMMIT est exécuté (ou annulé) puis « perdu » : l'erreur arrive comme une coupure de la connexion.
     // Enveloppe simple, pas un Proxy : le client de la base de test a une propriété `query` figée (invariant de Proxy).
-    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean) => ({
+    const coupeAuCommit = (c: import("pg").PoolClient, commitReussi: boolean, erreur: () => Error = perte) => ({
       query: async (texte: unknown, ...reste: unknown[]) => {
         if (texte !== "COMMIT") return (c.query as (...x: unknown[]) => unknown).call(c, texte, ...reste);
         await c.query(commitReussi ? "COMMIT" : "ROLLBACK");
-        throw perte();
+        throw erreur();
       },
     }) as unknown as import("pg").PoolClient;
     const etat = async (id: string) => (await pool.query("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [id])).rows[0].etat;
@@ -291,6 +291,17 @@ describe("services numériques du terrain (TER-04)", () => {
       expect(existsSync(join(racine, "exports", reussi))).toBe(true);
       expect(await traiterUnExport(c, stockage)).toBe(true);
       expect(await etat(annule)).toBe("pret");
+      // 3. COMMIT appliqué puis 08007 (issue de transaction inconnue, revue de Dot) : connexion perdue, octets gardés.
+      const inconnu = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      await expect(traiterUnExport(coupeAuCommit(c, true, () => Object.assign(new Error("transaction resolution unknown"), { code: "08007" })), stockage)).rejects.toThrow(/resolution unknown/);
+      expect(await etat(inconnu)).toBe("pret");
+      expect(await reconcilierExports(c, stockage)).toBe(0);
+      expect(existsSync(join(racine, "exports", inconnu))).toBe(true);
+      // 4. COMMIT appliqué puis une autre erreur : l'état est relu avant d'effacer ; « prêt » garde ses octets, sans échec.
+      const autreErreur = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      expect(await traiterUnExport(coupeAuCommit(c, true, () => Object.assign(new Error("erreur inattendue au COMMIT"), { code: "XX000" })), stockage)).toBe(true);
+      expect(await etat(autreErreur)).toBe("pret");
+      expect(existsSync(join(racine, "exports", autreErreur))).toBe(true);
     } finally { c.release(); }
   });
 

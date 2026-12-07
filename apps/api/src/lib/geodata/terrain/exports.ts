@@ -106,6 +106,7 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
     "SELECT id, terrain_version_id, format, emprise, equidistance FROM geodata_terrain_exports WHERE etat = 'en_attente' ORDER BY cree_le LIMIT 1 FOR UPDATE SKIP LOCKED")).rows;
   if (!t) { await c.query("COMMIT"); return false; }
   const dossier = `exports/${t.id}`;
+  let commitEnvoye = false;
   try {
     const s = await sourcePubliee(c, t.terrain_version_id);
     await mkdir(stockage.chemin(dossier), { recursive: true });
@@ -140,13 +141,21 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
     const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
     await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $2, nom_fichier = $3, taille = $4, empreinte = $5, pret_le = now(), expire_le = now() + interval '24 hours' WHERE id = $1",
       [t.id, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
+    commitEnvoye = true;
     await c.query("COMMIT");
   } catch (e) {
-    // Connexion perdue (pendant le travail ou sur l'accusé du COMMIT) : l'issue de la transaction est inconnue. Les octets
-    // sont gardés et le tour remonte ; `reconcilierExports`, sur une connexion neuve, relit l'état avant d'effacer quoi que
-    // ce soit (sinon un COMMIT réussi dont l'accusé se perd laisserait un export « prêt » sans fichier).
+    // Connexion perdue (pendant le travail ou sur l'accusé du COMMIT, dont 08007) : l'issue de la transaction est
+    // inconnue. Les octets sont gardés et le tour remonte ; `reconcilierExports`, sur une connexion neuve, relit l'état
+    // avant d'effacer quoi que ce soit (sinon un COMMIT réussi dont l'accusé se perd laisserait un export « prêt » sans
+    // fichier).
     if (connexionPerdue(e)) throw e;
     await c.query("ROLLBACK").catch(() => undefined);
+    // Erreur sur le COMMIT lui-même : rien n'est effacé sans preuve de non-validation, relue sur la connexion (une erreur
+    // de relecture remonte, octets gardés).
+    if (commitEnvoye) {
+      const [l] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [t.id])).rows;
+      if (l?.etat === "pret") return true;
+    }
     await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
     await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', motif_echec = $2 WHERE id = $1 AND etat = 'en_attente'", [t.id, ((e as Error).message || String(e)).slice(0, 2000)]);
   }
