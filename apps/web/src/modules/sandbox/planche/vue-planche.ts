@@ -1556,6 +1556,16 @@ export class VuePlanche {
    * poignées (glisser une poignée règle la boîte, le coin opposé reste fixe). `null` efface. Rien n'est visé par les
    * outils : l'accrochage aux points mesurés passe par le contexte des outils.
    */
+  /** Recette (#771) : identifiants des références dessinées dans la vue. */
+  referencesDessinees(): string[] {
+    return this.groupeReferences.children.flatMap((e) => (typeof e.userData["reference"] === "string" ? [e.userData["reference"] as string] : []));
+  }
+
+  /** Recette (#771) : un nuage de points est-il posé dans la vue ? */
+  nuageDessine(): boolean {
+    return this.nuage !== null;
+  }
+
   poserNuage(n: NuageVue | null): void {
     this.nuage = n;
     this.dessinerNuage(n?.boite ?? null);

@@ -1222,6 +1222,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la liste des opérations du volume (F04, lots 2 et 4) — liste en Info entité, désactiver une source en un pas et Annuler, aperçu provisoire puis abandon sans écriture, résultat du recalcul hors fil en un pas (apps/web/e2e/planche-volume-operations.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-operations node apps/web/e2e/planche-volume-operations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du recalcul des volumes hors fil (F04, lot 4) — vrai Worker Manifold, même résultat et même fermeture que le fil principal, abandon sans écriture (apps/web/e2e/planche-volume-worker.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-worker node apps/web/e2e/planche-volume-worker.mjs 2>&1 | tee -a e2e.log
       - name: Recette du panneau (F08, lot 0) — Maj+B, 1 et 2 ; panneau posé en trois clics, Info entité (chant, cote de débit, fil), repères dans la vue, refus de Déclarer en panneau (apps/web/e2e/planche-panneau.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
