@@ -144,8 +144,15 @@ export function PanneauNuage({
           </div>
           <p className="planche-nuage-resultat" data-planche-nuage-resultat={resultat ? "plan" : "choisis"}>{resultat ?? t("planche.nuage.choisis", { n: String(choisis) })}</p>
           {planDisponible&&<div className="planche-debit-barre" role="group" aria-label={t("planche.nuage.plan.poser")}>
-            <button type="button" data-planche-nuage-poser="travail" onClick={()=>poserPlan("travail")}>{t("planche.nuage.plan.travail")}</button>
-            <button type="button" data-planche-nuage-poser="face" onClick={()=>poserPlan("face")}>{t("planche.nuage.plan.face")}</button>
+            {(["plan-travail-nuage","poser-face-nuage"] as const).map(id=>{
+              // Règle d'or D-202 (revue Codex de #775) : commandes du registre, pictogramme et raccourci propres.
+              const cc=COMMANDES_NUAGE.find(x=>x.id===id)!,dd=disponibilite(id),tt=cc.raccourci.split(",").pop()!.trim();
+              return <button key={id} type="button" disabled={!dd.disponible} data-planche-nuage-poser={id==="plan-travail-nuage"?"travail":"face"} data-planche-commande={id}
+                title={`${t(cc.libelle)} (${afficherRaccourci(cc.raccourci)})${dd.motif?` — ${t(dd.motif)}`:""}`} aria-label={t(cc.libelle)}
+                onClick={()=>poserPlan(id==="plan-travail-nuage"?"travail":"face")}>
+                <Pictogramme picto={cc.picto}/> {t(cc.court)} <kbd>{afficherRaccourci(tt)}</kbd>
+              </button>;
+            })}
           </div>}
         </>
       )}

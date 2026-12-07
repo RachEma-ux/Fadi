@@ -12772,6 +12772,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [polyNuage, setPolyNuage] = useState<readonly PointRecadrageNuage[]|null>(null);
   const [traceNuage, setTraceNuage] = useState<readonly PointRecadrageNuage[]|null>(null);
   const [planNuagePose, setPlanNuagePose] = useState<{contexte:string;choisis:readonly Vec3[];candidat:Extract<ReturnType<typeof proposerPosePlanNuage>,{ok:true}>}|null>(null);
+  // Plan ajusté courant, lu par la disponibilité des commandes de pose (déclarée plus haut que son calcul).
+  const planNuageCourantRef = useRef<Extract<ReturnType<typeof proposerPosePlanNuage>,{ok:true}>|null>(null);
   const importNuageEnCours = useRef<AbortController|null>(null);
   const annulerTraceNuage = useCallback(()=>{ setTraceNuage(null); setErreurNuage(null); },[]);
   useEffect(()=>() => importNuageEnCours.current?.abort(), [indexPlanches.courante]);
@@ -12961,7 +12963,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       });
     }
   };
-  const disponibiliteCommandeNuage = (id: IdCommandeNuage) => disponibiliteNuage(id, { nuage: nuageCourant !== null, choisis: choisisNuage.length });
+  const disponibiliteCommandeNuage = (id: IdCommandeNuage) => disponibiliteNuage(id, { nuage: nuageCourant !== null, choisis: choisisNuage.length, plan: planNuageCourantRef.current !== null, lecture: readOnly });
   // --- Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026) -------------------------------------------
   // Les éléments sont lus en base à chaque ouverture du panneau ; « Poser » remplit l'outil Mur ou Baie et le choisit.
   // L'élément reste nommé dans la barre de l'outil tant que ses valeurs n'ont pas été changées à la main.
@@ -15432,6 +15434,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerNuage = (id: IdCommandeNuage) => {
     setPanneau("nuage");
     if (id === "nuage" || !disponibiliteCommandeNuage(id).disponible) return;
+    if (id === "plan-travail-nuage" || id === "poser-face-nuage") return poserPlanNuage(id === "plan-travail-nuage" ? "travail" : "face");
     const r = proposerPosePlanNuage(choisisNuage);
     if (!r.ok || !contexteNuage) {
       effacerAjustementNuage();
@@ -15442,6 +15445,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setResultatNuage(t("planche.nuage.resultat", { n: String(r.plan.points), moyen: String(Math.round(r.plan.ecartMoyen * 1000)), max: String(Math.round(r.plan.ecartMax * 1000)) }));
   };
   const planNuageCourant=planNuagePose?.contexte===contexteNuage && planNuagePose?.choisis===choisisNuage ? planNuagePose.candidat : null;
+  planNuageCourantRef.current=planNuageCourant;
   const poserPlanNuage=(type:"travail"|"face")=>{
     const r=planNuageCourant;
     if(!r || readOnly)return;

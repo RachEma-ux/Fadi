@@ -211,6 +211,10 @@ const mm = /écart quadratique moyen (\d+) mm, plus grand écart (\d+) mm/.exec(
 check("Maj+N : plan ajusté sur 6 points, écarts de quelques millimètres", !!mm && res.includes("6 points choisis") && Number(mm[1]) <= 3 && Number(mm[2]) <= 4, res);
 await page.screenshot({ path: `${OUT}/plan-ajuste.png` });
 const avantPose=await page.evaluate(()=>({pas:window.fadiPlanche.pas(),faces:Object.keys(window.fadiPlanche.modele().racine.faces)}));
+// Règle d'or D-202 (revue Codex de #775) : les deux poses sont des commandes du registre, pictogramme et raccourci propres.
+const poses=await pan.locator("[data-planche-nuage-poser]").evaluateAll(bs=>bs.map(b=>({id:b.getAttribute("data-planche-commande"),picto:!!b.querySelector("svg"),kbd:b.querySelector("kbd")?.textContent??""})));
+check("poser comme plan de travail ou comme face : commandes avec pictogramme et raccourci (Maj+I A, Maj+I Maj+A)",
+  poses.length===2&&poses[0].id==="plan-travail-nuage"&&poses[1].id==="poser-face-nuage"&&poses.every(p=>p.picto&&p.kbd.length>0)&&poses[0].kbd!==poses[1].kbd,JSON.stringify(poses));
 await pan.locator('[data-planche-nuage-poser="travail"]').click();
 const repereAjuste=await page.evaluate(()=>window.fadiPlanche.contexteTravail().contexte.repere);
 check("le plan ajusté devient le plan de travail natif", Math.abs(repereAjuste?.z?.x??0)>.99,JSON.stringify(repereAjuste));

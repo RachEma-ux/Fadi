@@ -1266,7 +1266,7 @@ export function disponibiliteLot(id: IdCommandeLot, s: { readonly jeu: boolean; 
  * Nuage de points (cas 4, lot C4, étape 7f : D10-F23a-009) : un panneau ; ajuster un plan exige trois points mesurés
  * choisis au moins. Rien n'est écrit dans le dessin : permis en lecture seule.
  */
-export type IdCommandeNuage = "nuage" | "ajuster-plan-nuage";
+export type IdCommandeNuage = "nuage" | "ajuster-plan-nuage" | "plan-travail-nuage" | "poser-face-nuage";
 export interface CommandeNuage {
   readonly id: IdCommandeNuage;
   readonly picto: Pictogramme;
@@ -1274,7 +1274,7 @@ export interface CommandeNuage {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
+export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage", "plan-travail-nuage", "poser-face-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
 
 /**
  * Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) : une commande, toujours disponible ; elle associe l'appareil
@@ -1554,9 +1554,14 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "decliner-coloris", ...depuisRegistre("decliner-coloris"), libelle: "planche.coloris.commande" },
 ];
 
-export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
+export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number; readonly plan?: boolean; readonly lecture?: boolean }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
+  // Poser le plan ajusté écrit dans le dessin (plan de travail ou face) : un plan ajusté courant, hors lecture seule.
+  if (id === "plan-travail-nuage" || id === "poser-face-nuage") {
+    if (s.lecture) return { disponible: false, motif: "planche.nuage.motif.lecture" };
+    return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.plan" };
+  }
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
 }
 
