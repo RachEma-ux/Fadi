@@ -6,8 +6,8 @@ import { projeterPlan, svgPlan, type PlanProjete } from "./plan-vectoriel.js";
 import { v3, type Vec3 } from "./vecteur.js";
 import { ecrireZip } from "./zip.js";
 
-type FacadeId = "nord" | "est" | "sud" | "ouest";
-type ProvenanceRepere = "nord-declare" | "axes-du-dessin";
+export type FacadeId = "nord" | "est" | "sud" | "ouest";
+export type ProvenanceRepere = "nord-declare" | "axes-du-dessin";
 export interface CadrageFacadeCommune {
   readonly centreX: number;
   readonly centreY: number;
@@ -81,4 +81,34 @@ export function archiverFacadesCommunes(f: FacadesCommunes, date: Date, images: 
   return ecrireZip([...f.vues.map((v) => ({ nom: v.fichier, donnees: encode.encode(v.svg) })), ...sorties,
     { nom: "facades.json", donnees: encode.encode(JSON.stringify({ ...manifeste,
       ...(sorties.length ? { images: sorties.map(({ nom, passe, facade }) => ({ fichier: nom, passe, facade })) } : {}) }, null, 2)) }], date);
+}
+
+/** Cadre et repère papier persistés ; aucun objet ni scène dupliqués. */
+export interface FacadePlacee {
+  readonly id: FacadeId;
+  readonly repere: ProvenanceRepere;
+  readonly axeVue: Vec3;
+  readonly cadre: CadrageFacadeCommune;
+}
+const AXES: Readonly<Record<FacadeId,string>> = {nord:"+Y",est:"+X",sud:"−Y",ouest:"−X"};
+const TITRES: Readonly<Record<FacadeId,string>> = {nord:"Nord",est:"Est",sud:"Sud",ouest:"Ouest"};
+
+export function estFacadePlacee(v: unknown): v is FacadePlacee {
+  if (!v || typeof v !== "object") return false;
+  const f=v as Partial<FacadePlacee>, a=f.axeVue, c=f.cadre;
+  return !!f.id && Object.hasOwn(AXES,f.id) && (f.repere==="axes-du-dessin" || f.repere==="nord-declare") &&
+    !!a && [a.x,a.y,a.z].every(Number.isFinite) && Math.abs(a.z)<1e-8 && Math.abs(Math.hypot(a.x,a.y)-1)<1e-6 &&
+    !!c && [c.centreX,c.centreY,c.largeur,c.hauteur].every(Number.isFinite) && c.largeur>0 && c.hauteur>0;
+}
+export function titreFacadePlacee(f: FacadePlacee, libelles?: Partial<Record<FacadeId,string>>): string {
+  return f.repere==="axes-du-dessin"?AXES[f.id]:(libelles?.[f.id] ?? TITRES[f.id]);
+}
+export function projeterFacadePlacee(m: Modele, f: FacadePlacee): PlanProjete {
+  const {centreX:x,centreY:y,largeur,hauteur}=f.cadre;
+  const cadre={min:{x:x-largeur/2,y:y-hauteur/2},max:{x:x+largeur/2,y:y+hauteur/2}};
+  const p=projeterPlan(m,{direction:f.axeVue,haut:v3(0,0,1)},{plan:null});
+  if (!p.cadre || p.cadre.min.x<cadre.min.x-1e-7 || p.cadre.min.y<cadre.min.y-1e-7 ||
+      p.cadre.max.x>cadre.max.x+1e-7 || p.cadre.max.y>cadre.max.y+1e-7)
+    return {traits:[],poches:[],cadre:null};
+  return {...p,traits:p.traits.filter(t=>t.classe!=="cache"),cadre};
 }

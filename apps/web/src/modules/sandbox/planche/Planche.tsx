@@ -25,6 +25,8 @@ import {
   configurerTexte3D,
   groupesFacesCoupe,
   facadesEchelleCommune,
+  preparerFacadesC24,
+  diagnostiquerContoursC24,
   archiverFacadesCommunes,
   type PasseImageFacade,
   lireGrilleLiee,
@@ -892,6 +894,8 @@ import { modifierChantierFeuille } from "@parcours/sandbox-planche-model";
 import { PanneauGabaritsDocumentaires } from "./panneau-gabarits-documentaires";
 import { creerFeuilleDepuisGabarit, etatsGabaritDocumentaire, lierRoleDocumentaire, preparerPermisModificatif } from "@parcours/sandbox-planche-model";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
+import { FicheObjetUi } from "./fiche-objet-ui";
+import { poserHabillageFeuille, retirerHabillageFeuille, exporterPerspectiveVectorielle } from "@parcours/sandbox-planche-model";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
@@ -7231,6 +7235,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [apercuPlan, setApercuPlan] = useState<ApercuPlan | null>(null);
   const [motifChoisiEtat, setMotifChoisi] = useState<string | null>(null);
   const [erreurPlan, setErreurPlan] = useState<string | null>(null);
+  const [apercuPoseFacades, setApercuPoseFacades] = useState<string | null>(null);
+  const [contourC24, setContourC24] = useState<{planche: string; plan: string} | null>(null);
+  const [afficherContourC24, setAfficherContourC24] = useState(false);
   const [facadesImages, setFacadesImages] = useState(false);
   const [facadesOccupe, setFacadesOccupe] = useState(false);
   const facadesOccupeRef = useRef(false);
@@ -7242,14 +7249,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const motifChoisi = motifsPlan.some((x) => x.id === motifChoisiEtat) ? motifChoisiEtat : (motifsPlan[0]?.id ?? null);
   const calculerPlan = (o: OptionsPlan = optionsPlan): ApercuPlan => {
     const m = hist.present.modele;
-    const DIRECTIONS: Record<Exclude<SourcePlan, "courante">, { direction: Vec3; haut?: Vec3 }> = {
+    const cam = vueRef.current?.etatCamera();
+    if (o.source === "perspective") {
+      const r = hoteRef.current?.getBoundingClientRect();
+      const proche = vueRef.current?.distanceProche();
+      const haut = vueRef.current?.hautCamera();
+      const exporte = cam ? exporterPerspectiveVectorielle(m, { ...cam, ...(proche !== undefined ? { proche } : {}), ...(haut ? { haut } : {}) }, {
+        traits: TRAITS_PLAN, cachees: o.cachees, label: t("planche.plan.perspective-sans-echelle"),
+        ...(r && r.height > 0 ? { aspect: r.width / r.height } : {}),
+      }) : null;
+      return exporte ? { svg: exporte.svg, classes: exporte.classes, motifs: 0, vide: false }
+        : { svg: "", classes: 0, motifs: 0, vide: true };
+    }
+    const DIRECTIONS: Record<Exclude<SourcePlan, "courante" | "perspective">, { direction: Vec3; haut?: Vec3 }> = {
       dessus: { direction: { x: 0, y: 0, z: -1 }, haut: { x: 0, y: 1, z: 0 } },
       avant: { direction: { x: 0, y: 1, z: 0 } },
       droite: { direction: { x: -1, y: 0, z: 0 } },
       arriere: { direction: { x: 0, y: -1, z: 0 } },
       gauche: { direction: { x: 1, y: 0, z: 0 } },
     };
-    const cam = vueRef.current?.etatCamera();
     const vueP = o.source === "courante" ? (cam ? { direction: { x: cam.cible.x - cam.position.x, y: cam.cible.y - cam.position.y, z: cam.cible.z - cam.position.z } } : DIRECTIONS.dessus) : DIRECTIONS[o.source];
     const plan = o.coupe === "aucune" ? null : o.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[o.coupe] ?? planDeCoupeActif(m));
     const projete = projeterPlan(m, vueP, { plan });
@@ -7284,6 +7302,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "motifs-hachure") {
       setPanneau("plan-vectoriel");
       window.setTimeout(() => titreMotifsRef.current?.focus(), 0);
+      return;
+    }
+    if (id === "poser-facades-feuille") {
+      setApercuPoseFacades(indexPlanches.courante);
+      setPanneau("plan-vectoriel");
       return;
     }
     if (id === "exporter-facades-communes") {
@@ -7342,8 +7365,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "exporter-plan-svg") {
       const a = calculerPlan();
       setApercuPlan(a);
-      if (a.vide) return;
-      const fichier = `${nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}-1-${optionsPlan.echelle}.svg`;
+      if (a.vide) {
+        if (optionsPlan.source === "perspective") setErreurPlan(t("planche.plan.perspective-vide"));
+        return;
+      }
+      setErreurPlan(null);
+      const fichier = `${nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}${optionsPlan.source === "perspective" ? "-perspective" : `-1-${optionsPlan.echelle}`}.svg`;
       telechargerFichier(new Blob([a.svg], { type: "image/svg+xml;charset=utf-8" }), fichier);
       noterEmissionRef.current("SVG", fichier, "emission");
       setNotePlan(t("planche.plan.note.exporte", { fichier }));
@@ -7394,7 +7421,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
   // (C2, D5) Plan de coupe des trois vues côte à côte et du jeu de trois feuilles : le seul plan, ou celui choisi.
   const [planTrio, setPlanTrio] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ documentaire: { metreSource: t("planche.d7.metres-source"), sansSol: t("planche.d7.sans-sol"), materiauNonRenseigne: t("planche.d7.fini-inconnu"), soleilLegal: t("planche.d7.heure-legale"), soleilSolaire: t("planche.d7.heure-solaire") }, vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+  const [ficheObjetOuverte, setFicheObjetOuverte] = useState(false);
+  const [habillageFeuilleId, setHabillageFeuilleId] = useState<string | null>(null);
+  const cleHabillage = feuilleChoisie ? JSON.stringify([indexPlanches.courante, feuilleChoisie.id]) : null;
+  useEffect(() => {
+    if (panneau !== "feuilles" || readOnly || habillageFeuilleId !== cleHabillage) setHabillageFeuilleId(null);
+  }, [panneau, readOnly, cleHabillage, habillageFeuilleId]);
+  const libellesFeuille = (): LibellesFeuille => ({
+    ficheObjet: {
+      face: t("planche.feuilles.fiche.vue.face"), dessus: t("planche.feuilles.fiche.vue.dessus"),
+      coupe: t("planche.feuilles.fiche.vue.coupe"), isometrique: t("planche.feuilles.fiche.vue.isometrique"),
+      reference: t("planche.feuilles.fiche.cartouche.reference"), designation: t("planche.feuilles.fiche.cartouche.designation"),
+      dimensions: t("planche.feuilles.fiche.cartouche.dimensions"), nonRenseigne: t("planche.feuilles.fiche.non-renseigne"),
+    },
+    facadesPlacees: { nord:t("planche.c24.nord"), est:t("planche.c24.est"), sud:t("planche.c24.sud"), ouest:t("planche.c24.ouest") }, documentaire: { metreSource: t("planche.d7.metres-source"), sansSol: t("planche.d7.sans-sol"), materiauNonRenseigne: t("planche.d7.fini-inconnu"), soleilLegal: t("planche.d7.heure-legale"), soleilSolaire: t("planche.d7.heure-solaire") }, vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+  const preparationPoseFacades = useMemo(() => {
+    if (readOnly || panneau !== "plan-vectoriel" || apercuPoseFacades !== indexPlanches.courante || !feuilleChoisie) return null;
+    const r=preparerFacadesC24(hist.present.modele,feuilleChoisie.id,optionsPlan.echelle,libellesFeuille());
+    if (!r.ok) return r;
+    const svg=svgFeuille(composerFeuille(r.modele,r.modele.annotations!.feuilles![feuilleChoisie.id]!,libellesFeuille()));
+    return {...r,svg};
+  }, [readOnly,panneau,apercuPoseFacades,indexPlanches.courante,feuilleChoisie,hist.present.modele,optionsPlan.echelle]); // eslint-disable-line react-hooks/exhaustive-deps
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -7402,6 +7449,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const plansTrio = Object.values(hist.present.modele.annotations?.plansDeCoupe ?? {});
   const planTrioEffectif = planTrio && plansTrio.some((p) => p.id === planTrio) ? planTrio : plansTrio.length === 1 ? plansTrio[0]!.id : null;
   const disponibiliteCommandeFeuille = (id: IdCommandeFeuille) => {
+    if (id === "fiche-objet" && dans !== undefined) return { disponible: false, motif: "planche.feuilles.fiche.motif.racine" } as const;
     const w = feuilleChoisie?.fenetres.find((x) => x.id === fenetreChoisie);
     const liable = !!w && (!!w.lien || (!w.elevation && !!feuilleChoisie?.fenetres.some((x) => x.id !== w.id && !x.elevation && Math.abs(x.echelle - w.echelle) < 1e-9)));
     const derivable = w?.nature === "coupe" || w?.nature === "plan-etage";
@@ -7605,6 +7653,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [decocheesDxf, setDecocheesDxf] = useState<ReadonlySet<string>>(new Set());
   const cocheesDxf = new Set(feuillesListe.filter((f) => !decocheesDxf.has(f.id)).map((f) => f.id));
   const [contenuDxf, setContenuDxf] = useState<ContenuDxf>("feuille");
+  const [composantsEnBlocsDxf, setComposantsEnBlocsDxf] = useState(false);
+  const [rapportBlocsDxf, setRapportBlocsDxf] = useState<string | null>(null);
   const [erreurDxf, setErreurDxf] = useState<string | null>(null);
   const [noteDxf, setNoteDxf] = useState<string | null>(null);
   const disponibiliteCommandeDxf = (id: IdCommandeDxf) => disponibiliteDxf(id, { cochees: cocheesDxf.size });
@@ -7614,14 +7664,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const m = hist.present.modele;
     const fichiers: { nom: string; texte: string }[] = [];
     let vides = 0;
+    let definitions = 0, insertions = 0, aplaties = 0;
+    const opt = composantsEnBlocsDxf ? {
+      composantsEnBlocs: true,
+      rapportBlocs: (r: { readonly definitions:number; readonly insertions:number; readonly aplaties:number }) => {
+        definitions += r.definitions; insertions += r.insertions; aplaties += r.aplaties;
+      },
+    } : {};
+    setRapportBlocsDxf(null);
     for (const f of feuillesListe.filter((x) => cocheesDxf.has(x.id))) {
       const page = composerFeuille(m, f, libellesFeuille());
       if (gabaritLocalIncomplet(f, page)) return setErreurDxf(t("planche.d7.incomplet"));
       const base = nomFichierFeuille(motifNomsFeuilles, f, "dxf").replace(/\.dxf$/, "");
-      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(page) });
+      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille(), false, composantsEnBlocsDxf), opt) });
       else
         f.fenetres.forEach((w, i) => {
-          const texte = dxfVue(m, f, w.id, { separateur: LANGUE_INTERFACE === "en" ? "." : "," });
+          const texte = dxfVue(m, f, w.id, { ...opt,separateur: LANGUE_INTERFACE === "en" ? "." : "," });
           if (texte === null) vides++;
           else fichiers.push({ nom: `${base}-v${i + 1}.dxf`, texte });
         });
@@ -7631,6 +7689,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (fichiers.some((x) => relireDxf(x.texte)?.version !== "AC1015")) return setErreurDxf(t("planche.dxf.erreur.relecture"));
     setErreurDxf(null);
     for (const x of fichiers) telechargerFichier(new Blob([x.texte], { type: "application/dxf" }), x.nom);
+    if (composantsEnBlocsDxf) setRapportBlocsDxf(t("planche.dxf.rapport-blocs", {
+      definitions:String(definitions),insertions:String(insertions),aplaties:String(aplaties),
+    }));
     setNoteDxf(t(vides ? "planche.dxf.note.vides" : "planche.dxf.note.ecrits", { nombre: String(fichiers.length), noms: fichiers.map((x) => x.nom).join(", "), vides: String(vides) }));
   };
   /**
@@ -8466,6 +8527,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!disponibiliteCommandeFeuille(id).disponible) return;
     setPanneau("feuilles");
     const m = hist.present.modele;
+    if (id === "habiller-feuille") {
+      if (!feuilleChoisie) return;
+      setFicheObjetOuverte(false);
+      setEchelleVraie(false);
+      setCadrageDetail(null);
+      setCotation(null);
+      setReperage(null);
+      setHabillageFeuilleId(cleHabillage);
+      return;
+    }
+    setHabillageFeuilleId(null);
+    if (id === "fiche-objet") {
+      setEchelleVraie(false);
+      setFicheObjetOuverte(true);
+      return;
+    }
     // (C2, D5) Jeu de trois feuilles : une vue par feuille, les trois nouvelles seules cochées, en un pas.
     if (id === "preparer-jeu-trio") {
       if (!planTrioEffectif) return;
@@ -9414,6 +9491,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const sel = selectionRef.current;
     return sel.length === 1 && hist.present.modele.annotations?.plansDeCoupe[sel[0]!] ? sel[0]! : null;
   };
+  const diagnosticC24 = useMemo(() => contourC24?.planche === indexPlanches.courante
+    ? diagnostiquerContoursC24(hist.present.modele,contourC24.plan) : null,
+    [hist.present.modele, indexPlanches.courante, contourC24]);
+  const planDiagnosticActif = panneau === "info-entite" && diagnosticC24?.planId === planChoisi();
+  useEffect(() => {
+    const vue = vueRef.current;
+    const points = afficherContourC24 && planDiagnosticActif ? (diagnosticC24?.extremites.slice(0,48) ?? [])
+      .flatMap(({debut,fin},i) => [{point:debut,titre:`${i+1}A`},{point:fin,titre:`${i+1}B`}]) : [];
+    vue?.poserMarquesContourC24(points);
+    return () => vue?.poserMarquesContourC24([]);
+  }, [afficherContourC24,planDiagnosticActif,diagnosticC24]);
   const disponibiliteCommandeBalise = (id: IdCommandeBalise) =>
     disponibiliteBalise(id, {
       lecture: readOnly,
@@ -9522,7 +9610,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (id === "creer-faces-coupe" || id === "actualiser-faces-coupe") {
       const r = materialiserFacesCoupe(histRef.current.present.modele, plan, id === "creer-faces-coupe" ? "creer" : "actualiser");
-      if (!r.ok) { setMessage(t(`planche.scene.f10.erreur.${r.erreur}`)); return; }
+      if (!r.ok) {
+        if (r.erreur === "section-ouverte") {
+          setContourC24({planche:indexPlanches.courante,plan});
+          setAfficherContourC24(false);
+          setPanneau("info-entite");
+        }
+        setMessage(t(`planche.scene.f10.erreur.${r.erreur}`));
+        return;
+      }
+      setContourC24(null);
+      setAfficherContourC24(false);
       setPanneau("info-entite");
       return operer(t(`planche.scene.${id}`), () => ({ modele: r.modele, message: t("planche.scene.f10.fait", { n: String(r.faces) }) }));
     }
@@ -17201,7 +17299,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 cochees={cocheesDxf}
                 onCocher={(id, coche) => setDecocheesDxf((a) => { const n = new Set(a); if (coche) n.delete(id); else n.add(id); return n; })}
                 contenu={contenuDxf}
-                onContenu={setContenuDxf}
+                onContenu={contenu => { setContenuDxf(contenu); setRapportBlocsDxf(null); }}
+                composantsEnBlocs={composantsEnBlocsDxf}
+                onComposantsEnBlocs={v => { setComposantsEnBlocsDxf(v); setRapportBlocsDxf(null); }}
+                rapportBlocs={rapportBlocsDxf}
                 executer={executerDxf}
                 disponibilite={disponibiliteCommandeDxf}
                 erreur={erreurDxf}
@@ -17921,6 +18022,32 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "feuilles" && (
               <>
+              {ficheObjetOuverte && dans === undefined && <FicheObjetUi key={plancheCourante}
+                modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} libelles={libellesFeuille()}
+                projet={plancheDe(indexPlanches).nom} lecture={readOnly}
+                onFermer={() => setFicheObjetOuverte(false)}
+                onPreparer={r => {
+                  if (readOnly || !r.pages[0]) return;
+                  const avant = hist.present.modele;
+                  const op = operationFeuille({ ok: true, modele: r.modele, id: r.pages[0].fiche.id },
+                    t("planche.feuilles.fiche.preparer"), t("planche.feuilles.fiche.note", { n: String(r.pages.length) }));
+                  if (op?.ok) {
+                    setDecochees(new Set(Object.keys(avant.annotations?.feuilles ?? {})));
+                    setFeuilleChoisie(op.id);
+                    setFenetreChoisie(null);
+                  }
+                }}
+                onPdf={ids => {
+                  const m = hist.present.modele;
+                  const pages = ids.flatMap(id => m.annotations?.feuilles?.[id] ?? []);
+                  if (pages.length !== ids.length || pages.some(f => f.fenetres.length !== 4 ||
+                    composerFeuille(m,f,libellesFeuille()).fenetres.some(w => w.vide || w.perimee || w.depasse))) {
+                    setErreurFeuille(t("planche.feuilles.fiche.pdf-incomplet"));
+                    return;
+                  }
+                  void emettrePdf(pages, "fiches-objets.pdf");
+                }}
+              />}
               <PanneauGabaritsDocumentaires feuille={feuilleChoisie} composition={compositionFeuille} lecture={readOnly}
                 creer={(type, nom, echelle) => {
                   if (readOnly || (type === "modificatif" && !feuilleChoisie)) return;
@@ -17938,6 +18065,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 choisirFenetre={setFenetreChoisie} ouvrirReserve={(id)=>surReservePoseeRef.current(id)}
                 agir={(a)=>!readOnly && !!operationFeuille(modifierChantierFeuille(hist.present.modele,feuilleChoisie.id,a),t("planche.d8.titre"),null)} />}
               <PanneauFeuilles
+                habillagePapier={feuilleChoisie && habillageFeuilleId !== null && habillageFeuilleId === cleHabillage ? {
+                  poser: dessin => !!operationFeuille(poserHabillageFeuille(hist.present.modele, feuilleChoisie.id, dessin), t("planche.feuilles.habiller-feuille"), null)?.ok,
+                  retirer: id => !!operationFeuille(retirerHabillageFeuille(hist.present.modele, feuilleChoisie.id, id), t("planche.feuilles.habillage.retirer"), null)?.ok,
+                  fermer: () => setHabillageFeuilleId(null),
+                } : undefined}
                 feuilles={feuillesListe}
                 choisie={feuilleChoisie}
                 composition={compositionFeuille}
@@ -18027,6 +18159,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   facadesImages={facadesImages}
                   onFacadesImages={setFacadesImages}
                   facadesOccupe={facadesOccupe}
+                  compositionFacades={apercuPoseFacades === indexPlanches.courante && !readOnly ? (() => {
+                    const f=feuilleChoisie;
+                    const r=preparationPoseFacades;
+                    return <section data-planche-pose-facades aria-label={t("planche.plan.poser-facades-feuille")}>
+                      <p>{f ? f.nom : t("planche.c24.erreur.absent")}</p>
+                      {r?.ok && f ? <>
+                        <p>{t(`planche.c24.repere.${r.repere}`)} · 1:{r.echelle}</p>
+                        <div className="planche-plan-apercu">
+                          <img alt={t("planche.c24.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`} />
+                        </div>
+                        <button type="button" data-planche-confirmer-facades onClick={() => {
+                          const r=preparerFacadesC24(histRef.current.present.modele,f.id,optionsPlan.echelle,libellesFeuille());
+                          if (!r.ok || readOnly) return;
+                          operer(t("planche.plan.poser-facades-feuille"),()=>({modele:r.modele}));
+                          setApercuPoseFacades(null);
+                          setPanneau("feuilles");
+                        }}>{t("planche.c24.confirmer")}</button>
+                      </> : r && !r.ok && <p role="status">{t(`planche.c24.erreur.${r.erreur}`)}</p>}
+                      <button type="button" onClick={()=>setApercuPoseFacades(null)}>{t("planche.c24.fermer")}</button>
+                    </section>;
+                  })() : null}
                   onChoisir={(id) => { setMotifChoisi(id); setErreurPlan(null); }}
                   onModifierMotif={modifierUnMotif}
                   onAssocier={associerUnMotif}
@@ -18334,6 +18487,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     onPas={setPasCoupe}
                     pasGrille={pasGrillesFaces[plan.id] ?? lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.pas ?? 1}
                     onPasGrille={(pas) => setPasGrillesFaces((g) => ({ ...g, [plan.id]: pas }))}
+                    diagnosticContour={planDiagnosticActif && diagnosticC24 && diagnosticC24.total>0 ? (
+                      <section data-planche-diagnostic-contour>
+                        <p role="status">{t("planche.c24.contours", { n:String(diagnosticC24.total) })}</p>
+                        <button type="button" data-planche-localiser-contour aria-pressed={afficherContourC24}
+                          onClick={()=>setAfficherContourC24(x=>!x)}>{t(afficherContourC24?"planche.c24.masquer":"planche.c24.localiser")}</button>
+                        {afficherContourC24 && <ol>{diagnosticC24.extremites.slice(0,48).map(({debut,fin},i)=>{
+                          const coord=(p:Vec3)=>[p.x,p.y,p.z].map(x=>x.toFixed(3).replace(".",SEPARATEUR_DECIMAL)).join(" ; ");
+                          return <li key={i}>{i+1}A : {coord(debut)} · {i+1}B : {coord(fin)} m</li>;
+                        })}</ol>}
+                        {afficherContourC24 && diagnosticC24.total>48 && <p>{t("planche.c24.limite")}</p>}
+                      </section>
+                    ) : null}
                     grillePosee={lireGrilleLiee(groupesFacesCoupe(hist.present.modele, plan.id)[0])?.cotes.length ?? 0}
                     echelle={echelleCoupe}
                     onEchelle={setEchelleCoupe}
