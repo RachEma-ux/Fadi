@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import { ajouterRectangle,modeleVide,v3 } from "./index.js";
 import { lireDemandeProposition,simulerPropositionAgent } from "./agents-propositions.js";
-import { MAX_TRAVAIL_PROPOSITION } from "./agents-planche.js";
+import { MAX_DUREE_SIMULATION_PROPOSITION_MS,MAX_TRAVAIL_PROPOSITION,executerAblanc } from "./agents-planche.js";
 const m=ajouterRectangle(modeleVide(),v3(0,0,0),v3(2,0,0),v3(0,3,0)).modele;
 const face=Object.keys(m.racine.faces)[0]!,arete=Object.keys(m.racine.aretes)[0]!;
 const lot={versionBase:3,portee:{genre:"selection",ids:[face,...Object.keys(m.racine.aretes)]},demande:"Déplacer la face",
@@ -42,5 +42,16 @@ describe("proposition confirmée de Planche",()=>{
     const leger={...chaine,proposition:{...chaine.proposition,actions:[{action:"copier",params:{elements:tout,vecteur:[3,0,0],nombre:3}}]}};
     expect(simulerPropositionAgent(m,3,leger)).toMatchObject({ok:true});
     expect(MAX_TRAVAIL_PROPOSITION).toBeGreaterThan(5*3);
+  });
+  it("borne la durée de la simulation entière, contrôlée avant et après chaque étape (revue Codex A de #767)",()=>{
+    const d=lireDemandeProposition(lot)!;
+    const ids=[face,...Object.keys(m.racine.aretes)];
+    let t=0;
+    const lente=executerAblanc(d.proposition!,m,{portee:ids,selection:ids,controlerChaqueEtape:true,budget:true,horloge:()=>(t+=MAX_DUREE_SIMULATION_PROPOSITION_MS*0.75)});
+    expect(lente).toMatchObject({ok:false,refus:{genre:"budget",action:0}});
+    const rapide=executerAblanc(d.proposition!,m,{portee:ids,selection:ids,controlerChaqueEtape:true,budget:true,horloge:()=>0});
+    expect(rapide.ok).toBe(true);
+    // Sans budget (Planche locale), l'horloge n'est pas consultée.
+    expect(executerAblanc(d.proposition!,m,{horloge:()=>{throw new Error("horloge lue");}}).ok).toBe(true);
   });
 });

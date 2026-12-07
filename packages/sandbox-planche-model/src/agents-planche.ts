@@ -38,8 +38,12 @@ export const MAX_PORTEE = 10_000;
 /** Éléments traités par une proposition, toutes étapes cumulées (copies comprises : éléments × nombre). Mesure du 7.12 :
  * 500 copies de 5 éléments (2 500) prennent 7 s dans le fil de l’API, 1 000 éléments moins d’une seconde. */
 export const MAX_TRAVAIL_PROPOSITION = 1_000;
-/** Éléments créés par une proposition, toutes définitions comprises. */
+/** Éléments créés par une proposition, toutes définitions comprises, cumulés étape par étape (un élément créé puis
+ * effacé compte : le travail a eu lieu). */
 export const MAX_ELEMENTS_CREES_PROPOSITION = 1_000;
+/** Durée de la simulation entière d'une proposition d'agent (revue de #767) : contrôlée avant et après chaque étape,
+ * en plus des bornes de travail ; une étape seule reste bornée par MAX_TRAVAIL_PROPOSITION. */
+export const MAX_DUREE_SIMULATION_PROPOSITION_MS = 2_000;
 
 // ————————————————————————————————————————————————————————————— Catalogue
 
@@ -240,6 +244,8 @@ export interface OptionsAblanc {
   /** Borne cumulée de travail (revue Codex de #767) : une proposition d'agent est refusée avant de dépasser
    *  MAX_TRAVAIL_PROPOSITION éléments traités ou MAX_ELEMENTS_CREES_PROPOSITION éléments créés, toutes étapes comprises. */
   readonly budget?: boolean;
+  /** Horloge en millisecondes pour la borne de durée (défaut : `performance.now`) ; injectable pour les tests. */
+  readonly horloge?: () => number;
 }
 
 export type RefusAblanc =
@@ -295,8 +301,10 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   const tailleModele=(m:Modele)=>tailleContexte(m.racine)+Object.values(m.definitions).reduce((n,d)=>n+tailleContexte(d.contenu),0);
   const poids=(m:Modele,ids:readonly Id[])=>{const c=contexte(m,dans);return ids.reduce((n,id)=>{
     const o=c.occurrences[id];const d=o?m.definitions[o.definition]:undefined;return n+1+(d?tailleContexte(d.contenu):0);},0);};
-  const tailleInitiale=options.budget?tailleModele(modele):0;
-  let travail=0;
+  const horloge=options.horloge??(()=>performance.now());
+  const debut=options.budget?horloge():0;
+  let travail=0,crees=0;
+  const tropLong=()=>options.budget===true&&horloge()-debut>MAX_DUREE_SIMULATION_PROPOSITION_MS;
   const horsBudget=(i:number,quoi:string)=>refuser({genre:"budget",action:i,message:`Proposition trop lourde : ${quoi}.`});
   const resoudre = (v: unknown, i: number): unknown => {
     const un = (r: string): Id | readonly Id[] => {
@@ -312,6 +320,8 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   };
   for (const [i, a] of proposition.actions.entries()) {
     const def = PAR_ID.get(a.action)!;
+    if(tropLong())return horsBudget(i,`plus de ${MAX_DUREE_SIMULATION_PROPOSITION_MS} ms de simulation`);
+    const tailleAvant=options.budget?tailleModele(f.modele()):0;
     try {
       const args = def.parametres.map((q) => {
         const val = a.params[q.nom];
@@ -368,8 +378,11 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
         for(const id of b.crees)admis.add(id);
         avantEtape=apres;
       }
-      if(options.budget&&tailleModele(f.modele())-tailleInitiale>MAX_ELEMENTS_CREES_PROPOSITION)
-        return horsBudget(i,`plus de ${MAX_ELEMENTS_CREES_PROPOSITION} éléments créés`);
+      if(options.budget){
+        crees+=Math.max(0,tailleModele(f.modele())-tailleAvant);
+        if(crees>MAX_ELEMENTS_CREES_PROPOSITION)return horsBudget(i,`plus de ${MAX_ELEMENTS_CREES_PROPOSITION} éléments créés`);
+        if(tropLong())return horsBudget(i,`plus de ${MAX_DUREE_SIMULATION_PROPOSITION_MS} ms de simulation`);
+      }
       resultats.push(def.rend === "rien" ? null : (r as Id | readonly Id[] | null) ?? null);
     } catch (e) {
       if (e instanceof RefusPortee) return refusPortee(e.elements);
