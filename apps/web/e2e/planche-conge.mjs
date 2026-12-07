@@ -11,6 +11,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-conge node apps/web/e2e/planche-conge.mjs
  */
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -127,6 +128,7 @@ await vue.focus();
 await page.keyboard.press(" ");
 check("socle 4 × 3 × 1 dessiné (6 faces, forme fermée)", (await nbFaces()) === 6 && (await formeFermee()) === 0, String(await nbFaces()));
 const pas0 = await pas();
+const socleIntact = await modele();
 await page.locator("[data-planche-cadrer]").first().click();
 await page.waitForTimeout(300);
 
@@ -141,7 +143,7 @@ check("une chaîne fermée de 4 arêtes", (await attr("[data-planche-conge-chois
 check("4 coins à deux arêtes en onglet, aucun à trois", (await attr("[data-planche-conge-coins]", "data-deux")) === "4" && (await attr("[data-planche-conge-coins]", "data-planche-conge-coins")) === "0");
 check("24 nouvelles faces (4 bandes de 6)", (await attr("[data-planche-conge-nouvelles]", "data-planche-conge-nouvelles")) === "24");
 check("aperçu bleu : 24 facettes, rien de rouge", (await apercu())?.bleu === 24 && (await apercu())?.rouge === 0, JSON.stringify(await apercu()));
-check("rien n'est modifié par l'aperçu", (await pas()) === pas0 && (await nbFaces()) === 6);
+check("rien n'est modifié par l'aperçu", (await pas()) === pas0 && isDeepStrictEqual(await modele(), socleIntact));
 check("message d'aperçu", /Aperçu : congé de 0,12 m sur 4 arêtes \(6 segments/.test(await message()), await message());
 await page.screenshot({ path: `${OUT}/01-apercu-dessus.png` });
 
@@ -163,6 +165,7 @@ await racine.locator("[data-planche-conge-saisie='rayon']").fill("1,2");
 await page.waitForTimeout(200);
 check("rayon 1,20 : refusé, dit, « Appliquer » grisé", (await racine.locator("[data-planche-conge-erreur]").count()) === 1 && (await racine.locator("[data-planche-conge-appliquer]").isDisabled()), await racine.locator("[data-planche-conge-erreur]").first().textContent().catch(() => ""));
 check("arêtes refusées en rouge", ((await apercu())?.rouge ?? 0) > 0, JSON.stringify(await apercu()));
+check("rayon refusé : modèle et historique intégralement inchangés", isDeepStrictEqual(await modele(), socleIntact) && (await pas()) === pas0);
 await page.screenshot({ path: `${OUT}/02-refus.png` });
 await racine.locator("[data-planche-conge-saisie='rayon']").fill("0,12");
 await page.waitForTimeout(200);
@@ -176,7 +179,7 @@ check("message de fin", /Congé appliqué sur 4 arêtes : 24 nouvelles faces/.te
 check("panneau refermé", (await panneau.count()) === 0);
 await page.screenshot({ path: `${OUT}/03-applique.png` });
 await annulerTout(pas0);
-check("Ctrl+Z : retour au socle", (await nbFaces()) === 6 && (await pas()) === pas0);
+check("Ctrl+Z : retour exact au socle", isDeepStrictEqual(await modele(), socleIntact) && (await pas()) === pas0);
 
 // --- Coin de trois arêtes : onglet puis arrondi ---------------------------------------------------------------------------
 const coin = [...(await aretesOu("Math.abs(p.x - 4) < 1e-6 && Math.abs(p.y - 3) < 1e-6")), ...(await aretesOu("Math.abs(p.z - 1) < 1e-6 && Math.abs(p.x - 4) < 1e-6")), ...(await aretesOu("Math.abs(p.z - 1) < 1e-6 && Math.abs(p.y - 3) < 1e-6"))];
@@ -197,6 +200,7 @@ const nArrondi = Number(await attr("[data-planche-conge-nouvelles]", "data-planc
 check("coin arrondi : 18 facettes de bandes + 36 du triangle sphérique", nArrondi === 18 + 36, String(nArrondi));
 await racine.locator("[data-planche-conge-appliquer]").click();
 await page.waitForTimeout(250);
+check("raccord arrondi : arêtes réellement adoucies dans le modèle", Object.values((await modele()).racine.aretes).some((a) => a.adoucie));
 check("arrondi appliqué : forme fermée", (await nbFaces()) === 6 + 54 && (await formeFermee()) === 0, `${await nbFaces()} ${await formeFermee()}`);
 await page.screenshot({ path: `${OUT}/04-coin-arrondi.png` });
 await annulerTout(pas0);
@@ -209,6 +213,7 @@ await racine.locator("[data-planche-conge-choix='genre-chanfrein']").click();
 await racine.locator("[data-planche-conge-saisie='d1']").fill("0,2");
 await racine.locator("[data-planche-conge-saisie='d2']").fill("0,3");
 await page.waitForTimeout(150);
+check("chanfrein : distances dissymétriques affichées", (await racine.locator("[data-planche-conge-saisie='d1']").inputValue()) === "0,2" && (await racine.locator("[data-planche-conge-saisie='d2']").inputValue()) === "0,3");
 check("chanfrein : 1 nouvelle face", (await attr("[data-planche-conge-nouvelles]", "data-planche-conge-nouvelles")) === "1");
 await racine.locator("[data-planche-conge-appliquer]").click();
 await page.waitForTimeout(250);

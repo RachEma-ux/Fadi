@@ -65,6 +65,43 @@ const famille = async () => {
   await page.locator("[data-planche-deux-temps-commande='outil:courbe-bezier']").waitFor();
 };
 
+// Recette de diagnostic F03.R, indépendante de la suite verte tant que la perte de face est reproduite.
+if (process.env.FADI_RECETTE_F03_R === "1") {
+  try {
+    await famille();
+    await page.keyboard.press("b");
+    await page.waitForFunction(() => window.fadiPlanche.outil() === "courbe-bezier");
+    for (const p of [{x:0,y:0},{x:4,y:0},{x:4,y:3},{x:0,y:3},{x:0,y:0}]) await cliquer(p);
+    await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().racine.courbes).some(
+      (c) => c.controle?.type === "bezier" && c.controle.fermee));
+    const entree = await modele();
+    const faces = Object.keys(entree.racine.faces);
+    check("F03.R : contour Bézier fermé et une face initiale", faces.length === 1);
+    if (faces.length !== 1) throw new Error("Le témoin n'a pas produit la face initiale.");
+    await page.evaluate((ids) => window.fadiPlanche.choisir(ids), faces);
+    await famille();
+    await page.keyboard.press("w");
+    const panneau = page.locator("[data-planche-conge='2d']");
+    await panneau.waitFor();
+    await panneau.locator("[data-planche-conge-choix='genre-conge']").click();
+    await panneau.locator("[data-planche-conge-saisie='rayon']").fill("0,02");
+    const avant = await pas();
+    await page.screenshot({ path: `${OUT}/f03r-avant.png` });
+    await panneau.locator("[data-planche-conge-appliquer]").click();
+    await page.waitForFunction((p) => window.fadiPlanche.pas() === p + 1, avant);
+    const resultat = (await modele()).racine;
+    const arcs = Object.values(resultat.courbes).filter((c) => c.genre === "arc");
+    check("F03.R : la validation conserve une face et arrondit au moins un angle",
+      Object.keys(resultat.faces).length === 1 && arcs.length > 0,
+      JSON.stringify({faces:Object.keys(resultat.faces).length, arcs:arcs.length}));
+    await page.screenshot({ path: `${OUT}/f03r-apres.png` });
+    check("F03.R : aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+  } finally {
+    await browser.close();
+  }
+  process.exit(echecs ? 1 : 0);
+}
+
 // --- Porte Modification (Maj+Q) ---------------------------------------------------------------------------------------------
 await famille();
 const bez = (await page.locator("[data-planche-deux-temps-commande='outil:courbe-bezier']").textContent()) ?? "";

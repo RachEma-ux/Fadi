@@ -42,10 +42,13 @@ export function estTypeMur(id: Id, v: unknown): v is TypeMur {
     t["nom"].trim() !== "" &&
     t["nom"].length <= NOM_TYPE_MUR_MAX &&
     Array.isArray(t["couches"]) &&
-    t["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur")) &&
+    t["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur" || k === "materiau")) &&
     couchesValides(t["couches"] as CoucheMur[], epaisseurType({ couches: t["couches"] as CoucheMur[] }))
   );
 }
+
+/** Couche copiée champ à champ (la matière, facultative, seulement si elle est donnée : F12, lot 1d). */
+export const copieCouche = (c: CoucheMur): CoucheMur => ({ nom: c.nom, epaisseur: c.epaisseur, ...(c.materiau ? { materiau: c.materiau } : {}) });
 
 /** Types de la Planche, par nom. */
 export function typesMursTries(m: Modele): TypeMur[] {
@@ -72,7 +75,7 @@ export function creerTypeMur(m: Modele, nom: string, couches: readonly CoucheMur
   let id = "";
   const modele = modifierAnnotations(m, (a, nouvelId) => {
     id = nouvelId("y");
-    a.typesMurs[id] = { id, nom: nom.trim(), couches: couches.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur })) };
+    a.typesMurs[id] = { id, nom: nom.trim(), couches: couches.map((c) => copieCouche(c)) };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -92,7 +95,7 @@ export function typeDepuisMur(m: Modele, murId: Id, nom: string, couches?: reado
   const voulues = couches ?? couchesDuMur(w);
   const r = creerTypeMur(m, nom, voulues);
   if (!r.ok) return r;
-  if (JSON.stringify(voulues.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur }))) !== JSON.stringify(couchesDuMur(w))) {
+  if (JSON.stringify(voulues.map((c) => copieCouche(c))) !== JSON.stringify(couchesDuMur(w))) {
     const a = appliquerAuMur(r.modele, murId, r.modele.annotations!.typesMurs![r.id]!);
     return a.ok ? { ok: true, modele: a.modele, id: r.id } : { ok: false, erreur: a.erreur, murs: [murId] };
   }
@@ -140,7 +143,7 @@ function appliquerAuMur(m: Modele, murId: Id, t: TypeMur): { ok: true; modele: M
 export function modifierTypeMur(m: Modele, id: Id, changement: { readonly nom?: string; readonly couches?: readonly CoucheMur[] }): (ResultatTypeMur & { readonly ok: true; readonly nonReconstruits: readonly Id[]; readonly reconstruits: readonly Id[] }) | (ResultatTypeMur & { readonly ok: false }) {
   const t = m.annotations?.typesMurs?.[id];
   if (!t) return { ok: false, erreur: "absent" };
-  const suite: TypeMur = { id, nom: (changement.nom ?? t.nom).trim(), couches: (changement.couches ?? t.couches).map((c) => ({ nom: c.nom, epaisseur: c.epaisseur })) };
+  const suite: TypeMur = { id, nom: (changement.nom ?? t.nom).trim(), couches: (changement.couches ?? t.couches).map((c) => copieCouche(c)) };
   const e = controler(m, suite.nom, suite.couches, id);
   if (e) return { ok: false, erreur: e };
   let modele = modifierAnnotations(m, (a) => {
@@ -190,5 +193,5 @@ export function remplacerTypeMurs(m: Modele, murs: readonly Id[], type: Id): Res
 export function murConformeAuType(m: Modele, w: Mur): boolean | null {
   const t = w.type ? m.annotations?.typesMurs?.[w.type] : undefined;
   if (!t) return null;
-  return JSON.stringify(couchesDuMur(w)) === JSON.stringify(t.couches.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur })));
+  return JSON.stringify(couchesDuMur(w)) === JSON.stringify(t.couches.map((c) => copieCouche(c)));
 }

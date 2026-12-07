@@ -278,6 +278,27 @@ test('web : le noyau 3D partagé (lib/moteur-3d) n\'importe ni module, ni route,
   assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/moteur-3d → lib/api'), JSON.stringify(erreurs));
 });
 
+test('web : les primitives de calcul (lib/calcul, ADR-COMPUTE-01) n\'importent ni module, ni route, ni client d\'API, ni le noyau 3D ; les modules les importent', (t) => {
+  const erreurs = controler(t, {
+    'apps/web/src/lib/calcul/pool.ts': 'import { t } from "../../modules/studio/workers/traitements";\nimport { r } from "../../routes/Shell";\nimport { api } from "../api";\nimport { n } from "../moteur-3d/navigation";\nexport const p = [t, r, api, n];\n',
+    'apps/web/src/modules/studio/workers/traitements.ts': 'export const t = 1;\n',
+    'apps/web/src/routes/Shell.ts': 'export const r = 1;\n',
+    'apps/web/src/lib/api.ts': 'export const api = 1;\n',
+    'apps/web/src/lib/moteur-3d/navigation.ts': 'import { o } from "../calcul/ordonnanceur";\nexport const n = o;\n',
+    'apps/web/src/lib/calcul/ordonnanceur.ts': 'export const o = 1;\n',
+    'apps/web/src/modules/studio/taches/pool-studio.ts': 'import { o } from "../../../lib/calcul/ordonnanceur";\nexport const s = o;\n',
+    'apps/web/src/modules/sandbox/planche/reduction.ts': 'import { o } from "../../../lib/calcul/ordonnanceur";\nexport const s = o;\n',
+    'apps/web/src/modules/atelier/nouveau/planche/calcul.ts': 'import { o } from "../../../../lib/calcul/ordonnanceur";\nexport const s = o;\n',
+    'apps/web/src/modules/geodata/calcul.ts': 'import { o } from "../../lib/calcul/ordonnanceur";\nexport const s = o;\n',
+  });
+  assert.equal(erreurs.length, 5, JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/calcul → modules'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/calcul → routes'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/calcul → lib/api'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/calcul → lib/moteur-3d'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/moteur-3d → lib/calcul'), JSON.stringify(erreurs));
+});
+
 test('web : un point d\'entrée public déclaré dans la table ouvre la frontière, lui seul', (t) => {
   const table = sansExceptions();
   table.web = { ...TABLE.web, interfacesPubliques: { liste: ['modules/atelier/nouveau/planche/public'] } };

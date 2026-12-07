@@ -120,6 +120,9 @@ function inutilises(m: Modele): { readonly materiaux: Id[]; readonly balises: Id
       if (o.balise !== undefined) balises.add(o.balise);
     }
   }
+  // (F12, lot 1d) Matière d'une couche de type de mur ou de mur : employée même si aucun mur du type n'est posé.
+  for (const couches of [...Object.values(a.typesMurs ?? {}).map((t) => t.couches), ...Object.values(a.murs ?? {}).map((w) => w.couches ?? [])])
+    for (const c of couches) if (c.materiau !== undefined) materiaux.add(c.materiau);
   return { materiaux: Object.keys(a.materiaux).filter((id) => !materiaux.has(id)), balises: Object.keys(a.balises).filter((id) => !balises.has(id)) };
 }
 
