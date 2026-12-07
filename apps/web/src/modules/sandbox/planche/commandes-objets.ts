@@ -5,6 +5,7 @@
  */
 import { type Modele, type Pictogramme, contexte, definitionsAtteintes, entreeCommande, normaliserRaccourci } from "@parcours/sandbox-planche-model";
 import type { CleMessage } from "../messages";
+import { motifRemonteeNavigateur } from "./navigateur-objets";
 
 /** Pictogramme et raccourci d'une commande : lus au registre unique du Sandbox (`REGISTRE_SANDBOX`, lot 2), jamais recopiés. */
 function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly raccourci: string } {
@@ -157,6 +158,27 @@ export const COMMANDES_NAVIGATEUR: readonly CommandeNavigateur[] = [
   { id: "deplacer-vers", ...depuisRegistre("deplacer-vers"), libelle: "planche.menu.deplacer-vers" },
   { id: "renommer", ...depuisRegistre("renommer"), libelle: "planche.menu.renommer" },
 ];
+
+/** Actions contextuelles au chemin d'une seule ligne, sans nouveau raccourci ni nouvelle porte. */
+export const COMMANDES_LIGNE_NAVIGATEUR = [
+  { id: "cibler", libelle: "planche.navigateur.cibler" },
+  { id: "renommer", libelle: "planche.menu.renommer" },
+  { id: "remonter", libelle: "planche.navigateur.remonter" },
+  { id: "isoler", libelle: "planche.menu.isoler" },
+  { id: "masquer", libelle: "planche.menu.masquer" },
+  { id: "supprimer", libelle: "planche.navigateur.supprimer" },
+] as const satisfies readonly { readonly id: string; readonly libelle: CleMessage }[];
+
+export function disponibiliteRemonteeNavigateur(modele: Modele, chemin: readonly string[], lecture: boolean): Disponibilite {
+  switch (motifRemonteeNavigateur(modele, chemin, lecture)) {
+    case "lecture": return { disponible: false, motif: "planche.objets.motif.lecture" };
+    case "verrouille": return { disponible: false, motif: "planche.objets.motif.verrouille" };
+    case "racine": return { disponible: false, motif: "planche.navigateur.remontee-racine" };
+    case "partage": return { disponible: false, motif: "planche.navigateur.remontee-partage" };
+    case "absent": return { disponible: false, motif: "planche.navigateur.remontee-absent" };
+    case null: return { disponible: true, motif: null };
+  }
+}
 
 export function disponibiliteNavigateur(id: IdCommandeNavigateur, s: EtatSelectionObjets): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };

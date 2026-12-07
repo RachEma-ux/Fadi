@@ -1413,6 +1413,24 @@
 .sandbox-planche .planche-navigateur li.est-actif > button:first-of-type {
   font-weight: 600;
 }
+/* F05.2 : le filtre et son menu sont locaux au Navigateur, pas au menu de sélection du canevas. */
+.sandbox-planche .planche-navigateur-filtres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-navigateur-filtres label { display: grid; min-width: 0; }
+.sandbox-planche .planche-navigateur-filtres select { min-width: 0; }
+.sandbox-planche .planche-navigateur .est-parent-de-resultat > .planche-ligne-choix { opacity: 0.72; }
+.sandbox-planche .planche-navigateur-balise { display: inline-flex; align-items: center; gap: 0.25rem; }
+.sandbox-planche .planche-navigateur-balise > span {
+  inline-size: .68em; block-size: .68em; border: 1px solid currentColor; border-radius: 50%;
+}
+.sandbox-planche .planche-navigateur-menu-ligne { margin-inline-start: auto; }
+.sandbox-planche .planche-navigateur .planche-navigateur-menu li { display: block; }
+.sandbox-planche .planche-navigateur-menu { box-sizing: border-box; inline-size: min(17rem, calc(100vw - 16px)); min-inline-size: 0; max-block-size: calc(100dvh - var(--fd-barre-bas-reelle, 0px) - 16px); overflow-y: auto; }
+.sandbox-planche .planche-navigateur-menu small { display: block; white-space: normal; }
+.sandbox-planche .planche-navigateur-menu button[aria-disabled="true"] { display: grid; gap: 0.15rem; opacity: .65; cursor: not-allowed; }
 .sandbox-planche .planche-navigateur .est-masque {
   opacity: 0.55;
 }

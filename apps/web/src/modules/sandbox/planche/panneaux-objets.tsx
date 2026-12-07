@@ -17,7 +17,8 @@ import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
 import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
-import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
+import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
+import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
@@ -2022,71 +2023,108 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
 const TYPE_GLISSE = "application/x-fadi-planche-objet";
 
 export function NavigateurPlanche({
-  modele,
-  selection,
-  dans,
-  lecture,
-  commandes = [],
-  renommage = null,
-  onSelectionner,
-  onEntrer,
-  onCibler,
-  onMasquer,
-  onSupprimer,
-  onRenommer,
-  onFinRenommage,
-  onDeplacer,
+  modele, selection, dans, cheminContexte, lecture, isolement, commandes = [], renommage = null,
+  onSelectionner, onEntrer, onCibler, onMasquer, onSupprimer, onRenommer, onFinRenommage, onDeplacer,
+  onDemarrerRenommage, onRemonter, onIsoler,
 }: {
   modele: Modele;
   selection: readonly Id[];
   dans: Id | undefined;
+  cheminContexte: readonly Id[];
   lecture: boolean;
-  /** Commandes du Navigateur (O-4, règle d'or) : barre en tête de l'arbre. */
+  isolement: { readonly chemin: readonly Id[]; readonly ids: readonly Id[] } | null;
   commandes?: readonly { id: string; picto: DescriptionPictogramme; nom: string; raccourci: string; motif: string | null; executer: () => void }[];
-  /** Objet dont le nom est en cours d'édition (F2, menu, barre). */
-  /** Revue O-4 : chemin complet de la ligne à renommer (un objet imbriqué d'un composant figure sous chaque occurrence). */
   renommage?: readonly Id[] | null;
-  /** `chemin` : chemin complet du contexte (racine → dans), qui distingue les occurrences d'un même composant. */
   onSelectionner: (id: Id, dans: Id | undefined, chemin?: readonly Id[]) => void;
   onEntrer: (id: Id | undefined, chemin?: readonly Id[]) => void;
-  onCibler: (id: Id) => void;
+  onCibler: (id: Id, chemin: readonly Id[]) => void;
   onMasquer: (id: Id, dans: Id | undefined, masquee: boolean) => void;
   onSupprimer: (id: Id, dans: Id | undefined) => void;
   onRenommer?: (id: Id, dans: Id | undefined, nom: string) => void;
   onFinRenommage?: () => void;
-  /** Ranger `id` (du contexte `de`) dans `vers` (absent : la racine). */
   onDeplacer?: (id: Id, de: Id | undefined, vers: Id | undefined) => void;
+  onDemarrerRenommage: (chemin: readonly Id[]) => void;
+  onRemonter: (chemin: readonly Id[]) => void;
+  onIsoler: (id: Id, cheminParent: readonly Id[]) => void;
 }) {
-  const [filtre, setFiltre] = useState("");
-  const [deplies, setDeplies] = useState<Set<Id>>(() => new Set());
-  const [survol, setSurvol] = useState<{ id: Id | "racine"; zone: "dans" | "avant" | "apres" } | null>(null);
+  const [filtres, setFiltres] = useState<FiltresNavigateur>(FILTRES_VIDES);
+  const [filtresOuverts, setFiltresOuverts] = useState(false);
+  const [deplies, setDeplies] = useState<Set<string>>(() => new Set());
+  const [survol, setSurvol] = useState<{ cle: string; zone: "dans" | "avant" | "apres" } | null>(null);
+  const [menu, setMenu] = useState<{ cle: string; x: number; y: number; alignerADroite: boolean } | null>(null);
+  const refMenu = useRef<HTMLDivElement>(null);
+  const boutonMenu = useRef<HTMLButtonElement | null>(null);
   const glisse = useRef<{ id: Id; parent: Id | undefined } | null>(null);
-  const choisis = new Set(selection);
-  const f = filtre.trim().toLowerCase();
-  const nomDe = (id: Id, defNom: string, nom?: string) => nom ?? `${defNom} (${id})`;
-  const arbre = useMemo(() => {
-    const rendre = (parent: Id | undefined, profondeur: number, cheminParent: readonly Id[] = []): { id: Id; parent: Id | undefined; chemin: readonly Id[]; profondeur: number; nom: string; nomPropre: string; genre: string; masquee: boolean; verrouille: boolean; enfants: number }[] => {
-      const c = contexte(modele, parent);
-      const r: ReturnType<typeof rendre> = [];
-      for (const o of Object.values(c.occurrences)) {
-        const d = modele.definitions[o.definition];
-        const nom = nomDe(o.id, d?.nom ?? "Objet", o.nom);
-        const enfants = d ? Object.keys(d.contenu.occurrences).length : 0;
-        const chemin = [...cheminParent, o.id];
-        if (!f || nom.toLowerCase().includes(f)) r.push({ id: o.id, parent, chemin, profondeur, nom, nomPropre: o.nom ?? d?.nom ?? "", genre: d?.genre ?? "groupe", masquee: o.masquee === true, verrouille: o.verrouille === true, enfants });
-        if (profondeur < 16 && (deplies.has(o.id) || f)) r.push(...rendre(o.id, profondeur + 1, chemin));
-      }
-      return r;
-    };
-    return rendre(undefined, 0);
-  }, [modele, deplies, f]);
-  // Un objet renommé est rendu visible : ses parents sont dépliés.
-  const cleRenommage = renommage ? renommage.join("/") : null;
+  const nomObjet = t("planche.navigateur.objet-sans-nom");
+  const arbre = useMemo(() => parcoursNavigateur(modele, filtres, deplies, nomObjet), [modele, filtres, deplies, nomObjet]);
+  const choix = new Set(selection.map((id) => cleCheminNavigateur([...cheminContexte, id])));
+  const cleRenommage = renommage ? cleCheminNavigateur(renommage) : null;
+  const cleContexte = cleCheminNavigateur(cheminContexte);
+  const cleSuivi = JSON.stringify([cheminContexte, [...selection].sort()]);
+  const ancienSuivi = useRef<string | null>(null);
   useEffect(() => {
-    if (!renommage || renommage.length < 2 || arbre.some((n) => n.chemin.join("/") === cleRenommage)) return;
-    setDeplies((s) => new Set([...s, ...renommage.slice(0, -1)]));
-  }, [renommage, cleRenommage, arbre]);
-  const parentDe = (id: Id) => arbre.find((n) => n.id === id)?.parent;
+    if (ancienSuivi.current === cleSuivi) return;
+    ancienSuivi.current = cleSuivi;
+    if (selection.length && cheminContexte.length) setDeplies((s) => deplierAncetresNavigateur(s, cheminContexte));
+  }, [cleSuivi, cheminContexte, selection]);
+  useEffect(() => {
+    if (renommage && renommage.length > 1) setDeplies((s) => deplierAncetresNavigateur(s, renommage.slice(0, -1)));
+  }, [renommage]);
+  const nombreFiltres = Object.values(filtres).filter((v) => v.trim()).length;
+  const nombreResultats = arbre.filter((n) => n.correspond).length;
+  const selectionHorsFiltres = nombreFiltres > 0 && selection.some((id) => {
+    let contexteSelection = modele.racine;
+    for (const parent of cheminContexte) {
+      const occ = contexteSelection.occurrences[parent];
+      const definition = occ && modele.definitions[occ.definition];
+      if (!definition) return false;
+      contexteSelection = definition.contenu;
+    }
+    if (!contexteSelection.occurrences[id]) return false;
+    return !arbre.some((n) => n.correspond && n.id === id && cleCheminNavigateur(n.chemin.slice(0, -1)) === cleContexte);
+  });
+  const filtrer = <K extends keyof FiltresNavigateur>(cle: K, valeur: FiltresNavigateur[K]) => {
+    setMenu(null);
+    setFiltres((f) => ({ ...f, [cle]: valeur }));
+  };
+  const fermerMenu = (rendreFocus: boolean) => {
+    setMenu(null);
+    if (rendreFocus) boutonMenu.current?.focus();
+  };
+  const ouvrirMenu = (cle: string, declencheur: HTMLButtonElement, x?: number, y?: number) => {
+    boutonMenu.current = declencheur;
+    const r = declencheur.getBoundingClientRect();
+    setMenu({ cle, x: x ?? r.right, y: y ?? r.bottom, alignerADroite: x === undefined });
+  };
+  useLayoutEffect(() => {
+    const ref = refMenu.current;
+    const w = ref?.ownerDocument.defaultView;
+    if (!menu || !ref || !w) return;
+    const placer = () => {
+      const { width, height } = ref.getBoundingClientRect();
+      const reserve = Number.parseFloat(w.getComputedStyle(ref).getPropertyValue("--fd-barre-bas-reelle")) || 0;
+      const x = menu.alignerADroite ? menu.x - width : menu.x;
+      ref.style.left = `${Math.max(8, Math.min(x, w.innerWidth - width - 8))}px`;
+      ref.style.top = `${Math.max(8, Math.min(menu.y, w.innerHeight - reserve - height - 8))}px`;
+    };
+    placer();
+    w.addEventListener("resize", placer);
+    return () => w.removeEventListener("resize", placer);
+  }, [menu]);
+  useEffect(() => {
+    if (!menu || !refMenu.current) return;
+    const ref = refMenu.current;
+    const doc = ref.ownerDocument;
+    ref.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const deplacer = (e: PointerEvent) => {
+      if (!ref.contains(e.target as Node) && !boutonMenu.current?.contains(e.target as Node)) setMenu(null);
+    };
+    doc.addEventListener("pointerdown", deplacer, true);
+    return () => doc.removeEventListener("pointerdown", deplacer, true);
+  }, [menu]);
+  const ligneMenu = menu && arbre.find((n) => cleCheminNavigateur(n.chemin) === menu.cle);
+  const isoleLigne = (id: Id, chemin: readonly Id[]) => isolement?.ids.length === 1 && isolement.ids[0] === id && cleCheminNavigateur(isolement.chemin) === cleCheminNavigateur(chemin);
+  const balises = Object.values(modele.annotations.balises).sort((a, b) => a.nom.localeCompare(b.nom));
   /** Zone de dépôt d'une ligne : bord haut / bas = à côté (même parent), milieu = dedans. */
   const zoneDe = (e: EvenementGlisse<HTMLElement>): "dans" | "avant" | "apres" => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -2120,17 +2158,40 @@ export function NavigateurPlanche({
           ))}
         </div>
       )}
-      <input value={filtre} onChange={(e) => setFiltre(e.target.value)} placeholder={t("planche.navigateur.rechercher")} aria-label={t("planche.navigateur.rechercher")} autoComplete="off" />
+      <div className="planche-champ-effacable">
+        <input value={filtres.texte} onChange={(e) => filtrer("texte", e.target.value)} placeholder={t("planche.navigateur.rechercher")} aria-label={t("planche.navigateur.rechercher")} autoComplete="off" />
+        <button type="button" aria-expanded={filtresOuverts} onClick={() => setFiltresOuverts(!filtresOuverts)} data-planche-navigateur-filtres>{t("planche.navigateur.filtres")}{nombreFiltres > 0 && ` (${nombreFiltres})`}</button>
+      </div>
+      {filtresOuverts && (
+        <div className="planche-navigateur-filtres">
+          <label>{t("planche.navigateur.type")}<select value={filtres.genre} data-planche-navigateur-filtre="genre" onChange={(e) => filtrer("genre", e.target.value as FiltresNavigateur["genre"])}>
+            <option value="">{t("planche.navigateur.tous")}</option><option value="groupe">{t("planche.navigateur.groupe")}</option><option value="composant">{t("planche.navigateur.composant")}</option>
+          </select></label>
+          <label>{t("planche.navigateur.balise")}<select value={filtres.balise} data-planche-navigateur-filtre="balise" onChange={(e) => filtrer("balise", e.target.value)}>
+            <option value="">{t("planche.navigateur.toutes")}</option><option value={SANS_BALISE_NAVIGATEUR}>{t("planche.navigateur.sans-balise")}</option>
+            {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+          </select></label>
+          <label>{t("planche.navigateur.visibilite")}<select value={filtres.visibilite} data-planche-navigateur-filtre="visibilite" onChange={(e) => filtrer("visibilite", e.target.value as FiltresNavigateur["visibilite"])}>
+            <option value="">{t("planche.navigateur.tous")}</option><option value="visible">{t("planche.navigateur.visible")}</option><option value="masque">{t("planche.info.masque")}</option>
+          </select></label>
+          <label>{t("planche.navigateur.verrou")}<select value={filtres.verrou} data-planche-navigateur-filtre="verrou" onChange={(e) => filtrer("verrou", e.target.value as FiltresNavigateur["verrou"])}>
+            <option value="">{t("planche.navigateur.tous")}</option><option value="libre">{t("planche.navigateur.libre")}</option><option value="verrouille">{t("planche.info.verrouille")}</option>
+          </select></label>
+          <button type="button" onClick={() => setFiltres(FILTRES_VIDES)} disabled={!nombreFiltres} data-planche-navigateur-effacer-filtres>{t("planche.navigateur.effacer-filtres")}</button>
+        </div>
+      )}
+      {nombreFiltres > 0 && <span role="status" className="inspecteur-aide">{t("planche.navigateur.resultats", { nombre: String(nombreResultats) })}</span>}
+      {selectionHorsFiltres && <p className="inspecteur-aide">{t("planche.navigateur.hors-filtres")} <button type="button" onClick={() => setFiltres(FILTRES_VIDES)}>{t("planche.navigateur.reveler-selection")}</button></p>}
       <ul role="tree">
         <li
           role="treeitem"
           aria-selected={dans === undefined}
-          className={`${dans === undefined ? "est-actif" : ""}${survol?.id === "racine" ? " est-cible" : ""}`}
+          className={`${dans === undefined ? "est-actif" : ""}${survol?.cle === "racine" ? " est-cible" : ""}`}
           data-planche-navigateur-racine
           onDragOver={(e) => {
             if (!glisse.current || glisse.current.parent === undefined) return;
             e.preventDefault();
-            setSurvol({ id: "racine", zone: "dans" });
+            setSurvol({ cle: "racine", zone: "dans" });
           }}
           onDragLeave={() => setSurvol(null)}
           onDrop={(e) => {
@@ -2142,77 +2203,118 @@ export function NavigateurPlanche({
         </li>
         {arbre.length === 0 && <li className="inspecteur-aide">{t("planche.navigateur.vide")}</li>}
         {arbre.map((n) => {
-          const cible = survol?.id === n.id ? ` est-cible-${survol.zone}` : "";
+          const cle = cleCheminNavigateur(n.chemin);
+          const cible = survol?.cle === cle ? ` est-cible-${survol.zone}` : "";
           return (
             <li
-              key={n.chemin.join("/")}
-              role="treeitem"
-              aria-selected={choisis.has(n.id)}
-              aria-level={n.profondeur + 1}
-              className={`${choisis.has(n.id) ? "est-actif" : ""}${dans === n.id ? " est-ouvert" : ""}${cible}`}
-              style={{ paddingLeft: `${n.profondeur * 0.9}rem` }}
-              data-planche-navigateur-objet={n.id}
-              draggable={!lecture && !n.verrouille && cleRenommage !== n.chemin.join("/") && onDeplacer !== undefined}
+              key={cle} role="treeitem" aria-selected={choix.has(cle)} aria-level={n.profondeur + 1}
+              aria-expanded={n.enfants > 0 ? n.deployee : undefined}
+              className={`${choix.has(cle) ? "est-actif" : ""}${cleContexte === cle ? " est-ouvert" : ""}${n.correspond ? "" : " est-parent-de-resultat"}${cible}`}
+              style={{ paddingLeft: `${Math.min(n.profondeur, 12) * 0.9}rem` }}
+              data-planche-navigateur-objet={n.id} data-planche-navigateur-chemin={cle}
+              data-planche-navigateur-correspond={String(n.correspond)}
+              draggable={!lecture && !n.verrouille && cleRenommage !== cle && onDeplacer !== undefined}
               onDragStart={(e) => {
                 glisse.current = { id: n.id, parent: n.parent };
                 e.dataTransfer.setData(TYPE_GLISSE, n.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
-              onDragEnd={() => {
-                glisse.current = null;
-                setSurvol(null);
-              }}
+              onDragEnd={() => { glisse.current = null; setSurvol(null); }}
               onDragOver={(e) => {
                 const g = glisse.current;
-                if (!g || g.id === n.id) return;
+                if (!g || n.chemin.includes(g.id)) return;
                 const zone = n.verrouille ? (zoneDe(e) === "avant" ? "avant" : "apres") : zoneDe(e);
-                // Un objet ne se range pas dans lui-même ni dans un de ses descendants.
-                let p: Id | undefined = n.id;
-                while (p !== undefined) {
-                  if (p === g.id) return;
-                  p = parentDe(p);
-                }
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
-                setSurvol({ id: n.id, zone });
+                setSurvol({ cle, zone });
               }}
-              onDragLeave={() => setSurvol((s) => (s?.id === n.id ? null : s))}
+              onDragLeave={() => setSurvol((s) => (s?.cle === cle ? null : s))}
               onDrop={(e) => {
                 e.preventDefault();
-                const zone = survol?.id === n.id ? survol.zone : "dans";
+                const zone = survol?.cle === cle ? survol.zone : "dans";
                 deposer(zone === "dans" ? n.id : n.parent);
               }}
+              onContextMenu={(e) => {
+                if ((e.target as HTMLElement).closest("input")) return;
+                const bouton = e.currentTarget.querySelector<HTMLButtonElement>("[data-planche-navigateur-menu-bouton]");
+                if (!bouton) return;
+                e.preventDefault();
+                e.stopPropagation();
+                ouvrirMenu(cle, bouton, e.clientX, e.clientY);
+              }}
             >
-              <button type="button" className="canevas-icone planche-deplier" aria-label={deplies.has(n.id) ? t("planche.navigateur.replier") : t("planche.navigateur.deplier")} disabled={n.enfants === 0} onClick={() => setDeplies((s) => { const d = new Set(s); if (d.has(n.id)) d.delete(n.id); else d.add(n.id); return d; })}>
-                {n.enfants === 0 ? "·" : deplies.has(n.id) ? <IconeSandbox nom="menu" /> : <IconeSandbox nom="sousMenu" />}
+              <button type="button" className="canevas-icone planche-deplier" aria-label={t(n.deployee ? "planche.navigateur.replier" : "planche.navigateur.deplier")} disabled={n.enfants === 0 || nombreFiltres > 0} onClick={() => setDeplies((s) => {
+                const prochain = new Set(s);
+                if (prochain.has(cle)) prochain.delete(cle); else prochain.add(cle);
+                return prochain;
+              })}>
+                {n.enfants === 0 ? <span aria-hidden="true" /> : n.deployee ? <IconeSandbox nom="menu" /> : <IconeSandbox nom="sousMenu" />}
               </button>
-              {cleRenommage === n.chemin.join("/") ? (
-                <ChampRenommer
-                  nom={n.nomPropre}
-                  onValider={(nom) => {
-                    onRenommer?.(n.id, n.parent, nom);
-                    onFinRenommage?.();
-                  }}
-                  onAnnuler={() => onFinRenommage?.()}
-                />
+              {cleRenommage === cle ? (
+                <ChampRenommer nom={n.nomPropre} onValider={(nom) => { onRenommer?.(n.id, n.parent, nom); onFinRenommage?.(); }} onAnnuler={() => onFinRenommage?.()} />
               ) : (
                 <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(n.id, n.parent, n.chemin.slice(0, -1))} onDoubleClick={() => !n.verrouille && onEntrer(n.id, n.chemin)} title={n.verrouille ? t("planche.navigateur.verrouille") : `${t("planche.navigateur.entrer")} — ${t("planche.navigateur.glisser")}`}>
                   <IconeSandbox nom={n.genre === "composant" ? "typeComposant" : "typeGroupe"} /> {n.nom}
+                  {n.balise && <span className="planche-navigateur-balise" data-planche-navigateur-balise={n.balise}>
+                    {n.couleurBalise && <span aria-hidden="true" style={{ backgroundColor: n.couleurBalise }} />}
+                    {n.nomBalise ?? t("planche.navigateur.balise-inconnue")}
+                  </span>}
                   {n.verrouille && <span role="img" aria-label={t("planche.info.verrouille")}> <IconeSandbox nom="verrou" /></span>}
-                  {n.masquee && <span className="inspecteur-aide"> ({t("planche.info.masque")})</span>}
+                  {n.masqueEffectif && <span className="inspecteur-aide"> ({t("planche.info.masque")})</span>}
                 </button>
               )}
-              <button type="button" className="canevas-icone" aria-label={t("planche.navigateur.cibler")} title={t("planche.navigateur.cibler")} onClick={() => onCibler(n.id)}><IconeSandbox nom="cibler" /></button>
-              {!lecture && (
-                <>
-                  <button type="button" className="canevas-icone" aria-label={t("planche.navigateur.masquer")} title={t("planche.navigateur.masquer")} onClick={() => onMasquer(n.id, n.parent, !n.masquee)} data-planche-navigateur-masquer>{n.masquee ? <IconeSandbox nom="masque" /> : <IconeSandbox nom="visible" />}</button>
-                  <button type="button" className="canevas-icone" aria-label={t("planche.navigateur.supprimer")} title={t("planche.navigateur.supprimer")} onClick={() => onSupprimer(n.id, n.parent)}><IconeSandbox nom="fermer" /></button>
-                </>
-              )}
+              <button type="button" className="canevas-icone planche-navigateur-menu-ligne" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} aria-haspopup="menu" aria-expanded={menu?.cle === cle} data-planche-navigateur-menu-bouton
+                onClick={(e) => menu?.cle === cle ? fermerMenu(true) : ouvrirMenu(cle, e.currentTarget)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+                    e.preventDefault(); e.stopPropagation(); ouvrirMenu(cle, e.currentTarget);
+                  }
+                }}><IconeSandbox nom="plusOutils" /></button>
             </li>
           );
         })}
       </ul>
+      {menu && ligneMenu && (() => {
+        const n = ligneMenu;
+        const cheminParent = n.chemin.slice(0, -1);
+        const dejaIsole = isoleLigne(n.id, cheminParent);
+        const modifier = lecture ? "planche.objets.motif.lecture" : n.verrouille ? "planche.objets.motif.verrouille" : null;
+        const remonter = disponibiliteRemonteeNavigateur(modele, n.chemin, lecture).motif;
+        const executer = {
+          cibler: () => onCibler(n.id, n.chemin),
+          renommer: () => onDemarrerRenommage(n.chemin),
+          remonter: () => onRemonter(n.chemin),
+          isoler: () => onIsoler(n.id, cheminParent),
+          masquer: () => onMasquer(n.id, n.parent, !n.masquee),
+          supprimer: () => onSupprimer(n.id, n.parent),
+        };
+        return (
+          <div ref={refMenu} role="menu" aria-label={t("planche.navigateur.menu-ligne", { nom: n.nom })} className="planche-menu planche-navigateur-menu" data-planche-navigateur-menu
+            onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== boutonMenu.current) fermerMenu(false); }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Escape") { e.preventDefault(); fermerMenu(true); return; }
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+              e.preventDefault();
+              const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]"));
+              const i = items.findIndex((item) => item === e.target);
+              const suivant = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+              items[suivant]?.focus();
+            }}>
+            <ul role="none">
+              {COMMANDES_LIGNE_NAVIGATEUR.map(({ id, libelle }) => {
+                const motif = id === "remonter" ? remonter : id === "cibler" || id === "isoler" ? null : modifier;
+                const action = id === "isoler" && dejaIsole ? "planche.menu.quitter-isolement" : id === "masquer" && n.masquee ? "planche.menu.afficher" : libelle;
+                return <li key={id} role="none"><button type="button" tabIndex={-1} role="menuitem" aria-disabled={!!motif} data-planche-navigateur-action={id} onClick={() => {
+                  if (motif) return;
+                  fermerMenu(id !== "renommer");
+                  executer[id]();
+                }}>{t(action)}{motif && <small>{t(motif)}</small>}</button></li>;
+              })}
+            </ul>
+          </div>
+        );
+      })()}
     </div>
   );
 }
