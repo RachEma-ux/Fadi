@@ -97,6 +97,16 @@ def api(path, *, method="GET", payload=None, paginate=False):
     return json.loads(subprocess.check_output(cmd, input=json.dumps(payload) if payload is not None else None, text=True))
 
 
+def tetes_inchangees(heads, lues):
+    """Split PR heads into those still current and those replaced while reading.
+
+    A replaced head has its own newer run queued (pull_request synchronize), so it is not analysed here.
+    """
+    gardees = {n: h for n, h in heads.items() if lues.get(n) == h}
+    remplacees = {n: h for n, h in heads.items() if lues.get(n) != h}
+    return gardees, remplacees
+
+
 def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     root = f"repos/{repo}"
@@ -119,12 +129,21 @@ def main():
         if not heads:
             return
         git("fetch", "--no-tags", "origin", *[f"+refs/pull/{n}/head:refs/analyse/{n}" for n in heads])
-        if any(git("rev-parse", f"refs/analyse/{n}") != head for n, head in heads.items()):
-            raise RuntimeError("Une tête de PR a changé pendant la lecture")
+        # A head pushed while reading is left to its own newer run instead of failing every head (07.12.2026).
+        lues = {n: git("rev-parse", f"refs/analyse/{n}") for n in heads}
+        heads, remplacees = tetes_inchangees(heads, lues)
+        for head in {h for h in remplacees.values() if h not in heads.values()}:
+            results[head] = ("neutral", "Tête remplacée pendant l'analyse",
+                             f"Base main `{base}`. Une nouvelle tête a été poussée ; son propre run publie l'analyse.")
+        if not heads:
+            return
         rows, blocked = analyse(base, heads)
         if api(root + "/git/ref/heads/main")["object"]["sha"] != base:
             raise RuntimeError("main a changé pendant la simulation")
         for head, numbers in groups.items():
+            numbers = [n for n in numbers if n in heads]
+            if not numbers:
+                continue
             reports = [report(n, base, heads, rows, blocked) for n in numbers]
             state, title, _ = max(reports, key=lambda r: (r[0] == "failure", "avertissement" in r[1]))
             results[head] = state, title, "\n\n".join(r[2] for r in reports)
