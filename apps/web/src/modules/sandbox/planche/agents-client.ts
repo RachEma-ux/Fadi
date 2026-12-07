@@ -83,6 +83,10 @@ export const apiAgentsPlanche = {
   accepterProposition:(planche:string,p:PropositionAgentLue,resultatScript?:string)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})}),
   }),
+  /** Réconciliation seule d'une issue indéterminée (aucune écriture, aucun accord) : appliquée, ou absente et rouverte. */
+  reconcilierProposition:(planche:string,p:PropositionAgentLue)=>appeler<{etat:"appliquee";planche:PropositionAgentAppliquee}|{etat:"absente"}>("/propositions/reconcilier",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte}),
+  }),
   demandesVue: (plancheId:string,version:number,incarnation:string,signal?:AbortSignal) => appeler<{demandes:DemandeVueAgent[]}>(`/vue/${encodeURIComponent(plancheId)}?version=${version}&incarnation=${encodeURIComponent(incarnation)}`,signal?{signal}:{}).then(x=>x.demandes),
   repondreVue: (id:string,version:number,incarnation:string,reponse:ReponseVueAgent) => appeler<{ok:true}>(`/vue/${encodeURIComponent(id)}/reponse`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version,incarnation,reponse})}),
   jetons: () => appeler<{ jetons: JetonAgentLu[] }>("/jetons").then((r) => r.jetons),

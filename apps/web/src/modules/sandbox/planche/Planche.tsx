@@ -15010,6 +15010,28 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return null;
     }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
   };
+  // Contre-revue #767 : la réconciliation d'une issue indéterminée ne passe par aucun contrôle du dessin local ni de
+  // l'échéance (le dessin a pu être rechargé, déjà appliqué). Appliquée : le résultat du serveur est adopté s'il est
+  // plus récent que ce qui est ouvert ; absente : la proposition redevient ordinaire, à relire et accepter.
+  const reconcilierPropositionAgent=async(p:PropositionAgentLue):Promise<"appliquee"|"absente"|"perimee"|"portee"|"indisponible">=>{
+    const id=indexRef.current.courante;
+    try{
+      const r=await apiAgentsPlanche.reconcilierProposition(id,p);
+      if(r.etat==="absente")return "absente";
+      const a=r.planche,dessin=lireModelePlanche(a.modele);
+      if(!dessin||a.id!==id)return "indisponible";
+      if(indexRef.current.courante!==id)return "appliquee";
+      // Dessin déjà rechargé à cette version (ou plus récente) : rien à adopter, aucun pas d'historique en double.
+      if(((await lireSuivi()).versions[id]??0)>=a.version)return "appliquee";
+      await synchro.resoudre(id,{genre:"adopter",version:a.version});
+      if(indexRef.current.courante!==id)return "appliquee";
+      poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+      const e=await empreinteDessin(dessin,a.nom);
+      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
+      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:a.version,modifieLe:a.modifieLe,...(a.incarnation ? {incarnation:a.incarnation} : {})}}));
+      return "appliquee";
+    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+  };
   const rejouerPropositionAgent=async(p:JournalPropositionAgent)=>{
     try{return (await apiAgentsPlanche.rejouerProposition(indexRef.current.courante,p.id)).ok;}
     catch{return false;}
@@ -16634,7 +16656,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
           versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null}
           incarnationVue={etatServeur.genre==="enregistre"?etatServeur.incarnation??null:null} lireVue={lireVuePourAgent}
-          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
+          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent,reconcilier:reconcilierPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
           blender={{picto:COMMANDES_AGENTS[2]!.picto,libelle:COMMANDES_AGENTS[2]!.libelle,raccourci:COMMANDES_AGENTS[2]!.raccourci,ouvrir:()=>setPanneau("blender")}} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 

@@ -355,8 +355,63 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     const r=await a.post("/sandbox/agents/propositions/accepter").send(ref);
     expect(r.status).toBe(409);
     expect(r.body.error).toBe("perimee");
-    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(1);
+    // Le retrait a révoqué le jeton ciblé : la version est relue par la personne (accès encore valide).
+    const relue=await a.get("/sandbox/planches/maison");
+    expect(relue.status).toBe(200);
+    expect(relue.body.version).toBe(1);
     expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toEqual([]);
+  });
+
+  it("F23.3 : réconciliation seule d'une issue indéterminée, sans accord ni contrôle du dessin (contre-revue #767)", async()=>{
+    const a=await compte("f233-reconcilier@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 réconcilier");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const coupe=(apresCommit:boolean)=>async()=>{
+      const c=await pool.connect();
+      return {query:async(...x:unknown[])=>{
+        if(x[0]==="COMMIT"&&!apresCommit){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}
+        const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");return r;},
+        release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+    };
+    // 1) COMMIT appliqué, issue indéterminée : la réconciliation seule rend la Planche appliquée, après l'échéance.
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    expect((await a.post("/sandbox/agents/propositions/reconcilier").send(ref)).status).toBe(409);
+    let espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(coupe(true)).mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    espion.mockRestore();
+    const plusTard=Date.now()+60*60*1000;
+    let horloge=vi.spyOn(Date,"now").mockReturnValue(plusTard);
+    try{
+      const ok=await a.post("/sandbox/agents/propositions/reconcilier").send(ref);
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({etat:"appliquee",planche:{version:2,reconciliee:true}});
+    }finally{horloge.mockRestore();}
+    expect((await a.post("/sandbox/agents/propositions/reconcilier").send(ref)).status).toBe(404);
+    // 2) COMMIT non appliqué, issue indéterminée : « absente », la proposition redevient une proposition ordinaire.
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot:{...lot,versionBase:2}});
+    const q=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const refQ={id:q.id,planche:"maison",empreinte:q.empreinte};
+    espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(coupe(false)).mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(refQ)).status).toBe(500);
+    espion.mockRestore();
+    horloge=vi.spyOn(Date,"now").mockReturnValue(plusTard);
+    try{
+      const abs=await a.post("/sandbox/agents/propositions/reconcilier").send(refQ);
+      expect(abs.status).toBe(200);
+      expect(abs.body).toEqual({etat:"absente"});
+      const liste=(await a.get("/sandbox/agents/propositions/maison")).body.propositions;
+      expect(liste).toHaveLength(1);
+      expect(liste[0].indeterminee).toBeUndefined();
+    }finally{horloge.mockRestore();}
+    const relue=await a.get("/sandbox/planches/maison");
+    expect(relue.body.version).toBe(2);
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
   });
 
   it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{

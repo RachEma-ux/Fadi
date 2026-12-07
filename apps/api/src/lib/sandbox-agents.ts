@@ -234,7 +234,8 @@ async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:str
   return {contenu:{...base,etat:"evalue",resultat:{mimeType:"image/png"}},imagePng:e.reponse.png,erreur:false};
 }
 
-export const propositionsAgents=creerFilePropositionsAgents({maintenant:Date.now,id:randomUUID,
+// Horloge lue à chaque appel (une référence capturée ignorerait l'horloge simulée des tests).
+export const propositionsAgents=creerFilePropositionsAgents({maintenant:()=>Date.now(),id:randomUUID,
   programmer:(fn,ms)=>{setTimeout(fn,ms).unref();}});
 async function donnerBaseProposition(cle:ClePropositionAgent){
   const r=await pool.query<{version:number;modele:unknown;nom_jeton:string;incarnation:string}>(

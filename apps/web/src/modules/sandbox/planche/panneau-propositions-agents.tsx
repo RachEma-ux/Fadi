@@ -9,14 +9,16 @@ export interface PropsPropositionsAgents {
   readonly surbrillance:(p:PropositionAgentLue|null,element?:string)=>void;
   readonly appliquer:(p:PropositionAgentLue)=>Promise<Refus|null>;
   readonly rejouer:(p:JournalPropositionAgent)=>Promise<boolean>;
+  /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
+  readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"absente"|Refus>;
 }
-export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer}:PropsPropositionsAgents){
+export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
   const [liste,setListe]=useState<readonly PropositionAgentLue[]>([]);
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
   const [occupe,setOccupe]=useState(false);
   const enCours=useRef(false);
-  const [avis,setAvis]=useState<Refus|"appliquee"|"refusee"|"rejeu"|null>(null);
+  const [avis,setAvis]=useState<Refus|"appliquee"|"refusee"|"rejeu"|"absente"|null>(null);
   const [tick,rafraichir]=useState(0);
   useEffect(()=>{
     const c=new AbortController();
@@ -36,13 +38,21 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     return ()=>{window.clearInterval(timer);c.abort();};
   },[planche,tick]);
   const p=liste.find(x=>x.id===choisie);
-  const raison=p?p.perimee?"perimee":verifier(p):null;
+  // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
+  const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
   const empreinte=p?.empreinte,id=p?.id;
   useEffect(()=>{
     if(p&&!raison&&p.demande.script===undefined)surbrillance(p);else surbrillance(null);
     return ()=>surbrillance(null);
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
   },[id,empreinte,raison,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
+  const verifierIssue=async()=>{
+    if(!p||enCours.current)return;
+    enCours.current=true;setOccupe(true);setAvis(null);
+    try{const r=await reconcilier(p);setAvis(r);if(r==="appliquee")setChoisie(null);}
+    catch{setAvis("indisponible");}
+    finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
+  };
   const decider=async(oui:boolean)=>{
     if(!p||enCours.current||(oui&&raison))return;
     enCours.current=true;setOccupe(true);setAvis(null);
@@ -78,7 +88,8 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
       <button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>
-      <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>
+      {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{t("planche.agents.proposition.reconcilier")}</button>:
+      <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
     {avis&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>

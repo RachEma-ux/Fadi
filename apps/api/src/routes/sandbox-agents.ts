@@ -84,6 +84,24 @@ sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
   res.json({ok:true});
 });
 
+// Réconciliation seule d'une issue indéterminée (contre-revue #767) : aucune écriture, aucun accord, aucun contrôle du
+// dessin local. Elle dit si l'acceptation précédente a été appliquée (résultat, à adopter) ou non (proposition rouverte,
+// à relire et accepter de nouveau), quels que soient l'échéance et le dessin rechargé entre-temps.
+sandboxAgentsRouter.post("/propositions/reconcilier",async(req,res)=>{
+  const lu=refPropositionAgentSchema.safeParse(req.body);
+  if(!lu.success||lu.data.resultatScript!==undefined)return void res.status(400).json({error:"invalid_input"});
+  const compte=req.user!.id,d=lu.data;
+  const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+  if(!r)return void res.status(404).json({error:"not_found"});
+  if(!r.indeterminee){r.fermer("attente");return void res.status(409).json({error:"non_indeterminee"});}
+  const rec=await reconcilierAcceptation(compte,d,r.donnees.incarnation).catch(()=>undefined);
+  if(rec===undefined){r.fermer("indeterminee");return void res.status(503).json({error:"indeterminee"});}
+  if(rec==="autre"){r.fermer("perimee");return void res.status(409).json({error:"perimee"});}
+  if(rec){r.fermer("appliquee");return void res.json({etat:"appliquee",planche:rec});}
+  r.rouvrir();r.fermer("attente");
+  res.json({etat:"absente"});
+});
+
 // L'accord humain fait sauver le résultat re-simulé et son journal dans la même transaction.
 sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   const lu=refPropositionAgentSchema.safeParse(req.body);
