@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { ReferenceSelectionSource } from "@parcours/geodata-model";
 import { z } from "zod";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
 import { CHEMIN_REGISTRE_SOURCES, VERROU_REGISTRE_SOURCES } from "./registre-sources.js";
@@ -133,6 +134,20 @@ function blobGit(octets: Buffer): string {
   return createHash("sha1").update(`blob ${octets.length}\0`).update(octets).digest("hex");
 }
 
+/** Le registre SU-1 est muté en place. Vérifier ses lignes plutôt que supposer son en-tête courant. */
+async function lignesRegistreCoherentes(ex: Executeur, revision: string): Promise<boolean> {
+  const [controle] = (await ex.query<{ coherent: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM geodata_registre_sources WHERE retire_le IS NULL AND empreinte_registre = $1)
+        AND NOT EXISTS (
+          SELECT 1 FROM geodata_registre_sources WHERE retire_le IS NULL AND empreinte_registre <> $1
+          UNION ALL SELECT 1 FROM geodata_registre_liens WHERE retire_le IS NULL AND empreinte_registre <> $1
+          UNION ALL SELECT 1 FROM geodata_registre_sous_familles WHERE retire_le IS NULL AND empreinte_registre <> $1
+        ) AS coherent`,
+    [revision],
+  )).rows;
+  return controle?.coherent === true;
+}
+
 async function verifierRegistre(ex: Executeur, donnees: ReturnType<typeof lireDocuments>) {
   const [registre] = (await ex.query<{ empreinte: string; contenu: Buffer | null }>(
     `SELECT c.empreinte, f.contenu
@@ -143,6 +158,9 @@ async function verifierRegistre(ex: Executeur, donnees: ReturnType<typeof lireDo
   if (!registre) throw new Error("Charger le registre des sources avant ses regroupements.");
   if (!registre.contenu || empreinte(registre.contenu) !== registre.empreinte || blobGit(registre.contenu) !== donnees.metier.blob_registre) {
     throw new Error("La matrice métier ne cite pas le registre courant archivé.");
+  }
+  if (!await lignesRegistreCoherentes(ex, registre.empreinte)) {
+    throw new Error("Les lignes du registre courant ne correspondent pas à sa génération archivée.");
   }
   const sources = (await ex.query<{ id: string }>(
     "SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL",
@@ -303,4 +321,124 @@ export async function chargerRegroupements(source: SourceConnexions, dossier: st
   } finally {
     client.release();
   }
+}
+
+export interface GenerationRegroupements {
+  readonly id: string;
+  readonly empreinte: string;
+  readonly registreEmpreinte: string;
+  readonly statutMetier: string;
+  readonly chargeLe: Date;
+}
+
+/** Ne sert jamais un regroupement calculé sur une génération différente du registre courant. */
+export async function lireGenerationRegroupements(ex: Executeur): Promise<GenerationRegroupements | null> {
+  const [generation] = (await ex.query<GenerationRegroupements>(
+    `SELECT id, empreinte, registre_empreinte AS "registreEmpreinte", statut_metier AS "statutMetier", charge_le AS "chargeLe"
+       FROM geodata_registre_regroupements_chargements
+      WHERE registre_empreinte = (
+        SELECT empreinte FROM geodata_registre_chargements ORDER BY charge_le DESC, empreinte LIMIT 1
+      )
+      ORDER BY id DESC LIMIT 1`,
+  )).rows;
+  return generation && await lignesRegistreCoherentes(ex, generation.registreEmpreinte) ? generation : null;
+}
+
+export async function lireNaturesRegroupements(ex: Executeur, generation: GenerationRegroupements) {
+  const { rows } = await ex.query<{
+    code: string | null; libelle: string | null; qualification: string | null; rang: number | null;
+    references: number; principales: number;
+  }>(
+    `WITH comptes AS (
+       SELECT nature, count(DISTINCT source_id)::int AS "references",
+              (count(DISTINCT source_id) FILTER (WHERE rang = 1))::int AS principales
+         FROM geodata_registre_sources_natures
+        WHERE chargement_id = $1
+        GROUP BY nature
+     )
+     SELECT n.code, n.libelle, n.qualification, n.rang,
+            coalesce(c."references", 0) AS "references", coalesce(c.principales, 0) AS principales
+       FROM geodata_registre_natures n LEFT JOIN comptes c ON c.nature = n.code
+      WHERE n.chargement_id = $1
+     UNION ALL
+     SELECT NULL, NULL, NULL, NULL, c."references", c.principales FROM comptes c WHERE c.nature IS NULL
+     ORDER BY rang NULLS LAST, code`,
+    [generation.id],
+  );
+  return rows;
+}
+
+export async function lireMetierRegroupements(ex: Executeur, generation: GenerationRegroupements) {
+  const { rows } = await ex.query<{ code: string; nom: string; rang: number; rattachements: unknown[] }>(
+    `SELECT d.code, d.nom, d.rang, COALESCE((
+       SELECT jsonb_agg(jsonb_build_object(
+         'sousFamille', p.sous_famille, 'famille', sf.famille, 'regle', p.regle, 'etat', p.etat
+       ) ORDER BY p.sous_famille)
+         FROM geodata_registre_projection_metier p
+         JOIN geodata_registre_sous_familles sf ON sf.code = p.sous_famille
+        WHERE p.chargement_id = d.chargement_id AND p.domaine = d.code
+     ), '[]'::jsonb) AS rattachements
+       FROM geodata_registre_domaines_metier d
+      WHERE d.chargement_id = $1
+      ORDER BY d.rang`,
+    [generation.id],
+  );
+  return { statut: generation.statutMetier, domaines: rows };
+}
+
+export async function lireReferentielsRegroupements(ex: Executeur, generation: GenerationRegroupements) {
+  const { rows } = await ex.query<{ nom: string; referentiel: string; rang: number; sousFamilles: string[]; pistes: unknown[] }>(
+    `SELECT r.nom, r.referentiel, r.rang, ARRAY(
+       SELECT sf.sous_famille FROM geodata_registre_referentiels_sous_familles sf
+        WHERE sf.chargement_id = r.chargement_id AND sf.nom = r.nom ORDER BY sf.rang
+     ) AS "sousFamilles", COALESCE((
+       SELECT jsonb_agg(jsonb_build_object('sourceId', rp.source_id, 'rang', rp.rang, 'libelle', rp.libelle) ORDER BY rp.rang)
+         FROM geodata_registre_referentiels_pistes rp
+        WHERE rp.chargement_id = r.chargement_id AND rp.nom = r.nom
+     ), '[]'::jsonb) AS pistes
+       FROM geodata_registre_referentiels r
+      WHERE r.chargement_id = $1
+      ORDER BY r.rang`,
+    [generation.id],
+  );
+  return rows;
+}
+
+export async function lireReferencesRegroupements(ex: Executeur, generation: GenerationRegroupements) {
+  const { rows } = await ex.query<ReferenceSelectionSource & { jeuOuService: string; niveauPreuve: string }>(
+    `SELECT s.id, s.producteur, s.jeu_ou_service AS "jeuOuService", s.niveau_preuve AS "niveauPreuve",
+            s.territoire_declare AS "territoireDeclare", NULL::text AS "produitId",
+            COALESCE((
+              SELECT jsonb_agg(jsonb_build_object('code', sn.nature, 'rang', sn.rang, 'provenance', sn.provenance) ORDER BY sn.rang)
+                FROM geodata_registre_sources_natures sn
+               WHERE sn.chargement_id = $1 AND sn.source_id = s.id
+            ), '[]'::jsonb) AS natures,
+            ARRAY(SELECT l.sous_famille FROM geodata_registre_liens l
+                   WHERE l.source_id = s.id AND l.retire_le IS NULL ORDER BY l.sous_famille) AS "sousFamilles",
+            ARRAY(SELECT DISTINCT p.domaine
+                    FROM geodata_registre_liens l
+                    JOIN geodata_registre_projection_metier p ON p.sous_famille = l.sous_famille AND p.chargement_id = $1
+                   WHERE l.source_id = s.id AND l.retire_le IS NULL ORDER BY p.domaine) AS "domainesMetier"
+       FROM geodata_registre_sources s
+      WHERE s.retire_le IS NULL
+      ORDER BY s.ordre, s.id`,
+    [generation.id],
+  );
+  return rows;
+}
+
+/** Une paire de références est comptée une fois, même si elle partage plusieurs sous-familles. */
+export async function compterRecouvrementsRegistre(ex: Executeur): Promise<number> {
+  const [compte] = (await ex.query<{ paires: number }>(
+    `SELECT count(*)::int AS paires FROM (
+       SELECT DISTINCT a.source_id, b.source_id
+         FROM geodata_registre_liens a
+         JOIN geodata_registre_liens b ON b.sous_famille = a.sous_famille AND a.source_id < b.source_id
+         JOIN geodata_registre_sources s ON s.id = a.source_id AND s.retire_le IS NULL
+         JOIN geodata_registre_sources t ON t.id = b.source_id AND t.retire_le IS NULL
+        WHERE a.retire_le IS NULL AND b.retire_le IS NULL
+     ) AS paires`,
+  )).rows;
+  if (!compte) throw new Error("Comptage des recouvrements absent.");
+  return compte.paires;
 }

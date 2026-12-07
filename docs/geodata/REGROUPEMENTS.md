@@ -17,3 +17,12 @@ La nature et l’origine documentent le tri. Elles ne qualifient ni les droits, 
 La chaîne `geodata-reference --archiver` range le registre SU-1 avant ses regroupements. L’import vérifie la génération courante et les identifiants, puis archive les trois fichiers et le registre SU-1 effectivement vérifié à leur adresse de contenu. Il insère la génération et ses lignes dans la même transaction que le journal. Une répétition du même ensemble de fichiers reste inchangée. Ces copies historiques sont distinctes des fichiers livrés courants. Leur date de retrait les exclut du balayage des livraisons, et les références de la génération gardent leurs octets accessibles pour l’audit.
 
 Le retrait du code se fait par retour à l’image précédente. La migration ajoute des tables dont l’ancien code ne dépend pas. Le registre SU-1 et son mécanisme d’import restent utilisables. Les générations et archives déjà écrites sont conservées pour l’audit.
+
+## Contrat de lecture (SRC-0e)
+
+Les quatre routes GET sous `/geodata/api/registre/` demandent un compte GeoData et partagent la même forme `regroupements` avec révision du chargement et du registre. Une génération absente ou incompatible avec les lignes du registre courant renvoie `regroupements: null` et un motif. L’ancien chemin `/registre-sources` reste disponible.
+
+- `natures` donne le nombre de références par nature et la part principale. La nature inconnue garde son code nul.
+- `metier` expose M01–M15 et les liens par sous-famille, leur règle, leur état et le statut de proposition de la matrice.
+- `referentiels` donne les sous-familles et pistes dans l’ordre de leur fichier.
+- `selection` combine `familles` (domaine ou famille native, sous-famille ou domaine métier), `natures` et `fournisseurs`. Les codes acceptent les paramètres répétés ou séparés par virgule. Les noms de fournisseurs se répètent, avec conservation de la virgule dans un nom. `territoire` compare un libellé déclaré du registre, sans couvrir ni évaluer un territoire. La disponibilité SU-4 reste indépendante. Les compteurs distinguent références, libellés producteurs déclarés, sous-familles et produits. Faute d’identifiant produit qualifié dans la référence, le compte de produits est « non évalué » (`null`). Le total global de paires se recalcule depuis les liens actifs. `Server-Timing` donne la durée de la lecture et du croisement.

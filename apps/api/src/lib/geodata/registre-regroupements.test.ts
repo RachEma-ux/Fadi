@@ -49,7 +49,7 @@ function fichiers(jeu = documents()): FichiersRegroupements {
   return { natures: json(jeu.natures), metier: json(jeu.metier), referentiels: json(jeu.referentiels) };
 }
 
-function executeur(options: { registreAbsent?: boolean; precedent?: string; provoquerEchec?: boolean; archiveDeja?: boolean; empreinteRegistre?: string } = {}) {
+function executeur(options: { registreAbsent?: boolean; precedent?: string; provoquerEchec?: boolean; archiveDeja?: boolean; empreinteRegistre?: string; registreIncoherent?: boolean } = {}) {
   const requetes: { sql: string; valeurs: unknown[] }[] = [];
   let liberee = false;
   const client = {
@@ -59,6 +59,7 @@ function executeur(options: { registreAbsent?: boolean; precedent?: string; prov
         const rows = options.registreAbsent ? [] : [{ empreinte: options.empreinteRegistre ?? shaRegistre, contenu: octetsRegistre }];
         return { rows, rowCount: rows.length };
       }
+      if (sql.includes("AS coherent")) return { rows: [{ coherent: !options.registreIncoherent }], rowCount: 1 };
       if (sql.includes("SELECT id FROM geodata_registre_sources")) {
         return { rows: [{ id: "ESSAI-A" }, { id: "ESSAI-B" }], rowCount: 2 };
       }
@@ -150,6 +151,9 @@ describe("SRC-0d — import des regroupements Source", () => {
     const provenanceBrute = executeur({ empreinteRegistre: "0".repeat(64) });
     await expect(chargerRegroupementsDans(provenanceBrute.client, fichiers())).rejects.toThrow(/registre courant archivé/);
     expect(provenanceBrute.insertions()).toEqual([]);
+    const concurrence = executeur({ registreIncoherent: true });
+    await expect(chargerRegroupementsDans(concurrence.client, fichiers())).rejects.toThrow(/ne correspondent pas/);
+    expect(concurrence.insertions()).toEqual([]);
   });
 
   it("refuse un doublon de nature ou une provenance supplémentaire absente", async () => {
