@@ -16,6 +16,52 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : typecheck, tests web, build, `check-module-deps` et recettes `planche-reduire-maillage`, `planche-objets-lourds`, `planche-lots-4-6`, `planche-volume-compose` verts en local sur la pile.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B4 (gestionnaire de ressources C05, Manifold partagé), B5 après #753, OCCT option B en deux PR. Aucun gain de performance revendiqué avant B0d.
 
+## Checkpoint revue Codex A de #754 (7.12.2026)
+
+- Repli silencieux de `WebGPURenderer` déclaré WebGL2 dans `initialisation.ts`, gardé sans libération (revue de Dot :
+  la libération perdait le contexte sans GPU) ; adaptateur demandé avant de toucher le canevas ; recette
+  `moteur-3d-sans-gpu.mjs` (CI, tranche atelier) ; bascule WebGPU / WebGL2 de `Vue3D` réparée (générations de scène) ; preuves 24 (banc synthétique du lot 0)
+  et 308 (P.118 complet) séparées dans STATUS et ADR-MOTEUR3D-02.
+- Seconde revue de Codex A : canevas neuf par génération de scène, abandon avant de toucher le canevas
+  (`MoteurAbandonne`), sonde d'adaptateur en « compatibility », recette par génération.
+- Prochaine action : CI verte de #754, fusion par la veille ; puis une seule PR A6 + A8 (A8 réattribué au fil Claude
+  voie A le 7.12, #692 7471231952 ; branches locales `voie-a-a6-local`, `voie-a-a8-local`) ; A9 : visionneuse autonome de la Planche (`visionneuse.ts`, hors ligne) conservée (décision du coordinateur, 7.12).
+
+## Checkpoint voie A, lot A5c (6.12.2026)
+
+- `Lecteur3D` dans `lib/moteur-3d/lecteur.ts`, composé par `Scene3D` ; 5 recettes `fadiMesures3D` vertes en local.
+- Prochaine action : PR de la voie A (A0, A1, A4, A5a-c) au signal de la veille ; après fusion, A6 (adaptateur Planche
+  du lecteur C2, recette de compatibilité d'ADR-MOTEUR3D-02).
+
+## Checkpoint voie A, lot A5b (6.12.2026)
+
+- Caméras du lecteur dans `lib/moteur-3d/cameras.ts` ; Atelier branché ; 3 recettes Atelier vertes en local.
+- Prochaine action : A5c (rendu à la demande, capture PNG, classe lecteur composée par `Scene3D`).
+
+## Checkpoint voie A, lot A5a (6.12.2026)
+
+- Lots groupés extraits dans `lib/moteur-3d/lots.ts` ; Atelier branché ; P.118 : 308 appels, 69 128 triangles, identiques.
+- Mesure locale : copier `atelier-nouveau.mjs` en y affichant `fadiMesures3D.appels` (base jetable, voir la mémoire du projet).
+- Prochaine action : A5b (caméras et cadrage), puis A5c.
+
+## Checkpoint voie A, lot A4 (6.12.2026)
+
+- Étape 4 : `lib/moteur-3d/initialisation.ts` + tests ; Studio `moteur-3d.ts` et Atelier `scene3d.ts` branchés dessus.
+- Dernière preuve : typecheck, build, frontières et tests web verts en local ; recettes navigateur à relever en CI.
+- Prochaine action : PR (A0, A1, A4) au signal de la veille, puis fiche et réalisation de A5 (lecteur générique).
+
+## Checkpoint voie A, lot A1 (6.12.2026)
+
+- Matrice de convergence versée dans `STATUS.md` (pièces du noyau par étape, consommateurs, besoins hors noyau).
+- Règle : la mettre à jour dans chaque PR de la voie A (ligne « État » de l'étape, pièces utilisées par consommateur).
+- Prochaine action : lot A4 (initialisation WebGL2 / WebGPU commune : Atelier `initialiser`, Studio `moteur-3d.ts`).
+
+## Checkpoint voie A, lot A0 (6.12.2026)
+
+- Fil Claude « Reprendre la voie A du moteur 3D », branche `claude/project-thread-506oj1` (A0 et A1 dans une PR, commits séparés).
+- ADR-MOTEUR3D-02 acceptée par le coordinateur (mode auto) le 6.12 à 22 h 49 ; A6b (mouvement réduit) déjà fait par Dot (item 104), non refait. `codex/voie-a-lot-0` abandonnée.
+- Prochaine action : A1 (matrice de convergence), puis fiche et réalisation de A4 (initialisation WebGL2 / WebGPU), A2 et A3 étant déjà fusionnés.
+
 ## Checkpoint Mission Dot 07 (6.12.2026)
 
 - Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.
