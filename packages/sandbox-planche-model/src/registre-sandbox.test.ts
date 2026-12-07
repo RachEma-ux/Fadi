@@ -29,6 +29,7 @@ describe("registre du Sandbox — contenu", () => {
       ["monter-operation-volume", true, "outils", "Ctrl+Maj+Espace, Maj+Q, Maj+H"],
       ["descendre-operation-volume", true, "outils", "Ctrl+Maj+Espace, Maj+Q, Maj+B"],
       ["annuler-recalcul-volume", true, "outils", "Ctrl+Maj+Espace, Maj+Q, Maj+C"],
+      ["voir-aretes-volume", true, "outils", "Ctrl+Maj+Espace, Maj+Q, X"],
     ]);
     expect(entreeCommande("metres")).toMatchObject({ famille: "metre", horsCatalogue: true, emplacement: "outils", raccourci: "Ctrl+Maj+Espace, Maj+B, Z" });
     expect(entreePanneau("metres")).toMatchObject({ horsCatalogue: true, emplacement: "colonne" });

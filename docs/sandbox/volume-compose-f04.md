@@ -19,3 +19,9 @@ Commande reproductible : `node apps/web/e2e/mesurer-volume-recalcul.mjs`. Deux o
 Règle : basculer à la première taille mesurée qui franchit **50 ms au p95** en synchrone, soit **1 024 faces actives**, occurrences imbriquées comptées. La bascule réduit le blocage du dessin et non la durée totale ; sous le seuil, on évite le démarrage du Worker. Un deuxième relevé sur la même géométrie a aussi franchi 50 ms pour la première fois à 1 024 faces (53,57 ms). Mesure Node, à requalifier sur machines moins rapides si nécessaire ; aucune condition de temps n’entre dans la CI. Les temps dépendent aussi de la topologie et de l’intersection.
 
 Recettes : `volume-compose-liste.test.ts`, `volume-compose.test.ts` (vrai Manifold, ordre non commutatif, export du résultat seul, composant partagé), `planche-volume-worker.mjs` (vrai fil Node, résultat identique et arrêt), `planche-volume-operations.mjs` (Chromium : Info entité, Undo, aperçu et abandon).
+
+## Arêtes en défaut (F04.3)
+
+Le refus d’une édition de liste indique les arêtes de la première source active non conforme, lorsque le contrôle d’incidence de F06 permet de les identifier. Voir/Masquer et Maj+Q X utilisent la même commande. Précédent/Suivant parcourent les arêtes sans sélectionner, déplacer ni modifier le volume ; le tracé tient compte du chemin de l’occurrence affichée. En cas de refus qualifié, la liste reste dans son état précédent, au même pas d’historique. Pour un motif sans arête qualifiable, le message historique est conservé. Le diagnostic n’est ni exporté ni enregistré.
+
+Contrôles : `volume-compose-diagnostic.test.ts`, `volume-defauts-rendu.test.ts` et la section F04.3 de la recette Chromium existante `planche-volume-operations.mjs`.

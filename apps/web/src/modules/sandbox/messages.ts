@@ -4,6 +4,7 @@
  * l'affichage par le dictionnaire `lib/i18n/en.json`. Pur.
  */
 import { LANGUE, type Langue } from "../../lib/i18n";
+import dictionnaireEn from "../../lib/i18n/en.json";
 
 export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
@@ -8152,6 +8153,15 @@ const FR = {
   "planche.volume.commande.monter": "Monter l’opération",
   "planche.volume.commande.descendre": "Descendre l’opération",
   "planche.volume.commande.annuler": "Annuler le recalcul du volume",
+  "planche.volume.defauts.voir": "Voir les arêtes en défaut",
+  "planche.volume.defauts.masquer": "Masquer les arêtes en défaut",
+  "planche.volume.defauts.precedent": "Défaut précédent",
+  "planche.volume.defauts.suivant": "Défaut suivant",
+  "planche.volume.defauts.compteur": "Source {rang} · {nom} · {motif} · {index} sur {total}",
+  "planche.volume.defauts.bords": "bord ouvert",
+  "planche.volume.defauts.multiples": "plus de deux faces",
+  "planche.volume.defauts.isolees": "arête isolée",
+  "planche.volume.defauts.absent": "Aucune arête en défaut à afficher.",
   "planche.volume.commande.motif": "Sélectionnez un volume composé fermé, Info entité ouvert, et une opération de sa liste.",
   "planche.volume.commande.motif-calcul": "Aucun recalcul du volume en cours.",
   "planche.volume.commande.motif-geste": "Ce geste n’est pas possible sur l’opération courante.",
@@ -16326,6 +16336,15 @@ const EN: Record<CleMessage, string> = {
   "planche.volume.commande.monter": "Move the operation up",
   "planche.volume.commande.descendre": "Move the operation down",
   "planche.volume.commande.annuler": "Cancel the volume recalculation",
+  "planche.volume.defauts.voir": dictionnaireEn["planche.volume.defauts.voir"],
+  "planche.volume.defauts.masquer": dictionnaireEn["planche.volume.defauts.masquer"],
+  "planche.volume.defauts.precedent": dictionnaireEn["planche.volume.defauts.precedent"],
+  "planche.volume.defauts.suivant": dictionnaireEn["planche.volume.defauts.suivant"],
+  "planche.volume.defauts.compteur": dictionnaireEn["planche.volume.defauts.compteur"],
+  "planche.volume.defauts.bords": dictionnaireEn["planche.volume.defauts.bords"],
+  "planche.volume.defauts.multiples": dictionnaireEn["planche.volume.defauts.multiples"],
+  "planche.volume.defauts.isolees": dictionnaireEn["planche.volume.defauts.isolees"],
+  "planche.volume.defauts.absent": dictionnaireEn["planche.volume.defauts.absent"],
   "planche.volume.commande.motif": "Select a closed composite volume, open Entity info, and pick an operation in its list.",
   "planche.volume.commande.motif-calcul": "No volume recalculation is running.",
   "planche.volume.commande.motif-geste": "This action is not possible on the current operation.",

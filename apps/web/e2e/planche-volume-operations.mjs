@@ -14,13 +14,26 @@ let navigateur;
 try{
   const produire=await modelesTemoins(tmp);
   const petit=produire(0), lourd=produire(3), disjoint=produire(0,3);
+  // Témoin F04.3 : source ouverte mais désactivée ; les anciennes faces du résultat restent en place.
+  const fautif=structuredClone(produire(0));
+  const occV=fautif.modele.racine.occurrences[fautif.occ];
+  const defV=fautif.modele.definitions[occV.definition];
+  const sourceFautive=defV.volumeCompose.sources[1];
+  const geometrieFautive=fautif.modele.definitions[sourceFautive.definition].contenu;
+  const faceEnlevee=Object.values(geometrieFautive.faces)[0];
+  delete geometrieFautive.faces[faceEnlevee.id];
+  sourceFautive.active=false;
+  sourceFautive.transformation=[1,0,0,5,0,1,0,2,0,0,1,1,0,0,0,1];
+  occV.transformation=[1,0,0,8,0,1,0,4,0,0,1,3,0,0,0,1];
+  const monde=id=>{const p=geometrieFautive.sommets[id].position;return [p.x+13,p.y+6,p.z+4];};
+  const extremes=faceEnlevee.exterieur.map((id,i,a)=>[...monde(id),...monde(a[(i+1)%a.length])]);
   navigateur=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
   const c=await navigateur.newContext({viewport:{width:1440,height:920},locale:"fr-CH"});
   const p=await c.newPage(),erreurs=[];
   p.on("pageerror",e=>erreurs.push(e.message));
   await inscrireDansLaPage(p,`operations-volume-${Date.now()}@example.com`,randomBytes(15).toString("hex")+"Z1!",base);
   await p.waitForURL(/\/(accueil|projets)$/);
-  for(const [id,f] of [["volume-f04-leger",petit],["volume-f04-lourd",lourd],["volume-f04-disjoint",disjoint]]){
+  for(const [id,f] of [["volume-f04-leger",petit],["volume-f04-lourd",lourd],["volume-f04-disjoint",disjoint],["volume-f04-defauts",fautif]]){
     const r=await c.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:id,modele:f.modele,versionBase:0,operations:[]}});
     assert.equal(r.status(),200,await r.text());
   }
@@ -128,6 +141,39 @@ try{
     assert.equal(await l2.locator("[data-planche-volume-en-attente]").count(),0,"file vidée");
     assert.match(await l2.locator('[role="status"]:not([data-planche-volume-en-attente])').innerText(),/\S/,"motif du refus affiché");
   }finally{lacher();await p2.unroute(moteurManifold,differer);await c2.close();}
+  await ouvrir("volume-f04-defauts",fautif.occ,premiereFace(fautif));
+  const pasAvantDefaut=await pas();
+  const modeleAvantDefaut=await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele()));
+  await liste.getByRole("checkbox").click();
+  await liste.getByRole("alert").waitFor();
+  const commandeDefauts=liste.locator("[data-planche-commande='voir-aretes-volume']");
+  await commandeDefauts.waitFor();
+  assert.equal(await commandeDefauts.getAttribute("aria-pressed"),"false");
+  assert.equal(await p.evaluate(()=>window.fadiPlanche.defautVolumeCourant()),null);
+  await p.locator("[data-planche-vue]").focus();
+  await p.keyboard.press("Control+Shift+Space");
+  await p.keyboard.press("Shift+Q");
+  await p.locator("[data-planche-deux-temps-commande='voir-aretes-volume']").waitFor();
+  await p.keyboard.press("x");
+  await p.waitForFunction(()=>window.fadiPlanche.defautVolumeCourant()?.length===6);
+  const premier=await p.evaluate(()=>window.fadiPlanche.defautVolumeCourant());
+  const proche=(a,b)=>a.every((x,i)=>Math.abs(x-b[i])<1e-5);
+  assert.ok(extremes.some(s=>proche(s,premier)||proche([...s.slice(3),...s.slice(0,3)],premier)),"segment natif de la bonne source et dans le bon repère");
+  const compteur=liste.locator("[data-planche-volume-defaut-courant]");
+  assert.match(await compteur.innerText(),/1 sur 3/);
+  await liste.getByRole("button",{name:"Défaut suivant"}).click();
+  await p.waitForFunction(a=>JSON.stringify(window.fadiPlanche.defautVolumeCourant())!==JSON.stringify(a),premier);
+  assert.match(await compteur.innerText(),/2 sur 3/);
+  await liste.getByRole("button",{name:"Défaut précédent"}).click();
+  await p.waitForFunction(a=>JSON.stringify(window.fadiPlanche.defautVolumeCourant())===JSON.stringify(a),premier);
+  await commandeDefauts.click();
+  await p.waitForFunction(()=>window.fadiPlanche.defautVolumeCourant()===null);
+  await commandeDefauts.click();
+  await p.waitForFunction(()=>window.fadiPlanche.defautVolumeCourant()!==null);
+  await p.evaluate(()=>window.fadiPlanche.choisir([]));
+  await p.waitForFunction(()=>window.fadiPlanche.defautVolumeCourant()===null);
+  assert.equal(await pas(),pasAvantDefaut,"diagnostic, parcours et effacement sans pas d’historique");
+  assert.equal(await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele())),modeleAvantDefaut,"aucune géométrie ni source n'est modifiée");
   assert.deepEqual(erreurs,[]);
   console.log("F04.2/4 : liste en Info entité, annulation unique, aperçu puis abandon sans écriture, résultat du Worker en un pas.");
 }finally{await navigateur?.close();await rm(tmp,{recursive:true,force:true});}

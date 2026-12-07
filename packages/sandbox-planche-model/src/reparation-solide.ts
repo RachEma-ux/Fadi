@@ -179,6 +179,30 @@ function trousDe(c: Contexte, bords: readonly Id[], usages: Map<string, { face: 
   return trous;
 }
 
+export type MotifAreteSolide = "bords" | "multiples" | "isolees";
+
+/** Même incidence qu'en Réparation, sans rechercher les soudures ni construire les trous. */
+function classerAretes(c: Contexte, usages = usagesAretes(c)) {
+  const groupes: Record<MotifAreteSolide, Id[]> = { bords: [], multiples: [], isolees: [] };
+  for (const a of Object.values(c.aretes)) {
+    const n = usages.get(cle(a.a, a.b))?.length ?? 0;
+    if (n === 1) groupes.bords.push(a.id);
+    else if (n > 2) groupes.multiples.push(a.id);
+    else if (n === 0) groupes.isolees.push(a.id);
+  }
+  for (const ids of Object.values(groupes)) ids.sort();
+  return groupes;
+}
+
+/** Défauts d'incidence d'un groupe simple, dans le repère de sa définition. */
+export function segmentsAretesSolide(m: Modele, occurrence: Id) {
+  const c = contexte(m, occurrence);
+  if (!Object.keys(c.faces).length || Object.keys(c.occurrences).length) return [];
+  const groupes = classerAretes(c);
+  return (Object.keys(groupes) as MotifAreteSolide[]).flatMap(motif =>
+    groupes[motif].map(id => ({ id, motif, segment: [pos(c, c.aretes[id]!.a), pos(c, c.aretes[id]!.b)] as const })));
+}
+
 /**
  * Diagnostic d'un groupe ou d'un composant (F06, lot 3) : pourquoi il n'est pas un solide, motif par motif. Rien n'est
  * modifié. `tolerance` (m) borne les bords à souder ; par défaut, celle des sommets presque confondus du Contrôle.
@@ -186,9 +210,7 @@ function trousDe(c: Contexte, bords: readonly Id[], usages: Map<string, { face: 
 export function diagnostiquerSolide(m: Modele, occurrence: Id, tolerance: number = reglagesControle(m).confondus): DiagnosticSolide {
   const c = contexte(m, occurrence);
   const usages = usagesAretes(c);
-  const n = (a: { a: Id; b: Id }) => usages.get(cle(a.a, a.b))?.length ?? 0;
-  const aretes = Object.values(c.aretes);
-  const bords = aretes.filter((a) => n(a) === 1).map((a) => a.id).sort();
+  const { bords, multiples, isolees } = classerAretes(c, usages);
   const sommetsBord = [...new Set(bords.flatMap((id) => [c.aretes[id]!.a, c.aretes[id]!.b]))].sort();
   const bordsProches: [Id, Id, number][] = [];
   const pris = new Set<Id>();
@@ -212,9 +234,9 @@ export function diagnostiquerSolide(m: Modele, occurrence: Id, tolerance: number
     bords,
     trous: trousDe(c, bords, usages),
     bordsProches,
-    multiples: aretes.filter((a) => n(a) > 2).map((a) => a.id).sort(),
+    multiples,
     interieures: [...facesInterieures(m, occurrence)].sort(),
-    isolees: aretes.filter((a) => n(a) === 0).map((a) => a.id).sort(),
+    isolees,
     retournees: facesRetournees(c, usages),
   };
 }

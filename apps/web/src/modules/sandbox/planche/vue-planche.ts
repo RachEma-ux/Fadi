@@ -996,7 +996,7 @@ export class VuePlanche {
   }
 
   /** (F06, lot 3) Surligne les arêtes en défaut d'un solide par motif (repère monde) ; `null` efface le surlignage. */
-  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null): void {
+  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null, courante?: readonly [Vec3, Vec3]): void {
     vider(this.groupeSolide);
     if (d) {
       for (const motif of Object.keys(COULEURS_SOLIDE) as MotifSurlignageSolide[]) {
@@ -1012,7 +1012,20 @@ export class VuePlanche {
         this.groupeSolide.add(l);
       }
     }
+    if (courante) {
+      const geo = new THREE.BufferGeometry().setFromPoints(courante.map(p => new THREE.Vector3(p.x, p.y, p.z)));
+      const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false }));
+      l.renderOrder = 5;
+      l.name = "defaut-volume-courant";
+      this.groupeSolide.add(l);
+    }
     this.rendre();
+  }
+
+  /** Coordonnées réellement posées dans le canevas (recette F04.3). */
+  defautVolumeCourantAffiche(): readonly number[] | null {
+    const ligne = this.groupeSolide.children.find(x => x.name === "defaut-volume-courant") as THREE.LineSegments | undefined;
+    return ligne ? Array.from(ligne.geometry.getAttribute("position").array) : null;
   }
 
   /** Nombre de segments surlignés par motif du diagnostic de solide (recette). */

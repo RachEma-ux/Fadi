@@ -145,7 +145,7 @@ export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume
  * chacune est une commande (icône propre, entrée Outils ▾, raccourci de la porte Modification) qui agit sur la ligne
  * courante de la liste ; les contrôles de chaque ligne appellent la même commande.
  */
-export type IdCommandeListeVolume = "changer-operation-volume" | "activer-operation-volume" | "monter-operation-volume" | "descendre-operation-volume" | "annuler-recalcul-volume";
+export type IdCommandeListeVolume = "changer-operation-volume" | "activer-operation-volume" | "monter-operation-volume" | "descendre-operation-volume" | "annuler-recalcul-volume" | "voir-aretes-volume";
 export interface CommandeListeVolume {
   readonly id: IdCommandeListeVolume;
   readonly picto: Pictogramme;
@@ -159,6 +159,7 @@ export const COMMANDES_LISTE_VOLUME: readonly CommandeListeVolume[] = [
   listeVolume("monter-operation-volume", "planche.volume.commande.monter"),
   listeVolume("descendre-operation-volume", "planche.volume.commande.descendre"),
   listeVolume("annuler-recalcul-volume", "planche.volume.commande.annuler"),
+  listeVolume("voir-aretes-volume", "planche.volume.defauts.voir"),
 ];
 export const commandeListeVolume = (id: IdCommandeListeVolume): CommandeListeVolume => COMMANDES_LISTE_VOLUME.find((c) => c.id === id)!;
 
