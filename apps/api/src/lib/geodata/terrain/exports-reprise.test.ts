@@ -116,7 +116,36 @@ describe("reprise des exports après une perte de connexion (X1) et bail des pri
     expect(restants).toEqual(["gdte_pret", "gdte_pris"]);
     expect(requetes.find((r) => /FOR UPDATE SKIP LOCKED/.test(r))).toMatch(/bail_expire_le IS NULL OR bail_expire_le < now\(\)/);
     expect(requetes[0]).toBe("BEGIN");
-    expect(requetes.at(-1)).toBe("COMMIT");
+    // Revue de Dot sur #753 : l'export libre est repris par la relecture (jeton remplacé, bail court) avant l'effacement,
+    // et ce bail est validé avant que les octets partent ; il est rendu ensuite.
+    const reprise = requetes.findIndex((r) => /SET bail_jeton = \$2/.test(r));
+    const commit = requetes.indexOf("COMMIT");
+    expect(reprise).toBeGreaterThan(0);
+    expect(commit).toBeGreaterThan(reprise);
+    expect(requetes.at(-1)).toMatch(/SET bail_jeton = NULL, bail_expire_le = NULL WHERE id = ANY\(\$1\) AND bail_jeton = \$2/);
+  });
+
+  it("relecture : les octets d'un export repris ne partent qu'après la validation de la reprise", async () => {
+    repertoire("gdte_libre");
+    let presentAuCommit: boolean | undefined;
+    const requetes: string[] = [];
+    const query = vi.fn(async (texte: string) => {
+      requetes.push(texte);
+      if (texte === "COMMIT") presentAuCommit = existsSync(join(racine, "exports", "gdte_libre"));
+      if (/FOR UPDATE SKIP LOCKED/.test(texte)) return { rows: [{ id: "gdte_libre" }], rowCount: 1 };
+      if (/SELECT id, etat/.test(texte)) return { rows: [{ id: "gdte_libre", etat: "en_attente" }], rowCount: 1 };
+      return { rows: [], rowCount: 0 };
+    });
+    expect(await reconcilierExports({ query } as unknown as PoolClient, stockage)).toBe(1);
+    expect(presentAuCommit).toBe(true);
+    expect(existsSync(join(racine, "exports", "gdte_libre"))).toBe(false);
+  });
+
+  it("relecture : coupure pendant la reprise, rien n'est effacé", async () => {
+    repertoire("gdte_libre");
+    const { c } = client([[/FOR UPDATE SKIP LOCKED/, perte()]]);
+    await expect(reconcilierExports(c, stockage)).rejects.toThrow(/Connection terminated/);
+    expect(existsSync(join(racine, "exports", "gdte_libre"))).toBe(true);
   });
 
   it("relecture sans répertoire : aucune requête", async () => {

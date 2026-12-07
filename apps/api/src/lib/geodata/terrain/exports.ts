@@ -225,29 +225,47 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, 
   return true;
 }
 
+/** Bail court que la relecture pose sur un export dont elle efface les octets (voir `reconcilierExports`). */
+export const BAIL_RECONCILIATION_MS = 60 * 1000;
+
 /**
  * Répertoires d'exports laissés par un tour interrompu (connexion perdue, travailleur tombé) : l'état est relu sur la
  * connexion courante. Un export « prêt » garde ses octets ; un export « en attente » dont une prise est en cours (bail
- * actif) est laissé à son détenteur ; un export « en attente » sans prise en cours perd ses octets (la prochaine prise
- * les refait) — sous verrou de ligne pris sans attendre, la prise d'un autre travailleur étant elle aussi sous ce verrou ;
- * un répertoire sans export, ou d'un export en échec ou expiré, est effacé. Renvoie le nombre de répertoires effacés.
+ * actif) est laissé à son détenteur ; un répertoire sans export, ou d'un export en échec ou expiré, est effacé.
+ *
+ * Un export « en attente » sans prise en cours (bail échu ou jamais pris) perd ses octets et sera refait. Revue de Dot
+ * sur #753 : un travailleur dont le bail a expiré peut être encore vivant et finaliser avec son jeton après l'effacement
+ * (export « prêt » sans fichier). La relecture **prend donc l'export à son tour** avant d'effacer : sous verrou de ligne
+ * pris sans attendre, elle remplace le jeton par le sien (l'ancien détenteur ne peut plus rien écrire, sa finalisation
+ * est refusée) et pose un bail court ({@link BAIL_RECONCILIATION_MS}) pour qu'aucune nouvelle prise ne commence pendant
+ * l'effacement ; ce bail est validé (COMMIT) avant l'effacement, puis rendu. Si la relecture tombe entre les deux, son
+ * bail expire seul et l'export redevient prenable. Renvoie le nombre de répertoires effacés.
  */
 export async function reconcilierExports(c: PoolClient, stockage: StockageTerrain): Promise<number> {
   const noms = await stockage.repertoiresExports();
   if (!noms.length) return 0;
-  return enTransaction(c, async () => {
+  const jeton = `reconciliation:${randomUUID()}`;
+  const { garder, repris } = await enTransaction(c, async () => {
+    const repris = (await c.query<{ id: string }>(
+      `UPDATE geodata_terrain_exports SET bail_jeton = $2, bail_expire_le = now() + make_interval(secs => $3::float8 / 1000)
+        WHERE id IN (SELECT id FROM geodata_terrain_exports WHERE id = ANY($1) AND etat = 'en_attente'
+                       AND (bail_expire_le IS NULL OR bail_expire_le < now()) FOR UPDATE SKIP LOCKED)
+        RETURNING id`, [noms, jeton, BAIL_RECONCILIATION_MS])).rows.map((l) => l.id);
     const lignes = (await c.query<{ id: string; etat: string }>("SELECT id, etat FROM geodata_terrain_exports WHERE id = ANY($1)", [noms])).rows;
-    const libres = new Set((await c.query<{ id: string }>(
-      "SELECT id FROM geodata_terrain_exports WHERE id = ANY($1) AND etat = 'en_attente' AND (bail_expire_le IS NULL OR bail_expire_le < now()) FOR UPDATE SKIP LOCKED", [noms])).rows.map((l) => l.id));
-    const garder = new Set(lignes.filter((l) => l.etat === "pret" || (l.etat === "en_attente" && !libres.has(l.id))).map((l) => l.id));
-    let n = 0;
-    for (const nom of noms) {
-      if (garder.has(nom)) continue;
-      await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
-      n++;
-    }
-    return n;
+    const garder = new Set(lignes.filter((l) => l.etat === "pret" || (l.etat === "en_attente" && !repris.includes(l.id))).map((l) => l.id));
+    return { garder, repris };
   });
+  let n = 0;
+  for (const nom of noms) {
+    if (garder.has(nom)) continue;
+    await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
+    n++;
+  }
+  // Bail de relecture rendu : l'export est aussitôt prenable (seulement si la relecture le détient encore).
+  if (repris.length) {
+    await c.query("UPDATE geodata_terrain_exports SET bail_jeton = NULL, bail_expire_le = NULL WHERE id = ANY($1) AND bail_jeton = $2", [repris, jeton]);
+  }
+  return n;
 }
 
 /** Exports expirés : fichiers effacés du volume, état « expiré » (la demande reste tracée). */

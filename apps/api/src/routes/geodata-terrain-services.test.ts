@@ -355,6 +355,26 @@ describe("services numériques du terrain (TER-04)", () => {
       const fc = await u.get(`${API}/exports/${course}/fichier`).buffer(true);
       expect(fc.status).toBe(200);
       expect(JSON.parse(fc.text).fadi).toMatchObject({ equidistance: 20 });
+      // 7. Bail expiré pendant la préparation et relecture entre-temps (revue de Dot sur #753, 8f8d165c) : la relecture
+      // reprend l'export (jeton remplacé) avant d'effacer ses octets ; la finalisation de l'ancien détenteur est refusée,
+      // l'export reste « en attente » (jamais « prêt » sans fichier), puis la prise suivante le refait.
+      const revoque = await demander();
+      const c3 = await pool.connect();
+      try {
+        const ancien = envelopper(c, async (texte) => {
+          if (!texte.includes("SET etat = 'pret'")) return "suite";
+          await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() - interval '1 second' WHERE id = $1", [revoque]);
+          expect(await reconcilierExports(c3, stockage)).toBeGreaterThanOrEqual(1);
+          expect(existsSync(join(racine, "exports", revoque))).toBe(false);
+          return "suite";
+        });
+        expect(await traiterUnExport(ancien, stockage)).toBe(true);
+      } finally { c3.release(); }
+      expect(await ligne(revoque)).toMatchObject({ etat: "en_attente", tentatives: 1, bail_jeton: null });
+      expect(existsSync(join(racine, "exports", revoque))).toBe(false);
+      expect(await traiterUnExport(c, stockage)).toBe(true);
+      expect(await ligne(revoque)).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null });
+      expect((await u.get(`${API}/exports/${revoque}/fichier`)).status).toBe(200);
     } finally { c.release(); }
   });
 
