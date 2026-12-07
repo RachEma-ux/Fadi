@@ -1,7 +1,8 @@
 /**
  * Lots groupés du lecteur 3D (ADR-MOTEUR3D-01, étape 5 ; voie A, lot A5a) : les maillages génériques d'un même lot
  * (même clé, choisie par l'hôte : niveau, matière, classe…) sont copiés dans un seul tampon, pour peu d'appels de dessin
- * (P.118 : 1 199 → 24). La table « premier triangle → objet » de chaque lot sert à la désignation (`picking.ts`).
+ * (banc synthétique du lot 0, scène équivalente P.118 : 1 199 → 24 ; P.118 complet de la recette `atelier-nouveau` :
+ * 308 appels, arêtes comprises). La table « premier triangle → objet » de chaque lot sert à la désignation (`picking.ts`).
  *
  * Ni React ni module de l'application : three.js seulement. Les maillages sont génériques (identifiant, positions,
  * triangles, couleur, opacité) ; la géométrie reste calculée par les paquets.

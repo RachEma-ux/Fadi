@@ -38,6 +38,16 @@ Mis à jour : 2026-12-06 (UTC).
   techniques (dessus, coupes, façades) et l'éclaté restent dans l'Atelier.
 - Recettes locales vertes (base jetable) : `atelier-nouveau`, `atelier-complements` (visite, point de vue), `atelier-canevas`.
 
+## Voie A, revue de #754 par Codex A (7.12.2026)
+
+- Mesures de rendu, deux références distinctes : **24 appels** = banc synthétique du lot 0 (scène équivalente P.118 en
+  `InstancedMesh`, `docs/atelier/p0-mesures.md` §2), cité par ADR-MOTEUR3D-01 ; **308 appels, 69 128 triangles** = P.118
+  complet de la recette `atelier-nouveau` (lots, arêtes et sélection compris), mesuré avant / après chaque sous-lot de A5.
+  Le second est la preuve de non-régression de la voie A ; le premier n'est pas rejoué.
+- Repli WebGL2 affiché comme WebGPU : `WebGPURenderer` replie de lui-même sur son moteur WebGL2 sans erreur ; le noyau
+  refuse désormais ce repli silencieux (`verifierMoteurWebGpu`, moteur libéré), crée un `WebGLRenderer` et déclare le
+  repli : l'Atelier affiche « WebGL2 (WebGPU indisponible, repli) ».
+
 ## Voie A, lot A5a — lots groupés dans le noyau (étape 5, 6.12.2026)
 
 - `apps/web/src/lib/moteur-3d/lots.ts` : `regrouperEnLots` (maillages génériques par clé de l'hôte, tampons fusionnés,
@@ -83,14 +93,14 @@ décision. Relevé : `main@50a866bd`, 6 décembre 2026.
 
 | Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
 |---|---|---|---|---|---|
-| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées, P.118 à 24 appels de dessin | 4, 5 | — |
+| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées ; P.118 complet : appels et triangles inchangés (308 et 69 128, recette `atelier-nouveau`) | 4, 5 | — |
 | Atelier, Planches posées | `atelier/nouveau/planche/vue-planche.ts` (1 345 l.) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
 | Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
 | Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
 | Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (470 l., three.js direct) | aucune | Portage sur le lecteur générique, adaptateur Planche (ADR-02) | 6 | Chargeur GLB au noyau, profils de rendu |
 | Lecteur C2, mouvement réduit | absent sur `main@50a866bd` | — | Lot A6b, fait par Dot (item 104 de sa série 13, #692) ; intégration à vérifier | — | — |
 | Lecteur hors ligne C2 | `sandbox/presentation/lecteur-hors-ligne.tsx` | aucune | Compatibilité avec les composants partagés | 6 | Empaquetage du noyau |
-| Visionneuse Planche (WebGL sans three.js) | `sandbox-planche-model/src/visionneuse.ts` (246 l.) | aucune | Garder ou converger, à qualifier (lot A9) | — | Oui |
+| Visionneuse Planche (WebGL sans three.js) | `sandbox-planche-model/src/visionneuse.ts` (246 l.) | aucune | **Gardée** (lot A9 : décision du coordinateur, 7.12.2026, sur proposition de Codex A) | — | — |
 | GeoData | MapLibre (`geodata/carte/moteur-maplibre.ts`) | aucune | Adaptateur SIG / 3D, MapLibre conservé (lot A10) | 7 | Oui |
 | Visite virtuelle | à venir | — | Réutiliser le noyau (lot A12) | 9 | Oui |
 

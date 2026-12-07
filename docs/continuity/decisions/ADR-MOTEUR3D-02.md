@@ -94,7 +94,9 @@ d'ouvrage.
 - Publications existantes : un lien créé avant le portage s'ouvre à l'identique.
 - Recettes `planche-scene-presentation`, `planche-lecteur-presentation`, `planche-ambiance-presentation`,
   `planche-publier-presentation` vertes **sans modification de leurs attentes**.
-- `window.fadiMesures3D` et la référence P.118 (24 appels de dessin, ADR-MOTEUR3D-01) inchangés.
+- `window.fadiMesures3D` inchangé ; appels de dessin et triangles du P.118 complet (recette `atelier-nouveau`) identiques
+  avant et après (308 et 69 128 au 6 décembre 2026). Les 24 appels cités par ADR-MOTEUR3D-01 sont ceux du banc
+  synthétique du lot 0 (scène équivalente P.118, `docs/atelier/p0-mesures.md` §2), pas du P.118 complet.
 - three.js absent du paquet principal ; `check-module-deps` et `check-frontieres` verts.
 
 ## Justification

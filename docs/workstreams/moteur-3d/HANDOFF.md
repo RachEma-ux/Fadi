@@ -16,6 +16,13 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-frontieres` 43/43, `check-continuity --changed-base origin/main` vert.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B2 + B3 en une PR (préparés en local, avec « Unité de travail » Studio), B4, X1 (après #751), B5, OCCT. Fiches de décision : porte B0 (option A), OCCT (option B).
 
+## Checkpoint revue Codex A de #754 (7.12.2026)
+
+- Repli silencieux de `WebGPURenderer` refusé dans `initialisation.ts` (test ajouté) ; preuves 24 (banc synthétique du lot 0)
+  et 308 (P.118 complet) séparées dans STATUS et ADR-MOTEUR3D-02.
+- Prochaine action : CI verte de #754, fusion par la veille ; puis PR A6 (branche locale `voie-a-a6-local`) ; Codex A
+  code A8 après la fusion ; A9 : visionneuse autonome de la Planche (`visionneuse.ts`, hors ligne) conservée (décision du coordinateur, 7.12).
+
 ## Checkpoint voie A, lot A5c (6.12.2026)
 
 - `Lecteur3D` dans `lib/moteur-3d/lecteur.ts`, composé par `Scene3D` ; 5 recettes `fadiMesures3D` vertes en local.

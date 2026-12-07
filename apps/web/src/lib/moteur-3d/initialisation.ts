@@ -89,11 +89,23 @@ export interface OptionsCreation {
   ouvrirWebGl2?: (canvas: HTMLCanvasElement, parametres: THREE.WebGLRendererParameters) => RenduMoteur;
 }
 
+/**
+ * `WebGPURenderer` replie de lui-même sur son moteur WebGL2 quand WebGPU ne s'ouvre pas : ce repli silencieux est refusé
+ * ici (le moteur est libéré) pour que `creerMoteur` le déclare et crée un vrai `WebGLRenderer`.
+ */
+export function verifierMoteurWebGpu(rendu: RenduMoteur & { backend?: { isWebGPUBackend?: boolean } }): RenduMoteur {
+  if (rendu.backend?.isWebGPUBackend !== true) {
+    rendu.dispose();
+    throw new Error("WebGPU non ouvert (moteur de repli WebGL2 de three/webgpu)");
+  }
+  return rendu;
+}
+
 async function ouvrirWebGpuThree(canvas: HTMLCanvasElement, antialias: boolean): Promise<RenduMoteur> {
   const module = await import("three/webgpu");
   const r = new module.WebGPURenderer({ canvas, antialias });
   await r.init();
-  return r as unknown as RenduMoteur;
+  return verifierMoteurWebGpu(r as unknown as RenduMoteur);
 }
 
 /**
