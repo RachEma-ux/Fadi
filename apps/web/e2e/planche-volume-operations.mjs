@@ -8,6 +8,29 @@ import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { modelesTemoins } from "./lib-volume-f04.mjs";
 
+/** Retenir une vraie réponse native du Worker volumique, sans retarder ni remplacer le calcul. */
+function retenirRetourVolume() {
+  const Naturel=window.Worker;
+  let retenir=false, livraison=null;
+  window.fadiRecetteVolumeWorker={
+    armer(){ retenir=true; livraison=null; },
+    enAttente(){ return livraison!==null; },
+    livrer(){ const envoi=livraison; livraison=null; if(!envoi)throw Error("Aucun retour Worker réel"); envoi(); },
+  };
+  window.Worker=class extends Naturel {
+    constructor(url,options){
+      super(url,options);
+      if(options?.name!=="fadi-planche-volume")return;
+      this.addEventListener("message",event=>{
+        if(!retenir||!event.isTrusted)return;
+        retenir=false;
+        event.stopImmediatePropagation();
+        livraison=()=>this.dispatchEvent(new MessageEvent("message",{data:event.data}));
+      },{capture:true});
+    }
+  };
+}
+
 const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const tmp=await mkdtemp(join(tmpdir(),"fadi-volume-chromium-"));
 let navigateur;
@@ -27,13 +50,33 @@ try{
   occV.transformation=[1,0,0,8,0,1,0,4,0,0,1,3,0,0,0,1];
   const monde=id=>{const p=geometrieFautive.sommets[id].position;return [p.x+13,p.y+6,p.z+4];};
   const extremes=faceEnlevee.exterieur.map((id,i,a)=>[...monde(id),...monde(a[(i+1)%a.length])]);
+  const disjointLourd=produire(3,3);
+  const trois=structuredClone(lourd);
+  const volumeTrois=trois.modele.definitions[trois.modele.racine.occurrences[trois.occ].definition].volumeCompose;
+  const sourceTrois=structuredClone(volumeTrois.sources[1]);
+  const geometrieTrois=structuredClone(trois.modele.definitions[sourceTrois.definition]);
+  geometrieTrois.id="d-test-f04-ouverte";
+  geometrieTrois.nom="Témoin C ouvert";
+  delete geometrieTrois.contenu.faces[Object.keys(geometrieTrois.contenu.faces)[0]];
+  trois.modele.definitions[geometrieTrois.id]=geometrieTrois;
+  volumeTrois.sources.push({...sourceTrois,id:"o-test-c",definition:geometrieTrois.id,active:false});
+  const volumeNomme=(f,nom)=>{
+    const modele=structuredClone(f.modele);
+    modele.definitions[modele.racine.occurrences[f.occ].definition].nom=nom;
+    return {modele,occ:f.occ};
+  };
   navigateur=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
   const c=await navigateur.newContext({viewport:{width:1440,height:920},locale:"fr-CH"});
+  await c.addInitScript(retenirRetourVolume);
   const p=await c.newPage(),erreurs=[];
   p.on("pageerror",e=>erreurs.push(e.message));
   await inscrireDansLaPage(p,`operations-volume-${Date.now()}@example.com`,randomBytes(15).toString("hex")+"Z1!",base);
   await p.waitForURL(/\/(accueil|projets)$/);
-  for(const [id,f] of [["volume-f04-leger",petit],["volume-f04-lourd",lourd],["volume-f04-disjoint",disjoint],["volume-f04-defauts",fautif]]){
+  for(const [id,f] of [["volume-f04-leger",petit],["volume-f04-lourd",lourd],["volume-f04-disjoint",disjoint],["volume-f04-defauts",fautif],
+      ["volume-f04-worker-succes",volumeNomme(lourd,"volume-f04-worker-succes")],
+      ["volume-f04-worker-disjoint",volumeNomme(disjointLourd,"volume-f04-worker-disjoint")],
+      ["volume-f04-worker-perime",volumeNomme(trois,"volume-f04-worker-perime")],
+      ["volume-f04-worker-clic",volumeNomme(trois,"volume-f04-worker-clic")]]){
     const r=await c.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:id,modele:f.modele,versionBase:0,operations:[]}});
     assert.equal(r.status(),200,await r.text());
   }
@@ -43,6 +86,10 @@ try{
     await p.locator("[data-planche-menu-ouvrir]").click();await p.locator("[data-planche-menu-item='ouvrir']").click();
     await p.locator(`[data-planche-ouvrir-compte='${id}']`).or(p.locator(`[data-planche-ouvrir='${id}']`)).first().click();
     await p.waitForFunction(({o,d})=>window.fadiPlanche.modele().definitions[window.fadiPlanche.modele().racine.occurrences[o]?.definition]?.contenu.faces[d],{o:occurence,d:definition});
+    if(id.startsWith("volume-f04-worker-"))await p.waitForFunction(({o,n})=>{
+      const m=window.fadiPlanche.modele();
+      return m.definitions[m.racine.occurrences[o]?.definition]?.nom===n;
+    },{o:occurence,n:id});
     await p.evaluate(o=>window.fadiPlanche.choisir([o]),occurence);
     if(await p.evaluate(()=>window.fadiPlanche.panneau()!=="info-entite"))await p.locator('[data-planche-panneau-icone="info-entite"]').click();
     await liste.waitFor();
@@ -174,6 +221,89 @@ try{
   await p.waitForFunction(()=>window.fadiPlanche.defautVolumeCourant()===null);
   assert.equal(await pas(),pasAvantDefaut,"diagnostic, parcours et effacement sans pas d’historique");
   assert.equal(await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele())),modeleAvantDefaut,"aucune géométrie ni source n'est modifiée");
+  // Retenir la réponse du Worker, pas une réponse simulée. Le témoin ne choisit aucun délai fixe.
+  const armer=()=>p.evaluate(()=>window.fadiRecetteVolumeWorker.armer());
+  const attendreRetour=()=>p.waitForFunction(()=>window.fadiRecetteVolumeWorker.enAttente());
+  const livrer=()=>p.evaluate(()=>window.fadiRecetteVolumeWorker.livrer());
+  const outil=async(id)=>{
+    await p.locator(`[data-planche-outil="${id}"]:visible`).first().click();
+    await p.waitForFunction(s=>window.fadiPlanche.outil()===s,id);
+  };
+  const fini=()=>p.locator("[data-planche-volume-apercu-provisoire]").waitFor({state:"hidden"});
+  const sansFile=()=>liste.locator("[data-planche-volume-en-attente]").waitFor({state:"hidden"});
+  const sourceC=liste.locator('[data-planche-volume-operation="o-test-c"]');
+  const alerte=liste.getByRole("alert");
+
+  await ouvrir("volume-f04-worker-succes",lourd.occ,premiereFace(lourd));
+  await outil("selection");
+  const ns=await pas();
+  await armer();
+  await liste.getByRole("combobox").selectOption("intersection");
+  await attendreRetour();
+  await outil("ligne");
+  await livrer();
+  await fini();
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+1,ns);
+  assert.equal(await liste.getByRole("combobox").inputValue(),"intersection");
+  assert.equal(await alerte.count(),0);
+
+  await ouvrir("volume-f04-worker-disjoint",disjointLourd.occ,premiereFace(disjointLourd));
+  await outil("selection");
+  const nd=await pas();
+  const md=await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele()));
+  await armer();
+  await liste.getByRole("combobox").selectOption("intersection");
+  await attendreRetour();
+  await liste.getByRole("checkbox").click();
+  await liste.locator("[data-planche-volume-en-attente]").waitFor();
+  await outil("ligne");
+  await livrer();
+  await fini();
+  await sansFile();
+  assert.equal(await pas(),nd,"aucun geste différé ne s'applique après le refus périmé");
+  assert.equal(await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele())),md);
+  assert.equal(await liste.getByRole("checkbox").isChecked(),true);
+
+  await ouvrir("volume-f04-worker-perime",trois.occ,premiereFace(trois));
+  await outil("selection");
+  const np=await pas();
+  await armer();
+  await sourceC.getByRole("checkbox").click();
+  await attendreRetour();
+  await outil("ligne");
+  await outil("selection");
+  await livrer();
+  await fini();
+  assert.equal(await alerte.count(),0,"Sélection → Ligne → Sélection ne ressuscite pas le diagnostic");
+  assert.equal(await pas(),np);
+
+  await ouvrir("volume-f04-worker-clic",trois.occ,premiereFace(trois));
+  await outil("selection");
+  assert.equal(await liste.locator("[data-planche-volume-operation]").count(),3);
+  const nc=await pas();
+  await armer();
+  // Pas de focus : le clic de l'input déclenche le geste puis remonte à la même ligne.
+  await sourceC.getByRole("checkbox").evaluate(e=>e.click());
+  await attendreRetour();
+  await livrer();
+  await fini();
+  await alerte.waitFor();
+  assert.match(await alerte.innerText(),/Source 3.*Témoin C ouvert/);
+  await liste.locator("[data-planche-commande='voir-aretes-volume']").click();
+  const position=liste.locator("[data-planche-volume-defaut-courant]");
+  assert.match(await position.innerText(),/1 sur 3/);
+  for(const [id,touche,attendu] of [["defaut-volume-suivant","Shift+S",/2 sur 3/],["defaut-volume-precedent","Shift+P",/1 sur 3/]]){
+    const bouton=liste.locator(`[data-planche-commande="${id}"]`);
+    assert.equal(await bouton.locator("svg").count(),1);
+    await p.locator("[data-planche-vue]").focus();
+    await p.keyboard.press("Control+Shift+Space");
+    await p.keyboard.press("Shift+Q");
+    await p.locator(`[data-planche-deux-temps-commande="${id}"]`).waitFor();
+    await p.keyboard.press(touche);
+    assert.match(await position.innerText(),attendu);
+  }
+  assert.equal(await pas(),nc);
+  assert.equal(await sourceC.getByRole("checkbox").isChecked(),false);
   assert.deepEqual(erreurs,[]);
   console.log("F04.2/4 : liste en Info entité, annulation unique, aperçu puis abandon sans écriture, résultat du Worker en un pas.");
 }finally{await navigateur?.close();await rm(tmp,{recursive:true,force:true});}

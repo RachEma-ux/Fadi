@@ -358,6 +358,8 @@ const commandes: EntreeSandbox[] = [
   c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
   c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
   c("voir-aretes-volume", "volume-compose", "vector-off", "Ctrl+Maj+Espace, Maj+Q, X", "outils", true),
+  c("defaut-volume-precedent", "volume-compose", "square-chevron-left", "Ctrl+Maj+Espace, Maj+Q, Maj+P", "outils", true),
+  c("defaut-volume-suivant", "volume-compose", "square-chevron-right", "Ctrl+Maj+Espace, Maj+Q, Maj+S", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),

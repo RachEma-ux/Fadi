@@ -83,11 +83,10 @@ export function motifVolumeAffiche(motif: string): string {
  * est une commande (icône, « Outils ▾ », raccourci Maj+Q) qui agit sur la ligne courante ; les contrôles de la ligne
  * appellent la même commande.
  */
-export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdition,courante,choisir,executer,disponibilite,enAttente,defauts,indexDefaut,bougerDefaut}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
+export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdition,courante,choisir,executer,disponibilite,enAttente,defauts,indexDefaut}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
   readonly lecture:boolean; readonly motifEdition:string|null; readonly provisoire:boolean;readonly erreur:string|null;
   readonly courante:string|null; readonly choisir:(id:string)=>void; readonly enAttente:number;
   readonly defauts?:DiagnosticAretesVolume; readonly indexDefaut?:number|null;
-  readonly bougerDefaut?:(sens:-1|1)=>void;
   readonly executer:(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>void;
   readonly disponibilite:(id:IdCommandeListeVolume)=>CleMessage|null}){
   // Contre-revue #761 : pendant un recalcul, les gestes restent permis et attendent leur tour (rejoués dans l'ordre).
@@ -95,6 +94,7 @@ export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdit
   const titre=(id:IdCommandeListeVolume)=>{const c=commandeListeVolume(id);return `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`;};
   const annuler=commandeListeVolume("annuler-recalcul-volume");
   const inspecter=commandeListeVolume("voir-aretes-volume");
+  const precedent=commandeListeVolume("defaut-volume-precedent"),suivant=commandeListeVolume("defaut-volume-suivant");
   const arete=indexDefaut==null?undefined:defauts?.aretes[indexDefaut];
   const changer=commandeListeVolume("changer-operation-volume"), activer=commandeListeVolume("activer-operation-volume");
   const monter=commandeListeVolume("monter-operation-volume"), descendre=commandeListeVolume("descendre-operation-volume");
@@ -104,7 +104,7 @@ export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdit
       <button type="button" onClick={()=>executer(annuler.id)} disabled={disponibilite(annuler.id)!==null} title={titre(annuler.id)}
         data-planche-volume-annuler data-planche-commande={annuler.id}><Pictogramme picto={annuler.picto}/> {t("planche.volume.liste.annuler")}</button></p>}
     {enAttente>0&&<p role="status" data-planche-volume-en-attente={enAttente}>{t("planche.volume.liste.en-attente",{nombre:String(enAttente)})}</p>}
-    {erreur&&<p role="alert">{erreur}</p>}
+    {erreur&&<p role="alert">{erreur}{defauts&&<>{" · "}<span data-planche-volume-defaut-source>{t("planche.volume.defauts.source",{rang:String(defauts.rang),nom:defauts.nom})}</span></>}</p>}
     {defauts&&<div data-planche-volume-defauts>
       <button type="button" data-planche-commande={inspecter.id} title={titre(inspecter.id)}
         aria-pressed={!!arete} disabled={disponibilite(inspecter.id)!==null} onClick={()=>executer(inspecter.id)}>
@@ -115,8 +115,8 @@ export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdit
           rang:String(defauts.rang),nom:defauts.nom,motif:t(`planche.volume.defauts.${arete.motif}`),
           index:String(indexDefaut+1),total:String(defauts.aretes.length),
         })}</p>
-        <button type="button" onClick={()=>bougerDefaut?.(-1)} disabled={defauts.aretes.length<2}>{t("planche.volume.defauts.precedent")}</button>{" "}
-        <button type="button" onClick={()=>bougerDefaut?.(1)} disabled={defauts.aretes.length<2}>{t("planche.volume.defauts.suivant")}</button>
+        {[precedent,suivant].map(c=><button key={c.id} type="button" data-planche-commande={c.id} title={titre(c.id)}
+          disabled={disponibilite(c.id)!==null} onClick={()=>executer(c.id)}><Pictogramme picto={c.picto}/> {t(c.libelle)}</button>)}
       </>}
     </div>}
     {motifEdition&&<p className="inspecteur-aide">{motifEdition}</p>}
