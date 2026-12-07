@@ -22,6 +22,8 @@ import { contexte, type Contexte, type Id, type Modele } from "./geometrie-libre
 import { creerFonctionsPlanche, ErreurScript, MAX_COPIES_SCRIPT, type CleErreurScript, type FonctionScript } from "./scripts.js";
 
 import { effetsNatifs, estActionNative, executerActionNative, type IdActionNative } from "./agents-actions-natives.js";
+import { suivreMenuiseries } from "./menuiseries-generees.js";
+import { suivreSolsPlinthes } from "./sols-plinthes.js";
 type ActionScriptAgent = Extract<FonctionScript, "ligne"|"rectangle"|"boite"|"pousser"|"deplacer"|"copier"|"tourner"|"grouper"|"composant"|"effacer">;
 export type IdActionAgent = ActionScriptAgent | IdActionNative;
 
@@ -33,6 +35,11 @@ export const MAX_HYPOTHESES_PROPOSITION = 50;
 export const MAX_TEXTE_AGENT = 500;
 export const MAX_NOM_PROPOSITION = 80;
 export const MAX_PORTEE = 10_000;
+/** Éléments traités par une proposition, toutes étapes cumulées (copies comprises : éléments × nombre). Mesure du 7.12 :
+ * 500 copies de 5 éléments (2 500) prennent 7 s dans le fil de l’API, 1 000 éléments moins d’une seconde. */
+export const MAX_TRAVAIL_PROPOSITION = 1_000;
+/** Éléments créés par une proposition, toutes définitions comprises. */
+export const MAX_ELEMENTS_CREES_PROPOSITION = 1_000;
 
 // ————————————————————————————————————————————————————————————— Catalogue
 
@@ -230,12 +237,16 @@ export interface OptionsAblanc {
   readonly portee?: readonly Id[];
   /** F23.3 : chaque étape et les cibles qu’elle désigne, et pas seulement le diff final. */
   readonly controlerChaqueEtape?: boolean;
+  /** Borne cumulée de travail (revue Codex de #767) : une proposition d'agent est refusée avant de dépasser
+   *  MAX_TRAVAIL_PROPOSITION éléments traités ou MAX_ELEMENTS_CREES_PROPOSITION éléments créés, toutes étapes comprises. */
+  readonly budget?: boolean;
 }
 
 export type RefusAblanc =
   | { readonly genre: "action"; readonly action: number; readonly cle: CleErreurScript | "reference" | "natif"; readonly message: string }
   | { readonly genre: "hors_portee"; readonly elements: readonly Id[]; readonly message: string }
-  | { readonly genre: "portee_invalide"; readonly message: string };
+  | { readonly genre: "portee_invalide"; readonly message: string }
+  | { readonly genre: "budget"; readonly action: number; readonly message: string };
 
 export type ResultatAblanc =
   | { readonly ok: true; readonly modele: Modele; readonly bilan: BilanProposition; readonly resultats: readonly (Id | readonly Id[] | null)[] }
@@ -273,11 +284,20 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   const opts={ ...(dans !== undefined ? { dans } : {}), ...(options.selection ? { selection: options.selection } : {}) };
   let f=creerFonctionsPlanche(modele,opts);
   const effetsMetier=new Set<Id>();
+  const derives=new Set<Id>();
   const resultats: (Id | readonly Id[] | null)[] = [];
   const admis=options.controlerChaqueEtape&&options.portee?new Set(options.portee):null;
   const refusPortee=(elements:readonly Id[])=>refuser({genre:"hors_portee",elements:[...new Set(elements)].sort(),
     message:"La proposition touche un élément hors de la portée donnée."});
   let avantEtape=avant;
+  // Poids d'un élément : 1, plus le contenu de sa définition pour une occurrence (une copie de groupe recopie tout).
+  const tailleContexte=(c:Contexte)=>Object.keys(c.faces).length+Object.keys(c.aretes).length+Object.keys(c.occurrences).length;
+  const tailleModele=(m:Modele)=>tailleContexte(m.racine)+Object.values(m.definitions).reduce((n,d)=>n+tailleContexte(d.contenu),0);
+  const poids=(m:Modele,ids:readonly Id[])=>{const c=contexte(m,dans);return ids.reduce((n,id)=>{
+    const o=c.occurrences[id];const d=o?m.definitions[o.definition]:undefined;return n+1+(d?tailleContexte(d.contenu):0);},0);};
+  const tailleInitiale=options.budget?tailleModele(modele):0;
+  let travail=0;
+  const horsBudget=(i:number,quoi:string)=>refuser({genre:"budget",action:i,message:`Proposition trop lourde : ${quoi}.`});
   const resoudre = (v: unknown, i: number): unknown => {
     const un = (r: string): Id | readonly Id[] => {
       const m = MOTIF_REF.exec(r);
@@ -307,6 +327,13 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
       });
       // Paramètre facultatif absent en dernière position : la fonction garde sa valeur par défaut.
       while (args.length > 0 && args[args.length - 1] === undefined) args.pop();
+      if(options.budget){
+        const ids=def.parametres.flatMap((q,k)=>q.genre==="ids"&&Array.isArray(args[k])?args[k] as Id[]:q.genre==="id"&&typeof args[k]==="string"?[args[k] as Id]:[]);
+        const k=def.parametres.findIndex(q=>q.nom==="nombre");
+        const fois=k>=0&&typeof args[k]==="number"&&Number.isFinite(args[k])?Math.max(1,Math.trunc(args[k] as number)):1;
+        travail+=Math.max(1,poids(f.modele(),ids))*fois;
+        if(travail>MAX_TRAVAIL_PROPOSITION)return horsBudget(i,`plus de ${MAX_TRAVAIL_PROPOSITION} éléments traités`);
+      }
       let r: unknown;
       let supplement:readonly Id[]=[];
       const id=def.id;
@@ -315,9 +342,21 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
         const avantNatif=f.modele();
         const x=executerActionNative(id,avantNatif,args);
         if(!x.ok)return refuser({genre:"action",action:i,cle:"natif",message:`${id} : ${x.erreur}.`});
-        supplement=effetsNatifs(avantNatif,x.modele);
+        let modeleNatif=x.modele;
+        if(id==="dimensionnerbaie"&&x.modele!==avantNatif){
+          // Comme dans la Planche, au même pas : la menuiserie générée puis sol et plinthe suivent la baie. Une pose
+          // distante (proposition acceptée côté serveur) ne passe pas par ce suivi local (revue Codex de #767).
+          // Ces conséquences automatiques d'un changement admis sont admises avec lui.
+          modeleNatif=suivreSolsPlinthes(suivreMenuiseries(x.modele));
+          if(modeleNatif!==x.modele){
+            const suiviCtx=bilanEntre(contexte(x.modele,dans),contexte(modeleNatif,dans));
+            for(const k of [...suiviCtx.modifies,...suiviCtx.effaces,...suiviCtx.crees,...effetsNatifs(x.modele,modeleNatif)])derives.add(k);
+            if(admis)for(const k of derives)admis.add(k);
+          }
+        }
+        supplement=effetsNatifs(avantNatif,modeleNatif);
         for(const k of supplement)effetsMetier.add(k);
-        f=creerFonctionsPlanche(x.modele,opts);
+        f=creerFonctionsPlanche(modeleNatif,opts);
         r=null;
       }else r=f.api[id](...args);
       if(admis){
@@ -329,6 +368,8 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
         for(const id of b.crees)admis.add(id);
         avantEtape=apres;
       }
+      if(options.budget&&tailleModele(f.modele())-tailleInitiale>MAX_ELEMENTS_CREES_PROPOSITION)
+        return horsBudget(i,`plus de ${MAX_ELEMENTS_CREES_PROPOSITION} éléments créés`);
       resultats.push(def.rend === "rien" ? null : (r as Id | readonly Id[] | null) ?? null);
     } catch (e) {
       if (e instanceof RefusPortee) return refusPortee(e.elements);
@@ -346,7 +387,7 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
     (Object.hasOwn(encore.occurrences,k)||Object.hasOwn(encore.faces,k)))])].sort();
   const bilan={...ecart,modifies};
   if (options.portee) {
-    const admis = new Set<Id>([...options.portee, ...bilan.crees]);
+    const admis = new Set<Id>([...options.portee, ...bilan.crees, ...derives]);
     const hors = [...bilan.modifies, ...bilan.effaces].filter((id) => !admis.has(id)).sort();
     if (hors.length > 0) return refuser({ genre: "hors_portee", elements: hors, message: `La proposition touche ${hors.length} élément(s) hors de la portée donnée.` });
   }

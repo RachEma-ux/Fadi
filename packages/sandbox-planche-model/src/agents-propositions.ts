@@ -61,7 +61,7 @@ export function simulerPropositionAgent(m:Modele,version:number,brut:unknown):Ap
   const demande=lireDemandeProposition(brut);if(!demande)return {ok:false,raison:"invalide"};
   if(version!==demande.versionBase)return {ok:false,raison:"perimee"};
   const portee=ciblesPorteeProposition(m,demande.portee);if(!portee)return {ok:false,raison:"portee"};
-  const r=executerAblanc(demande.proposition,m,{portee,selection:portee,controlerChaqueEtape:true});
+  const r=executerAblanc(demande.proposition,m,{portee,selection:portee,controlerChaqueEtape:true,budget:true});
   if(!r.ok)return {ok:false,raison:r.refus.genre==="hors_portee"?"portee":"refusee",refus:r.refus};
   if(!r.bilan.crees.length&&!r.bilan.effaces.length&&!r.bilan.modifies.length)return {ok:false,raison:"vide"};
   return {ok:true,modele:r.modele,base:empreintePlanche(m),bilan:r.bilan,demande};

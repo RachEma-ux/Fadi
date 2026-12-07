@@ -1,6 +1,7 @@
 import {describe,expect,it} from "vitest";
 import { ajouterRectangle,modeleVide,v3 } from "./index.js";
 import { lireDemandeProposition,simulerPropositionAgent } from "./agents-propositions.js";
+import { MAX_TRAVAIL_PROPOSITION } from "./agents-planche.js";
 const m=ajouterRectangle(modeleVide(),v3(0,0,0),v3(2,0,0),v3(0,3,0)).modele;
 const face=Object.keys(m.racine.faces)[0]!,arete=Object.keys(m.racine.aretes)[0]!;
 const lot={versionBase:3,portee:{genre:"selection",ids:[face,...Object.keys(m.racine.aretes)]},demande:"Déplacer la face",
@@ -29,5 +30,17 @@ describe("proposition confirmée de Planche",()=>{
     initial.proposition.actions[0]!.params.vecteur[0]=99;
     expect(r!.proposition.actions[0]!.params.vecteur).toEqual([0,0,1]);
     expect(lireDemandeProposition({...lot,proposition:{...lot.proposition,actions:[{action:"code",params:{}}]}})).toBeNull();
+  });
+  it("borne le travail cumulé : des copies enchaînées sur $0, $1… sont refusées avant d'épuiser la mémoire (revue Codex de #767)",()=>{
+    const tout=[face,...Object.keys(m.racine.aretes)];
+    const chaine={...lot,portee:{genre:"selection",ids:tout},proposition:{...lot.proposition,nom:"Copies",actions:[
+      {action:"copier",params:{elements:tout,vecteur:[3,0,0],nombre:100}},
+      {action:"copier",params:{elements:"$0",vecteur:[0,4,0],nombre:500}},
+      {action:"copier",params:{elements:"$1",vecteur:[0,0,2],nombre:500}}]}};
+    const r=simulerPropositionAgent(m,3,chaine);
+    expect(r).toMatchObject({ok:false,raison:"refusee",refus:{genre:"budget",action:1}});
+    const leger={...chaine,proposition:{...chaine.proposition,actions:[{action:"copier",params:{elements:tout,vecteur:[3,0,0],nombre:3}}]}};
+    expect(simulerPropositionAgent(m,3,leger)).toMatchObject({ok:true});
+    expect(MAX_TRAVAIL_PROPOSITION).toBeGreaterThan(5*3);
   });
 });

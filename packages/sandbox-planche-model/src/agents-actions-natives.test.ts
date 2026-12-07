@@ -7,6 +7,7 @@ import {creerLocal} from "./locaux.js";
 import {ajouterNiveau,modifierSolFini,rattacherAuNiveau} from "./niveaux.js";
 import {modifierBaie,poserBaie} from "./baies.js";
 import {poserMurs} from "./murs.js";
+import {menuiseriesDuModele,poserMenuiserie,suivreMenuiseries} from "./menuiseries-generees.js";
 import {modifierDalle,poserDalle} from "./dalles.js";
 import {modifierToiture,poserToiture} from "./toitures.js";
 import {modifierEscalier,poserEscalier} from "./escaliers.js";
@@ -57,6 +58,23 @@ describe("F23.5 — actions natives et portée",()=>{
     const r=executerAblanc(proposition("dimensionnerbaie",{mur,baie:b.id,largeur:15,hauteur:1.25}),b.modele,{portee:[mur],controlerChaqueEtape:true});
     expect(r).toMatchObject({ok:false,refus:{genre:"action",cle:"natif"}});
     expect(r.modele).toBe(b.modele);
+  });
+  it("redimensionner une baie fait suivre sa menuiserie générée, comme dans la Planche (revue Codex de #767)",()=>{
+    const m=ok(poserMurs(modeleVide(),[[v3(0,0,0),v3(5,0,0)]],{epaisseur:.3,hauteur:2.7,reference:"axe"}));
+    const id=m.ids[0]!;
+    const b=ok(poserBaie(m.modele,id,{genre:"fenetre",distance:1,largeur:1,hauteur:1.25,allege:.95,vantaux:1,main:"gauche",cote:"gauche"}));
+    const P={dormant:.07,profondeur:.07,ouvrant:.06,vitrage:.024,seuil:.02,pose:"tableau",decalage:.1,colonnes:2,rangees:3,petitBois:.03} as const;
+    const g=ok(poserMenuiserie(b.modele,id,b.id,P));
+    const mur=g.modele.annotations!.murs![id]!.occurrence;
+    // Portée : le mur seul. La menuiserie qui suit sa baie est une conséquence admise avec lui.
+    const portee=[mur];
+    const r=executerAblanc(proposition("dimensionnerbaie",{mur,baie:b.id,largeur:1.6,hauteur:1.25}),g.modele,{portee,controlerChaqueEtape:true});
+    if(!r.ok)throw Error(JSON.stringify(r.refus));
+    // Le modèle accepté est déjà suivi : rien ne reste à recalculer après la pose distante.
+    expect(suivreMenuiseries(r.modele)).toBe(r.modele);
+    const avant=g.modele.annotations!.menuiseriesGenerees![g.id]!,apres=r.modele.annotations!.menuiseriesGenerees![g.id]!;
+    expect(menuiseriesDuModele(r.modele)).toHaveLength(1);
+    expect(JSON.stringify(apres)).not.toBe(JSON.stringify(avant));
   });
   it("dalle et toiture : même remodélisation native, trémie et données de toit conservées",()=>{
     const tr=[v3(2,2,0),v3(3,2,0),v3(3,3,0),v3(2,3,0)];

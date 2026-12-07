@@ -42,7 +42,8 @@ function messageErreur(retour: EchecPropositionLocale): string {
     action = retour.refus.action;
     detail = t(`planche.propositions.erreur.${EXECUTION[retour.refus.cle]}`);
   } else {
-    detail = t(retour.refus.genre === "hors_portee" ? "planche.propositions.erreur.horsPortee" : "planche.propositions.erreur.porteeInvalide");
+    if (retour.refus.genre === "budget") action = retour.refus.action;
+    detail = t(retour.refus.genre === "hors_portee" ? "planche.propositions.erreur.horsPortee" : retour.refus.genre === "budget" ? "planche.propositions.erreur.budget" : "planche.propositions.erreur.porteeInvalide");
   }
   return `${titre} ${action === undefined ? detail : t("planche.propositions.erreur.rang", { numero: String(action + 1), detail })}`;
 }

@@ -4,7 +4,7 @@ import { empreintePlanche,simulerPropositionAgent } from "@parcours/sandbox-plan
  * redemandé, montrés une fois, portée, révocation), serveur MCP `/mcp/planche` (jeton seulement, origine étrangère
  * refusée, lecture de la version enregistrée dans la portée), journal, isolation des comptes.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
@@ -177,6 +177,37 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect(ok.body.version).toBe(2);
     const hist=(await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions;
     expect(hist[0].demande.script).toBe(q.demande.script);
+  });
+
+  it("F23.3 : accusé de COMMIT perdu, l'acceptation est réconciliée par le journal et non rouverte (revue de #767)", async()=>{
+    const a=await compte("f233-commit@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 commit");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const connecter=pool.connect.bind(pool);
+    // Le COMMIT est réellement exécuté, puis la connexion « tombe » avant l'accusé.
+    const espion=vi.spyOn(pool,"connect").mockImplementationOnce((async()=>{
+      const c=await connecter();
+      const requete=c.query.bind(c);
+      (c as unknown as {query:unknown}).query=async(...x:unknown[])=>{
+        const r=await (requete as (...y:unknown[])=>Promise<unknown>)(...x);
+        if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");
+        return r;
+      };
+      return c;
+    }) as never);
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send({id:p.id,planche:"maison",empreinte:p.empreinte});
+    espion.mockRestore();
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({version:2,reconciliee:true,libelle:"Déplacement confirmé"});
+    // Un nouvel essai ne la dit pas « périmée » : elle n'est plus ouverte.
+    expect((await a.post("/sandbox/agents/propositions/accepter").send({id:p.id,planche:"maison",empreinte:p.empreinte})).status).toBe(404);
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
   });
 
   it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{

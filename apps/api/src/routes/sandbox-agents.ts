@@ -80,7 +80,7 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   const compte=req.user!.id,d=lu.data;
   const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
   if(!r)return void res.status(404).json({error:"not_found"});
-  let c;
+  let c,commitEnvoye=false;
   try{
     c=await pool.connect();
     await c.query("BEGIN");
@@ -93,12 +93,35 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
       "UPDATE sandbox_planches SET modele=$3::jsonb, taille=$4, version=version+1, modifie_le=now() WHERE proprietaire_id=$1 AND id=$2 RETURNING version,nom,modifie_le",
       [compte,d.planche,texte,taille]);
     const l=b.rows[0];if(!l)throw new Error("Planche absente sous verrou");
+    commitEnvoye=true;
     await c.query("COMMIT");r.fermer("appliquee");
     res.json({id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),modele:a.modele,libelle:a.libelle});
   }catch(e){
-    await c?.query("ROLLBACK").catch(()=>undefined);r.fermer("attente");throw e;
+    await c?.query("ROLLBACK").catch(()=>undefined);
+    // Accusé de COMMIT perdu (connexion coupée) : l'écriture a pu avoir lieu. Le journal est écrit dans la même
+    // transaction que la Planche ; on le relit sur une connexion fraîche (compte, Planche, ID, empreinte) avant de
+    // rouvrir la proposition, sinon un nouvel essai la dirait « périmée » alors qu'elle est appliquée (revue de #767).
+    if(commitEnvoye){
+      const ecrite=await reconcilierAcceptation(compte,d).catch(()=>undefined);
+      if(ecrite){r.fermer("appliquee");return void res.json(ecrite);}
+      // Relecture impossible (base injoignable) : l'issue reste inconnue, la proposition reste ouverte comme avant.
+    }
+    r.fermer("attente");throw e;
   }finally{c?.release();}
 });
+/** Relit, hors de la transaction perdue, si l'acceptation a été validée : la ligne du journal fait foi. */
+async function reconcilierAcceptation(compte:string,d:{planche:string;id:string;empreinte:string}){
+  const j=await pool.query("SELECT 1 FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3 AND empreinte=$4",
+    [compte,d.planche,d.id,d.empreinte]);
+  if(!j.rowCount)return null;
+  const p=await pool.query<{version:number;nom:string;modifie_le:Date;modele:unknown}>(
+    "SELECT version,nom,modifie_le,modele FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche]);
+  const l=p.rows[0];if(!l)return null;
+  const demande=await pool.query<{demande:{proposition?:{nom?:string}}}>(
+    "SELECT demande FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[compte,d.planche,d.id]);
+  return {id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),modele:l.modele,
+    libelle:demande.rows[0]?.demande?.proposition?.nom??"",reconciliee:true};
+}
 sandboxAgentsRouter.get("/propositions/:planche/journal",async(req,res)=>{
   const planche=String(req.params["planche"]);
   if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
