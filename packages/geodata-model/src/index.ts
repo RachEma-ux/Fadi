@@ -42,3 +42,5 @@ export * from "./registre/index.js";
 export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
 export * from "./analytique-environnement.js";
 export * from "./champs-recit.js";
+
+export * from "./source/selection-croisee.js";

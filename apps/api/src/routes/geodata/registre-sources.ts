@@ -12,9 +12,15 @@
 import { Router } from "express";
 import {
   LIBELLES_USAGES, MODALITES_DISPONIBILITE, USAGES, conditionsDeSource, diagnostiquerAcquisition, droitsRequis, estModalite, estPortee,
-  libelleMotif, lireDroits, lireFiltresRegistre, modalitesCandidates, porteeCandidate, type FormeAcquisition, type ModaliteDisponibilite, type Usage,
+  libelleMotif, lireDroits, lireFiltresRegistre, lireFiltresSelectionSource, modalitesCandidates, porteeCandidate,
+  selectionnerReferencesSource, type FormeAcquisition, type ModaliteDisponibilite, type Usage,
 } from "@parcours/geodata-model";
-import { erreur, requete } from "../../lib/geodata/acces.js";
+import { pool } from "../../db/client.js";
+import { erreur, requete, type Executeur } from "../../lib/geodata/acces.js";
+import {
+  compterRecouvrementsRegistre, lireGenerationRegroupements, lireMetierRegroupements, lireNaturesRegroupements,
+  lireReferencesRegroupements, lireReferentielsRegroupements, MOTIF_MATRICE_NON_DISPONIBLE, type GenerationRegroupements,
+} from "../../lib/geodata/registre-regroupements.js";
 import {
   SQL_DERNIER_CHARGEMENT, SQL_DOMAINES, SQL_FAMILLES, SQL_NIVEAUX_PREUVE, SQL_SOURCE, SQL_SOUS_FAMILLES, requeteSources,
 } from "../../lib/geodata/registre-sources.js";
@@ -78,4 +84,72 @@ registreSourcesRouter.get("/registre-sources/:id/diagnostic", async (req, res) =
     planEvalue: false,
     execution: false,
   });
+});
+
+/** Les facettes et leur génération sont lues dans le même instantané. */
+async function lireRegroupements<T extends object>(
+  lecture: (client: Executeur, generation: GenerationRegroupements) => Promise<T>,
+) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    const generation = await lireGenerationRegroupements(client);
+    if (!generation) {
+      await client.query("COMMIT");
+      return { regroupements: null, motif: "regroupements_non_charges" };
+    }
+
+    const donnees = await lecture(client, generation);
+    await client.query("COMMIT");
+    return {
+      regroupements: {
+        revision: generation.empreinte,
+        registreRevision: generation.registreEmpreinte,
+        chargeLe: generation.chargeLe,
+      },
+      ...donnees,
+    };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+registreSourcesRouter.get("/registre/natures", async (_req, res) => {
+  res.json(await lireRegroupements(async (client, generation) => ({
+    natures: await lireNaturesRegroupements(client, generation),
+  })));
+});
+
+registreSourcesRouter.get("/registre/metier", async (_req, res) => {
+  res.json(await lireRegroupements(lireMetierRegroupements));
+});
+
+registreSourcesRouter.get("/registre/referentiels", async (_req, res) => {
+  res.json(await lireRegroupements(async (client, generation) => ({
+    referentiels: await lireReferentielsRegroupements(client, generation),
+  })));
+});
+
+registreSourcesRouter.get("/registre/selection", async (req, res) => {
+  const lecture = lireFiltresSelectionSource(req.query as Record<string, unknown>);
+  if (!lecture.ok) {
+    erreur(res, 400, "filtre_invalide", "Filtre de sélection Source invalide.", { champs: [lecture.champ] });
+    return;
+  }
+  const debut = performance.now();
+  const resultat = await lireRegroupements(async (client, generation) => ({
+    ...selectionnerReferencesSource(await lireReferencesRegroupements(client, generation), lecture.filtres),
+    metier: generation.metierDisponible ? { statut: generation.statutMetier } : {
+      statut: null, motif: MOTIF_MATRICE_NON_DISPONIBLE,
+    },
+    pairesRecouvrement: await compterRecouvrementsRegistre(client),
+    territoireFiltre: lecture.filtres.territoire === null ? null : {
+      libelle: lecture.filtres.territoire, portee: "déclaré",
+    },
+  }));
+  res.setHeader("Server-Timing", `geodata-selection;dur=${(performance.now() - debut).toFixed(2)}`);
+  res.json(resultat);
 });
