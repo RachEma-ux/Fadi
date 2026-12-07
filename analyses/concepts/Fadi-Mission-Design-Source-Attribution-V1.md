@@ -1,6 +1,6 @@
 # Mission Design Source — attribution des lots V1 (proposition)
 
-7 décembre 2026, 6 h 50 heure suisse. Plan : `Fadi-Mission-Design-Source-Plan-Implementation-V1.md`. **Statut : proposition, à valider par le coordinateur avant toute consigne dans #692.**
+7 décembre 2026, 6 h 50 heure suisse. Plan : `Fadi-Mission-Design-Source-Plan-Implementation-V1.md`. **Statut : validée par le coordinateur le 7 décembre 2026 à 6 h 38 (§5).**
 
 ## 1. Tableau d'attribution
 
@@ -35,3 +35,10 @@ Pour chaque lot : (1) créer la branche indiquée depuis `origin/main` ; (2) pre
 2. E2 / E3 : liste des natures des 109 références et `matrice-metier.json` absents : les demander à Roch, ou accepter la reconstitution contrôlée (SRC-0c).
 3. Priorité de Dot : insérer PR-S0 avant V02 (11 h) et C5 (13 h) ?
 4. Codex C reçoit-il la zone SU (SourcePanel) maintenant que SU-1 à SU-7 sont sur main (repli prévu le 6.12) ?
+
+## 5. Décisions du coordinateur (7 décembre 2026, 6 h 38 heure suisse)
+
+- Attribution **validée** telle que proposée, repli de 8 h 30 compris.
+- Dot fait PR-S0 en premier (plan 8 h 30) ; V02 et C5 glissent d'autant.
+- Codex C prend la zone `SourcePanel` (SU-1 à SU-7 sont sur main ; repli du reste de GeoData dans Codex C).
+- E1, E2, E3 : le coordinateur demande à Roch la maquette des 8 écrans, la liste des natures des 109 références et `matrice-metier.json`. **Sans réponse à 8 h**, Dot reconstitue (dans PR-S0) en marquant chaque fichier et chaque valeur « reconstitué » ; chaque valeur est contrôlée contre les comptes du §4.3 du concept ; **rien n'entre en base avant le visa du coordinateur** (Codex C charge 0d/0e seulement après ce visa).

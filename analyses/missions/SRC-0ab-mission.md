@@ -22,6 +22,10 @@ docs/workstreams/geodata/source-v4/AUDIT.md ; docs/workstreams/geodata/source-v4
 
 Aucun fichier de code. Lecture seule de apps/web/src/modules/geodata/ et apps/api/src/routes/geodata*. Règles constantes du plan §0 : maquette d'abord, rien d'inventé, Interface ≠ base de données (D-GD-29), migrations additives, texte en français + `en.json`, icônes SVG au lieu de symboles Unicode, aucun nouveau Ctrl+Alt, WebApp seule.
 
+## Décision du coordinateur (7.12, 6 h 38)
+
+PR-S0 passe avant V02 et C5. Si Roch n'a pas fourni à 8 h la maquette des 8 écrans, la liste des natures des 109 références et `matrice-metier.json`, Dot les reconstitue dans cette PR : maquette d'après §6.3–§6.8, `docs/geodata/sources/registre/natures.json` et `referentiels-logiques.json` d'après §4.2–§4.3 ; chaque fichier et chaque valeur marqués « reconstitué » ; contrôle contre les comptes du §4.3 (N02 47, N03 3, N04 47, N05 6, N06 4, N07 1, inconnue 1, N01 0) ; visa du coordinateur avant tout chargement en base.
+
 ## Dépendances
 
 —

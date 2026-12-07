@@ -22,6 +22,10 @@ docs/geodata/sources/registre/natures.json, referentiels-logiques.json, matrice-
 
 Aucun fichier d'interface (apps/web). Ne pas modifier init.sql, ni les migrations 0023-0033. Aucun chiffre du concept codé ailleurs qu'en fixture synthétique de test. Règles constantes du plan §0 : maquette d'abord, rien d'inventé, Interface ≠ base de données (D-GD-29), migrations additives, texte en français + `en.json`, icônes SVG au lieu de symboles Unicode, aucun nouveau Ctrl+Alt, WebApp seule.
 
+## Décision du coordinateur (7.12, 6 h 38)
+
+Codex C prend la zone `SourcePanel` (SU-1 à SU-7 sur main). Les fichiers de données (natures, référentiels, matrice métier) viennent de Roch ou, à défaut, de la reconstitution de Dot (PR-S0, marquée « reconstitué ») : rien n'entre en base avant le visa du coordinateur. Codex C prépare migration, import et routes sur fixtures synthétiques en attendant.
+
 ## Dépendances
 
 Écarts E2 (rattachement nature des 109 références) et E3 (matrice-metier.json) : demander les fichiers au coordinateur ; à défaut reconstitution par producteur contrôlée contre les comptes du §4.3, visa coordinateur.
