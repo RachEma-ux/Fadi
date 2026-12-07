@@ -164,9 +164,18 @@ try {
     && await panneau.getByLabel("Visibility").count() === 1 && await panneau.getByText("Clear filters", { exact: true }).count() === 1);
   await boutonMenu(g.occurrence).click();
   const remonter = action("remonter");
+  // Le menu se place après son premier rendu (mesure puis bornage) : attendre que la boîte bornée tienne, 3 s au plus,
+  // plutôt que de la mesurer à l'instant de l'ouverture (rouge intermittent observé à l'intégration, 1 fois sur 3).
+  const borneStable = async (loc, f) => {
+    for (const fin = Date.now() + 3000; ;) {
+      if (await loc.evaluate(f)) return true;
+      if (Date.now() > fin) return false;
+      await page.waitForTimeout(100);
+    }
+  };
   check("menu anglais sur écran de 390 px : action, raison et boîte bornée", (await remonter.textContent()).includes("Move up one level")
     && (await remonter.textContent()).includes("already at the root")
-    && await menu.evaluate((el) => {
+    && await borneStable(menu, (el) => {
       const rect = el.getBoundingClientRect(), doc = el.ownerDocument;
       const horizon = doc.querySelector("[data-fd-barre-bas]")?.getBoundingClientRect().top ?? doc.defaultView.innerHeight;
       const derniere = el.querySelector("[role=menuitem]:last-child[data-planche-navigateur-action=supprimer]");
