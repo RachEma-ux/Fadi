@@ -9,6 +9,7 @@
  */
 import { PanneauPropositionsAgents,type PropsPropositionsAgents } from "./panneau-propositions-agents";
 import { CatalogueAgents } from "./catalogue-agents";
+import { afficherRaccourci } from "./outils-planche";
 import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
@@ -66,9 +67,11 @@ export interface PropsPanneauAgents {
   readonly versionVue: number | null;
   readonly propositions?:Omit<PropsPropositionsAgents,"planche">;
   readonly lireVue: (d:DemandeVueAgent) => Promise<ReponseVueAgent>;
+  /** F23.3 bis : accès au compagnon Blender depuis Agents (commande du registre, revue Codex E de #767). */
+  readonly blender?: { readonly picto: PictogrammeRegistre; readonly libelle: CleMessage; readonly raccourci: string; readonly ouvrir: () => void };
 }
 
-export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue,propositions }: PropsPanneauAgents) {
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue,propositions,blender }: PropsPanneauAgents) {
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
   const [nom, setNom] = useState("");
@@ -181,6 +184,12 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       </header>
       <div className="canevas-panneau-corps planche-agents-corps">
         <p className="planche-agents-note">{t("planche.agents.note")}</p>
+        {blender&&<p className="planche-agents-acces">
+          <button type="button" onClick={blender.ouvrir} title={`${t(blender.libelle)} (${afficherRaccourci(blender.raccourci)})`}
+            data-planche-agents-blender data-planche-commande="blender">
+            <Pictogramme picto={blender.picto} /> {t(blender.libelle)}
+          </button>
+        </p>}
         {propositions&&<PanneauPropositionsAgents key={plancheId} planche={plancheId} {...propositions}/>}
         <CatalogueAgents />
       {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>

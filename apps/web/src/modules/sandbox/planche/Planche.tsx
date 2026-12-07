@@ -16629,7 +16629,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "agents" && (
         <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
           versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null} lireVue={lireVuePourAgent}
-          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
+          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
+          blender={{picto:COMMANDES_AGENTS[2]!.picto,libelle:COMMANDES_AGENTS[2]!.libelle,raccourci:COMMANDES_AGENTS[2]!.raccourci,ouvrir:()=>setPanneau("blender")}} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 
       {panneau === "blender" && (

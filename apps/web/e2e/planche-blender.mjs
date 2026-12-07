@@ -52,8 +52,20 @@ try {
   await page.locator("[data-planche-menu-ouvrir]").click();await page.locator("[data-planche-menu-item='ouvrir']").click();
   await page.locator(`[data-planche-ouvrir-compte='${id}']`).or(page.locator(`[data-planche-ouvrir='${id}']`)).first().click();
   await page.waitForFunction(()=>window.fadiPlanche?.modele().racine.faces.f9);
-  await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("b");
+  // Accès depuis Agents (Maj+L, A) : la commande Blender du registre, son pictogramme et son raccourci (revue de #767).
+  await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("a");
+  const acces=page.locator("[data-planche-agents-blender]");
+  await acces.waitFor();
+  assert.match(await acces.getAttribute("title")??"",/Maj\+L/);
+  assert.equal(await acces.locator("svg").count(),1);
+  await acces.click();
   const panneau=page.locator("[data-planche-blender]");
+  await panneau.waitFor();
+  assert.equal(await page.locator("[data-planche-agents-blender]").count(),0);
+  // Raccourci direct : Maj+L, B ferme puis rouvre le même panneau.
+  await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("b");
+  await panneau.waitFor({state:"detached"});
+  await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("b");
   await panneau.waitFor();
   assert.deepEqual(ordre,[]);
   const nom=(s)=>panneau.getByRole("button",{name:s,exact:true});
