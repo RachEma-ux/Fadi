@@ -23,10 +23,10 @@
 .planche-blender-gardees {
   margin-block: 12px 4px;
   padding-block-start: 8px;
-  border-block-start: 1px solid #adbfc5;
+  border-block-start: 1px solid var(--line);
 }
 .planche-blender-gardees h3 { margin: 0; font-size: 1em; }
-.planche-blender-gardees article { padding: 7px; margin-block: 5px; border: 1px solid #adbfc5; border-radius: 6px; }
+.planche-blender-gardees article { padding: 7px; margin-block: 5px; border: 1px solid var(--line); border-radius: 6px; }
 .planche-blender-gardees figure { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 5px; }
 .planche-blender-gardees figure img { width: 84px; max-width: 100%; height: auto; object-fit: contain; }
 .planche-blender-gardees .planche-blender-garde-ouverte img { width: 100%; max-height: 40vh; }
