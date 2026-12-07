@@ -12,6 +12,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FEUILLES, type Disponibilite, type IdCommandeFeuille } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { VueEchelleVraie } from "./echelle-vraie-vue";
+import { apercuHabillagePapier, HabillageFeuilleUi, pointSurPapier, useHabillagePapier, type ActionsHabillagePapier } from "./habillage-feuille-ui";
 import { AideReperage, ReperageFenetre, ReperageFeuille, toucherReperage, useSaisieReperage, type ActionsReperage, type DonneesReperage, type EtatReperage } from "./reperage-feuille-ui";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -516,7 +517,7 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {w.nature === "detail" || w.nature === "profil" ? (
+          {w.nature === "detail" || w.nature === "profil" || w.nature === "facade" ? (
             <label className="est-choisie">
               <input type="radio" name="planche-nature-vue" value={w.nature} checked disabled data-planche-nature-choix={w.nature} />
               {t(`planche.feuilles.nature.${w.nature}`)}
@@ -880,6 +881,7 @@ function depuisValeurFormat(v: string): ModificationFeuille {
 }
 
 export function PanneauFeuilles({
+  habillagePapier,
   feuilles,
   choisie,
   composition,
@@ -942,6 +944,7 @@ export function PanneauFeuilles({
   erreur,
   note,
 }: {
+  habillagePapier?: ActionsHabillagePapier;
   feuilles: readonly Feuille[];
   choisie: Feuille | null;
   composition: CompositionFeuille | null;
@@ -1018,6 +1021,7 @@ export function PanneauFeuilles({
   erreur: string | null;
   note: string | null;
 }) {
+  const habillage = useHabillagePapier(choisie, composition, habillagePapier, lecture || !!impression || echelleVraie);
   const [champs, setChamps] = useState<ChampsFeuille>(() => champsDe(choisie));
   const cle = choisie ? JSON.stringify([choisie.id, choisie.numero, choisie.nom, choisie.indice, choisie.cartouche]) : "";
   useEffect(() => setChamps(champsDe(choisie)), [cle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1114,9 +1118,10 @@ export function PanneauFeuilles({
   useEffect(() => setPremierCoinDetail(null), [cadrageDetail]);
   const choisirSurApercu = (e: React.MouseEvent<HTMLImageElement>) => {
     if (!composition) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * composition.largeur;
-    const y = ((e.clientY - r.top) / r.height) * composition.hauteur;
+    const point = pointSurPapier(e.currentTarget.getBoundingClientRect(), { x:e.clientX,y:e.clientY }, composition);
+    if (!point) return;
+    const { x,y } = point;
+    if (habillage.dessine) return habillage.ajouter(point);
     // (C2, D4a) Chaîne des niveaux : la verticale touchée sur la coupe (repère de la vue).
     const cible = cotation ? composition.fenetres.find((f) => f.id === cotation.fenetre) : undefined;
     if (cotation?.mode === "niveaux" && cible?.vue) return onPoserChaine(cible.vue.x0 + (x - cible.x) / cible.vue.k);
@@ -1197,10 +1202,13 @@ export function PanneauFeuilles({
           )}
           <div className="planche-debit-barre planche-feuilles-pile" role="toolbar" aria-label={t("planche.feuilles.barre")}>
             {bouton("nouvelle-feuille")}
+            {bouton("fiche-objet")}
+            {bouton("habiller-feuille")}
             {bouton("supprimer-feuille")}
           </div>
         </div>
         <div className="planche-feuilles-scene">
+          {habillage.actif && habillagePapier && <HabillageFeuilleUi etat={habillage} habillages={choisie?.habillages ?? []} fermer={habillagePapier.fermer} />}
           {composition && composition.fenetres.filter((f) => f.perimee).map((f) => (
             <p key={f.id} className="inspecteur-aide planche-feuilles-alerte" role="status" data-planche-fenetre-perimee={f.id}>
               {t("planche.feuilles.vue-perimee-alerte", { n: String(composition.fenetres.findIndex((w) => w.id === f.id) + 1) })}
@@ -1227,7 +1235,7 @@ export function PanneauFeuilles({
             </details>
           )}
           {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone || cadrageDetail || reperage ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} data-planche-apercu-detail={cadrageDetail ? (premierCoinDetail ? "second" : "premier") : undefined} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(habillage.actif ? apercuHabillagePapier(composition, habillage) : composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone || cadrageDetail || reperage || habillage.dessine ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} data-planche-apercu-detail={cadrageDetail ? (premierCoinDetail ? "second" : "premier") : undefined} />}
           {composition && (cotation || (reperage && (reperage.mode === "point" || reperage.mode === "note"))) && (
             <div className="planche-feuilles-accroches" style={{ aspectRatio: `${composition.largeur} / ${composition.hauteur}` }} data-planche-cotation={cotation?.mode ?? reperage?.mode}>
               {(() => {
@@ -1389,7 +1397,7 @@ export function PanneauFeuilles({
                 )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.echelle")}</span>
-                  <select value={autre !== null ? "autre" : String(w.echelle)} disabled={lecture} onChange={(e) => { if (e.target.value === "autre") { setAutre(""); return; } setAutre(null); onModifierFenetre({ echelle: Number(e.target.value) }); }} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
+                  <select value={autre !== null ? "autre" : String(w.echelle)} disabled={lecture || w.nature === "facade"} onChange={(e) => { if (e.target.value === "autre") { setAutre(""); return; } setAutre(null); onModifierFenetre({ echelle: Number(e.target.value) }); }} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
                     {!echelleNormalisee(w.echelle) && <option value={String(w.echelle)}>{t("planche.feuilles.echelle.hors-serie", { e: libelleEchelle(w.echelle) })}</option>}
                     {ECHELLES_NORMALISEES.map((x) => <option key={x} value={String(x)}>{libelleEchelle(x)}</option>)}
                     <option value="autre">{t("planche.feuilles.echelle.autre")}</option>

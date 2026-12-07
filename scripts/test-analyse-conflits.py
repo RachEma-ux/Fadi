@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from analyse_conflits import analyse, git, merge, report
+from analyse_conflits import analyse, git, merge, report, tetes_inchangees
 
 
 class ConflictCheckTest(unittest.TestCase):
@@ -48,6 +48,12 @@ class ConflictCheckTest(unittest.TestCase):
                     merge(base, "unknown-commit")
             finally:
                 os.chdir(previous)
+
+    def test_head_replaced_while_reading_is_left_out(self):
+        heads = {1: "a" * 40, 2: "b" * 40, 3: "c" * 40}
+        gardees, remplacees = tetes_inchangees(heads, {1: "a" * 40, 2: "d" * 40, 3: "c" * 40})
+        self.assertEqual(gardees, {1: "a" * 40, 3: "c" * 40})
+        self.assertEqual(remplacees, {2: "b" * 40})
 
 
 if __name__ == "__main__":

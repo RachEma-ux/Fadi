@@ -10,6 +10,7 @@ Ce répertoire hébergera les **ADR transversales futures** quand une décision 
 - [ADR-GEODATA-02](ADR-GEODATA-02.md) — Délégation totale et décisions de réalisation de GeoData V1 (D-GD-01 à D-GD-10).
 - [ADR-BD-01](ADR-BD-01.md) — Isolation entre projets par contrôle applicatif, sans RLS pour l'instant (D-BD-5, acceptée).
 - [ADR-MOTEUR3D-01](ADR-MOTEUR3D-01.md) — noyau 3D commun à l’Atelier, Studio et Planche (acceptée).
+- [ADR-MOTEUR3D-02](ADR-MOTEUR3D-02.md) — étape 6 du noyau 3D : porter le lecteur de présentation C2 sur le lecteur générique, adaptateur Planche (acceptée).
 - [ADR-COMPUTE-01](ADR-COMPUTE-01.md) — contrat commun des calculs, plans navigateur / serveur et dossier neutre `lib/calcul` (Compute Engine, CE-01, acceptée).
 - Architecture actuelle documentée : [`docs/architecture.md`](../../architecture.md).
 
