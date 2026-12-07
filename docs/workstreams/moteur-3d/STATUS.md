@@ -6,6 +6,12 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## Relevés documentaires (Dot, #692, 6.12.2026)
+
+- `ce-00/B0f-COUVERTURE-TESTS.md` : couverture de tests des mécanismes C01 à C48 (niveaux U, D, W, R, I ; exécution locale de Dot, 598 tests, aucun Chromium ni DB-3). Relevé, aucune décision.
+- `AUDIT-F17-0.md` : socle solaire F17 déjà livré par #680 ; ne pas réimplémenter. Seul rapport Planche rangé ici, par exception, parce qu'il conditionne B9. Corrigé le 7.12 après la revue de Codex A : l'annulation n'est prouvée que par le job Chromium historique de #680 ; #747 fusionnée (`6931a7eb`) atteint les trois dates en CI, avec Chromium à +60/+60/+60 et parité `Intl` ; le retour à GMT reste à qualifier.
+- Relevés Planche rangés sous `docs/planche/analyses/` : `releve-c2-d8.md` (C2.D8 après #740) et `releve-f08-f09.md` (F08.1-9, F09.7-9 : 4 livrés, 3 partiels, 5 absents). Aucun travail ouvert à partir de ces relevés seuls.
+
 ## CE-02 / CE-03, Voie B : lots B2 et B3 (7.12.2026)
 
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
@@ -21,6 +27,125 @@ Mis à jour : 2026-12-06 (UTC).
 - `ce-00/B0A-INVENTAIRE.md` : C01 à C34 de l'audit Compute V2 vérifiés à `main@743dbb78` (C23 déplacé dans `lib/moteur-3d`), C35 à C48 nouveaux (Workers Planche, documents Atelier, service worker, files, synchro, acquisitions, temps réel, surveillance, purge, commande terrain, prix).
 - `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
 - Essais B0e (local, non qualifiant) : l'API et le travailleur terrain s'arrêtaient à la coupure de la base ; correctif en PR séparée. Plafond de tentatives des exports et transaction ouverte pendant `gdal_translate` : constats séparés, préalables du B0e qualifié.
+
+## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
+
+## Voie A, lot A5c — lecteur générique composé par l'Atelier (étape 5, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/lecteur.ts` : `Lecteur3D` (scène, caméras perspective et parallèle, moteur par
+  `creerMoteur`, taille du canevas, rendu à la demande sans boucle, temps / appels / triangles dans l'objet de mesures de
+  l'hôte, capture PNG, libération). Tests `lecteur.test.ts` (4).
+- `Scene3D` compose le lecteur : scène, caméras, moteur, taille et `onRendu` lus par accesseurs ; méthodes publiques et
+  `window.fadiMesures3D` (même objet) inchangés.
+- Recettes locales vertes, base jetable : les 5 qui lisent `fadiMesures3D` (`atelier-nouveau`, `atelier-canevas`,
+  `atelier-complements`, `parcours-scenario`, `planche-lot-7`). P.118 : 308 appels, 69 128 triangles, identiques.
+- Étape 5 complète sur la branche ; A6 (portage C2) attend sa fusion.
+
+## Voie A, lot A5b — caméras du lecteur (étape 5, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/cameras.ts` : `lirePointDeVue` (arrondi au millimètre), `placerPointDeVue`,
+  `projeterSurEcran`, `ajusterCameraParallele`. Tests `cameras.test.ts` (3).
+- `Scene3D.pointDeVue`, `placerPointDeVue`, `versEcran` et le cadre parallèle passent par le noyau ; le choix des vues
+  techniques (dessus, coupes, façades) et l'éclaté restent dans l'Atelier.
+- Recettes locales vertes (base jetable) : `atelier-nouveau`, `atelier-complements` (visite, point de vue), `atelier-canevas`.
+
+## Voie A, revue de #754 par Codex A (7.12.2026)
+
+- Mesures de rendu, deux références distinctes : **24 appels** = banc synthétique du lot 0 (scène équivalente P.118 en
+  `InstancedMesh`, `docs/atelier/p0-mesures.md` §2), cité par ADR-MOTEUR3D-01 ; **308 appels, 69 128 triangles** = P.118
+  complet de la recette `atelier-nouveau` (lots, arêtes et sélection compris), mesuré avant / après chaque sous-lot de A5.
+  Le second est la preuve de non-régression de la voie A ; le premier n'est pas rejoué.
+- Repli WebGL2 affiché comme WebGPU : `WebGPURenderer` replie de lui-même sur son moteur WebGL2 sans erreur ; le noyau
+  déclare ce repli silencieux (`estRepliSilencieux`) : l'Atelier affiche « WebGL2 (WebGPU indisponible, repli) ».
+- Seconde revue de Codex A (#692, 7472285599) : un essai WebGPU abandonné qui finissait tard en repli WebGL2 partageait le
+  canevas de la scène active, et sa libération en perdait le contexte. Corrigé deux fois : `Vue3D` donne un canevas neuf
+  à chaque génération (clé React), et `creerMoteur` lève `MoteurAbandonne` quand l'hôte a renoncé pendant la sonde de
+  l'adaptateur, avant de toucher le canevas (tests à deux générations). La sonde demande `featureLevel: "compatibility"`,
+  comme three.js (scénario « core absent, compatibility présente » testé). La recette sans GPU attend désormais un nouvel
+  objet de mesures et une image de chaque génération, et rejoue un essai WebGPU abandonné aussitôt (14 contrôles).
+- Revue de Dot (Chromium réel sans adaptateur GPU) : libérer ce moteur de repli perdait le contexte WebGL du canevas
+  (`WEBGL_lose_context`), le `WebGLRenderer` suivant ne dessinait plus rien. Corrigé : l'adaptateur est demandé **avant**
+  de toucher le canevas (sans adaptateur : `WebGLRenderer` direct, repli `adaptateur-absent`) ; un repli silencieux de
+  three/webgpu est **gardé** (jamais libéré) et annoncé WebGL2. Second défaut trouvé par la recette, déjà présent sur
+  main : basculer la case WebGPU (ou revenir en WebGL2) laissait une vue vide, React regroupant « pas prête » puis
+  « prête » quand le moteur se crée sans attente ; `Vue3D` compte désormais les générations de scène. Preuve : recette
+  `apps/web/e2e/moteur-3d-sans-gpu.mjs` (tranche atelier de la CI), rouge sur cdc76d12 (contexte perdu, 0 triangle),
+  verte après (69 088 triangles, 303 appels après repli, orbite, retour WebGL2, aucune erreur).
+
+## Voie A, lot A5a — lots groupés dans le noyau (étape 5, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/lots.ts` : `regrouperEnLots` (maillages génériques par clé de l'hôte, tampons fusionnés,
+  indices 16 / 32 bits, table premier triangle → objet) et `geometrieDuLot`. Tests `lots.test.ts` (4).
+- `Scene3D.majModele` (Atelier) bâtit ses lots par le noyau ; clé, ordre, matériaux et arêtes inchangés.
+- Mesure locale P.118 (recette `atelier-nouveau.mjs`, base jetable) : 308 appels de dessin, 69 128 triangles, **identiques**
+  avant (tête A4) et après A5a ; recette entière verte.
+- Découpage de l'étape 5 : A5a lots ; A5b caméras perspective / parallèle, cadrage, point de vue, projection ; A5c
+  rendu à la demande, capture et lecteur composé par `Scene3D` (méthodes publiques et `fadiMesures3D` inchangées).
+
+## Voie A, lot A4 — initialisation commune (étape 4, 6.12.2026)
+
+- `apps/web/src/lib/moteur-3d/initialisation.ts` : `choisirMoteur` (WebGL2 par défaut ; WebGPU retenu seulement avec
+  `navigator.gpu`, un adaptateur, la règle de l'hôte et une vue qui sait le rendre ; sinon repli déclaré) et `creerMoteur`
+  (`three/webgpu` chargé à la demande, repli WebGL2 déclaré). Tests `initialisation.test.ts` (7).
+- Studio : `choisirMoteur3d` délègue au noyau, règle F.1-01 et moteurs rendus passés en paramètre ; types et textes
+  inchangés, TR-EX-056 vert sans modification.
+- Atelier : `Scene3D.initialiser` crée son moteur par `creerMoteur` (mêmes paramètres, même `fadiMesures3D.moteur`).
+- Vue Planche (Sandbox), mode Planche de l'Atelier et lecteur C2 gardent leur `WebGLRenderer` (lots A6, A7, à part) ; les
+  Planches posées en 3D sont dessinées par la scène de l'Atelier 3D (`Scene3D.majPlanches`), donc par son moteur.
+- Preuves locales : typecheck, build, `check-module-deps`, tests web (2 691) verts ; tests API sur base non lancés
+  (cible DB-3, CI seulement) ; recettes navigateur Atelier et Studio à relever en CI.
+
+## Matrice de convergence des consommateurs 3D (voie A, lot A1)
+
+Tenue à jour à chaque lot de la voie A (source : 3D Engine et Compute Engine V3, §9.6 ; ADR-MOTEUR3D-01 et 02). Elle
+identifie les migrations sans élargir les étapes approuvées : une migration hors des étapes 2 à 6 demande sa propre
+décision. Relevé : `main@50a866bd`, 6 décembre 2026.
+
+### Pièces du noyau (`apps/web/src/lib/moteur-3d/`)
+
+| Étape | Lot | Pièce | État |
+|---|---|---|---|
+| 1 | — | ADR-MOTEUR3D-01, règle `lib/moteur-3d` de `frontieres.json` | Fusionnée (#559) |
+| 2 | A2 | `navigation.ts` (copie Atelier / Sandbox supprimée) | Fusionnée (#690) |
+| 3 | A3 | `picking.ts`, `ressources-gpu.ts` et tests | Fusionnée (#691) |
+| 4 | A4 | `initialisation.ts` : `choisirMoteur` (décision, règle de l'hôte en paramètre), `creerMoteur` (WebGPU à la demande, repli WebGL2 déclaré) | Proposée (branche du fil, PR à venir) |
+| 5 | A5a | `lots.ts` : lots groupés (tampons fusionnés, table triangle → objet) | Proposée (branche du fil) |
+| 5 | A5b | `cameras.ts` : point de vue lu et rejoué, projection à l'écran, caméra parallèle | Proposée (branche du fil) |
+| 5 | A5c | `lecteur.ts` : `Lecteur3D` (scène, caméras, moteur, taille, rendu à la demande, mesures, capture) composé par `Scene3D` | Proposée (branche du fil) |
+| 6 | A6 | Portage du lecteur C2 (ADR-MOTEUR3D-02, acceptée) | À faire (après fusion de A5) |
+
+### Consommateurs
+
+| Consommateur | Rendu actuel | Pièces du noyau déjà utilisées | Objectif | Étapes | Hors étapes 2-6 (décision à part) |
+|---|---|---|---|---|---|
+| Atelier 3D | `atelier/nouveau/vue3d/scene3d.ts` (1 197 l.) | navigation, initialisation (A4), lots (A5a), caméras (A5b), `Lecteur3D` (A5c) | Composer le lecteur générique ; méthodes publiques et `window.fadiMesures3D` inchangées ; P.118 complet : appels et triangles inchangés (308 et 69 128, recette `atelier-nouveau`) | 4, 5 | — |
+| Atelier, mode Planche | `atelier/nouveau/planche/vue-planche.ts` (1 345 l., `WebGLRenderer` direct) | navigation | Primitives communes compatibles ; reste dans le module (ADR-01, point 6) | 2, 5 | — |
+| Atelier, Planches posées en 3D | `Scene3D.majPlanches` (`atelier/nouveau/vue3d/scene3d.ts`) : feuilles posées dans la scène de l'Atelier 3D | celles de l'Atelier 3D (`Lecteur3D`, même moteur) | Suivent l'Atelier 3D, aucun moteur propre | 4, 5 | — |
+| Sandbox Planche | `sandbox/planche/vue-planche.ts` (3 715 l., `WebGLRenderer` direct) | navigation | Primitives communes (désignation, initialisation) ; inférences, triade, loupe restent (lot A7) | 3, 4 | Lecteur générique pour la vue de dessin |
+| Studio 3D | `studio/vue3d/Vue3DStudio.tsx` (1 497 l.), `moteur-3d.ts`, `scene-rendu.ts` | picking, ressources GPU, choix du moteur (A4, F.1-01 en paramètre) | Initialisation commune, règle F.1-01 en paramètre de Studio ; rendu incrémental et instanciation gardés (lot A8) | 3, 4 | Lecteur générique |
+| Lecteur C2 | `sandbox/planche/lecteur-presentation.tsx` (470 l., three.js direct) | aucune | Portage sur le lecteur générique, adaptateur Planche (ADR-02) | 6 | Chargeur GLB au noyau, profils de rendu |
+| Lecteur C2, mouvement réduit | absent sur `main@50a866bd` | — | Lot A6b, fait par Dot (item 104 de sa série 13, #692) ; intégration à vérifier | — | — |
+| Lecteur hors ligne C2 | `sandbox/presentation/lecteur-hors-ligne.tsx` | aucune | Compatibilité avec les composants partagés | 6 | Empaquetage du noyau |
+| Visionneuse Planche (WebGL sans three.js) | `sandbox-planche-model/src/visionneuse.ts` (246 l.) | aucune | **Gardée** (lot A9 : décision du coordinateur, 7.12.2026, sur proposition de Codex A) | — | — |
+| GeoData | MapLibre (`geodata/carte/moteur-maplibre.ts`) | aucune | Adaptateur SIG / 3D, MapLibre conservé (lot A10) | 7 | Oui |
+| Visite virtuelle | à venir | — | Réutiliser le noyau (lot A12) | 9 | Oui |
+
+### Besoins hors noyau suivis (ADR-MOTEUR3D-02)
+
+| Besoin | Emplacement retenu | Décision à part si |
+|---|---|---|
+| GLB compressé (meshopt) | Adaptateur Planche | Un chargeur GLB entre au noyau |
+| Matières, ciel, ombres, halo, grain | Adaptateur Planche | Profils de rendu (A13) |
+| Son par plan | Adaptateur Planche | — |
+| Plan de vol, progression | Modèle pur `sandbox-planche-model` | — |
+| Lecteur hors ligne | Empaquetage C2 | Le noyau est empaqueté |
+
+## Voie A, lot A0 — ADR-MOTEUR3D-02 acceptée (6.12.2026)
+
+- [ADR-MOTEUR3D-02](../../continuity/decisions/ADR-MOTEUR3D-02.md) acceptée le 6.12 à 22 h 49 (coordinateur, mode auto) : l'étape 6 devient le portage du
+  lecteur C2 sur le lecteur générique de l'étape 5 (porte C2 sur A5), avec un adaptateur Planche ; l'étape 5 n'est pas
+  élargie ; recette de compatibilité fixée. Aucun code. Fiche : `analyses/missions/voie-a-lot-0-mission.md`.
+- Relevé `main@50a866bd` : étapes 2 (#690) et 3 (#691) fusionnées ; étapes 4 à 6 non engagées.
 
 ## Mission Dot, lot 07 (PR #744, 6.12.2026)
 
