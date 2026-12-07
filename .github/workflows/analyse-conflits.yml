@@ -8,6 +8,10 @@ on:
     types: [opened, reopened, synchronize, edited, closed, ready_for_review, converted_to_draft]
   push:
     branches: [main]
+  # `pull_request` ne part pas quand la PR est en conflit avec main : le passage horaire republie la matrice sur
+  # chaque tête de PR ouverte, conflictuelle comprise (base de confiance main, comme le push).
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 # Each run reads the current open PRs. Serialize writers, including manual reruns.
