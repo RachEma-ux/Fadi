@@ -92,7 +92,8 @@ export function scinderMur(m: Modele, id: Id, distance: number): ResultatScinder
   const w = m.annotations?.murs?.[id];
   const ancienne = w ? m.racine.occurrences[w.occurrence] : undefined;
   if (!w || !ancienne) return { ok: false, erreur: "absent" };
-  if (!murIntact(m, w)) return { ok: false, erreur: "modifie" };
+  // Une coupe changerait l’identité du pignon associé à une toiture. Ne pas détacher la seconde moitié en silence.
+  if (w.profilToiture || !murIntact(m, w)) return { ok: false, erreur: "modifie" };
   if (w.ferme) return { ok: false, erreur: "ferme" };
   const L = longueurAxe(w);
   if (!Number.isFinite(distance) || distance < MARGE_SCINDER - TOL || distance > L - MARGE_SCINDER + TOL) return { ok: false, erreur: "distance" };
@@ -147,7 +148,8 @@ export function joindreMurs(m: Modele, aId: Id, bId: Id): ResultatJoindre {
   if (!a || !b || !m.racine.occurrences[a.occurrence] || !m.racine.occurrences[b.occurrence]) return { ok: false, erreur: "absent" };
   if (a.ferme || b.ferme) return { ok: false, erreur: "ferme" };
   if (Math.abs((a.axe[0]?.z ?? 0) - (b.axe[0]?.z ?? 0)) > 1e-4) return { ok: false, erreur: "altitude" };
-  if (!murIntact(m, a)) return { ok: false, erreur: "modifie" };
+  // Refus motivé : ni suppression d’un lien avec la toiture ni création implicite d’une autre retombée.
+  if (a.profilToiture || b.profilToiture || !murIntact(m, a)) return { ok: false, erreur: "modifie" };
   const avant = mursDuModele(m);
   const n = a.axe.length;
   const bouts = [

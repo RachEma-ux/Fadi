@@ -21,7 +21,7 @@
 import { soleil, directionNord } from "./emplacement.js";
 import { type Id, type Matrice4, type Modele, baliserOccurrences, creerGroupeDepuisFaces, modifierAnnotations, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
 import { boiteMonde } from "./modelisation-l8.js";
-import { type Toiture, geometrieToiture, toitureIntacte, toituresDuModele } from "./toitures.js";
+import { type Toiture, geometrieToiture, ouverturesDuPan, toitureIntacte, toituresDuModele } from "./toitures.js";
 import type { Vec3 } from "./vecteur.js";
 
 export const NOM_BALISE_SOLAIRE = "Solaire";
@@ -163,7 +163,7 @@ interface DessusPan {
 function dessusPan(m: Modele, toiture: Id, pan: number): DessusPan | "toiture" | "pan" {
   const t = m.annotations?.toitures?.[toiture];
   if (!t || !m.racine.occurrences[t.occurrence] || !toitureIntacte(m, t)) return "toiture";
-  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout);
+  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
   if (!g) return "toiture";
   const p = g.pans[pan];
   if (!p || p.length < 3) return "pan";
@@ -184,10 +184,10 @@ function dessusPan(m: Modele, toiture: Id, pan: number): DessusPan | "toiture" |
 export function panAuPoint(m: Modele, point: Vec3, tolerance = 0.05): { readonly toiture: Id; readonly pan: number } | null {
   for (const t of toituresDuModele(m)) {
     if (m.racine.occurrences[t.occurrence]?.masquee) continue;
-    const g = geometrieToiture(t.contour, t.type, t.pente, t.egout);
+    const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
     if (!g) continue;
     const i = g.pans.findIndex((p) => interieur(point, p));
-    if (i < 0) continue;
+    if (i < 0 || ouverturesDuPan(t,i).some(o=>interieur(point,o))) continue;
     const zDessus = (t.contour[0]?.z ?? 0) + t.epaisseur + g.hauteur(point);
     if (Math.abs(point.z - zDessus) <= Math.max(tolerance, t.epaisseur)) return { toiture: t.id, pan: i };
   }
@@ -305,6 +305,16 @@ export function apercuPanneaux(m: Modele, s: SaisiePanneaux): ApercuPanneaux | E
   if (na < 1 || nb < 1) return "vide";
   if (na * nb > PANNEAUX_MAX) return "trop";
   const obs = obstacles(m, d, repere);
+  // Lucarnes et panneaux sont des rectangles dans ces axes de pan. Les intervalles détectent
+  // aussi un recouvrement exact des bords (qu'un test d'intersection stricte peut manquer).
+  const ouvertures = ouverturesDuPan(d.toiture, s.pan).map((o) => {
+    const points = o.map(repere.depuisPlan);
+    return { a0: Math.min(...points.map((p) => p.a)), a1: Math.max(...points.map((p) => p.a)),
+      b0: Math.min(...points.map((p) => p.b)), b1: Math.max(...points.map((p) => p.b)) };
+  });
+  const recouvre = (o: { a0: number; a1: number; b0: number; b1: number }, a: number, b: number) =>
+    a < o.a1 + recul - 1e-9 && a + travers > o.a0 - recul + 1e-9 &&
+    b < o.b1 + recul - 1e-9 && b + profondeurPlan > o.b0 - recul + 1e-9;
   const touches = new Set<Id>();
   const panneaux: CoinsPanneau[] = [];
   const retires: CoinsPanneau[] = [];
@@ -326,8 +336,8 @@ export function apercuPanneaux(m: Modele, s: SaisiePanneaux): ApercuPanneaux | E
       ];
       if (!empreinteAvecMarge(coinsAB, polyAB, marge)) continue;
       const coins: CoinsPanneau = [monde(aa, bb, false), monde(aa + travers, bb, false), monde(aa + travers, bb + profondeurPlan, true), monde(aa, bb + profondeurPlan, true)];
-      const gene = obs.filter((o) => aa < o.a1 + recul - 1e-9 && aa + travers > o.a0 - recul + 1e-9 && bb < o.b1 + recul - 1e-9 && bb + profondeurPlan > o.b0 - recul + 1e-9);
-      if (gene.length) {
+      const gene = obs.filter((o) => recouvre(o, aa, bb));
+      if (gene.length || ouvertures.some((o) => recouvre(o, aa, bb))) {
         gene.forEach((o) => touches.add(o.id));
         retires.push(coins);
       } else {

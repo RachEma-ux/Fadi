@@ -358,45 +358,15 @@ async function contourCourant() {
 
 /** Mesures d'une toiture { type, t, d } sur le rectangle R. */
 function mesurer(R, type, t, d) {
-  var L = R.L;
-  var W = R.W;
-  var h = (W * t) / 2;
-  var volume = type === "1" ? (L * W * W * t) / 2 : type === "4" ? (h * W * (3 * L - W)) / 6 : (L * W * h) / 2;
-  return {
-    egout: R.z - d * t,
-    faitage: type === "1" ? R.z + (W + d) * t : R.z + h,
-    couverture: (L + 2 * d) * (W + 2 * d) * Math.sqrt(1 + t * t),
-    comble: volume,
-  };
+  var g = calculToitureRectangulaire(R.L, R.W, type, t, d);
+  return { egout: R.z + g.egout, faitage: R.z + g.faitage, couverture: g.couverture, comble: g.comble };
 }
 
-/** Pans de la toiture, en coordonnées locales (s le long du grand côté, r du petit, z altitude). */
+/** Pans de la toiture en coordonnées locales, à l'altitude absolue. */
 function pans(R, type, t, d) {
-  var L = R.L;
-  var W = R.W;
-  var ze = R.z - d * t;
-  if (type === "1") return [[[-d, -d, ze], [L + d, -d, ze], [L + d, W + d, R.z + (W + d) * t], [-d, W + d, R.z + (W + d) * t]]];
-  var zf = R.z + (W * t) / 2;
-  if (type === "2") {
-    return [
-      [[-d, -d, ze], [L + d, -d, ze], [L + d, W / 2, zf], [-d, W / 2, zf]],
-      [[-d, W + d, ze], [-d, W / 2, zf], [L + d, W / 2, zf], [L + d, W + d, ze]],
-    ];
-  }
-  var demi = W / 2 + d;
-  var s0 = -d + demi;
-  var s1 = L + d - demi;
-  var faitiere = s1 - s0 > EPS;
-  var bas = [[-d, -d, ze], [L + d, -d, ze]];
-  var haut = [[L + d, W + d, ze], [-d, W + d, ze]];
-  var f0 = [s0, W / 2, zf];
-  var f1 = [s1, W / 2, zf];
-  return [
-    faitiere ? bas.concat([f1, f0]) : bas.concat([f0]),
-    faitiere ? haut.concat([f0, f1]) : haut.concat([f0]),
-    [[-d, W + d, ze], [-d, -d, ze], f0],
-    [[L + d, -d, ze], [L + d, W + d, ze], faitiere ? f1 : f0],
-  ];
+  return calculToitureRectangulaire(R.L, R.W, type, t, d).pans.map(function (pan) {
+    return pan.map(function (p) { return [p[0], p[1], R.z + p[2]]; });
+  });
 }
 
 async function xMax(m) {

@@ -132,6 +132,19 @@ export interface VueOutil {
   };
   /** (F07, lot 3, ajout optionnel) Rampe en cours de tracé : tronçons et paliers jusqu'au curseur, pour le profil en long. */
   readonly rampe?: { readonly calcul: import("../rampes.js").CalculRampe; readonly pente: number };
+  /** (F07, lots 8a–8b) Aperçu natif de toiture ou de lucarne, sans écriture. */
+  readonly toiture?: {
+    readonly mode: "toiture" | "modifier" | "lucarne";
+    readonly cible: string | null;
+    readonly altitudeEgout: number | null;
+    readonly altitudeFaitage: number | null;
+    readonly pans: number;
+    readonly murs: number;
+    readonly panPointe: number | null;
+    readonly centrePointe: { readonly x: number; readonly y: number } | null;
+    readonly pret: boolean;
+    readonly refus: import("../toitures.js").ErreurToiture | "parametres" | "mur-ambigu" | null;
+  };
   /** Ids sélectionnés / survolés, à surligner. */
   readonly selection: readonly string[];
   readonly survol: readonly string[];
@@ -345,7 +358,19 @@ export interface ContexteOutil {
   readonly parametresMenuiserie?: import("../menuiseries-generees.js").ParametresMenuiserie;
   /** (Famille F07, lot 6) Sol et plinthe saisis dans la barre de l'outil Sol et plinthes. */
   readonly parametresSolPlinthes?: import("../sols-plinthes.js").ParametresSolPlinthes;
-  readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
+  readonly parametresToiture?: import("../toitures.js").ParametresToiture;
+  /** L'interface demande une validation explicite après l'aperçu même pour une toiture plate. */
+  readonly apercuToitureExplicite?: boolean;
+  readonly ajusterMurContourToiture?: boolean;
+  readonly parametresLucarne?: {
+    readonly type: import("../toitures.js").SaisieLucarne["type"];
+    readonly largeur: number;
+    readonly profondeur: number;
+    readonly hauteur: number;
+    readonly pan: number | null;
+    readonly centre: { readonly x: number; readonly y: number } | null;
+    readonly centreInvalide: boolean;
+  };
   /** (Famille F21, lot 1) Appareil à poser (panneau Réseaux électriques) ; absent = rien de choisi. */
   readonly parametresAppareil?: import("./appareil-electrique.js").ParametresOutilAppareil;
   /** (Famille F21, lot 2) Circuit du câble à tracer (panneau Réseaux électriques) ; absent = aucun circuit choisi. */

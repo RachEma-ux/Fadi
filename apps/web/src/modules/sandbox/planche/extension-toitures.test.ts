@@ -3,22 +3,16 @@
  * maquette validée le 27 novembre 2026) : le paquet livré dans `apps/web/extensions/toitures/` passe l'import
  * de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche sur un vrai modèle.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, ajouterSegment, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, modifierAnnotations, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { assembler } from "../../../../extensions/toitures/assembler.mjs";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/toitures/";
 const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(DOSSIER + chemin, import.meta.url)), "utf8");
 const PAQUET = JSON.parse(lire("toitures.fadi-addon.json")) as PaquetExtension;
-
-/** Le même assemblage que `assembler.mjs`, refait ici à partir des sources. */
-function assembler(): PaquetExtension {
-  const pages: Record<string, string> = {};
-  for (const nom of readdirSync(fileURLToPath(new URL(DOSSIER + "pages/", import.meta.url))).sort()) pages[nom] = lire(`pages/${nom}`);
-  return { format: "fadi-addon/1", fiche: JSON.parse(lire("fiche.json")), code: lire("code.js"), pages } as PaquetExtension;
-}
 
 /** Worker de remplacement : le vrai exécutant, dans le même fil, avec des messages différés comme entre deux fils. */
 function creerFaux(): WorkerExtension {

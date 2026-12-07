@@ -13,7 +13,8 @@
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
 import type { BaieMur, CoucheMur, Mur } from "./annotations.js";
-import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, ajouterSegment, ajouterSegments, appliquer, contexte, effacerEntites, grouperVide, modifierAnnotations, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
+import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, IDENTITE, ajouterSegment, ajouterSegments, appliquer, contexte, creerGroupeDepuisFaces, deplacerVersContexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, modifierAretes, nombreOccurrences, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
+import { estProfilMurSousToiture, facesMurSousToiture, type SousFacePourMurs } from "./murs-sous-toiture.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type Vec3, dist } from "./vecteur.js";
 
@@ -555,6 +556,56 @@ function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: rea
   return { modele, occurrence: g.occurrence, couches: ids };
 }
 
+/** Construit la même empreinte et les mêmes couches que le mur natif, avec la sous-face pour sommet. */
+function construireSousToiture(m: Modele, emp: EmpreinteMur, sousFace: SousFacePourMurs, couches?: readonly CoucheMur[]): { modele: Modele; occurrence: Id; couches: Id[]; hauteur: number } | null {
+  const liste = couches?.length ? emp.couches : [emp.boucles];
+  if ((couches?.length ?? 0) > 0 && liste.length !== couches?.length) return null;
+  const parent = couches?.length ? grouperVide(m, { nom: "Mur" }) : null;
+  let modele = parent?.modele ?? m;
+  let occurrence = parent?.occurrence;
+  let hauteur = 0;
+  const ids: Id[] = [];
+  for (const [i, b] of liste.entries()) {
+    const pied = b[0]?.[0]?.z;
+    if (pied === undefined) return null;
+    const faces = facesMurSousToiture(b, emp.anneau, sousFace.pans);
+    if (!faces) return null;
+    for (const face of faces) for (const boucle of face) for (const p of boucle) hauteur = Math.max(hauteur, p.z - pied);
+    const couche = couches?.[i];
+    const g = creerGroupeDepuisFaces(modele, faces, {
+      nom: couche ? (couche.nom ?? `Couche ${i + 1}`) : "Mur",
+      tolerance: 1e-8,
+      ...(couche?.materiau ? { materiau: couche.materiau } : {}),
+    });
+    if (!estSolide(g.modele, g.occurrence)) return null;
+    const c = contexte(g.modele, g.occurrence);
+    const cle = (a: Id, b: Id) => a < b ? `${a}/${b}` : `${b}/${a}`;
+    const hautes = new Map<string, Vec3[]>();
+    for (const f of Object.values(c.faces)) {
+      if (f.normale.z <= 1e-9) continue;
+      for (let j = 0; j < f.exterieur.length; j++) {
+        const k = cle(f.exterieur[j]!, f.exterieur[(j + 1) % f.exterieur.length]!);
+        const normales = hautes.get(k) ?? [];
+        normales.push(f.normale);
+        hautes.set(k, normales);
+      }
+    }
+    const coutures = Object.values(c.aretes).filter((a) => {
+      const n = hautes.get(cle(a.a, a.b));
+      return n?.length === 2 && dist(n[0]!, n[1]!) < 1e-8;
+    }).map((a) => a.id);
+    const adouci = coutures.length ? modifierAretes(g.modele, coutures, { adoucie: true }, { dans: g.occurrence }).modele : g.modele;
+    if (parent) {
+      modele = deplacerVersContexte(adouci, [g.occurrence], parent.occurrence).modele;
+      ids.push(g.occurrence);
+    } else {
+      modele = adouci;
+      occurrence = g.occurrence;
+    }
+  }
+  return occurrence && hauteur > 0 ? { modele, occurrence, couches: ids, hauteur } : null;
+}
+
 export type ResultatMur = { readonly ok: true; readonly modele: Modele; readonly ids: readonly Id[]; readonly jonctions: readonly JonctionMur[] } | { readonly ok: false; readonly erreur: ErreurMur };
 
 /**
@@ -604,18 +655,33 @@ export function regenerer(m: Modele, id: Id): Modele {
 
 /** Comme `regenerer`, mais `null` quand le mur ne peut pas être reconstruit (angle aigu, baie qui ne tient pas). */
 export function reconstruireMur(m: Modele, id: Id): Modele | null {
+  const r = reconstruireMurDetail(m, id);
+  return typeof r === "string" ? null : r;
+}
+
+type ErreurPignon = "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
+
+function reconstruireMurDetail(m: Modele, id: Id, garderOccurrence = false): Modele | ErreurPignon {
   const w = m.annotations?.murs?.[id];
-  if (!w) return null;
+  if (!w) return "mur-absent";
   const voisins = mursDuModele(m).filter((x) => x.id !== id);
   const emp = empreinteMur(w, voisins);
-  if (emp.erreur) return null;
-  if (!couchesValides(w.couches, w.epaisseur)) return null;
+  if (emp.erreur) return "mur-construction";
+  if (!couchesValides(w.couches, w.epaisseur)) return "mur-construction";
   const ancienne = m.racine.occurrences[w.occurrence];
   const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
   const niveau = ancienne?.niveau ?? null;
-  let modele = effacerEntites(m, [w.occurrence]).modele;
-  const c = construire(modele, emp, w.hauteur, w.couches);
-  modele = c.modele;
+  const profil = w.profilToiture;
+  const conserver = !!profil || garderOccurrence;
+  if (conserver && (!ancienne || !ancienneDef)) return "mur-absent";
+  if (profil && niveau !== profil.niveau) return "mur-niveau";
+  // La définition partagée ne doit pas être déplacée avec son voisin ; les verrouillages restent ceux du moteur.
+  if (conserver && ancienne && (ancienne.verrouille || nombreOccurrences(m, ancienne.definition) !== 1 ||
+    ancienne.transformation.some((v, i) => Math.abs(v - IDENTITE[i]!) > 1e-9))) return "mur-modifie";
+  const ajustement = profil ? construireSousToiture(m, emp, profil, w.couches) : null;
+  if (profil && !ajustement) return "mur-sous-toiture";
+  const c = ajustement ?? construire(conserver ? m : effacerEntites(m, [w.occurrence]).modele, emp, w.hauteur, w.couches);
+  let modele = c.modele;
   if (niveau) modele = rattacherOccurrencesNiveau(modele, [c.occurrence], niveau).modele;
   // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur ; mur en couches :
   // percées dans chaque couche, de sa face gauche à sa face droite.
@@ -624,17 +690,88 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
   const cibles = c.couches.length ? c.couches.map((occ, k) => ({ occ, bande: { g: bords[k]!, d: bords[k + 1]! } })) : [{ occ: c.occurrence, bande: decalages(w) }];
   for (const b of [...(w.baies ?? [])].sort((x, y) => x.distance - y.distance)) {
     for (const cible of cibles) {
-      const p = percerBaie(modele, cible.occ, w, b, base, cible.bande);
+      const p = percerBaie(modele, cible.occ, ajustement ? { ...w, hauteur: ajustement.hauteur } : w, b, base, cible.bande);
       // Une baie qui ne tient plus (raccord changé près d'elle) : le mur n'est pas reconstruit, l'ancien reste.
-      if (!p) return null;
+      if (!p) return "mur-baie";
       modele = p;
     }
   }
-  modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
-  const signature = signatureGroupe(modele, c.occurrence) ?? "";
+  let occurrence = c.occurrence;
+  if (conserver) {
+    const contenu = contexte(modele, c.occurrence);
+    // Les axes natifs sont dans le repère du dessin et les groupes reconstruits sont à l'identité. Les appels
+    // à l'ajustement refusent un mur transformé ; en régénération surveillée la même règle s'applique.
+    modele = remplacerContenuDefinition(modele, w.occurrence, contenu).modele;
+    modele = effacerEntites(modele, [c.occurrence]).modele;
+    occurrence = w.occurrence;
+  } else {
+    modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
+  }
+  const signature = signatureGroupe(modele, occurrence) ?? "";
   return modifierAnnotations(modele, (a) => {
-    a.murs[id] = { ...w, occurrence: c.occurrence, signature };
+    a.murs[id] = { ...w, occurrence, signature };
   }).modele;
+}
+
+/** Murs explicitement liés, jamais déduits d'un nom d'étage ou de son altitude. */
+export function mursLiesToiture(m: Modele, idToiture: Id): readonly Id[] {
+  return mursDuModele(m).filter((w) => w.profilToiture?.toiture === idToiture).map((w) => w.id);
+}
+
+/** Ajuste tous les murs ou aucun. Le résultat prend place dans la même transaction native que la toiture. */
+export function ajusterMursSousToiture(m: Modele, idToiture: Id, idsMur: readonly Id[], sousFace: SousFacePourMurs): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurPignon } {
+  const ids = [...new Set(idsMur)];
+  if (!ids.length) return { ok: true, modele: m };
+  const profil = { toiture: idToiture, niveau: sousFace.niveau, pans: sousFace.pans };
+  if (!estProfilMurSousToiture(profil)) return { ok: false, erreur: "mur-sous-toiture" };
+  for (const id of ids) {
+    const w = m.annotations?.murs?.[id];
+    const o = w && m.racine.occurrences[w.occurrence];
+    if (!w || !o) return { ok: false, erreur: "mur-absent" };
+    if ((o.niveau ?? null) !== sousFace.niveau) return { ok: false, erreur: "mur-niveau" };
+    if (o.verrouille || !murIntact(m, w) || (w.profilToiture && w.profilToiture.toiture !== idToiture)) return { ok: false, erreur: "mur-modifie" };
+  }
+  try {
+    let modele = modifierAnnotations(m, (a) => {
+      for (const id of ids) a.murs[id] = { ...a.murs[id]!, profilToiture: profil };
+    }).modele;
+    for (const id of ids) {
+      const r = reconstruireMurDetail(modele, id);
+      if (typeof r === "string") return { ok: false, erreur: r };
+      modele = r;
+    }
+    return { ok: true, modele };
+  } catch {
+    return { ok: false, erreur: "mur-construction" };
+  }
+}
+
+/** Détache et rétablit le mur de hauteur nominale, sans déplacer ses références ni perdre de baie. */
+export function detacherMursSousToiture(m: Modele, idToiture: Id, idsMur?: readonly Id[]): ReturnType<typeof ajusterMursSousToiture> {
+  const lies = mursLiesToiture(m, idToiture);
+  const ids = idsMur === undefined ? lies : [...new Set(idsMur)];
+  if (!ids.length) return { ok: true, modele: m };
+  if (ids.some((id) => !lies.includes(id))) return { ok: false, erreur: "mur-absent" };
+  for (const id of ids) {
+    const w = m.annotations!.murs![id]!;
+    if (!murIntact(m, w) || m.racine.occurrences[w.occurrence]?.verrouille) return { ok: false, erreur: "mur-modifie" };
+  }
+  try {
+    let modele = modifierAnnotations(m, (a) => {
+      for (const id of ids) {
+        const { profilToiture: _profil, ...w } = a.murs[id]!;
+        a.murs[id] = w;
+      }
+    }).modele;
+    for (const id of ids) {
+      const r = reconstruireMurDetail(modele, id, true);
+      if (typeof r === "string") return { ok: false, erreur: r };
+      modele = r;
+    }
+    return { ok: true, modele };
+  } catch {
+    return { ok: false, erreur: "mur-construction" };
+  }
 }
 
 /** Reporte sur le nouveau groupe les attributs de l'ancien (la géométrie et la transformation restent les nouvelles). */
@@ -714,6 +851,8 @@ export function suivreMursDeplaces(apres: Modele): Modele {
 export function suivreMursDeplacesAvecOccurrences(apres: Modele): { readonly modele: Modele; readonly occurrences: Readonly<Record<Id, Id>> } {
   const murs = mursDuModele(apres);
   const deplaces = murs.filter((w) => {
+    // Un pignon déplacé manuellement ne suit pas une sous-face demeurée dans l'ancien repère.
+    if (w.profilToiture) return false;
     const sig = signatureGroupe(apres, w.occurrence);
     const o = apres.racine.occurrences[w.occurrence];
     return sig !== null && o !== undefined && sig !== w.signature && sansTransformation(sig) === sansTransformation(w.signature) && deplacementPlan(o.transformation);
@@ -802,6 +941,7 @@ export function estMur(id: Id, v: unknown): v is Mur {
     typeof w["signature"] === "string" &&
     (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur" || k === "materiau")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
     (w["type"] === undefined || (typeof w["type"] === "string" && w["type"].length > 0 && w["type"].length <= 40)) &&
+    (w["profilToiture"] === undefined || estProfilMurSousToiture(w["profilToiture"])) &&
     (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
   );
 }
