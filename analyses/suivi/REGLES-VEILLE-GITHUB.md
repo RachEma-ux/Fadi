@@ -148,7 +148,9 @@ test `ci-parallele.test.sh`).
 4. **Retest de B** : après la fusion de A, un seul report de main (avec A) dans B, poussé une fois (E-18 : c'est son tour) ;
    la CI de B tourne sur la nouvelle tête, en même temps que la CI de main avec A.
 5. **Seconde fusion (B)**, E-32 adapté : `ci-parallele.sh --seconde <B> <A>` doit répondre « FUSIONNABLE » : A dans main,
-   CI de main verte avec A, tête de B contenant A et verte, fichiers toujours disjoints. Sinon B attend (code 3).
+   CI de main verte avec A, tête de B contenant A et verte (exécution du workflow CI sur cette tête exacte, rattachée à la
+   PR B vers main), fichiers toujours disjoints ; main et B sont relus juste avant le verdict. Sinon B attend (code 3).
+   La fusion se fait avec `sha=<tête de B citée dans le verdict>` : si B a bougé entre-temps, GitHub refuse.
 6. **Arrêt** : un rouge de main après A ou après B se traite comme tout rouge (RB-05) ; la paire suivante attend son
    vert. Deux rouges de main imputables à une paire dans la même journée : retour au mode une PR à la fois et signal au
    coordinateur.
@@ -197,6 +199,7 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
+- 07.12.2026 7 h 30 : § 4 ter point 5, CI de B liée à sa tête et à la PR B vers main, relecture avant verdict, fusion avec `sha=` (revue Codex D de #764, PR E-16).
 - 07.12.2026 3 h 30 : § 4 ter, CI parallèle (phase 2, accord de Roch 3 h 18) ; matrice des fusions et retest de la seconde PR (coordinateur, 3 h 21).
 - 06.12.2026 18 h 35 : repérage des candidates à une CI parallèle (`ci-parallele.sh`, test `ci-parallele.test.sh`), lancé à chaque passage ; aucune règle de fusion changée (Roch, 6.12 18 h 26).
 - 30.11.2026 11 h 05 : règle 11, contrôles d'ouverture d'une PR (ci.yml, pictogrammes uniques, filechooser), E-FADI-42 (coordinateur).

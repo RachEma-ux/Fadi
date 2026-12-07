@@ -50,8 +50,8 @@ export function PanneauReferences({
 }: {
   references: readonly Reference[];
   choisie: Reference | null;
-  /** État du fichier de chaque référence : relu, en lecture, introuvable. */
-  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable">>;
+  /** État du fichier de chaque référence : relu, en lecture, introuvable, ou format non pris en charge par cette version. */
+  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "non-pris-en-charge">>;
   lecture: boolean;
   unite: UniteReference;
   recolement: { readonly reference: string; readonly tolerance: number | null; readonly resultat: ResultatRecolement } | null;
@@ -128,7 +128,7 @@ export function PanneauReferences({
                   {x.source
                     ? t(x.source.extraite ? "planche.references.planche.detail-extraite" : "planche.references.planche.detail", { version: String(x.source.version), date: dateHistorique(x.source.modifieLe), triangles: x.triangles.toLocaleString(LOCALE) })
                     : t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(LOCALE), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
-                  {etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
+                  {etats[x.id] === "non-pris-en-charge" ? <span data-planche-reference-non-prise-en-charge>{` · ${t("planche.references.format-non-pris-en-charge")}`}</span> : etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                 </small>
               </button>
               {(() => {
