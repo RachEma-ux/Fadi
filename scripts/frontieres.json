@@ -31,8 +31,13 @@
       },
       {
         "de": "lib/moteur-3d",
-        "interdits": ["modules", "routes", "lib/api", "lib/auth-context", "lib/access"],
-        "motif": "le noyau 3D partagé (ADR-MOTEUR3D-01) n'importe aucun module, aucune route, ni le client d'API ou le contexte d'accès : les modules l'importent, jamais l'inverse"
+        "interdits": ["modules", "routes", "lib/api", "lib/auth-context", "lib/access", "lib/calcul"],
+        "motif": "le noyau 3D partagé (ADR-MOTEUR3D-01) n'importe aucun module, aucune route, ni le client d'API ou le contexte d'accès : les modules l'importent, jamais l'inverse ; il n'importe pas non plus l'orchestration des calculs (lib/calcul, ADR-COMPUTE-01) : les deux noyaux se parlent par l'hôte"
+      },
+      {
+        "de": "lib/calcul",
+        "interdits": ["modules", "routes", "lib/api", "lib/auth-context", "lib/access", "lib/moteur-3d"],
+        "motif": "les primitives neutres du Compute Engine (ADR-COMPUTE-01 : ordonnanceur, empreintes, transferts, cœur de l'hôte de Worker, du pool et du gestionnaire de ressources) n'importent aucun module, aucune route, ni le client d'API ou le contexte d'accès, ni le noyau 3D : le câblage métier (traitements, validateurs, moteurs, chargeurs) est injecté par l'hôte"
       }
     ],
     "interfacesPubliques": {

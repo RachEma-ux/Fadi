@@ -948,6 +948,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3d node apps/web/e2e/studio-w3d.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Soleil et fuseau réel » (Mission Dot 09) — code F17 exécuté dans Chromium, décalage de Casablanca égal au tzdata du navigateur (Intl) à chaque instant, +60 le 19.09.2026, instant UTC conservé, versions Chromium et tzdata consignées (apps/web/e2e/moteur3d-soleil-casablanca.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/moteur3d-soleil-casablanca node apps/web/e2e/moteur3d-soleil-casablanca.mjs 2>&1 | tee -a e2e.log
       # Organisations-participation, phase 3 (OP-D2 a) : invitation acceptée pour tous, fin de l'ajout direct (UM-8) —
       # aperçu de l'accès, renvoi sans doublon, notification, refus v2.2 (lien transféré, expirée, annulée, déclinée,
       # invitant révoqué, mauvaise fiche, participation terminée, accès expiré), double soumission, nouvel utilisateur ;
@@ -1857,6 +1862,26 @@ jobs:
           OUT=atelier-captures/planche-gabarits-documentaires node apps/web/e2e/planche-gabarits-documentaires.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-faces-coupe node apps/web/e2e/planche-faces-coupe.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-facades-communes node apps/web/e2e/planche-facades-communes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fiches-objets node apps/web/e2e/planche-fiches-objets.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Habillage papier » (F10, C2.2) — Maj+S, H ; texte, segment et polyligne en mm papier, échelle, suppression de vue, Annuler (apps/web/e2e/planche-habillage-feuille.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-habillage-feuille node apps/web/e2e/planche-habillage-feuille.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Sorties vectorielles » (F10, C2.3) — perspective SVG sans échelle, DXF avec composants en blocs, export classique inchangé (apps/web/e2e/planche-sorties-vectorielles-f10.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-sorties-vectorielles-f10 node apps/web/e2e/planche-sorties-vectorielles-f10.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Quatre façades sur la feuille » (F10, C2.4) — Maj+S, Maj+F ; aperçu 2×2, refus d'échelle sans écriture, quatre vues en un pas, Annuler (apps/web/e2e/planche-facades-c24.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-facades-c24 node apps/web/e2e/planche-facades-c24.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

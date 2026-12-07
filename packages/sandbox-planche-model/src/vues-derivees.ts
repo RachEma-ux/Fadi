@@ -10,8 +10,8 @@ import { type P2, type PlanProjete, type PocheProjetee, type TraitProjete, type 
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
 
 /** Nature d'une fenêtre ; absente = scène (ou vue de dessus). Les autres natures viennent avec les lots D3c et D3d. */
-export type NatureVue = "plan-etage" | "coupe" | "detail" | "axonometrie" | "perspective" | "profil" | "toiture";
-export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail", "axonometrie", "perspective", "profil", "toiture"];
+export type NatureVue = "plan-etage" | "coupe" | "detail" | "axonometrie" | "perspective" | "profil" | "toiture" | "facade";
+export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail", "axonometrie", "perspective", "profil", "toiture", "facade"];
 
 /** Zone à hauteur de coupe locale (contour en mètres, plan XY du modèle). */
 export interface ZoneCoupe {
@@ -617,16 +617,26 @@ export const ASPECT_PERSPECTIVE = 1.5;
  * Transformation projective d'une scène : (X, Y, Z) caméra → (f·X/Z, −f²/Z, f·Y/Z), f = distance œil-cible, de sorte que
  * la cible garde sa vraie grandeur. Gardés : devant l'œil (Z ≥ 5 % de f) et dans le champ.
  */
-export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }): Transformation {
+/**
+ * Vue de la caméra courante (constats Codex #749) : `proche` est la distance du plan de découpe avant de la vue (mètres),
+ * `champExact` garde son champ de vision tel quel (la vue admet 1° à 120°), `haut` est le vecteur haut de sa caméra (Dessus
+ * et Dessous posent +Y). Sans elles, une vue dérivée coupe à 5 % de la distance œil-cible, borne le champ à 5°-170° et
+ * prend +Z pour haut.
+ */
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE,
+  vue: { readonly proche?: number; readonly champExact?: boolean; readonly haut?: Vec3 } = {}): Transformation {
+  const proche = vue.proche;
   const E = sc.position;
   const avant = sub(sc.cible, E);
   const f = len(avant);
   const w = normalize(avant);
-  const r0 = cross(w, { x: 0, y: 0, z: 1 });
+  const haut = vue.haut && [vue.haut.x, vue.haut.y, vue.haut.z].every(Number.isFinite) && len(cross(w, vue.haut)) > 1e-6 ? vue.haut : { x: 0, y: 0, z: 1 };
+  const r0 = cross(w, haut);
   const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
   const u = cross(r, w);
-  const tv = Math.tan(rad(Math.min(Math.max(sc.champDeVision, 5), 170) / 2));
-  const th = tv * ASPECT_PERSPECTIVE;
+  const champ = vue.champExact && sc.champDeVision > 0 && sc.champDeVision < 180 ? sc.champDeVision : Math.min(Math.max(sc.champDeVision, 5), 170);
+  const tv = Math.tan(rad(champ / 2));
+  const th = tv * aspect;
   const cam = (p: Vec3) => {
     const d = sub(p, E);
     return { X: dot(d, r), Y: dot(d, u), Z: dot(d, w) };
@@ -640,7 +650,7 @@ export function transformationPerspective(sc: { readonly position: Vec3; readonl
       const Z = (-f * f) / q.y;
       return add(E, add(add(scale(r, (q.x * Z) / f), scale(u, (q.z * Z) / f)), scale(w, Z)));
     },
-    limites: [(p) => cam(p).Z - 0.05 * f, (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
+    limites: [(p) => cam(p).Z - (proche !== undefined && Number.isFinite(proche) && proche > 0 ? proche : 0.05 * f), (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
   };
 }
 /** Dessin vectoriel d'une coupe perspective : traits cachés éliminés, tranche coupée pochée. */
