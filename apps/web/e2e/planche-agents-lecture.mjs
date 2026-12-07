@@ -57,7 +57,10 @@ try{
 
   const d=(await g("planche_capture")).structuredContent.demandeId;
   const cd=box.locator(`[data-planche-agents-demande="${d}"]`);await cd.waitFor();
-  const vueB=await b.ctx.request.get(`${base}/sandbox/agents/vue/${id}?version=1`);
+  const ficheB=await b.ctx.request.get(`${base}/sandbox/planches/${id}`);
+  assert.equal(ficheB.status(),200);
+  const incarnationB=(await ficheB.json()).incarnation;assert.equal(typeof incarnationB,"string");
+  const vueB=await b.ctx.request.get(`${base}/sandbox/agents/vue/${id}?version=1&incarnation=${encodeURIComponent(incarnationB)}`);
   assert.deepEqual((await vueB.json()).demandes,[],"Le compte B ne voit pas la demande");
   await cd.locator("[data-planche-agents-autoriser]").click();await cd.waitFor({state:"detached"});
   for(const [req,k] of [[ctx.request,C],[b.ctx.request,B]]){

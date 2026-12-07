@@ -279,12 +279,15 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     const demandeId=attente.structuredContent.demandeId as string, appel={plancheId,demandeId};
     const chemin=`/sandbox/agents/vue/${demandeId}/reponse`;
     const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/bYQAAAAASUVORK5CYII=";
-    const don={version:1,reponse:{type:"capture",png}};
+    const incarnation=(await a.get("/sandbox/planches/maison")).body.incarnation as string;
+    const incarnationTiers=(await b.get("/sandbox/planches/maison")).body.incarnation as string;
+    const don={version:1,incarnation,reponse:{type:"capture",png}};
     expect((await request(app).post(chemin).set("Authorization",`Bearer ${jet.jeton}`).send(don)).status).toBe(401);
-    expect((await b.get("/sandbox/agents/vue/maison?version=1")).body.demandes).toEqual([]);
+    expect((await b.get(`/sandbox/agents/vue/maison?version=1&incarnation=${incarnationTiers}`)).body.demandes).toEqual([]);
     expect((await b.post(chemin).send(don)).status).toBe(404);
     expect((await a.post(chemin).send({...don,version:2})).status).toBe(404);
     expect((await outil(jet.jeton,"planche_capture",appel)).structuredContent.etat).toBe("en_attente");
+    expect((await a.post(chemin).send({version:1,reponse:don.reponse})).status).toBe(404);
     expect((await a.post(chemin).send(don)).status).toBe(200);
     for(const j of [autre,tiers]){
       const r=await mcp(j.jeton,"tools/call",{name:"planche_capture",arguments:appel});
@@ -298,6 +301,34 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect((await a.put("/sandbox/planches/maison").send({nom:"Nouvelle version",modele:dessin(),versionBase:1,operations:[]})).status).toBe(200);
     expect((await a.post(`/sandbox/agents/vue/${suivante}/reponse`).send(don)).status).toBe(404);
     expect((await outil(jet.jeton,"planche_capture",{plancheId,demandeId:suivante})).structuredContent.etat).toBe("non_evalue");
+  });
+
+  it("le retrait invalide la vue et le jeton ciblé même si l'identifiant revient en version 1",async()=>{
+    const a=await compte("agents-incarnation@example.com");
+    await enregistrer(a,"maison","Première édition");
+    const avant=(await a.get("/sandbox/planches/maison")).body as {version:number;incarnation:string};
+    const scope=await creerJeton(a,"maison"), global=await creerJeton(a,null);
+    const params={plancheId:"maison"};
+    const ancienne=(await outil(global.jeton,"planche_selection",params)).structuredContent.demandeId as string;
+    const selection={type:"selection",ids:[],chemin:[]};
+    expect((await a.post(`/sandbox/agents/vue/${ancienne}/reponse`).send({
+      version:avant.version,incarnation:avant.incarnation,reponse:selection,
+    })).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/maison?version=1")).status).toBe(204);
+    await enregistrer(a,"maison","Deuxième édition");
+    const apres=(await a.get("/sandbox/planches/maison")).body as {version:number;incarnation:string};
+    expect(apres.version).toBe(avant.version);
+    expect(apres.incarnation).not.toBe(avant.incarnation);
+    expect((await mcp(scope.jeton,"ping")).status).toBe(401);
+    expect((await outil(global.jeton,"planche_selection",{...params,demandeId:ancienne})).structuredContent).toMatchObject({
+      etat:"non_evalue",resultat:null,motif:"incarnation_modifiee",
+    });
+    const nouvelle=(await outil(global.jeton,"planche_selection",params)).structuredContent.demandeId as string;
+    expect((await a.get(`/sandbox/agents/vue/maison?version=1&incarnation=${avant.incarnation}`)).body.demandes).toEqual([]);
+    expect((await a.get(`/sandbox/agents/vue/maison?version=1&incarnation=${apres.incarnation}`)).body.demandes).toMatchObject([{id:nouvelle}]);
+    expect((await a.post(`/sandbox/agents/vue/${nouvelle}/reponse`).send({version:1,incarnation:avant.incarnation,reponse:selection})).status).toBe(404);
+    expect((await a.post(`/sandbox/agents/vue/${nouvelle}/reponse`).send({version:1,incarnation:apres.incarnation,reponse:selection})).status).toBe(200);
+    expect((await outil(global.jeton,"planche_selection",{...params,demandeId:nouvelle})).structuredContent.etat).toBe("evalue");
   });
 
   it("isole les comptes : le jeton d'un compte ne lit jamais les Planches d'un autre", async () => {

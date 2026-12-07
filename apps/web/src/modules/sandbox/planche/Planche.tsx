@@ -1760,6 +1760,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // conflit, bandeau de refus).
   const [etatsServeur, setEtatsServeur] = useState<Readonly<Record<string, EtatServeur>>>({});
   const etatServeur: EtatServeur = etatsServeur[indexPlanches.courante] ?? { genre: "inconnu" };
+  const editionAgentsRef = useRef<EtatServeur>(etatServeur);
+  editionAgentsRef.current = etatServeur;
   const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
   const lireSuivi = async (): Promise<SuiviServeur> => (suiviRef.current.suivi ??= await chargerSuiviServeur().catch(() => ({ versions: {}, envois: {} })));
   const ecrireSuivi = async (change: (s: SuiviServeur) => SuiviServeur) => {
@@ -3993,7 +3995,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
       const empreinte = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
-      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
+      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) } }));
       idx = avecInfo(idx, id, { nom: s.nom, modifieA: new Date().toISOString() });
       indexRef.current = idx;
       setIndexPlanches(idx);
@@ -4055,7 +4057,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
       const e = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
-      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
+      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe, ...(s.incarnation ? { incarnation: s.incarnation } : {}) } }));
     };
     const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
@@ -10847,7 +10849,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const refuse={type:"refus"} as const;
     const planche=indexPlanches.courante,m=histRef.current.present.modele,vue=vueRef.current;
     const nom=nomAffiche(plancheDe(indexRef.current,planche)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
-    const actuelle=()=>indexRef.current.courante===planche&&histRef.current.present.modele===m&&
+    const actuelle=()=>editionAgentsRef.current.genre==="enregistre"&&editionAgentsRef.current.incarnation===d.incarnation&&
+      editionAgentsRef.current.version===d.version&&indexRef.current.courante===planche&&histRef.current.present.modele===m&&
       vueRef.current===vue&&panneauRef.current==="agents"&&Date.now()<d.expiration&&
       nomAffiche(plancheDe(indexRef.current,planche)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
     if(readOnly||sessionUi!==null||!vue||!actuelle())return refuse;
@@ -15002,7 +15005,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
       const e=await empreinteDessin(dessin,r.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
-      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe}}));
+      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
       return null;
     }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
   };
@@ -16628,7 +16631,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <BoutonAgents picto={COMMANDES_AGENTS[0]!.picto} ouvert={panneau === "agents"} onBasculer={() => setPanneau(panneau === "agents" ? null : "agents")} />
       {panneau === "agents" && (
         <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
-          versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null} lireVue={lireVuePourAgent}
+          versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null}
+          incarnationVue={etatServeur.genre==="enregistre"?etatServeur.incarnation??null:null} lireVue={lireVuePourAgent}
           propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto}
           blender={{picto:COMMANDES_AGENTS[2]!.picto,libelle:COMMANDES_AGENTS[2]!.libelle,raccourci:COMMANDES_AGENTS[2]!.raccourci,ouvrir:()=>setPanneau("blender")}} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}

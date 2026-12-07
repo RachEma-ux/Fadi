@@ -16,7 +16,7 @@ import type { IssueEnvoi, PlancheServeur } from "./planches-client";
 export type EtatServeur =
   | { readonly genre: "inconnu" }
   | { readonly genre: "envoi" }
-  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string }
+  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   | { readonly genre: "attente" }
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
   | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
@@ -64,7 +64,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         d.envoye?.(id, demande.nom, demande.modele);
         await d.ecrireVersions(v).catch(() => undefined);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
-        if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe });
+        if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe, ...(issue.incarnation ? { incarnation: issue.incarnation } : {}) });
         break;
       case "conflit":
         bloquees.set(id, "conflit");

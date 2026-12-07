@@ -2,17 +2,17 @@ import { describe,expect,it } from "vitest";
 import { creerPontAgents, pngPontValide, reponsePontSchema, type ClePont } from "./sandbox-agents-pont.js";
 
 const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/bYQAAAAASUVORK5CYII=";
-const base:ClePont={compte:"A",destinataire:"a",planche:"p1",type:"capture",version:2};
+const base:ClePont={compte:"A",destinataire:"a",planche:"p1",type:"capture",version:2,incarnation:"edition-a"};
 const creer=(maintenant=()=>0)=>creerPontAgents(maintenant,()=>{});
 
 describe("F23.2 · pont de vue ponctuel",()=>{
   it("attend le consentement ; résultat unique, ni autre compte, ni autre jeton, ni autre Planche ou version",()=>{
     const p=creer(),d=p.ouvrir(base,"Nom visible à la personne")!;
-    expect(p.enAttente("B","p1",2)).toEqual([]);
-    expect(p.enAttente("A","p2",2)).toEqual([]);
-    expect(p.enAttente("A","p1",3)).toEqual([]);
+    expect(p.enAttente("B","p1",2,base.incarnation)).toEqual([]);
+    expect(p.enAttente("A","p2",2,base.incarnation)).toEqual([]);
+    expect(p.enAttente("A","p1",3,base.incarnation)).toEqual([]);
     expect(p.demande("B",d.id)).toBeNull();
-    expect(p.enAttente("A","p1",2)).toHaveLength(1);
+    expect(p.enAttente("A","p1",2,base.incarnation)).toHaveLength(1);
     expect(p.prendre(base,d.id)).toEqual({etat:"attente"});
     expect(p.repondre({...base,destinataire:"b"},d.id,{type:"capture",png})).toBe(false);
     expect(p.repondre(base,d.id,{type:"capture",png})).toBe(true);
@@ -47,4 +47,20 @@ describe("F23.2 · pont de vue ponctuel",()=>{
     expect(p.repondre(k,d.id,{type:"selection",ids:[],chemin:[]})).toBe(true);
     expect(p.prendre(k,d.id)).toEqual({etat:"pret",reponse:{type:"selection",ids:[],chemin:[]}});
   });
+  it("version égale, nouvelle incarnation : l'ancien résultat disparaît et la nouvelle demande est distincte",()=>{
+    const p=creer(), d=p.ouvrir(base,"A")!;
+    expect(p.repondre(base,d.id,{type:"capture",png})).toBe(true);
+    p.retirerIncarnation(base.compte,base.planche,base.incarnation);
+    const nouvelle={...base,incarnation:"edition-b"};
+    expect(p.prendre(nouvelle,d.id)).toEqual({etat:"incarnation_modifiee"});
+    expect(p.prendre({...nouvelle,destinataire:"b"},d.id)).toEqual({etat:"indisponible"});
+    expect(p.repondre(base,d.id,{type:"capture",png})).toBe(false);
+    expect(p.enAttente(base.compte,base.planche,base.version,base.incarnation)).toEqual([]);
+    const suivante=p.ouvrir(nouvelle,"A")!;
+    expect(suivante.id).not.toBe(d.id);
+    expect(p.enAttente(base.compte,base.planche,base.version,nouvelle.incarnation)).toEqual([suivante]);
+    expect(p.repondre(nouvelle,suivante.id,{type:"capture",png})).toBe(true);
+    expect(p.prendre(nouvelle,suivante.id)).toEqual({etat:"pret",reponse:{type:"capture",png}});
+  });
+
 });

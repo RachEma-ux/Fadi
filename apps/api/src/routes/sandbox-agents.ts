@@ -52,16 +52,20 @@ export const sandboxAgentsRouter = Router();
 sandboxAgentsRouter.use(requireAuth);
 sandboxAgentsRouter.use(prive);
 const versionVue = z.number().int().positive().safe();
+const incarnationVue = z.string().uuid();
 sandboxAgentsRouter.get("/vue/:planche", async (req,res)=>{
   const planche=String(req.params["planche"]), version=Number(req.query["version"]);
   if(!IDENTIFIANT_PLANCHE.test(planche)||!versionVue.safeParse(version).success) return void res.status(400).json({error:"invalid_input"});
-  res.json({demandes:await demandesVueAgent(req.user!.id,planche,version)});
+  const incarnation=incarnationVue.safeParse(req.query["incarnation"]);
+  // Ancien cache : ne présenter aucune demande sans l'édition exacte qu'il a chargée.
+  if(!incarnation.success)return void res.json({demandes:[]});
+  res.json({demandes:await demandesVueAgent(req.user!.id,planche,version,incarnation.data)});
 });
 sandboxAgentsRouter.post("/vue/:id/reponse",express.json({limit:"250kb"}),async (req,res)=>{
   const id=z.string().uuid().safeParse(String(req.params["id"]));
-  const corps=z.object({version:versionVue,reponse:z.unknown()}).strict().safeParse(req.body);
+  const corps=z.object({version:versionVue,incarnation:incarnationVue.optional(),reponse:z.unknown()}).strict().safeParse(req.body);
   if(!id.success||!corps.success)return void res.status(400).json({error:"invalid_input"});
-  if(!await repondreVueAgent(req.user!.id,id.data,corps.data.version,corps.data.reponse))return void res.status(404).json({error:"not_found"});
+  if(!corps.data.incarnation||!await repondreVueAgent(req.user!.id,id.data,corps.data.version,corps.data.incarnation,corps.data.reponse))return void res.status(404).json({error:"not_found"});
   res.json({ok:true});
 });
 
@@ -96,13 +100,13 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     if(!a.ok){await c.query("ROLLBACK");r.fermer(a.motif==="perimee"?"perimee":"refusee");return void res.status(409).json({error:a.motif});}
     const texte=JSON.stringify(a.modele),taille=Buffer.byteLength(texte);
     if(taille>8*1024*1024){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}
-    const b=await c.query<{version:number;nom:string;modifie_le:Date}>(
-      "UPDATE sandbox_planches SET modele=$3::jsonb, taille=$4, version=version+1, modifie_le=now() WHERE proprietaire_id=$1 AND id=$2 RETURNING version,nom,modifie_le",
+    const b=await c.query<{version:number;nom:string;modifie_le:Date;incarnation:string}>(
+      "UPDATE sandbox_planches SET modele=$3::jsonb, taille=$4, version=version+1, modifie_le=now() WHERE proprietaire_id=$1 AND id=$2 RETURNING version,nom,modifie_le,incarnation",
       [compte,d.planche,texte,taille]);
     const l=b.rows[0];if(!l)throw new Error("Planche absente sous verrou");
     commitEnvoye=true;
     await c.query("COMMIT");r.fermer("appliquee");
-    res.json({id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),modele:a.modele,libelle:a.libelle});
+    res.json({id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),incarnation:l.incarnation,modele:a.modele,libelle:a.libelle});
   }catch(e){
     await c?.query("ROLLBACK").catch(()=>undefined);
     // Accusé de COMMIT perdu (connexion coupée) : l'écriture a pu avoir lieu. Le journal est écrit dans la même
@@ -121,12 +125,12 @@ async function reconcilierAcceptation(compte:string,d:{planche:string;id:string;
   const j=await pool.query("SELECT 1 FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3 AND empreinte=$4",
     [compte,d.planche,d.id,d.empreinte]);
   if(!j.rowCount)return null;
-  const p=await pool.query<{version:number;nom:string;modifie_le:Date;modele:unknown}>(
-    "SELECT version,nom,modifie_le,modele FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche]);
+  const p=await pool.query<{version:number;nom:string;modifie_le:Date;incarnation:string;modele:unknown}>(
+    "SELECT version,nom,modifie_le,incarnation,modele FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche]);
   const l=p.rows[0];if(!l)return null;
   const demande=await pool.query<{demande:{proposition?:{nom?:string}}}>(
     "SELECT demande FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[compte,d.planche,d.id]);
-  return {id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),modele:l.modele,
+  return {id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),incarnation:l.incarnation,modele:l.modele,
     libelle:demande.rows[0]?.demande?.proposition?.nom??"",reconciliee:true};
 }
 sandboxAgentsRouter.get("/propositions/:planche/journal",async(req,res)=>{

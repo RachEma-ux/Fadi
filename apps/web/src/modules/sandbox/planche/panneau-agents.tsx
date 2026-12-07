@@ -65,13 +65,14 @@ export interface PropsPanneauAgents {
   readonly origine: string;
   readonly onFermer: () => void;
   readonly versionVue: number | null;
+  readonly incarnationVue?: string | null;
   readonly propositions?:Omit<PropsPropositionsAgents,"planche">;
   readonly lireVue: (d:DemandeVueAgent) => Promise<ReponseVueAgent>;
   /** F23.3 bis : accès au compagnon Blender depuis Agents (commande du registre, revue Codex E de #767). */
   readonly blender?: { readonly picto: PictogrammeRegistre; readonly libelle: CleMessage; readonly raccourci: string; readonly ouvrir: () => void };
 }
 
-export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue,propositions,blender }: PropsPanneauAgents) {
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, incarnationVue, lireVue,propositions,blender }: PropsPanneauAgents) {
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
   const [nom, setNom] = useState("");
@@ -88,13 +89,13 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
   const [avisVue,setAvisVue]=useState<string|null>(null);
   useEffect(()=>{
     setDemandes([]);setAvisVue(null);
-    if(versionVue===null)return;
+    if(versionVue===null||!incarnationVue)return;
     const controle=new AbortController();
     let enCours=false;
     const rafraichir=async()=>{
       if(enCours)return;enCours=true;
       try{
-        const ds=await apiAgentsPlanche.demandesVue(plancheId,versionVue,controle.signal);
+        const ds=await apiAgentsPlanche.demandesVue(plancheId,versionVue,incarnationVue,controle.signal);
         if(!controle.signal.aborted)setDemandes(ds.filter(d=>d.expiration>Date.now()));
       }catch{if(!controle.signal.aborted)setDemandes([]);}
       finally{enCours=false;}
@@ -102,14 +103,14 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
     void rafraichir();
     const timer=setInterval(()=>{if(document.visibilityState==="visible")void rafraichir();},8000);
     return ()=>{controle.abort();clearInterval(timer);};
-  },[plancheId,versionVue]);
+  },[plancheId,versionVue,incarnationVue]);
 
   const repondre=async(d:DemandeVueAgent,accepter:boolean)=>{
-    if(envoiVue||d.version!==versionVue||d.expiration<=Date.now())return;
+    if(envoiVue||d.version!==versionVue||d.incarnation!==incarnationVue||d.expiration<=Date.now())return;
     setEnvoiVue(true);setAvisVue(null);
     try{
       const r:ReponseVueAgent=accepter?await lireVue(d):{type:"refus"};
-      await apiAgentsPlanche.repondreVue(d.id,d.version,r);
+      await apiAgentsPlanche.repondreVue(d.id,d.version,d.incarnation,r);
       setDemandes(ds=>ds.filter(e=>e.id!==d.id));
       setAvisVue(t(r.type==="refus"?"planche.agents.vue.non-evaluee":"planche.agents.vue.envoyee"));
     }catch{setAvisVue(t("planche.agents.vue.non-evaluee"));}

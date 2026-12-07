@@ -69,10 +69,22 @@ export async function creerJetonAgentPlanche(proprietaireId: string, nom: string
   const jeton = `${PREFIXE_JETON_AGENT_PLANCHE}${randomBytes(32).toString("base64url")}`;
   const id = newId("sandbox_agent_jeton");
   const expire = new Date(maintenant.getTime() + jours * 86_400_000);
-  await pool.query(
-    "INSERT INTO sandbox_agents_jetons (id, proprietaire_id, nom, empreinte, planche_id, cree_le, expire_le) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    [id, proprietaireId, nom, sha(jeton), plancheId, maintenant, expire],
-  );
+  const sql = "INSERT INTO sandbox_agents_jetons (id, proprietaire_id, nom, empreinte, planche_id, cree_le, expire_le) VALUES ($1, $2, $3, $4, $5, $6, $7)";
+  const args = [id, proprietaireId, nom, sha(jeton), plancheId, maintenant, expire];
+  if (plancheId === null) await pool.query(sql, args);
+  else {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Même verrou que le retrait : un nouveau jeton ne peut se glisser dans sa liste de révocations.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [proprietaireId]);
+      await client.query(sql, args);
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw e;
+    } finally { client.release(); }
+  }
   await journal(proprietaireId, "humain", "jeton.creer", { jetonId: id, plancheId });
   // Le jeton n'est rendu qu'ici, une fois.
   return { id, nom, plancheId, jeton, expireLe: expire.toISOString() };
@@ -172,9 +184,9 @@ async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantit
   }, erreur: false };
 }
 
-async function versionJetonPont(cle:Omit<ClePont,"version">):Promise<{version:number;nom_jeton:string}|null>{
-  const q=await pool.query<{version:number;nom_jeton:string}>(
-    `SELECT p.version, j.nom AS nom_jeton
+async function versionJetonPont(cle:Omit<ClePont,"version"|"incarnation">):Promise<{version:number;incarnation:string;nom_jeton:string}|null>{
+  const q=await pool.query<{version:number;incarnation:string;nom_jeton:string}>(
+    `SELECT p.version, p.incarnation, j.nom AS nom_jeton
        FROM sandbox_planches p JOIN sandbox_agents_jetons j ON j.proprietaire_id=p.proprietaire_id
        JOIN users u ON u.id=p.proprietaire_id
       WHERE p.proprietaire_id=$1 AND p.id=$2 AND j.id=$3 AND (j.planche_id IS NULL OR j.planche_id=p.id)
@@ -183,18 +195,18 @@ async function versionJetonPont(cle:Omit<ClePont,"version">):Promise<{version:nu
   return q.rows[0]??null;
 }
 
-export async function demandesVueAgent(compte:string,planche:string,version:number){
-  const ds=pontAgents.enAttente(compte,planche,version);
+export async function demandesVueAgent(compte:string,planche:string,version:number,incarnation:string){
+  const ds=pontAgents.enAttente(compte,planche,version,incarnation);
   const etats=await Promise.all(ds.map(d=>versionJetonPont(d)));
-  return ds.flatMap((d,i)=>etats[i]?.version===version?
-    [{id:d.id,nomJeton:etats[i]!.nom_jeton,type:d.type,version,expiration:d.expiration}]:[]);
+  return ds.flatMap((d,i)=>etats[i]?.version===version&&etats[i]?.incarnation===incarnation?
+    [{id:d.id,nomJeton:etats[i]!.nom_jeton,type:d.type,version,incarnation,expiration:d.expiration}]:[]);
 }
 
-export async function repondreVueAgent(compte:string,id:string,version:number,brut:unknown):Promise<boolean>{
+export async function repondreVueAgent(compte:string,id:string,version:number,incarnation:string,brut:unknown):Promise<boolean>{
   const reponse=reponsePontSchema.safeParse(brut), d=pontAgents.demande(compte,id);
-  if(!reponse.success||!d||d.version!==version)return false;
+  if(!reponse.success||!d||d.version!==version||d.incarnation!==incarnation)return false;
   const actif=await versionJetonPont(d);
-  return actif?.version===d.version&&pontAgents.repondre(d,id,reponse.data);
+  return actif?.version===d.version&&actif.incarnation===incarnation&&pontAgents.repondre(d,id,reponse.data);
 }
 
 async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:string,id?:string):Promise<ResultatOutilMcpPlanche>{
@@ -203,7 +215,7 @@ async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:str
   const k={compte:ctx.proprietaireId,destinataire:ctx.jetonId,planche:plancheId,type};
   const ouvert=await versionJetonPont(k);
   if(!ouvert)return absent;
-  const cle={...k,version:ouvert.version};
+  const cle={...k,version:ouvert.version,incarnation:ouvert.incarnation};
   const base={source:"vue_autorisee",type,plancheId,version:cle.version};
   const manque={contenu:{...base,etat:"non_evalue",resultat:null},erreur:false};
   if(!id){
@@ -213,6 +225,7 @@ async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:str
   }
   const e=pontAgents.prendre(cle,id);
   if(e.etat==="attente")return {contenu:{...base,etat:"en_attente",demandeId:id},erreur:false};
+  if(e.etat==="incarnation_modifiee")return {contenu:{...manque.contenu,motif:"incarnation_modifiee"},erreur:false};
   if(e.etat!=="pret"||e.reponse.type==="refus")return manque;
   if(e.reponse.type==="selection")return {contenu:{...base,etat:"evalue",resultat:{ids:e.reponse.ids,chemin:e.reponse.chemin}},erreur:false};
   return {contenu:{...base,etat:"evalue",resultat:{mimeType:"image/png"}},imagePng:e.reponse.png,erreur:false};
