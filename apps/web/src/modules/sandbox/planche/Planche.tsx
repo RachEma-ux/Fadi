@@ -4053,7 +4053,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setChargeId((n) => n + 1);
     };
     /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
-    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
+    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele; readonly incarnation?: string }) => {
       await enregistrerBrouillon(s.modele, id);
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
       const e = await empreinteDessin(s.modele, s.nom);
