@@ -108,15 +108,25 @@ groupes_de() {
   grep -Eq "$re_schema" <<< "$1" && g+=" migrations/schéma"
   echo "$g"
 }
-# tranches_touchees <liste de fichiers> <commit dont le ci.yml fait foi> <commit de base> : tranches e2e touchées, par
-# les fichiers de apps/web/e2e/ et par les étapes de recette de ci.yml ajoutées, retirées ou modifiées (ancienne et
-# nouvelle tranche).
+# ordre_tranches <commit> : « tranche<TAB>recettes dans l'ordre du ci.yml », une ligne par tranche.
+ordre_tranches() { etapes_ci "$1" recettes | awk -F'\t' '
+  { k = split($2, ts, " "); for (i = 1; i <= k; i++) { if (!(ts[i] in seq)) ordre[++m] = ts[i]; seq[ts[i]] = seq[ts[i]] " " $1 } }
+  END { for (i = 1; i <= m; i++) print ordre[i] "\t" seq[ordre[i]] }'; }
+# tranches_touchees <liste de fichiers> <commit dont le ci.yml fait foi> <commit de base> : tranches e2e touchées.
+#   - fichier de apps/web/e2e/ : union de ses tranches dans le ci.yml de la tête ET dans celui de main (la CI de la PR
+#     peut tourner sur la fusion avec main, où une recette déplacée sur main a sa nouvelle tranche) ; sinon « toutes » ;
+#   - ci.yml : étapes de recette ajoutées, retirées ou modifiées (ancienne et nouvelle tranche), et toute tranche dont
+#     l'ordre des recettes change (une permutation sans changement de corps compte).
 tranches_touchees() {
-  local e t="" x y; declare -A tr=()
+  local e t="" x y u; declare -A tr=()
   while read -r x y; do [ -n "$x" ] && tr[$x]="${tr[$x]:+${tr[$x]},}$y"; done < <(tranches_de "$2")
-  for e in $(grep -E "$re_e2e" <<< "$1"); do t+=" ${tr[$e]:-${tranche_main[$e]:-toutes}}"; done
+  for e in $(grep -E "$re_e2e" <<< "$1"); do
+    u="${tr[$e]:-},${tranche_main[$e]:-}"; [ "$u" = "," ] && u=toutes
+    t+=" $u"
+  done
   if grep -Eq "$re_ci" <<< "$1"; then
     t+=" $(comm -3 <(etapes_ci "$3" recettes | sort) <(etapes_ci "$2" recettes | sort) | sed 's/^\t//' | cut -f2 | xargs)"
+    t+=" $(comm -3 <(ordre_tranches "$3" | sort) <(ordre_tranches "$2" | sort) | sed 's/^\t//' | cut -f1 | xargs)"
   fi
   tr ' ,' '\n\n' <<< "$t" | sed '/^$/d' | sort -u | xargs
 }

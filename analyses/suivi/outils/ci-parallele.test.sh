@@ -189,5 +189,26 @@ f11=$(fusionner 11)
 verifier "$(seconde "$f11" success success 12 11)" "paire devenue incompatible : recettes e2e dans la même tranche (planche/planche)"
 verifier "$(seconde "$f1" success success 14 1)" "#14 en conflit avec main"
 
+# Contre-revue Codex D de #768 (3b91242f) : recette déplacée sur main, et permutation de deux étapes.
+paire_seule() { { echo '['; echo "{\"n\":$1,\"draft\":false,\"base\":\"main\",\"sha\":\"$(git rev-parse pr$1)\"},"
+  echo "{\"n\":$2,\"draft\":false,\"base\":\"main\",\"sha\":\"$(git rev-parse pr$2)\"}"; echo ']'; } > "$d/paire.json"
+  echo "{\"$1\":{\"conclusion\":\"success\",\"summary\":\"\"},\"$2\":{\"conclusion\":\"success\",\"summary\":\"\"}}" > "$d/mat2.json"
+  MATRICE="$d/mat2.json" DEPOT="$d" PR_LISTE="$d/paire.json" bash "$outil"; }
+# #27 modifie a.mjs depuis un main où a.mjs est en planche ; main la déplace ensuite en p2 ; #28 (sur main) modifie b.mjs (p2).
+branche 27 main apps/web/e2e/a.mjs
+sed -i "/- name: Recette a$/,+1 s/matrix.shard == 'planche'/matrix.shard == 'p2'/" .github/workflows/ci.yml; valider "a.mjs en p2"
+git update-ref refs/remotes/origin/main main
+branche 28 main apps/web/e2e/b.mjs
+verifier "$(paire_seule 27 28)" "paire refusée #27 + #28 : recettes e2e dans la même tranche"
+# #29 place l'étape « g en planche » avant « c » (même corps, ordre planche c, g → g, c) ; #30 modifie c.mjs (planche).
+git checkout -q -b pr29 main
+sed -n '/- name: Recette g en planche$/,+2p' .github/workflows/ci.yml > "$d/bloc"
+sed -i '/- name: Recette g en planche$/,+2d' .github/workflows/ci.yml
+sed -i "/- name: Recette c\$/e cat $d/bloc" .github/workflows/ci.yml
+valider pr; git checkout -q main
+git diff --quiet pr29 main -- .github/workflows/ci.yml && ko+=("témoin de permutation sans effet") || ok=$((ok + 1))
+branche 30 main apps/web/e2e/c.mjs
+verifier "$(paire_seule 29 30)" "paire refusée #29 + #30 : recettes e2e dans la même tranche (planche/planche)"
+
 if [ ${#ko[@]} -gt 0 ]; then printf '%s\n' "${ko[@]}"; echo "--- sortie :"; echo "$sortie"; exit 1; fi
 echo "ci-parallele : $ok contrôles réussis"
