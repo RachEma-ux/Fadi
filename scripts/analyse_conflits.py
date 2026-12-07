@@ -139,7 +139,11 @@ def main():
             return
         rows, blocked = analyse(base, heads)
         if api(root + "/git/ref/heads/main")["object"]["sha"] != base:
-            raise RuntimeError("main a changé pendant la simulation")
+            # The push run of the new main republishes every head: no failure on unrelated PRs (07.12.2026).
+            for head in groups:
+                results[head] = ("neutral", "main a changé pendant l'analyse",
+                                 f"Base main `{base}` dépassée ; le run du nouveau main republie l'analyse.")
+            return
         for head, numbers in groups.items():
             numbers = [n for n in numbers if n in heads]
             if not numbers:
