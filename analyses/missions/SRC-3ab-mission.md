@@ -36,3 +36,15 @@ Zoom et panoramique sans effet sur le territoire ni acquisition (test) ; gardes 
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-3ab-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-3ab-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
 3. Poster le plan dans #692 (`[CODEX C → CLAUDE] PLAN SRC-3ab`) et attendre le visa du coordinateur.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
+
+## Visa du 7 décembre 2026 à 12 h 41 Zurich
+
+Le [visa Design Source](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480893255) et la [décision D-GD-60](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480903236) précisent ces conditions.
+
+1. D-GD-60 place le Bloc hors du découpage administratif. L’identité unique associe une source qualifiée à son code Bloc. `geodata_blocs` porte cette identité et `geodata_blocs_revisions` les révisions immuables. La révision porte le nom et le type attestés, le quartier parent explicite et sa révision qualifiée, la provenance, la précision, le statut et la version GeoData publiée de l’objet géométrique. La version publiée préserve la géométrie de référence. Un retrait change son statut. Un parent absent ou non qualifié empêche le chargement du Bloc avec un motif. Les chevauchements sont conservés, les appartenances multiples exigent des liens attestés et les agrégats dédupliquent par identité et révision. Une incompatibilité ou une ambiguïté rend le résultat non évalué. Une surface exige un repère projeté qualifié. La livraison structurelle ne contient aucune donnée réelle. La décision rejoint `ADR-GEODATA-02.md` après D-GD-59 dans le premier commit de code.
+2. Le numéro de migration attend la confirmation de la veille. L’édition visée ajoute les tables SQL seules à `TABLES_SQL_SEULEMENT` et au contrôle `schema-ecart.test.ts`.
+3. Le backlog emploie l’heure de Zurich. Les tâches de clôture incluent la comparaison des chemins modifiés au périmètre gelé par `docs/workstreams/geodata/source-v4/AUDIT.md`.
+4. SRC-3a attend la fusion de PR-S3 et le visa de la maquette en français sur ordinateur et à 390 px, alignée sur la maquette validée V4.2. Dans Source, l’utilisateur choisit le fond neutre avant tout cadrage du site privé.
+5. Le raccord éventuel dans `PageGeoData.tsx` et la traduction `en.json` partagent un seul créneau demandé à la veille après PR-S3. Les nouvelles lectures du navigateur passent par `client.ts` et sont inscrites à l’indépendance. Le lot reprend les commandes actuelles.
+
+Le modèle pur, ses tests, la migration et la lecture API sont autorisés par D-GD-60. La migration porte le numéro que la veille confirme. L’interface reste soumise au visa de sa maquette et à PR-S3.
