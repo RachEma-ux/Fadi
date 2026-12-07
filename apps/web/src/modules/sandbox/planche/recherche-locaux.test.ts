@@ -50,7 +50,7 @@ describe("F11.5 : recherche et création natives dans les locaux", () => {
     const avant = JSON.stringify(m);
     const apres = ok(creerLocauxTrouves(m, r, new Set(["1"]), (n) => `Local ${n}`));
     expect(apres.locaux).toHaveLength(1);
-    const local = apres.modele.annotations!.locaux[apres.locaux[0]!]!;
+    const local = apres.modele.annotations!.locaux![apres.locaux[0]!]!;
     expect(local).toMatchObject({ numero: "1", nom: "Local 1" });
     expect(local.usage).toBeUndefined();
     expect(apres.modele.racine.faces[local.face]?.trous).toHaveLength(1);

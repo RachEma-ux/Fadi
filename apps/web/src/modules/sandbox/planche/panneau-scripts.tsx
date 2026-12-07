@@ -6,7 +6,7 @@
  */
 import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, idScript, normaliserCodeScript, validerScripts, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { useState } from "react";
-import { CATALOGUE, t, type CleMessage } from "../messages";
+import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
@@ -44,12 +44,6 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   afficher: "planche.afficher(valeur, ...)",
 };
 
-/** (F20, lot 2) Le dictionnaire D-163 traduit ces nouveaux textes français à l'affichage. */
-export const AIDE_SELECTION_SCRIPT: Readonly<Partial<Record<FonctionScript, string>>> = {
-  peindre: "Peint les faces et les objets sélectionnés avec une matière existante, désignée par son nom.",
-  changerBalise: "Affecte une balise existante, désignée par son nom, aux éléments sélectionnés.",
-  mettreAEchelle: "Agrandit ou réduit la sélection autour d’un point [x, y, z] en mètres, avec un facteur strictement positif.",
-};
 
 export { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
@@ -145,9 +139,7 @@ export function PanneauScripts({
     }
   };
   const e = issue?.erreur ?? null;
-  const cleErreur = e ? `planche.scripts.erreur.${e.cle}` as CleMessage : null;
-  // Les nouvelles erreurs ont le français du modèle pour source et suivent le dictionnaire D-163.
-  const texteErreur = e && cleErreur ? (Object.hasOwn(CATALOGUE.fr, cleErreur) ? t(cleErreur, e.args) : e.message) : null;
+  const texteErreur = e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
   return (
     <div className="planche-controle planche-scripts" data-planche-scripts={enCours ? "encours" : "pret"}>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scripts.barre")}>
@@ -159,7 +151,7 @@ export function PanneauScripts({
       {issue && (
         <div className="planche-scripts-issue" data-planche-scripts-issue={issue.etat}>
           <p className="inspecteur-aide" role={issue.etat === "encours" || issue.etat === "modifie" || issue.etat === "inchange" ? "status" : "alert"}>{t(`planche.scripts.issue.${issue.etat}`, { secondes: SECONDES })}</p>
-          {texteErreur && e && <p className="planche-scripts-erreur" role="alert" data-planche-scripts-erreur={e.cle} data-planche-scripts-ligne={e.ligne ?? ""}>{e.ligne === null ? texteErreur : <>{t("planche.scripts.ligne", { ligne: String(e.ligne), message: "" })}<span>{texteErreur}</span></>}</p>}
+          {texteErreur && e && <p className="planche-scripts-erreur" role="alert" data-planche-scripts-erreur={e.cle} data-planche-scripts-ligne={e.ligne ?? ""}>{e.ligne === null ? texteErreur : t("planche.scripts.ligne", { ligne: String(e.ligne), message: texteErreur })}</p>}
           {issue.journal.length > 0 && <pre className="planche-scripts-journal" aria-label={t("planche.scripts.journal")} data-planche-scripts-journal>{issue.journal.join("\n")}</pre>}
         </div>
       )}
@@ -200,7 +192,7 @@ export function PanneauScripts({
           {(Object.keys(SIGNATURES_SCRIPT) as FonctionScript[]).map((f) => (
             <div key={f}>
               <dt><code>{SIGNATURES_SCRIPT[f]}</code></dt>
-              <dd>{AIDE_SELECTION_SCRIPT[f] ?? t(`planche.scripts.fonction.${f}` as CleMessage)}</dd>
+              <dd>{t(`planche.scripts.fonction.${f}`)}</dd>
             </div>
           ))}
         </dl>

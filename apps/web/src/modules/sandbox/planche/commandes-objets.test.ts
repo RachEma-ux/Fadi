@@ -223,30 +223,18 @@ describe("Extension « Scripts » — commandes, erreurs et aide traduites", () 
   it("chaque erreur, chaque fonction et chaque exemple a son texte français et anglais", async () => {
     const { MESSAGES_ERREUR_SCRIPT, FONCTIONS_SCRIPT, EXEMPLES_SCRIPTS } = await import("@parcours/sandbox-planche-model");
     const { CATALOGUE } = await import("../messages");
-    const { AIDE_SELECTION_SCRIPT, SIGNATURES_SCRIPT } = await import("./panneau-scripts");
-    const { default: dictionnaire } = await import("../../../lib/i18n/en.json");
-    const texteD163 = (texte: string) => {
-      expect(texte, "source française").toBeTruthy();
-      expect((dictionnaire as Record<string, string>)[texte], texte).toBeTruthy();
-      expect((dictionnaire as Record<string, string>)[texte], texte).not.toBe(texte);
-    };
+    const { SIGNATURES_SCRIPT } = await import("./panneau-scripts");
     for (const [cle, texte] of Object.entries(MESSAGES_ERREUR_SCRIPT)) {
       const k = `planche.scripts.erreur.${cle}` as keyof typeof CATALOGUE.fr;
-      if (Object.hasOwn(CATALOGUE.fr, k)) {
-        expect(CATALOGUE.fr[k], k).toBe(texte);
-        expect(CATALOGUE.en[k], k).toBeTruthy();
-        if (cle !== "execution") expect(CATALOGUE.en[k], k).not.toBe(texte);
-      } else texteD163(texte);
+      expect(CATALOGUE.fr[k], k).toBe(texte);
+      expect(CATALOGUE.en[k], k).toBeTruthy();
+      if (cle !== "execution") expect(CATALOGUE.en[k], k).not.toBe(texte);
     }
     expect(Object.keys(SIGNATURES_SCRIPT)).toEqual([...FONCTIONS_SCRIPT]);
     for (const f of FONCTIONS_SCRIPT) {
       const k = `planche.scripts.fonction.${f}` as keyof typeof CATALOGUE.fr;
-      const aide = AIDE_SELECTION_SCRIPT[f];
-      if (aide) texteD163(aide);
-      else {
-        expect(CATALOGUE.fr[k], k).toBeTruthy();
-        expect(CATALOGUE.en[k], k).toBeTruthy();
-      }
+      expect(CATALOGUE.fr[k], k).toBeTruthy();
+      expect(CATALOGUE.en[k], k).toBeTruthy();
       expect(SIGNATURES_SCRIPT[f].startsWith(`planche.${f}(`), f).toBe(true);
     }
     for (const e of EXEMPLES_SCRIPTS) {

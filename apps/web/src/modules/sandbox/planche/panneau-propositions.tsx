@@ -26,6 +26,9 @@ const EXECUTION = {
   point: "parametreInvalide", nombre: "parametreInvalide", positif: "parametreInvalide", entier: "parametreInvalide",
   identifiants: "reference", vide: "sansElements", introuvable: "introuvable", parametre: "parametreProjet",
   face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference",
+  "selection-vide": "sansElements", "selection-perimee": "introuvable", "peinture-selection": "refusee",
+  "matiere-script": "reference", "balise-script": "reference", "selection-verrouillee": "verrouille",
+  "arguments-selection": "parametreInvalide", "echelle-script": "parametreInvalide",
 } as const satisfies Record<CleErreurScript | "reference", string>;
 
 function messageErreur(retour: EchecPropositionLocale): string {
