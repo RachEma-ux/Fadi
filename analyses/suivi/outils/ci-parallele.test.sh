@@ -52,15 +52,16 @@ branche 17 $m apps/web/src/modules/sandbox/planche/Planche.tsx
 recette_ci() { git checkout -q -b "pr$1" main; printf '      - name: Recette %s\n        if: ${{ matrix.shard == %s }}\n        run: node apps/web/e2e/%s\n' "$2" "'$3'" "$2" >> .github/workflows/ci.yml; ecrire "apps/web/e2e/$2" x; valider pr; git checkout -q main; }
 recette_ci 18 n18.mjs atelier
 recette_ci 19 n19.mjs complements
+branche 20 main x20.txt
 
 { echo '['; sep=""
-  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+  for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
     draft=false; base=main; [ $n = 3 ] && draft=true; [ $n = 4 ] && base=pr1
     printf '%s{"n":%s,"draft":%s,"base":"%s","sha":"%s"}\n' "$sep" $n $draft $base "$(git rev-parse pr$n)"; sep=,
   done; echo ']'; } > prs.json
 # Matrice des fusions : #9 × #16 en conflit, #17 en conflit avec main, #2 calculée sur un main ancien, #12 absente.
 jq --arg vieux "$(printf '%040d' 0)" '[.[]|select(.n != 12)|{key:(.n|tostring), value:{conclusion:"success", summary:""}}]
-  | from_entries | .["9"].summary = "| 2. Fusion du code | #9 × #16 · <code>x</code> |" | .["17"].conclusion = "failure"
+  | from_entries | .["9"].summary = "| 2. Fusion du code | #9 × #16 · <code>x</code> |" | .["17"].conclusion = "failure" | .["20"] = {conclusion:"failure", title:"Analyse indisponible", summary:""}
   | .["2"].summary = "PR #2 · tête `x` · main `\($vieux)`"' prs.json > matrice.json
 export MATRICE="$d/matrice.json"
 sortie=$(DEPOT="$d" PR_LISTE="$d/prs.json" bash "$outil" --journal "$d/journal.txt")
@@ -81,6 +82,7 @@ attendu "#1 + #2, #1 + #7"
 attendu "(+51)"
 attendu "paire refusée #9 + #16 : matrice : conflit #9 × #16"
 attendu "exclue #17 matrice : conflit avec main"
+attendu "exclue #20 matrice : Analyse indisponible"
 attendu "exclue #12 matrice des fusions absente sur la tête"
 attendu "matrice calculée sur un main plus ancien pour #2 (00000000)"
 absent "paire refusée #11 + #16"

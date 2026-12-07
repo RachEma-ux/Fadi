@@ -168,10 +168,13 @@ for l in $(jq -r 'sort_by(.n)[]|"\(.n):\(.draft):\(.base):\(.sha)"' <<< "$prs");
   if [ -n "${MATRICE+x}" ] || ! hors_api; then
     if hors_api; then m=$(jq -c --arg n "$n" '.[$n] // empty' "$MATRICE")
     else m=$(gh api "repos/$R/commits/$s/check-runs?check_name=Analyse%20des%20conflits" \
-      --jq '[.check_runs[]|select(.status=="completed")][0]|if .==null then empty else {conclusion,summary:.output.summary} end')
+      --jq '[.check_runs[]|select(.status=="completed")][0]|if .==null then empty else {conclusion,title:.output.title,summary:.output.summary} end')
     fi
     if [ -z "$m" ]; then exclues+=("#$n matrice des fusions absente sur la tête"); continue; fi
-    if [ "$(jq -r .conclusion <<< "$m")" != success ]; then exclues+=("#$n matrice : conflit avec main"); continue; fi
+    # « Analyse indisponible » (run de la matrice tombé, p. ex. une tête changée pendant la lecture) n'est pas un conflit.
+    if [ "$(jq -r .conclusion <<< "$m")" != success ]; then
+      exclues+=("#$n matrice : $(jq -r 'if (.title // "") == "" or .title == "Conflit avec main" then "conflit avec main" else .title end' <<< "$m")"); continue
+    fi
     matrice[$n]=$(jq -r '.summary // ""' <<< "$m")
     mb_mat=$(grep -oE 'main `[0-9a-f]{40}`' <<< "${matrice[$n]}" | head -1 | grep -oE '[0-9a-f]{40}')
     [ -n "$mb_mat" ] && [ "$mb_mat" != "$main" ] && perimees+=("#$n (${mb_mat:0:8})")
