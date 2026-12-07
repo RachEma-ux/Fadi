@@ -1,0 +1,2005 @@
+{
+  "schema": "fadi-proposition/vue-metier/1",
+  "statut": "proposition_soumise_validation",
+  "commit_source": "ceea5f49b4c45cc4ba58cd85a16cfa9cb3b997d0",
+  "blob_registre": "ca86aeeff54a5ca89013c168570b7d19905709dc",
+  "domaines": [
+    {
+      "id": "M01",
+      "nom": "Territoire et cartographie"
+    },
+    {
+      "id": "M02",
+      "nom": "Foncier et réglementation"
+    },
+    {
+      "id": "M03",
+      "nom": "Topographie et géotechnique"
+    },
+    {
+      "id": "M04",
+      "nom": "Météorologie et climat"
+    },
+    {
+      "id": "M05",
+      "nom": "Hydrologie et océanographie"
+    },
+    {
+      "id": "M06",
+      "nom": "Environnement et biodiversité"
+    },
+    {
+      "id": "M07",
+      "nom": "Risques naturels et technologiques"
+    },
+    {
+      "id": "M08",
+      "nom": "Population et société"
+    },
+    {
+      "id": "M09",
+      "nom": "Urbanisation et bâti"
+    },
+    {
+      "id": "M10",
+      "nom": "Économie et emploi"
+    },
+    {
+      "id": "M11",
+      "nom": "Immobilier et construction"
+    },
+    {
+      "id": "M12",
+      "nom": "Mobilité et transport"
+    },
+    {
+      "id": "M13",
+      "nom": "Énergie et réseaux"
+    },
+    {
+      "id": "M14",
+      "nom": "Équipements et patrimoine"
+    },
+    {
+      "id": "M15",
+      "nom": "Agriculture et ressources naturelles"
+    }
+  ],
+  "rattachements": [
+    {
+      "code": "A01.01",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A01.02",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A01.03",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A01.04",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A01.05",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A01.06",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.01",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.02",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.03",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.04",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.05",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A02.06",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.01",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.02",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.03",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.04",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.05",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.06",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.07",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A03.08",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.01",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.02",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.03",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.04",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.05",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.06",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.07",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "A04.08",
+      "domaines_metier": [
+        "M01"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.01",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.02",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.03",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "B01.04",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.05",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.06",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "B01.07",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B01.08",
+      "domaines_metier": [
+        "M02",
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.01",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.02",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.03",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.04",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.05",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.06",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.07",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B02.08",
+      "domaines_metier": [
+        "M02"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.01",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.02",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.03",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.04",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.05",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.06",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.07",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.08",
+      "domaines_metier": [
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B03.09",
+      "domaines_metier": [
+        "M09",
+        "M13"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "B04.01",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B04.02",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B04.03",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B04.04",
+      "domaines_metier": [
+        "M06",
+        "M09",
+        "M15"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "B04.05",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B04.06",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "B04.07",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "B04.08",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.01",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.02",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.03",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.04",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.05",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.06",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.07",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C01.08",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.01",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.02",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.03",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.04",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.05",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.06",
+      "domaines_metier": [
+        "M03",
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C02.07",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C02.08",
+      "domaines_metier": [
+        "M03"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.01",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.02",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.03",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.04",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.05",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.06",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C03.07",
+      "domaines_metier": [
+        "M03",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.01",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.02",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.03",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.04",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.05",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.06",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.07",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.08",
+      "domaines_metier": [
+        "M05",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "C04.09",
+      "domaines_metier": [
+        "M05",
+        "M07"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.01",
+      "domaines_metier": [
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.02",
+      "domaines_metier": [
+        "M03",
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.03",
+      "domaines_metier": [
+        "M05",
+        "M07"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.04",
+      "domaines_metier": [
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.05",
+      "domaines_metier": [
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.06",
+      "domaines_metier": [
+        "M05",
+        "M07"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "C05.07",
+      "domaines_metier": [
+        "M05"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D01.01",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.02",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.03",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.04",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.05",
+      "domaines_metier": [
+        "M04",
+        "M13"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D01.06",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.07",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.08",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D01.09",
+      "domaines_metier": [
+        "M04"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.01",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.02",
+      "domaines_metier": [
+        "M06",
+        "M12"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D02.03",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.04",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.05",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.06",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D02.07",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D02.08",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.01",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.02",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.03",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.04",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.05",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.06",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.07",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D03.08",
+      "domaines_metier": [
+        "M06"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.01",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.02",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.03",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.04",
+      "domaines_metier": [
+        "M06",
+        "M09"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D04.05",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D04.06",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.07",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D04.08",
+      "domaines_metier": [
+        "M06",
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.01",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.02",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.03",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.04",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.05",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.06",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.07",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D05.08",
+      "domaines_metier": [
+        "M07",
+        "M08",
+        "M09"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "D05.09",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "D05.10",
+      "domaines_metier": [
+        "M07"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.01",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.02",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.03",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.04",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.05",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.06",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.07",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E01.08",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.01",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.02",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.03",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.04",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.05",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.06",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.07",
+      "domaines_metier": [
+        "M08",
+        "M09"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E02.08",
+      "domaines_metier": [
+        "M08",
+        "M09",
+        "M11"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "E02.09",
+      "domaines_metier": [
+        "M08",
+        "M11"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "E03.01",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.02",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.03",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.04",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.05",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.06",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.07",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E03.08",
+      "domaines_metier": [
+        "M08"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.01",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.02",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.03",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.04",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.05",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.06",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.07",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.08",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E04.09",
+      "domaines_metier": [
+        "M14",
+        "M12"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "E05.01",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.02",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.03",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.04",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.05",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.06",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "E05.07",
+      "domaines_metier": [
+        "M14"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.01",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.02",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.03",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.04",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.05",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.06",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.07",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F01.08",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.01",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.02",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.03",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.04",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.05",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.06",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F02.07",
+      "domaines_metier": [
+        "M10",
+        "M12"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "F02.08",
+      "domaines_metier": [
+        "M10"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.01",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.02",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.03",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.04",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.05",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.06",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.07",
+      "domaines_metier": [
+        "M11",
+        "M10"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "F03.08",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.09",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F03.10",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.01",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.02",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.03",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.04",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.05",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.06",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F04.07",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F05.01",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F05.02",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F05.03",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F05.04",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F05.05",
+      "domaines_metier": [
+        "M15",
+        "M11"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "F05.06",
+      "domaines_metier": [
+        "M15"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.01",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.02",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.03",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.04",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.05",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.06",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.07",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.08",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "F06.09",
+      "domaines_metier": [
+        "M11"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.01",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.02",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.03",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.04",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.05",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.06",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.07",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G01.08",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.01",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.02",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.03",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.04",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.05",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.06",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.07",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.08",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G02.09",
+      "domaines_metier": [
+        "M12"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.01",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.02",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.03",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.04",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.05",
+      "domaines_metier": [
+        "M13",
+        "M06"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "G03.06",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.07",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.08",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G03.09",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.01",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.02",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.03",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.04",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.05",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.06",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.07",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    },
+    {
+      "code": "G04.08",
+      "domaines_metier": [
+        "M13",
+        "M06"
+      ],
+      "regle": "exception explicite à valider"
+    },
+    {
+      "code": "G04.09",
+      "domaines_metier": [
+        "M13"
+      ],
+      "regle": "héritage famille à valider"
+    }
+  ]
+}
