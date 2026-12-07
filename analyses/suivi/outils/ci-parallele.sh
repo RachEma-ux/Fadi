@@ -29,7 +29,7 @@
 #             {"n":740,"draft":false,"base":"main","sha":"<40 car.>"}), et pour --seconde FUSION_A=<sha du merge commit
 #             de A>, CI_MAIN=<success|…>, CI_B=<success|…> ; MATRICE=<json> ({"740":{"conclusion":"success",
 #             "summary":"…"}}), sans MATRICE la matrice n'est pas lue (tests seulement).
-# Appels API : repérage 2 + 1 par PR retenue (matrice) ; seconde fusion 4 (PR A, PR B, CI de main, CI de B).
+# Appels API : repérage 2 + 1 par PR retenue (matrice) ; seconde fusion 4 (PR A, PR B, CI de main, workflow CI de B).
 set -uo pipefail
 cd "${DEPOT:-/home/user/Fadi}" || exit 1
 R=${GH_REPO:-RachEma-ux/Fadi}
@@ -120,12 +120,11 @@ if [ $mode = seconde ]; then
     sb=$(gh api "repos/$R/pulls/$B" --jq 'if .state=="open" then .head.sha else "" end')
     ci_main=$(gh api "repos/$R/actions/runs?branch=main&event=push&head_sha=$main&per_page=5" \
       --jq '[.workflow_runs[]|select(.name=="CI")][0]|if .==null then "absente" elif .status!="completed" then .status else .conclusion end')
+    # Seule compte l'exécution du workflow « CI » sur la tête exacte de B (pas un autre contrôle vert, comme la matrice).
     ci_b=absente
-    [ -n "$sb" ] && ci_b=$(gh api "repos/$R/commits/$sb/check-runs?per_page=100" --jq '.check_runs as $c
-      | if ($c|length)==0 then "absente"
-        elif any($c[]; .status!="completed") then "en cours"
-        elif any($c[]; (.conclusion//"") as $x | ["success","skipped","neutral"]|index($x)|not) then "rouge"
-        else "success" end')
+    [ -n "$sb" ] && ci_b=$(gh api "repos/$R/actions/runs?head_sha=$sb&event=pull_request&per_page=20" \
+      --jq '[.workflow_runs[]|select(.name=="CI")]|sort_by(.run_started_at)|last
+        | if .==null then "absente" elif .status!="completed" then .status else .conclusion end')
   fi
   att=()
   if [ -z "$fa" ]; then att+=("#$A pas encore fusionnée")
@@ -133,8 +132,19 @@ if [ $mode = seconde ]; then
   [ -z "$sb" ] && att+=("#$B fermée ou introuvable")
   [ "$ci_main" = success ] || att+=("CI de main ${main:0:8} : $ci_main (E-32 adapté : main verte avec #$A)")
   [ "$ci_b" = success ] || att+=("CI de #$B : $ci_b")
-  [ -n "$fa" ] && [ -n "$sb" ] && git cat-file -e "$sb^{commit}" 2>/dev/null && ! git merge-base --is-ancestor "$fa" "$sb" \
-    && att+=("retest requis : reporter main (avec #$A) dans #$B, puis CI verte sur la nouvelle tête")
+  # Retest : la tête de B doit contenir A. On récupère B d'abord ; si la vérification ne peut pas se faire, B attend.
+  if [ -n "$sb" ]; then
+    git cat-file -e "$sb^{commit}" 2>/dev/null || git fetch -q origin "+refs/pull/$B/head:refs/veille-ci/pr/$B" 2>/dev/null
+    git cat-file -e "$sb^{commit}" 2>/dev/null || att+=("tête ${sb:0:8} de #$B introuvable")
+  fi
+  if [ -n "$fa" ]; then
+    git cat-file -e "$fa^{commit}" 2>/dev/null || git fetch -q origin "$fa" 2>/dev/null
+    git cat-file -e "$fa^{commit}" 2>/dev/null || att+=("fusion ${fa:0:8} de #$A introuvable")
+  fi
+  if [ -n "$fa" ] && [ -n "$sb" ] && git cat-file -e "$sb^{commit}" 2>/dev/null && git cat-file -e "$fa^{commit}" 2>/dev/null \
+    && ! git merge-base --is-ancestor "$fa" "$sb"; then
+    att+=("retest requis : reporter main (avec #$A) dans #$B, puis CI verte sur la nouvelle tête")
+  fi
   if [ -n "$fa" ] && [ -n "$sb" ]; then
     analyser "$B" "$sb"
     if [ -n "${motif[$B]:-}" ]; then att+=("#$B ${motif[$B]}")

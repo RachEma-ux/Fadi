@@ -113,6 +113,9 @@ verifier "$(seconde "$f1" in_progress success 2 1)" "#2 ATTEND (CI de main"
 verifier "$(seconde "$f1" success rouge 2 1)" "CI de #2 : rouge"
 verifier "$(seconde "" success success 2 1)" "#1 pas encore fusionnée"
 seconde "" success success 2 1 >/dev/null; [ $? -eq 3 ] && ok=$((ok + 1)) || ko+=("seconde : code 3 attendu")
+# Tête de B absente du dépôt local et impossible à récupérer : B attend (pas de FUSIONNABLE par défaut).
+jq 'map(if .n == 2 then .sha = "'"$(printf '%040d' 7)"'" else . end)' prs.json > p0.json
+verifier "$(DEPOT="$d" PR_LISTE="$d/p0.json" FUSION_A=$f1 CI_MAIN=success CI_B=success bash "$outil" --seconde 2 1)" "#2 ATTEND (tête 00000000 de #2 introuvable"
 f11=$(fusionner 11)
 verifier "$(seconde "$f11" success success 12 11)" "paire devenue incompatible : recettes e2e dans la même tranche (planche/planche)"
 verifier "$(seconde "$f1" success success 14 1)" "#14 en conflit avec main"
