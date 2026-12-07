@@ -116,6 +116,11 @@ seconde "" success success 2 1 >/dev/null; [ $? -eq 3 ] && ok=$((ok + 1)) || ko+
 # Tête de B absente du dépôt local et impossible à récupérer : B attend (pas de FUSIONNABLE par défaut).
 jq 'map(if .n == 2 then .sha = "'"$(printf '%040d' 7)"'" else . end)' prs.json > p0.json
 verifier "$(DEPOT="$d" PR_LISTE="$d/p0.json" FUSION_A=$f1 CI_MAIN=success CI_B=success bash "$outil" --seconde 2 1)" "#2 ATTEND (tête 00000000 de #2 introuvable"
+# B en brouillon ou empilée : B attend (revue de Dot sur #764).
+jq 'map(if .n == 2 then .draft = true else . end)' prs.json > p1.json
+verifier "$(DEPOT="$d" PR_LISTE="$d/p1.json" FUSION_A=$f1 CI_MAIN=success CI_B=success bash "$outil" --seconde 2 1)" "#2 ATTEND (#2 en brouillon"
+jq 'map(if .n == 2 then .base = "pr1" else . end)' prs.json > p2.json
+verifier "$(DEPOT="$d" PR_LISTE="$d/p2.json" FUSION_A=$f1 CI_MAIN=success CI_B=success bash "$outil" --seconde 2 1)" "#2 ATTEND (#2 empilée sur pr1"
 f11=$(fusionner 11)
 verifier "$(seconde "$f11" success success 12 11)" "paire devenue incompatible : recettes e2e dans la même tranche (planche/planche)"
 verifier "$(seconde "$f1" success success 14 1)" "#14 en conflit avec main"

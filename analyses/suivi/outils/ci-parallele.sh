@@ -114,10 +114,13 @@ heure() { TZ=Europe/Zurich date '+%d.%m %H:%M'; }
 
 if [ $mode = seconde ]; then
   if hors_api; then
-    fa=${FUSION_A?}; ci_main=${CI_MAIN:?}; ci_b=${CI_B:?}; sb=$(jq -r ".[]|select(.n==$B).sha // empty" "$PR_LISTE")
+    fa=${FUSION_A?}; ci_main=${CI_MAIN:?}; ci_b=${CI_B:?}
+    pr_b=$(jq -c ".[]|select(.n==$B)|{sha,draft,base}" "$PR_LISTE")
   else
     fa=$(gh api "repos/$R/pulls/$A" --jq 'if .merged then .merge_commit_sha else "" end')
-    sb=$(gh api "repos/$R/pulls/$B" --jq 'if .state=="open" then .head.sha else "" end')
+    pr_b=$(gh api "repos/$R/pulls/$B" --jq 'if .state=="open" then {sha:.head.sha,draft:.draft,base:.base.ref} else empty end')
+    [ -n "$pr_b" ] || pr_b='{}'
+    sb=$(jq -r '.sha // empty' <<< "$pr_b")
     ci_main=$(gh api "repos/$R/actions/runs?branch=main&event=push&head_sha=$main&per_page=5" \
       --jq '[.workflow_runs[]|select(.name=="CI")][0]|if .==null then "absente" elif .status!="completed" then .status else .conclusion end')
     # Seule compte l'exécution du workflow « CI » sur la tête exacte de B (pas un autre contrôle vert, comme la matrice).
@@ -126,7 +129,12 @@ if [ $mode = seconde ]; then
       --jq '[.workflow_runs[]|select(.name=="CI")]|sort_by(.run_started_at)|last
         | if .==null then "absente" elif .status!="completed" then .status else .conclusion end')
   fi
+  [ -n "$pr_b" ] || pr_b='{}'
+  sb=$(jq -r '.sha // empty' <<< "$pr_b")
   att=()
+  # B doit rester une PR prête vers main (revue de Dot sur #764).
+  [ "$(jq -r '.draft // false' <<< "$pr_b")" = true ] && att+=("#$B en brouillon")
+  b_base=$(jq -r '.base // empty' <<< "$pr_b"); [ -n "$b_base" ] && [ "$b_base" != main ] && att+=("#$B empilée sur $b_base")
   if [ -z "$fa" ]; then att+=("#$A pas encore fusionnée")
   elif ! git merge-base --is-ancestor "$fa" "$main" 2>/dev/null; then att+=("fusion de #$A absente de main ${main:0:8}"); fi
   [ -z "$sb" ] && att+=("#$B fermée ou introuvable")
