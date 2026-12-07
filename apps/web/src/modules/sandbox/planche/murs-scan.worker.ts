@@ -9,6 +9,7 @@ export interface DemandeScan {
   readonly image: ImageGrise;
   readonly echelle: number;
   readonly reglages: ReglagesScan;
+  readonly avecReleve?: boolean;
 }
 
 export interface ReponseScan {
@@ -19,6 +20,6 @@ export interface ReponseScan {
 self.onmessage = (e: MessageEvent<DemandeScan>) => {
   const t0 = performance.now();
   const d = e.data;
-  const resultat = detecterMursScan(d.image, d.echelle, d.reglages);
+  const resultat = detecterMursScan(d.image, d.echelle, d.reglages, d.avecReleve);
   (self as unknown as Worker).postMessage({ resultat, ms: Math.round(performance.now() - t0) } satisfies ReponseScan);
 };

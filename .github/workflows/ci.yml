@@ -1980,6 +1980,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-barre.mjs 2>&1 | tee -a e2e.log
+      - name: Recette lot d'étage des murs scannés (F07.R-b, cas 4 points 5a et 5b) — plan PNG calé et DXF millimétrique, calques porte et fenêtre choisis, baies dédoublonnées, rapport des sources, un pas par étage (apps/web/e2e/planche-murs-scan-lot.mjs, base de recette jetable)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-murs-scan-lot FADI_RECETTE_DB_JETABLE=1 node apps/web/e2e/planche-murs-scan-lot.mjs 2>&1 | tee -a e2e.log
       - name: Recette des barres d'outils de la Planche — bouton « Outils », barres d'opérations flottantes (apps/web/e2e/planche-barre-outils.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

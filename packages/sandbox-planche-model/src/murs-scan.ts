@@ -14,12 +14,15 @@
  *   eux (jonction en T), avec une baie quand rien ne traverse l'interruption — fenêtre si des traits fins la traversent
  *   dans le sens du mur (vitrage), porte sinon ;
  * - chaque bout de mur va jusqu'à l'axe du mur perpendiculaire qu'il touche.
- * Rien n'est posé ici : chaque proposition est acceptée une à une (`poserPropositionScan`, un pas chacune).
+ * Le scan historique accepte une à une (`poserPropositionScan`, un pas chacune). Le mode étage prépare en copie
+ * (`preparerLotMursScan`) puis la Planche publie le lot explicitement en un seul pas.
  */
-import type { Id, Modele } from "./geometrie-libre.js";
-import { rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import type { Contexte, Id, Matrice4, Modele } from "./geometrie-libre.js";
+import { appliquer, composer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
 import { type Fond, type PixelFond, type PositionPlan, versPlan } from "./fonds.js";
-import { poserMurs } from "./murs.js";
+import { decalages, mursDuModele, poserMurs } from "./murs.js";
+import type { BaieMur } from "./annotations.js";
+import type { Vec3 } from "./vecteur.js";
 import { poserBaie } from "./baies.js";
 
 export interface ImageGrise {
@@ -42,6 +45,8 @@ export interface BaieScan {
   /** Distance du début de l'axe au bord de la baie (m). */
   readonly distance: number;
   readonly largeur: number;
+  /** Uniquement pour une ouverture explicitement qualifiée depuis un calque. */
+  readonly coteVerticale?: { readonly hauteur: number; readonly allege: number };
 }
 
 export interface PropositionScan {
@@ -289,11 +294,22 @@ function tronconsDe(traits: readonly Trait[], h: boolean, tMin: number, tMax: nu
 /** Centre de l'axe d'un tronçon à l'abscisse s. */
 const axe = (w: Troncon, s: number) => w.c + w.pente * (s - (w.s0 + w.s1) / 2);
 
+export interface TraceNonRepriseScan {
+  readonly id: string;
+  readonly pixel: PixelFond;
+  readonly motif: "trait-non-repris";
+}
+
+export type ResultatDetectionScan = (
+  { readonly ok: true; readonly propositions: readonly PropositionScan[]; readonly seuil: number }
+  | { readonly ok: false; readonly erreur: ErreurScan }
+) & { readonly traces?: readonly TraceNonRepriseScan[] };
+
 /**
  * Détecte les murs d'une image (repère pixel) : propositions triées, les plus épaisses et les plus longues d'abord.
  * `echelle` = mètres par pixel du fond.
  */
-export function detecterMursScan(img: ImageGrise, echelle: number, r: ReglagesScan): { readonly ok: true; readonly propositions: readonly PropositionScan[]; readonly seuil: number } | { readonly ok: false; readonly erreur: ErreurScan } {
+export function detecterMursScan(img: ImageGrise, echelle: number, r: ReglagesScan, avecReleve = false): ResultatDetectionScan {
   const fini = (x: number) => Number.isFinite(x) && x > 0;
   if (!(fini(r.epaisseurMin) && fini(r.epaisseurMax) && fini(r.longueurMin) && r.epaisseurMax >= r.epaisseurMin && fini(echelle))) return { ok: false, erreur: "reglage" };
   const L = img.largeur;
@@ -409,7 +425,24 @@ export function detecterMursScan(img: ImageGrise, echelle: number, r: ReglagesSc
   }
   propositions.sort((a, b) => b.epaisseur - a.epaisseur || b.longueur - a.longueur || a.a.v - b.a.v || a.a.u - b.a.u);
   const numerotees = propositions.map((p, i) => ({ ...p, id: `m${i + 1}` }));
-  return numerotees.length ? { ok: true, propositions: numerotees, seuil } : { ok: false, erreur: "aucun" };
+  const resultat: ResultatDetectionScan = numerotees.length
+    ? { ok: true, propositions: numerotees, seuil }
+    : { ok: false, erreur: "aucun" };
+  if (!avecReleve) return resultat;
+  // Ne pas qualifier le bruit ponctuel de mur ignoré : seulement une bande mesurable, au moins lMin,
+  // dont le centre n'est couvert par aucun mur de même orientation (y compris vitrage et jonctions).
+  const traces: TraceNonRepriseScan[] = [];
+  for (const [h, traits] of [[true, th], [false, tv]] as const) {
+    for (const t of traits) {
+      if (t.fin - t.debut + 1 < lMin) continue;
+      const s = (t.debut + t.fin) / 2;
+      const c = centre(t, s);
+      if (bouts.some(({ w, s0, s1 }) => w.h === h && s + 0.5 >= s0 && s + 0.5 <= s1 &&
+        (w.traits.includes(t.n) || Math.abs(axe(w, s) - c) <= w.t / 2 + 1))) continue;
+      traces.push({ id: `trace-${h ? "h" : "v"}-${t.n + 1}`, pixel: h ? { u: s + 0.5, v: c + 0.5 } : { u: c + 0.5, v: s + 0.5 }, motif: "trait-non-repris" });
+    }
+  }
+  return { ...resultat, traces };
 }
 
 /** Fond utilisable pour la détection : présent, à plat, calé. */
@@ -438,7 +471,7 @@ export interface ParametresAcceptationScan {
 export type ErreurAcceptationScan = ErreurScan | "mur" | "baie";
 
 /** Pose une proposition acceptée : un mur dans l'axe relevé, à l'altitude du fond, et ses baies (un pas à l'appelant). */
-export function poserPropositionScan(m: Modele, fondId: Id, p: PropositionScan, q: ParametresAcceptationScan): { readonly ok: true; readonly modele: Modele; readonly mur: Id; readonly baies: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurAcceptationScan; readonly detail?: string } {
+export function poserPropositionScan(m: Modele, fondId: Id, p: PropositionScan, q: ParametresAcceptationScan, niveauAvantBaies = false): { readonly ok: true; readonly modele: Modele; readonly mur: Id; readonly baies: readonly Id[] } | { readonly ok: false; readonly erreur: ErreurAcceptationScan; readonly detail?: string } {
   const f = fondPourScan(m, fondId);
   if ("erreur" in f) return { ok: false, erreur: f.erreur };
   const [a, b] = axePropositionScan(f, p);
@@ -448,13 +481,311 @@ export function poserPropositionScan(m: Modele, fondId: Id, p: PropositionScan, 
   let modele = w.modele;
   const mur = w.ids[0]!;
   const baies: Id[] = [];
+  const rattacher = () => { if (q.niveau) modele = rattacherOccurrencesNiveau(modele, [modele.annotations!.murs![mur]!.occurrence], q.niveau).modele; };
+  if (niveauAvantBaies) rattacher();
   for (const x of p.baies) {
     const linteau = q.baie.allege + q.baie.hauteur;
-    const r = poserBaie(modele, mur, { genre: x.genre, distance: x.distance, largeur: x.largeur, hauteur: x.genre === "porte" ? linteau : q.baie.hauteur, allege: x.genre === "porte" ? 0 : q.baie.allege, vantaux: x.genre === "porte" ? 1 : q.baie.vantaux, main: "gauche", cote: "gauche" });
+    const r = poserBaie(modele, mur, { genre: x.genre, distance: x.distance, largeur: x.largeur, hauteur: x.coteVerticale?.hauteur ?? (x.genre === "porte" ? linteau : q.baie.hauteur), allege: x.coteVerticale?.allege ?? (x.genre === "porte" ? 0 : q.baie.allege), vantaux: x.genre === "porte" ? 1 : q.baie.vantaux, main: "gauche", cote: "gauche" });
     if (!r.ok) return { ok: false, erreur: "baie", detail: r.erreur };
     modele = r.modele;
     baies.push(r.id);
   }
-  if (q.niveau) modele = rattacherOccurrencesNiveau(modele, [modele.annotations!.murs![mur]!.occurrence], q.niveau).modele;
+  if (!niveauAvantBaies) rattacher();
   return { ok: true, modele, mur, baies };
+}
+
+/** Source décodée par l'import natif DXF : un groupe racine de calque explicitement choisi, jamais inféré par son nom. */
+export interface SourceDxfScan {
+  readonly groupe: Id;
+  readonly genre: BaieScan["genre"];
+  readonly hauteur: number;
+  readonly allege: number;
+}
+
+export type MotifRapportScan =
+  | "trait-non-repris" | "rejet-volontaire" | "fond" | "niveau" | "hauteur-mur" | "groupe-absent"
+  | "groupe-double" | "cotes" | "trait-non-qualifie" | "sans-mur" | "mur-ambigu"
+  | "doublon-raster" | "doublon-existant" | "chevauchement" | "mur-verrouille"
+  | "mur-deja-present" | "mur-refuse" | "baie-refusee" | "repris";
+
+export interface LigneRapportScan {
+  readonly id: string;
+  readonly source: "dxf" | "raster";
+  readonly motif: MotifRapportScan;
+  readonly calque?: string;
+  readonly position?: PositionPlan;
+  readonly genre?: BaieScan["genre"];
+  readonly detail?: string;
+}
+
+export interface ReglagesLotMursScan extends Omit<ParametresAcceptationScan, "niveau"> {
+  readonly niveau: Id;
+  readonly dxf: readonly SourceDxfScan[];
+  readonly traces?: readonly TraceNonRepriseScan[];
+  /** Ces décisions sont affichées dans le rapport sans être traitées comme des défauts de reconnaissance. */
+  readonly rejetes?: readonly PropositionScan[];
+}
+
+interface AxeLotScan {
+  readonly id: string;
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly distanceAvant: number;
+  readonly epaisseur: number;
+  readonly g: number;
+  readonly d: number;
+  readonly proposition?: Id;
+  readonly baies: readonly Pick<BaieMur, "genre" | "distance" | "largeur">[];
+}
+
+export interface OuvertureLotMursScan {
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly epaisseur: number;
+  /** Distance depuis le début du segment, non depuis le début du mur s'il est brisé. */
+  readonly distance: number;
+  readonly largeur: number;
+  readonly genre: BaieScan["genre"];
+  readonly proposition?: Id;
+}
+
+interface ApercuLotMursScan {
+  readonly rapport: readonly LigneRapportScan[];
+  readonly propositions: readonly PropositionScan[];
+  readonly ouvertures: readonly OuvertureLotMursScan[];
+}
+export type ResultatLotMursScan = ApercuLotMursScan & (
+  { readonly ok: false }
+  | { readonly ok: true; readonly modele: Modele; readonly murs: Readonly<Record<Id, Id>>; readonly baies: readonly Id[] }
+);
+
+const TOLERANCE_ALTIMETRIQUE_SCAN = 0.001;
+const BORD_SEGMENT_SCAN = 0.0002;
+const milieuScan = (a: PositionPlan, b: PositionPlan): PositionPlan => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const pointFiniScan = (p: Vec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+const recouvreScan = (a: Pick<BaieScan, "distance" | "largeur">, b: Pick<BaieScan, "distance" | "largeur">) => a.distance < b.distance + b.largeur + 0.0001 && b.distance < a.distance + a.largeur + 0.0001;
+
+export function groupesSourcesScan(m: Modele): { id: Id; nom: string }[] {
+  const murs = new Set(Object.values(m.annotations?.murs ?? {}).map((w) => w.occurrence));
+  return Object.values(m.racine.occurrences).flatMap((o) => {
+    const d = m.definitions[o.definition];
+    // L'import reprend le nom exact du calque sur le groupe (la balise est une option de cet import).
+    if (d?.genre !== "groupe" || o.masquee || murs.has(o.id)) return [];
+    if (!Object.keys(d.contenu.aretes).length && !Object.keys(d.contenu.occurrences).length) return [];
+    return [{ id: o.id, nom: o.nom ?? d.nom }];
+  });
+}
+
+/**
+ * Prépare les murs/baies dans une copie, sans publier ni modifier les sources. L'appelant ne publie cet instantané
+ * qu'une fois, après validation explicite des propositions du niveau. Une erreur native rend toute la pose indisponible.
+ * Les traits non qualifiés restent visibles au rapport : une proposition incertaine ne devient jamais un objet.
+ */
+export function preparerLotMursScan(m: Modele, fondId: Id, propositions: readonly PropositionScan[], q: ReglagesLotMursScan): ResultatLotMursScan {
+  const rapport: LigneRapportScan[] = [];
+  const ouvertures: OuvertureLotMursScan[] = [];
+  let enrichies = propositions;
+  const refus = (): ResultatLotMursScan => ({ ok: false, rapport, propositions: enrichies, ouvertures });
+  const fond = fondPourScan(m, fondId);
+  const general = (motif: MotifRapportScan, detail?: string): ResultatLotMursScan => {
+    rapport.push({ source: "raster", id: fondId, motif, ...(detail ? { detail } : {}) });
+    return refus();
+  };
+  if ("erreur" in fond) return general("fond", fond.erreur);
+  const z = fond.altitude;
+  const toleranceDoublon = Math.min(0.03, fond.pose.echelle * 1.5);
+  const niveau = m.annotations?.niveaux?.[q.niveau];
+  if (!niveau || Math.abs(niveau.altitude - z) > TOLERANCE_ALTIMETRIQUE_SCAN) return general("niveau");
+  if (!Number.isFinite(q.hauteur) || q.hauteur <= 0 || q.hauteur > niveau.hauteur + TOLERANCE_ALTIMETRIQUE_SCAN) return general("hauteur-mur");
+  for (const t of q.traces ?? []) rapport.push({ source: "raster", id: t.id, motif: t.motif, position: versPlan(fond.pose, t.pixel) });
+  for (const p of q.rejetes ?? []) {
+    const [a, b] = axePropositionScan(fond, p);
+    rapport.push({ source: "raster", id: p.id, motif: "rejet-volontaire", position: milieuScan(a, b) });
+  }
+
+  const axes: AxeLotScan[] = [];
+  for (const p of propositions) {
+    const [a, b] = axePropositionScan(fond, p);
+    axes.push({
+      id: p.id, proposition: p.id, a: { ...a, z }, b: { ...b, z }, distanceAvant: 0, epaisseur: p.epaisseur,
+      g: p.epaisseur / 2, d: -p.epaisseur / 2, baies: p.baies,
+    });
+  }
+
+  const natifs = mursDuModele(m).filter((w) => m.racine.occurrences[w.occurrence]?.niveau === q.niveau);
+  for (const w of natifs) {
+    const { d, g } = decalages(w);
+    let distanceAvant = 0;
+    for (let i = 1; i < w.axe.length + (w.ferme ? 1 : 0); i++) {
+      const a = w.axe[i - 1]!, b = w.axe[i % w.axe.length]!;
+      if (Math.abs(a.z - z) <= TOLERANCE_ALTIMETRIQUE_SCAN && Math.abs(b.z - z) <= TOLERANCE_ALTIMETRIQUE_SCAN) {
+        axes.push({ id: w.id, a, b, distanceAvant, epaisseur: w.epaisseur, g, d, baies: w.baies ?? [] });
+      }
+      distanceAvant += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+  }
+
+  // Un lot rejoué ne redessine jamais un tronçon natif déjà posé à ce niveau. N'interdit ni le
+  // raccord perpendiculaire ni le prolongement collinéaire bout à bout, et ignore les niveaux voisins.
+  let recouvrementNatif = false;
+  const axesNatifs = axes.filter((a) => !a.proposition);
+  for (const a of axes) if (a.proposition) {
+    const L = Math.hypot(a.b.x - a.a.x, a.b.y - a.a.y);
+    if (!(L > BORD_SEGMENT_SCAN)) continue;
+    const ux = (a.b.x - a.a.x) / L, uy = (a.b.y - a.a.y) / L;
+    const suivantes = axesNatifs.filter((w) => {
+      const premier = { x: w.a.x - a.a.x, y: w.a.y - a.a.y };
+      const dernier = { x: w.b.x - a.a.x, y: w.b.y - a.a.y };
+      if (Math.max(Math.abs(premier.x * uy - premier.y * ux), Math.abs(dernier.x * uy - dernier.y * ux)) > 0.001) return false;
+      const s0 = premier.x * ux + premier.y * uy, s1 = dernier.x * ux + dernier.y * uy;
+      return Math.min(L, Math.max(s0, s1)) - Math.max(0, Math.min(s0, s1)) > 0.001;
+    });
+    if (suivantes.length) {
+      recouvrementNatif = true;
+      rapport.push({ source: "raster", id: a.proposition, motif: "mur-deja-present", position: milieuScan(a.a, a.b) });
+    }
+  }
+
+  let sourceInvalide = false;
+  const ajout: { axe: AxeLotScan; baie: BaieScan; ligne: Omit<LigneRapportScan, "motif"> }[] = [];
+  for (const source of q.dxf) {
+    const o = m.racine.occurrences[source.groupe];
+    const def = o && m.definitions[o.definition];
+    const entete = { source: "dxf" as const, id: source.groupe, genre: source.genre, ...(def ? { calque: o!.nom ?? def.nom } : {}) };
+    const noteGroupe = (motif: MotifRapportScan, invalide = false) => {
+      rapport.push({ ...entete, motif });
+      if (invalide) sourceInvalide = true;
+    };
+    if (!def || def.genre !== "groupe" || o.masquee || natifs.some((w) => w.occurrence === o.id)) { noteGroupe("groupe-absent", true); continue; }
+    if (q.dxf.filter((s) => s.groupe === source.groupe).length > 1) { noteGroupe("groupe-double", true); continue; }
+    if (!Number.isFinite(source.hauteur) || source.hauteur <= 0 || !Number.isFinite(source.allege) || source.allege < 0 ||
+      (source.genre === "porte" && source.allege !== 0)) { noteGroupe("cotes", true); continue; }
+
+    // Les blocs DXF déjà convertis par le SDK restent des occurrences natives : composer le chemin réel,
+    // y compris si deux insertions partagent les mêmes identifiants d'arêtes de définition.
+    const relever = (c: Contexte, M: Matrice4, chemin: readonly Id[], ancetres: ReadonlySet<Id>) => {
+      const prefixe = chemin.join("/");
+      if (Object.keys(c.faces).length) rapport.push({ ...entete, id: prefixe, motif: "trait-non-qualifie" });
+      const aretesDeFaces = new Set<string>();
+      const couple = (a: Id, b: Id) => a < b ? `${a}:${b}` : `${b}:${a}`;
+      for (const f of Object.values(c.faces)) for (const boucle of [f.exterieur, ...f.trous]) {
+        for (let i = 0; i < boucle.length; i++) aretesDeFaces.add(couple(boucle[i]!, boucle[(i + 1) % boucle.length]!));
+      }
+      const degre = new Map<Id, number>();
+      for (const e of Object.values(c.aretes)) {
+        degre.set(e.a, (degre.get(e.a) ?? 0) + 1);
+        degre.set(e.b, (degre.get(e.b) ?? 0) + 1);
+      }
+      for (const e of Object.values(c.aretes)) {
+        if (aretesDeFaces.has(couple(e.a, e.b))) continue; // un côté de face n'est pas un marqueur autonome
+        const p = c.sommets[e.a], r = c.sommets[e.b];
+        const a = p && appliquer(M, p.position);
+        const b = r && appliquer(M, r.position);
+        const valides = !!a && !!b && pointFiniScan(a) && pointFiniScan(b);
+        const ligne = { ...entete, id: `${prefixe}/${e.id}`, ...(valides ? { position: milieuScan(a, b) } : {}) };
+        if (!valides || e.courbe || e.masquee || degre.get(e.a) !== 1 || degre.get(e.b) !== 1 ||
+          Math.max(Math.abs(a.z - z), Math.abs(b.z - z)) > TOLERANCE_ALTIMETRIQUE_SCAN) {
+          rapport.push({ ...ligne, motif: "trait-non-qualifie" });
+          continue;
+        }
+        associer(a, b, ligne);
+      }
+      for (const enfant of Object.values(c.occurrences)) {
+        const d = m.definitions[enfant.definition];
+        if (!d || enfant.masquee || (enfant.niveau !== undefined && enfant.niveau !== q.niveau) || ancetres.has(d.id) || chemin.length >= 32) {
+          rapport.push({ ...entete, id: `${prefixe}/${enfant.id}`, motif: "trait-non-qualifie" });
+          continue;
+        }
+        relever(d.contenu, composer(M, enfant.transformation), [...chemin, enfant.id], new Set([...ancetres, d.id]));
+      }
+    };
+    if (o.niveau !== undefined && o.niveau !== q.niveau) { noteGroupe("trait-non-qualifie", true); continue; }
+    if (!Object.keys(def.contenu.aretes).length && !Object.keys(def.contenu.occurrences).length) { noteGroupe("trait-non-qualifie", true); continue; }
+    relever(def.contenu, o.transformation, [o.id], new Set([def.id]));
+    function associer(a: Vec3, b: Vec3, ligne: Omit<LigneRapportScan, "motif">) {
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      const candidats = axes.flatMap((axe) => {
+        const l = Math.hypot(axe.b.x - axe.a.x, axe.b.y - axe.a.y);
+        if (!(l > BORD_SEGMENT_SCAN && L > BORD_SEGMENT_SCAN)) return [];
+        const ux = (axe.b.x - axe.a.x) / l, uy = (axe.b.y - axe.a.y) / l;
+        const projeter = (p: Vec3) => ({ s: (p.x - axe.a.x) * ux + (p.y - axe.a.y) * uy, t: -(p.x - axe.a.x) * uy + (p.y - axe.a.y) * ux });
+        const u = projeter(a), v = projeter(b);
+        const debut = Math.min(u.s, v.s), fin = Math.max(u.s, v.s);
+        if (debut < BORD_SEGMENT_SCAN || fin > l - BORD_SEGMENT_SCAN || fin - debut < BORD_SEGMENT_SCAN ||
+          // Pas de traversée du mur ni de marqueur oblique ; au plus un degré d'écart à son axe.
+          Math.abs(u.t - v.t) > L * Math.sin(Math.PI / 180) ||
+          [u.t, v.t].some((t) => t < axe.d - 0.001 || t > axe.g + 0.001)) return [];
+        return [{
+          axe, ligne, baie: {
+            genre: source.genre, distance: axe.distanceAvant + debut, largeur: fin - debut,
+            coteVerticale: { hauteur: source.hauteur, allege: source.allege },
+          } satisfies BaieScan,
+        }];
+      });
+      if (candidats.length !== 1) {
+        rapport.push({ ...ligne, motif: candidats.length ? "mur-ambigu" : "sans-mur" });
+        return;
+      }
+      const candidat = candidats[0]!;
+      const touches = candidat.axe.baies.filter((b) => recouvreScan(b, candidat.baie));
+      if (touches.length) {
+        const meme = touches.length === 1 && touches[0]!.genre === candidat.baie.genre &&
+          Math.abs(touches[0]!.distance - candidat.baie.distance) <= toleranceDoublon &&
+          Math.abs(touches[0]!.distance + touches[0]!.largeur - candidat.baie.distance - candidat.baie.largeur) <= toleranceDoublon;
+        rapport.push({ ...ligne, motif: meme ? candidat.axe.proposition ? "doublon-raster" : "doublon-existant" : "chevauchement" });
+        return;
+      }
+      ajout.push(candidat);
+    }
+  }
+  const compatibles = ajout.filter((c) => {
+    if (!ajout.some((autre) => c !== autre && c.axe.id === autre.axe.id && recouvreScan(c.baie, autre.baie))) return true;
+    rapport.push({ ...c.ligne, motif: "chevauchement" });
+    return false;
+  });
+  const parMur = new Map<Id, typeof compatibles>();
+  for (const c of compatibles) {
+    const ps = parMur.get(c.axe.id);
+    if (ps) ps.push(c);
+    else parMur.set(c.axe.id, [c]);
+    ouvertures.push({
+      a: c.axe.a, b: c.axe.b, epaisseur: c.axe.epaisseur, largeur: c.baie.largeur,
+      distance: c.baie.distance - c.axe.distanceAvant, genre: c.baie.genre,
+      ...(c.axe.proposition ? { proposition: c.axe.proposition } : {}),
+    });
+  }
+
+  // Rattachement de chaque mur avant pose de ses baies : les ouvertures utilisent le sol fini du niveau, pas une cote inventée.
+  enrichies = propositions.map((p) => ({ ...p, baies: [...p.baies, ...(parMur.get(p.id) ?? []).map((c) => c.baie)] }));
+  if (sourceInvalide || recouvrementNatif) return refus();
+  let modele = m;
+  const murs: Record<Id, Id> = {};
+  const baies: Id[] = [];
+  for (const p of enrichies) {
+    const r = poserPropositionScan(modele, fondId, p, q, true);
+    if (!r.ok) {
+      const [a, b] = axePropositionScan(fond, p);
+      rapport.push({ source: "raster", id: p.id, motif: r.erreur === "baie" ? "baie-refusee" : "mur-refuse", position: milieuScan(a, b), detail: r.detail ?? r.erreur });
+      return refus();
+    }
+    modele = r.modele;
+    murs[p.id] = r.mur;
+    baies.push(...r.baies);
+  }
+  for (const c of compatibles) {
+    if (!c.axe.proposition) {
+      const w = modele.annotations?.murs?.[c.axe.id];
+      if (!w || modele.racine.occurrences[w.occurrence]?.verrouille || modele.racine.occurrences[w.occurrence]?.masquee) {
+        rapport.push({ ...c.ligne, motif: "mur-verrouille" });
+        return refus();
+      }
+      const qd = c.baie.coteVerticale!;
+      const r = poserBaie(modele, w.id, { ...qd, genre: c.baie.genre, largeur: c.baie.largeur, distance: c.baie.distance, vantaux: 1, main: "gauche", cote: "gauche" });
+      if (!r.ok) { rapport.push({ ...c.ligne, motif: "baie-refusee", detail: r.erreur }); return refus(); }
+      modele = r.modele;
+      baies.push(r.id);
+    }
+  }
+  for (const c of compatibles) rapport.push({ ...c.ligne, motif: "repris" });
+  return modele === m ? refus() : { ok: true, modele, rapport, murs, baies, propositions: enrichies, ouvertures };
 }

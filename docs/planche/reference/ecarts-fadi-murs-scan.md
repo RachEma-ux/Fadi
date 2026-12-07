@@ -18,9 +18,19 @@ mur accepté est celle relevée sur le scan, arrondie au cm).
   départ), longueur au moins (0,50 m) — valeurs de réglage, jamais des données du projet.
 - **Propositions une par une** : tableau (épaisseur au cm, longueur, écart au trait au mm, état), dessin sur le fond
   (acceptées en vert, en cours en orange avec ses baies en pointillé, à venir en gris pointillé) ; Entrée accepte, Suppr
-  rejette, Tab passe à la suivante ; rien n'est appliqué en bloc.
+  rejette, Tab passe à la suivante. Le mode historique conserve la pose immédiate mur par mur.
 - **Accepter** : un pas d'historique ; un mur de la Planche dans l'axe relevé, à l'altitude du fond, épaisseur relevée au
   cm (20e), hauteur de la barre Mur, rattaché au niveau de travail s'il y en a un ; ses baies posées dans le mur.
+
+- **Lot d’étage (facultatif)** : sélectionner le niveau au calage correspondant et saisir la hauteur de mur.
+  Relire puis accepter/rejeter les propositions sans créer d’objet ; confirmer une seule fois pour l’étage. Le niveau
+  voisin, le fond et les groupes de calque restent intacts. Annuler/Rétablir agit sur tous les murs et ouvertures posés
+  pour l’étage. Une source ou une saisie périmée empêche la pose de l’ensemble.
+- **Ouvertures DXF (facultatives)** : importer avec l’outil natif, puis assigner explicitement les groupes des deux calques.
+  Un trait droit qualifié en donne la largeur, pas la hauteur. Saisir la hauteur de porte, la hauteur et l’allège de
+  fenêtre. La porte démarre au sol. Un mur compatible unique est requis après application du calage ; une baie déjà
+  relevée au même endroit n’est pas dupliquée. Traits non qualifiés, ambiguïtés et rejets volontaires ont des états
+  distincts dans le rapport. Les petites traces ignorées par la détection ne deviennent pas de faux objets.
 
 ## § 2 — Écarts à la maquette
 

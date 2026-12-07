@@ -529,6 +529,11 @@ import {
   type ResultatApercuReduction,
   apercuVolumeBatiment,
   poserPropositionScan,
+  groupesSourcesScan,
+  preparerLotMursScan,
+  type SourceDxfScan,
+  type SourcePoteauVolume,
+  type SignalPoteauVolume,
   anglesConge2D,
   apercuConge2D,
   appliquerConge2D,
@@ -969,7 +974,7 @@ import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sa
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
 import { PanneauConge, type SaisieConge } from "./panneau-conge";
-import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { PanneauMursScan, type EtatPropositionScan, type PropsLotMursScan } from "./panneau-murs-scan";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
@@ -13601,13 +13606,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // --- Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette c1-suite-5b-scan.png) -------
   const [scanReglages, setScanReglages] = useState({ epaisseurMin: "0,08", epaisseurMax: "0,50", longueur: "0,50" });
+  const [saisieLotScan, setSaisieLotScan] = useState({
+    actif: false, niveau: "", porte: "", fenetre: "", hauteurMur: "", hauteurPorte: "", hauteurFenetre: "", allege: "",
+  });
+  const [lotScanDecide, setLotScanDecide] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; curseur: string | null } | null>(null);
+  const [lotScanTermine, setLotScanTermine] = useState<{
+    cle: string; niveau: string; murs: readonly string[]; baies: readonly string[]; rapport: PropsLotMursScan["rapport"];
+  } | null>(null);
   const [imageScan, setImageScan] = useState<{ cle: string; image: ImageGrise | null } | null>(null);
   const [issueScan, setIssueScan] = useState<{ cle: string; issue: IssueScan | null } | null>(null);
   /** Décisions sur les propositions du scan ; un « accepté » retient le mur posé, pour suivre Annuler / Rétablir (relecture #620). */
   const [decisionsScan, setDecisionsScan] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; murs: Readonly<Record<string, string>>; curseur: string | null } | null>(null);
   const fondScan = panneau === "murs-scan" ? fondChoisi : null;
   const fondScanLu = fondScan ? fondPourScan(hist.present.modele, fondScan.id) : null;
-  const cleImageScan = fondScan && fondScanLu && !("erreur" in fondScanLu) ? `${fondScan.id}|${fondScan.image.length}|${fondScan.largeurPx}|${fondScan.hauteurPx}` : null;
+  const cleImageScan = fondScan && fondScanLu && !("erreur" in fondScanLu) ? `${indexPlanches.courante}|${fondScan.id}|${fondScan.original?.empreinte ?? fondScan.image.length}|${fondScan.largeurPx}|${fondScan.hauteurPx}` : null;
   useEffect(() => {
     if (!cleImageScan || !fondScan || imageScan?.cle === cleImageScan) return;
     let vivant = true;
@@ -13626,10 +13638,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   const imageScanPrete = imageScan && imageScan.cle === cleImageScan ? imageScan.image : null;
   const echelleScan = fondScanLu && !("erreur" in fondScanLu) ? fondScanLu.pose.echelle : null;
-  const cleScan = imageScanPrete && echelleScan ? `${cleImageScan}|${echelleScan}|${reglagesScan.epaisseurMin}|${reglagesScan.epaisseurMax}|${reglagesScan.longueurMin}` : null;
+  const poseLotScan = saisieLotScan.actif && fondScanLu && !("erreur" in fondScanLu)
+    ? `${fondScanLu.pose.x}|${fondScanLu.pose.y}|${fondScanLu.pose.rotation}|${fondScanLu.altitude}`
+    : "";
+  const cleScan = imageScanPrete && echelleScan ? `${cleImageScan}|${poseLotScan}|${echelleScan}|${reglagesScan.epaisseurMin}|${reglagesScan.epaisseurMax}|${reglagesScan.longueurMin}|${saisieLotScan.actif ? "lot" : "individuel"}` : null;
   useEffect(() => {
     if (!cleScan || !imageScanPrete || !echelleScan) return;
-    const calcul = calculerMursScan(imageScanPrete, echelleScan, reglagesScan);
+    const calcul = calculerMursScan(imageScanPrete, echelleScan, reglagesScan, saisieLotScan.actif);
     setIssueScan({ cle: cleScan, issue: null });
     void calcul.issue.then((issue) => {
       if (issue) setIssueScan({ cle: cleScan, issue });
@@ -13638,7 +13653,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [cleScan]); // eslint-disable-line react-hooks/exhaustive-deps
   const issueScanCourante = issueScan && issueScan.cle === cleScan ? issueScan.issue : null;
   const propositionsScan: readonly PropositionScan[] | null = issueScanCourante?.genre === "fini" && issueScanCourante.resultat.ok ? issueScanCourante.resultat.propositions : null;
+  const lotScanCourant = saisieLotScan.actif && !!cleScan && lotScanDecide?.cle === cleScan ? lotScanDecide : null;
+  const lotScanDejaPose = saisieLotScan.actif && !!cleScan && lotScanTermine?.cle === cleScan && lotScanTermine.niveau === saisieLotScan.niveau && (() => {
+    const murs = hist.present.modele.annotations?.murs ?? {};
+    return lotScanTermine.murs.some((id) => !!murs[id]) ||
+      Object.values(murs).some((m) => m.baies?.some((b) => lotScanTermine.baies.includes(b.id)));
+  })();
   const decisionsCourantes = (() => {
+    if (saisieLotScan.actif) return { decisions: lotScanCourant?.decisions ?? {}, curseur: lotScanCourant?.curseur ?? null, murs: {} };
     const d = decisionsScan && decisionsScan.cle === cleScan ? decisionsScan : { cle: cleScan ?? "", decisions: {}, murs: {}, curseur: null };
     // Un « accepté » dont le mur n'est plus au modèle (Annuler) redevient en attente ; Rétablir le rend de nouveau accepté.
     const mursPoses = hist.present.modele.annotations?.murs ?? {};
@@ -13648,12 +13670,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   /** Proposition en cours : celle du curseur si elle attend, sinon la première qui attend. */
   const propositionCourante = (() => {
-    if (!propositionsScan) return null;
+    if (!propositionsScan || lotScanDejaPose) return null;
     const attend = (p: PropositionScan) => !decisionsCourantes.decisions[p.id];
     const c = propositionsScan.find((p) => p.id === decisionsCourantes.curseur);
     return c && attend(c) ? c : (propositionsScan.find(attend) ?? null);
   })();
-  const etatScan = (p: PropositionScan): EtatPropositionScan => decisionsCourantes.decisions[p.id] ?? (p === propositionCourante ? "en-cours" : "a-venir");
+  const etatScan = (p: PropositionScan): EtatPropositionScan => decisionsCourantes.decisions[p.id] ?? (p.id === propositionCourante?.id ? "en-cours" : "a-venir");
   const erreurScan = (() => {
     if (!fondScan) return null;
     if (fondScanLu && "erreur" in fondScanLu) return t(`planche.murs-scan.erreur.${fondScanLu.erreur}`);
@@ -13663,6 +13685,61 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (issueScanCourante?.genre === "fini" && !issueScanCourante.resultat.ok) return t(`planche.murs-scan.erreur.${issueScanCourante.resultat.erreur}`);
     return null;
   })();
+  const lireReglagesLotScan = () => {
+    const hauteur = lireNombreSaisi(saisieLotScan.hauteurMur);
+    if (!saisieLotScan.niveau || hauteur === null || hauteur <= 0) return null;
+    const dxf: SourceDxfScan[] = [];
+    if (saisieLotScan.porte) {
+      const h = lireNombreSaisi(saisieLotScan.hauteurPorte);
+      if (h === null || h <= 0) return null;
+      dxf.push({ groupe: saisieLotScan.porte, genre: "porte", hauteur: h, allege: 0 });
+    }
+    if (saisieLotScan.fenetre) {
+      const h = lireNombreSaisi(saisieLotScan.hauteurFenetre);
+      const a = lireNombreSaisi(saisieLotScan.allege);
+      if (h === null || h <= 0 || a === null || a < 0) return null;
+      dxf.push({ groupe: saisieLotScan.fenetre, genre: "fenetre", hauteur: h, allege: a });
+    }
+    const b = parametresBaie ?? { hauteur: 0, allege: 0, vantaux: 1 as const };
+    return { niveau: saisieLotScan.niveau, hauteur, baie: { hauteur: b.hauteur, allege: b.allege, vantaux: b.vantaux }, dxf };
+  };
+  const lotScanReglages = lireReglagesLotScan();
+  const traceScan = issueScanCourante?.genre === "fini" ? issueScanCourante.resultat.traces : undefined;
+  const listeLotScan = propositionsScan ?? (issueScanCourante?.genre === "fini" && !issueScanCourante.resultat.ok && issueScanCourante.resultat.erreur === "aucun" ? [] : null);
+  const apercuLotScan = useMemo(() => {
+    if (!saisieLotScan.actif || !fondScan || !lotScanReglages || !listeLotScan || lotScanDejaPose) return null;
+    const rejete = lotScanCourant?.decisions ?? {};
+    return preparerLotMursScan(hist.present.modele, fondScan.id, listeLotScan.filter((p) => rejete[p.id] !== "rejete"), {
+      ...lotScanReglages,
+      ...(traceScan ? { traces: traceScan } : {}),
+      rejetes: listeLotScan.filter((p) => rejete[p.id] === "rejete"),
+    });
+  }, [saisieLotScan, fondScan?.id, propositionsScan, traceScan, issueScanCourante, parametresBaie?.hauteur, parametresBaie?.allege, parametresBaie?.vantaux, lotScanCourant, lotScanDejaPose, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scanLotPret = !!apercuLotScan?.ok && !!listeLotScan && !propositionCourante && !readOnly;
+  const appliquerLotScan = () => {
+    if (!scanLotPret || !fondScan || !cleScan || !listeLotScan || !lotScanReglages) return;
+    const d = lotScanCourant?.decisions ?? {};
+    const r = preparerLotMursScan(histRef.current.present.modele, fondScan.id, listeLotScan.filter((p) => d[p.id] === "accepte"), {
+      ...lotScanReglages,
+      ...(traceScan ? { traces: traceScan } : {}),
+      rejetes: listeLotScan.filter((p) => d[p.id] === "rejete"),
+    });
+    if (!r.ok) return setMessage(t("planche.murs-scan.lot.indisponible"));
+    const nombreMurs = Object.keys(r.murs).length;
+    const message = t("planche.murs-scan.lot.fait", { murs: String(nombreMurs), baies: String(r.baies.length), rapport: String(r.rapport.length) });
+    if (operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, selection: [], message }))) {
+      setLotScanTermine({ cle: cleScan, niveau: lotScanReglages.niveau, murs: Object.values(r.murs), baies: r.baies, rapport: r.rapport });
+    }
+  };
+  const modifierLotScan: PropsLotMursScan["modifier"] = (champ, valeur) => {
+    if (champ === "actif" && typeof valeur === "boolean") {
+      setSaisieLotScan((s) => ({ ...s, actif: valeur }));
+      setLotScanDecide(null);
+    } else if (champ !== "actif" && typeof valeur === "string") {
+      setSaisieLotScan((s) => ({ ...s, [champ]: valeur }));
+      setLotScanDecide(null);
+    }
+  };
   const numeroScan = (p: PropositionScan) => Number(p.id.slice(1));
   const texteScan = (x: number, d = 2) => x.toFixed(d).replace(".", SEPARATEUR_DECIMAL);
   const suiteScan = (decisions: Readonly<Record<string, "accepte" | "rejete">>, apres: PropositionScan): PropositionScan | null => {
@@ -13675,6 +13752,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const deciderScan = (genre: "accepte" | "rejete") => {
     const p = propositionCourante;
     if (!p || !cleScan || !fondScan || readOnly) return;
+    if (saisieLotScan.actif) {
+      const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
+      const suivante = suiteScan(decisions, p);
+      setLotScanDecide({ cle: cleScan, decisions, curseur: suivante?.id ?? null });
+      setMessage(t(genre === "accepte" ? "planche.murs-scan.lot.decide-accepte" : "planche.murs-scan.lot.decide-rejete", { n: String(numeroScan(p)) }));
+      return;
+    }
     if (genre === "accepte") {
       if (!parametresMur) return setMessage(t("planche.mur.erreur.hauteur"));
       const baie = parametresBaie ?? { hauteur: 0, allege: 0, vantaux: 1 as const };
@@ -13700,7 +13784,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const p = propositionCourante;
     if (!p || !cleScan) return;
     const suivante = suiteScan({ ...decisionsCourantes.decisions, [p.id]: "rejete" }, p) ?? p;
-    setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, murs: decisionsCourantes.murs, curseur: suivante.id });
+    if (saisieLotScan.actif) setLotScanDecide({ cle: cleScan, decisions: decisionsCourantes.decisions, curseur: suivante.id });
+    else setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, murs: decisionsCourantes.murs, curseur: suivante.id });
     setMessage(texteSuite(suivante));
   };
   const executerMursScan = () => {
@@ -13713,7 +13798,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    if (panneau !== "murs-scan" || !propositionsScan || !fondScanLu || "erreur" in fondScanLu) return v.poserPropositionsMurs(null);
+    if (panneau !== "murs-scan" || (!propositionsScan && !apercuLotScan) || lotScanDejaPose || !fondScanLu || "erreur" in fondScanLu) return v.poserPropositionsMurs(null);
     const f = fondScanLu;
     const z = f.altitude + 0.005;
     const rectangle = (a: { x: number; y: number }, b: { x: number; y: number }, e: number, d0: number, d1: number): Vec3[] => {
@@ -13729,7 +13814,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const courante: Vec3[][] = [];
     const baies: Vec3[][] = [];
     const aVenir: Vec3[][] = [];
-    for (const p of propositionsScan) {
+    for (const p of apercuLotScan?.propositions ?? propositionsScan ?? []) {
       const [a, b] = axePropositionScan(f, p);
       const L = Math.hypot(b.x - a.x, b.y - a.y);
       const r = rectangle(a, b, p.epaisseur, 0, L);
@@ -13739,6 +13824,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         courante.push(r);
         for (const x of p.baies) baies.push(rectangle(a, b, p.epaisseur * 1.4, x.distance, x.distance + x.largeur));
       } else if (e === "a-venir") aVenir.push(r);
+    }
+    if (saisieLotScan.actif) {
+      for (const o of apercuLotScan?.ouvertures ?? []) if (o.proposition !== propositionCourante?.id)
+        baies.push(rectangle(o.a, o.b, o.epaisseur * 1.4, o.distance, o.distance + o.largeur));
     }
     v.poserPropositionsMurs({ acceptees, courante, baies, aVenir });
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -13893,26 +13982,38 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return () => h.removeEventListener("wheel", molette, { capture: true });
   }, [panneau]); // eslint-disable-line react-hooks/exhaustive-deps
   // --- Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023 ; maquette c1-suite-5a-volume.png) -----------
-  const [saisieVolume, setSaisieVolume] = useState<SaisieVolumeBatiment>({ hauteur: "2,80", murs: "0,20", cote: "interieur", dalles: "0,20", nom: "R", altitude: "0,00" });
+  const [saisieVolume, setSaisieVolume] = useState<SaisieVolumeBatiment>({ hauteur: "", murs: "0,20", cote: "interieur", dalles: "", nom: "R", altitude: "0,00" });
+  const [choixPoteauxVolume, setChoixPoteauxVolume] = useState<{ volume: string; sources: readonly SourcePoteauVolume[] } | null>(null);
+  const [rapportFinalVolume, setRapportFinalVolume] = useState<readonly SignalPoteauVolume[] | null>(null);
   /** Objet seul choisi à la racine (les niveaux sont ceux du dessin entier). */
   const objetVolume = (() => {
     const s = vue.selection ?? [];
     return s.length === 1 && hist.present.modele.racine.occurrences[s[0]!] ? s[0]! : null;
   })();
+  const sourcesPoteauxVolume = choixPoteauxVolume?.volume === objetVolume ? choixPoteauxVolume?.sources : undefined;
+  const groupesPoteauxVolume = useMemo(() => {
+    if (panneau !== "volume-batiment" || !objetVolume) return [];
+    const m = hist.present.modele;
+    return Object.values(m.racine.occurrences).flatMap((o) => {
+      const d = m.definitions[o.definition];
+      return o.id !== objetVolume && d?.genre === "groupe" && !o.masquee ? [{ id: o.id, nom: nomObjet(m, o.id) ?? o.id }] : [];
+    });
+  }, [panneau, objetVolume, hist.present.modele]);
   const parametresVolume = (() => {
     const h = lireNombreSaisi(saisieVolume.hauteur);
     const w = lireNombreSaisi(saisieVolume.murs);
     const d = lireNombreSaisi(saisieVolume.dalles);
     const z = lireNombreSaisi(saisieVolume.altitude);
-    return { hauteurEtage: h ?? NaN, epaisseurMurs: w ?? NaN, coteMurs: saisieVolume.cote, epaisseurDalles: d ?? NaN, premierNom: saisieVolume.nom, premiereAltitude: z ?? NaN };
+    return { hauteurEtage: h ?? NaN, epaisseurMurs: w ?? NaN, coteMurs: saisieVolume.cote, epaisseurDalles: d ?? NaN, premierNom: saisieVolume.nom, premiereAltitude: z ?? NaN, ...(sourcesPoteauxVolume ? { sourcesPoteaux: sourcesPoteauxVolume } : {}) };
   })();
   const volumeLu = useMemo(() => (panneau === "volume-batiment" && objetVolume ? lireVolume(hist.present.modele, objetVolume) : null), [panneau, objetVolume, hist.present.modele]);
   const apercuVolume = useMemo(
     () => (panneau === "volume-batiment" && objetVolume ? apercuVolumeBatiment(hist.present.modele, objetVolume, parametresVolume) : null),
-    [panneau, objetVolume, hist.present.modele, saisieVolume], // eslint-disable-line react-hooks/exhaustive-deps
+    [panneau, objetVolume, hist.present.modele, saisieVolume, sourcesPoteauxVolume], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const executerVolumeBatiment = () => {
     if (panneau === "volume-batiment") return setPanneau(null);
+    setRapportFinalVolume(null);
     setPanneau("volume-batiment");
     const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
     // L'altitude du premier niveau part du pied du volume.
@@ -13921,17 +14022,34 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(d.disponible ? t("planche.volume-batiment.intro") : t(d.motif ?? "planche.volume-batiment.motif.selection"));
   };
   const creerVolumeBatiment = () => {
-    if (!objetVolume || !apercuVolume?.ok) return;
-    const occ = objetVolume;
-    const p = parametresVolume;
-    operer(t("planche.volume-batiment.operation"), (m) => {
-      const r = creerBatimentDepuisVolume(m, occ, p);
-      if (!r.ok) return { modele: m, message: t(`planche.volume-batiment.erreur.${r.erreur}`) };
+    if (readOnly || !objetVolume || !apercuVolume?.ok || apercuVolume.poteauxBloquants) return;
+    try {
+      let precedent = histRef.current.present.modele;
+      const r = creerBatimentDepuisVolume(precedent, objetVolume, parametresVolume);
+      if (!r.ok) return setMessage(t(`planche.volume-batiment.erreur.${r.erreur}`));
+      // Les étages sont tous prévalidés. Réserver d'abord leurs identifiants, afin que les suivis
+      // natifs d'un palier (variantes, étages liés) ne les réemploient pas avant le palier suivant.
+      const deltas = r.etapes.map((e) => {
+        const delta = differencePlanche(precedent, e.modele);
+        precedent = e.modele;
+        return delta;
+      });
+      for (const delta of deltas) {
+        if (!delta) continue;
+        const courant = histRef.current.present.modele;
+        const modele = appliquerDeltaPlanche(courant, { ...delta, prochainId: Math.max(courant.prochainId, r.modele.prochainId) });
+        poserHistorique(enregistrer(histRef.current, modele, t("planche.volume-batiment.operation"), false));
+      }
+      setSelection([]);
+      etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
       const surface = r.etages.reduce((a, e) => a + e.surface, 0);
-      const message = t("planche.volume-batiment.fait", { niveaux: String(r.niveaux.length), de: r.etages[0]!.nom, a: r.etages[r.etages.length - 1]!.nom, dalles: String(r.dalles.length), murs: String(r.murs.length), surface: (Math.round(surface * 10) / 10).toFixed(1).replace(".", SEPARATEUR_DECIMAL) });
-      return { modele: r.modele, selection: [], message };
-    });
-    setPanneau(null);
+      setMessage(t("planche.volume-batiment.fait", { niveaux: String(r.niveaux.length), de: r.etages[0]!.nom, a: r.etages[r.etages.length - 1]!.nom, dalles: String(r.dalles.length), murs: String(r.murs.length), surface: (Math.round(surface * 10) / 10).toFixed(1).replace(".", SEPARATEUR_DECIMAL) }));
+      rafraichir();
+      if (r.rapportPoteaux.length) setRapportFinalVolume(r.rapportPoteaux);
+      else setPanneau(null);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    }
   };
   // --- Calepiner un revêtement (F12, lot 4, validation 100 ; maquettes f12-lot4a-*.png à f12-lot4e-*.png) -------------
   // La barre s'ouvre sur la face choisie (ou sur un groupe de calepinage pour « Modifier le calepinage ») ; l'aperçu est
@@ -17553,11 +17671,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 epaisseurMin={scanReglages.epaisseurMin}
                 epaisseurMax={scanReglages.epaisseurMax}
                 longueur={scanReglages.longueur}
-                lignes={propositionsScan ? propositionsScan.map((p) => ({ id: p.id, numero: numeroScan(p), epaisseur: p.epaisseur, longueur: p.longueur, ecartMm: p.ecart * 1000, baies: p.baies, etat: etatScan(p) })) : null}
+                lignes={propositionsScan ? propositionsScan.map((p) => ({ id: p.id, numero: numeroScan(p), epaisseur: p.epaisseur, longueur: p.longueur, ecartMm: p.ecart * 1000, baies: apercuLotScan?.propositions.find((x) => x.id === p.id)?.baies ?? p.baies, etat: etatScan(p) })) : null}
                 calcul={!erreurScan && !!fondScan && !issueScanCourante}
                 erreur={erreurScan}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                lot={{
+                  ...saisieLotScan,
+                  niveaux: niveaux.map((n) => ({ id: n.id, nom: n.nom })),
+                  groupes: saisieLotScan.actif ? groupesSourcesScan(hist.present.modele) : [],
+                  rapport: lotScanDejaPose ? lotScanTermine?.rapport ?? [] : apercuLotScan?.rapport ?? [],
+                  pret: scanLotPret,
+                  modifier: modifierLotScan,
+                  appliquer: appliquerLotScan,
+                }}
                 onReglage={(cle, valeur) => setScanReglages((r) => ({ ...r, [cle]: valeur }))}
                 onAccepter={() => deciderScan("accepte")}
                 onRejeter={() => deciderScan("rejete")}
@@ -17602,6 +17729,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               <PanneauVolumeBatiment
                 volume={!!objetVolume}
                 saisie={saisieVolume}
+                groupesPoteaux={groupesPoteauxVolume}
+                sourcesPoteaux={sourcesPoteauxVolume ?? []}
+                rapportPoteaux={apercuVolume?.ok ? apercuVolume.rapportPoteaux : []}
+                poteauxBloquants={apercuVolume?.ok ? apercuVolume.poteauxBloquants : false}
+                rapportFinal={rapportFinalVolume}
+                onSourcesPoteaux={(sources) => {
+                  if (objetVolume) setChoixPoteauxVolume({ volume: objetVolume, sources });
+                }}
                 hauteurVolume={volumeLu && !("erreur" in volumeLu) ? volumeLu.haut - volumeLu.bas : null}
                 etages={apercuVolume?.ok ? apercuVolume.etages : null}
                 erreur={apercuVolume && !apercuVolume.ok ? t(`planche.volume-batiment.erreur.${apercuVolume.erreur}`) : null}
