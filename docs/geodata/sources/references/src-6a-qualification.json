@@ -75,7 +75,39 @@
       "source_producteur": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html",
       "livraison": "Le tableau de correspondance recense 1 487 appariements, 16 unités HCP sans contour et 11 contours non appariés. Le GeoJSON livré contient 1 487 entités.",
       "controle": "Le témoin Casablanca porte le code HCP 6141010. La table d'origine l'associe à r4072985. Le contour livré est l'union des descendants suivant D-GD-42. L'intervalle de simplification de 20 m décrit le traitement.",
-      "non_qualifie": "L'opposabilité, la précision d'un contour et l'échelle Bloc restent non qualifiées. Une comparaison au niveau commune garde le code, le concept, l'unité et la période. Les motifs sans objet, non publiée et non appariée restent distincts. Un rapprochement avec WorldPop exige l'édition exacte de l'estimation.",
+      "non_qualifie": "L'opposabilité, la précision d'un contour et l'échelle Bloc restent non qualifiées. Une comparaison au niveau commune garde le code, le concept, l'unité et la période. Le relevé des valeurs manquantes ci-dessous distingue la source, la jointure et le mappage livré. Un rapprochement avec WorldPop exige l'édition exacte de l'estimation.",
+      "valeurs_manquantes": {
+        "description": "docs/geodata/sources/hcp-rgph2024-population-communes.json:4",
+        "mappage_livre": "docs/geodata/sources/hcp-rgph2024-population-communes.json:16",
+        "date_comptage": "2026-12-07",
+        "lignes_communales": 1487,
+        "colonnes_indicateur": 844,
+        "cas": [
+          {
+            "source": "sans objet",
+            "signes": {"…": 287859, "_": 61442},
+            "mappage": "sans-objet"
+          },
+          {
+            "source": "indisponible",
+            "signes": {".": 1741},
+            "lignes_concernees": 15,
+            "mappage": "non-publiee"
+          },
+          {
+            "source": "non publiée",
+            "signes": {"vide": 52275, "": 0},
+            "mappage": "non-publiee pour le marqueur vide livré"
+          },
+          {
+            "source": "non appariée",
+            "constat": "État de la jointure territoriale. La table de correspondance recense 11 contours sans valeur et 16 unités HCP sans contour."
+          }
+        ],
+        "commande_comptage": "python3 -c 'import csv; from collections import Counter; f=open(\"docs/geodata/sources/donnees/hcp-rgph2024-population-communes.csv\",encoding=\"utf-8-sig\",newline=\"\"); r=csv.reader(f); next(r); c=Counter(v for row in r for v in row[1:]); print({s:c[s] for s in (\"…\",\"_\",\".\",\"vide\",\"\")})'",
+        "ecart": "La description de source distingue le point indisponible du vide non publié. Le mappage livré ramène les deux à non-publiee. Cette valeur livrée ne permet donc pas de retrouver à elle seule le statut amont. Aucune valeur n'est convertie en zéro.",
+        "revue_p2": "https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481"
+      },
       "pieces": [
         "docs/geodata/sources/correspondances/hcp-rgph2024-communes.csv",
         "docs/geodata/sources/donnees/hcp-rgph2024-concepts.json",
