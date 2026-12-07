@@ -213,6 +213,72 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
   });
 
+  it("F23.3 : COMMIT sans accusé ni relecture, l'issue reste indéterminée puis est réconciliée sous verrou (revue de #767)", async()=>{
+    const a=await compte("f233-indetermine@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 indéterminée");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const proposee=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // COMMIT appliqué, accusé perdu, puis base injoignable pour la relecture : ni « appliquée » ni « absente ».
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");return r;},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");})
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    // Ni listée ni rouverte ; vers l'agent, toujours en attente d'un verdict connu.
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions).toEqual([]);
+    expect((await outil(j.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:proposee.structuredContent.propositionId})).structuredContent.etat).toBe("attente");
+    // Base toujours injoignable : l'essai suivant ne réécrit rien et le dit.
+    const encore=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(encore.status).toBe(503);
+    expect(encore.body.error).toBe("indeterminee");
+    espion.mockRestore();
+    // Base rétablie : réconciliée par le journal, sous verrou, jamais « périmée » ni rejouée.
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({version:2,reconciliee:true,libelle:"Déplacement confirmé"});
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(404);
+  });
+
+  it("F23.3 : COMMIT non appliqué et relecture impossible, puis absence attestée sous verrou : la proposition s'applique une fois", async()=>{
+    const a=await compte("f233-absente@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 absente");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // La connexion tombe au moment du COMMIT, qui n'est pas appliqué (ROLLBACK à la place).
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{if(x[0]==="COMMIT"){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}return (c.query as (...y:unknown[])=>Promise<unknown>)(...x);},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    espion.mockRestore();
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(1);
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(ok.status).toBe(200);
+    expect(ok.body.version).toBe(2);
+    expect(ok.body.reconciliee).toBeUndefined();
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+  });
+
   it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{
     const a=await compte("f233-a@example.com"),b=await compte("f233-b@example.com");
     await enregistrer(a,"maison","Planche test F23.3");

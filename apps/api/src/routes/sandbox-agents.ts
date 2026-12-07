@@ -91,6 +91,13 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   const compte=req.user!.id,d=lu.data;
   const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
   if(!r)return void res.status(404).json({error:"not_found"});
+  // Issue précédente indéterminée (COMMIT sans accusé ni relecture) : réconcilier sous le verrou du compte d'abord.
+  if(r.indeterminee){
+    const rec=await reconcilierAcceptation(compte,d).catch(()=>undefined);
+    if(rec===undefined){r.fermer("indeterminee");return void res.status(503).json({error:"indeterminee"});}
+    if(rec){r.fermer("appliquee");return void res.json(rec);}
+    r.rouvrir();
+  }
   let c,commitEnvoye=false;
   try{
     c=await connexionAcceptation.ouvrir();
@@ -115,20 +122,37 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     if(commitEnvoye){
       const ecrite=await reconcilierAcceptation(compte,d).catch(()=>undefined);
       if(ecrite){r.fermer("appliquee");return void res.json(ecrite);}
-      // Relecture impossible (base injoignable) : l'issue reste inconnue, la proposition reste ouverte comme avant.
+      // Relecture impossible : l'issue est inconnue, distincte d'une absence attestée. La proposition n'est ni rouverte
+      // ni listée ; le prochain essai la réconcilie sous verrou avant toute nouvelle écriture.
+      if(ecrite===undefined){r.fermer("indeterminee");throw e;}
     }
     r.fermer("attente");throw e;
   }finally{c?.release();}
 });
-/** Relit, hors de la transaction perdue, si l'acceptation a été validée : la ligne du journal fait foi. */
+/**
+ * Relit, hors de la transaction perdue, si l'acceptation a été validée : la ligne du journal fait foi. Connexion fraîche
+ * et verrou du compte (le même que l'acceptation) : une absence lue ici est attestée, pas une écriture encore en vol.
+ * `null` = absence attestée ; une erreur = issue inconnue.
+ */
 async function reconcilierAcceptation(compte:string,d:{planche:string;id:string;empreinte:string}){
-  const j=await pool.query("SELECT 1 FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3 AND empreinte=$4",
+  const c=await connexionAcceptation.ouvrir();
+  try{
+    await c.query("BEGIN");
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
+    const r=await lireAcceptation(c,compte,d);
+    await c.query("COMMIT");
+    return r;
+  }catch(e){await c.query("ROLLBACK").catch(()=>undefined);throw e;}
+  finally{c.release();}
+}
+async function lireAcceptation(db:PoolClient,compte:string,d:{planche:string;id:string;empreinte:string}){
+  const j=await db.query("SELECT 1 FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3 AND empreinte=$4",
     [compte,d.planche,d.id,d.empreinte]);
   if(!j.rowCount)return null;
-  const p=await pool.query<{version:number;nom:string;modifie_le:Date;incarnation:string;modele:unknown}>(
+  const p=await db.query<{version:number;nom:string;modifie_le:Date;incarnation:string;modele:unknown}>(
     "SELECT version,nom,modifie_le,incarnation,modele FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche]);
   const l=p.rows[0];if(!l)return null;
-  const demande=await pool.query<{demande:{proposition?:{nom?:string}}}>(
+  const demande=await db.query<{demande:{proposition?:{nom?:string}}}>(
     "SELECT demande FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 AND id=$3",[compte,d.planche,d.id]);
   return {id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),incarnation:l.incarnation,modele:l.modele,
     libelle:demande.rows[0]?.demande?.proposition?.nom??"",reconciliee:true};
