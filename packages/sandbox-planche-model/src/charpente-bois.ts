@@ -27,7 +27,9 @@ export function trouverToitureCharpente(m: Modele, id: Id | undefined): Toiture 
 export function calculerCharpente(m: Modele, id: Id | undefined, p: ParametresCharpente | null): CharpenteCalculee {
   const t = trouverToitureCharpente(m, id);
   if (!t) return { ok:false, motif:"source" };
-  if (t.type !== "monopente" && t.type !== "deux-pans") return { ok:false, motif:"type" };
+  // Les nouvelles rives ne sont pas des appuis et un chevron ne doit pas traverser une lucarne.
+  if ((t.type !== "monopente" && t.type !== "deux-pans") || (t.debord ?? 0) !== 0 || (t.lucarnes?.length ?? 0) > 0)
+    return { ok:false, motif:"type" };
   if (!toitureIntacte(m, t)) return { ok:false, motif:"alteree" };
   if (!p || ![p.entraxe,...p.chevron,...p.panne].every(positif) || !p.provenance.trim() || p.provenance.trim().length > 250)
     return { ok:false, motif:"parametres" };
