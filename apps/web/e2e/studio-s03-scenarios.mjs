@@ -22,6 +22,11 @@ try {
   const page = await context.newPage();
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
+  // E-16 : un échec de chargement dynamique (morceau StudioShell après le changement de langue, constat du 7.12) est
+  // attribué à sa requête exacte, pour distinguer un défaut de l'application d'un banc dont le build change en cours de route.
+  const requetesEchouees = [];
+  page.on("requestfailed", (r) => requetesEchouees.push(`${r.method()} ${new URL(r.url()).pathname} : ${r.failure()?.errorText ?? "?"}`));
+  page.on("response", (r) => { if (r.status() >= 400 && /\.(?:js|css)$/.test(new URL(r.url()).pathname)) requetesEchouees.push(`${r.status()} ${new URL(r.url()).pathname}`); });
   await inscrireDansLaPage(page, `studio-s03-${Date.now()}@example.com`, "studio-s03-recette-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const suffixe = randomUUID().slice(0, 6);
@@ -176,6 +181,7 @@ try {
     await champs("A").getByLabel("Assumption: footprint (m²)").isVisible() &&
     await economie.getByRole("button", { name: "View site constraints" }).isVisible());
   check("aucune erreur JavaScript", erreurs.length === 0);
+  if (erreurs.length > 0 || requetesEchouees.length > 0) console.log("Erreurs de page :", erreurs, "\nRequêtes de code en échec :", requetesEchouees);
 } finally {
   await browser.close();
 }
