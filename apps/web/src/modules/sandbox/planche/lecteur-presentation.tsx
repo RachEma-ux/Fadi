@@ -264,6 +264,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         let courante = -1;
         let derniere = performance.now();
         let planAffiche = -1;
+        let temoinCamera = "";
+        let derniereProgression = "";
         let images = 0;
         const debut = performance.now();
         let mesure = version === "complete";
@@ -277,6 +279,17 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (cam) {
             camera.position.set(...versRepereGltf(cam.position));
             camera.lookAt(...versRepereGltf(cam.cible));
+          }
+          // Témoin observable (A6b) : position de caméra réellement posée et progression, écrits seulement au changement.
+          const temoin = `${camera.position.x.toFixed(3)},${camera.position.y.toFixed(3)},${camera.position.z.toFixed(3)}`;
+          if (temoin !== temoinCamera) {
+            temoinCamera = temoin;
+            el.setAttribute("data-planche-lecteur-camera", temoin);
+          }
+          const temoinProgression = courante.toFixed(4);
+          if (temoinProgression !== derniereProgression) {
+            derniereProgression = temoinProgression;
+            el.setAttribute("data-planche-lecteur-progression", temoinProgression);
           }
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
