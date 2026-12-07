@@ -15,12 +15,19 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { eq } from "drizzle-orm";
+import type { PoolClient } from "pg";
 import { db,pool } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { verifyPassword } from "../lib/auth.js";
 import { propositionsAgents,listerPropositionsAgent,rejouerPropositionAgent,refuserPropositionAgent,demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { appliquerPropositionDansTransaction,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
+
+/**
+ * Connexion de la transaction d'acceptation. Point d'essai : le pool de test est figé (garde DB-3), un essai remplace
+ * l'ouverture pour simuler un accusé de COMMIT perdu (revue de #767). En production : `pool.connect()`.
+ */
+export const connexionAcceptation: { ouvrir: () => Promise<PoolClient> } = { ouvrir: () => pool.connect() };
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -82,7 +89,7 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   if(!r)return void res.status(404).json({error:"not_found"});
   let c,commitEnvoye=false;
   try{
-    c=await pool.connect();
+    c=await connexionAcceptation.ouvrir();
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
     const a=await appliquerPropositionDansTransaction(c,r,undefined,d.resultatScript);

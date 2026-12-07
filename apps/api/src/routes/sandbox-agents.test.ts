@@ -7,9 +7,11 @@ import { empreintePlanche,simulerPropositionAgent } from "@parcours/sandbox-plan
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import type { PoolClient } from "pg";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { revokeUserAgentTokens } from "../lib/auth.js";
+import { connexionAcceptation } from "./sandbox-agents.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -189,18 +191,19 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
       proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
     await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
     const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
-    const connecter=pool.connect.bind(pool);
-    // Le COMMIT est réellement exécuté, puis la connexion « tombe » avant l'accusé.
-    const espion=vi.spyOn(pool,"connect").mockImplementationOnce((async()=>{
-      const c=await connecter();
-      const requete=c.query.bind(c);
-      (c as unknown as {query:unknown}).query=async(...x:unknown[])=>{
-        const r=await (requete as (...y:unknown[])=>Promise<unknown>)(...x);
-        if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");
-        return r;
-      };
-      return c;
-    }) as never);
+    // Le COMMIT est réellement exécuté, puis la connexion « tombe » avant l'accusé. Le pool et ses connexions de test
+    // sont figés (garde DB-3) : l'essai passe par le point d'ouverture de la route et enveloppe la connexion réelle.
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(async()=>{
+      const c=await pool.connect();
+      return {
+        query:async(...x:unknown[])=>{
+          const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);
+          if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");
+          return r;
+        },
+        release:(e?:Error|boolean)=>c.release(e),
+      } as unknown as PoolClient;
+    });
     const ok=await a.post("/sandbox/agents/propositions/accepter").send({id:p.id,planche:"maison",empreinte:p.empreinte});
     espion.mockRestore();
     expect(ok.status).toBe(200);
