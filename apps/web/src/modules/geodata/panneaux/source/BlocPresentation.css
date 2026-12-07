@@ -90,7 +90,8 @@
   font-size: 11px;
 }
 
-.geodata-page .gd-source-presentation .gd-source-presentation-libelle-court {
+.geodata-page .gd-source-presentation .gd-source-presentation-libelle-court,
+.geodata-page .gd-source-presentation .gd-source-presentation-motifs {
   display: none;
 }
 
@@ -111,11 +112,24 @@
   }
 
   .geodata-page .gd-source-presentation .gd-source-presentation-libelle-complet,
+  .geodata-page .gd-source-presentation button.gd-source-presentation-mode:disabled .gd-source-presentation-detail,
   .geodata-page .gd-source-presentation .gd-source-presentation-entete p {
     display: none;
   }
 
   .geodata-page .gd-source-presentation .gd-source-presentation-libelle-court {
     display: inline;
+  }
+
+  .geodata-page .gd-source-presentation .gd-source-presentation-motifs {
+    display: grid;
+    gap: 3px;
+    margin: 7px 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
 }

@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import en from "../../../../lib/i18n/en.json";
+import { Traducteur } from "../../../../lib/i18n/traduire";
 import { BlocRetenues, type LigneRetenue } from "./BlocRetenues";
 
 const publiee: LigneRetenue = {
@@ -26,6 +28,30 @@ describe("Bloc Données retenues", () => {
     expect(html).toContain("0 retenues");
     expect(html).toContain("Aucune donnée retenue.");
     expect(html).not.toContain("<button");
+  });
+
+  it.each([
+    [0, "0 retenues", "0 selected"],
+    [1, "1 retenue", "1 selected"],
+    [2, "2 retenues", "2 selected"],
+  ])("traduit le compteur de %i données retenues", (nombre, francais, anglais) => {
+    const retenues = Array.from({ length: nombre }, (_, index) => ({ ...publiee, id: `version-essai-${index}` }));
+    const statut = rendre(retenues).match(/<span role="status" aria-atomic="true">([^<]+)<\/span>/)?.[1] ?? "";
+    expect(statut).toBe(francais);
+    expect(new Traducteur(en).traduire(statut)).toBe(anglais);
+  });
+
+  it.each([
+    ["consultable", "Consultable", "Available to view"],
+    ["instruction", "Non consultable : en instruction", "Unavailable to view: under review"],
+    ["indisponible", "Ressource indisponible", "Resource unavailable"],
+    ["obsolete", "Version obsolète", "Outdated version"],
+    ["revoquee", "Accès révoqué", "Access revoked"],
+    [null, "État non renseigné", "Status not provided"],
+  ] as const)("traduit le statut de retenue %s", (etat, francais, anglais) => {
+    const statut = rendre([{ ...publiee, etat }]).match(/<p class="gd-source-retenue-etat"><strong>([^<]+)<\/strong>/)?.[1] ?? "";
+    expect(statut).toBe(francais);
+    expect(new Traducteur(en).traduire(statut)).toBe(anglais);
   });
 
   it("affiche la version et les métadonnées reçues, avec une commande de fiche et un retrait accessibles", () => {
