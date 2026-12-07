@@ -1,98 +1,201 @@
 #!/bin/bash
-# Repérage des PR candidates à une CI parallèle (phase 2 en réserve). LECTURE SEULE : ne lance, n'annule, ne pousse
-# et ne fusionne rien ; ne change ni la règle de fusion (E-32) ni ci.yml. La veille le lance à chaque passage.
+# CI parallèle (phase 2, accord de Roch du 7.12.2026 3 h 18) : au plus 2 PR en CI en même temps, fusionnées l'une après
+# l'autre. LECTURE SEULE : l'outil ne lance, n'annule, ne pousse ni ne fusionne rien ; la veille agit sur son rapport.
+# Règles : analyses/suivi/REGLES-VEILLE-GITHUB.md, § 4 ter.
 #
-# Une paire de PR ouvertes est « éligible » quand les deux peuvent tourner en CI en même temps sans risque :
-#   par PR  : pas brouillon ; base = main ; sans conflit avec main ; tête récente (au plus ECART_MAX fusions de main
-#             absentes de la tête : la CI teste head.sha, pas la fusion) ; ne touche pas .github/workflows/ci.yml
-#             (le nombre de jobs et les tranches changeraient) ;
-#   par paire : aucun fichier commun ; pas les deux sur Planche.tsx ; pas les deux sur le catalogue de traductions
-#             (messages.ts, en.json) ; pas les deux sur les migrations ou le schéma partagé ; pas les deux sur une
-#             recette e2e de la même tranche (tout autre fichier de apps/web/e2e/ : bibliothèque, données, .mts, compte pour
-#             toutes les tranches) ;
-#             et la fusion des deux têtes entre elles est sans conflit.
-# Limite des runners (dépôt public : 20 jobs simultanés, ~10 jobs par run) : jamais plus de 2 PR ensemble ; l'outil ne
-# propose que des paires. Si la CI de main tourne, il le signale (une paire attendrait alors des runners).
+# Mode repérage (défaut), à chaque passage de la veille : liste les paires de PR ouvertes qui peuvent tourner en CI
+# ensemble, et pourquoi les autres sont écartées.
+#   par PR    : pas brouillon ; base = main ; sans conflit avec main ; tête récente (au plus ECART_MAX fusions de main
+#               absentes de la tête : la CI teste head.sha, pas la fusion) ; si elle touche ci.yml, seulement des
+#               recettes (pas de job, de matrice, de runner ni de délai changés : le nombre de jobs doit rester connu) ;
+#   par paire : aucun fichier commun ; pas les deux sur Planche.tsx, sur le catalogue de traductions (messages.ts,
+#               en.json), sur ci.yml, ni sur les migrations ou le schéma partagé ; pas de recette e2e touchée dans une
+#               même tranche (un fichier de apps/web/e2e/ qu'aucune tranche ne nomme : bibliothèque, données, .mts,
+#               compte pour toutes) ; fusion des deux têtes entre elles sans conflit ;
+#   matrice    : le contrôle « Analyse des conflits » (Matrice des fusions, analyse-conflits.yml) doit être publié sur
+#               la tête de chaque PR, vert (compatible avec main), et ne nommer aucun conflit entre les deux PR
+#               (« #a × #b »). Une matrice calculée sur un main plus ancien est signalée.
+# Limite des runners (dépôt public : 20 jobs simultanés, ~10 jobs par run) : jamais plus de 2 PR ensemble.
+#
+# Mode seconde fusion : --seconde <B> <A> dit si B, testée en parallèle de A, peut fusionner maintenant (E-32 adapté) :
+#   A fusionnée et contenue dans main ; CI push de la tête de main verte ; CI de la tête de B verte ; B sans conflit
+#   avec main ; fichiers et groupes de B toujours disjoints de ceux de A ; retard de B toujours dans ECART_MAX ;
+#   RETEST : la tête de B contient la fusion de A (main reporté dans B après la fusion de A) et sa CI y est verte.
+#   Code de sortie : 0 fusionnable, 3 attendre.
 #
 # Usage : DEPOT=/home/user/Fadi bash ci-parallele.sh [--journal <fichier>]
-# Variables : ECART_MAX (défaut 3) ; PR_LISTE=<fichier json> pour lire la liste des PR sans API (tests) ;
-#             le json est un tableau de {"n":740,"draft":false,"base":"main","sha":"<40 car.>"}.
-# Appels API : 1 pour la liste des PR, 1 pour la CI de main ; tout le reste en git local.
+#         DEPOT=/home/user/Fadi bash ci-parallele.sh --seconde <B> <A> [--journal <fichier>]
+# Variables : ECART_MAX (défaut 3) ; pour les tests, sans API : PR_LISTE=<json> (tableau de
+#             {"n":740,"draft":false,"base":"main","sha":"<40 car.>"}), et pour --seconde FUSION_A=<sha du merge commit
+#             de A>, CI_MAIN=<success|…>, CI_B=<success|…> ; MATRICE=<json> ({"740":{"conclusion":"success",
+#             "summary":"…"}}), sans MATRICE la matrice n'est pas lue (tests seulement).
+# Appels API : repérage 2 + 1 par PR retenue (matrice) ; seconde fusion 4 (PR A, PR B, CI de main, CI de B).
 set -uo pipefail
 cd "${DEPOT:-/home/user/Fadi}" || exit 1
 R=${GH_REPO:-RachEma-ux/Fadi}
 ECART_MAX=${ECART_MAX:-3}
-journal=""; [ "${1:-}" = "--journal" ] && journal=${2:?fichier du journal}
+mode=reperage; journal=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --journal) journal=${2:?fichier du journal}; shift 2;;
+    --seconde) mode=seconde; B=${2:?PR B}; A=${3:?PR A}; shift 3;;
+    *) echo "argument inconnu : $1"; exit 2;;
+  esac
+done
+hors_api() { [ -n "${PR_LISTE:-}" ]; }
 
 re_ci='^\.github/workflows/ci\.yml$'
 re_planche='(^|/)Planche\.tsx$'
 re_trad='(^apps/web/src/.*/messages\.ts$|^apps/web/src/lib/i18n/en\.json$)'
 re_schema='^apps/api/src/db/(migrations/|schema\.ts$|init\.sql|schema-migrations\.ts$)'
 re_e2e='^apps/web/e2e/'
+# Lignes de ci.yml qui changent la forme de la CI (jobs, matrice, runners, délais, dépendances).
+re_structure='^[+-]( {2}[A-Za-z0-9_-]+:\s*$| +(shard|runs-on|timeout-minutes|needs|strategy|matrix|max-parallel|concurrency)\s*:)'
 
-if [ -z "${PR_LISTE:-}" ]; then
-  git fetch -q origin main || { echo "fetch impossible"; exit 2; }
-  prs=$(gh api "repos/$R/pulls?state=open&per_page=100" \
-    --jq '[.[]|{n:.number,draft:.draft,base:.base.ref,sha:.head.sha}]') || { echo "liste des PR illisible"; exit 2; }
-else
-  prs=$(cat "$PR_LISTE")
-fi
+hors_api || git fetch -q origin main || { echo "fetch impossible"; exit 2; }
 main=$(git rev-parse origin/main)
 
-# Tranche e2e de chaque recette, lue dans le ci.yml de main.
-declare -A tranche
-while read -r f t; do tranche[$f]=$t; done < <(git show origin/main:.github/workflows/ci.yml 2>/dev/null | awk '
+# « recette tranche » d'après le ci.yml d'un commit.
+tranches_de() { git show "$1:.github/workflows/ci.yml" 2>/dev/null | awk '
   /^ *- name:/ { sh = "" }
   /matrix\.shard == / { s = $0; sub(/.*matrix\.shard == ./, "", s); sub(/[^a-z0-9-].*/, "", s); sh = s }
-  sh != "" && match($0, /apps\/web\/e2e\/[A-Za-z0-9_.-]+\.m[jt]s/) { print substr($0, RSTART, RLENGTH), sh }')
+  sh != "" && match($0, /apps\/web\/e2e\/[A-Za-z0-9_.-]+\.m[jt]s/) { print substr($0, RSTART, RLENGTH), sh }'; }
+declare -A tranche_main
+while read -r f t; do tranche_main[$f]=$t; done < <(tranches_de "$main")
 
-declare -A sha fichiers groupes tranches
+declare -A sha fichiers groupes tranches motif
+# groupes_de <liste de fichiers> : groupes « un seul à la fois » touchés.
+groupes_de() {
+  local g=""
+  grep -Eq "$re_ci" <<< "$1" && g+=" ci.yml"
+  grep -Eq "$re_planche" <<< "$1" && g+=" Planche.tsx"
+  grep -Eq "$re_trad" <<< "$1" && g+=" traductions"
+  grep -Eq "$re_schema" <<< "$1" && g+=" migrations/schéma"
+  echo "$g"
+}
+# tranches_touchees <liste de fichiers> <commit dont le ci.yml fait foi> : tranches e2e des fichiers touchés.
+tranches_touchees() {
+  local e t="" x y; declare -A tr=()
+  while read -r x y; do [ -n "$x" ] && tr[$x]=$y; done < <(tranches_de "$2")
+  for e in $(grep -E "$re_e2e" <<< "$1"); do t+=" ${tr[$e]:-${tranche_main[$e]:-toutes}}"; done
+  tr ' ' '\n' <<< "$t" | sort -u | xargs
+}
+# analyser <n> <sha> : remplit fichiers/groupes/tranches[n], ou motif[n] si la PR est écartée.
+analyser() {
+  local n=$1 s=$2 mb ecart f
+  git cat-file -e "$s^{commit}" 2>/dev/null || git fetch -q origin "+refs/pull/$n/head:refs/veille-ci/pr/$n" 2>/dev/null
+  git cat-file -e "$s^{commit}" 2>/dev/null || { motif[$n]="tête ${s:0:8} introuvable"; return; }
+  git merge-tree --write-tree "$main" "$s" >/dev/null 2>&1 || { motif[$n]="en conflit avec main"; return; }
+  mb=$(git merge-base "$main" "$s")
+  ecart=$(git rev-list --count --first-parent "$mb..$main")
+  [ "$ecart" -gt "$ECART_MAX" ] && { motif[$n]="tête ancienne ($ecart fusions de main absentes, max $ECART_MAX)"; return; }
+  f=$(git diff --name-only "$mb" "$s")
+  if grep -Eq "$re_ci" <<< "$f" && git diff "$mb" "$s" -- .github/workflows/ci.yml | grep -Eq "$re_structure"; then
+    motif[$n]="change la structure de ci.yml (jobs, matrice ou runners)"; return
+  fi
+  sha[$n]=$s; fichiers[$n]=$f; groupes[$n]=$(groupes_de "$f"); tranches[$n]=$(tranches_touchees "$f" "$s")
+}
+
+# raisons_paire <a> <b> : une raison par ligne (rien = paire compatible).
+raisons_paire() {
+  local a=$1 b=$2 communs grp x y
+  communs=$(comm -12 <(sort <<< "${fichiers[$a]}") <(sort <<< "${fichiers[$b]}") | grep -v '^$')
+  [ -n "$communs" ] && echo "$(wc -l <<< "$communs") fichier(s) commun(s) dont $(head -1 <<< "$communs")"
+  for grp in ci.yml Planche.tsx traductions migrations/schéma; do
+    [[ " ${groupes[$a]} " == *" $grp "* && " ${groupes[$b]} " == *" $grp "* ]] && echo "les deux sur $grp"
+  done
+  for x in ${tranches[$a]}; do for y in ${tranches[$b]}; do
+    if [ "$x" = "$y" ] || [ "$x" = toutes ] || [ "$y" = toutes ]; then echo "recettes e2e dans la même tranche ($x/$y)"; return; fi
+  done; done
+}
+joindre() { sed '/^$/d' <<< "$1" | paste -sd ';' | sed 's/;/ ; /g'; }
+publier() { echo "$1"; [ -n "$journal" ] && echo "$1" >> "$journal"; return 0; }
+heure() { TZ=Europe/Zurich date '+%d.%m %H:%M'; }
+
+if [ $mode = seconde ]; then
+  if hors_api; then
+    fa=${FUSION_A?}; ci_main=${CI_MAIN:?}; ci_b=${CI_B:?}; sb=$(jq -r ".[]|select(.n==$B).sha // empty" "$PR_LISTE")
+  else
+    fa=$(gh api "repos/$R/pulls/$A" --jq 'if .merged then .merge_commit_sha else "" end')
+    sb=$(gh api "repos/$R/pulls/$B" --jq 'if .state=="open" then .head.sha else "" end')
+    ci_main=$(gh api "repos/$R/actions/runs?branch=main&event=push&head_sha=$main&per_page=5" \
+      --jq '[.workflow_runs[]|select(.name=="CI")][0]|if .==null then "absente" elif .status!="completed" then .status else .conclusion end')
+    ci_b=absente
+    [ -n "$sb" ] && ci_b=$(gh api "repos/$R/commits/$sb/check-runs?per_page=100" --jq '.check_runs as $c
+      | if ($c|length)==0 then "absente"
+        elif any($c[]; .status!="completed") then "en cours"
+        elif any($c[]; (.conclusion//"") as $x | ["success","skipped","neutral"]|index($x)|not) then "rouge"
+        else "success" end')
+  fi
+  att=()
+  if [ -z "$fa" ]; then att+=("#$A pas encore fusionnée")
+  elif ! git merge-base --is-ancestor "$fa" "$main" 2>/dev/null; then att+=("fusion de #$A absente de main ${main:0:8}"); fi
+  [ -z "$sb" ] && att+=("#$B fermée ou introuvable")
+  [ "$ci_main" = success ] || att+=("CI de main ${main:0:8} : $ci_main (E-32 adapté : main verte avec #$A)")
+  [ "$ci_b" = success ] || att+=("CI de #$B : $ci_b")
+  [ -n "$fa" ] && [ -n "$sb" ] && git cat-file -e "$sb^{commit}" 2>/dev/null && ! git merge-base --is-ancestor "$fa" "$sb" \
+    && att+=("retest requis : reporter main (avec #$A) dans #$B, puis CI verte sur la nouvelle tête")
+  if [ -n "$fa" ] && [ -n "$sb" ]; then
+    analyser "$B" "$sb"
+    if [ -n "${motif[$B]:-}" ]; then att+=("#$B ${motif[$B]}")
+    elif git cat-file -e "$fa^{commit}" 2>/dev/null; then
+      # Le diff de A est celui de son merge commit (premier parent → fusion).
+      fichiers[$A]=$(git diff --name-only "$fa^1" "$fa"); groupes[$A]=$(groupes_de "${fichiers[$A]}")
+      tranches[$A]=$(tranches_touchees "${fichiers[$A]}" "$fa")
+      r=$(raisons_paire "$A" "$B"); [ -n "$r" ] && att+=("paire devenue incompatible : $(joindre "$r")")
+    fi
+  fi
+  if [ ${#att[@]} -eq 0 ]; then
+    publier "$(heure) CI parallèle, seconde fusion : #$B FUSIONNABLE après #$A (main ${main:0:8} verte avec #$A, #$B retestée avec #$A et verte, fichiers disjoints)"
+    exit 0
+  fi
+  publier "$(heure) CI parallèle, seconde fusion : #$B ATTEND ($(printf '%s ; ' "${att[@]}" | sed 's/ ; $//'))"
+  exit 3
+fi
+
+if hors_api; then prs=$(cat "$PR_LISTE"); else
+  prs=$(gh api "repos/$R/pulls?state=open&per_page=100" \
+    --jq '[.[]|{n:.number,draft:.draft,base:.base.ref,sha:.head.sha}]') || { echo "liste des PR illisible"; exit 2; }
+fi
+declare -A matrice; perimees=()
 retenues=(); exclues=()
 for l in $(jq -r 'sort_by(.n)[]|"\(.n):\(.draft):\(.base):\(.sha)"' <<< "$prs"); do
   IFS=: read -r n draft base s <<< "$l"
   if [ "$draft" = true ]; then exclues+=("#$n brouillon"); continue; fi
   if [ "$base" != main ]; then exclues+=("#$n empilée sur $base"); continue; fi
-  git cat-file -e "$s^{commit}" 2>/dev/null || git fetch -q origin "+refs/pull/$n/head:refs/veille-ci/pr/$n" 2>/dev/null
-  if ! git cat-file -e "$s^{commit}" 2>/dev/null; then exclues+=("#$n tête ${s:0:8} introuvable"); continue; fi
-  if ! git merge-tree --write-tree "$main" "$s" >/dev/null 2>&1; then exclues+=("#$n en conflit avec main"); continue; fi
-  mb=$(git merge-base "$main" "$s")
-  ecart=$(git rev-list --count --first-parent "$mb..$main")
-  if [ "$ecart" -gt "$ECART_MAX" ]; then exclues+=("#$n tête ancienne ($ecart fusions de main absentes, max $ECART_MAX)"); continue; fi
-  f=$(git diff --name-only "$mb" "$s")
-  if grep -Eq "$re_ci" <<< "$f"; then exclues+=("#$n touche ci.yml"); continue; fi
-  g=""
-  grep -Eq "$re_planche" <<< "$f" && g+=" Planche.tsx"
-  grep -Eq "$re_trad" <<< "$f" && g+=" traductions"
-  grep -Eq "$re_schema" <<< "$f" && g+=" migrations/schéma"
-  t=""
-  for e in $(grep -E "$re_e2e" <<< "$f"); do t+=" ${tranche[$e]:-toutes}"; done
-  sha[$n]=$s; fichiers[$n]=$f; groupes[$n]=$g; tranches[$n]=$(tr ' ' '\n' <<< "$t" | sort -u | xargs)
+  analyser "$n" "$s"
+  if [ -n "${motif[$n]:-}" ]; then exclues+=("#$n ${motif[$n]}"); continue; fi
+  if [ -n "${MATRICE+x}" ] || ! hors_api; then
+    if hors_api; then m=$(jq -c --arg n "$n" '.[$n] // empty' "$MATRICE")
+    else m=$(gh api "repos/$R/commits/$s/check-runs?check_name=Analyse%20des%20conflits" \
+      --jq '[.check_runs[]|select(.status=="completed")][0]|if .==null then empty else {conclusion,summary:.output.summary} end')
+    fi
+    if [ -z "$m" ]; then exclues+=("#$n matrice des fusions absente sur la tête"); continue; fi
+    if [ "$(jq -r .conclusion <<< "$m")" != success ]; then exclues+=("#$n matrice : conflit avec main"); continue; fi
+    matrice[$n]=$(jq -r '.summary // ""' <<< "$m")
+    mb_mat=$(grep -oE 'main `[0-9a-f]{40}`' <<< "${matrice[$n]}" | head -1 | grep -oE '[0-9a-f]{40}')
+    [ -n "$mb_mat" ] && [ "$mb_mat" != "$main" ] && perimees+=("#$n (${mb_mat:0:8})")
+  fi
   retenues+=("$n")
 done
 
 paires=(); refus=()
 for ((i = 0; i < ${#retenues[@]}; i++)); do for ((j = i + 1; j < ${#retenues[@]}; j++)); do
-  a=${retenues[i]}; b=${retenues[j]}; raisons=()
-  communs=$(comm -12 <(sort <<< "${fichiers[$a]}") <(sort <<< "${fichiers[$b]}") | grep -v '^$')
-  [ -n "$communs" ] && raisons+=("$(wc -l <<< "$communs") fichier(s) commun(s) dont $(head -1 <<< "$communs")")
-  for grp in Planche.tsx traductions migrations/schéma; do
-    [[ " ${groupes[$a]} " == *" $grp "* && " ${groupes[$b]} " == *" $grp "* ]] && raisons+=("les deux sur $grp")
+  a=${retenues[i]}; b=${retenues[j]}
+  r=$(raisons_paire "$a" "$b")
+  for x in "${matrice[$a]:-}" "${matrice[$b]:-}"; do
+    grep -qE "#$a × #$b([^0-9]|$)|#$b × #$a([^0-9]|$)" <<< "$x" && { r+=$'\n'"matrice : conflit #$a × #$b"; break; }
   done
-  for x in ${tranches[$a]}; do for y in ${tranches[$b]}; do
-    if [ "$x" = "$y" ] || [ "$x" = toutes ] || [ "$y" = toutes ]; then raisons+=("recettes e2e dans la même tranche ($x/$y)"); break 2; fi
-  done; done
-  [ ${#raisons[@]} -eq 0 ] && ! git merge-tree --write-tree "${sha[$a]}" "${sha[$b]}" >/dev/null 2>&1 && raisons+=("conflit entre les deux têtes")
-  if [ ${#raisons[@]} -eq 0 ]; then paires+=("#$a + #$b"); else refus+=("#$a + #$b : $(IFS=';'; echo "${raisons[*]}" | sed 's/;/ ; /g')"); fi
+  [ -z "$r" ] && ! git merge-tree --write-tree "${sha[$a]}" "${sha[$b]}" >/dev/null 2>&1 && r="conflit entre les deux têtes"
+  if [ -z "$r" ]; then paires+=("#$a + #$b"); else refus+=("#$a + #$b : $(joindre "$r")"); fi
 done; done
 
 main_ci=""
-if [ -z "${PR_LISTE:-}" ]; then
-  main_ci=$(gh api "repos/$R/actions/runs?branch=main&event=push&per_page=5" \
-    --jq '[.workflow_runs[]|select(.name=="CI")][0]|"\(.status) \(.head_sha[0:8])"' 2>/dev/null)
-fi
+hors_api || main_ci=$(gh api "repos/$R/actions/runs?branch=main&event=push&per_page=5" \
+  --jq '[.workflow_runs[]|select(.name=="CI")][0]|"\(.status) \(.head_sha[0:8])"' 2>/dev/null)
 
 rapport=$(
-  echo "$(TZ=Europe/Zurich date '+%d.%m %H:%M') CI parallèle (repérage, main ${main:0:8}, écart max $ECART_MAX) :"
+  echo "$(heure) CI parallèle (repérage, main ${main:0:8}, écart max $ECART_MAX) :"
   if [ ${#paires[@]} -gt 0 ]; then
     vues=("${paires[@]:0:6}"); reste=$(( ${#paires[@]} - ${#vues[@]} ))
     echo "  paires éligibles (au plus 2 PR ensemble, par ancienneté) : $(printf '%s, ' "${vues[@]}" | sed 's/, $//')$([ $reste -gt 0 ] && echo " (+$reste)")"
@@ -101,9 +204,9 @@ rapport=$(
     echo "  aucune paire éligible"
   fi
   case $main_ci in in_progress*|queued*) echo "  CI de main en cours (${main_ci#* }) : une paire attendrait des runners";; esac
+  [ ${#perimees[@]} -gt 0 ] && echo "  matrice calculée sur un main plus ancien pour ${perimees[*]} : contrôle git local fait sur ${main:0:8}"
   for e in "${exclues[@]}"; do echo "  exclue $e"; done
   for r in "${refus[@]}"; do echo "  paire refusée $r"; done
 )
-echo "$rapport"
-[ -n "$journal" ] && echo "$rapport" >> "$journal"
+publier "$rapport"
 exit 0
