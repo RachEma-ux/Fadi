@@ -164,4 +164,11 @@ describe("ErreurMoteur de Studio (contrat public, revue de Codex D sur #770)", (
     expect(e instanceof ErreurMoteur).toBe(true);
     if (e instanceof ErreurMoteur) expectTypeOf(e.moteur).toEqualTypeOf<IdMoteur | null>();
   });
+
+  it("garde les statiques d'Error et le prototype typé sur le constructeur exporté", () => {
+    expectTypeOf(ErreurMoteur.prototype.moteur).toEqualTypeOf<IdMoteur | null>();
+    expectTypeOf(ErreurMoteur.captureStackTrace).toEqualTypeOf(Error.captureStackTrace);
+    expect(ErreurMoteur).toBe(ErreurMoteurNoyau);
+    expect(typeof ErreurMoteur.captureStackTrace).toBe("function");
+  });
 });

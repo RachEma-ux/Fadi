@@ -23,7 +23,12 @@ import { fermetureMoteurs, MOTEURS, moteursDeOutil, type IdMoteur } from "./mote
  * (`moteur: IdMoteur | null`, contrat public inchangé depuis B4 — revue de Codex D, #770).
  */
 export type ErreurMoteur = ErreurMoteurGenerique<IdMoteur>;
-export const ErreurMoteur = ErreurMoteurGenerique as new (...a: ConstructorParameters<typeof ErreurMoteurGenerique<IdMoteur>>) => ErreurMoteur;
+/** Côté constructeur : statiques hérités d'`Error` conservés, signature `new` et prototype typés sur `IdMoteur` (revue Codex A/D, #770). */
+type ConstructeurErreurMoteur = Omit<typeof ErreurMoteurGenerique, "prototype"> & {
+  new (...a: ConstructorParameters<typeof ErreurMoteurGenerique<IdMoteur>>): ErreurMoteur;
+  readonly prototype: ErreurMoteur;
+};
+export const ErreurMoteur: ConstructeurErreurMoteur = ErreurMoteurGenerique;
 export type { ChargeurMoteur, CodeErreurMoteur, EtatActivation, GesteInacheve, OptionsActivation, PhaseActivation, PhaseMoteur, PolitiqueLiberation } from "../../../lib/calcul/gestionnaire-ressources";
 export type EtatMoteur = EtatMoteurGenerique<IdMoteur>;
 export type EvenementRessource = EvenementRessourceGenerique<IdMoteur>;
