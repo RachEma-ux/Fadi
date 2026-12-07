@@ -6,11 +6,11 @@
  * aucun projet, brouillon, préférences et feuille de style propres (`sandbox.css`, limitée à `.sandbox-planche`).
  * Chargée à la demande (three.js, Manifold) par la page du Sandbox (`PageSandbox.tsx`).
  */
-import { useAuth } from "../../lib/auth-context";
 import { Planche } from "./planche/Planche";
 
-export default function SandboxPlanche() {
-  const compte = useAuth().user?.id ?? null;
+/** `compteImagesBlender` : compte connecté, fourni par la route (le Sandbox n'importe pas le contexte d'authentification). */
+export default function SandboxPlanche({ compteImagesBlender = null }: { readonly compteImagesBlender?: string | null }) {
+  const compte = compteImagesBlender;
   return (
     <div className="sandbox-planche" data-sandbox-planche>
       <div className="sandbox-planche-travail">
