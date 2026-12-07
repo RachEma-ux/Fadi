@@ -10379,6 +10379,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const calculVolumeCompose=useRef<{occ:string; modele:Modele; planche:string; annuler:()=>void}|null>(null);
   const [volumeProvisoire,setVolumeProvisoire]=useState(false);
   const [erreurRecalculVolume,setErreurRecalculVolume]=useState<string|null>(null);
+  const revisionLigneDefaut=useRef(0);
   const [defautVolume,setDefautVolume]=useState<{ modele:Modele; planche:string; chemin:string; diagnostic:DiagnosticAretesVolume; index:number|null }|null>(null);
   const cheminVolumeCourant=JSON.stringify([...chemin,occVolumeCompose]);
   const defautVolumeCourant=defautVolume?.modele===hist.present.modele&&
@@ -10436,6 +10437,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setDefautVolume(null);
     const id=indexRef.current.courante, contexteActuel=dansRef.current;
     const cheminDemande=JSON.stringify([...cheminRef.current,occ]), outilDemande=outilRef.current;
+    const revisionLigneDemande=revisionLigneDefaut.current;
     const courant=()=>histRef.current.present.modele===m&&indexRef.current.courante===id&&dansRef.current===contexteActuel&&
       panneauRef.current==="info-entite"&&selectionRef.current.length===1&&selectionRef.current[0]===occ&&
       JSON.stringify([...cheminRef.current,occ])===cheminDemande&&outilRef.current===outilDemande&&!readOnlyRef.current&&sessionUiRef.current===null;
@@ -10445,6 +10447,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if(!courant()){viderGestesVolume();return;}
         if(!resultat.ok&&resultat.diagnosticAretes){
           viderGestesVolume();
+          if(revisionLigneDefaut.current!==revisionLigneDemande)return;
           setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(resultat.motif)}));
           setDefautVolume({modele:m,planche:id,chemin:cheminDemande,diagnostic:resultat.diagnosticAretes,index:null});
           return;
@@ -10504,6 +10507,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Revue #761 : ligne courante de la liste « Opérations du volume », sur laquelle agissent ses commandes. */
   const [ligneVolume,setLigneVolume]=useState<string|null>(null);
   const ligneVolumeCourante=listeVolumeCompose?(listeVolumeCompose.sources.find(x=>x.id===ligneVolume&&!x.base)??listeVolumeCompose.sources.find(x=>!x.base)??null):null;
+  const choisirLigneVolume=(id:string)=>{
+    if(id!==ligneVolumeCourante?.id){
+      revisionLigneDefaut.current++;
+      setDefautVolume(null);
+    }
+    setLigneVolume(id);
+  };
   const disponibiliteListeVolume=(id:IdCommandeListeVolume):CleMessage|null=>{
     if(id==="annuler-recalcul-volume")return volumeProvisoire?null:"planche.volume.commande.motif-calcul";
     if(id==="voir-aretes-volume")return defautVolumeCourant?null:"planche.volume.defauts.absent";
@@ -10532,7 +10542,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const x=ligne!==undefined?listeVolumeCompose?.sources.find(y=>y.id===ligne):ligneVolumeCourante;
     if(!occVolumeCompose||!x||x.base)return;
-    setLigneVolume(x.id);
+    choisirLigneVolume(x.id);
     if(calculVolumeCompose.current){
       // Recalcul en cours : le geste attend son tour, il sera rejoué sur la liste à jour.
       fileGestesVolume.current.push({occ:occVolumeCompose,id,ligne:x.id,...(operation?{operation}:{})});
@@ -18741,7 +18751,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
                 motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
                 courante={ligneVolumeCourante?.id??null}
-                choisir={id=>{if(id!==ligneVolumeCourante?.id)setDefautVolume(null);setLigneVolume(id);}}
+                choisir={choisirLigneVolume}
                 enAttente={gestesVolumeEnFile} executer={executerListeVolume} disponibilite={disponibiliteListeVolume}
                 defauts={defautVolumeCourant?.diagnostic} indexDefaut={defautVolumeCourant?.index}
                 bougerDefaut={sens=>setDefautVolume(d=>{
