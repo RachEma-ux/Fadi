@@ -15013,18 +15013,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Contre-revue #767 : la réconciliation d'une issue indéterminée ne passe par aucun contrôle du dessin local ni de
   // l'échéance (le dessin a pu être rechargé, déjà appliqué). Appliquée : le résultat du serveur est adopté s'il est
   // plus récent que ce qui est ouvert ; absente : la proposition redevient ordinaire, à relire et accepter.
-  const reconcilierPropositionAgent=async(p:PropositionAgentLue):Promise<"appliquee"|"absente"|"perimee"|"portee"|"indisponible">=>{
-    const id=indexRef.current.courante;
+  const reconcilierPropositionAgent=async(p:PropositionAgentLue):Promise<"appliquee"|"conservee"|"absente"|"perimee"|"portee"|"indisponible">=>{
+    const id=indexRef.current.courante,base=histRef.current.present.modele;
+    const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
+    // Contre-revue #767 (0bd90c42, point 2) : la vérification n'écrase jamais un dessin local. Le résultat n'est adopté
+    // que si le dessin ouvert est encore celui du serveur (empreinte du suivi) et n'a pas bougé pendant l'attente ;
+    // sinon l'issue est annoncée, le brouillon et son éventuel conflit restent, la synchronisation fait choisir.
+    const intact=()=>indexRef.current.courante===id&&histRef.current.present.modele===base;
     try{
       const r=await apiAgentsPlanche.reconcilierProposition(id,p);
       if(r.etat==="absente")return "absente";
       const a=r.planche,dessin=lireModelePlanche(a.modele);
       if(!dessin||a.id!==id)return "indisponible";
       if(indexRef.current.courante!==id)return "appliquee";
+      const suivi=await lireSuivi();
       // Dessin déjà rechargé à cette version (ou plus récente) : rien à adopter, aucun pas d'historique en double.
-      if(((await lireSuivi()).versions[id]??0)>=a.version)return "appliquee";
+      if((suivi.versions[id]??0)>=a.version)return "appliquee";
+      if(!intact()||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!intact())return "conservee";
       await synchro.resoudre(id,{genre:"adopter",version:a.version});
-      if(indexRef.current.courante!==id)return "appliquee";
+      if(!intact())return "conservee";
       poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
       const e=await empreinteDessin(dessin,a.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));

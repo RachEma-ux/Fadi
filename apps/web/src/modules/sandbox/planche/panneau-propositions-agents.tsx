@@ -10,7 +10,7 @@ export interface PropsPropositionsAgents {
   readonly appliquer:(p:PropositionAgentLue)=>Promise<Refus|null>;
   readonly rejouer:(p:JournalPropositionAgent)=>Promise<boolean>;
   /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
-  readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"absente"|Refus>;
+  readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
 export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
   const [liste,setListe]=useState<readonly PropositionAgentLue[]>([]);
@@ -18,7 +18,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
   const [choisie,setChoisie]=useState<string|null>(null);
   const [occupe,setOccupe]=useState(false);
   const enCours=useRef(false);
-  const [avis,setAvis]=useState<Refus|"appliquee"|"refusee"|"rejeu"|"absente"|null>(null);
+  const [avis,setAvis]=useState<Refus|"appliquee"|"conservee"|"refusee"|"rejeu"|"absente"|null>(null);
   const [tick,rafraichir]=useState(0);
   useEffect(()=>{
     const c=new AbortController();
@@ -49,7 +49,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
   const verifierIssue=async()=>{
     if(!p||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
-    try{const r=await reconcilier(p);setAvis(r);if(r==="appliquee")setChoisie(null);}
+    try{const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(null);}
     catch{setAvis("indisponible");}
     finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
   };
@@ -87,7 +87,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       </dl>}
       {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
-      <button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>
+      {!p.indeterminee&&<button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>}
       {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{t("planche.agents.proposition.reconcilier")}</button>:
       <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
