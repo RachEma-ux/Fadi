@@ -1,4 +1,5 @@
 /** Raccord à la scène native. Une commande produit un modèle complet, sans écriture intermédiaire. */
+import { poserFacadesNatives, type ParametresFacadesNatives } from "./facades-caisson-natif.js";
 import { definirDynamique } from "./composants-dynamiques.js";
 import { appliquer, contexte, definirDonneesDefinition, effacerEntites, grouperVide, inverserMatrice, remplacerContenuDefinition, remplacerFaces, transformer, type FaceExplicite, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { analyserBoite, poserPanneau } from "./panneaux-bois.js";
@@ -123,6 +124,12 @@ export function modifierCaissonNatif(
   const occ = contexte(m, dans).occurrences[id];
   const definition = occ ? m.definitions[occ.definition] : undefined;
   if (!occ || occ.verrouille || definition?.donnees?.bois?.format !== "caisson/1") return { ok: false, motif: "selection" };
+  // Une façade ou poignée versionnée doit suivre la nouvelle emprise ; un refus ne laisse pas un meuble incomplet.
+  const facades=Object.values(definition.contenu.occurrences).filter(o=>m.definitions[o.definition]?.donnees?.bois?.format==="facades/1");
+  if(facades.length>1 || facades[0]?.verrouille)return {ok:false,motif:"assemblage"};
+  const facade=facades[0];
+  const parametresFacade=facade?m.definitions[facade.definition]?.donnees?.bois?.parametres:undefined;
+  if(facade && (!parametresFacade || typeof parametresFacade!=="object"))return {ok:false,motif:"assemblage"};
   const repere = { origine: v3(0, 0, 0), x: AXES[0], y: AXES[1], z: AXES[2] };
   // Générer d'abord : un refus ne modifie ni la cible ni ses sœurs.
   const nouveau = poserCaissonNatif(m, repere, c, matiere, dans);
@@ -138,6 +145,16 @@ export function modifierCaissonNatif(
     ...(definition?.donnees ?? {}), bois: { format: "caisson/1", cotes: c, matiere, ...(M ? { repereLocal: M } : {}) },
   }).modele;
   modele = effacerEntites(modele, [nouveau.occurrence], o).modele;
+  if(parametresFacade){
+    try {
+      const a=poserFacadesNatives(modele,id,parametresFacade as ParametresFacadesNatives,dans);
+      if(!a.ok)return {ok:false,motif:"assemblage"};
+      modele=a.modele;
+    } catch {
+      return {ok:false,motif:"assemblage"};
+    }
+  }
+
   return { ok: true, modele, occurrence: id, definition: occ.definition };
 }
 
