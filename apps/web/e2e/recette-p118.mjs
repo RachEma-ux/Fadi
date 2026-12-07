@@ -11,7 +11,8 @@
  *   BASE_URL=http://localhost:3001 P118_KMZ=/chemin/hors-depot/P118.kmz P118_RAYONS="local=300,urbain=1500" \
  *     OUT=/tmp/recette-p118 node apps/web/e2e/recette-p118.mjs
  *
- * Variables : `P118_NOM` (nom du site, « Site de recette » par défaut), `P118_RAYONS` (rayons déclarés en mètres ; vides
+ * Variables : `P118_CONTOUR` (numéro, à partir de 1, du contour qui forme le site quand le fichier en compte plusieurs :
+ * obligatoire dans ce cas, aucun choix implicite), `P118_NOM` (nom du site, « Site de recette » par défaut), `P118_RAYONS` (rayons déclarés en mètres ; vides
  * = « non défini », aucune distance par défaut), `P118_GARDER=1` (garder le site après la recette ; retiré sinon).
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -40,9 +41,15 @@ if (prive && (!isAbsolute(fichierSite) || dansDepot(fichierSite))) {
 if (!prive) {
   const dossier = mkdtempSync(join(tmpdir(), "recette-su7-"));
   fichierSite = join(dossier, "site-synthetique.kml");
-  // Carré synthétique au large du golfe de Guinée (0,01° de côté) : aucune parcelle réelle, aucune donnée inventée sur un lieu.
-  writeFileSync(fichierSite, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Site synthétique de recette</name><Polygon><outerBoundaryIs><LinearRing><coordinates>0.10,0.10,0 0.11,0.10,0 0.11,0.11,0 0.10,0.11,0 0.10,0.10,0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>`);
+  // Trois carrés synthétiques au large du golfe de Guinée (0,01° de côté) : aucune parcelle réelle, aucune donnée
+  // inventée sur un lieu. Seul le 2e forme le site (témoin de la revue de Dot sur #746) : les deux autres ne doivent
+  // jamais être envoyés.
+  const carre = (nom, x, y) => `<Placemark><name>${nom}</name><Polygon><outerBoundaryIs><LinearRing><coordinates>${x},${y},0 ${x + 0.01},${y},0 ${x + 0.01},${y + 0.01},0 ${x},${y + 0.01},0 ${x},${y},0</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`;
+  writeFileSync(fichierSite, `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>${carre("Annexe nord", 0.10, 0.13)}${carre("Site synthétique de recette", 0.10, 0.10)}${carre("Annexe est", 0.13, 0.10)}</Document></kml>`);
 }
+// Contour retenu : choisi explicitement (numéro à partir de 1) ; le KML synthétique retient le 2e de ses 3 contours.
+const contourChoisi = prive ? Number(process.env.P118_CONTOUR ?? "0") - 1 : 1;
+const ATTENDU_SYNTHETIQUE = [[0.10, 0.10], [0.11, 0.10], [0.11, 0.11], [0.10, 0.11], [0.10, 0.10]];
 if (prive && dansDepot(OUT)) { console.error("OUT doit être hors du dépôt : le rapport et les captures d'un site privé ne sont jamais versionnés."); process.exit(2); }
 const rayons = Object.fromEntries((process.env.P118_RAYONS ?? "").split(",").map((x) => x.split("=").map((y) => y.trim())).filter(([k, v]) => k && v));
 
@@ -53,12 +60,14 @@ page.on("pageerror", (e) => erreurs.push(e.message));
 page.on("dialog", (d) => void d.accept());
 const origine = new URL(BASE).origin;
 const envois = [];
-const externes = new Set();
-let garde = false;
+// Relevé des requêtes externes dès la création de la page, avant tout choix de site, d'activation ou de fond : chaque
+// requête vers un autre hôte est gardée avec sa phase, sa destination et son corps (bornés plus bas).
+const externes = [];
+let phase = "avant";
 page.on("request", (r) => {
   const u = new URL(r.url());
-  if (u.origin !== origine && /^https?:$/.test(u.protocol)) { if (garde) externes.add(u.host); return; }
-  if (u.pathname.startsWith("/geodata/api/sites") && r.method() !== "GET") envois.push(r.postData() ?? "");
+  if (u.origin !== origine && /^https?:$/.test(u.protocol)) { externes.push({ phase, hote: u.host, url: r.url(), corps: r.postData() ?? "" }); return; }
+  if (u.pathname.startsWith("/geodata/api/sites") && r.method() !== "GET") envois.push({ chemin: u.pathname, methode: r.method(), corps: r.postData() ?? "" });
 });
 
 await inscrireDansLaPage(page, `su7-${Date.now()}@example.test`, "recette-su7-pass-123", BASE);
@@ -78,26 +87,51 @@ const lecture = page.locator("[data-gd-site-lecture]");
 await lecture.waitFor({ timeout: 15_000 }).catch(() => undefined);
 const polygones = Number((await lecture.getAttribute("data-gd-site-lecture").catch(() => "0")) ?? "0");
 check("site : fichier lu dans le navigateur, polygones listés", polygones > 0, `${polygones} polygone(s)`);
-for (let i = 0; i < polygones; i++) { const c = page.locator(`[data-gd-site-polygone='${i}']`); if (!(await c.isChecked())) await c.check(); }
+// Choix explicite : seul le contour retenu est coché, jamais « tous les contours » (un KMZ à plusieurs parties
+// enregistrerait sinon un MultiPolygon au lieu du périmètre choisi).
+if (polygones > 1 && !(contourChoisi >= 0 && contourChoisi < polygones)) {
+  console.error(`Le fichier compte ${polygones} contours : P118_CONTOUR (1 à ${polygones}) doit désigner celui qui forme le site.`);
+  await navigateur.close();
+  process.exit(2);
+}
+const retenu = polygones === 1 ? 0 : contourChoisi;
+check("site : le KML synthétique compte plusieurs contours (choix éprouvé)", prive || polygones === 3, `${polygones}`);
+for (let i = 0; i < polygones; i++) {
+  const c = page.locator(`[data-gd-site-polygone='${i}']`);
+  if (i === retenu) { if (!(await c.isChecked())) await c.check(); } else if (await c.isChecked()) await c.uncheck();
+}
+const coches = [];
+for (let i = 0; i < polygones; i++) if (await page.locator(`[data-gd-site-polygone='${i}']`).isChecked()) coches.push(i);
+check("site : seul le contour choisi est coché", coches.length === 1 && coches[0] === retenu, `coché(s) : ${coches.map((i) => i + 1).join(", ")}`);
 await page.locator("[data-gd-site-nom]").fill(process.env.P118_NOM ?? "Site de recette");
 for (const [e, v] of Object.entries(rayons)) await page.locator(`[data-gd-site-rayon='${e}']`).fill(v);
-check("site : géométrie retenue (WGS 84)", ((await page.locator("[data-gd-site-geometrie]").getAttribute("data-gd-site-geometrie")) ?? "") !== "");
+check("site : géométrie retenue, un seul polygone (WGS 84)", (await page.locator("[data-gd-site-geometrie]").getAttribute("data-gd-site-geometrie")) === "Polygon");
 await page.locator("[data-gd-site-enregistrer]").click();
 const ligneSite = page.locator("[data-gd-site]").first();
 await ligneSite.waitFor({ timeout: 10_000 }).catch(() => undefined);
 const idSite = await ligneSite.getAttribute("data-gd-site").catch(() => null);
 check("site : enregistré dans l'espace privé", !!idSite && (await page.locator("[data-gd-site-erreur]").count()) === 0, (await page.locator("[data-gd-site-erreur]").textContent().catch(() => "")) ?? "");
 
-// Le fichier ne quitte jamais le navigateur : aucun envoi ne porte du KML ni une archive KMZ.
-check("confidentialité : seul le contour retenu est envoyé, jamais le fichier (ni KML, ni KMZ)",
-  envois.length > 0 && envois.every((b) => !/<kml|<Placemark/i.test(b) && !b.startsWith("PK") && !b.includes(basename(fichierSite))), `${envois.length} envoi(s)`);
+// Le fichier ne quitte jamais le navigateur : un seul envoi, vers l'API des sites, qui porte exactement le contour retenu.
+const geometrieEnvoyee = (() => { try { return JSON.parse(envois[0]?.corps ?? "").geometrie ?? null; } catch { return null; } })();
+const memeAnneau = (a, b) => Array.isArray(a) && a.length === b.length && a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-9 && Math.abs(p[1] - b[i][1]) < 1e-9);
+check("confidentialité : un seul envoi, vers l'API des sites de ce serveur",
+  envois.length === 1 && envois[0].chemin === "/geodata/api/sites" && envois[0].methode === "POST", envois.map((e) => `${e.methode} ${e.chemin}`).join(", "));
+check("confidentialité : le corps ne porte jamais le fichier (ni KML, ni KMZ, ni son nom)",
+  envois.length > 0 && envois.every((b) => !/<kml|<Placemark/i.test(b.corps) && !b.corps.startsWith("PK") && !b.corps.includes(basename(fichierSite))));
+check("confidentialité : la géométrie envoyée est le seul contour retenu (Polygon, pas MultiPolygon)",
+  geometrieEnvoyee?.type === "Polygon" && geometrieEnvoyee.coordinates?.length === 1 && (prive || memeAnneau(geometrieEnvoyee.coordinates[0], ATTENDU_SYNTHETIQUE)),
+  geometrieEnvoyee ? `${geometrieEnvoyee.type}, ${geometrieEnvoyee.coordinates?.length ?? 0} anneau(x)` : "aucune");
 
-// 2. Garde de confidentialité : activation, puce visible, aucune requête vers un hôte externe hors fond de carte.
+// 2. Garde de confidentialité : fond neutre choisi AVANT l'activation, puis activation, puce visible ; aucune requête
+// externe ensuite (le relevé court depuis la création de la page).
+if (await page.locator("[data-gd-site-fond-neutre]").count()) await page.locator("[data-gd-site-fond-neutre]").click();
+await page.waitForFunction(() => document.querySelector("[data-gd-mini-fond]")?.getAttribute("data-gd-fond-actif") === "neutre", null, { timeout: 10_000 }).catch(() => undefined);
+check("garde : fond neutre choisi avant l'activation", (await page.locator("[data-gd-mini-fond]").getAttribute("data-gd-fond-actif").catch(() => null)) === "neutre" && (await page.locator("[data-gd-site-fond-neutre]").count()) === 0);
 if (idSite) {
+  phase = "actif";
   await page.locator(`[data-gd-site-activer='${idSite}']`).click();
   await page.locator("[data-gd-site-garde='actif']").waitFor({ timeout: 10_000 }).catch(() => undefined);
-  if (await page.locator("[data-gd-site-fond-neutre]").count()) await page.locator("[data-gd-site-fond-neutre]").click();
-  garde = true;
 }
 check("garde : site actif, avertissement et puce « site privé » affichés", (await page.locator("[data-gd-site-garde='actif']").count()) === 1 && (await page.locator("[data-gd-puce-site-prive]").count()) === 1);
 const perimetresCarte = await page.locator("[data-gd-moteur]").getAttribute("data-gd-site-prive-carte").catch(() => null);
@@ -137,8 +171,12 @@ if (carte !== "erreur") {
 }
 await page.screenshot({ path: join(OUT, "su7-carte.png") });
 
-// Garde : bilan des hôtes externes appelés par le navigateur pendant que le site était actif (fond neutre choisi).
-check("garde : aucun hôte externe appelé par le navigateur pendant la recette (fond neutre)", externes.size === 0, [...externes].join(", "));
+// Garde : bilan des requêtes externes relevées depuis la création de la page.
+const actifs = externes.filter((e) => e.phase === "actif");
+check("garde : aucun hôte externe appelé pendant que le site est actif (fond neutre)", actifs.length === 0, [...new Set(actifs.map((e) => e.hote))].join(", "));
+const lat = String(ATTENDU_SYNTHETIQUE[0][1]);
+const fuite = externes.filter((e) => /<kml|<Placemark/i.test(e.corps) || e.corps.includes("geometrie") || e.url.includes(basename(fichierSite)) || (!prive && e.corps.includes(`${lat},`)));
+check("garde : aucune requête externe, avant comme après l'activation, ne porte le site ou le fichier", fuite.length === 0, `${externes.length} requête(s) externe(s) relevée(s), ${fuite.length} suspecte(s)`);
 
 // 6. Fin : site désactivé puis retiré, sauf P118_GARDER=1.
 if (idSite && process.env.P118_GARDER !== "1") {
