@@ -19,6 +19,21 @@ export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "
 export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "las", "laz", "xyz", "pts"];
 // (F19, lot 3) « planche » : une Planche du compte, jamais un fichier choisi (hors de `FORMATS_REFERENCE`).
 const estFormatReference = (v: unknown): v is FormatReference => typeof v === "string" && (v === "planche" || (FORMATS_REFERENCE as readonly string[]).includes(v));
+/**
+ * Lecteur de compatibilité (retour d'image, revue F15.7) : une version plus récente peut écrire une référence d'un format
+ * que celle-ci ne lit pas encore (FBX, LAZ…). La fiche reste valide et intacte (jamais réécrite ni retirée), signalée
+ * « format non pris en charge par cette version » et non dessinée, au lieu de rendre toute la Planche illisible.
+ */
+/** Format d'une fiche écrite par une version plus récente : gardé tel quel, jamais décodé ici. */
+export type FormatReferenceInconnu = string & { readonly __formatInconnu: true };
+const FORMAT_INCONNU = /^[a-z0-9]{2,8}$/;
+const estFormatLisible = (v: unknown): boolean => estFormatReference(v) || (typeof v === "string" && FORMAT_INCONNU.test(v));
+/** Le format de la référence est lu par cette version (sinon : fiche gardée, non dessinée). */
+/**
+ * Revue #771 (Codex B) : le format PERSISTÉ d'une fiche peut venir d'une version plus récente (inconnu ici) ; le format
+ * DÉCODABLE est l'union fermée. La garde affine le type : seule une fiche qui la passe va au lecteur.
+ */
+export const formatReferencePrisEnCharge = <R extends Pick<Reference, "format">>(r: R): r is R & { readonly format: FormatReference } => estFormatReference(r.format);
 
 /** Fichier archivé tel quel en base. */
 export interface FichierReference {
@@ -41,7 +56,8 @@ export interface PlacementReference {
 export interface Reference {
   readonly id: Id;
   readonly nom: string;
-  readonly format: FormatReference;
+  /** Format persisté : un format de cette version, ou celui d'une version plus récente (`FormatReferenceInconnu`). */
+  readonly format: FormatReference | FormatReferenceInconnu;
   readonly fichier: FichierReference;
   /** Facteur de l'unité du fichier vers le mètre (lu dans l'IFC, choisi pour OBJ et STL). */
   readonly echelle: number;
@@ -112,9 +128,10 @@ export function estReference(id: Id, v: unknown): v is Reference {
     v["id"] === id &&
     /^u[0-9a-z]+$/.test(id) &&
     typeof v["nom"] === "string" && (v["nom"] as string).length <= NOM_REFERENCE_MAX &&
-    estFormatReference(v["format"]) &&
+    estFormatLisible(v["format"]) &&
     (v["axe"] === undefined || v["axe"] === "y") &&
-    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && ["las", "laz", "xyz", "pts", "ply"].includes(v["format"] as string))) &&
+    // Format inconnu de cette version : seule la forme de `nuage` est contrôlée (sa liste de formats n'est pas connue ici).
+    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && (!estFormatReference(v["format"]) || ["las", "laz", "xyz", "pts", "ply"].includes(v["format"] as string)))) &&
     (v["nuage"] !== undefined || !["las", "laz", "xyz", "pts"].includes(v["format"] as string)) &&
     estFichierReference(v["fichier"]) &&
     estEchelle(v["echelle"]) &&
@@ -154,6 +171,8 @@ export function ajouterReference(m: Modele, v: { readonly nom: string; readonly 
   if (!estDate(v.date)) return { ok: false, erreur: "date" };
   if (v.nuage !== undefined ? !Number.isInteger(v.nuage.points) || v.nuage.points <= 0 : ["las", "laz", "xyz", "pts"].includes(v.format)) return { ok: false, erreur: "fichier" };
   if (referencesDe(m).length >= REFERENCES_MAX) return { ok: false, erreur: "limite" };
+  // Revue #771 : même paire format/nuage que le lecteur (un OBJ ne porte pas de nuage).
+  if (v.nuage !== undefined && !["las", "laz", "xyz", "pts", "ply"].includes(v.format)) return { ok: false, erreur: "fichier" };
   let id = "" as Id;
   const modele = modifierAnnotations(m, (a, nouvel) => {
     id = nouvel("u");
@@ -175,12 +194,17 @@ export const rechargerReference = (m: Modele, id: Id, v: { readonly nom: string;
     if (!estEchelle(v.echelle)) return "echelle";
     if (!estDate(v.date)) return "date";
     if (v.format !== undefined && !estFormatReference(v.format)) return "fichier";
+    // Fiche d'un format inconnu de cette version : un nouveau fichier doit dire son format (lu par cette version).
+    if (v.format === undefined && !estFormatReference(r.format)) return "fichier";
     // (Étape 7f) Un nuage reste un nuage, un maillage un maillage : le fichier nouveau dit lequel il est.
     if ((v.nuage !== undefined) !== (r.nuage !== undefined) || (v.nuage !== undefined && (!Number.isInteger(v.nuage.points) || v.nuage.points <= 0))) return "fichier";
     // Le format (et l'axe vertical) suit le nouveau fichier : la relecture à l'ouverture emploie le bon lecteur.
     const { axe: _ancien, nuage: _nuage, ...base } = r;
     const axe = v.axe ?? r.axe;
-    return { ...base, ...(axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe, ...(v.source.extraite ? { extraite: true as const } : {}) } } : {}), nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX) || r.nom, format: v.format ?? r.format, fichier: v.fichier, echelle: v.echelle, triangles: v.triangles, chargeLe: v.date, version: r.version + 1 };
+    const n: Reference = { ...base, ...(axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe, ...(v.source.extraite ? { extraite: true as const } : {}) } } : {}), nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX) || r.nom, format: v.format ?? r.format, fichier: v.fichier, echelle: v.echelle, triangles: v.triangles, chargeLe: v.date, version: r.version + 1 };
+    // Revue #771 (Codex B) : la fiche écrite doit être relue par le lecteur (paire format/nuage comprise), sinon la
+    // réouverture refuserait la Planche. Contrôlé avant d'écrire.
+    return estReference(r.id, n) ? n : "fichier";
   }, false);
 
 export const deplacerReference = (m: Modele, id: Id, placement: PlacementReference): ResultatReference => modifierReference(m, id, (r) => (estPlacementReference(placement) ? { ...r, placement } : "position"), true);
