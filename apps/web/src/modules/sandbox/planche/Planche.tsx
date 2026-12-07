@@ -1119,6 +1119,7 @@ interface CrochetRecette {
       menu: () => readonly string[] | null;
       /** Objets O-5 : nombre de faces rendues par la vue (isolement, masquer le reste). */
       facesRendues: () => number;
+      altitudesFacesRendues: () => number[];
       /** Cas 4, lot C4, étape 5 : arêtes rendues par statut des travaux. */
       aretesParStatut: () => Readonly<Record<string, number>>;
       pressePapiers: () => number;
@@ -3826,6 +3827,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       menu: () => menuRef.current?.entrees.map((e) => e.id) ?? null,
       pressePapiers: () => pressePapiers.current?.ids.length ?? 0,
       facesRendues: () => vueRef.current?.facesRendues() ?? 0,
+      altitudesFacesRendues: () => vueRef.current?.altitudesFacesRendues() ?? [],
       aretesParStatut: () => vueRef.current?.aretesParStatut() ?? {},
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).

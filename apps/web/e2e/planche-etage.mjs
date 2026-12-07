@@ -70,7 +70,9 @@ const objetSur = async (ligne, n) => {
   await ligne.click();
   await panneau.locator("[data-planche-commande='travailler-niveau']").click();
   const b = await canvas.boundingBox();
-  const cx = b.x + b.width / 2;
+  // Revue #760 : chaque niveau dessine à un point d'écran distinct. Au même point, le premier clic s'accroche au coin
+  // de l'objet du niveau inférieur et l'objet suivant naît sur son plan (deux objets à la même altitude).
+  const cx = b.x + b.width / 2 - (n - 1) * 160;
   const cy = b.y + b.height / 2;
   await hote.focus();
   await page.keyboard.press("r");
@@ -140,6 +142,11 @@ for (const niveau of [r2, rdc, r1]) {
       document.querySelector("[data-planche-niveau-travail]")?.getAttribute("data-planche-niveau") === id &&
       f.facesRendues() === 1 && c !== null && Math.abs(c - (z + 1.1)) < 1e-9;
   }, { id: niveau.id, z: niveau.altitude });
+  // Revue #760 (Codex A) : identité de la face affichée, pas seulement leur nombre. Chaque niveau porte son propre objet,
+  // posé à son altitude : la seule face rendue doit être celle de ce niveau.
+  const altitudes = await page.evaluate(() => window.fadiPlanche.altitudesFacesRendues());
+  check(`${niveau.nom} : la face rendue est celle de ce niveau (altitude ${niveau.altitude.toFixed(2)} m)`,
+    altitudes.length === 1 && Math.abs(altitudes[0] - niveau.altitude) < 1e-6, JSON.stringify(altitudes));
   const travail = await page.evaluate(() => window.fadiPlanche.contexteTravail().contexte);
   check(`${niveau.nom} : seul niveau rendu, coupe et plan de travail à son altitude`,
     (await faces()) === 1 && Math.abs((await coupe()) - niveau.altitude - 1.1) < 1e-9 &&

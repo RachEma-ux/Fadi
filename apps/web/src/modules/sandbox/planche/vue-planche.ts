@@ -1161,6 +1161,11 @@ export class VuePlanche {
     return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
   }
 
+  /** Altitude (z le plus bas, m) de chaque face rendue : identité de la face par niveau (recette, revue #760). */
+  altitudesFacesRendues(): number[] {
+    return this.geometrie.faces.map((f) => Math.min(...f.exterieur.map((p) => p.z)));
+  }
+
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
   facesRendues(): number {
     return this.geometrie.faces.length;
