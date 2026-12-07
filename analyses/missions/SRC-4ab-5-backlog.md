@@ -1,0 +1,21 @@
+# PR-S5 · Backlog SRC-4a, SRC-4b et SRC-5
+
+Le [plan d’exécution](SRC-4ab-5-plan-execution.md) et la [mission](SRC-4ab-5-mission.md) fixent le périmètre. Les dates et heures du tableau sont en UTC. Le backlog suit la [méthode Design Source](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474830625).
+
+| ID | Tâche | État | Preuve ou étape attendue | Date et heure (UTC) |
+| --- | --- | --- | --- | --- |
+| PR-S5 | Verser la mission et le plan d’exécution | fait | `7b40383d24e0` · [plan visé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7473241665) | 2026-12-07 07:18 |
+| PR-S5 | Verser le backlog et le plan actualisé pour la lecture de la veille | fait | [Demande de publication documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475867346) · présent commit | 2026-12-07 08:11 |
+| PR-S5 / M | Relever les écrans V4.2 et inscrire les quatre prescriptions du visa | fait | [Captures de référence et visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474701972) · plan d’exécution, « Prescriptions de la porte M » | 2026-12-07 07:18 |
+| SRC-4a | Consulter l’audit et définir le stockage versionné du bloc 3 | fait | [Audit SRC-0a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7473667895) · [visa d’une table limitée à `espacePersonnel`](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474870302) · 0044 après 0043, sous confirmation de la veille | 2026-12-07 07:20 |
+| SRC-4a | Ajouter et vérifier la migration de la table des retenues | en cours | 0044 additive · `init.sql` gelé · 8 tests de migration verts · confirmer le numéro dans `branches-pretes.txt` avant la PR · essais de stockage sur DB-3 en CI | 2026-12-07 07:25 |
+| SRC-4a | Afficher l’état en toutes lettres, retrouver la fiche et retirer par une cible de 44 px | fait | `BlocRetenues.test.ts` · vérification Chromium isolée à 390 et 1440 px sur fixtures · focus après retrait et contrastes vérifiés | 2026-12-07 07:35 |
+| SRC-4a | Raccorder ajout, retrait, relecture et réévaluation des droits à la base | bloqué | Attendre le contrat des fiches PR-S3. Couvrir l’isolement des espaces et la concurrence en DB-3. | 2026-12-07 07:20 |
+| SRC-4b | Construire la grille 3 × 2 avec état actif, aides et motifs visibles | fait | `BlocPresentation.test.ts` · vérification Chromium isolée à 390 et 1440 px · contrôle du cliquet de couleurs réussi | 2026-12-07 07:35 |
+| SRC-4b | Présenter les seules versions retenues et autorisées sur la carte hôte | en cours | [Visa Carte](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474967329) · `ModeCarte.test.ts` prouve le retrait de la couche de la composition dérivée · vérifier le passage à l’onglet voisin après montage PR-S2/PR-S3 | 2026-12-07 07:35 |
+| SRC-4b | Présenter le Tableau natif avec valeurs exactes, période et provenance | en cours | [Visa Tableau](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474967329) · `ModeTableau.test.ts`, `consultation-source.test.ts` · Chromium avec API interceptée confirme le contrôle du couple avant lecture, les périodes distinctes, le refus de substitution et le rendu Cartes par défaut | 2026-12-07 07:35 |
+| SRC-4b | Raccorder le panneau et vérifier son affichage FR/EN | bloqué | Attendre PR-S3 et le créneau du catalogue `en.json`. | 2026-12-07 07:18 |
+| SRC-5 | Ouvrir les plans SU-5 depuis une retenue et une fiche qualifiée | bloqué | Attendre le rattachement source/fiche de PR-S3. L’ouverture lit les plans. La préparation explicite transmet portée et version SU-5. | 2026-12-07 07:18 |
+| SRC-5 | Prouver l’absence de lancement par consultation et déplacement de la carte | à faire | Recette locale sur fixtures, sans fournisseur réel. Contrôles de refus de rôle et de portée en DB-3. | 2026-12-07 07:18 |
+| PR-S5 | Exécuter le cycle intégral et obtenir la revue croisée de Dot | en cours | État isolé : build, typecheck, 8 905 tests réussis, 40 suites refusées par la garde DB-3 et simulation sans conflit avec `origin/main@84d1ca87`. Cycle complet, recette et captures intégrées après fusion de PR-S3. | 2026-12-07 07:42 |
+| PR-S5 | Consigner la fusion, la préproduction et la mémoire datée | à faire | Actions de la veille après FEU VERT et autorisation. Relever leurs preuves dans le backlog général. | 2026-12-07 07:18 |
