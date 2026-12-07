@@ -714,6 +714,67 @@ try {
       await scripts.locator("[data-planche-scripts-supprimer]").click();
       await p3.waitForTimeout(1200);
       check("scripts : supprimé, il quitte le compte", (await api("get")).corps.scripts.length === 0 && (await scripts.locator('[data-planche-scripts-choix] option[value="personnel:mon-essai"]').count()) === 0);
+
+      // F20.2 : mêmes modèle, historique, panneaux et Worker que l'usage courant ; lecture seule du crochet de recette.
+      const panneauF20 = async (id) => racine.locator(`[data-planche-panneau-icone="${id}"]`).click();
+      const nomMatiereF20 = "Matière témoin F20.2";
+      const nomBaliseF20 = "Balise témoin F20.2";
+      const nomsF20 = ["Cible F20.2", "Intact F20.2"];
+      await panneauF20("materiaux");
+      await racine.locator('[data-planche-matieres-onglet="modele"]').click();
+      await racine.locator("[data-planche-materiau-nom]").fill(nomMatiereF20);
+      await racine.locator("[data-planche-materiau-creer]").click();
+      await p3.waitForFunction((nom) => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((m) => m.nom === nom), nomMatiereF20);
+      await panneauF20("balises");
+      await racine.locator("[data-planche-balise-nom]").fill(nomBaliseF20);
+      await racine.locator("[data-planche-balise-nom]").press("Enter");
+      await p3.waitForFunction((nom) => Object.values(window.fadiPlanche.modele().annotations?.balises ?? {}).some((b) => b.nom === nom), nomBaliseF20);
+      await racine.locator("[data-planche-balise-courante]").selectOption("");
+      await p3.waitForFunction(() => window.fadiPlanche.balise() === null);
+      await panneauF20("scripts");
+      const codeF20 = `planche.grouper(planche.boite([20,20,0],1,1,1), ${JSON.stringify(nomsF20[0])});
+planche.grouper(planche.boite([24,20,0],1,1,1), ${JSON.stringify(nomsF20[1])});`;
+      check("F20.2 : deux objets témoins posés par le Worker", (await lancer(codeF20)) === "modifie");
+      const lireF20 = () => p3.evaluate(({ noms, nomMatiere, nomBalise }) => {
+        const p = window.fadiPlanche;
+        const m = p.modele();
+        const objets = Object.values(m.racine.occurrences);
+        return {
+          cible: objets.find((o) => m.definitions[o.definition]?.nom === noms[0]),
+          temoin: objets.find((o) => m.definitions[o.definition]?.nom === noms[1]),
+          matiere: Object.values(m.annotations?.materiaux ?? {}).find((x) => x.nom === nomMatiere)?.id,
+          balise: Object.values(m.annotations?.balises ?? {}).find((x) => x.nom === nomBalise)?.id,
+          pas: p.pas(),
+        };
+      }, { noms: nomsF20, nomMatiere: nomMatiereF20, nomBalise: nomBaliseF20 });
+      const avantF20 = await lireF20();
+      check("F20.2 : départ des témoins sans peinture ni balise", !!avantF20.cible && !!avantF20.temoin &&
+        !avantF20.cible.materiau && !avantF20.cible.balise && avantF20.cible.transformation[0] === 1);
+      const selectionF20 = async () => {
+        await panneauF20("navigateur");
+        await racine.locator(`[data-planche-navigateur-objet="${avantF20.cible.id}"] .planche-ligne-choix`).click();
+        await p3.waitForFunction((id) => window.fadiPlanche.selection().length === 1 && window.fadiPlanche.selection()[0] === id, avantF20.cible.id);
+        await panneauF20("scripts");
+      };
+      await selectionF20();
+      const modifierF20 = `planche.peindre(${JSON.stringify(nomMatiereF20)});
+planche.changerBalise(${JSON.stringify(nomBaliseF20)});
+planche.mettreAEchelle([20,20,0], 2);`;
+      const issueF20 = await lancer(modifierF20);
+      const apresF20 = await lireF20();
+      check("F20.2 : peinture, balise et échelle sur la seule sélection, en un pas", issueF20 === "modifie" &&
+        apresF20.cible.materiau === avantF20.matiere && apresF20.cible.balise === avantF20.balise && apresF20.cible.transformation[0] === 2 &&
+        JSON.stringify(apresF20.temoin) === JSON.stringify(avantF20.temoin) && apresF20.pas === avantF20.pas + 1);
+      await racine.locator("[data-planche-vue]").focus();
+      await p3.keyboard.press("Control+z");
+      await p3.waitForFunction((pas) => window.fadiPlanche.pas() === pas, avantF20.pas);
+      const annuleF20 = await lireF20();
+      check("F20.2 : un Ctrl+Z restaure les trois attributs", JSON.stringify(annuleF20) === JSON.stringify(avantF20));
+      await selectionF20();
+      const refusF20 = await lancer(modifierF20.replace("20,20,0], 2", "20,20,0], 0"));
+      check("F20.2 : un facteur invalide annule aussi peinture et balise", refusF20 === "erreur" &&
+        (await scripts.locator("[data-planche-scripts-erreur]").getAttribute("data-planche-scripts-erreur")) === "echelle-script" &&
+        JSON.stringify(await lireF20()) === JSON.stringify(avantF20));
     }
     await c3.close();
   }

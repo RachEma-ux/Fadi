@@ -31,6 +31,7 @@ export * from "./etages-repetes.js";
 export * from "./altitude-variable.js";
 export * from "./point-de-base.js";
 export * from "./locaux.js";
+export * from "./recherche-locaux.js";
 export * from "./metres.js";
 export * from "./murs.js";
 export * from "./types-murs.js";

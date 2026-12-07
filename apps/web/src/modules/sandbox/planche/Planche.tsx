@@ -894,6 +894,8 @@ import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
+import { RechercheLocauxPanneau, REFUS_RECHERCHE_LOCAUX } from "./recherche-locaux";
+import { rechercherLocaux, creerLocauxTrouves, type RechercheLocaux } from "@parcours/sandbox-planche-model";
 import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParois, type MotifRefusAffiche, SectionConstructions, SectionParois, SectionZonesThermiques, couleurZone, nomParoi } from "./panneau-zones-thermiques";
 import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
@@ -6962,6 +6964,55 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const localChoisi = tableLocaux.lignes.some((l) => l.local.id === localChoisiEtat) ? localChoisiEtat : (tableLocaux.lignes[0]?.local.id ?? null);
   const [erreurLocal, setErreurLocal] = useState<ErreurLocal | null>(null);
   const [noteLocal, setNoteLocal] = useState<string | null>(null);
+  const [rechercheLocaux, setRechercheLocaux] = useState<RechercheLocaux | null>(null);
+  const [chargeRechercheLocaux, setChargeRechercheLocaux] = useState(false);
+  const [messageRechercheLocaux, setMessageRechercheLocaux] = useState<string | null>(null);
+  const demandeRechercheLocaux = useRef(0);
+  const annulerRechercheLocaux = useCallback(() => {
+    demandeRechercheLocaux.current++;
+    setRechercheLocaux(null);
+    setChargeRechercheLocaux(false);
+    setMessageRechercheLocaux(null);
+  }, []);
+  useEffect(() => { if (panneau !== "locaux") annulerRechercheLocaux(); }, [panneau, annulerRechercheLocaux]);
+  const lancerRechercheLocaux = async (niveau: string) => {
+    if (readOnly) return;
+    const numero = ++demandeRechercheLocaux.current;
+    const source = histRef.current.present.modele;
+    setRechercheLocaux(null);
+    setMessageRechercheLocaux(null);
+    setChargeRechercheLocaux(true);
+    try {
+      const { plans } = await chargerBooleens();
+      if (numero !== demandeRechercheLocaux.current) return;
+      if (!plans) throw new Error();
+      if (histRef.current.present.modele !== source) {
+        setMessageRechercheLocaux(REFUS_RECHERCHE_LOCAUX.perime);
+        return;
+      }
+      const r = rechercherLocaux(source, niveau, plans);
+      if (r.ok) setRechercheLocaux(r.recherche);
+      else setMessageRechercheLocaux(REFUS_RECHERCHE_LOCAUX[r.motif]);
+    } catch {
+      if (numero === demandeRechercheLocaux.current) setMessageRechercheLocaux(REFUS_RECHERCHE_LOCAUX.calcul);
+    } finally {
+      if (numero === demandeRechercheLocaux.current) setChargeRechercheLocaux(false);
+    }
+  };
+  const validerRechercheLocaux = (ids: ReadonlySet<string>) => {
+    if (!rechercheLocaux || readOnly) return;
+    const change = operer("Créer les locaux sélectionnés", (m) => {
+      const r = creerLocauxTrouves(m, rechercheLocaux, ids, (numero) => t("planche.locaux.nom-defaut", { numero }));
+      if (!r.ok) {
+        setMessageRechercheLocaux(REFUS_RECHERCHE_LOCAUX[r.motif]);
+        return null;
+      }
+      setLocalChoisi(r.locaux[0] ?? null);
+      return { modele: r.modele };
+    });
+    if (change) annulerRechercheLocaux();
+  };
+
   /**
    * Métrés (famille F11, lots 0 et 1, point 41) : métré de la sélection (contexte ouvert) ou de tout le modèle, recalculé
    * à chaque rendu par le modèle (coordonnées du monde, imbrications et échelle comprises).
@@ -18225,6 +18276,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "locaux" && (
               <PanneauLocaux
+                recherche={<RechercheLocauxPanneau
+                  niveaux={niveaux}
+                  recherche={rechercheLocaux?.source === hist.present.modele ? rechercheLocaux : null}
+                  lecture={readOnly}
+                  charge={chargeRechercheLocaux}
+                  message={rechercheLocaux && rechercheLocaux.source !== hist.present.modele ? REFUS_RECHERCHE_LOCAUX.perime : messageRechercheLocaux}
+                  surChercher={lancerRechercheLocaux}
+                  surValider={validerRechercheLocaux}
+                  surAnnuler={annulerRechercheLocaux}
+                />}
                 lignes={tableLocaux.lignes}
                 total={tableLocaux.total}
                 evalues={tableLocaux.evalues}
