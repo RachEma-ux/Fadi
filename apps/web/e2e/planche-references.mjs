@@ -159,6 +159,29 @@ await page.keyboard.press("Control+z");
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 1);
 check("Annuler la rend", true);
 
+// Lecteur de compatibilité (retour d'image, revue F15.7) : une Planche écrite par une version qui lit FBX et LAZ reste
+// lisible ici ; ses fiches sont gardées intactes, signalées « non pris en charge » et non dessinées.
+{
+  const m = await modele();
+  const [base] = Object.values(m.annotations.references);
+  const fbx = { ...base, id: "u901", nom: "maquette-recente.fbx", format: "fbx" };
+  const laz = { ...base, id: "u902", nom: "releve-recent.laz", format: "laz", nuage: { points: 1200 } };
+  const doc = { ...m, annotations: { ...m.annotations, references: { [base.id]: base, u901: fbx, u902: laz } } };
+  const pose = await page.context().request.put(`${BASE}/sandbox/planches/recette-compat-formats`, { data: { nom: "Recette compatibilité", modele: doc, versionBase: 0, operations: [] } });
+  check("le serveur accepte une Planche portant des fiches FBX et LAZ", pose.status() === 200, `${pose.status()} ${await pose.text()}`);
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='ouvrir']").click();
+  await page.locator("[data-planche-ouvrir-compte='recette-compat-formats']").or(page.locator("[data-planche-ouvrir='recette-compat-formats']")).first().click();
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 3);
+  const lues = (await modele()).annotations.references;
+  const canon = (o) => (o && typeof o === "object" ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o);
+  const trie = (o) => JSON.stringify(canon(o));
+  check("Planche ouverte, fiches FBX et LAZ gardées intactes", trie(lues.u901) === trie(fbx) && trie(lues.u902) === trie(laz), `${JSON.stringify(lues.u901)} / ${JSON.stringify(fbx)}`);
+  if ((await page.evaluate(() => window.fadiPlanche.panneau())) !== "references") await deuxTemps("r");
+  await page.locator("[data-planche-references]").waitFor();
+  check("les deux fiches sont signalées « format non pris en charge par cette version »", (await page.locator("[data-planche-reference-non-prise-en-charge]").count()) === 2);
+}
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

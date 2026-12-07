@@ -742,6 +742,7 @@ import {
   positionsReference,
   rechargerReference,
   referencesDe,
+  formatReferencePrisEnCharge,
   reglerOpaciteReference,
   reglerTolerance,
   sommetsDuDessin,
@@ -7930,6 +7931,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [planchesCompte, setPlanchesCompte] = useState<readonly PlancheServeur[] | null | undefined>(undefined);
   const sourceAbsente = (r: Reference): boolean => r.source !== undefined && (planchesCompte === null || (planchesCompte !== undefined && !planchesCompte.some((p) => p.id === r.source!.planche)));
   const etatsReferences = Object.fromEntries(referencesListe.map((r) => {
+    // Lecteur de compatibilité : fiche d'un format écrit par une version plus récente, gardée et non dessinée.
+    if (!formatReferencePrisEnCharge(r)) return [r.id, "non-pris-en-charge"] as const;
     if (sourceAbsente(r)) return [r.id, "introuvable"] as const;
     if (r.source && planchesCompte === undefined) return [r.id, "lecture"] as const;
     const f = estNuage(r) ? fichiersNuages[r.fichier.empreinte] : fichiersReferences[cleFichierReference(r)];
@@ -7953,7 +7956,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const enLecture = useRef(new Set<string>());
   useEffect(() => {
     for (const r of referencesListe) {
-      if (estNuage(r)) continue;
+      if (estNuage(r) || !formatReferencePrisEnCharge(r)) continue;
       const cle = cleFichierReference(r);
       if (fichiersReferences[cle] !== undefined || enLecture.current.has(cle)) continue;
       enLecture.current.add(cle);
@@ -12624,8 +12627,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // Nuage de points (cas 4, lot C4, étape 7f) : relevé posé en référence verrouillée (fichier archivé tel quel, relu à
   // l'ouverture). Tranche, boîte de découpe et points choisis sont des réglages de la vue : ils ne vont pas au dessin.
-  const nuagesListe = referencesListe.filter(estNuage);
-  const nuageCourant = (referenceChoisie && estNuage(referenceChoisie) ? referenceChoisie : nuagesListe[nuagesListe.length - 1]) ?? null;
+  const nuagesListe = referencesListe.filter((r): r is Reference & { readonly nuage: { readonly points: number } } => estNuage(r) && formatReferencePrisEnCharge(r));
+  const nuageCourant = (referenceChoisie && estNuage(referenceChoisie) && formatReferencePrisEnCharge(referenceChoisie) ? referenceChoisie : nuagesListe[nuagesListe.length - 1]) ?? null;
   const luNuage = nuageCourant ? fichiersNuages[nuageCourant.fichier.empreinte] : undefined;
   const [altitudeNuage, setAltitudeNuage] = useState("1100");
   const [epaisseurNuage, setEpaisseurNuage] = useState("40");

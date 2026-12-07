@@ -19,6 +19,15 @@ export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "
 export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "las", "xyz", "pts"];
 // (F19, lot 3) « planche » : une Planche du compte, jamais un fichier choisi (hors de `FORMATS_REFERENCE`).
 const estFormatReference = (v: unknown): v is FormatReference => typeof v === "string" && (v === "planche" || (FORMATS_REFERENCE as readonly string[]).includes(v));
+/**
+ * Lecteur de compatibilité (retour d'image, revue F15.7) : une version plus récente peut écrire une référence d'un format
+ * que celle-ci ne lit pas encore (FBX, LAZ…). La fiche reste valide et intacte (jamais réécrite ni retirée), signalée
+ * « format non pris en charge par cette version » et non dessinée, au lieu de rendre toute la Planche illisible.
+ */
+const FORMAT_INCONNU = /^[a-z0-9]{2,8}$/;
+const estFormatLisible = (v: unknown): boolean => estFormatReference(v) || (typeof v === "string" && FORMAT_INCONNU.test(v));
+/** Le format de la référence est lu par cette version (sinon : fiche gardée, non dessinée). */
+export const formatReferencePrisEnCharge = (r: Pick<Reference, "format">): boolean => estFormatReference(r.format);
 
 /** Fichier archivé tel quel en base. */
 export interface FichierReference {
@@ -112,9 +121,10 @@ export function estReference(id: Id, v: unknown): v is Reference {
     v["id"] === id &&
     /^u[0-9a-z]+$/.test(id) &&
     typeof v["nom"] === "string" && (v["nom"] as string).length <= NOM_REFERENCE_MAX &&
-    estFormatReference(v["format"]) &&
+    estFormatLisible(v["format"]) &&
     (v["axe"] === undefined || v["axe"] === "y") &&
-    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && ["las", "xyz", "pts", "ply"].includes(v["format"] as string))) &&
+    // Format inconnu de cette version : seule la forme de `nuage` est contrôlée (sa liste de formats n'est pas connue ici).
+    (v["nuage"] === undefined || (estObjet(v["nuage"]) && Number.isInteger(v["nuage"]["points"]) && (v["nuage"]["points"] as number) > 0 && (!estFormatReference(v["format"]) || ["las", "xyz", "pts", "ply"].includes(v["format"] as string)))) &&
     (v["nuage"] !== undefined || !["las", "xyz", "pts"].includes(v["format"] as string)) &&
     estFichierReference(v["fichier"]) &&
     estEchelle(v["echelle"]) &&
@@ -175,6 +185,8 @@ export const rechargerReference = (m: Modele, id: Id, v: { readonly nom: string;
     if (!estEchelle(v.echelle)) return "echelle";
     if (!estDate(v.date)) return "date";
     if (v.format !== undefined && !estFormatReference(v.format)) return "fichier";
+    // Fiche d'un format inconnu de cette version : un nouveau fichier doit dire son format (lu par cette version).
+    if (v.format === undefined && !estFormatReference(r.format)) return "fichier";
     // (Étape 7f) Un nuage reste un nuage, un maillage un maillage : le fichier nouveau dit lequel il est.
     if ((v.nuage !== undefined) !== (r.nuage !== undefined) || (v.nuage !== undefined && (!Number.isInteger(v.nuage.points) || v.nuage.points <= 0))) return "fichier";
     // Le format (et l'axe vertical) suit le nouveau fichier : la relecture à l'ouverture emploie le bon lecteur.
