@@ -4,8 +4,8 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
-import { transaction } from "../lib/geodata/acces.js";
-import { chargerRegroupementsDans, type FichiersRegroupements } from "../lib/geodata/registre-regroupements.js";
+import { transaction, type Executeur } from "../lib/geodata/acces.js";
+import { CHEMIN_MATRICE_METIER, chargerRegroupementsDans, type FichiersRegroupements } from "../lib/geodata/registre-regroupements.js";
 import { CHEMIN_REGISTRE_SOURCES, chargerRegistreDans } from "../lib/geodata/registre-sources.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -75,6 +75,7 @@ const fichiers: FichiersRegroupements = {
 };
 
 interface ArchiveAvant {
+  chemin: string;
   role: string;
   source_cle: string | null;
   type_media: string;
@@ -86,24 +87,41 @@ interface ArchiveAvant {
 }
 
 let registreCharge = false;
-let archiveAvant: ArchiveAvant | undefined;
+const cheminsLivres = [CHEMIN_REGISTRE_SOURCES, CHEMIN_MATRICE_METIER];
+const archivesAvant = new Map<string, ArchiveAvant>();
 let registreAvant: Buffer | undefined;
 const a = request.agent(app);
 
+async function livrerMatrice(ex: Executeur, contenu: Buffer) {
+  const empreinte = createHash("sha256").update(contenu).digest("hex");
+  await ex.query(
+    `INSERT INTO geodata_fichiers (chemin, role, type_media, taille, empreinte, contenu)
+     VALUES ($1, 'registre', 'application/json', $2, $3, $4)
+     ON CONFLICT (chemin) DO UPDATE SET role = EXCLUDED.role, type_media = EXCLUDED.type_media,
+       taille = EXCLUDED.taille, empreinte = EXCLUDED.empreinte, contenu = EXCLUDED.contenu,
+       archive_le = now(), retire_le = NULL`,
+    [CHEMIN_MATRICE_METIER, contenu.length, empreinte, contenu],
+  );
+}
+
 beforeAll(async () => {
-  const [archive] = (await pool.query<ArchiveAvant>(
-    "SELECT role, source_cle, type_media, taille, empreinte, contenu, archive_le, retire_le FROM geodata_fichiers WHERE chemin = $1",
-    [CHEMIN_REGISTRE_SOURCES],
-  )).rows;
-  archiveAvant = archive;
+  const { rows } = await pool.query<ArchiveAvant>(
+    "SELECT chemin, role, source_cle, type_media, taille, empreinte, contenu, archive_le, retire_le FROM geodata_fichiers WHERE chemin = ANY($1::text[])",
+    [cheminsLivres],
+  );
+  for (const archive of rows) archivesAvant.set(archive.chemin, archive);
   const [charge] = (await pool.query<{ empreinte: string }>(
     "SELECT empreinte FROM geodata_registre_chargements ORDER BY charge_le DESC, empreinte LIMIT 1",
   )).rows;
   if (charge) {
+    const archive = archivesAvant.get(CHEMIN_REGISTRE_SOURCES);
     if (!archive || archive.empreinte !== charge.empreinte) throw new Error("Registre de recette initial sans archive courante.");
     registreAvant = archive.contenu;
   }
-  await transaction((ex) => chargerRegistreDans(ex, registre));
+  await transaction(async (ex) => {
+    await chargerRegistreDans(ex, registre);
+    await livrerMatrice(ex, fichiers.metier);
+  });
   registreCharge = true;
   expect((await inscrire(a, `source-${suffixe}@example.com`, "correct-horse-battery")).status).toBe(201);
 });
@@ -127,15 +145,17 @@ afterAll(async () => {
       await ex.query("DELETE FROM geodata_registre_niveaux_preuve WHERE empreinte_registre = $1", [empreinteRegistre]);
       await ex.query("DELETE FROM geodata_registre_chargements WHERE empreinte = $1", [empreinteRegistre]);
       await ex.query("DELETE FROM geodata_fichiers WHERE chemin = ANY($1::text[])", [archives.flatMap((ligne) => Object.values(ligne))]);
-      if (archiveAvant) {
-        const f = archiveAvant;
-        await ex.query(
-          `UPDATE geodata_fichiers SET role = $2, source_cle = $3, type_media = $4, taille = $5,
-             empreinte = $6, contenu = $7, archive_le = $8, retire_le = $9 WHERE chemin = $1`,
-          [CHEMIN_REGISTRE_SOURCES, f.role, f.source_cle, f.type_media, f.taille, f.empreinte, f.contenu, f.archive_le, f.retire_le],
-        );
-      } else {
-        await ex.query("DELETE FROM geodata_fichiers WHERE chemin = $1 AND empreinte = $2", [CHEMIN_REGISTRE_SOURCES, empreinteRegistre]);
+      for (const chemin of cheminsLivres) {
+        const f = archivesAvant.get(chemin);
+        if (f) {
+          await ex.query(
+            `UPDATE geodata_fichiers SET role = $2, source_cle = $3, type_media = $4, taille = $5,
+               empreinte = $6, contenu = $7, archive_le = $8, retire_le = $9 WHERE chemin = $1`,
+            [chemin, f.role, f.source_cle, f.type_media, f.taille, f.empreinte, f.contenu, f.archive_le, f.retire_le],
+          );
+        } else {
+          await ex.query("DELETE FROM geodata_fichiers WHERE chemin = $1", [chemin]);
+        }
       }
     });
   } finally {
@@ -226,5 +246,40 @@ describe("SRC-0e — API de regroupement Source", () => {
     } finally {
       await pool.query("UPDATE geodata_registre_sources SET empreinte_registre = $1 WHERE id = $2", [empreinteRegistre, A]);
     }
+  });
+
+  it("désactive la projection si la matrice livrée est retirée ou remplacée, et conserve les preuves", async () => {
+    const generation = await transaction((ex) => chargerRegroupementsDans(ex, fichiers));
+    const lireMetier = () => a.get(`${API}/registre/metier`);
+    const selection = (familles: string) => a.get(`${API}/registre/selection`).query({ familles });
+    const indisponible = { statut: null, motif: "matrice_metier_non_disponible" };
+    expect((await lireMetier()).body.statut).toBe("proposition_soumise_validation");
+    try {
+      await pool.query("UPDATE geodata_fichiers SET retire_le = now() WHERE chemin = $1", [CHEMIN_MATRICE_METIER]);
+      expect((await lireMetier()).body).toMatchObject({ ...indisponible, domaines: [], regroupements: { revision: generation.empreinte } });
+      expect((await selection("M01")).body).toMatchObject({ metier: indisponible, references: [] });
+      expect((await selection("M01,Z91")).body).toMatchObject({
+        metier: indisponible, references: [{ id: A, domainesMetier: [] }, { id: B, domainesMetier: [] }],
+      });
+      expect((await a.get(`${API}/registre/natures`)).body.natures).toHaveLength(3);
+      expect((await a.get(`${API}/registre/referentiels`)).body.referentiels).toHaveLength(1);
+
+      const autreMatrice = Buffer.concat([fichiers.metier, Buffer.from("\n")]);
+      await transaction((ex) => livrerMatrice(ex, autreMatrice));
+      expect((await lireMetier()).body).toMatchObject({ ...indisponible, domaines: [] });
+      expect((await selection("M01")).body).toMatchObject({ metier: indisponible, references: [] });
+
+      const [archive] = (await pool.query<{ contenu: Buffer; retireLe: Date }>(
+        `SELECT f.contenu, f.retire_le AS "retireLe"
+           FROM geodata_registre_regroupements_chargements g JOIN geodata_fichiers f ON f.chemin = g.fichier_metier
+          WHERE g.empreinte = $1 AND g.registre_empreinte = $2`,
+        [generation.empreinte, empreinteRegistre],
+      )).rows;
+      expect(archive).toEqual({ contenu: fichiers.metier, retireLe: expect.any(Date) });
+    } finally {
+      await transaction((ex) => livrerMatrice(ex, fichiers.metier));
+    }
+    expect((await lireMetier()).body).toMatchObject({ statut: "proposition_soumise_validation", regroupements: { revision: generation.empreinte } });
+    expect((await selection("M01")).body.references).toHaveLength(2);
   });
 });

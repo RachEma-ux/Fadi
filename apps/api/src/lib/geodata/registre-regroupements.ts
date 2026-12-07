@@ -12,6 +12,9 @@ const CHEMINS = {
   referentiels: "registre/referentiels-logiques.json",
 } as const;
 
+export const CHEMIN_MATRICE_METIER = CHEMINS.metier;
+export const MOTIF_MATRICE_NON_DISPONIBLE = "matrice_metier_non_disponible";
+
 export type FichiersRegroupements = Record<keyof typeof CHEMINS, Buffer>;
 
 const texte = z.string().min(1).max(1000).refine((valeur) => valeur.trim() !== "", "texte vide");
@@ -329,17 +332,24 @@ export interface GenerationRegroupements {
   readonly registreEmpreinte: string;
   readonly statutMetier: string;
   readonly chargeLe: Date;
+  readonly metierDisponible: boolean;
 }
 
 /** Ne sert jamais un regroupement calculé sur une génération différente du registre courant. */
 export async function lireGenerationRegroupements(ex: Executeur): Promise<GenerationRegroupements | null> {
   const [generation] = (await ex.query<GenerationRegroupements>(
-    `SELECT id, empreinte, registre_empreinte AS "registreEmpreinte", statut_metier AS "statutMetier", charge_le AS "chargeLe"
-       FROM geodata_registre_regroupements_chargements
-      WHERE registre_empreinte = (
+    `SELECT g.id, g.empreinte, g.registre_empreinte AS "registreEmpreinte", g.statut_metier AS "statutMetier",
+            g.charge_le AS "chargeLe", EXISTS (
+              SELECT 1 FROM geodata_fichiers livre
+              JOIN geodata_fichiers archive ON archive.chemin = g.fichier_metier AND archive.empreinte = livre.empreinte
+              WHERE livre.chemin = $1 AND livre.role = 'registre' AND livre.retire_le IS NULL
+            ) AS "metierDisponible"
+       FROM geodata_registre_regroupements_chargements g
+      WHERE g.registre_empreinte = (
         SELECT empreinte FROM geodata_registre_chargements ORDER BY charge_le DESC, empreinte LIMIT 1
       )
-      ORDER BY id DESC LIMIT 1`,
+      ORDER BY g.id DESC LIMIT 1`,
+    [CHEMIN_MATRICE_METIER],
   )).rows;
   return generation && await lignesRegistreCoherentes(ex, generation.registreEmpreinte) ? generation : null;
 }
@@ -369,6 +379,9 @@ export async function lireNaturesRegroupements(ex: Executeur, generation: Genera
 }
 
 export async function lireMetierRegroupements(ex: Executeur, generation: GenerationRegroupements) {
+  if (!generation.metierDisponible) {
+    return { statut: null, domaines: [], motif: MOTIF_MATRICE_NON_DISPONIBLE };
+  }
   const { rows } = await ex.query<{ code: string; nom: string; rang: number; rattachements: unknown[] }>(
     `SELECT d.code, d.nom, d.rang, COALESCE((
        SELECT jsonb_agg(jsonb_build_object(
@@ -418,11 +431,11 @@ export async function lireReferencesRegroupements(ex: Executeur, generation: Gen
             ARRAY(SELECT DISTINCT p.domaine
                     FROM geodata_registre_liens l
                     JOIN geodata_registre_projection_metier p ON p.sous_famille = l.sous_famille AND p.chargement_id = $1
-                   WHERE l.source_id = s.id AND l.retire_le IS NULL ORDER BY p.domaine) AS "domainesMetier"
+                   WHERE $2::boolean AND l.source_id = s.id AND l.retire_le IS NULL ORDER BY p.domaine) AS "domainesMetier"
        FROM geodata_registre_sources s
       WHERE s.retire_le IS NULL
       ORDER BY s.ordre, s.id`,
-    [generation.id],
+    [generation.id, generation.metierDisponible],
   );
   return rows;
 }

@@ -25,3 +25,6 @@ Branche `codex/src-0cde-donnees-regroupement`. Périmètre de la [mission](SRC-0
 | S1-11 | Remettre la branche à la veille pour ouverture de PR | bloqué | Signal écrit du coordinateur attendu, branche locale | 2026-12-07 07:22 |
 | S1-12 | Consigner la fusion et le contrôle en préproduction | à faire | Traces à relever auprès de Claude et de la veille après intégration | 2026-12-07 07:22 |
 | S1-13 | Verser la mémoire datée de clôture | à faire | À compléter avec les preuves de revue, de CI, de fusion et de préproduction | 2026-12-07 07:22 |
+| S1-R1 | Distinguer le retrait de matrice de sa conservation historique | fait | `geodata-regroupements.test.ts` (retrait, remplacement, restauration) et garde de lecture `registre-regroupements.test.ts` | 2026-12-07 07:42 |
+| S1-R2 | Porter le statut, la règle et l’état des liens métier dans la sélection | à faire | [Demande de reprise](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475247560) | 2026-12-07 07:42 |
+| S1-R3 | Compter les fournisseurs uniquement avec une identité qualifiée | à faire | [Demande de reprise](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475247560) | 2026-12-07 07:42 |

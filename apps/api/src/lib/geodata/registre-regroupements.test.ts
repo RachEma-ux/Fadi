@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Executeur, SourceConnexions } from "./archive-fichiers.js";
-import { chargerRegroupements, chargerRegroupementsDans, type FichiersRegroupements } from "./registre-regroupements.js";
+import { chargerRegroupements, chargerRegroupementsDans, lireMetierRegroupements, lireReferencesRegroupements, type FichiersRegroupements } from "./registre-regroupements.js";
 
 const octetsRegistre = Buffer.from('{"registre":"synthétique"}');
 const shaRegistre = createHash("sha256").update(octetsRegistre).digest("hex");
@@ -185,5 +185,21 @@ describe("SRC-0d — import des regroupements Source", () => {
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
+  });
+});
+
+describe("SRC-0e — disponibilité de la matrice courante", () => {
+  it("ne lit pas les liens métier de la génération historique quand la livraison est indisponible", async () => {
+    const ex = executeur();
+    const generation = {
+      id: "1", empreinte: "historique", registreEmpreinte: shaRegistre, chargeLe: new Date(),
+      statutMetier: "proposition_soumise_validation", metierDisponible: false,
+    };
+    expect(await lireMetierRegroupements(ex.client, generation)).toEqual({
+      statut: null, domaines: [], motif: "matrice_metier_non_disponible",
+    });
+    expect(ex.requetes).toEqual([]);
+    await lireReferencesRegroupements(ex.client, generation);
+    expect(ex.requetes[0]?.valeurs).toEqual(["1", false]);
   });
 });

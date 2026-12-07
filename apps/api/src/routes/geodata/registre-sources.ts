@@ -19,7 +19,7 @@ import { pool } from "../../db/client.js";
 import { erreur, requete, type Executeur } from "../../lib/geodata/acces.js";
 import {
   compterRecouvrementsRegistre, lireGenerationRegroupements, lireMetierRegroupements, lireNaturesRegroupements,
-  lireReferencesRegroupements, lireReferentielsRegroupements, type GenerationRegroupements,
+  lireReferencesRegroupements, lireReferentielsRegroupements, MOTIF_MATRICE_NON_DISPONIBLE, type GenerationRegroupements,
 } from "../../lib/geodata/registre-regroupements.js";
 import {
   SQL_DERNIER_CHARGEMENT, SQL_DOMAINES, SQL_FAMILLES, SQL_NIVEAUX_PREUVE, SQL_SOURCE, SQL_SOUS_FAMILLES, requeteSources,
@@ -142,6 +142,9 @@ registreSourcesRouter.get("/registre/selection", async (req, res) => {
   const debut = performance.now();
   const resultat = await lireRegroupements(async (client, generation) => ({
     ...selectionnerReferencesSource(await lireReferencesRegroupements(client, generation), lecture.filtres),
+    metier: generation.metierDisponible ? { statut: generation.statutMetier } : {
+      statut: null, motif: MOTIF_MATRICE_NON_DISPONIBLE,
+    },
     pairesRecouvrement: await compterRecouvrementsRegistre(client),
     uniteFournisseurs: "libelles_producteurs_declares",
     territoireFiltre: lecture.filtres.territoire === null ? null : {
