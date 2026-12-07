@@ -772,6 +772,22 @@ const appliquerPoint = (m: Matrice4, x: number, y: number, z: number): [number, 
   (m[8] as number) * x + (m[9] as number) * y + (m[10] as number) * z + (m[11] as number),
 ];
 
+/** Déterminant de la partie linéaire (3 × 3) d'une matrice de pose. */
+const determinantLineaire = (m: Matrice4): number => {
+  const a = (i: number) => m[i] as number;
+  return a(0) * (a(5) * a(10) - a(6) * a(9)) - a(1) * (a(4) * a(10) - a(6) * a(8)) + a(2) * (a(4) * a(9) - a(5) * a(8));
+};
+/**
+ * Revue Codex A de F15.7 (P2) : une pose en miroir (déterminant négatif) retourne les faces si l'ordre des sommets est
+ * gardé. L'ordre de chaque triangle est alors inversé, pour que l'extérieur reste l'extérieur (normales, volume signé).
+ */
+const trianglesPoses = (triangles: readonly number[], m: Matrice4): readonly number[] => {
+  if (determinantLineaire(m) >= 0) return triangles;
+  const t: number[] = new Array(triangles.length);
+  for (let k = 0; k + 2 < triangles.length; k += 3) { t[k] = triangles[k] as number; t[k + 1] = triangles[k + 2] as number; t[k + 2] = triangles[k + 1] as number; }
+  return t;
+};
+
 /** Pose d'un objet dans le repère du projet en mètres : axes, unité, puis pose du fichier. */
 const poseProjet = (o: ObjetScene, echelle: number, axe: AxeHaut): Matrice4 => multiplier(multiplier(echelleM(echelle, echelle, echelle), matriceAxe(axe)), o.pose);
 
@@ -781,7 +797,7 @@ export function maillagesDeScene(l: LectureScene, axe: AxeHaut): MaillageLu[] {
     const m = multiplier(matriceAxe(axe), o.pose);
     const positions: number[] = [];
     for (let k = 0; k < o.positions.length; k += 3) positions.push(...appliquerPoint(m, o.positions[k] as number, o.positions[k + 1] as number, o.positions[k + 2] as number));
-    return { nom: o.nom, positions, triangles: o.triangles };
+    return { nom: o.nom, positions, triangles: trianglesPoses(o.triangles, m) };
   });
 }
 
@@ -834,7 +850,7 @@ export function construireScene(l: LectureScene, echelle: number, axe: AxeHaut, 
   const contenuDe = (o: ObjetScene, pose: Matrice4): ContenuImporte | null => {
     const positions: number[] = [];
     for (let k = 0; k < o.positions.length; k += 3) positions.push(...appliquerPoint(pose, o.positions[k] as number, o.positions[k + 1] as number, o.positions[k + 2] as number));
-    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: o.triangles }, 1);
+    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: trianglesPoses(o.triangles, pose) }, 1);
     ignores += lu.ignores;
     const n = o.triangles.length / 3;
     const avant = fait;

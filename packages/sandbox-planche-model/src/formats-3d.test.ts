@@ -319,3 +319,27 @@ describe("relevé au capteur posé en référence", () => {
     expect(maillagesReference("stl", new TextEncoder().encode("solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid a\n")).maillages).toHaveLength(1);
   });
 });
+
+describe("pose en miroir (revue Codex A de F15.7, P2)", () => {
+  // Tétraèdre fermé, faces orientées vers l'extérieur : volume signé +1/6.
+  const P = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const T = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3];
+  const volume = (pos: readonly number[], tri: readonly number[]): number => {
+    let v = 0;
+    for (let k = 0; k < tri.length; k += 3) {
+      const [a, b, c] = [tri[k] as number, tri[k + 1] as number, tri[k + 2] as number].map((i) => [pos[3 * i] as number, pos[3 * i + 1] as number, pos[3 * i + 2] as number]) as [number[], number[], number[]];
+      v += ((a[0] as number) * ((b[1] as number) * (c[2] as number) - (b[2] as number) * (c[1] as number)) - (a[1] as number) * ((b[0] as number) * (c[2] as number) - (b[2] as number) * (c[0] as number)) + (a[2] as number) * ((b[0] as number) * (c[1] as number) - (b[1] as number) * (c[0] as number))) / 6;
+    }
+    return v;
+  };
+  const scene = (pose: number[]): LectureScene => ({ format: "glb", objets: [{ nom: "t", positions: P, triangles: T, pose, cle: "t" }], matieres: {}, uniteFichier: 1, axeFichier: "z", omis: [] });
+  const MIROIR = [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const IDENTITE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  it("garde l'extérieur à l'extérieur : volume signé positif, en pose normale comme en miroir", () => {
+    for (const pose of [IDENTITE, MIROIR]) {
+      const [m] = maillagesDeScene(scene(pose), "z");
+      expect(volume(m!.positions, m!.triangles)).toBeCloseTo(1 / 6, 9);
+    }
+    expect(volume(P, T)).toBeCloseTo(1 / 6, 9);
+  });
+});
