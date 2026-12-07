@@ -63,7 +63,7 @@
 | F10.3 | **Livré** | [#731](https://github.com/RachEma-ux/Fadi/pull/731) [`b573576f`](https://github.com/RachEma-ux/Fadi/commit/b573576ffd00799c243258d34317f66452b59356) ; `planche-faces-coupe.mjs` | Face de coupe et actualisation liées. |
 | F10.4 | **Livré** | [#731](https://github.com/RachEma-ux/Fadi/pull/731) [`b573576f`](https://github.com/RachEma-ux/Fadi/commit/b573576ffd00799c243258d34317f66452b59356) ; `planche-cotes-feuille.mjs`; `cotes-feuille.test.ts` | Cotes de niveau associées. |
 | F10.5 | **Partiel** | [#731](https://github.com/RachEma-ux/Fadi/pull/731) [`b573576f`](https://github.com/RachEma-ux/Fadi/commit/b573576ffd00799c243258d34317f66452b59356) ; `facades-communes.test.ts`; `planche-facades-communes.mjs` | Quatre SVG à échelle commune et PNG hors écran livrés ; un export DXF dédié au même jeu de quatre façades n’est pas prouvé. |
-| F10.C2 | **en cours ([PR #749](https://github.com/RachEma-ux/Fadi/pull/749))** | — | — |
+| F10.C2 | **Livré depuis le relevé** (en cours sur `6931a7eb`, base du relevé) | [#749](https://github.com/RachEma-ux/Fadi/pull/749) [`9755fa75`](https://github.com/RachEma-ux/Fadi/commit/9755fa752055142027fbce57da26d20a38651f29) ; `planche-facades-c24.mjs` | La recette C2.4 démontre quatre façades sur une feuille et leur échelle, sans assertion sur le DXF de ce même ensemble : la limite DXF de F10.5 (exigée par le mandat initial) reste ouverte. |
 ## F11 — Métrés
 
 | Lot | État | PR / SHA de fusion et code ou test | Reste ou limite |
@@ -155,7 +155,7 @@
 
 ## Priorisation proposée, sans visa de code
 
-1. **Éviter les doubles travaux.** Reconfirmer avec Claude les intégrations déjà annoncées, notamment F04.2/4, F17 fuseau, F18 et F22, et laisser #749 dans sa file. F19, F02.0–6 et F03.0–3 ne forment pas de nouvelles séries.
+1. **Éviter les doubles travaux.** Reconfirmer avec Claude les intégrations déjà annoncées, notamment F04.2/4, F17 fuseau, F18 et F22. #749 a été fusionnée depuis le relevé (`9755fa75`) : ne pas la rouvrir ; #760, #761 et #767 étaient encore ouvertes au relevé. F19, F02.0–6 et F03.0–3 ne forment pas de nouvelles séries.
 2. **Proposer après visa des unités de 2 ou 3 lots.** F20.1–2 avant F20.3–4 ; F11.2–3 avant F11.4, puis F11.6 ; F14.2–3 puis F14.4/R ; F07.8a précède F07.8b. F11.5 et F11.7 sont examinables séparément. Regrouper F07.7 avec un lot compatible seulement après contrôle des fichiers partagés.
 3. **Clore les écarts partiels d’abord sur des témoins.** Distinguer SVG/PNG du DXF de F10.5, valider deux/ trois niveaux pour F14.R et ne décider le complément DXF par niveau de F07.R qu’après validation du besoin. Les fondations de Cas 4 et des moteurs restent propriété de leurs fils.
 

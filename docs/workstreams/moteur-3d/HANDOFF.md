@@ -13,6 +13,7 @@ Mis à jour : 2026-12-06 (UTC).
 
 - Branche `claude/project-thread-38ykf3-docs` : B0f (couverture C01-C48), F17.0 (audit du socle solaire, livré par #680), relevés Planche C2.D8 et F08/F09 (`docs/planche/analyses/`). Documentation seule.
 - PR #757 (avec le relevé de la série 18, `docs/planche/analyses/RELEVE-SERIE-18.md`) ; aucune suite de code engagée par ces relevés.
+- 7.12, revue croisée Codex A (#692 7476198144) : preuve d'annulation F17 attribuée au seul job Chromium historique de #680 (les tests client n'annulent pas), résultat de #747 sur main ajouté (garde B9 maintenue), F10.C2 daté (#749 fusionnée `9755fa75`), portée des preuves C2.D8 et témoin C28 (`scenes-liste.test.ts`) précisés. Exception de rangement : l'audit F17.0 reste dans ce chantier parce qu'il conditionne B9 (consommateurs GeoData, Studio et Planche) ; les autres relevés Planche restent sous `docs/planche/analyses/`.
 
 ## Checkpoint CE-02 / CE-03, Voie B (7.12.2026)
 

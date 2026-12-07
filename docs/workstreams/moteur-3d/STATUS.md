@@ -9,7 +9,7 @@ Mis à jour : 2026-12-06 (UTC).
 ## Relevés documentaires (Dot, #692, 6.12.2026)
 
 - `ce-00/B0f-COUVERTURE-TESTS.md` : couverture de tests des mécanismes C01 à C48 (niveaux U, D, W, R, I ; exécution locale de Dot, 598 tests, aucun Chromium ni DB-3). Relevé, aucune décision.
-- `AUDIT-F17-0.md` : socle solaire F17 déjà livré par #680 ; ne pas réimplémenter.
+- `AUDIT-F17-0.md` : socle solaire F17 déjà livré par #680 ; ne pas réimplémenter. Seul rapport Planche rangé ici, par exception, parce qu'il conditionne B9. Corrigé le 7.12 après la revue de Codex A : l'annulation n'est prouvée que par le job Chromium historique de #680 ; #747 fusionnée (`6931a7eb`) atteint les trois dates en CI, avec Chromium à +60/+60/+60 et parité `Intl` ; le retour à GMT reste à qualifier.
 - Relevés Planche rangés sous `docs/planche/analyses/` : `releve-c2-d8.md` (C2.D8 après #740) et `releve-f08-f09.md` (F08.1-9, F09.7-9 : 4 livrés, 3 partiels, 5 absents). Aucun travail ouvert à partir de ces relevés seuls.
 
 ## CE-02 / CE-03, Voie B : lots B2 et B3 (7.12.2026)
