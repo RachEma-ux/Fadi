@@ -218,6 +218,12 @@ depuis des versions qualifiées seulement, puis SU-6c (rendu, niveaux affichés)
 SU-6b fusionné (#732). SU-6c sur `claude/geodata-su6c-client` (volet « Champs et récits », Alt+F). Prochaine action :
 SU-7 recette ; un vrai champ n'apparaîtra qu'avec une source qualifiée qui en publie (fiche + `champs/*.json`).
 
+## SU-7 — point de reprise (6 décembre 2026)
+
+SU-6c fusionné (#743). SU-7a sur `claude/geodata-su7-recette-p118` : recette `recette-p118.mjs` (CI : KML synthétique).
+Prochaine action : SU-7b, passage réel avec le fichier P.118 du maître d'ouvrage (`P118_KMZ`, `OUT` hors dépôt) ; mode
+d'emploi dans `source-universelle/SU-7/PLAN.md`.
+
 ## Colorgram CG-E — point de reprise (6 décembre 2026)
 
 CG-E1 (carte 2D) fusionné (#726). CG-E2 sur `claude/colorgram-cg-e2` : contrat commun des adaptateurs
