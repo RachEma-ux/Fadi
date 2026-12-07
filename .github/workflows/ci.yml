@@ -1229,6 +1229,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agencement-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-agencement-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la quincaillerie et des sorties d'atelier (F08.7, F08.8) — perçages en cercles, quincaillerie au débit, Maj+B 7, plan d'atelier Maj+S J, liste de commande A4 Maj+S Maj+J (apps/web/e2e/planche-atelier-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-atelier-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-atelier-bois.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de coupe (F08, lot 2) — porte Mise en page O et Maj+O, trait de scie saisi, placement guillotine, résumé et plan dans la vue, non évalué sans trait, plans-de-coupe.pdf (apps/web/e2e/planche-plan-decoupe.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

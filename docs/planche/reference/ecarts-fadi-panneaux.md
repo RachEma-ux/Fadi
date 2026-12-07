@@ -70,3 +70,12 @@ avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants e
   sourcées sont retenues ; un résultat trop court, trop complexe ou non sourcé est refusé. Ce n'est pas un assistant
   automatique d'implantation.
 - Détail et vérifications : `docs/planche/analyses/F08-AGENCEMENT-BOIS.md`.
+
+## § 7 — Quincaillerie et perçages (F08, lot 7)
+
+- **Quincaillerie et perçages** (Maj+B 7) : quincaillerie sourcée du catalogue bois, entraxes et positions saisis ; la
+  trame est saisie, aucun pas n'est implicite. Source absente, trame absente ou hors trame, trou hors panneau, profondeur
+  impossible ou superposition : refus motivé. Confirmer crée des cercles natifs et les perçages dans le panneau en un pas.
+- La quincaillerie entre à la liste de débit avec sa référence, sa version, sa source et sa quantité.
+- Sorties d'atelier (F08.8, menu par familles Maj+S) : plan d'atelier J, liste de commande A4 Maj+J.
+- Détail et vérifications : `docs/planche/analyses/F08-PERCAGES-SORTIES-ATELIER.md`.

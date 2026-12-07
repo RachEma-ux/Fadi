@@ -302,6 +302,7 @@ export interface ContexteOutil {
   /** F08.3 : cotes explicites et matière qualifiée par la vue native, sans valeur de repli. */
   readonly parametresCaisson?: import("./caisson.js").ParametresOutilCaisson;
   readonly parametresAgencement?: import("./agencement-bois.js").ParametresOutilAgencement;
+  readonly parametresPercagesBois?: import("./percages-bois.js").ParametresOutilPercagesBois;
   /** (Cas 4, lot C4) Fond choisi dans le panneau Fonds calés : visé en priorité là où des fonds se superposent. */
   readonly fondCourant?: string;
   /** (Lot 5) Balise choisie dans le panneau Balises ; absent = aucune. */

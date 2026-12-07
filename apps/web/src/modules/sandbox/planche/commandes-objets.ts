@@ -1664,3 +1664,15 @@ export function disponibilitePublication(id: IdCommandePublication, s: { readonl
   if (!s.choisie) return { disponible: false, motif: "planche.publication.motif.aucune" };
   return { disponible: true, motif: null };
 }
+
+/** (F08.8) Sorties d'atelier du bois : plan d'atelier coté (Maj+S, J) et liste de commande A4 (Maj+S, Maj+J). */
+export interface CommandeAtelierBois {
+  readonly id: "plan-atelier-bois" | "liste-commande-bois";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_ATELIER_BOIS: readonly CommandeAtelierBois[] = [
+  { id: "plan-atelier-bois", ...depuisRegistre("plan-atelier-bois"), libelle: "planche.atelier-bois.plan" },
+  { id: "liste-commande-bois", ...depuisRegistre("liste-commande-bois"), libelle: "planche.atelier-bois.commande" },
+];

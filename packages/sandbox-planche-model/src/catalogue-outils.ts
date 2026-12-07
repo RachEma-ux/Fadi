@@ -1331,6 +1331,15 @@ export const OUTILS: readonly Outil[] = [
   },
 
   {
+    id: "quincaillerie-percages", libelle: "Quincaillerie et perçages", libelleSketchUp: "—", famille: "dessin",
+    raccourci: null, emplacement: "grille",
+    etapes: [e("Target the top face of the board to drill.", "Visez la face supérieure du panneau à percer.", null, null, "aucune")],
+    modificateurs: [], inferences: ["sur-face"],
+    apresFin: "Les perçages qualifiés sont réalisés dans le panneau en un seul pas.",
+    offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 7", statutReleve: "fadi",
+  },
+
+  {
     id: "epaissir",
     libelle: "Épaissir",
     libelleSketchUp: "Thicken",

@@ -541,6 +541,8 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F08.8 : projection d’un caisson vivant, sans changer les scènes de la Planche. */
+  readonly atelierBois?: import("./atelier-bois-projection.js").FenetreAtelierBois;
   readonly id: string;
   /** Scène de la Planche ; `null` = vue de dessus. */
   readonly scene: Id | null;

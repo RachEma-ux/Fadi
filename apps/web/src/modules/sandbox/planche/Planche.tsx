@@ -868,7 +868,8 @@ import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
 import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
-import type { ParametresOutilAgencement, ParametresOutilCaisson } from "@parcours/sandbox-planche-model";
+import { creerPlanAtelierBois, dresserCommandeBois, entreeCommande, pdfCommandeBois, svgPercagesPanneau, type ParametresOutilAgencement, type ParametresOutilCaisson, type ParametresOutilPercagesBois } from "@parcours/sandbox-planche-model";
+import { BarrePercagesBois, libellePercagesBois, lirePercagesBois, videPercagesBois } from "./barre-percages-bois";
 import { BarreAgencementBois, lireAgencement, saisieAgencementVide } from "./barre-agencement-bois";
 import { BarreCaisson, saisieCaissonVide } from "./barre-caisson";
 import { lireCatalogueBois, type CatalogueCaisson } from "./bibliotheque-client";
@@ -1568,6 +1569,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
   const caissonRef = useRef<ParametresOutilCaisson | null>(null);
   const agencementRef = useRef<ParametresOutilAgencement | null>(null);
+  const percagesBoisRef = useRef<ParametresOutilPercagesBois | null>(null);
+  const [saisiePercagesBois, setSaisiePercagesBois] = useState(videPercagesBois);
   const [saisieAgencement, setSaisieAgencement] = useState(saisieAgencementVide);
   const [editionCaisson, setEditionCaisson] = useState<string | null>(null);
   const ouvrirCaissonRef = useRef<(id: string, modele: Modele) => boolean>(() => false);
@@ -1907,6 +1910,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       ...(caissonRef.current ? { parametresCaisson: caissonRef.current } : {}),
       ...(agencementRef.current ? { parametresAgencement: agencementRef.current } : {}),
+      ...(percagesBoisRef.current ? { parametresPercagesBois: percagesBoisRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
@@ -8783,7 +8787,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
   const outilCaissonActif = outilId === "caisson" || outilId === "boite-en-caisson";
   const outilAgencementActif = outilId === "facades-tiroirs" || outilId === "lineaire-niche";
-  const outilBoisActif = outilCaissonActif || outilAgencementActif;
+  const outilPercagesBoisActif = outilId === "quincaillerie-percages";
+  const outilBoisActif = outilCaissonActif || outilAgencementActif || outilPercagesBoisActif;
   useEffect(() => {
     if (!outilBoisActif) return;
     const ctrl = new AbortController();
@@ -8815,6 +8820,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const parametresAgencement = useMemo(() => outilAgencementActif ? lireAgencement(saisieAgencement,catalogueCaisson,outilId) : null,
     [outilAgencementActif,saisieAgencement,catalogueCaisson,outilId]);
   useEffect(() => { agencementRef.current = parametresAgencement; rafraichir(); }, [parametresAgencement,rafraichir]);
+  const parametresPercagesBois = useMemo(() => outilPercagesBoisActif ? lirePercagesBois(saisiePercagesBois,catalogueCaisson) : null,
+    [outilPercagesBoisActif,saisiePercagesBois,catalogueCaisson]);
+  useEffect(() => { percagesBoisRef.current=parametresPercagesBois; rafraichir(); }, [parametresPercagesBois,rafraichir]);
+  const cibleSvgBois = outilPercagesBoisActif ? (etatMachineRef.current as { dernier?:string } | null)?.dernier ?? vue.selection?.[0] : undefined;
+  const svgBoisCourant = cibleSvgBois ? svgPercagesPanneau(hist.present.modele,cibleSvgBois) : null;
   const parametresRampe = ((): ParametresOutilRampe | null => {
     const [largeur, pente, palier, epaisseur] = (["largeur", "pente", "palier", "epaisseur"] as const).map((c) => lireNombreSaisi(saisieRampe[c]));
     if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
@@ -15442,6 +15452,36 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   etatSelectionObjetsRef.current = etatSelectionObjets;
   executerObjetRef.current = executerObjet;
 
+  const commandesAtelierBois = (["plan-atelier-bois","liste-commande-bois"] as const).map(id=>{
+    const c=entreeCommande(id), estPlan=id==="plan-atelier-bois";
+    const ids=vue.selection??selectionRef.current;
+    const seul=ids.length===1&&dans===undefined?ids[0]:undefined;
+    const def=seul?hist.present.modele.definitions[hist.present.modele.racine.occurrences[seul]?.definition??""]:undefined;
+    const qualifie=def?.donnees?.bois?.format;
+    const nom=libellePercagesBois(estPlan?"plan":"commande");
+    return {id, picto:c.pictogramme, nom, raccourci:c.raccourci??"", motif:estPlan&&(readOnly||!qualifie||!["caisson/1","lineaire/1","tiroir/1"].includes(String(qualifie)))?libellePercagesBois("sourceAbsente"):null,
+      executer:()=>{
+        if(masqueesRef.current.has(`commande:${id}`))return;
+        const m=histRef.current.present.modele;
+        if(!estPlan){
+          const lignes=dresserCommandeBois(m,selectionRef.current);
+          if(!lignes.length){setMessage(libellePercagesBois("nonEvalue"));return;}
+          // Libellés du PDF : français source, anglais au dictionnaire (D-163).
+          const libelles={nom:t("planche.atelier-bois.pdf.nom"),type:t("planche.atelier-bois.pdf.type"),reference:t("planche.atelier-bois.pdf.reference"),quantite:t("planche.atelier-bois.pdf.quantite"),unite:t("planche.atelier-bois.pdf.unite"),source:t("planche.atelier-bois.pdf.source"),vide:t("planche.atelier-bois.pdf.vide"),pieces:t("planche.atelier-bois.pdf.pieces"),
+            genres:{facade:t("planche.atelier-bois.pdf.facade"),poignee:t("planche.atelier-bois.pdf.poignee"),coulisse:t("planche.atelier-bois.pdf.coulisse"),charniere:t("planche.atelier-bois.pdf.charniere"),taquet:t("planche.atelier-bois.pdf.taquet")}};
+          const pdf=pdfCommandeBois(lignes,libelles);
+          telechargerFichier(new Blob([Uint8Array.from(pdf)],{type:"application/pdf"}),"liste-commande-bois.pdf");
+          return;
+        }
+        if(readOnly||!seul)return;
+        let r=creerPlanAtelierBois(m,seul,20,nom);
+        if(!r.ok&&r.erreur==="echelle")r=creerPlanAtelierBois(m,seul,50,nom);
+        const pose=operationFeuille(r,nom,null);
+        if(pose?.ok){
+          setFeuilleChoisie(pose.id);setFenetreChoisie(null);setPanneau("feuilles");
+        }
+      }};
+  });
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandesListe = [
         ...COMMANDES_OBJETS.map((c) => {
@@ -15473,6 +15513,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteCommandeDecoupe(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.decoupe.motif.vide"), executer: () => executerDecoupe(c.id) };
         }),
+        ...commandesAtelierBois,
         // Extension « Contrôle et nettoyage » : mêmes disponibilités et exécution que la barre de son panneau.
         ...COMMANDES_CONTROLE.map((c) => {
           const d = disponibiliteCommandeControle(c.id);
@@ -17204,7 +17245,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           </header>
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
-              <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+              <>
+                <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+                {!masquees.has("commande:liste-commande-bois") && (() => {
+                  const selection=vue.selection??selectionRef.current;
+                  const selectionVide=reglagesDebit.portee==="selection"&&!selection.length;
+                  if(selectionVide)return null;
+                  const l=dresserCommandeBois(hist.present.modele,reglagesDebit.portee==="selection"?selection:[]);
+                  const q=l.filter(x=>x.genre!=="facade");
+                  return q.length>0&&<details data-planche-debit-quincaillerie>
+                    <summary>{libellePercagesBois("titre")} ({q.length})</summary>
+                    <ul>{q.map(x=><li key={`${x.genre}/${x.ref.id}@${x.ref.version}`} data-planche-debit-quincaillerie-ligne>
+                      {x.quantite} · {x.ref.id} · v{x.ref.version} · {x.ref.source}
+                    </li>)}</ul>
+                    <button type="button" className="button-secondary" onClick={()=>commandesAtelierBois.find(c=>c.id==="liste-commande-bois")?.executer()}>{libellePercagesBois("commande")}</button>
+                  </details>;
+                })()}
+              </>
             )}
             {panneau === "plan-decoupe" && (
               <PanneauPlanDecoupe decoupes={decoupes} lignes={lignesPanneaux} nomMatiere={nomMatiereDecoupe} reglages={reglagesDecoupe} onReglages={setReglagesDecoupe} portee={reglagesDebit.portee} onPortee={(p) => setReglagesDebit({ ...reglagesDebit, portee: p })} executer={executerDecoupe} disponibilite={disponibiliteCommandeDecoupe} />
@@ -19151,6 +19208,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           matieres={Object.values(hist.present.modele.annotations?.materiaux ?? {})} lecture={readOnly} valide={parametresAgencement !== null}
           confirmer={() => envoyer({ genre:"touche", touche:"Entree", etat:"enfoncee" })}/>
       )}
+      {outilPercagesBoisActif && <BarrePercagesBois s={saisiePercagesBois} onSaisie={setSaisiePercagesBois} catalogue={catalogueCaisson}
+        lecture={readOnly} valide={parametresPercagesBois!==null} onConfirmer={()=>envoyer({genre:"touche",touche:"Entree",etat:"enfoncee"})}
+        svgDisponible={svgBoisCourant!==null} onSvg={()=>{if(svgBoisCourant)telechargerFichier(new Blob([svgBoisCourant],{type:"image/svg+xml"}),"gabarit-percages.svg");}}/>}
       {outilId === "rampe" && (
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
       )}

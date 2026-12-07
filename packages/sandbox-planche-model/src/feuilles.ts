@@ -1,3 +1,4 @@
+import { estFenetreAtelierBois, projectionAtelierBois, TITRES_ATELIER_BOIS, VUES_ATELIER_BOIS } from "./atelier-bois-projection.js";
 /**
  * Feuilles de dessin de la Planche (cas 4 du catalogue des extensions, étape 6 : D7-F11-013, D7-F11-012, D7-F11-011). Pur :
  * ni React, ni DOM.
@@ -182,6 +183,7 @@ function estFenetre(v: unknown): v is FenetreVue {
 }
 /** (C2, D4a) Réglages de cotation : chaîne des niveaux et hauteur depuis le TN seulement sur une coupe. */
 function cotesD4aValides(w: Record<string, unknown>): boolean {
+  if (w["atelierBois"] !== undefined && (!estFenetreAtelierBois(w["atelierBois"]) || w["nature"] !== undefined || w["elevation"] !== undefined || w["scene"] !== null || w["coupe"] !== "aucune")) return false;
   if (w["cotesModele"] !== undefined && w["cotesModele"] !== false) return false;
   if (w["cotesFeuille"] !== undefined && !estCotesFeuille(w["cotesFeuille"])) return false;
   if (w["chainesNiveaux"] !== undefined && (!estChainesNiveaux(w["chainesNiveaux"]) || w["nature"] !== "coupe")) return false;
@@ -398,6 +400,26 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (f.toiture && verifierToiture(m, f.toiture)) return "descentes";
   if (!cotesD4aValides(f as unknown as Record<string, unknown>)) return "cotes";
   return null;
+}
+
+/** F08.8 : quatre fenêtres du même ouvrage et de la même échelle, en une opération. */
+export function creerPlanAtelierBois(m:Modele,occurrence:Id,echelle:number,nom="Plan d’atelier bois"):ResultatFeuille{
+  if (!echelleValide(echelle) || !projectionAtelierBois(m,{occurrence,vue:"face"},echelle)) return {ok:false,erreur:"absent"};
+  const numero="BOIS-"+String(Object.keys(m.annotations?.feuilles??{}).length+1);
+  const f=creerFeuille(m,{numero,nom});
+  if(!f.ok)return f;
+  const largeur=190,hauteur=232;
+  let modele=f.modele;
+  for(const [i,vue] of VUES_ATELIER_BOIS.entries()){
+    const v=projectionAtelierBois(m,{occurrence,vue},echelle);
+    const c=v?.plan.cadre;
+    if(!c || (c.max.x-c.min.x)*1000/echelle>largeur/2-15 || (c.max.y-c.min.y)*1000/echelle>hauteur/2-20)
+      return {ok:false,erreur:"echelle"};
+    const place=ajouterFenetre(modele,f.id,{scene:null,coupe:"aucune",echelle,x:15+(i%2)*largeur/2,y:15+Math.floor(i/2)*hauteur/2,atelierBois:{occurrence,vue}});
+    if(!place.ok)return place;
+    modele=place.modele;
+  }
+  return {ok:true,modele,id:f.id};
 }
 
 /** Ajoute une fenêtre de vue à une feuille (un pas) ; son identifiant est local à la feuille. */
@@ -725,6 +747,10 @@ export interface CoteProjetee {
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
 export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
+  if(w.atelierBois){
+    const a=projectionAtelierBois(m,w.atelierBois,w.echelle,o.separateur);
+    return a ? {scene:undefined,plan:a.plan,cotes:a.cotes} : {scene:undefined,plan:{traits:[],poches:[],cadre:null},cotes:[]};
+  }
   // (C2, D3b, D7-F11-060) Détail lié : la projection de sa source (même coupe, même modèle), rognée à son cadre.
   if (w.nature === "detail" && w.detail) {
     const d = w.detail;
@@ -909,6 +935,7 @@ function sommetsDistincts(l: readonly { readonly id: Id; readonly x: number; rea
 
 /** (C2, D5) Une référence explicite perdue ne doit pas produire silencieusement une autre vue. */
 export function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): boolean {
+  if(w.atelierBois)return !m.racine.occurrences[w.atelierBois.occurrence];
   if (w.nature === "detail" && w.detail) {
     const src = fenetres.find((x) => x.id === w.detail?.source);
     return !src || (src.nature !== "coupe" && src.nature !== "plan-etage") || vuePerimee(m, src, fenetres);
@@ -1185,7 +1212,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     const source = w.detail ? f.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0;
     const axo = w.nature === "axonometrie" && w.axo ? w.axo : undefined;
     const persp = w.nature === "perspective" && w.perspective ? w.perspective : undefined;
-    const titre = w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
+    const titre = w.atelierBois ? TITRES_ATELIER_BOIS[w.atelierBois.vue] : w.nature === "profil" && w.profil ? (w.profil.travers ? ld3.titreTravers : ld3.titreProfil) : w.nature === "toiture" ? ld3.titreToiture : axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
     // (C2, D3b, D7-F11-232) Gabarit de la coupe de rue : chaque ligne avec sa source, sinon « non évaluée » et en tirets.
     {
       for (const g of gabaritCoupe) {

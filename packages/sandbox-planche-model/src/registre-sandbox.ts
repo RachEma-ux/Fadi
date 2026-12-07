@@ -128,6 +128,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
   panneau: "fadi:panneau",
   caisson: "fadi:caisson",
+  "quincaillerie-percages": "fadi:quincaillerie-percages",
   "facades-tiroirs": "fadi:facades-tiroirs",
   "lineaire-niche": "fadi:lineaire-niche",
   "boite-en-caisson": "fadi:boite-en-caisson",
@@ -261,6 +262,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
   panneau: "Ctrl+Maj+Espace, Maj+B, 1",
   caisson: "Ctrl+Maj+Espace, Maj+B, 3",
+  "quincaillerie-percages": "Ctrl+Maj+Espace, Maj+B, 7",
   "facades-tiroirs": "Ctrl+Maj+Espace, Maj+B, 5",
   "lineaire-niche": "Ctrl+Maj+Espace, Maj+B, 6",
   "boite-en-caisson": "Ctrl+Maj+Espace, Maj+B, 4",
@@ -379,6 +381,8 @@ const commandes: EntreeSandbox[] = [
   // F08, lot 2 (validation 101) : optimiser la découpe des panneaux, exporter les plans de coupe ; porte Mise en page.
   c("optimiser-decoupe", "debit", "chart-treemap", "Ctrl+Maj+Espace, Maj+S, O", "outils", true),
   c("exporter-plans-decoupe", "debit", "layout-board", "Ctrl+Maj+Espace, Maj+S, Maj+O", "panneau-plan-decoupe", true),
+  c("plan-atelier-bois", "debit", "fadi:plan-atelier-bois", "Ctrl+Maj+Espace, Maj+S, J", "outils", true),
+  c("liste-commande-bois", "debit", "fadi:liste-commande-bois", "Ctrl+Maj+Espace, Maj+S, Maj+J", "outils", true),
   // Édition d'une pièce (L17) : bloc de la pièce dans l'Info entité.
   c("piece-section", "piece", "arrows-left-right", "Alt+Maj+S", "barre-piece"),
   c("piece-rotation", "piece", "rotate", "Alt+Maj+H", "barre-piece"),
