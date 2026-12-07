@@ -237,8 +237,8 @@ async function lireVueAgent(ctx:ContexteAgentPlanche,type:TypePont,plancheId:str
 export const propositionsAgents=creerFilePropositionsAgents({maintenant:Date.now,id:randomUUID,
   programmer:(fn,ms)=>{setTimeout(fn,ms).unref();}});
 async function donnerBaseProposition(cle:ClePropositionAgent){
-  const r=await pool.query<{version:number;modele:unknown;nom_jeton:string}>(
-    `SELECT p.version,p.modele,j.nom AS nom_jeton
+  const r=await pool.query<{version:number;modele:unknown;nom_jeton:string;incarnation:string}>(
+    `SELECT p.version,p.modele,p.incarnation,j.nom AS nom_jeton
        FROM sandbox_planches p JOIN sandbox_agents_jetons j ON j.proprietaire_id=p.proprietaire_id
        JOIN users u ON u.id=p.proprietaire_id
       WHERE p.proprietaire_id=$1 AND p.id=$2 AND j.id=$3 AND (j.planche_id IS NULL OR j.planche_id=p.id)
@@ -262,12 +262,12 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
     const demande=lireDemandeScriptAgent(brut);
     if(!demande||demande.versionBase!==b.version||!ciblesPorteeProposition(m,demande.portee))
       return {contenu:{etat:"refusee",motif:!demande?"invalide":demande.versionBase!==b.version?"perimee":"portee"},erreur:false};
-    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
       base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
   }else{
     const a=simulerPropositionAgent(m,b.version,brut);
     if(!a.ok)return {contenu:{etat:"refusee",motif:a.raison},erreur:false};
-    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,base:a.base,demande:a.demande,bilan:a.bilan});
+    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,demande:a.demande,bilan:a.bilan});
   }
 
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration}:{etat:"indisponible"},erreur:false};
@@ -276,7 +276,9 @@ export async function listerPropositionsAgent(compte:string,planche:string){
   const ds=propositionsAgents.lister(compte,planche);
   const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
   return ds.flatMap((d,i)=>b[i]?[{id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
-    demande:d.demande,bilan:d.bilan,perimee:b[i]!.version!==d.demande.versionBase}]:[]);
+    demande:d.demande,bilan:d.bilan,
+    // Issue indéterminée : la version a pu avancer par cette acceptation même ; seul le serveur tranche (réconciliation).
+    ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee:b[i]!.version!==d.demande.versionBase})}]:[]);
 }
 /** Rejouer ne donne jamais un nouvel accord : revalide les droits du jeton et dépose une nouvelle proposition. */
 export async function rejouerPropositionAgent(compte:string,planche:string,id:string):Promise<boolean>{
@@ -292,12 +294,12 @@ export async function rejouerPropositionAgent(compte:string,planche:string,id:st
   if(!demande)return false;
   if(demande.script!==undefined){
     if(!ciblesPorteeProposition(m,demande.portee))return false;
-    return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+    return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,
       base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
   }
   const a=simulerPropositionAgent(m,b.version,demande);
   if(!a.ok)return false;
-  return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,base:a.base,
+  return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,incarnation:b.incarnation,base:a.base,
     demande:a.demande,bilan:a.bilan});
 }
 

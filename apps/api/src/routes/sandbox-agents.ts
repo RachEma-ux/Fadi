@@ -93,12 +93,15 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
   if(!r)return void res.status(404).json({error:"not_found"});
   // Issue précédente indéterminée (COMMIT sans accusé ni relecture) : réconcilier sous le verrou du compte d'abord.
   if(r.indeterminee){
-    const rec=await reconcilierAcceptation(compte,d).catch(()=>undefined);
+    const rec=await reconcilierAcceptation(compte,d,r.donnees.incarnation).catch(()=>undefined);
     if(rec===undefined){r.fermer("indeterminee");return void res.status(503).json({error:"indeterminee"});}
+    // Planche retirée ou remplacée : son journal a pu disparaître avec elle, l'absence n'atteste plus rien. La
+    // proposition visait une édition qui n'existe plus : périmée, jamais rouverte (contre-revue #767).
+    if(rec==="autre"){r.fermer("perimee");return void res.status(409).json({error:"perimee"});}
     if(rec){r.fermer("appliquee");return void res.json(rec);}
     r.rouvrir();
   }
-  let c,commitEnvoye=false;
+  let c:PoolClient|undefined,commitEnvoye=false;
   try{
     c=await connexionAcceptation.ouvrir();
     await c.query("BEGIN");
@@ -115,12 +118,17 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     await c.query("COMMIT");r.fermer("appliquee");
     res.json({id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),incarnation:l.incarnation,modele:a.modele,libelle:a.libelle});
   }catch(e){
-    await c?.query("ROLLBACK").catch(()=>undefined);
+    // Rendre la connexion de la transaction perdue AVANT toute relecture : avec un pool d'une connexion, la relecture
+    // attendrait sinon la connexion qu'elle-même retient (contre-revue #767). Une connexion en échec est détruite.
+    const perdue=c;c=undefined;
+    await perdue?.query("ROLLBACK").catch(()=>undefined);
+    perdue?.release(true);
     // Accusé de COMMIT perdu (connexion coupée) : l'écriture a pu avoir lieu. Le journal est écrit dans la même
     // transaction que la Planche ; on le relit sur une connexion fraîche (compte, Planche, ID, empreinte) avant de
     // rouvrir la proposition, sinon un nouvel essai la dirait « périmée » alors qu'elle est appliquée (revue de #767).
     if(commitEnvoye){
-      const ecrite=await reconcilierAcceptation(compte,d).catch(()=>undefined);
+      const ecrite=await reconcilierAcceptation(compte,d,r.donnees.incarnation).catch(()=>undefined);
+      if(ecrite==="autre"){r.fermer("perimee");throw e;}
       if(ecrite){r.fermer("appliquee");return void res.json(ecrite);}
       // Relecture impossible : l'issue est inconnue, distincte d'une absence attestée. La proposition n'est ni rouverte
       // ni listée ; le prochain essai la réconcilie sous verrou avant toute nouvelle écriture.
@@ -132,14 +140,20 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
 /**
  * Relit, hors de la transaction perdue, si l'acceptation a été validée : la ligne du journal fait foi. Connexion fraîche
  * et verrou du compte (le même que l'acceptation) : une absence lue ici est attestée, pas une écriture encore en vol.
- * `null` = absence attestée ; une erreur = issue inconnue.
+ * `null` = absence attestée sur l'incarnation d'origine ; `"autre"` = Planche retirée ou remplacée (rien d'attestable) ;
+ * une erreur = issue inconnue.
  */
-async function reconcilierAcceptation(compte:string,d:{planche:string;id:string;empreinte:string}){
+async function reconcilierAcceptation(compte:string,d:{planche:string;id:string;empreinte:string},incarnation:string|undefined){
   const c=await connexionAcceptation.ouvrir();
   try{
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
-    const r=await lireAcceptation(c,compte,d);
+    let r:Awaited<ReturnType<typeof lireAcceptation>>|"autre"=await lireAcceptation(c,compte,d);
+    if(r===null){
+      // L'absence du journal n'atteste une non-écriture que sur l'incarnation d'origine (même ligne de Planche).
+      const p=await c.query<{incarnation:string}>("SELECT incarnation FROM sandbox_planches WHERE proprietaire_id=$1 AND id=$2",[compte,d.planche]);
+      if(incarnation===undefined||p.rows[0]?.incarnation!==incarnation)r="autre";
+    }
     await c.query("COMMIT");
     return r;
   }catch(e){await c.query("ROLLBACK").catch(()=>undefined);throw e;}
