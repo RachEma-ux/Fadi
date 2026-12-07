@@ -167,7 +167,8 @@ for (const [genre, largeur] of Object.entries(largeurBaieTemoin)) {
   const texte = (await baie.count()) === 1 ? (await baie.textContent()) ?? "" : "";
   check(`largeur mesurée dans le PNG (${genre}) : ${largeur.toFixed(2)} m`,
     // Jeton numérique complet (« Porte 0,90 m ») : une sous-chaîne accepterait aussi « 10,90 » (revue Codex de #760).
-    (texte.match(/(\d+(?:,\d+)?)\s*m\b/g) ?? []).map((x) => x.replace(/\s*m$/, "")).join("|") === largeur.toFixed(2).replace(".", ","), texte);
+    // Le signe fait partie du jeton (revue #760) : « -0,90 » ou « −0,90 » ne passent pas pour « 0,90 ».
+    (texte.match(/[-\u2212]?\d+(?:,\d+)?\s*m\b/g) ?? []).map((x) => x.replace(/\s*m$/, "")).join("|") === largeur.toFixed(2).replace(".", ","), texte);
 }
 check("écart au trait affiché au mm (sous 5 mm)", l.every((x) => x.ecart < 5));
 check("propositions dessinées sur le fond : une en cours, quatre à venir", JSON.stringify(await page.evaluate(() => window.fadiPlanche.propositionsMurs())) === JSON.stringify({ "a-venir": 4, courante: 1, baies: l[0].baies.length }), JSON.stringify(await page.evaluate(() => window.fadiPlanche.propositionsMurs())));
