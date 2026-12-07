@@ -17,6 +17,8 @@ export type ReponseVueAgent= {readonly type:"refus"}
 export interface PropositionAgentLue {
   readonly id:string;readonly empreinte:string;readonly base:string;readonly expiration:number;readonly nomJeton:string;
   readonly demande:DemandePropositionAgent;readonly bilan:BilanProposition;readonly perimee:boolean;
+  /** Acceptation précédente d'issue inconnue : le serveur la réconcilie avant tout nouvel essai. */
+  readonly indeterminee?:true;
 }
 export interface JournalPropositionAgent {
   readonly id:string;readonly empreinte:string;readonly demande:DemandePropositionAgent;readonly acteur:"agent";readonly date:string;

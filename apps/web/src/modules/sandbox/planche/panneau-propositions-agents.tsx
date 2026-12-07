@@ -75,6 +75,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
         <div key={k}><dt>{t(`planche.agents.proposition.${k}`)} : {p.bilan[k].length}</dt>
         <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!!raison} key={id} onClick={()=>surbrillance(p,id)}>{id}</button>)}</dd></div>)}
       </dl>}
+      {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
       <button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>
       <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>

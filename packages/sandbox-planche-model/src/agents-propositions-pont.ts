@@ -16,23 +16,27 @@ export interface PropositionEnAttente extends ClePropositionAgent {
   readonly expiration:number;
   readonly nomJeton:string;
   readonly base:string;
+  /** Incarnation de la Planche lue à la proposition : seule elle permet d'attester l'absence d'une écriture (revue #767). */
+  readonly incarnation?:string;
   readonly demande:DemandePropositionAgent;
   readonly bilan:BilanProposition;
 }
 /**
  * `indeterminee` (revue de #767) : COMMIT envoyé, accusé perdu et relecture impossible. L'issue n'est ni « appliquée » ni
- * « absente » : la proposition n'est plus listée ni rouverte ; la prochaine acceptation la réconcilie d'abord sous le
- * verrou du compte. Vers l'agent, elle reste « attente » (aucun verdict humain connu).
+ * « absente » : la proposition reste listée, marquée, pour que la personne puisse réessayer ; la prochaine acceptation la
+ * réconcilie d'abord sous le verrou du compte. Vers l'agent, elle reste « attente » (aucun verdict humain connu).
  */
 export type VerdictPropositionAgent="attente"|"appliquee"|"refusee"|"perimee"|"indeterminee"|"indisponible";
 const meme=(a:ClePropositionAgent,b:ClePropositionAgent)=>a.compte===b.compte&&a.jeton===b.jeton&&a.planche===b.planche;
 export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>string;programmer:(fn:()=>void,ms:number)=>void}){
-  type Etat={d:PropositionEnAttente;v:Exclude<VerdictPropositionAgent,"indisponible">;reservation:symbol|null};
+  // `echeance` : échéance effective. Une issue indéterminée reçoit une échéance de reprise : l'accord humain a été donné
+  // avant l'échéance initiale, une absence attestée plus tard doit laisser réessayer (contre-revue #767).
+  type Etat={d:PropositionEnAttente;v:Exclude<VerdictPropositionAgent,"indisponible">;reservation:symbol|null;echeance:number};
   const demandes=new Map<string,Etat>();
   const nettoyer=()=>{
     const maintenant=o.maintenant();
     // Une issue indéterminée n'expire pas : elle attend sa réconciliation (bornée par le plafond global).
-    for(const [id,e] of demandes)if(!e.reservation&&e.v!=="indeterminee"&&e.d.expiration<=maintenant)demandes.delete(id);
+    for(const [id,e] of demandes)if(!e.reservation&&e.v!=="indeterminee"&&e.echeance<=maintenant)demandes.delete(id);
   };
   return {
     ajouter(d:Omit<PropositionEnAttente,"id"|"expiration">):PropositionEnAttente|null{
@@ -41,13 +45,15 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
       const id=o.id(),expiration=o.maintenant()+DUREE_PROPOSITION_AGENT_MS;
       if(demandes.has(id))return null;
       const p={...d,id,expiration};
-      demandes.set(id,{d:p,v:"attente",reservation:null});
+      demandes.set(id,{d:p,v:"attente",reservation:null,echeance:expiration});
       o.programmer(nettoyer,DUREE_PROPOSITION_AGENT_MS);
       return p;
     },
-    lister(compte:string,planche:string){
+    /** Les issues indéterminées restent listées (marquées) : le panneau garde la proposition et son bouton de reprise. */
+    lister(compte:string,planche:string):(PropositionEnAttente&{readonly indeterminee?:true})[]{
       nettoyer();
-      return [...demandes.values()].flatMap(e=>e.v==="attente"&&!e.reservation&&e.d.compte===compte&&e.d.planche===planche?[e.d]:[]);
+      return [...demandes.values()].flatMap(e=>(e.v==="attente"||e.v==="indeterminee")&&!e.reservation&&e.d.compte===compte&&e.d.planche===planche?
+        [e.v==="indeterminee"?{...e.d,expiration:e.echeance,indeterminee:true as const}:{...e.d,expiration:e.echeance}]:[]);
     },
     statut(cle:ClePropositionAgent,id:string):VerdictPropositionAgent{
       nettoyer();const e=demandes.get(id);
@@ -64,13 +70,18 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
         donnees:e.d,
         /** Issue d'une acceptation précédente inconnue : à réconcilier avant tout nouvel essai. */
         indeterminee:e.v==="indeterminee",
-        /** Absence de l'écriture attestée sous verrou : la proposition redevient applicable. */
-        rouvrir:()=>{if(e.reservation===reservation&&e.v==="indeterminee")e.v="attente";},
-        courante:()=>e.reservation===reservation&&e.v==="attente"&&o.maintenant()<e.d.expiration,
+        /** Absence de l'écriture attestée sous verrou (même incarnation) : la proposition redevient applicable. */
+        // Le nouvel accord humain ouvre une fenêtre neuve : une absence attestée après l'échéance initiale laisse
+        // appliquer, au lieu d'un « indisponible » sans appel (contre-revue #767).
+        rouvrir:()=>{if(e.reservation===reservation&&e.v==="indeterminee"){e.v="attente";e.echeance=Math.max(e.echeance,o.maintenant()+DUREE_PROPOSITION_AGENT_MS);}},
+        courante:()=>e.reservation===reservation&&e.v==="attente"&&o.maintenant()<e.echeance,
         fermer:(v:Exclude<VerdictPropositionAgent,"indisponible">)=>{
           if(e.reservation!==reservation)return;
           e.reservation=null;
-          if(e.v==="attente"||e.v==="indeterminee")e.v=v;
+          if(e.v==="attente"||e.v==="indeterminee"){
+            if(v==="indeterminee"&&e.v==="attente")e.echeance=Math.max(e.echeance,o.maintenant()+DUREE_PROPOSITION_AGENT_MS);
+            e.v=v;
+          }
           nettoyer();
         },
       };

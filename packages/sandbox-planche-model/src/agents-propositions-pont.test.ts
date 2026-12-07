@@ -19,24 +19,26 @@ describe("file des propositions explicites",()=>{
     expect(a.statut(k,p.id)).toBe("appliquee");
     expect(a.reserver("a","p1",p.id,"sha")).toBeNull();
   });
-  it("issue indéterminée (revue de #767) : ni listée ni rouverte, « attente » vers l'agent, sans expiration, réconciliable",()=>{
+  it("issue indéterminée (revue de #767) : listée et marquée, « attente » vers l'agent, sans expiration, réconciliable",()=>{
     let t=0;
     const a=creerFilePropositionsAgents({maintenant:()=>t,id:()=>"x",programmer:()=>{}});
     const p=a.ajouter(data)!;
     const r=a.reserver("a","p1",p.id,"sha")!;
     expect(r.indeterminee).toBe(false);
     r.fermer("indeterminee");
-    expect(a.lister("a","p1")).toEqual([]);
+    // Le panneau la garde avec son bouton de reprise (contre-revue #767).
+    expect(a.lister("a","p1")).toMatchObject([{id:p.id,indeterminee:true}]);
     expect(a.statut(k,p.id)).toBe("attente");
     a.revoquer("a","j1");
     t+=DUREE_PROPOSITION_AGENT_MS*2;
     const r2=a.reserver("a","p1",p.id,"sha")!;
     expect(r2.indeterminee).toBe(true);
     expect(r2.courante()).toBe(false);
+    // Absence attestée après l'échéance initiale : le nouvel accord ouvre une fenêtre neuve.
     r2.rouvrir();
     expect(r2.indeterminee).toBe(true);
+    expect(r2.courante()).toBe(true);
     r2.fermer("appliquee");
-    // Réconciliée après l'échéance : elle n'est plus réservable (le verdict expiré n'est plus conservé).
     expect(a.reserver("a","p1",p.id,"sha")).toBeNull();
     const q=creerFilePropositionsAgents({maintenant:()=>0,id:()=>"y",programmer:()=>{}});
     const pq=q.ajouter(data)!;
