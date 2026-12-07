@@ -53,7 +53,7 @@ function confirmer(e: Etat, ctx: ContexteOutil, boite: boolean): Transition<Etat
     ? modifierCaissonNatif(ctx.modele, p.edition, c, p.matiere, ctx.dans)
     : boite ? e.cible && convertirBoiteEnCaisson(ctx.modele, e.cible.id, e.cible.axes, c, p.matiere, ctx.dans)
     : e.origine && poserCaissonNatif(ctx.modele, local(ctx,repere(ctx,e.origine)), c, p.matiere, ctx.dans);
-  if (!donnees?.ok) return { etat:{ ...e, erreur:INVALIDE } };
+  if (!donnees?.ok) return { etat:{ ...e, erreur:donnees?.motif === "percages" ? "Ce caisson contient des perçages. Sa régénération est bloquée pour les conserver." : INVALIDE } };
   return { etat:initial(), modele:donnees.modele, operation:p.edition ? "Modifier le caisson" : boite ? "Boîte en caisson" : "Caisson", selection:[donnees.occurrence] };
 }
 export function viserBoite(ctx: ContexteOutil, ev: Extract<EvenementOutil, { genre:"clic" }>): Etat["cible"] {

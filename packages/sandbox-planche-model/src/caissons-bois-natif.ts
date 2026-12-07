@@ -21,7 +21,7 @@ export interface MatiereCaisson {
 }
 export type PoseCaisson =
   | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly definition: Id }
-  | { readonly ok: false; readonly motif: "cotes" | "fond" | "repartition" | "assise" | "repere" | "matiere" | "selection" | "assemblage" };
+  | { readonly ok: false; readonly motif: "cotes" | "fond" | "repartition" | "assise" | "repere" | "matiere" | "selection" | "assemblage" | "percages" };
 
 const NOMS: Readonly<Record<PanneauCaisson["role"], string>> = {
   "joue-gauche": "Joue gauche", "joue-droite": "Joue droite", bas: "Dessous", haut: "Dessus", fond: "Fond", etagere: "Étagère", separation: "Séparation", socle: "Socle", pied: "Pied",
@@ -124,6 +124,16 @@ export function modifierCaissonNatif(
   const occ = contexte(m, dans).occurrences[id];
   const definition = occ ? m.definitions[occ.definition] : undefined;
   if (!occ || occ.verrouille || definition?.donnees?.bois?.format !== "caisson/1") return { ok: false, motif: "selection" };
+  // N'efface jamais des perçages déjà posés lorsqu'on régénère le corps.
+  const vus=new Set<Id>();
+  const perces=(id:Id):boolean=>{
+    if(vus.has(id))return false;
+    vus.add(id);
+    const x=m.definitions[id];
+    if(!x)return false;
+    return x.donnees?.["bois-percages"]?.format==="bois-percages/1" || Object.values(x.contenu.occurrences).some(o=>perces(o.definition));
+  };
+  if(perces(occ.definition))return {ok:false,motif:"percages"};
   // Une façade ou poignée versionnée doit suivre la nouvelle emprise ; un refus ne laisse pas un meuble incomplet.
   const facades=Object.values(definition.contenu.occurrences).filter(o=>m.definitions[o.definition]?.donnees?.bois?.format==="facades/1");
   if(facades.length>1 || facades[0]?.verrouille)return {ok:false,motif:"assemblage"};
