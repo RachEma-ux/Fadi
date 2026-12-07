@@ -1,5 +1,15 @@
 # État — Studio
 
+## Checkpoint 2026-12-07 — S03, site ↔ programme et scénarios (série 20 D1)
+
+- Candidat sur la branche d’intégration Studio S01/S02, à intégrer via Claude. Les Outils d’analyse lisent le
+  résumé natif du site lié au compte/projet et la provenance du programme courant, sans modification ni cache
+  persistant. La relecture, le refus ou le changement de projet retirent toute ancienne donnée affichée.
+- Deux scénarios exploratoires locaux, VAN/TRI S02 réutilisés, écarts seulement dans un cadre commun. Le
+  résumé du site natif ne contient pas de limite d’emprise qualifiée : l’état reste non évalué.
+- Voir [maquette et contrat de recette](S03-MAQUETTE.md). Pas de retouche des cartes, des domaines, de GeoData,
+  du Parcours ou du contrat K5 ; ni CI ni déploiement initialisés localement.
+
 ## Checkpoint 2026-11-26 (heure suisse 16:10) — Planche 3D : pousser / tirer à la SketchUp et export direct vers Blender
 
 - Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu.

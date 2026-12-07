@@ -380,6 +380,9 @@ try {
   check("la redirection remplace l'ancienne adresse dans l'historique", new URL(page.url()).pathname === "/accueil", page.url());
 
   // 3. Carte « 00 Sandbox » de la Console : un simple lien vers /sandbox.
+  const appelsAnalyseConsole = [];
+  const observerAnalyseConsole = (r) => { if (/^\/projects\/[^/]+\/(?:programme|steps\/1\/site\/site-projet)(?:\/|$)/.test(new URL(r.url()).pathname)) appelsAnalyseConsole.push(r.url()); };
+  page.on("request", observerAnalyseConsole);
   await page.goto(`${BASE}/studio/console`);
   const analyseSite = page.locator("[data-studio-analyse-site]");
   await analyseSite.locator("summary").press("Enter");
@@ -408,6 +411,9 @@ try {
   await economie.locator("[data-studio-scenario-effacer]").click();
   check("S02 : réinitialisation locale, aucune hypothèse retenue", (await economie.locator("[data-studio-scenario-devise]").inputValue()) === "");
   await economie.locator("summary").press("Enter");
+  check("S03 : la Console sans projet ne lit ni programme ni site et ne montre aucun comparateur",
+    appelsAnalyseConsole.length === 0 && await page.locator("[data-studio-comparaison-scenarios]").count() === 0);
+  page.off("request", observerAnalyseConsole);
   const carte = page.locator('[data-studio-console-carte="sandbox"]');
   check("carte « 00 Sandbox » : lien vers /sandbox", (await carte.getAttribute("href")) === "/sandbox", await carte.getAttribute("href"));
   surSandbox = true;

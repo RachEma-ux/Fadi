@@ -17,14 +17,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { StudioPhaseWorkflow } from "@parcours/atelier-model";
 import { api, ApiError, type StudioVariantSummary } from "../../lib/api";
-import { estRefusStudio, libelleRoleStudio, relancerSaufRefus, useProjetStudio } from "./contexte/facade-contexte";
+import { estRefusStudio, libelleRoleStudio, relancerSaufRefus, useCompteStudio, useProjetStudio } from "./contexte/facade-contexte";
 import type { DomaineStudio } from "./domaines/definitions";
 import { LOCALE } from "../../lib/i18n";
 import { cheminAccueilStudio, cheminComparaisonStudio, cheminConsoleStudio, cheminEtudeStudio, cheminOutilConsoleStudio, cheminProjetStudio, cheminSandboxStudio, cheminVarianteStudio, estRouteConsole, lireRouteStudio, type RouteConsoleStudio } from "./routes-studio";
 import { definitionDomaine, libelleNumeroteDomaine } from "./domaines/definitions";
 import { ConsoleStudio } from "./console/ConsoleStudio";
-import { AnalyseSiteProjet, type EtatEtudes } from "./etudes/AnalyseSiteProjet";
-import { AnalyseEconomique } from "./etudes/AnalyseEconomique";
+import type { EtatEtudes } from "./etudes/AnalyseSiteProjet";
+import { OutilsAnalyseProjet } from "./etudes/OutilsAnalyseProjet";
 import { StudioRefus } from "./studio-ecrans";
 import { DemarrageStudio, PlancheDifferee } from "./chargement/DemarrageStudio";
 import { PageComparaison } from "./comparaison/PageComparaison";
@@ -247,6 +247,7 @@ const actions = { display: "flex", flexWrap: "wrap", gap: 6 } as const;
 
 function StudioProjet({ projectId, archives }: { projectId: string; archives: boolean }) {
   const projet = useProjetStudio(projectId);
+  const compte = useCompteStudio();
   const [creation, setCreation] = useState(false);
   const accessible = projet.etat === "pret";
   const client = useQueryClient();
@@ -268,11 +269,7 @@ function StudioProjet({ projectId, archives }: { projectId: string; archives: bo
         <h1>Études du projet</h1>
         {!lecteur && <button type="button" className="studio-bouton-principal" aria-expanded={creation} onClick={() => setCreation((c) => !c)} disabled={etudes.isError} data-studio-nouvelle-etude>Nouvelle étude</button>}
       </header>
-      <section aria-label="Outils d’analyse" data-studio-outils-analyse>
-        <h2>Outils d’analyse</h2>
-        <AnalyseSiteProjet etat={etatAnalyse} />
-        <AnalyseEconomique key={p.id} etat={etatAnalyse} />
-      </section>
+      {compte.id && <OutilsAnalyseProjet key={JSON.stringify([compte.id, p.id])} compteId={compte.id} projectId={p.id} etudes={etatAnalyse} />}
       {!lecteur && creation && <NouvelleEtude projectId={p.id} surAnnuler={() => setCreation(false)} />}
       {lecteur && <p data-studio-lecture-seule>Lecture seule : la création d’études est réservée au propriétaire et aux éditeurs.</p>}
       <BasculeArchives archives={archives} vers={(a) => cheminProjetStudio(p.id, { archives: a })} />

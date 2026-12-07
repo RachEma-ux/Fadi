@@ -1,3 +1,5 @@
+import type { ReactNode, Ref } from "react";
+import type { SiteProjetResume } from "../../../lib/api";
 import { Link } from "react-router-dom";
 import { cheminAccueilStudio, cheminEtudeStudio } from "../routes-studio";
 
@@ -7,12 +9,19 @@ export type EtatEtudes =
   | { readonly type: "chargement" | "indisponible" }
   | { readonly type: "prete"; readonly projectId: string; readonly etudes: readonly Etude[] };
 
-/** S01, interface seule. Ce composant ne charge pas de projet et n'interroge ni GeoData ni le catalogue G25. */
-export function AnalyseSiteProjet({ etat }: { etat: EtatEtudes }) {
+export type EtatSiteAnalyse =
+  | { readonly type: "chargement" | "indisponible" }
+  | { readonly type: "lu"; readonly resume: Pick<SiteProjetResume, "nom" | "revision"> | null };
+
+/** La source est injectée par la page projet autorisée ; aucune lecture depuis cette rubrique ni depuis la Console. */
+export function AnalyseSiteProjet({ etat, site, detailsRef, children }: {
+  etat: EtatEtudes; site?: EtatSiteAnalyse; detailsRef?: Ref<HTMLDetailsElement>; children?: ReactNode;
+}) {
   return (
-    <details data-studio-analyse-site>
+    <details ref={detailsRef} data-studio-analyse-site>
       <summary>Analyse du Site de Projet</summary>
       <h3>Source et état du site</h3>
+      {site && <ResumeSite site={site} />}
       <p data-studio-analyse-site-source>Non évaluée</p>
       <p>Le site ne dispose pas encore de données qualifiées pour cette analyse.</p>
       <dl data-studio-analyse-site-rubriques>
@@ -20,9 +29,20 @@ export function AnalyseSiteProjet({ etat }: { etat: EtatEtudes }) {
         <div><dt>Contexte</dt><dd>Non évaluée</dd></div>
         <div><dt>Contraintes</dt><dd>Non évaluée</dd></div>
       </dl>
+      {children && <><h3 tabIndex={-1} data-studio-contraintes-site-titre>Contraintes du site</h3>
+        <p>Limite d’emprise qualifiée indisponible.</p>{children}</>}
       <EtudesAnalyse etat={etat} />
     </details>
   );
+}
+
+function ResumeSite({ site }: { site: EtatSiteAnalyse }) {
+  if (site.type === "chargement") return <p role="status">Lecture du site de projet…</p>;
+  if (site.type === "indisponible") return <p role="alert">Site de projet indisponible ou accès refusé.</p>;
+  if (site.type === "lu" && site.resume) return <p data-studio-analyse-site-revision={site.resume.revision}>
+    <span>Source : site de projet enregistré</span> · <strong translate="no">{site.resume.nom}</strong> · <span>Révision</span> <span translate="no">{site.resume.revision}</span>
+  </p>;
+  return <p>Aucun site de projet enregistré pour ce projet.</p>;
 }
 
 /** Liens strictement issus du dossier déjà autorisé par la page hôte. */

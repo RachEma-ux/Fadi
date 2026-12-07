@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { EtudesAnalyse, type EtatEtudes } from "./AnalyseSiteProjet";
 import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "./scenario-economique";
@@ -7,7 +7,7 @@ const RUBRIQUES = ["Démographie", "Besoins et demande", "Marché", "Programmati
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 
 /** S02 : étude sans donnée G23/G24 ; aucune simulation n'est enregistrée ni diffusée. */
-export function AnalyseEconomique({ etat }: { etat: EtatEtudes }) {
+export function AnalyseEconomique({ etat, detailsRef, children }: { etat: EtatEtudes; detailsRef?: Ref<HTMLDetailsElement>; children?: ReactNode }) {
   const [devise, setDevise] = useState("");
   const [periode, setPeriode] = useState<PeriodeScenario | "">("");
   const [taux, setTaux] = useState("");
@@ -18,9 +18,9 @@ export function AnalyseEconomique({ etat }: { etat: EtatEtudes }) {
   });
   const reinitialiser = () => { setDevise(""); setPeriode(""); setTaux(""); setFlux(["", ""]); };
   return (
-    <details data-studio-analyse-economique>
+    <details ref={detailsRef} data-studio-analyse-economique>
       <summary>Analyse Économique</summary>
-      <h3>Sources et statut</h3>
+      <h3 tabIndex={detailsRef ? -1 : undefined} data-studio-analyse-economique-titre={detailsRef ? "" : undefined}>Sources et statut</h3>
       <p>Les données démographiques et de marché ne sont pas encore qualifiées.</p>
       <dl data-studio-analyse-economique-rubriques>
         {RUBRIQUES.map((r) => <div key={r}><dt>{r}</dt><dd>Non évaluée</dd></div>)}
@@ -48,6 +48,7 @@ export function AnalyseEconomique({ etat }: { etat: EtatEtudes }) {
         {triPourcent === null && <p>Le TRI ne s’affiche que si les flux saisis permettent de déterminer un taux unique.</p>}
       </fieldset>
       <p><strong>Recommandation</strong> : <span>Aucune décision n’est déduite automatiquement des résultats.</span></p>
+      {children}
       <EtudesAnalyse etat={etat} />
     </details>
   );

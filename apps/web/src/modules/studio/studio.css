@@ -48,3 +48,32 @@
 .studio-etat-contenu-a-recalculer, .studio-etat-contenu-en-calcul { font-style: italic; }
 .studio-etat-contenu-echec { border-style: dashed; font-weight: 600; }
 .studio-etat-contenu-non-applicable { opacity: 0.8; }
+
+/* S03 : deux scénarios dans les outils du projet, sans modifier les cartes ou les domaines. */
+.studio-s03-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.studio-s03-scenario {
+  min-inline-size: 0;
+  display: grid;
+  align-content: start;
+  gap: .5rem;
+}
+.studio-s03-scenario label { display: grid; gap: .25rem; }
+.studio-s03-scenario label > :is(input, textarea, select) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.studio-s03-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.studio-s03-programme { overflow-wrap: anywhere; }
+.studio-s03-table { max-inline-size: 100%; overflow-x: auto; }
+.studio-s03-table table { width: 100%; min-width: 30rem; border-collapse: collapse; }
+.studio-s03-table :is(th, td) { text-align: start; vertical-align: top; padding: .5rem; border-block-end: 1px solid currentColor; overflow-wrap: anywhere; }
+/***** La légende reste ancrée au bord lisible sur petit écran. *****/
+.studio-s03-table caption { text-align: start; padding-block: .5rem; }
+.studio-s03-indication-mobile { display: none; }
+@media (max-width: 600px) { .studio-s03-indication-mobile { display: block; } }

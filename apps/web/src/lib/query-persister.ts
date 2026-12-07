@@ -14,7 +14,7 @@ import { demanderPersistanceStockage } from "./persistance-stockage";
 export const QUERY_CACHE_VERSION = "fadi-queries-1";
 
 /** Premières clés des requêtes jamais déshydratées dans IndexedDB. */
-export const NON_PERSISTED_QUERIES: readonly string[] = ["auth", "account", "admin", "support-grants", "journal-projet", "invitations-recues", "invitation-apercu", "controle-approbation"];
+export const NON_PERSISTED_QUERIES: readonly string[] = ["auth", "account", "admin", "support-grants", "journal-projet", "invitations-recues", "invitation-apercu", "controle-approbation", "studio-analyse-programme", "studio-analyse-site"];
 
 interface QueryPersistenceState { failedProjects: readonly string[]; error: string | null; saving: boolean }
 let queryPersistenceState: QueryPersistenceState = { failedProjects: [], error: null, saving: false };

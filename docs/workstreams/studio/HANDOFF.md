@@ -1,5 +1,14 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-07 — S03, site ↔ programme et scénarios (série 20 D1)
+
+- Appliquer après S01/S02 sur `9342b196`. Conserver les entrées FR/EN cumulées avec D2 sans écraser le
+  dictionnaire. Recette : `node apps/web/e2e/studio-s03-scenarios.mjs` avec application et base jetables,
+  puis témoins de non-régression `studio-exemple-p118.mjs` et `sandbox-module.mjs`.
+- La limite synthétique de 330 m² n’est testée que dans le comparateur pur. Ne pas l’activer, ni substituer
+  une contenance ou une cible issue de P.118. Une éventuelle source qualifiée future devra fournir au moins
+  nature, unité, source, révision et limite contrôlée. Aucun scénario exploratoire ne devient une décision.
+
 ## Checkpoint 2026-11-26 (heure suisse 16:10) — Planche 3D : pousser / tirer à la SketchUp et export direct vers Blender
 
 - Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu.

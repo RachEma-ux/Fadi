@@ -95,6 +95,11 @@ try {
   check("S01 : l’analyse renvoie à l’étude du projet courant sans qualifier le site",
     (await analyseSite.locator("[data-studio-analyse-site-etudes] a").evaluateAll((liens) => liens.map((a) => a.getAttribute("href")))).includes(attendu) &&
       (await analyseSite.locator("[data-studio-analyse-site-source]").textContent()) === "Non évaluée");
+  const sourceProgramme = analyseSite.locator('[data-studio-programme-provenance="exemple"]');
+  await sourceProgramme.waitFor({ state: "visible" });
+  check("S03 : P.118 sourcé comme référence protégée, jamais comme donnée opérationnelle",
+    (await sourceProgramme.textContent())?.includes("Exemple de référence en lecture seule") &&
+      (await sourceProgramme.textContent())?.includes("Approbation non attestée"));
   await analyseSite.locator("summary").press("Enter");
   check("page Studio du projet : l'étude exemple est listée, aucun bouton de chargement", (await page.locator("[data-studio-charger-exemple]").count()) === 0);
   await page.locator(`[data-studio-etude-carte="${sid}"] a`).first().click();

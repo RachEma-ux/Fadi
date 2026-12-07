@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onlineManager } from "@tanstack/react-query";
+import { dehydrate, onlineManager, QueryClient } from "@tanstack/react-query";
 import { appliquerLot, CONTRAT_COMMANDES, modeleVide, type Commande } from "@parcours/atelier-model";
 import { ApiError, api, type AtelierEnveloppe } from "./api";
 import { localStore, LocalPersistenceError, queuePersistenceStore, type KeyValueEntry, type LotEntry, type ModelCacheEntry } from "./local-store";
-import { persistQueryCacheValue, queryPersistenceStore } from "./query-persister";
+import { persistOptions, persistQueryCacheValue, queryPersistenceStore } from "./query-persister";
 import { reachability } from "./reachability";
 import { AtelierClient } from "../modules/atelier/bus/atelier-client";
 
@@ -256,4 +256,13 @@ describe("cloisonnement des lots par compte (gestion des comptes, phase 2)", () 
     await localStore.oublierTout();
     expect(localStore.memoryLots(id)).toEqual([]);
   });
+});
+
+it("S03 : le programme et le site lus par Studio ne laissent aucune preuve persistée localement", () => {
+  const client = new QueryClient();
+  client.setQueryData(["studio-analyse-programme", "compte", "projet"], { type: "cas", revision: 7 });
+  client.setQueryData(["studio-analyse-site", "compte", "projet"], { nom: "Site T", revision: 2 });
+  client.setQueryData(["programme", "projet"], { type: "referentiel" });
+  const etat = dehydrate(client, persistOptions.dehydrateOptions);
+  expect(etat.queries.map((q) => q.queryKey)).toEqual([["programme", "projet"]]);
 });
