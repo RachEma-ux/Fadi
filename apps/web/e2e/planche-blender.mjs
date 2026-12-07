@@ -62,6 +62,20 @@ try {
   const panneau=page.locator("[data-planche-blender]");
   await panneau.waitFor();
   assert.equal(await page.locator("[data-planche-agents-blender]").count(),0);
+  // Barre livrée « Agents » (D-202, revue de #767) : affichée depuis la liste Outils, son bouton Blender ferme puis rouvre le panneau.
+  // Liste Outils : bouton « Outils » de la barre du haut, ou loupe quand la Planche n'a pas de barre du haut.
+  await page.locator("[data-planche-outils-bouton], [data-planche-loupe-bouton]").first().click();
+  await page.locator('[data-outils-afficher="agents"]').click();
+  assert.equal(await page.locator('[data-outils-afficher="agents"]').getAttribute("aria-checked"),"true");
+  await page.keyboard.press("Escape");
+  const boutonBarre=page.locator('[data-barre-outils="agents"] [data-barre-outils-entree="commande:blender"]');
+  await boutonBarre.waitFor();
+  assert.match(await boutonBarre.getAttribute("title")??"",/Blender.*Maj\+L/);
+  assert.equal(await boutonBarre.locator("svg").count(),1);
+  await boutonBarre.click();
+  await panneau.waitFor({state:"detached"});
+  await boutonBarre.click();
+  await panneau.waitFor();
   // Raccourci direct : Maj+L, B ferme puis rouvre le même panneau.
   await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+L");await page.keyboard.press("b");
   await panneau.waitFor({state:"detached"});
