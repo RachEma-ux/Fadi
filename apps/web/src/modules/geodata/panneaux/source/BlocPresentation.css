@@ -1,0 +1,121 @@
+.geodata-page .gd-source-presentation {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--todo);
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+  font-family: Arial, sans-serif;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-entete h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  color: inherit;
+  font-size: 14px;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-numero::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 2px;
+  margin-inline-start: 4px;
+  vertical-align: 0.2em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-entete p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-grille {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--surface));
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  text-align: start;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode:hover:not(:disabled) {
+  border-color: var(--forest-900);
+  background: var(--cream);
+}
+
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode[aria-pressed="true"],
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode[aria-pressed="true"]:hover {
+  border-color: var(--forest-900);
+  background: var(--forest-900);
+  color: var(--surface);
+}
+
+.geodata-page .gd-source-presentation button.gd-source-presentation-mode:disabled {
+  opacity: 1;
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--line) 60%, var(--surface));
+  color: color-mix(in srgb, var(--muted) 85%, var(--ink));
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-detail {
+  font-size: 11px;
+}
+
+.geodata-page .gd-source-presentation .gd-source-presentation-libelle-court {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .geodata-page .gd-source-presentation {
+    padding: 9px 10px;
+  }
+
+  .geodata-page .gd-source-presentation .gd-source-presentation-grille {
+    gap: 6px;
+  }
+
+  .geodata-page .gd-source-presentation button.gd-source-presentation-mode {
+    min-height: 44px;
+    padding: 5px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .geodata-page .gd-source-presentation .gd-source-presentation-libelle-complet,
+  .geodata-page .gd-source-presentation .gd-source-presentation-entete p {
+    display: none;
+  }
+
+  .geodata-page .gd-source-presentation .gd-source-presentation-libelle-court {
+    display: inline;
+  }
+}
