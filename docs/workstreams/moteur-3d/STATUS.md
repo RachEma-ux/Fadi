@@ -6,6 +6,11 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
+
+- **À décider** — La [fiche B6e](ce-06/B6E-ARTEFACTS-OBJET.md) compare volume seul, objet seul et miroir pour les exports et dérivés terrain. Le relevé distingue le comportement de `main` et celui proposé par la PR B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753).
+- Préproduction **non évaluée** pour B6e. La qualification B0e, la preuve de restauration conjointe PostgreSQL/S3 et une décision restent à établir. Les scénarios terrain du lot B6d restent suivis séparément. [Mandat](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474969732)
+
 ## CE-02 / CE-03, Voie B : lots B2 et B3 (7.12.2026)
 
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).

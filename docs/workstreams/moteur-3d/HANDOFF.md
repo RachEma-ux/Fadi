@@ -9,6 +9,11 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-06, Voie B — B6e (7.12.2026)
+
+- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) est dans `codex/voie-b-lot-6e`. Relevé documentaire sur `main@84d1ca87` et la [PR #753](https://github.com/RachEma-ux/Fadi/pull/753) ouverte à `c119a892`. Aucun accès préproduction ou S3 effectué pendant ce relevé.
+- Prochaine action : faire viser le choix de stockage et ses règles de droits et de purge via [#692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474969732), puis qualifier B0e et la preuve conjointe PostgreSQL/S3 avant toute réalisation B6e.
+
 ## Checkpoint CE-02 / CE-03, Voie B (7.12.2026)
 
 - PR #748 (B0a à B0c) et #752 (B0e, B1, ADR-COMPUTE-01 acceptée) fusionnées ; main `a8edb7f0`. PR #751 (robustesse PostgreSQL) fusionnée ; #753 (X1, exports) en file.
