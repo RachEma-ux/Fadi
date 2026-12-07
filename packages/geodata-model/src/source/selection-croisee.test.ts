@@ -39,9 +39,23 @@ describe("SRC-0e — sélection des références", () => {
     expect(ids({ territoire: "territoire a" })).toEqual(["S1", "S3"]);
     expect(ids({ territoire: "Territoire" })).toEqual([]);
     expect(selectionnerReferencesSource([...temoins, temoins[0]!], { ...neutres, natures: ["N07"] }).compteurs).toEqual({
-      references: 2, fournisseurs: 2, sousFamilles: 2, produits: 1,
+      references: 2, fournisseurs: null, libellesProducteursDeclares: 2, sousFamilles: 2, produits: 1,
     });
     expect(selectionnerReferencesSource(temoins, neutres).compteurs.produits).toBeNull();
+  });
+
+  it("laisse les fournisseurs non évalués et compte les libellés documentaires à part", () => {
+    const references = [
+      { ...temoins[0]!, producteur: "Témoin A / Témoin B" },
+      { ...temoins[1]!, producteur: "Témoin B / Témoin A" },
+      { ...temoins[2]!, producteur: "Témoin A / Témoin B" },
+    ];
+    expect(selectionnerReferencesSource(references, neutres).compteurs).toMatchObject({
+      references: 3, fournisseurs: null, libellesProducteursDeclares: 2,
+    });
+    expect(selectionnerReferencesSource(references, { ...neutres, natures: ["N01"] }).compteurs).toMatchObject({
+      references: 0, fournisseurs: null, libellesProducteursDeclares: 0,
+    });
   });
 });
 

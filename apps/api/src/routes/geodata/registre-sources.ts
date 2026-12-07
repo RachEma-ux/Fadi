@@ -146,7 +146,6 @@ registreSourcesRouter.get("/registre/selection", async (req, res) => {
       statut: null, motif: MOTIF_MATRICE_NON_DISPONIBLE,
     },
     pairesRecouvrement: await compterRecouvrementsRegistre(client),
-    uniteFournisseurs: "libelles_producteurs_declares",
     territoireFiltre: lecture.filtres.territoire === null ? null : {
       libelle: lecture.filtres.territoire, portee: "déclaré",
     },

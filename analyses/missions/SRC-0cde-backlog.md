@@ -21,10 +21,11 @@ Branche `codex/src-0cde-donnees-regroupement`. Périmètre de la [mission](SRC-0
 | S1-07 | Mesurer la route de sélection avec SQL et HTTP | bloqué | `Server-Timing` disponible. Attente des mesures sur cible attestée | 2026-12-07 07:11 |
 | S1-08 | Tenir le backlog à jour | fait | Ce fichier, selon [la consigne de suivi](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474830459) | 2026-12-07 07:22 |
 | S1-09 | Obtenir le visa du backlog du lot | à faire | Visa du fil Design Source attendu via #692 | 2026-12-07 07:22 |
-| S1-10 | Obtenir le FEU VERT de la revue croisée | à faire | Revue formelle attribuée au fil voie B par la fiche de mission | 2026-12-07 07:22 |
-| S1-11 | Remettre la branche à la veille pour ouverture de PR | bloqué | Signal écrit du coordinateur attendu, branche locale | 2026-12-07 07:22 |
+| S1-10 | Obtenir le FEU VERT de la revue croisée | en cours | [Première revue de Codex A](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475235689), trois corrections et second contrôle | 2026-12-07 07:46 |
+| S1-11 | Remettre la branche à la veille pour ouverture de PR | bloqué | [Branche publiée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475049826). Signal d’ouverture attendu | 2026-12-07 07:46 |
 | S1-12 | Consigner la fusion et le contrôle en préproduction | à faire | Traces à relever auprès de Claude et de la veille après intégration | 2026-12-07 07:22 |
 | S1-13 | Verser la mémoire datée de clôture | à faire | À compléter avec les preuves de revue, de CI, de fusion et de préproduction | 2026-12-07 07:22 |
 | S1-R1 | Distinguer le retrait de matrice de sa conservation historique | fait | `geodata-regroupements.test.ts` (retrait, remplacement, restauration) et garde de lecture `registre-regroupements.test.ts` | 2026-12-07 07:42 |
 | S1-R2 | Porter le statut, la règle et l’état des liens métier dans la sélection | fait | Tests de sélection et de projection sur deux rattachements au même domaine dans `geodata-regroupements.test.ts` et `registre-regroupements.test.ts` | 2026-12-07 07:44 |
-| S1-R3 | Compter les fournisseurs uniquement avec une identité qualifiée | à faire | [Demande de reprise](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475247560) | 2026-12-07 07:42 |
+| S1-R3 | Compter les fournisseurs uniquement avec une identité qualifiée | fait | Tests `selection-croisee.test.ts` et `geodata-regroupements.test.ts` sur les libellés inversés, le filtre et une sélection vide | 2026-12-07 07:46 |
+| S1-R4 | Rejouer le cycle local après les trois corrections | fait | Builds monorepo/API, typecheck et frontières verts, 8 927 tests exécutés verts, 40 suites DB-3 non jouées (`TARGET_REQUIRED`) | 2026-12-07 07:56 |

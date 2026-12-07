@@ -91,7 +91,9 @@ export function selectionnerReferencesSource<T extends ReferenceSelectionSource>
     references: resultats,
     compteurs: {
       references: resultats.length,
-      fournisseurs: new Set(resultats.map((ref) => ref.producteur)).size,
+      // Le registre documentaire ne fournit pas d'identités qualifiées de fournisseurs.
+      fournisseurs: null,
+      libellesProducteursDeclares: new Set(resultats.map((ref) => ref.producteur)).size,
       sousFamilles: new Set(resultats.flatMap((ref) => [...ref.sousFamilles])).size,
       produits,
     },

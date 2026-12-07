@@ -16,11 +16,13 @@ const A = `source-essai-a-${suffixe}`;
 const B = `source-essai-b-${suffixe}`;
 const T1 = "Territoire d’essai A";
 const T2 = "Territoire d’essai B";
+const PRODUCTEUR_A = "Producteur témoin A / Producteur témoin B";
+const PRODUCTEUR_B = "Producteur témoin B / Producteur témoin A";
 const json = (valeur: unknown) => Buffer.from(JSON.stringify(valeur));
 
 const sources = [
-  { id: A, producteur: "Producteur d’essai A", territoire_declare: T1 },
-  { id: B, producteur: "Producteur d’essai B", territoire_declare: T2 },
+  { id: A, producteur: PRODUCTEUR_A, territoire_declare: T1 },
+  { id: B, producteur: PRODUCTEUR_B, territoire_declare: T2 },
 ].map((source) => ({
   ...source, jeu_ou_service: "Produit documentaire synthétique", niveau_preuve: "Z", preuve: "Témoin",
   acces: "Non testé", formats: "Essai", licence_indicative: "Non qualifiée", limites: "Aucun accès",
@@ -211,7 +213,7 @@ describe("SRC-0e — API de regroupement Source", () => {
         { code: "N02", rang: 1, provenance: "maquette témoin" },
         { code: "N07", rang: 2, provenance: "prototype témoin" },
       ] }],
-      compteurs: { references: 1, fournisseurs: 1, sousFamilles: 2, produits: null },
+      compteurs: { references: 1, fournisseurs: null, libellesProducteursDeclares: 1, sousFamilles: 2, produits: null },
       pairesRecouvrement: 1,
       territoireFiltre: { libelle: T1, portee: "déclaré" },
     });
@@ -298,5 +300,16 @@ describe("SRC-0e — API de regroupement Source", () => {
         { sousFamille: "Z91.02", domaine: "M01", statut, regle: "héritage famille à valider", etat: "à valider" },
       ],
     });
+  });
+
+  it("distingue le filtre documentaire de l’identité qualifiée des fournisseurs", async () => {
+    await transaction((ex) => chargerRegroupementsDans(ex, fichiers));
+    const toutes = await a.get(`${API}/registre/selection`);
+    expect(toutes.status).toBe(200);
+    expect(toutes.body.compteurs).toMatchObject({ references: 2, fournisseurs: null, libellesProducteursDeclares: 2 });
+    const filtree = await a.get(`${API}/registre/selection`).query({ fournisseurs: PRODUCTEUR_A });
+    expect(filtree.status).toBe(200);
+    expect(filtree.body.references.map((reference: { id: string }) => reference.id)).toEqual([A]);
+    expect(filtree.body.compteurs).toMatchObject({ references: 1, fournisseurs: null, libellesProducteursDeclares: 1 });
   });
 });
