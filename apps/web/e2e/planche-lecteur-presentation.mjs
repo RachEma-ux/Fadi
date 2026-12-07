@@ -176,9 +176,23 @@ await page.waitForFunction(() => Number(document.querySelector("[data-planche-le
 const camera1 = await cameraRendue(), progression1 = await progression();
 check("témoin de caméra : position et orientation posées après lookAt (revue #759)", /^-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}\|(-?\d\.\d{5},){3}-?\d\.\d{5}$/.test(camera1 ?? ""), camera1 ?? "");
 await page.mouse.move(fenetre.width / 2, fenetre.height / 2);
+// Revue Codex A de #759 : le relevé est ARMÉ et confirmé AVANT le geste. Un observateur de mutations note chaque
+// écriture du témoin (aucune image manquée, même un aller-retour), depuis l'état initial jusqu'à 400 ms après l'effet.
+const arme = await page.evaluate(() => {
+  const n = document.querySelector("[data-planche-lecteur]");
+  if (!n) return null;
+  const releve = [n.getAttribute("data-planche-lecteur-camera")];
+  const o = new MutationObserver((l) => { for (const m of l) releve.push(m.target.getAttribute("data-planche-lecteur-camera")); });
+  o.observe(n, { attributes: true, attributeFilter: ["data-planche-lecteur-camera"] });
+  window.__releveLecteur = { o, releve };
+  return releve[0];
+});
+check("relevé du petit défilement armé avant le geste, sur la caméra initiale", arme === camera1, String(arme));
 await page.mouse.wheel(0, 40);
 await page.waitForFunction((p) => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) > p, progression1);
-const dansLePlan = await relever(400);
+await page.waitForTimeout(400);
+// Chaque valeur distincte écrite pendant le geste ; une rotation suivie d'un retour en laisse deux.
+const dansLePlan = await page.evaluate(() => { const r = window.__releveLecteur; r.o.takeRecords(); r.o.disconnect(); return [...new Set(r.releve)]; });
 check("A6b réduit : petit défilement dans le plan 1, progression modifiée, cadrage rendu fixe (position et orientation)",
   (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && (await progression()) > progression1 && dansLePlan.length === 1 && dansLePlan[0] === camera1,
   `${progression1} → ${await progression()} ; ${JSON.stringify(dansLePlan)} / ${camera1}`);
