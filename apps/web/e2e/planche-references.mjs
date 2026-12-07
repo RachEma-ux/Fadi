@@ -164,8 +164,14 @@ check("Annuler la rend", true);
 {
   const m = await modele();
   const [base] = Object.values(m.annotations.references);
-  const fbx = { ...base, id: "u901", nom: "maquette-recente.fbx", format: "fbx" };
-  const laz = { ...base, id: "u902", nom: "releve-recent.laz", format: "laz", nuage: { points: 1200 } };
+  // Revue #771 (Codex B) : chaque témoin a son propre fichier (identifiant et empreinte distincts de la fiche de base),
+  // pour qu'aucune lecture réseau, aucun dessin ni aucun nuage ne puisse venir d'elles sans être vu.
+  const fichierTemoin = (n) => ({ id: `sbxref_00000000-0000-4000-8000-00000000090${n}`, empreinte: `${n}`.repeat(64), taille: 4096 + n });
+  const fbx = { ...base, id: "u901", nom: "maquette-recente.fbx", format: "fbx", fichier: fichierTemoin(1) };
+  const laz = { ...base, id: "u902", nom: "releve-recent.laz", format: "laz", nuage: { points: 1200 }, fichier: fichierTemoin(2), triangles: 0 };
+  const lectures = [];
+  const surRequete = (q) => { if (/\/sandbox\/references\/sbxref_00000000-0000-4000-8000-00000000090[12]/.test(q.url())) lectures.push(q.url()); };
+  page.on("request", surRequete);
   const doc = { ...m, annotations: { ...m.annotations, references: { [base.id]: base, u901: fbx, u902: laz } } };
   const pose = await page.context().request.put(`${BASE}/sandbox/planches/recette-compat-formats`, { data: { nom: "Recette compatibilité", modele: doc, versionBase: 0, operations: [] } });
   check("le serveur accepte une Planche portant des fiches FBX et LAZ", pose.status() === 200, `${pose.status()} ${await pose.text()}`);
@@ -174,12 +180,52 @@ check("Annuler la rend", true);
   await page.locator("[data-planche-ouvrir-compte='recette-compat-formats']").or(page.locator("[data-planche-ouvrir='recette-compat-formats']")).first().click();
   await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.references ?? {}).length === 3);
   const lues = (await modele()).annotations.references;
-  const canon = (o) => (o && typeof o === "object" ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o);
+  // Comparaison structurelle : un tableau reste un tableau (ordre gardé), seules les clés d'objet sont triées.
+  const canon = (o) => (Array.isArray(o) ? o.map(canon) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, canon(o[k])])) : o);
   const trie = (o) => JSON.stringify(canon(o));
   check("Planche ouverte, fiches FBX et LAZ gardées intactes", trie(lues.u901) === trie(fbx) && trie(lues.u902) === trie(laz), `${JSON.stringify(lues.u901)} / ${JSON.stringify(fbx)}`);
   if ((await page.evaluate(() => window.fadiPlanche.panneau())) !== "references") await deuxTemps("r");
   await page.locator("[data-planche-references]").waitFor();
   check("les deux fiches sont signalées « format non pris en charge par cette version »", (await page.locator("[data-planche-reference-non-prise-en-charge]").count()) === 2);
+  // La fiche de base (OBJ) est relue et dessinée : les témoins ont eu le temps d'être lus s'ils devaient l'être.
+  await page.locator(`[data-planche-reference='${base.id}'][data-etat='chargee']`).waitFor();
+  await page.waitForFunction((id) => window.fadiPlanche.referencesDessinees().includes(id), base.id);
+  await page.waitForTimeout(500);
+  const dessinees = await page.evaluate(() => window.fadiPlanche.referencesDessinees());
+  check("aucune lecture du fichier des fiches non prises en charge", lectures.length === 0, lectures.join(" "));
+  check("aucune n'est dessinée (la fiche OBJ l'est)", !dessinees.includes("u901") && !dessinees.includes("u902"), JSON.stringify(dessinees));
+  check("aucun nuage posé dans la vue", (await page.evaluate(() => window.fadiPlanche.nuageDessine())) === false);
+  await vue.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.locator("[data-planche-deux-temps]").waitFor();
+  await page.keyboard.press("Shift+I");
+  await page.waitForTimeout(60);
+  await page.keyboard.press("n");
+  const panNuage = page.locator("[data-planche-nuage]");
+  await panNuage.waitFor();
+  check("le panneau Nuage ne reprend pas la fiche LAZ (aucun nuage)", (await panNuage.locator("[data-planche-nuage-vide]").count()) === 1 && (await panNuage.locator("[data-planche-nuage-fiche]").count()) === 0);
+  // Rechargement explicite : la fiche LAZ (nuage) ne devient pas un maillage OBJ (refus « fichier », fiche intacte) ;
+  // la fiche FBX (maillage) prend un OBJ lu par cette version : version 2, relue et dessinée.
+  await deuxTemps("r");
+  await page.locator("[data-planche-references]").waitFor();
+  const recharger = async (id, nom) => {
+    await page.locator(`[data-planche-reference='${id}'] > button`).first().click();
+    const ch = page.waitForEvent("filechooser");
+    await deuxTemps("Shift+C");
+    await (await ch).setFiles({ name: nom, mimeType: "text/plain", buffer: obj(200, 200, 200) });
+  };
+  const pasLaz = await pas();
+  await recharger("u902", "remplace-nuage.obj");
+  await page.waitForTimeout(1500);
+  const apresLaz = (await modele()).annotations.references.u902;
+  check("recharger la fiche LAZ avec un OBJ : refusé, fiche intacte, aucun pas", trie(apresLaz) === trie(laz) && (await pas()) === pasLaz, JSON.stringify(apresLaz));
+  await recharger("u901", "maquette-v2.obj");
+  await page.waitForFunction((v) => window.fadiPlanche.modele().annotations.references.u901.version === v, fbx.version + 1);
+  const apresFbx = (await modele()).annotations.references.u901;
+  await page.waitForFunction(() => window.fadiPlanche.referencesDessinees().includes("u901"));
+  check("recharger la fiche FBX avec un OBJ : format OBJ, version suivante, relue et dessinée", apresFbx.format === "obj" && apresFbx.version === fbx.version + 1 && (await page.locator("[data-planche-reference-non-prise-en-charge]").count()) === 1, JSON.stringify(apresFbx));
+  check("toujours aucune lecture des fichiers des témoins", lectures.length === 0, lectures.join(" "));
+  page.off("request", surRequete);
 }
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

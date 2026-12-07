@@ -1106,6 +1106,8 @@ interface CrochetRecette {
       /** (Cas 4, lot C3, étape 1) Emprise du terrain dessinée dans la vue, ou `null`. */
       empriseTerrain: () => { largeur: number; profondeur: number } | null;
       poigneesNuage: () => { x: number; y: number }[] | null;
+      referencesDessinees: () => string[];
+      nuageDessine: () => boolean;
       /** Lots 4 à 6 : matière et balise courantes, hauteur d'œil, moteur booléen chargé, emprise et caméra. */
       materiau: () => string | null;
       balise: () => string | null;
@@ -3815,6 +3817,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       empriseTerrain: () => vueRef.current?.empriseTerrainAffichee() ?? null,
       /** (Cas 4, lot C4, étape 7f) Coins de la boîte du nuage à l'écran (px), panneau ouvert. */
       poigneesNuage: () => vueRef.current?.poigneesNuageEcran() ?? null,
+      /** Revue #771 : références et nuage effectivement dessinés (une fiche non prise en charge n'y est jamais). */
+      referencesDessinees: () => vueRef.current?.referencesDessinees() ?? [],
+      nuageDessine: () => vueRef.current?.nuageDessine() ?? false,
       materiau: () => materiauRef.current,
       balise: () => baliseRef.current,
       // Cas 2, lot 4 : échelle nominale rendue et plans de rognage de la vue (recette).

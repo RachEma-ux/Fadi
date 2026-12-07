@@ -23,7 +23,7 @@ describe("Références verrouillées", () => {
     expect(lu).not.toBeNull();
     expect(lu!.annotations!.references!["u90"]).toEqual(fbx);
     expect(lu!.annotations!.references!["u91"]).toEqual(laz);
-    expect(formatReferencePrisEnCharge(fbx as never)).toBe(false);
+    expect(formatReferencePrisEnCharge(lu!.annotations!.references!["u90"]!)).toBe(false);
     expect(formatReferencePrisEnCharge(r)).toBe(true);
     // Forme toujours contrôlée : format vide ou étranger à la forme d'un format, nuage mal formé.
     expect(estReference("u90", { ...fbx, format: "" })).toBe(false);
@@ -32,6 +32,14 @@ describe("Références verrouillées", () => {
     // Recharger une fiche de format inconnu exige un fichier d'un format lu ici.
     const m2 = lireModelePlanche(doc)!;
     expect(rechargerReference(m2, "u90" as Id, { nom: "x", fichier: { ...F, empreinte: "b".repeat(64) }, echelle: 1, triangles: 3, date: "2026-12-07" })).toEqual({ ok: false, erreur: "fichier" });
+    // Revue #771 (Codex B) : la paire format/nuage est contrôlée AVANT d'écrire. Un LAZ rechargé en LAS reste lisible ;
+    // en OBJ marqué nuage, refus typé (sinon la réouverture refuserait la Planche).
+    const nouveau = { ...F, empreinte: "c".repeat(64) };
+    const las = rechargerReference(m2, "u91" as Id, { nom: "releve.las", format: "las", fichier: nouveau, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 900 } });
+    if (!las.ok) throw new Error(las.erreur);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(las.modele)))).not.toBeNull();
+    expect(rechargerReference(m2, "u91" as Id, { nom: "releve.obj", format: "obj", fichier: nouveau, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 900 } })).toEqual({ ok: false, erreur: "fichier" });
+    expect(ajouterReference(modeleVide(), { nom: "x.obj", format: "obj", fichier: F, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 5 } })).toEqual({ ok: false, erreur: "fichier" });
   });
 
   it("ajoutée verrouillée, visible, à l'origine, v1 ; relue par le document ; forme fautive refusée", () => {
