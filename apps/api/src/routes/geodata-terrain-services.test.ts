@@ -302,6 +302,28 @@ describe("services numériques du terrain (TER-04)", () => {
       expect(await traiterUnExport(coupeAuCommit(c, true, () => Object.assign(new Error("erreur inattendue au COMMIT"), { code: "XX000" })), stockage)).toBe(true);
       expect(await etat(autreErreur)).toBe("pret");
       expect(existsSync(join(racine, "exports", autreErreur))).toBe(true);
+      // 5. Course entre deux travailleurs (revue de Dot sur #753) : COMMIT annulé puis une autre erreur ; pendant le
+      // ROLLBACK du premier, un second travailleur prend l'export et le termine. Le contrôle sous verrou de ligne voit
+      // « prêt » : le répertoire du second est gardé, aucun échec n'est consigné.
+      const course = (await u.post(`${API}/exports`).send({ versionId: a, format: "courbes-geojson", emprise, equidistance: 20 })).body.id as string;
+      const c2 = await pool.connect();
+      try {
+        let second: Promise<boolean> | undefined;
+        const annuleAuCommit = coupeAuCommit(c, false, () => Object.assign(new Error("erreur inattendue au COMMIT"), { code: "XX000" }));
+        const premier = {
+          query: async (texte: unknown, ...reste: unknown[]) => {
+            const r = await (annuleAuCommit.query as (...x: unknown[]) => unknown)(texte, ...reste);
+            if (texte === "ROLLBACK" && !second) await (second = traiterUnExport(c2, stockage));
+            return r;
+          },
+        } as unknown as import("pg").PoolClient;
+        expect(await traiterUnExport(premier, stockage)).toBe(true);
+        expect(await second).toBe(true);
+      } finally { c2.release(); }
+      expect(await etat(course)).toBe("pret");
+      const fc = await u.get(`${API}/exports/${course}/fichier`).buffer(true);
+      expect(fc.status).toBe(200);
+      expect(JSON.parse(fc.text).fadi).toMatchObject({ equidistance: 20 });
     } finally { c.release(); }
   });
 

@@ -106,7 +106,6 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
     "SELECT id, terrain_version_id, format, emprise, equidistance FROM geodata_terrain_exports WHERE etat = 'en_attente' ORDER BY cree_le LIMIT 1 FOR UPDATE SKIP LOCKED")).rows;
   if (!t) { await c.query("COMMIT"); return false; }
   const dossier = `exports/${t.id}`;
-  let commitEnvoye = false;
   try {
     const s = await sourcePubliee(c, t.terrain_version_id);
     await mkdir(stockage.chemin(dossier), { recursive: true });
@@ -141,7 +140,6 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
     const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
     await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $2, nom_fichier = $3, taille = $4, empreinte = $5, pret_le = now(), expire_le = now() + interval '24 hours' WHERE id = $1",
       [t.id, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
-    commitEnvoye = true;
     await c.query("COMMIT");
   } catch (e) {
     // Connexion perdue (pendant le travail ou sur l'accusé du COMMIT, dont 08007) : l'issue de la transaction est
@@ -150,14 +148,25 @@ export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain):
     // fichier).
     if (connexionPerdue(e)) throw e;
     await c.query("ROLLBACK").catch(() => undefined);
-    // Erreur sur le COMMIT lui-même : rien n'est effacé sans preuve de non-validation, relue sur la connexion (une erreur
-    // de relecture remonte, octets gardés).
-    if (commitEnvoye) {
-      const [l] = (await c.query<{ etat: string }>("SELECT etat FROM geodata_terrain_exports WHERE id = $1", [t.id])).rows;
-      if (l?.etat === "pret") return true;
+    // Échec consigné sous le verrou de ligne, dans une transaction neuve : après le ROLLBACK, un autre travailleur peut
+    // avoir pris l'export (SKIP LOCKED) et l'avoir terminé ; une relecture sans verrou puis un effacement laisseraient un
+    // export « prêt » sans fichier (revue de Dot sur #753). Ligne verrouillée ailleurs : export en cours chez un autre
+    // travailleur, rien n'est effacé (le même répertoire est le sien). « prêt » (COMMIT validé malgré l'erreur, ou
+    // terminé par un autre) : octets gardés. Seul un export encore « en attente » tenu ici perd ses octets et passe en
+    // échec. Une erreur pendant ce contrôle remonte, octets gardés.
+    await c.query("BEGIN");
+    try {
+      const [l] = (await c.query<{ etat: string }>(
+        "SELECT etat FROM geodata_terrain_exports WHERE id = $1 FOR UPDATE SKIP LOCKED", [t.id])).rows;
+      if (l?.etat === "en_attente") {
+        await rm(stockage.chemin(dossier), { recursive: true, force: true });
+        await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', motif_echec = $2 WHERE id = $1", [t.id, ((e as Error).message || String(e)).slice(0, 2000)]);
+      }
+      await c.query("COMMIT");
+    } catch (e2) {
+      await c.query("ROLLBACK").catch(() => undefined);
+      throw e2;
     }
-    await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
-    await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', motif_echec = $2 WHERE id = $1 AND etat = 'en_attente'", [t.id, ((e as Error).message || String(e)).slice(0, 2000)]);
   }
   return true;
 }

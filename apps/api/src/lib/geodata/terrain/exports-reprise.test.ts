@@ -49,16 +49,57 @@ describe("reprise des exports après une perte de connexion", () => {
     expect(requetes.some((r) => /etat = 'echec'/.test(r) || r === "ROLLBACK")).toBe(false);
   });
 
-  it("autre erreur : inchangé, octets effacés et échec consigné", async () => {
+  const prise = (id: string) => [/^SELECT id, terrain_version_id/, [{ id, terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10 }]] as [RegExp, unknown[]];
+  const controle = /^SELECT etat FROM geodata_terrain_exports WHERE id = \$1 FOR UPDATE SKIP LOCKED/;
+
+  it("autre erreur : contrôle sous verrou de ligne, octets effacés et échec consigné", async () => {
     repertoire("gdte_2");
     const { c, requetes } = client([
+      [controle, [{ etat: "en_attente" }]],
       [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_2", terrain_version_id: "v", format: "courbes-geojson", emprise: [0, 0, 1, 1], equidistance: 10 }]],
       [/geodata_terrain_versions/, new Error("version introuvable")],
     ]);
     expect(await traiterUnExport(c, stockage)).toBe(true);
     expect(existsSync(join(racine, "exports", "gdte_2"))).toBe(false);
     expect(requetes).toContain("ROLLBACK");
-    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(true);
+    const i = requetes.findIndex((r) => controle.test(r));
+    expect(requetes[i - 1]).toBe("BEGIN");
+    expect(requetes.findIndex((r) => /etat = 'echec'/.test(r))).toBeGreaterThan(i);
+    expect(requetes.at(-1)).toBe("COMMIT");
+  });
+
+  // Revue de Dot sur #753 : après le ROLLBACK, un second travailleur peut prendre l'export et le terminer.
+  it("autre erreur, export terminé entre-temps par un autre travailleur (« prêt ») : octets gardés, aucun échec", async () => {
+    repertoire("gdte_3");
+    const { c, requetes } = client([
+      [controle, [{ etat: "pret" }]], prise("gdte_3"),
+      [/geodata_terrain_versions/, new Error("version introuvable")],
+    ]);
+    expect(await traiterUnExport(c, stockage)).toBe(true);
+    expect(existsSync(join(racine, "exports", "gdte_3", "courbes.geojson"))).toBe(true);
+    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
+  });
+
+  it("autre erreur, export en cours chez un autre travailleur (ligne verrouillée) : rien n'est effacé ni consigné", async () => {
+    repertoire("gdte_4");
+    const { c, requetes } = client([
+      [controle, []], prise("gdte_4"),
+      [/geodata_terrain_versions/, new Error("version introuvable")],
+    ]);
+    expect(await traiterUnExport(c, stockage)).toBe(true);
+    expect(existsSync(join(racine, "exports", "gdte_4", "courbes.geojson"))).toBe(true);
+    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
+  });
+
+  it("autre erreur, contrôle coupé par la base : l'erreur remonte, octets gardés", async () => {
+    repertoire("gdte_5");
+    const { c, requetes } = client([
+      [controle, perte()], prise("gdte_5"),
+      [/geodata_terrain_versions/, new Error("version introuvable")],
+    ]);
+    await expect(traiterUnExport(c, stockage)).rejects.toThrow(/Connection terminated/);
+    expect(existsSync(join(racine, "exports", "gdte_5", "courbes.geojson"))).toBe(true);
+    expect(requetes.some((r) => /etat = 'echec'/.test(r))).toBe(false);
   });
 
   it("relecture : « prêt » gardé, « en attente » libre effacé, « en attente » verrouillé ailleurs gardé, sans export ou expiré effacé", async () => {
