@@ -77,11 +77,39 @@ double fadi_unite(void) {
     const ufbx_prop *p = prop_declaree("UnitScaleFactor");
     return p && p->value_real > 0.0 && isfinite(p->value_real) ? p->value_real * 0.01 : 0;
 }
+/*
+ * Repère du fichier (revue F15.7, P1) : les six déclarations UpAxis, FrontAxis, CoordAxis et leurs signes sont lues telles
+ * qu'écrites. Aucune déclarée : 0 (saisie demandée avant dimensions et pose). Toutes déclarées, valeurs entières exactes
+ * (axe 0 à 2, signe -1 ou +1), axes distincts, et repère direct standard : 2 (Y haut, avant +Z, droite +X) ou 3 (Z haut,
+ * avant -Y, droite +X), les deux seuls que la Planche convertit. Toute autre déclaration, partielle comprise : 9 (refus
+ * motivé), jamais confondue avec une absence.
+ */
+static int entier_declare(const char *nom, int64_t *v) {
+    const ufbx_prop *p = prop_declaree(nom);
+    if (!p) return 0;
+    if (!isfinite(p->value_real) || p->value_real != (double)p->value_int) return -1;
+    *v = p->value_int;
+    return 1;
+}
 unsigned fadi_axe(void) {
-    if (!prop_declaree("UpAxis") || !prop_declaree("UpAxisSign")) return 0;
-    if (scene->settings.axes.up == UFBX_COORDINATE_AXIS_POSITIVE_Y) return 2;
-    if (scene->settings.axes.up == UFBX_COORDINATE_AXIS_POSITIVE_Z) return 3;
-    return 9; /* axe porté mais non gérable par le contrat de la Planche */
+    static const char *const axes[3] = { "UpAxis", "FrontAxis", "CoordAxis" };
+    static const char *const signes[3] = { "UpAxisSign", "FrontAxisSign", "CoordAxisSign" };
+    int64_t axe[3], signe[3];
+    int declares = 0, invalides = 0;
+    for (int i = 0; i < 3; i++) {
+        const int a = entier_declare(axes[i], &axe[i]), s = entier_declare(signes[i], &signe[i]);
+        declares += (a != 0) + (s != 0);
+        invalides += (a < 0) + (s < 0);
+    }
+    if (declares == 0) return 0;
+    if (declares != 6 || invalides) return 9;
+    for (int i = 0; i < 3; i++)
+        if (axe[i] < 0 || axe[i] > 2 || (signe[i] != 1 && signe[i] != -1)) return 9;
+    if (axe[0] == axe[1] || axe[0] == axe[2] || axe[1] == axe[2]) return 9;
+    /* (haut, avant, droite) avec leurs signes. */
+    if (axe[0] == 1 && signe[0] == 1 && axe[1] == 2 && signe[1] == 1 && axe[2] == 0 && signe[2] == 1) return 2;
+    if (axe[0] == 2 && signe[0] == 1 && axe[1] == 1 && signe[1] == -1 && axe[2] == 0 && signe[2] == 1) return 3;
+    return 9; /* repère porté mais non converti par la Planche : refusé avec son motif */
 }
 
 int fadi_extraire(unsigned i) {

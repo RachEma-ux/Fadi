@@ -18,7 +18,7 @@ WASI_SDK_PATH=/chemin/wasi-sdk-29.0-x86_64-linux sh outils/ufbx/reconstruire.sh 
 sha256sum /tmp/fadi-fbx.wasm
 ```
 
-Le script vérifie les deux sources et la licence avant la compilation. Deux builds locaux donnent 309 109 octets et le SHA-256 `ed219a1048ca12c2ed08088a519df6a21fd821272e24b6c7baab77bb4094010d`, identique au fichier livré au Worker. L’application n’a pas besoin du compilateur ni d’Internet pour l’utiliser. La recette unitaire lit ce binaire directement, sans repli JavaScript.
+Le script vérifie les deux sources et la licence avant la compilation. Deux builds locaux donnent 309 767 octets et le SHA-256 `d1cb028ca63f378392afc2b24f4f5e1ac537da16b531f7ef153c794f84c9483a` (revue F15.7 : les six déclarations de repère sont validées telles qu’écrites ; seuls Y haut avant +Z et Z haut avant −Y, droite +X, sont convertis ; une déclaration partielle ou contradictoire est refusée avec son motif, jamais prise pour une absence), identique au fichier livré au Worker. L’application n’a pas besoin du compilateur ni d’Internet pour l’utiliser. La recette unitaire lit ce binaire directement, sans repli JavaScript.
 
 Le témoin synthétique CC0 `apps/web/e2e/fixtures/planche-fbx-synthetique.fbx` a été créé sur Blender 4.3.2 avec `outils/ufbx/temoin-fbx.py`, sans données externes, SHA-256 `0377ec6fc7da093c0fc8bbbc70b4aaad87f7c43d0aa17dc92f4881a4465accd0`. Cube répété trois fois, dont deux poses rigides et une mise à l’échelle non uniforme, teinte diffuse bleue, Y haut, 1 cm par unité. La date de génération dans l’export Blender peut changer ses octets ; le script régénère la même géométrie témoin.
 
