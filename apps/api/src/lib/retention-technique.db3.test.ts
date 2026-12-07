@@ -73,7 +73,7 @@ describe("B6c — rétention des jobs Studio sur base réelle", () => {
     const refuseAvant = await autre.get(route);
     expect(autoriseAvant.status).toBe(200);
     expect(autoriseAvant.body).toMatchObject({ id: "avec-evenement", result: { temoin: "conserve" } });
-    expect(refuseAvant.status).toBeGreaterThanOrEqual(403);
+    expect(refuseAvant.status).toBe(404);
     expect(JSON.stringify(refuseAvant.body)).not.toContain("avec-evenement");
     const avant = await lireJobs();
     const desactive: ConfigRetention = {

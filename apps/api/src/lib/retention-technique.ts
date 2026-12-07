@@ -26,6 +26,9 @@ export interface ConfigRetention {
 /** D-BD-11 : durée de conservation par défaut, en jours. */
 export const DUREE_RETENTION_JOURS = 30;
 
+/** PostgreSQL : le paramètre `days` de `make_interval` est un entier signé 32 bits. */
+const JOURS_MAX_MAKE_INTERVAL = 2 ** 31 - 1;
+
 function jours(env: NodeJS.ProcessEnv, nom: string, minimum: number): number | null {
   const brut = env[nom];
   if (brut === undefined || brut.trim() === "") return DUREE_RETENTION_JOURS;
@@ -39,8 +42,11 @@ function joursStudioJobs(env: NodeJS.ProcessEnv): number | null {
   const brut = env["FADI_RETENTION_STUDIO_JOBS_JOURS"]?.trim();
   if (!brut || brut === "desactive") return null;
   const duree = Number(brut);
-  if (!Number.isSafeInteger(duree) || duree < 0) {
+  if (!Number.isInteger(duree) || duree < 0) {
     throw new Error("FADI_RETENTION_STUDIO_JOBS_JOURS doit exprimer une durée en jours entiers ou « desactive ».");
+  }
+  if (duree > JOURS_MAX_MAKE_INTERVAL) {
+    throw new Error(`FADI_RETENTION_STUDIO_JOBS_JOURS dépasse la limite du type integer de PostgreSQL (${JOURS_MAX_MAKE_INTERVAL} jours).`);
   }
   return duree;
 }
