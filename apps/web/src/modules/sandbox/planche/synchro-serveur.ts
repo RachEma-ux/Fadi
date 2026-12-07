@@ -129,6 +129,23 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       return (await lesVersions())[id] ?? 0;
     },
     /**
+     * Adoption d'un résultat du serveur en une seule transition (contre-revue #767, cc55cc88) : dans la file des envois,
+     * sans attente entre les deux, `poser` (qui contrôle le dessin ouvert et y pose le résultat) puis l'avancement de la
+     * version connue. Un geste antérieur (envoi en attente, conflit, refus) ou un `poser` qui refuse : rien n'avance, la
+     * version reste l'ancienne et le prochain envoi tombe en conflit au lieu de remplacer le résultat en silence.
+     */
+    adopterSi(id: string, version: number, poser: () => boolean): Promise<boolean> {
+      const issue = file.then(async () => {
+        const v = await lesVersions();
+        if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
+        v[id] = version;
+        await d.ecrireVersions(v).catch(() => undefined);
+        return true;
+      });
+      file = issue.then(() => undefined, () => undefined);
+      return issue;
+    },
+    /**
      * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la
      * remplace) ; `adopter` : la version du serveur devient la version connue (la Planche vient de la reprendre) ;
      * `oublier` : la Planche n'a plus de lien au serveur (sa copie partira comme une nouvelle Planche).

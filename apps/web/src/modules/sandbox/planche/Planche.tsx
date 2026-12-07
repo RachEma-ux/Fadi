@@ -15001,9 +15001,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
       const dessin=lireModelePlanche(r.modele);
       if(!dessin||r.id!==id)return "indisponible";
-      await synchro.resoudre(id,{genre:"adopter",version:r.version});
-      if(!actuelle())return "perimee";
-      poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+      // Une seule transition (contre-revue #767) : contrôle du dessin ouvert, résultat posé et version avancée ensemble.
+      if(!await synchro.adopterSi(id,r.version,()=>{
+        if(!actuelle())return false;
+        poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+        return true;
+      }))return "perimee";
       const e=await empreinteDessin(dessin,r.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe,...(r.incarnation ? {incarnation:r.incarnation} : {})}}));
@@ -15030,9 +15033,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       // Dessin déjà rechargé à cette version (ou plus récente) : rien à adopter, aucun pas d'historique en double.
       if((suivi.versions[id]??0)>=a.version)return "appliquee";
       if(!intact()||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!intact())return "conservee";
-      await synchro.resoudre(id,{genre:"adopter",version:a.version});
-      if(!intact())return "conservee";
-      poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+      // Contre-revue #767 (cc55cc88) : le dessin adopté et la base d'envoi avancent dans une seule transition de la file
+      // des envois ; un geste fait avant reste sur l'ancienne version et part en conflit, jamais par-dessus le résultat.
+      if(!await synchro.adopterSi(id,a.version,()=>{
+        if(!intact())return false;
+        poserHistorique(enregistrer(histRef.current,dessin,a.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+        return true;
+      }))return "conservee";
       const e=await empreinteDessin(dessin,a.nom);
       await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
       setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:a.version,modifieLe:a.modifieLe,...(a.incarnation ? {incarnation:a.incarnation} : {})}}));
