@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const BASE=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const OUT=process.env.OUT??"atelier-captures/planche-nuage-laz";
@@ -55,6 +56,8 @@ try {
     if(extension==="las")assert.equal(req.length,0,"aucun WASM LAZ importé pour LAS");
     else {
       assert(req.length>=1&&req.every(u=>new URL(u).origin===new URL(BASE).origin),"le WASM LAZ vient exclusivement du serveur Fadi");
+      // Dessin écrit ici et envoi terminé avant de recharger (sinon la référence peut manquer au rechargement, CI #775).
+      await attendreSynchroAuRepos(p);
       await p.reload();
       await ouvrir();
       await p.waitForFunction(()=>window.fadiPlanche?.couleursNuage()?.nuage===4);
