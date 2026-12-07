@@ -1,0 +1,40 @@
+== essai 1
+E1 démarrage : santé 200 après 1293 ms ; connexions fadi-api au repos : 3
+E2 charge : 400 requêtes /health, 50 en parallèle
+   réponses :  400 200;
+   p50 11.5 ms, p95 55.7 ms, max 94.0 ms ; connexions fadi-api au plus : 10
+E3 base arrêtée pendant que l'API tourne (API vivante avant : oui)
+   santé : 503 en 11 ms ; processus API vivant : oui
+   base relancée : santé 200 après 17 ms, sans relancer l'API ; connexions : 1
+E4 arrêt propre (SIGTERM)
+   processus terminé en 1553 ms ; connexions restantes : 0
+E5 arrêt brutal (SIGKILL) puis redémarrage
+   connexions fadi-api 0,5 s après : 1
+   redémarrage : santé 200 après 1118 ms ; connexions : 3
+== essai 2
+E1 démarrage : santé 200 après 1028 ms ; connexions fadi-api au repos : 3
+E2 charge : 400 requêtes /health, 50 en parallèle
+   réponses :  400 200;
+   p50 7.1 ms, p95 41.4 ms, max 69.3 ms ; connexions fadi-api au plus : 10
+E3 base arrêtée pendant que l'API tourne (API vivante avant : oui)
+   santé : 503 en 10 ms ; processus API vivant : oui
+   base relancée : santé 200 après 20 ms, sans relancer l'API ; connexions : 1
+E4 arrêt propre (SIGTERM)
+   processus terminé en 1458 ms ; connexions restantes : 0
+E5 arrêt brutal (SIGKILL) puis redémarrage
+   connexions fadi-api 0,5 s après : 1
+   redémarrage : santé 200 après 1040 ms ; connexions : 3
+== essai 3
+E1 démarrage : santé 200 après 1010 ms ; connexions fadi-api au repos : 3
+E2 charge : 400 requêtes /health, 50 en parallèle
+   réponses :  400 200;
+   p50 20.2 ms, p95 62.4 ms, max 87.0 ms ; connexions fadi-api au plus : 10
+E3 base arrêtée pendant que l'API tourne (API vivante avant : oui)
+   santé : 000 en 9 ms ; processus API vivant : non
+   base relancée : santé 200 après jamais ms, sans relancer l'API ; connexions : 0
+E4 arrêt propre (SIGTERM)
+docs/workstreams/moteur-3d/ce-00/b0e-essais.sh: line 24: kill: `': not a pid or valid job spec
+   processus terminé en 2 ms ; connexions restantes : 0
+E5 arrêt brutal (SIGKILL) puis redémarrage
+   connexions fadi-api 0,5 s après : 0
+   redémarrage : santé 200 après 1410 ms ; connexions : 3

@@ -1,0 +1,120 @@
+## Arêtes internes (composant -> composant : fichiers importés)
+C01 -> C04 : empreinte.ts
+C02 -> C11 : transferts.ts
+C03 -> C01 : ordonnanceur.ts
+C03 -> C02 : hote-worker.ts, protocole.ts, studio.worker.ts, traitements.ts
+C03 -> C05 : ressources-studio.ts
+C05 -> C07 : noyau-studio.ts
+C07 -> C01 : ordonnanceur.ts
+C07 -> C05 : ressources-studio.ts
+C16 -> C15 : local-store.ts
+C17 -> C19 : stockage.ts
+C18 -> C17 : traitement.ts
+C18 -> C19 : stockage.ts
+C27 -> C25 : lecteur-presentation.tsx
+C34 -> C22 : outbox.ts
+C34 -> C46 : retention-technique.ts
+C38 -> C37 : isolement-worker.ts
+C41 -> C15 : local-store.ts
+C43 -> C19 : stockage.ts
+C47 -> C17 : derives.ts, traitement.ts
+C47 -> C18 : exports.ts
+C47 -> C19 : stockage.ts
+C47 -> C20 : distant.ts
+C47 -> C43 : execution.ts
+## Dépendances de paquets par composant
+C01 : —
+C02 : @parcours/atelier-model
+C03 : —
+C04 : —
+C05 : —
+C06 : @parcours/geometry-exact, occt-wasm
+C07 : @parcours/geometry-exact, occt-wasm
+C08 : @parcours/planche-model, @parcours/sandbox-planche-model, manifold-3d
+C09 : @parcours/sandbox-planche-model
+C10 : @parcours/sandbox-planche-model
+C11 : —
+C12 : —
+C13 : @parcours/atelier-model, three
+C14 : @parcours/sandbox-planche-model, meshoptimizer
+C15 : dexie
+C16 : @tanstack/query-async-storage-persister, @tanstack/react-query, @tanstack/react-query-persist-client
+C17 : @parcours/geodata-model, geotiff, pg
+C18 : @parcours/geodata-model, pg
+C19 : —
+C20 : @parcours/geodata-model, geotiff
+C21 : @aws-sdk/client-s3, dotenv, pg
+C22 : drizzle-orm
+C23 : three
+C25 : @parcours/sandbox-planche-model, react, three
+C26 : @parcours/sandbox-planche-model, react
+C27 : @parcours/sandbox-planche-model, express, react, react-router-dom
+C28 : @parcours/sandbox-planche-model, react
+C29 : @parcours/sandbox-planche-model, express, zod
+C30 : @parcours/sandbox-planche-model, react
+C31 : —
+C32 : @parcours/atelier-model, drizzle-orm
+C33 : —
+C34 : dotenv, drizzle-orm
+C35 : @parcours/sandbox-planche-model
+C36 : @parcours/sandbox-planche-model
+C37 : @parcours/sandbox-planche-model
+C38 : @parcours/sandbox-planche-model
+C39 : @parcours/atelier-model
+C40 : —
+C41 : @parcours/atelier-model
+C42 : @parcours/sandbox-planche-model
+C43 : @parcours/geodata-model, pg
+C44 : cookie, ws
+C45 : drizzle-orm
+C46 : pg
+C47 : @parcours/geodata-model, dotenv, pg
+C48 : @parcours/geodata-model
+## Appelants (fichiers hors composant qui importent un fichier du composant ; tests exclus)
+C01 (16) : apps/web/src/modules/studio/exact/booleen-session.ts, apps/web/src/modules/studio/exact/client-exact.ts, apps/web/src/modules/studio/exact/epaississement-session.ts, apps/web/src/modules/studio/exact/noyau-studio.ts, apps/web/src/modules/studio/exact/solidification-session.ts, apps/web/src/modules/studio/import/DialogueImportDxf.tsx, apps/web/src/modules/studio/import/DialogueImportIfc.tsx, apps/web/src/modules/studio/taches/etats-contenus.ts, apps/web/src/modules/studio/taches/journal-correlation.ts, apps/web/src/modules/studio/taches/messages.ts, apps/web/src/modules/studio/taches/pool-studio.ts, apps/web/src/modules/studio/taches/useTache.ts, apps/web/src/modules/studio/vue3d/PanneauBooleen.tsx, apps/web/src/modules/studio/vue3d/PanneauSubdivisions.tsx, apps/web/src/modules/studio/vue3d/PanneauSurfaces.tsx, apps/web/src/modules/studio/vue3d/etat-projection.ts
+C02 (3) : apps/web/src/modules/studio/feuille/PanneauFeuille.tsx, apps/web/src/modules/studio/taches/pool-studio.ts, apps/web/src/modules/studio/workers/client-studio.ts
+C03 (5) : apps/web/src/modules/studio/feuille/PanneauFeuille.tsx, apps/web/src/modules/studio/import/DialogueImportDxf.tsx, apps/web/src/modules/studio/import/DialogueImportIfc.tsx, apps/web/src/modules/studio/taches/useTache.ts, apps/web/src/modules/studio/workers/client-studio.ts
+C04 (12) : apps/web/src/modules/studio/VariantWorkspace.tsx, apps/web/src/modules/studio/exact/booleen-session.ts, apps/web/src/modules/studio/exact/epaississement-session.ts, apps/web/src/modules/studio/exact/solidification-session.ts, apps/web/src/modules/studio/feuille/PanneauFeuille.tsx, apps/web/src/modules/studio/import/DialogueImportDxf.tsx, apps/web/src/modules/studio/import/DialogueImportIfc.tsx, apps/web/src/modules/studio/quantites/PanneauQuantites.tsx, apps/web/src/modules/studio/quantites/tentative.ts, apps/web/src/modules/studio/taches/ordonnanceur.ts, apps/web/src/modules/studio/taches/useTache.ts, apps/web/src/modules/studio/vue3d/Vue3DStudio.tsx
+C05 (10) : apps/web/src/modules/studio/chargement/DemarrageStudio.tsx, apps/web/src/modules/studio/chargement/PanneauRessources.tsx, apps/web/src/modules/studio/chargement/hors-connexion-studio.ts, apps/web/src/modules/studio/chargement/textes.ts, apps/web/src/modules/studio/chargement/useRessources.ts, apps/web/src/modules/studio/exact/noyau-studio.ts, apps/web/src/modules/studio/planche2d/etats-outils.ts, apps/web/src/modules/studio/taches/pool-studio.ts, apps/web/src/modules/studio/variante/Vue3D.tsx, apps/web/src/modules/studio/workers/client-studio.ts
+C06 (1) : apps/web/src/modules/atelier/nouveau/panneaux/SolideExact.tsx
+C07 (6) : apps/web/src/modules/studio/chargement/ressources-studio.ts, apps/web/src/modules/studio/exact/client-exact.ts, apps/web/src/modules/studio/exact/faux-worker.ts, apps/web/src/modules/studio/vue3d/PanneauBooleen.tsx, apps/web/src/modules/studio/vue3d/PanneauSubdivisions.tsx, apps/web/src/modules/studio/vue3d/PanneauSurfaces.tsx
+C08 (2) : apps/web/src/modules/atelier/nouveau/planche/Planche.tsx, apps/web/src/modules/sandbox/planche/Planche.tsx
+C09 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C10 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C11 (1) : apps/web/src/modules/studio/workers/protocole.ts
+C12 (8) : packages/atelier-model/src/index.ts, packages/atelier-model/src/studio/booleens-exacts.ts, packages/atelier-model/src/studio/chaine-documentaire.ts, packages/atelier-model/src/studio/corpus/index.ts, packages/atelier-model/src/studio/dossier-conception.ts, packages/atelier-model/src/studio/resultats-quantitatifs.ts, packages/atelier-model/src/studio/surfaces-exactes.ts, packages/atelier-model/src/studio/vues-coupe.ts
+C13 (3) : apps/web/src/modules/atelier/nouveau/AtelierNouveau.tsx, apps/web/src/modules/atelier/nouveau/exports.ts, apps/web/src/modules/atelier/nouveau/vue3d/Vue3D.tsx
+C14 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C15 (18) : apps/web/src/lib/auth-context.tsx, apps/web/src/lib/mutations.ts, apps/web/src/lib/project-cache-guard.ts, apps/web/src/lib/query-persister.ts, apps/web/src/modules/accueil/StatusDialog.tsx, apps/web/src/modules/accueil/use-dossier-sync.ts, apps/web/src/modules/atelier/bus/atelier-client.ts, apps/web/src/modules/atelier/bus/etat-projet.ts, apps/web/src/modules/atelier/nouveau/planche/brouillon.ts, apps/web/src/modules/collaboration/communication/CommunicationPanel.tsx, apps/web/src/modules/sandbox/planche/brouillon.ts, apps/web/src/modules/sandbox/planche/journal-planche.ts, apps/web/src/modules/sandbox/planche/registre-planches.ts, apps/web/src/modules/sandbox/planche/versions-stockage.ts, apps/web/src/modules/studio/chargement/hors-connexion-studio.ts, apps/web/src/modules/studio/hors-ligne/AvisFileLocale.tsx, apps/web/src/modules/studio/hors-ligne/stockage.ts, apps/web/src/routes/ParametresPage.tsx
+C16 (4) : apps/web/src/lib/auth-context.tsx, apps/web/src/main.tsx, apps/web/src/modules/accueil/use-dossier-sync.ts, apps/web/src/routes/ParametresPage.tsx
+C17 (4) : apps/api/src/db/geodata-terrain.ts, apps/api/src/lib/geodata/terrain/exports.ts, apps/api/src/lib/geodata/terrain/fond-mondial.ts, apps/api/src/routes/geodata/terrain.ts
+C18 (2) : apps/api/src/db/geodata-terrain.ts, apps/api/src/routes/geodata/terrain.ts
+C19 (9) : apps/api/src/db/geodata-terrain.ts, apps/api/src/lib/geodata/acquisitions/execution.ts, apps/api/src/lib/geodata/terrain/acquisition.ts, apps/api/src/lib/geodata/terrain/derives.ts, apps/api/src/lib/geodata/terrain/exports.ts, apps/api/src/lib/geodata/terrain/import.ts, apps/api/src/lib/geodata/terrain/services.ts, apps/api/src/lib/geodata/terrain/traitement.ts, apps/api/src/routes/geodata/terrain.ts
+C20 (4) : apps/api/src/db/geodata-terrain.ts, apps/api/src/lib/geodata/terrain/fixtures-distantes.ts, apps/api/src/lib/geodata/terrain/fond-mondial.ts, apps/api/src/lib/geodata/terrain/import.ts
+C21 (1) : apps/api/src/lib/stockage-objet/index.ts
+C22 (2) : apps/api/src/lib/account-jobs.ts, apps/api/src/lib/account.ts
+C23 (3) : apps/web/src/modules/studio/vue3d/Vue3DStudio.tsx, apps/web/src/modules/studio/vue3d/comparaison-optimisation.ts, apps/web/src/modules/studio/vue3d/scene-rendu.ts
+C25 (4) : apps/web/src/modules/sandbox/planche/Planche.tsx, apps/web/src/modules/sandbox/presentation/PagePresentation.tsx, apps/web/src/modules/sandbox/presentation/lecteur-hors-ligne.tsx, packages/sandbox-planche-model/src/index.ts
+C26 (2) : apps/web/src/modules/sandbox/planche/Planche.tsx, apps/web/src/modules/sandbox/planche/panneau-publication.tsx
+C27 (2) : apps/api/src/app.ts, apps/web/src/App.tsx
+C28 (2) : apps/web/src/modules/sandbox/planche/Planche.tsx, apps/web/src/modules/sandbox/planche/panneaux-objets.tsx
+C29 (3) : apps/api/src/app.ts, apps/api/src/routes/sandbox-agents.ts, packages/sandbox-planche-model/src/index.ts
+C30 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C31 (7) : packages/sandbox-planche-model/src/analyse-solaire.ts, packages/sandbox-planche-model/src/ensoleillement.ts, packages/sandbox-planche-model/src/index.ts, packages/sandbox-planche-model/src/irradiation.ts, packages/sandbox-planche-model/src/ombre-voisins.ts, packages/sandbox-planche-model/src/ombres-capturees.ts, packages/sandbox-planche-model/src/soleil-documentaire.ts
+C32 (1) : apps/api/src/routes/studio-cmd.ts
+C33 (2) : apps/api/src/routes/version.ts, apps/api/src/server.ts
+C34 (2) : apps/api/src/routes/admin/index.ts, apps/api/src/server.ts
+C35 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C36 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C37 (3) : apps/web/src/modules/sandbox/planche/Planche.tsx, apps/web/src/modules/sandbox/planche/extension-planche.worker.ts, apps/web/src/modules/sandbox/planche/panneau-scripts.tsx
+C38 (1) : apps/web/src/modules/sandbox/planche/Planche.tsx
+C39 (1) : apps/web/src/modules/atelier/nouveau/documents/Documents.tsx
+C40 (0) : —
+C41 (9) : apps/web/src/modules/atelier/bus/etat-projet.ts, apps/web/src/modules/atelier/nouveau/AtelierNouveau.tsx, apps/web/src/modules/atelier/nouveau/panneaux/Automatisation.tsx, apps/web/src/modules/atelier/nouveau/panneaux/Echanges.tsx, apps/web/src/modules/atelier/nouveau/panneaux/Modifications.tsx, apps/web/src/modules/atelier/nouveau/panneaux/ReferencesExternes.tsx, apps/web/src/modules/atelier/nouveau/panneaux/Reprise.tsx, apps/web/src/modules/atelier/nouveau/panneaux/Versions.tsx, apps/web/src/modules/projets-sources/ParcelleTool.tsx
+C42 (5) : apps/web/src/modules/sandbox/planche/Planche.tsx, apps/web/src/modules/sandbox/planche/informations-planche.tsx, apps/web/src/modules/sandbox/planche/menu-planche.tsx, apps/web/src/modules/sandbox/planche/panneau-session-dessin.tsx, apps/web/src/modules/sandbox/planche/serveur-planche.tsx
+C43 (2) : apps/api/src/db/geodata-terrain.ts, apps/api/src/routes/geodata/acquisitions.ts
+C44 (2) : apps/api/src/routes/temps-reel.ts, apps/api/src/server.ts
+C45 (2) : apps/api/src/routes/admin/surveillance.ts, apps/api/src/server.ts
+C46 (1) : apps/api/src/lib/account-jobs.ts
+C47 (0) : —
+C48 (6) : apps/api/src/lib/geodata/prix/officielles.ts, apps/api/src/lib/geodata/prix/rattachements.ts, apps/api/src/lib/geodata/prix/registre.ts, apps/api/src/lib/geodata/prix/sauvegarde.ts, apps/api/src/routes/geodata-prix.scenarios.ts, apps/api/src/routes/geodata/prix.ts

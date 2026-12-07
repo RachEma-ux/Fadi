@@ -188,6 +188,8 @@ export interface Presque {
 }
 
 export interface AreteVisible {
+  /** Option d’export DXF seulement : composant racine auquel appartient l’arête. */
+  readonly occurrenceDxf?: { readonly occurrence: Id; readonly definition: Id };
   /** Arête adoucie (Adoucir / lisser, lot 5) : non tracée par la vue. */
   readonly adoucie?: boolean;
   /** (Cas 4, C4 étape 5) Statut des travaux de l'objet le plus proche qui en porte un. */
@@ -1043,6 +1045,7 @@ function infererVerrouille(e: EntreeInference, v: Verrou, axes: AxesModele, c: C
  * « Masquer le reste du modèle » / « Masquer les composants semblables » (O-5).
  */
 export interface OptionsGeometrieVisible {
+  readonly sourcesDxf?: boolean;
   /** Chemin du contexte ouvert (racine → occurrence) : ce qui n'est pas dessous est marqué `horsContexte`. */
   readonly chemin?: readonly Id[];
   /** Isolement (O-5) : seules les entités `ids` du contexte `chemin` (et tout le contenu des objets isolés) restent. */
@@ -1140,10 +1143,13 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     // (Cas 4, C4 étape 5) Le statut effectif du contexte décide de sa propre géométrie seulement : un enfant au statut
     // explicite différent est jugé à son tour (le parcours continue).
     const rendre = !(o.masquerReste && hors) && montreDansEtat(statut, o.etat);
+    const racineDxf = o.sourcesDxf && pile[0] ? m.racine.occurrences[pile[0]] : undefined;
+    const occurrenceDxf = racineDxf && m.definitions[racineDxf.definition]?.genre === "composant"
+      ? { occurrence: racineDxf.id, definition: racineDxf.definition } : undefined;
     for (const a of Object.values(c.aretes)) {
       if (a.masquee || !rendre || !montrer(a.id) || cachee(a.balise) || variante(pile, a.id)) continue;
       const bal = a.balise ?? balise;
-      aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
+      aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(occurrenceDxf ? { occurrenceDxf } : {}), ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
     }
     // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
     const couvertes = facesSousCalepinage(m, c, (oc) => occurrenceMontree(oc, pile, statut));

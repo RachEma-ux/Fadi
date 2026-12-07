@@ -492,6 +492,7 @@ const commandes: EntreeSandbox[] = [
   c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
   c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
   c("exporter-facades-communes", "plan", "panorama-horizontal", "Ctrl+Maj+Espace, Maj+S, F", "panneau-plan-vectoriel", true),
+  c("poser-facades-feuille", "plan", "fadi:facades-feuille", "Ctrl+Maj+Espace, Maj+S, Maj+F", "panneau-plan-vectoriel", true),
   c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
   c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
   c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
@@ -499,6 +500,8 @@ const commandes: EntreeSandbox[] = [
   c("supprimer-motif", "plan", "row-remove", "Ctrl+F12", "panneau-plan-vectoriel", true),
   // Feuilles (cas 4, étape 6) : feuilles ISO, fenêtres de vue, PDF vectoriel ; ouvert depuis le panneau Plan vectoriel.
   c("feuilles", "feuille", "files", "Ctrl+Alt+Maj+1", "panneau-plan-vectoriel", true),
+  c("fiche-objet", "feuille", "fadi:fiche-objet", "Ctrl+Maj+Espace, Maj+S, I", "panneau-feuilles", true),
+  c("habiller-feuille", "feuille", "fadi:habiller-feuille", "Ctrl+Maj+Espace, Maj+S, H", "panneau-feuilles", true),
   c("nouvelle-feuille", "feuille", "file-plus", "Ctrl+Alt+Maj+2", "panneau-feuilles", true),
   c("supprimer-feuille", "feuille", "file-minus", "Ctrl+Alt+Maj+3", "panneau-feuilles", true),
   c("ajouter-fenetre", "feuille", "browser-plus", "Ctrl+Alt+Maj+4", "panneau-feuilles", true),

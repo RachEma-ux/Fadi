@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { apercuConge3D, appliquerConge3D, type ParametresConge3D } from "./conges-3d.js";
-import { ajouterSegments, ajouterRectangle, contexte, estSolide, grouper, modeleVide, peindreFaces, pousserTirer, volume, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterSegments, ajouterRectangle, baliserEntites, contexte, estSolide, grouper, modeleVide, peindreFaces, pousserTirer, rattacherOccurrencesNiveau, volume, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterNiveau } from "./niveaux.js";
 import { v3 as v } from "./vecteur.js";
 
 const conge = (rayon: number, segments = 6): ParametresConge3D => ({ genre: "conge", rayon, segments, d1: 0, d2: 0 });
@@ -127,4 +128,31 @@ describe("congé et chanfrein 3D", () => {
     }
   });
 
+});
+
+
+it("F02.R : la bande reprend la balise et la matière de sa face source, et garde le niveau", () => {
+  const { m: cube, o } = boite();
+  const n = ajouterNiveau(cube, { nom: "RDC témoin", altitude: 0, hauteur: 3 });
+  if (!n.ok) throw new Error(JSON.stringify(n));
+  let m = rattacherOccurrencesNiveau(n.modele, [o], n.id).modele;
+  const originales = Object.values(contexte(m, o).faces);
+  for (const [i, f] of originales.entries()) {
+    m = peindreFaces(m, [f.id], `matiere-${i}`, { dans: o }).modele;
+    m = baliserEntites(m, [f.id], `balise-${i}`, { dans: o }).modele;
+  }
+  const e = aretes(m, o, (p) => p.y === 0 && p.z === 1);
+  expect(e).toHaveLength(1);
+  const avant = JSON.stringify(m);
+  expect(appliquerConge3D(m, e, conge(10), o)).toMatchObject({ ok: false, erreur: "refuse", aretes: [{ etat: "ne-tient-pas" }] });
+  expect(JSON.stringify(m)).toBe(avant);
+  const r = appliquerConge3D(m, e, conge(0.15, 8), o);
+  if (!r.ok) throw new Error(r.erreur);
+  const faces = Object.values(contexte(r.modele, o).faces);
+  expect(estSolide(r.modele, o)).toBe(true);
+  expect(r.modele.racine.occurrences[o]?.niveau).toBe(n.id);
+  expect(faces).toHaveLength(14);
+  expect(faces.every((f) => f.balise?.replace("balise-", "matiere-") === f.materiauRecto)).toBe(true);
+  const comptes = originales.map((_, i) => faces.filter((f) => f.balise === `balise-${i}`).length);
+  expect(comptes.sort((a, b) => a - b)).toEqual([1, 1, 1, 1, 1, 9]);
 });

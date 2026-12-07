@@ -11,7 +11,7 @@
  * où le recul ne tient pas sur un côté, compte tenu des angles déjà retenus, est refusé et dit. Rien n'est inventé : rayon,
  * distances et segments sont ceux saisis. Un seul pas d'historique à l'appelant.
  */
-import { type Id, type Modele, ajouterArc, ajouterSegment, contexte, effacerArete } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterArc, ajouterSegment, contexte, effacerTronconConge } from "./geometrie-libre.js";
 import { type Vec3, add, cross, dist, dot, len, normalize, scale, sub } from "./vecteur.js";
 
 export type GenreConge = "conge" | "chanfrein";
@@ -168,7 +168,7 @@ export function appliquerConge2D(m: Modele, selection: readonly Id[], p: Paramet
     // Les côtés, coupés aux points de tangence, perdent leur bout vers le sommet.
     for (const t of [points[0]!, points[points.length - 1]!]) {
       const e = areteEntre(x.sommet, t);
-      if (e) modele = effacerArete(modele, e, o).modele;
+      if (e) modele = effacerTronconConge(modele, e, o).modele;
     }
     faits++;
   }

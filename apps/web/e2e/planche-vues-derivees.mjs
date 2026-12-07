@@ -184,18 +184,29 @@ check("saisie illisible : refusée, motif dit", ((await panneau.locator(".planch
 await panneau.locator("[data-planche-etage-dessiner]").click();
 const img = panneau.locator("[data-planche-feuille-apercu]");
 await img.waitFor();
-const ib = await img.boundingBox();
 const f = Object.values((await modele()).annotations.feuilles)[0];
 const largeur = f.sens === "paysage" ? 420 : 297;
 const hauteur = f.sens === "paysage" ? 297 : 420;
-const versImage = (x, y) => ({ x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height });
+// (E-16) L'aperçu est une image recalculée à chaque rendu : sa boîte se mesure juste avant chaque clic, une fois l'image
+// décodée et sa taille identique sur deux images d'animation (une boîte lue trop tôt plaçait le second coin à côté).
+const boiteStable = async () => {
+  await page.waitForFunction(() => new Promise((resolve) => {
+    const el = document.querySelector("[data-planche-feuille-apercu]");
+    if (!el || !el.complete || el.naturalWidth === 0) return resolve(false);
+    const r1 = el.getBoundingClientRect();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const r2 = el.getBoundingClientRect();
+      resolve(r2.width > 0 && r1.width === r2.width && r1.height === r2.height && Math.abs(r2.width / r2.height - el.naturalWidth / el.naturalHeight) < 0.01);
+    }));
+  }));
+  return img.boundingBox();
+};
+const versImage = (ib, x, y) => ({ x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height });
 const [lw, hw] = ((await panneau.locator("[data-planche-fenetre-taille]").getAttribute("data-planche-fenetre-taille")) ?? "0x0").split("x").map(Number);
-const a = versImage(w.x + lw * 0.6, w.y + hw * 0.2);
-const b = versImage(w.x + lw * 0.9, w.y + hw * 0.6);
 check("mode dessin : l'aperçu attend le premier coin", (await img.getAttribute("data-planche-apercu-dessin")) === "premier");
-await img.click({ position: a });
+await img.click({ position: versImage(await boiteStable(), w.x + lw * 0.6, w.y + hw * 0.2) });
 await page.waitForFunction(() => document.querySelector("[data-planche-feuille-apercu]")?.getAttribute("data-planche-apercu-dessin") === "second");
-await img.click({ position: b });
+await img.click({ position: versImage(await boiteStable(), w.x + lw * 0.9, w.y + hw * 0.6) });
 await page.waitForFunction(() => (Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].etage?.zones ?? []).length === 2);
 w = await fenetre();
 const z2 = w.etage.zones[1].contour;

@@ -107,7 +107,12 @@ export * from "./plan-vectoriel.js";
 export * from "./facades-communes.js";
 export * from "./feuilles.js";
 export * from "./feuille-trio.js";
+export * from "./fiche-objet-geometrie.js";
+export * from "./fiche-objet.js";
+export * from "./habillage-feuille.js";
+export * from "./edition-habillage-feuille.js";
 export * from "./vues-derivees.js";
+export * from "./perspective-vectorielle.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
 export * from "./lisibilite.js";
@@ -200,3 +205,5 @@ export * from "./comparaison-documentaire.js";
 
 export * from "./agents-script-propose.js";
 export * from "./agents-actions-natives.js";
+export { preparerFacadesC24 } from "./poser-facades-c24.js";
+export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";

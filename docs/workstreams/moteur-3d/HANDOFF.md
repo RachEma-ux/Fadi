@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-04 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 
 ## Point de reprise
 
@@ -8,6 +8,19 @@ Mis à jour : 2026-12-04 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Checkpoint CE-00 / CE-01, Voie B (6.12.2026)
+
+- [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) (B0a à B0c) fusionnée à `main@fca83c4e`. Branche `claude/project-thread-ri1z3y` repartie de ce main : B0e (essais du serveur en local, non qualifiants, constat séparé des exports X1 à X3) et B1 (ADR-COMPUTE-01 accepté, règle `frontieres.json` pour `lib/calcul`).
+- Correctif de robustesse B0e : [PR #751](https://github.com/RachEma-ux/Fadi/pull/751) (branche `claude/project-thread-ri1z3y-pg-robustesse`).
+- Dernière preuve : `check-frontieres` 43/43, `check-continuity --changed-base origin/main` vert.
+- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B2 + B3 en une PR (préparés en local, avec « Unité de travail » Studio), B4, X1 (après #751), B5, OCCT. Fiches de décision : porte B0 (option A), OCCT (option B).
+
+## Checkpoint Mission Dot 07 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.
+- Dernière preuve : tests geodata-model 438 verts, typecheck vert, frontières conformes (branche reportée sur main).
+- Fusionnée le 6.12.2026 (3b6d779) ; les lots Mission Dot suivants (09, 11, 12-13, 14, 17) partent un à un.
 
 ## Dernier état vérifié
 
@@ -58,3 +71,11 @@ Preuves locales : typecheck, build, quatre tests de géométrie/contrat et recet
 La proposition CE-01 se trouve dans le complément des deux moteurs. La réouverture d’une composition historique nécessite un arbitrage sur les révisions de zone disponibles ; le démonstrateur utilise la révision active. Le test P.118 peut produire une capture de la figure par la variable OUT.
 
 Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
+
+## Checkpoint Mission Dot 09 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-m09` : qualification du réemploi solaire F17 (documentaire, script de recette synthétique).
+- Dernière preuve : recette 5/5 sous TZ=UTC et sous TZ=Africa/Casablanca, branche reportée sur main.
+- PR #747 ; retenue par le coordinateur jusqu'à la preuve Chromium du retour du Maroc à GMT (20.09.2026), ajoutée (recette `moteur3d-soleil-casablanca.mjs`, tranche complements).
+- Recette corrigée : elle vérifie que l'application suit le tzdata du navigateur (Chromium 141 de la CI antérieur à tzdata 2026c, garde +60 le 21.09) au lieu d'affirmer la date du changement. Suite : rien, attendre la CI et la fusion par la veille.
+- Prochaine action : CI verte, fusion par la veille ; lots suivants 11, 12-13, 14, 17 un à un.

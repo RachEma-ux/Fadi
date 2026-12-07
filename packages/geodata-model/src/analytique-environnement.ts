@@ -1,8 +1,21 @@
 /** Contrats numériques purs; ni moteur graphique ni accès fournisseur. */
 export interface ReferenceResultat { datasetId: string; versionId: string; artifactId: string; rightsDecisionIds: readonly string[] }
 export interface ResultatAnalytique { id: string; revision: string; unit: string; nature: 'observed'|'official'|'estimated'|'modelled'|'scenario'|'derived'; value: number|null; inputs: readonly ReferenceResultat[]; methodologyRef: string; qualityReportId: string }
-export function verifierPreuveAnalytique(r: ResultatAnalytique): boolean {
-  return !!(r.id.trim() && r.revision.trim() && r.unit.trim() && r.methodologyRef.trim() && r.qualityReportId.trim() && r.inputs.length && r.inputs.every(x=>x.datasetId.trim() && x.versionId.trim() && x.artifactId.trim() && x.rightsDecisionIds.length && x.rightsDecisionIds.every(id=>id.trim())) && (r.value === null || Number.isFinite(r.value)));
+const NATURES: readonly ResultatAnalytique["nature"][] = ["observed", "official", "estimated", "modelled", "scenario", "derived"];
+const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const renseigne = (v: unknown): v is string => typeof v === "string" && !!v.trim();
+/** Preuve de forme seulement : chaque droit référencé est à vérifier auprès du serveur lors de l'usage. */
+export function verifierPreuveAnalytique(r: unknown): r is ResultatAnalytique {
+  if (!estObjet(r) || ![r.id, r.revision, r.unit, r.methodologyRef, r.qualityReportId].every(renseigne) ||
+      !NATURES.some(n => n === r.nature) ||
+      (r.value !== null && (typeof r.value !== "number" || !Number.isFinite(r.value))) ||
+      !Array.isArray(r.inputs) || !r.inputs.length) return false;
+  for (const x of r.inputs) {
+    if (!estObjet(x) || ![x.datasetId, x.versionId, x.artifactId].every(renseigne) ||
+        !Array.isArray(x.rightsDecisionIds) || !x.rightsDecisionIds.length) return false;
+    for (const id of x.rightsDecisionIds) if (!renseigne(id)) return false;
+  }
+  return true;
 }
 export interface ChampRegulier { width: number; height: number; x0: number; y0: number; dx: number; dy: number; values: readonly (number|null)[]; mask?: readonly boolean[] }
 /** Interpolation bilinéaire stricte : aucune extrapolation, aucune substitution de NoData par zéro. */

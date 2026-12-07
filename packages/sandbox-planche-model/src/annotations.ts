@@ -488,10 +488,14 @@ export interface Mur {
   readonly type?: Id;
 }
 
-/** (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). */
+/**
+ * (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). (F12, lot 1d) Matière facultative de la couche
+ * (`annotations.materiaux`) : les faces de la couche la prennent (recto) à la construction du mur.
+ */
 export interface CoucheMur {
   readonly nom: string | null;
   readonly epaisseur: number;
+  readonly materiau?: Id;
 }
 
 /** Genre d'une baie (D4-F5-038) : il décide de sa représentation en plan (battant et arc, vantaux, trou seul). */
@@ -537,6 +541,9 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
+  readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
+  readonly facade?: import("./facades-communes.js").FacadePlacee;
   readonly id: string;
   /** Scène de la Planche ; `null` = vue de dessus. */
   readonly scene: Id | null;
@@ -635,6 +642,8 @@ export interface ElevationVue {
  * vide reste vide), fenêtres de vue. Préfixe « k ».
  */
 export interface Feuille {
+  /** F10.C2.2 : dessins indépendants des vues, dans le repère papier de la feuille. */
+  readonly habillages?: readonly import("./habillage-feuille.js").HabillageFeuille[];
   readonly id: Id;
   readonly numero: string;
   readonly nom: string;

@@ -1,10 +1,26 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-04 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026)
+
+- `ce-00/B0E-SERVEUR-LOCAL.md` (+ `b0e-essais.sh`, sortie brute) : essais du serveur en local, **non qualifiants** (PostgreSQL 16 local, sans conteneurs). Constat principal : API et travailleur terrain arrêtés à la coupure de la base (correctif [PR #751](https://github.com/RachEma-ux/Fadi/pull/751)). Constat séparé des exports : X1 accusé d'écriture perdu (relevé par Dot), X2 aucun plafond de tentatives, X3 transaction ouverte pendant `gdal_translate`.
+- `ADR-COMPUTE-01` **Accepté** (coordinateur, mode auto délégué, 6 décembre 2026 à 22 h 06, heure suisse) : vocabulaire des tâches, trois plans d'exécution, dossier neutre `apps/web/src/lib/calcul/`. Règle `frontieres.json` (lib/calcul ↛ modules, routes, lib/api, lib/auth-context, lib/access, lib/moteur-3d ; lib/moteur-3d ↛ lib/calcul), essai dans `scripts/check-frontieres.test.mjs` (43/43).
+
+## CE-00, Voie B : lots B0a à B0c (PR #748, 6.12.2026) — fusionnée
+
+- `ce-00/B0A-INVENTAIRE.md` : C01 à C34 de l'audit Compute V2 vérifiés à `main@743dbb78` (C23 déplacé dans `lib/moteur-3d`), C35 à C48 nouveaux (Workers Planche, documents Atelier, service worker, files, synchro, acquisitions, temps réel, surveillance, purge, commande terrain, prix).
+- `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
+- Essais B0e (local, non qualifiant) : l'API et le travailleur terrain s'arrêtaient à la coupure de la base ; correctif en PR séparée. Plafond de tentatives des exports et transaction ouverte pendant `gdal_translate` : constats séparés, préalables du B0e qualifié.
+
+## Mission Dot, lot 07 (PR #744, 6.12.2026)
+
+- `verifierPreuveAnalytique` (geodata-model) refuse sans exception une entrée non typée, incomplète, de nature inconnue ou à preuve mal formée ; zéro reste distinct de l'absence. Tests geodata-model 438 verts sur la branche reportée sur `main@a13d87b`.
+- Inventaire de qualification des 36 gabarits versé dans `QUALIFICATION-36-GABARITS.md` (texte de Dot, #692) : inventaire seulement, aucun gabarit déclaré qualifié par cette PR.
 
 ## Étape 2 — Navigation partagée, proposée
 
@@ -60,3 +76,9 @@ Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL
 CE-01 : proposition de résolution pour zone, composition, analyse, rendu et export documentée pour revue. L’historique des zones reste à arbitrer.
 
 Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.
+
+## Mission Dot, lot 09 (6.12.2026)
+
+- Qualification du réemploi solaire F17 pour Studio versée dans `QUALIFICATION-09-SOLEIL-F17.md` (texte de Dot, #692) : garder l'instant UTC dans le résultat, le fuseau ne sert qu'à présenter l'heure locale. Aucun code Studio, Planche ni export modifié.
+- Recette `recette-09-soleil-utc.mts` (SHA-256 215cfec5… vérifié) : 5/5 sous `TZ=UTC` et 5/5 sous `TZ=Africa/Casablanca`, rejouée sur la branche reportée sur `main@3b6d779`.
+- Retour définitif du Maroc à GMT le 20.09.2026 (décret 2.26.530, tzdata IANA 2026c) : 6ᵉ cas Node et recette Chromium en CI `apps/web/e2e/moteur3d-soleil-casablanca.mjs` : l'application suit le tzdata du navigateur (décalage = `Intl` à chaque instant), +60 le 19.09, instant UTC conservé, aucune date de changement affirmée. Le Chromium 141 de la CI (base antérieure à 2026c) garde +60 le 21.09 ; la première version de la recette, qui affirmait 0, était rouge (#747, run 47700741631).

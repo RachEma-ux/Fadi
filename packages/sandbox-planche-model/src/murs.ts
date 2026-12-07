@@ -13,7 +13,7 @@
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
 import type { BaieMur, CoucheMur, Mur } from "./annotations.js";
-import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, ajouterSegment, ajouterSegments, appliquer, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
+import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, ajouterSegment, ajouterSegments, appliquer, contexte, effacerEntites, grouperVide, modifierAnnotations, peindreOccurrences, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type Vec3, dist } from "./vecteur.js";
 
@@ -43,7 +43,7 @@ export const COUCHES_MUR_MAX = 12;
 export function couchesValides(couches: readonly CoucheMur[] | undefined, epaisseur: number): boolean {
   if (couches === undefined) return true;
   if (couches.length < 1 || couches.length > COUCHES_MUR_MAX) return false;
-  if (!couches.every((c) => Number.isFinite(c.epaisseur) && c.epaisseur > 0 && (c.nom === null || (typeof c.nom === "string" && c.nom.length > 0 && c.nom.length <= 60)))) return false;
+  if (!couches.every((c) => Number.isFinite(c.epaisseur) && c.epaisseur > 0 && (c.nom === null || (typeof c.nom === "string" && c.nom.length > 0 && c.nom.length <= 60)) && (c.materiau === undefined || (typeof c.materiau === "string" && c.materiau.length > 0 && c.materiau.length <= 40)))) return false;
   return Math.abs(couches.reduce((t, c) => t + c.epaisseur, 0) - epaisseur) <= 1e-6;
 }
 
@@ -548,7 +548,8 @@ function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: rea
   const ids: Id[] = [];
   for (const [k, c] of couches.entries()) {
     const r = extruder(modele, emp.couches[k]!, emp.anneau, hauteur, c.nom ?? `Couche ${k + 1}`, g.occurrence);
-    modele = r.modele;
+    // (F12, lot 1d) Matière de la couche : posée sur son groupe ; ses faces sans matière la montrent, baies comprises.
+    modele = c.materiau ? peindreOccurrences(r.modele, [r.occurrence], c.materiau, { dans: g.occurrence }).modele : r.modele;
     ids.push(r.occurrence);
   }
   return { modele, occurrence: g.occurrence, couches: ids };
@@ -799,7 +800,7 @@ export function estMur(id: Id, v: unknown): v is Mur {
     (REFERENCES_MUR as readonly unknown[]).includes(w["reference"]) &&
     typeof w["occurrence"] === "string" &&
     typeof w["signature"] === "string" &&
-    (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
+    (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur" || k === "materiau")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
     (w["type"] === undefined || (typeof w["type"] === "string" && w["type"].length > 0 && w["type"].length <= 40)) &&
     (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
   );
