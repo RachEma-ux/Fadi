@@ -120,7 +120,10 @@ check("confidentialité : un seul envoi, vers l'API des sites de ce serveur",
 check("confidentialité : le corps ne porte jamais le fichier (ni KML, ni KMZ, ni son nom)",
   envois.length > 0 && envois.every((b) => !/<kml|<Placemark/i.test(b.corps) && !b.corps.startsWith("PK") && !b.corps.includes(basename(fichierSite))));
 check("confidentialité : la géométrie envoyée est le seul contour retenu (Polygon, pas MultiPolygon)",
-  geometrieEnvoyee?.type === "Polygon" && geometrieEnvoyee.coordinates?.length === 1 && (prive || memeAnneau(geometrieEnvoyee.coordinates[0], ATTENDU_SYNTHETIQUE)),
+  // Un contour privé peut porter des trous (anneaux intérieurs conservés dans le même Polygon) : le nombre d'anneaux
+  // n'est contrôlé que sur le KML synthétique, sans trou.
+  geometrieEnvoyee?.type === "Polygon" && (geometrieEnvoyee.coordinates?.length ?? 0) >= 1 &&
+    (prive || (geometrieEnvoyee.coordinates.length === 1 && memeAnneau(geometrieEnvoyee.coordinates[0], ATTENDU_SYNTHETIQUE))),
   geometrieEnvoyee ? `${geometrieEnvoyee.type}, ${geometrieEnvoyee.coordinates?.length ?? 0} anneau(x)` : "aucune");
 
 // 2. Garde de confidentialité : fond neutre choisi AVANT l'activation, puis activation, puce visible ; aucune requête
