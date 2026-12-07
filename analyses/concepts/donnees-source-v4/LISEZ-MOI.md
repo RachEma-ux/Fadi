@@ -13,3 +13,7 @@ Recherche faite à la demande de Roch (« regarde dans GitHub ou dans Drive les 
 **Toujours manquant** : `matrice-metier.json` (333 rattachements par sous-famille). La correspondance par familles de l'écran 6 permet une lecture métier au niveau famille ; la lecture par sous-famille reste « non disponible » tant que le fichier n'est pas fourni.
 
 Choix de reconstitution à viser (50 lignes) : institutions publiques marocaines et OFS → N02 (dont MA-SOIL, INRA Maroc) ; PRIVATE-GEOTECH → N03 ; organismes internationaux et programmes scientifiques → N04 (dont GL-GBIF, GL-EPSG) ; PROJ, Natural Earth, Nominatim, OurAirports → N05 (exemples du concept) ; Climate Central → N06. Les comptes du §4.3 imposent cette répartition.
+
+## Décision du coordinateur (7 décembre 2026, 6 h 55 heure suisse ; délégation de Roch du 6.12 18 h 46, « mode auto »)
+
+`natures-109.json` et `referentiels-logiques.json` sont retenus comme sources de SRC-0c, à une condition. Chaque nature garde sa provenance (« maquette » ou « reconstitué par producteur ») en base, dans l'API et dans l'interface. Les 50 lignes reconstituées restent corrigibles avec justification et ne sont jamais présentées comme vérifiées. En attendant `matrice-metier.json`, redemandé à Roch, la lecture métier se fait par famille seulement (M01–M15), avec A04 affichée « non rattachée ».
