@@ -4,7 +4,7 @@
  * transaction). Sans base : client simulé, volume réel. Le chemin complet (écriture réussie ou non dont l'accusé se perd,
  * bail, plafond, relecture) est couvert sur base dans geodata-terrain-services.test.ts (CI, garde DB-3).
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
@@ -108,7 +108,7 @@ describe("reprise des exports après une perte de connexion (X1) et bail des pri
   it("relecture : « prêt » gardé, « en attente » sans prise effacé, « en attente » sous bail gardé, sans export ou expiré effacé", async () => {
     for (const id of ["gdte_pret", "gdte_libre", "gdte_pris", "gdte_expire", "gdte_inconnu"]) repertoire(id);
     const { c, requetes } = client([
-      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_libre" }]],
+      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_libre", tentatives: 1 }]],
       [/SELECT id, etat/, [{ id: "gdte_pret", etat: "pret" }, { id: "gdte_libre", etat: "en_attente" }, { id: "gdte_pris", etat: "en_attente" }, { id: "gdte_expire", etat: "expire" }]],
     ]);
     expect(await reconcilierExports(c, stockage)).toBe(3);
@@ -132,7 +132,7 @@ describe("reprise des exports après une perte de connexion (X1) et bail des pri
     const query = vi.fn(async (texte: string) => {
       requetes.push(texte);
       if (texte === "COMMIT") presentAuCommit = existsSync(join(racine, "exports", "gdte_libre"));
-      if (/FOR UPDATE SKIP LOCKED/.test(texte)) return { rows: [{ id: "gdte_libre" }], rowCount: 1 };
+      if (/FOR UPDATE SKIP LOCKED/.test(texte)) return { rows: [{ id: "gdte_libre", tentatives: 1 }], rowCount: 1 };
       if (/SELECT id, etat/.test(texte)) return { rows: [{ id: "gdte_libre", etat: "en_attente" }], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     });
@@ -146,6 +146,40 @@ describe("reprise des exports après une perte de connexion (X1) et bail des pri
     const { c } = client([[/FOR UPDATE SKIP LOCKED/, perte()]]);
     await expect(reconcilierExports(c, stockage)).rejects.toThrow(/Connection terminated/);
     expect(existsSync(join(racine, "exports", "gdte_libre"))).toBe(true);
+  });
+
+  // Revue de Codex A sur #753 (ccfddf88) : si le bail court de la relecture expire pendant l'effacement, une prise
+  // suivante peut déjà écrire ; la génération est figée à la reprise.
+  it("relecture : seules les prises révolues partent, une prise plus récente que la reprise est gardée", async () => {
+    for (const k of ["1", "2", "3"]) {
+      mkdirSync(join(racine, "exports", "gdte_g", k), { recursive: true });
+      writeFileSync(join(racine, "exports", "gdte_g", k, "courbes.geojson"), "{}");
+    }
+    writeFileSync(join(racine, "exports", "gdte_g", "ancien.geojson"), "{}");
+    const { c } = client([
+      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_g", tentatives: 2 }]],
+      [/SELECT id, etat/, [{ id: "gdte_g", etat: "en_attente" }]],
+    ]);
+    expect(await reconcilierExports(c, stockage)).toBe(1);
+    expect(readdirSync(join(racine, "exports", "gdte_g"))).toEqual(["3"]);
+  });
+
+  it("relecture : un effacement impossible est journalisé et isolé, les autres exports sont nettoyés, le bail est rendu", async () => {
+    for (const id of ["gdte_a", "gdte_b"]) repertoire(id);
+    const refus = Object.assign(new Error("permission denied"), { code: "EACCES" });
+    const s2 = Object.assign(Object.create(Object.getPrototypeOf(stockage) as object) as StockageTerrain, stockage, {
+      entreesExport: async (id: string) => { if (id === "gdte_a") throw refus; return stockage.entreesExport(id); },
+    });
+    const journal: string[] = [];
+    const { c, requetes } = client([
+      [/FOR UPDATE SKIP LOCKED/, [{ id: "gdte_a", tentatives: 1 }, { id: "gdte_b", tentatives: 1 }]],
+      [/SELECT id, etat/, [{ id: "gdte_a", etat: "en_attente" }, { id: "gdte_b", etat: "en_attente" }]],
+    ]);
+    expect(await reconcilierExports(c, s2, (l) => journal.push(l))).toBe(1);
+    expect(existsSync(join(racine, "exports", "gdte_a", "courbes.geojson"))).toBe(true);
+    expect(existsSync(join(racine, "exports", "gdte_b"))).toBe(false);
+    expect(journal).toEqual([expect.stringMatching(/gdte_a.*EACCES/)]);
+    expect(requetes.at(-1)).toMatch(/SET bail_jeton = NULL, bail_expire_le = NULL/);
   });
 
   it("relecture sans répertoire : aucune requête", async () => {

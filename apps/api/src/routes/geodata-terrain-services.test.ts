@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromFile } from "geotiff";
@@ -375,6 +375,33 @@ describe("services numériques du terrain (TER-04)", () => {
       expect(await traiterUnExport(c, stockage)).toBe(true);
       expect(await ligne(revoque)).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null });
       expect((await u.get(`${API}/exports/${revoque}/fichier`)).status).toBe(200);
+      // 8. Bail court de la relecture expiré pendant l'effacement (revue de Codex A sur #753, ccfddf88) : une prise
+      // suivante termine l'export entre-temps ; la génération figée à la reprise protège sa tentative, l'export reste
+      // « prêt » avec son fichier.
+      const generation = await demander();
+      await pool.query("UPDATE geodata_terrain_exports SET tentatives = 1, bail_expire_le = now() - interval '1 second', bail_jeton = 'ancien' WHERE id = $1", [generation]);
+      mkdirSync(join(racine, "exports", generation, "1"), { recursive: true });
+      writeFileSync(join(racine, "exports", generation, "1", "partiel.geojson"), "{");
+      const c4 = await pool.connect();
+      try {
+        let suivante = false;
+        const pendantEffacement = Object.assign(Object.create(Object.getPrototypeOf(stockage) as object) as typeof stockage, stockage, {
+          entreesExport: async (id: string) => {
+            if (id === generation && !suivante) {
+              suivante = true;
+              await pool.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() - interval '1 second' WHERE id = $1", [generation]);
+              expect(await traiterUnExport(c4, stockage)).toBe(true);
+            }
+            return stockage.entreesExport(id);
+          },
+        });
+        await reconcilierExports(c, pendantEffacement);
+        expect(suivante).toBe(true);
+      } finally { c4.release(); }
+      expect(await ligne(generation)).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null });
+      expect(existsSync(join(racine, "exports", generation, "1"))).toBe(false);
+      expect(existsSync(join(racine, "exports", generation, "2"))).toBe(true);
+      expect((await u.get(`${API}/exports/${generation}/fichier`)).status).toBe(200);
     } finally { c.release(); }
   });
 

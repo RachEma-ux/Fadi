@@ -233,37 +233,61 @@ export const BAIL_RECONCILIATION_MS = 60 * 1000;
  * connexion courante. Un export « prêt » garde ses octets ; un export « en attente » dont une prise est en cours (bail
  * actif) est laissé à son détenteur ; un répertoire sans export, ou d'un export en échec ou expiré, est effacé.
  *
- * Un export « en attente » sans prise en cours (bail échu ou jamais pris) perd ses octets et sera refait. Revue de Dot
- * sur #753 : un travailleur dont le bail a expiré peut être encore vivant et finaliser avec son jeton après l'effacement
- * (export « prêt » sans fichier). La relecture **prend donc l'export à son tour** avant d'effacer : sous verrou de ligne
- * pris sans attendre, elle remplace le jeton par le sien (l'ancien détenteur ne peut plus rien écrire, sa finalisation
- * est refusée) et pose un bail court ({@link BAIL_RECONCILIATION_MS}) pour qu'aucune nouvelle prise ne commence pendant
- * l'effacement ; ce bail est validé (COMMIT) avant l'effacement, puis rendu. Si la relecture tombe entre les deux, son
- * bail expire seul et l'export redevient prenable. Renvoie le nombre de répertoires effacés.
+ * Un export « en attente » sans prise en cours (bail échu ou jamais pris) perd les octets de ses prises révolues et sera
+ * refait. Revues de #753 :
+ * - Dot (8f8d165c) : un travailleur au bail expiré peut être encore vivant et finaliser avec son jeton après
+ *   l'effacement. La relecture **prend donc l'export à son tour**, sous verrou de ligne sans attente : son jeton
+ *   remplace celui de l'ancien détenteur (sa finalisation est refusée) et un bail court ({@link BAIL_RECONCILIATION_MS})
+ *   est validé (COMMIT) avant l'effacement, puis rendu.
+ * - Codex A (ccfddf88) : si ce bail court expire pendant l'effacement, une prise suivante peut déjà écrire. La génération
+ *   est donc **figée à la reprise** : seules les prises révolues (`exports/<id>/<k>`, k au plus égal au nombre de prises
+ *   lu sous verrou) et les fichiers d'avant B5 (à la racine de `exports/<id>`) partent ; une prise plus récente n'est
+ *   jamais touchée. Un effacement qui échoue (droits, volume) est journalisé et isolé à cet export : les autres sont
+ *   traités, le bail de reprise est rendu quand même, le travailleur continue.
+ * Renvoie le nombre de répertoires d'export nettoyés.
  */
-export async function reconcilierExports(c: PoolClient, stockage: StockageTerrain): Promise<number> {
+export async function reconcilierExports(c: PoolClient, stockage: StockageTerrain, journal: (ligne: string) => void = (l) => console.error(l)): Promise<number> {
   const noms = await stockage.repertoiresExports();
   if (!noms.length) return 0;
   const jeton = `reconciliation:${randomUUID()}`;
   const { garder, repris } = await enTransaction(c, async () => {
-    const repris = (await c.query<{ id: string }>(
+    const repris = new Map((await c.query<{ id: string; tentatives: number }>(
       `UPDATE geodata_terrain_exports SET bail_jeton = $2, bail_expire_le = now() + make_interval(secs => $3::float8 / 1000)
         WHERE id IN (SELECT id FROM geodata_terrain_exports WHERE id = ANY($1) AND etat = 'en_attente'
                        AND (bail_expire_le IS NULL OR bail_expire_le < now()) FOR UPDATE SKIP LOCKED)
-        RETURNING id`, [noms, jeton, BAIL_RECONCILIATION_MS])).rows.map((l) => l.id);
+        RETURNING id, tentatives`, [noms, jeton, BAIL_RECONCILIATION_MS])).rows.map((l) => [l.id, l.tentatives] as const));
     const lignes = (await c.query<{ id: string; etat: string }>("SELECT id, etat FROM geodata_terrain_exports WHERE id = ANY($1)", [noms])).rows;
-    const garder = new Set(lignes.filter((l) => l.etat === "pret" || (l.etat === "en_attente" && !repris.includes(l.id))).map((l) => l.id));
+    const garder = new Set(lignes.filter((l) => l.etat === "pret" || (l.etat === "en_attente" && !repris.has(l.id))).map((l) => l.id));
     return { garder, repris };
   });
   let n = 0;
-  for (const nom of noms) {
-    if (garder.has(nom)) continue;
-    await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
-    n++;
-  }
-  // Bail de relecture rendu : l'export est aussitôt prenable (seulement si la relecture le détient encore).
-  if (repris.length) {
-    await c.query("UPDATE geodata_terrain_exports SET bail_jeton = NULL, bail_expire_le = NULL WHERE id = ANY($1) AND bail_jeton = $2", [repris, jeton]);
+  try {
+    for (const nom of noms) {
+      if (garder.has(nom)) continue;
+      try {
+        const generation = repris.get(nom);
+        if (generation === undefined) {
+          // Plus aucune prise possible (échec, expiré, sans export) : tout le répertoire part.
+          await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
+        } else {
+          for (const entree of await stockage.entreesExport(nom)) {
+            const k = /^\d+$/.test(entree) ? Number(entree) : null;
+            if (k !== null && k > generation) continue; // prise plus récente que la reprise : jamais touchée
+            await rm(stockage.chemin(`exports/${nom}/${entree}`), { recursive: true, force: true });
+          }
+          await stockage.retirerRepertoireExportVide(nom);
+        }
+        n++;
+      } catch (e) {
+        journal(`Nettoyage de l'export ${nom} impossible (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}) : laissé tel quel, les autres exports continuent.`);
+      }
+    }
+  } finally {
+    // Bail de relecture rendu, même après un échec d'effacement : l'export est aussitôt prenable (si la relecture le
+    // détient encore). Une perte de connexion ici remonte ; le bail court expire alors seul.
+    if (repris.size) {
+      await c.query("UPDATE geodata_terrain_exports SET bail_jeton = NULL, bail_expire_le = NULL WHERE id = ANY($1) AND bail_jeton = $2", [[...repris.keys()], jeton]);
+    }
   }
   return n;
 }

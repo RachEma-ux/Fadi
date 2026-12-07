@@ -281,8 +281,15 @@ async function principal(): Promise<void> {
             }
           }
           // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
-          const orphelins = await reconcilierExports(client, stockage());
-          if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
+          // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
+          // exports du tour (revue de Codex A sur #753).
+          try {
+            const orphelins = await reconcilierExports(client, stockage());
+            if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
+          } catch (e) {
+            if (connexionPerdue(e)) throw e;
+            console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
+          }
           // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
           while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
