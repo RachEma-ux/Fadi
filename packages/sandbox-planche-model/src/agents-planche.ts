@@ -298,9 +298,14 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   let avantEtape=avant;
   // Poids d'un élément : 1, plus le contenu de sa définition pour une occurrence (une copie de groupe recopie tout).
   const tailleContexte=(c:Contexte)=>Object.keys(c.faces).length+Object.keys(c.aretes).length+Object.keys(c.occurrences).length;
-  const tailleModele=(m:Modele)=>tailleContexte(m.racine)+Object.values(m.definitions).reduce((n,d)=>n+tailleContexte(d.contenu),0);
   const poids=(m:Modele,ids:readonly Id[])=>{const c=contexte(m,dans);return ids.reduce((n,id)=>{
     const o=c.occurrences[id];const d=o?m.definitions[o.definition]:undefined;return n+1+(d?tailleContexte(d.contenu):0);},0);};
+  // Créations comptées par identifiant nouveau à chaque étape, pas par variation nette de taille : une création compensée
+  // par une suppression dans le même geste compte aussi (contre-revue #767).
+  const cles=(m:Modele)=>{const k=new Set<string>();const ajouter=(p:string,c:Contexte)=>{
+    for(const id of Object.keys(c.faces))k.add(`${p}f:${id}`);for(const id of Object.keys(c.aretes))k.add(`${p}a:${id}`);
+    for(const id of Object.keys(c.occurrences))k.add(`${p}o:${id}`);};
+    ajouter("",m.racine);for(const [d,def] of Object.entries(m.definitions))ajouter(`${d}/`,def.contenu);return k;};
   const horloge=options.horloge??(()=>performance.now());
   const debut=options.budget?horloge():0;
   let travail=0,crees=0;
@@ -321,7 +326,7 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   for (const [i, a] of proposition.actions.entries()) {
     const def = PAR_ID.get(a.action)!;
     if(tropLong())return horsBudget(i,`plus de ${MAX_DUREE_SIMULATION_PROPOSITION_MS} ms de simulation`);
-    const tailleAvant=options.budget?tailleModele(f.modele()):0;
+    const clesAvant=options.budget?cles(f.modele()):null;
     try {
       const args = def.parametres.map((q) => {
         const val = a.params[q.nom];
@@ -379,7 +384,7 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
         avantEtape=apres;
       }
       if(options.budget){
-        crees+=Math.max(0,tailleModele(f.modele())-tailleAvant);
+        for(const k of cles(f.modele()))if(!clesAvant!.has(k))crees++;
         if(crees>MAX_ELEMENTS_CREES_PROPOSITION)return horsBudget(i,`plus de ${MAX_ELEMENTS_CREES_PROPOSITION} éléments créés`);
         if(tropLong())return horsBudget(i,`plus de ${MAX_DUREE_SIMULATION_PROPOSITION_MS} ms de simulation`);
       }
@@ -399,6 +404,8 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   const modifies=[...new Set([...ecart.modifies,...nouveaux.filter(k=>effetsMetier.has(k)&&!creesEffaces.has(k)&&
     (Object.hasOwn(encore.occurrences,k)||Object.hasOwn(encore.faces,k)))])].sort();
   const bilan={...ecart,modifies};
+  // Le bilan final est compris dans la mesure de durée (contre-revue #767).
+  if(tropLong())return horsBudget(Math.max(0,proposition.actions.length-1),`plus de ${MAX_DUREE_SIMULATION_PROPOSITION_MS} ms de simulation`);
   if (options.portee) {
     const admis = new Set<Id>([...options.portee, ...bilan.crees, ...derives]);
     const hors = [...bilan.modifies, ...bilan.effaces].filter((id) => !admis.has(id)).sort();

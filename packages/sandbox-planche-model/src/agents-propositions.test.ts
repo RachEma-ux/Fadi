@@ -51,6 +51,12 @@ describe("proposition confirmée de Planche",()=>{
     expect(lente).toMatchObject({ok:false,refus:{genre:"budget",action:0}});
     const rapide=executerAblanc(d.proposition!,m,{portee:ids,selection:ids,controlerChaqueEtape:true,budget:true,horloge:()=>0});
     expect(rapide.ok).toBe(true);
+    // Le bilan final est mesuré : une horloge qui ne dépasse qu'à la toute dernière lecture refuse aussi.
+    let lectures=0;const n=d.proposition!.actions.length*2+1;
+    const finale=executerAblanc(d.proposition!,m,{portee:ids,selection:ids,controlerChaqueEtape:true,budget:true,
+      horloge:()=>(++lectures>n?MAX_DUREE_SIMULATION_PROPOSITION_MS*2:0)});
+    expect(finale).toMatchObject({ok:false,refus:{genre:"budget"}});
+    expect(lectures).toBe(n+1);
     // Sans budget (Planche locale), l'horloge n'est pas consultée.
     expect(executerAblanc(d.proposition!,m,{horloge:()=>{throw new Error("horloge lue");}}).ok).toBe(true);
   });
