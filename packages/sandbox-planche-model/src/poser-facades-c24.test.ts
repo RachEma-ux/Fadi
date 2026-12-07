@@ -36,6 +36,14 @@ describe("F10.C2.4 : quatre façades natives, une pose",()=>{
     expect(relirePdf(pdfFeuilles([c],"Quatre façades"))?.pages).toHaveLength(1);
     expect(modifierFenetre(m,f.id,feuille.fenetres[0]!.id,{echelle:50})).toEqual({ok:false,erreur:"echelle"});
   });
+  it("refuse une feuille déjà habillée au lieu de poser les façades par-dessus (revue de Dot, suivi #749)",()=>{
+    const f=ok(creerFeuille(boite(),{nom:"Feuille annotée",numero:"A102"}));
+    const note={id:"hb1",genre:"texte",position:{x:60,y:60},texte:"Note"};
+    const m=modifierAnnotations(f.modele,a=>{const fe=a.feuilles![f.id]!;a.feuilles={...a.feuilles,[f.id]:{...fe,habillages:[note as never]}};}).modele;
+    expect(preparerFacadesC24(m,f.id,100,l)).toEqual({ok:false,erreur:"occupee",modele:m});
+    const s=modifierAnnotations(f.modele,a=>{const fe=a.feuilles![f.id]!;a.feuilles={...a.feuilles,[f.id]:{...fe,symboles:[{} as never]}};}).modele;
+    expect(preparerFacadesC24(s,f.id,100,l)).toMatchObject({ok:false,erreur:"occupee"});
+  });
   it("tourne les axes selon le nord déclaré et ne valide pas une façade en implantation PC2",()=>{
     const m=modifierAnnotations(boite(),a=>{a.reglages={...a.reglages!,emplacement:{latitude:33.5,longitude:-7.6,nord:90}};}).modele;
     const f=ok(creerFeuilleDepuisGabarit(m,"pc2","Implantation témoin",100));
