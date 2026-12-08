@@ -1,4 +1,7 @@
-import { useRef, useState } from "react";
+import { ColorgramEtude } from "./ColorgramEtude";
+import { CapacitesGde } from "./CapacitesGde";
+import { couleursInitiales, ouvrirPalette, reduirePalette } from "./palette-etude";
+import { useRef, useState, useReducer } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Globe, { lireGeo } from "./Globe";
@@ -102,12 +105,8 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const [recit, setRecit] = useState<
     { titre: string; mode: string; vue: string }[]
   >([]);
-  const [couleurs, setCouleurs] = useState({
-    Bâti: "#c8c0b4",
-    Végétation: "#a1b59a",
-    Eau: "#b5d3d6",
-    Voirie: "#e5e2db",
-  });
+  const [palette, agirPalette] = useReducer(reduirePalette, couleursInitiales, ouvrirPalette);
+  const couleurs = palette.couleurs;
   const [importation, setImportation] = useState<Configuration | null>(null),
     [erreur, setErreur] = useState("");
   const config: Configuration = {
@@ -131,7 +130,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     setContraintes(c.contraintes);
     setMode(c.mode);
     setVue(c.vue);
-    setCouleurs(c.couleurs);
+    agirPalette({ type: "ouvrir", couleurs: c.couleurs });
     setRecit(c.recit);
     setImportation(null);
   }
@@ -153,7 +152,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   ) => (
     <label>
       {titre}
-      <select value={valeur} onChange={(e) => setter(e.target.value)}>
+      <select aria-label={titre} value={valeur} onChange={(e) => setter(e.target.value)}>
         {liste.map((v) => (
           <option key={v}>{v}</option>
         ))}
@@ -449,19 +448,8 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             <div className="as-grid">
               <article>
                 {presentation}
-                <h2>Colorgram</h2>
-                {Object.entries(couleurs).map(([role, color]) => (
-                  <label key={role}>
-                    {role}
-                    <input
-                      type="color"
-                      value={color}
-                      onChange={(e) =>
-                        setCouleurs({ ...couleurs, [role]: e.target.value })
-                      }
-                    />
-                  </label>
-                ))}
+                <ColorgramEtude palette={palette} agir={agirPalette} />
+                <CapacitesGde vue={vue} />
               </article>
               <section>
                 <h2>Récit</h2>

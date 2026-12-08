@@ -1,0 +1,326 @@
+[
+  {
+    "famille": "Territoire — situation",
+    "producteur": "Projection Mercator du contour; ni analyse cadastrale ni fond contextuel automatique.",
+    "prerequis": "Zone à révision exacte, contexte versionné, attribution et échelle lisibles.",
+    "vue2D": "Contour SVG natif, trous et multipolygones.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "IC — contour seul; recette locale rapportée, non rejouée.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L10"
+  },
+  {
+    "famille": "Territoire — localisation",
+    "producteur": "Repérage territorial et ponctuel réutilisable; contexte complet à qualifier.",
+    "prerequis": "Emplacement référencé et fond autorisé ; ne pas substituer un témoin à P.118.",
+    "vue2D": "Carte générique et limites; gabarit de localisation complet non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — réemploi cartographique.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L11"
+  },
+  {
+    "famille": "Territoire — parcellaire",
+    "producteur": "Import de polygones observable; authenticité cadastrale et couverture non vérifiées.",
+    "prerequis": "Version et provenance cadastrales ; distinguer une zone dessinée d’une parcelle officielle.",
+    "vue2D": "Affichage de polygones possible; gabarit cadastral non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "SD — source cadastrale non attestée.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L12"
+  },
+  {
+    "famille": "Territoire — plein/vide",
+    "producteur": "Intersection/superficies natives; soustraction plein-vide, union et mesure de couverture à qualifier.",
+    "prerequis": "Soustraction qualifiée, trous et couverture ; ne pas assimiler l’absence de données au vide.",
+    "vue2D": "Polygones génériques; résultat plein/vide non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP/ME — primitive native, méthode métier manquante.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L13"
+  },
+  {
+    "famille": "Territoire — morphologie",
+    "producteur": "Agrégation des empreintes, îlots et continuités à spécifier/qualifier; pas de producteur métier vérifié.",
+    "prerequis": "Méthode d’emprise/continuité et unité spatiale ; la palette ne suffit pas.",
+    "vue2D": "Cartes génériques; indicateurs morphologiques non vérifiés.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — méthode morphologique non établie.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L14"
+  },
+  {
+    "famille": "Territoire — hauteur",
+    "producteur": "Attribut de hauteur ou différence MNS–MNT à qualifier; datum, dates et unités requis.",
+    "prerequis": "Dates, unités et datum compatibles ; pas d’estimation arbitraire depuis le nombre d’étages.",
+    "vue2D": "Coloration générique; hauteur thématique non qualifiée.",
+    "vue3D": "Terrain Planche réutilisable; bâtiments GDE 3D non vérifiés.",
+    "qualification": "ME — calcul de hauteur thématique non établi.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L15"
+  },
+  {
+    "famille": "Territoire — usages des bâtiments",
+    "producteur": "Catégorisation visuelle native; nomenclature d'usages et observations à fournir.",
+    "prerequis": "Nomenclature et valeur réellement observée ; gérer la catégorie inconnue.",
+    "vue2D": "Style catégories natif; donnée d'usage non vérifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — style existant; thème à qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L16"
+  },
+  {
+    "famille": "Territoire — occupation du sol",
+    "producteur": "Classes et surfaces génériques; nomenclature et couverture nécessaires.",
+    "prerequis": "Millésime, nomenclature et masque de couverture ; indiquer la méthode des superficies.",
+    "vue2D": "Raster/vecteur générique; jeu thématique non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — mécanismes de représentation.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L17"
+  },
+  {
+    "famille": "Mobilité — voirie",
+    "producteur": "Import/lignes natifs; lecture et découpe à qualifier pour le réseau retenu.",
+    "prerequis": "Version, date, droit et attribution ; contrôler découpe et limites.",
+    "vue2D": "Lignes MapLibre natives; dataset non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — représentation générique.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L18"
+  },
+  {
+    "famille": "Mobilité — hiérarchie routière",
+    "producteur": "Classification déclarée par la source; aucune inférence de classe depuis largeur graphique.",
+    "prerequis": "Nomenclature de source ; ne pas inférer la classe de la largeur graphique.",
+    "vue2D": "Style de ligne natif; hiérarchie métier non vérifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — représentation générique.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L19"
+  },
+  {
+    "famille": "Mobilité — transports",
+    "producteur": "Tracés importables; services, directions, horaires et fréquences à qualifier.",
+    "prerequis": "Période, sens et fréquences qualifiés ; distinguer un tracé d’un service réel.",
+    "vue2D": "Points/lignes génériques; service de transport non prouvé.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — sémantique opérationnelle manquante.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L20"
+  },
+  {
+    "famille": "Mobilité — accessibilité",
+    "producteur": "Mesure d'accessibilité par mode/obstacles non vérifiée; rayon géométrique insuffisant.",
+    "prerequis": "Mode, obstacles, traversées, période et métrique définis ; un cercle n’est pas une preuve.",
+    "vue2D": "Carte générique; temps ou coûts d'accès non établis.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — producteur d'accessibilité non établi.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L21"
+  },
+  {
+    "famille": "Mobilité — isochrones",
+    "producteur": "Graphe, profil, pénalités et moteur d'itinéraires non qualifiés dans le périmètre.",
+    "prerequis": "Réseau, profil et pénalités versionnés ; tests de barrière et de réseau déconnecté.",
+    "vue2D": "Isochrones calculées non vérifiées.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — méthode/producteur manquant selon Q.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L22"
+  },
+  {
+    "famille": "Mobilité — équipements",
+    "producteur": "Points et catégories natifs; état réel de service et datation à qualifier.",
+    "prerequis": "Source datée et catégories ; distinguer existant, en service et projeté.",
+    "vue2D": "Points MapLibre natifs; jeu métier non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — réemploi générique.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L23"
+  },
+  {
+    "famille": "Environnement — topographie",
+    "producteur": "Altitude, profil, statistiques et lecture numérique observables; source publiée/datum à vérifier.",
+    "prerequis": "Version publiée, datum, pas, couverture et droit requis ; conserver les lacunes.",
+    "vue2D": "Terrain et profils natifs GeoData.",
+    "vue3D": "Construction terrain Planche native; intégration GDE 3D non vérifiée.",
+    "qualification": "RP — calculs et géométrie disponibles hors gabarit GDE complet.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L24"
+  },
+  {
+    "famille": "Environnement — courbes de niveau",
+    "producteur": "Courbes par carrés marchants, équidistance liée à précision; dérivés natifs.",
+    "prerequis": "Équidistance admissible au regard de la précision, datum, bords de tuiles et attribution.",
+    "vue2D": "Service/courbes et tuiles natives; jeu actif non vérifié.",
+    "vue3D": "Réemploi terrain possible; courbes GDE 3D non vérifiées.",
+    "qualification": "RP — calcul natif observable.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L25"
+  },
+  {
+    "famille": "Environnement — pentes",
+    "producteur": "Pente de Horn en degrés; NoData conservé; distinguer aperçu et mesure.",
+    "prerequis": "Séparer tuiles d’aperçu et mesure ; unité %, degrés et pas de dérivation déclarés.",
+    "vue2D": "Style/tuiles terrain natifs.",
+    "vue3D": "Terrain Planche disponible; carte de pente GDE 3D non vérifiée.",
+    "qualification": "RP — calcul natif observable.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L26"
+  },
+  {
+    "famille": "Environnement — hydrographie",
+    "producteur": "Import de lignes/polygones; hydrologie/inondation non déduites du tracé.",
+    "prerequis": "Date et provenance des cours d’eau, pas de simulation d’inondation implicite.",
+    "vue2D": "Couches génériques; données hydrographiques non vérifiées.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "SD — données et qualification à fournir.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L27"
+  },
+  {
+    "famille": "Environnement — végétation",
+    "producteur": "Import/classification génériques; saison, essence, couverture/indice à préciser.",
+    "prerequis": "Date et saison ; distinguer essence, couverture et indices ; gérer les données manquantes.",
+    "vue2D": "Couches génériques; inventaire de végétation non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "SD — thème à alimenter/qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L28"
+  },
+  {
+    "famille": "Environnement — ensoleillement",
+    "producteur": "Position solaire et heures d'ensoleillement F17 observables; UTC/repère/masques à figer.",
+    "prerequis": "Date, timezone ou heure solaire déclarée ; site/repère versionnés et statut du résultat.",
+    "vue2D": "Résultats et export CSV du calcul existants; gabarit GDE non qualifié.",
+    "vue3D": "Diagramme solaire Planche natif; intégration 05/GDE non vérifiée.",
+    "qualification": "RP — calculs F17 réutilisables, pas recette Studio.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L29"
+  },
+  {
+    "famille": "Environnement — ombres",
+    "producteur": "Projection d'ombres, séries, cumul et avant/après voisins observables en Planche.",
+    "prerequis": "Géométrie et heure qualifiées ; test jour/nuit, conservation des entrées et preuve du calcul.",
+    "vue2D": "Résultats géométriques/aires existants; gabarit GDE non qualifié.",
+    "vue3D": "Masques/scènes Planche réutilisables; GDE intégré non vérifié.",
+    "qualification": "RP — calculs F17 réutilisables, pas recette Studio.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L30"
+  },
+  {
+    "famille": "Environnement — vent",
+    "producteur": "Échantillonneur bilinéaire u/v et vitesse existant; aucune production CFD déduite.",
+    "prerequis": "Champ u/v qualifié, repère, altitude, unité, période et incertitude ; aucune simulation CFD présumée.",
+    "vue2D": "Champ externe à qualifier; restitution GDE non vérifiée.",
+    "vue3D": "Visualisation ne prouve aucune simulation; GDE non vérifié.",
+    "qualification": "RP/ME — échantillonnage natif, simulation absente du périmètre.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L31"
+  },
+  {
+    "famille": "Environnement — bruit",
+    "producteur": "Résultats acoustiques externes, indicateur/période/unité/méthode nécessaires.",
+    "prerequis": "Indicateur, période, unité, méthode et droit ; le rendu n’invente aucune valeur.",
+    "vue2D": "Import générique possible; carte acoustique non qualifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — résultat/méthode acoustique non attesté.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L32"
+  },
+  {
+    "famille": "Environnement — risques naturels",
+    "producteur": "Zonages importables; distinguer aléa/exposition/risque; calcul de risque non vérifié.",
+    "prerequis": "Scénario et portée du zonage ; distinguer aléa, exposition et risque.",
+    "vue2D": "Couches génériques; zonage autorisé non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — portée et scénario à qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L33"
+  },
+  {
+    "famille": "Environnement — visibilité",
+    "producteur": "Terrain/géométrie disponibles; viewshed géospatial avec observateur/cible non vérifié.",
+    "prerequis": "Hauteurs observateur/cible, obstacles, emprise utile et tolérances versionnés.",
+    "vue2D": "Carte de visibilité analytique non qualifiée.",
+    "vue3D": "Géométrie Planche réutilisable; visibilité GDE non prouvée.",
+    "qualification": "RP/ME — socle, pas analyse qualifiée.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L34"
+  },
+  {
+    "famille": "Environnement — confort thermique",
+    "producteur": "Indice, météo, rayonnement et usage requis; aucun calcul de confort établi ici.",
+    "prerequis": "Indice, météo, rayonnement et scénario d’usage documentés ; aucune conformité déduite.",
+    "vue2D": "Résultat externe possible; gabarit non qualifié.",
+    "vue3D": "Animation ne prouve pas un indice; GDE non vérifié.",
+    "qualification": "ME — producteur qualifié manquant.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L35"
+  },
+  {
+    "famille": "Économie — population",
+    "producteur": "Territoires et tableaux d'indicateurs natifs; millésime/code géographique à aligner.",
+    "prerequis": "Millésime, code géographique aligné et source statistique ; HCP prioritaire si applicable.",
+    "vue2D": "Carte et tableau génériques; données actives non vérifiées.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — mécanismes statistiques observables.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L36"
+  },
+  {
+    "famille": "Économie — densité",
+    "producteur": "Population/surface avec même périmètre, date et unité; méthode métier de densité non auditée.",
+    "prerequis": "Même unité/révision du territoire, dénominateur et unité explicites ; absence ≠ 0.",
+    "vue2D": "Représentation générique; ratio métier non qualifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP/ME — composants, calcul métier à qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L37"
+  },
+  {
+    "famille": "Économie — activités",
+    "producteur": "Imports/séries/classifications génériques; nomenclature, période et confidentialité requises.",
+    "prerequis": "Nomenclature, millésime et confidentialité (cellules peu peuplées).",
+    "vue2D": "Carte/table génériques; série d'activité non vérifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "SD — thème à alimenter/qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L38"
+  },
+  {
+    "famille": "Économie — prix immobiliers",
+    "producteur": "Cellules par cohortes, dédoublonnage et quantiles natifs; prix/unité, période, segment et droits requis.",
+    "prerequis": "Segment, période, méthode, prix/unité et droit ; aucune extrapolation aux zones sans données.",
+    "vue2D": "API/cartographie de prix existantes; source autorisée active non vérifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP — socle de prix natif, qualification du cas à faire.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L39"
+  },
+  {
+    "famille": "Économie — demande immobilière",
+    "producteur": "Méthode besoin/demande solvable, hypothèses/scénario/intervalle non implémentée dans le périmètre.",
+    "prerequis": "Méthode séparant besoin et demande solvable, scénario, hypothèses et intervalle.",
+    "vue2D": "Étude Studio économique prévue; gabarit non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — producteur métier manquant selon Q.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L40"
+  },
+  {
+    "famille": "Projet — implantation",
+    "producteur": "Repère local/terrain et modèle Planche réutilisables; contrôle des révisions d'emprise/projet requis.",
+    "prerequis": "Révisions du projet et de l’emprise, repère/unité partagés ; aucun jeu fabriqué pour une zone réelle.",
+    "vue2D": "Compositions et implantation à qualifier pour l'étude.",
+    "vue3D": "Terrain/objets Planche existants; gabarit GDE non vérifié.",
+    "qualification": "RP — socle de conception, pas étude intégrée qualifiée.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L41"
+  },
+  {
+    "famille": "Projet — contraintes",
+    "producteur": "Zonages/règles sourcés et datés requis; contrôle réglementaire automatique non vérifié.",
+    "prerequis": "Date, portée et source ; l’alerte graphique ne vaut pas contrôle réglementaire.",
+    "vue2D": "Couches/règles de présentation génériques.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — conclusions à qualifier séparément.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L42"
+  },
+  {
+    "famille": "Projet — opportunités",
+    "producteur": "Critères, pondérations, provenance et nature saisie/calculée à définir.",
+    "prerequis": "Méthode et pondérations versionnées ; distinguer opportunité saisie et conclusion calculée.",
+    "vue2D": "Présentation générique; producteur d'opportunités non vérifié.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "ME — méthode décisionnelle non établie.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L43"
+  },
+  {
+    "famille": "Projet — synthèse multicritère",
+    "producteur": "Tableaux/classification existent; normalisation, poids, seuils, absences et sensibilité non qualifiés.",
+    "prerequis": "Normalisation, poids, seuils et traitement des absences ; vérifier la sensibilité.",
+    "vue2D": "Tableaux natifs; synthèse multicritère métier non vérifiée.",
+    "vue3D": "GDE 3D non vérifié.",
+    "qualification": "RP/ME — primitives, méthode complète manquante.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L44"
+  },
+  {
+    "famille": "Projet — superposition",
+    "producteur": "Composition versionnée, ordre/visibilité/styles natifs; ne recalculent pas les analyses.",
+    "prerequis": "Identités 2D/3D, compatibilité des CRS, droits couche par couche ; aucun recalcul par masquage.",
+    "vue2D": "Composition MapLibre native; GDE multicouche complet non qualifié.",
+    "vue3D": "Contrat Colorgram 3D pur existant; scène GeoData non branchée selon rapport.",
+    "qualification": "RP — composition réelle, intégration GDE/Studio à qualifier.",
+    "preuve": "https://github.com/RachEma-ux/Fadi/blob/a4353c4026164675ae3a827faa70233b55167b15/docs/workstreams/moteur-3d/QUALIFICATION-36-GABARITS.md#L45"
+  }
+]
