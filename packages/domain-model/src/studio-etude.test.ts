@@ -36,6 +36,9 @@ it("refuse de greffer un brouillon graphique à une définition et une méthode 
   };
   expect(DefinitionEtudeSchema.parse(etude)).toEqual(etude);
   expect(RepresentationEtudeSchema.parse(vue)).toEqual(vue);
+  const vueAvecMode = { ...vue, mode: "analytique" };
+  expect(RepresentationEtudeSchema.parse(vueAvecMode)).toEqual(vueAvecMode);
+  expect(RepresentationEtudeSchema.safeParse({ ...vue, mode: " " }).success).toBe(false);
   expect(DefinitionEtudeSchema.safeParse({ ...etude, camera: {} }).success).toBe(false);
   expect(RepresentationEtudeSchema.safeParse({ ...vue, methode: ref }).success).toBe(false);
 });

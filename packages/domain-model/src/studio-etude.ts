@@ -34,7 +34,7 @@ export const ResultatEtudeSchema = z.strictObject({
 });
 export const RepresentationEtudeSchema = z.strictObject({
   format: z.literal("studio.representation/1"), representation: revision, resultats: z.array(revision),
-  vue: texte, camera: z.record(texte, z.json()), style: revision.nullable(),
+  vue: texte, mode: texte.optional(), camera: z.record(texte, z.json()), style: revision.nullable(),
   legendes: z.array(texte), annotations: z.array(texte), narration: revision.nullable(),
 });
 export const TransfertPriveSchema = z.strictObject({
