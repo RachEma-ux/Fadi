@@ -4,6 +4,8 @@ import { lireConfiguration } from "@parcours/domain-model";
 import { espacePersonnel, requete, introuvable, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { empreinteRapport, htmlRapport, rapportEtude, type Rapport, type SourceRapport } from "../lib/studio05-rapport.js";
 
+import { mesurerPourRapport } from "../lib/studio05-mesures-rapport.js";
+
 export const publications05 = Router();
 const options = z.strictObject({ contexte: z.boolean(), sources: z.boolean(), recit: z.boolean() });
 const demande = z.strictObject({ etude: z.string().regex(/^[1-9]\d{0,17}$/), revision: z.int().positive(), options, revue: z.string().regex(/^[a-f0-9]{64}$/).optional() });
@@ -18,8 +20,16 @@ async function sourcesAutorisees(user: string, ids: string[], partage: boolean) 
     AND (NOT $3::boolean OR v.droits->>'partage'='autorise') ORDER BY v.id`, [espace.id,ids,partage]);
 }
 async function droitsCourants(r: Rapport, user: string, partage: boolean) {
-  const sources = await sourcesAutorisees(user,r.sources.map(s=>s.id),partage);
-  return r.sources.every(s=>sources.some(a=>a.id===s.id && a.empreinte===s.empreinte && a.licence===s.licence && a.attribution===s.attribution));
+  const epinglees=[...r.sources,...(r.mesures??[]).map(m=>m.source)];
+  const sources = await sourcesAutorisees(user,epinglees.map(s=>s.id),partage);
+  if (r.mesures?.length) {
+    const espace=await espacePersonnel(user);
+    for (const m of r.mesures) {
+      const [zone]=await requete('SELECT 1 FROM geodata_zones z JOIN geodata_versions v ON v.id=$3 WHERE z.id=$1 AND z.espace_id=$2 AND z.etat=\'active\' AND v.droits->>\'calcul\'=\'autorise\'',[m.zone,espace.id,m.source.id]);
+      if (!zone) return false;
+    }
+  }
+  return epinglees.every(s=>sources.some(a=>a.id===s.id && a.empreinte===s.empreinte && a.licence===s.licence && a.attribution===s.attribution));
 }
 publications05.post(["/rapports/apercu","/publications"],async(req,res)=>{
   const d=demande.safeParse(req.body);
@@ -31,7 +41,8 @@ publications05.post(["/rapports/apercu","/publications"],async(req,res)=>{
   if (!v) return introuvable(res);
   const config=lireConfiguration(v.configuration);
   const sources=d.data.options.sources ? await sourcesAutorisees(auteur,config.references.map(r=>r.id),false) : [];
-  const rapport=rapportEtude(etude,revision,auteur,config,d.data.options,sources);
+  const mesures=await mesurerPourRapport(config.comparaison?.lecture,auteur);
+  const rapport=rapportEtude(etude,revision,auteur,config,d.data.options,sources,mesures);
   const empreinte=empreinteRapport(rapport);
   if (req.path==="/rapports/apercu") { res.json({rapport,empreinte}); return; }
   if (revue!==empreinte) { res.status(409).json({error:"review_required"}); return; }
@@ -73,7 +84,7 @@ publications05.get(["/publications/:id/rapport.html","/publications/:id/imprimer
   if (req.path.endsWith("/manifeste")) {
     res.json({format:"studio05.manifeste-publication/1",publication:req.params.id,etude:p.rapport.etude,revision:p.rapport.revision,
       artefacts:[{fichier:"studio05-rapport.html",sha256:empreinteRapport(p.rapport)}],
-      sources:p.rapport.sources.map(s=>({id:s.id,empreinte:s.empreinte,licence:s.licence,attribution:s.attribution})),limites:p.rapport.limites});
+      sources:[...p.rapport.sources,...(p.rapport.mesures??[]).map(m=>m.source)].map(s=>({id:s.id,empreinte:s.empreinte,licence:s.licence,attribution:s.attribution})),limites:p.rapport.limites});
     return;
   }
   const disposition=req.path.endsWith("/imprimer")?"inline":"attachment";
