@@ -191,7 +191,23 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
         </Link>
         <Link to="/studio/console">Console</Link>
       </header>
-      <nav aria-label="Onglets de l’étude">
+      <nav aria-label="Onglets de l’étude" onKeyDown={event => {
+        if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        const links = Array.from(event.currentTarget.querySelectorAll("a"));
+        const active = links.findIndex(link => link === event.target);
+        if (active < 0) return;
+        const destinations: Record<string, number> = {
+          ArrowRight: (active + 1) % links.length,
+          ArrowLeft: (active - 1 + links.length) % links.length,
+          Home: 0,
+          End: links.length - 1,
+        };
+        const next = destinations[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        links[next]?.focus();
+        links[next]?.click();
+      }}>
         {Object.entries(onglets).map(([id, label], i) => (
           <Link
             key={id}
