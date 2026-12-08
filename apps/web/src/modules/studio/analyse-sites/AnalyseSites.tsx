@@ -1,3 +1,4 @@
+import { ContraintesSite } from "./ContraintesSite";
 import { MobiliteServices } from "./MobiliteServices";
 import { ChampEnvironnement } from "./ChampEnvironnement";
 import RatiosSpatiaux from "./RatiosSpatiaux";
@@ -398,11 +399,17 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {(famille === 6 || famille === 7) ? <MobiliteServices key={famille} offreSeule={famille === 7} /> : famille === 10 ? <ChampEnvironnement /> : famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : famille === 5 ? <RatiosSpatiaux /> : (famille === 8 || famille === 9) ? <SoleilSite exposition={famille === 9} /> : (
-              <article>
-                <h3>Résultat indisponible</h3>
-                <p>Aucun calcul qualifié pour cette étude.</p>
-              </article>
+              {famille >= 1 && famille <= 4 && <TerrainEtContexte famille={famille} references={references} onChange={setReferences} />}
+              {famille === 5 && <RatiosSpatiaux />}
+              {(famille === 6 || famille === 7) && <MobiliteServices key={famille} offreSeule={famille === 7} />}
+              {(famille === 8 || famille === 9) && <SoleilSite exposition={famille === 9} />}
+              {famille === 10 && <ChampEnvironnement />}
+              {(famille === 11 || famille === 12) && <ContraintesSite references={references} famille={famille === 12 ? "regles" : "eau-risques"} />}
+              {(famille < 1 || famille > 12) && (
+                <article>
+                  <h3>Résultat indisponible</h3>
+                  <p>Aucun calcul qualifié pour cette étude.</p>
+                </article>
               )}
             </section>
             <aside>
