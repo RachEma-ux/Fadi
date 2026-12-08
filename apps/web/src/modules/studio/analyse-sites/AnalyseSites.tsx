@@ -6,6 +6,7 @@ import { useRef, useState, useReducer } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { PersistanceEtude } from "./PersistanceEtude";
+import { SoleilSite } from "./SoleilSite";
 import Globe, { lireGeo } from "./Globe";
 import { adresseAnalyse, estOnglet, onglets, type Onglet } from "./navigation";
 import { TerrainEtContexte } from "./TerrainEtContexte";
@@ -395,7 +396,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : famille === 5 ? <RatiosSpatiaux /> : (
+              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : famille === 5 ? <RatiosSpatiaux /> : (famille === 8 || famille === 9) ? <SoleilSite exposition={famille === 9} /> : (
               <article>
                 <h3>Résultat indisponible</h3>
                 <p>Aucun calcul qualifié pour cette étude.</p>
