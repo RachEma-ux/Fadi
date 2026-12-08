@@ -22,6 +22,7 @@ import { exportsRouter } from "./exports.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
+import { contraintesSiteRouter } from "./contraintes-site.js";
 import { registreSourcesRouter } from "./registre-sources.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
@@ -51,6 +52,7 @@ geodataRouter.get("/espace", async (req, res) => {
 });
 
 geodataRouter.use(consultationRouter);
+geodataRouter.use(contraintesSiteRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
 // Acquisition contrôlée (SU-5) : activations et plans ; aucune exécution ni sortie réseau dans l'API.
