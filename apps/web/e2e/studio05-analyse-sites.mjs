@@ -76,6 +76,13 @@ try {
   assert.equal(await module.getByLabel("Pays du catalogue").inputValue(), "XX");
   await module.getByText("Producteur de recette · Pays de recette").waitFor();
   const tabs = module.getByRole("navigation");
+  const tabLinks = tabs.getByRole("link");
+  await tabLinks.nth(1).focus();
+  for (const [key, index] of [["Home", 0], ["ArrowLeft", 6], ["ArrowRight", 0], ["End", 6]]) {
+    await page.keyboard.press(key);
+    await page.waitForFunction(i => document.querySelectorAll(".analyse-sites nav a")[i]?.getAttribute("aria-current") === "page", index);
+    assert.ok(await tabLinks.nth(index).evaluate(el => document.activeElement === el));
+  }
   await tabs.getByRole("link", { name: /Cadrer/ }).click();
   assert.equal(
     await module.getByLabel("Territoire", { exact: true }).inputValue(),
