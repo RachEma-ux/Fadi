@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { courseSite, instantsCivils, type MasqueRecepteur } from "./soleil";
+
+const site={latitude:39.742476,longitude:-105.1786,nord:0};
+const debut=Date.parse("2003-10-17T19:30:30Z");
+const minute=60000;
+const masque=(obstrue:boolean):MasqueRecepteur=>({
+  revisionObstacles:"obstacles-1",revisionRecepteur:"recepteur-2",repereVertical:"local-z-1",
+  silhouette:{pas:360,hauteurs:[obstrue?90:0],intervalles:[obstrue?[[0,90]]:[]]}
+});
+describe("Étude solaire 05",()=>{
+  it("résout l’heure civile en incluant les deux occurrences et les lacunes",()=>{
+    expect(instantsCivils("2024-10-27T02:30","Europe/Paris").map(t=>new Date(t).toISOString()))
+      .toEqual(["2024-10-27T00:30:00.000Z","2024-10-27T01:30:00.000Z"]);
+    expect(instantsCivils("2024-03-31T02:30","Europe/Paris")).toEqual([]);
+    expect(instantsCivils("2024-02-30T12:00","UTC")).toEqual([]);
+    expect(instantsCivils("2024-02-29T12:00","bad/zone")).toEqual([]);
+    expect(instantsCivils("2024-02-29T12:00","Asia/Kathmandu")).toEqual([Date.parse("2024-02-29T06:15Z")]);
+  });
+  it("retrouve le cas SPA et conserve l’azimut vrai en tournant le modèle",()=>{
+    const r=courseSite(site,debut,debut+minute,1);
+    expect(Math.abs(r.position.azimut-194.34024)).toBeLessThan(.05);
+    expect(Math.abs(90-r.position.hauteur-50.11162-.013)).toBeLessThan(.05);
+    const tourne=courseSite({...site,nord:90},debut,debut+minute,1);
+    expect(tourne.position.azimut).toBe(r.position.azimut);
+    expect(tourne.position.direction).not.toEqual(r.position.direction);
+  });
+  it("pondère le dernier pas partiel et distingue données manquantes et occultation",()=>{
+    const fin=debut+13*minute;
+    const libre=courseSite(site,debut,fin,10,masque(false));
+    expect(libre.minutesExposees).toBe(13);
+    expect(libre.points).toHaveLength(2);
+    expect(courseSite(site,debut,fin,10,masque(true)).minutesExposees).toBe(0);
+    expect(courseSite(site,debut,fin,10).minutesExposees).toBeNull();
+    expect(()=>courseSite(site,debut,fin,10,{...masque(true),silhouette:{pas:2,intervalles:[],hauteurs:[]}})).toThrow();
+    expect(()=>courseSite(site,debut,fin,10,{...masque(true),revisionObstacles:""})).toThrow();
+  });
+  it("exclut le soleil sous l’horizon et les fenêtres incompatibles",()=>{
+    const nuit=Date.parse("2003-10-17T06:00Z");
+    expect(courseSite(site,nuit,nuit+minute,1,masque(false)).minutesExposees).toBe(0);
+    expect(()=>courseSite(site,debut,debut,1)).toThrow();
+    expect(()=>courseSite({...site,latitude:91},debut,debut+minute,1)).toThrow();
+  });
+});

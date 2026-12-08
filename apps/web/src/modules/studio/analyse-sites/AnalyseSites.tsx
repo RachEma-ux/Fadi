@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { SoleilSite } from "./SoleilSite";
 import Globe, { lireGeo } from "./Globe";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
@@ -387,10 +388,10 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              <article>
+              {(famille === 8 || famille === 9) ? <SoleilSite exposition={famille === 9}/> : <article>
                 <h3>Résultat indisponible</h3>
                 <p>Aucun calcul qualifié pour cette étude.</p>
-              </article>
+              </article>}
             </section>
             <aside>
               <h2>Paramètres</h2>
