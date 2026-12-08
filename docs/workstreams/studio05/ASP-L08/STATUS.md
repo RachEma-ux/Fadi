@@ -1,0 +1,7 @@
+# ASP-L08 — Mobilité et services
+
+Les familles 07 et 08 interrogent GeoData pour le compte connecté. Un équipement ponctuel qualifié fournit catégorie, portée, horaires et accessibilité quand le producteur les publie. La distance directe emploie ST_Distance sur la géographie WGS 84. Le plus court chemin sur graphe orienté minimise soit la longueur géodésique des arcs, soit la durée fournie pour le mode demandé. Un trajet PMR exige des arcs PMR explicites.
+
+Le profil d’import utilise les propriétés publiques du producteur. L’équipement requiert `categorie` et `portee_service`, et accepte `horaires` et `accessibilite`. Le raccord au graphe exige `noeud_acces` et `couche_reseau` pointant sur la couche versionnée sélectionnée. Chaque arc orienté est une LineString avec `noeud_depart`, `noeud_arrivee`, `mode` et, pour le temps de trajet, `duree_s` numérique positive. Les identifiants de nœuds viennent du producteur. Le site de départ est un point saisi ou un nœud explicitement désigné par l’utilisateur. Le seuil est de 2 000 arcs par couche et mode. Une extraction trop grande est rejetée en entier.
+
+Toutes les sources utilisées exigent consultation, droit de calcul, qualification, période et données non synthétiques. Le résultat cite le producteur, la période, l’empreinte et la version de chaque source. La portée décrit l’offre documentée ; la proximité ne mesure pas la capacité d’accueil. Les isochrones surfaciques restent indisponibles. La présence de couches compatibles dans la base de préproduction reste à contrôler.

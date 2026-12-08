@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { MobiliteServices } from "./MobiliteServices";
 import Globe, { lireGeo } from "./Globe";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
@@ -387,7 +388,8 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              <article>
+              {(famille === 6 || famille === 7) && <MobiliteServices key={famille} offreSeule={famille === 7} />}
+              <article hidden={famille === 6 || famille === 7}>
                 <h3>Résultat indisponible</h3>
                 <p>Aucun calcul qualifié pour cette étude.</p>
               </article>

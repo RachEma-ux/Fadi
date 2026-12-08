@@ -26,6 +26,7 @@ import { registreSourcesRouter } from "./registre-sources.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
+import { mobiliteRouter } from "./mobilite.js";
 
 export const geodataRouter = Router();
 
@@ -76,4 +77,5 @@ geodataRouter.use(exportsRouter);
 geodataRouter.use(prixRouter);
 // Terrain haute résolution (plan v1.0, TER-04) : /terrain/… — catalogue, point, profil, statistiques, tuiles, courbes, exports.
 geodataRouter.use(terrainRouter);
+geodataRouter.use(mobiliteRouter);
 geodataRouter.use(adminRouter);
