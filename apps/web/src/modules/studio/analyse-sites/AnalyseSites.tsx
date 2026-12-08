@@ -1,3 +1,4 @@
+import { PublicationEtude } from "./PublicationEtude";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -513,38 +514,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
         {onglet === "livrer" && (
           <>
             <h1>Un dossier que l’on peut relire.</h1>
+            <PublicationEtude />
             <div className="as-tools">
               <button onClick={() => exporter("studio-05.json", config)}>
                 Exporter la configuration JSON
               </button>
-              <button onClick={() => window.print()}>
-                Imprimer le dossier
-              </button>
             </div>
-            <article className="as-paper">
-              <small>STUDIO 05</small>
-              <h2>{cadre.nom || "Étude sans titre"}</h2>
-              <p>{cadre.question}</p>
-              <p>
-                {cadre.territoire} · {cadre.phase}
-              </p>
-              <h3>Sources retenues</h3>
-              <ul>
-                {references.map((r) => (
-                  <li key={r.id}>
-                    {r.titre} · {r.id} · {r.empreinte}
-                  </li>
-                ))}
-              </ul>
-              <h3>Récit</h3>
-              {recit.map((c, i) => (
-                <p key={i}>
-                  {c.titre} · {c.mode} · {c.vue}
-                </p>
-              ))}
-              <h3>Limites</h3>
-              <p>Aucun calcul qualifié pour cette étude.</p>
-            </article>
           </>
         )}
       </div>

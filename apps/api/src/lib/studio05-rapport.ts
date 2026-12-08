@@ -1,0 +1,24 @@
+import { createHash } from "node:crypto";
+import type { Configuration } from "@parcours/domain-model";
+
+export interface OptionsRapport { contexte: boolean; sources: boolean; recit: boolean }
+export interface SourceRapport { id: string; empreinte: string; titre: string; attribution: string; licence: string }
+export interface Rapport {
+  format: "studio05.rapport/1"; etude: string; revision: number; auteur: string; options: OptionsRapport;
+  titre: string; contexte: string[]; sources: SourceRapport[]; recit: string[]; limites: string[];
+}
+export function rapportEtude(etude: string, revision: number, auteur: string, config: Configuration, options: OptionsRapport, admises: SourceRapport[]): Rapport {
+  const sources = options.sources ? admises.filter(s => config.references.some(r => r.id === s.id && r.empreinte === s.empreinte)) : [];
+  const limites = ["Les textes du cadre et du récit sont des déclarations de l’auteur.", "Aucun résultat analytique versionné n’est joint à ce rapport."];
+  if (options.sources && sources.length < config.references.length) limites.push("Des références sans version exportable ont été écartées.");
+  return { format: "studio05.rapport/1", etude, revision, auteur, options, titre: config.cadre.nom,
+    contexte: options.contexte ? [config.cadre.question, config.cadre.territoire, config.cadre.phase] : [],
+    sources, recit: options.recit ? config.recit.map(c => [c.titre, c.mode, c.vue].join(" · ")) : [], limites };
+}
+const echapper = (s: string) => s.replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]!);
+export function htmlRapport(r: Rapport): string {
+  const section = (titre: string, lignes: string[]) => lignes.length ? '<section><h2>'+titre+'</h2>'+lignes.map(s=>'<p>'+echapper(s)+'</p>').join("")+'</section>' : "";
+  return '<!doctype html><html lang="fr"><meta charset="utf-8"><title>'+echapper(r.titre)+'</title><style>body{font:16px Arial,sans-serif;max-width:900px;margin:2em auto;padding:1em;color:#1a1a1a}section{break-inside:avoid}</style><main><h1>'+echapper(r.titre)+'</h1><p>Étude '+echapper(r.etude)+' · révision '+r.revision+' · auteur '+echapper(r.auteur)+'</p>'
+    +section("Contexte",r.contexte)+section("Sources",r.sources.map(s=>[s.titre,s.id,s.empreinte,s.licence,s.attribution].join(" · ")))+section("Récit",r.recit)+section("Limites",r.limites)+'</main></html>';
+}
+export const empreinteRapport = (r: Rapport) => createHash("sha256").update(htmlRapport(r)).digest("hex");

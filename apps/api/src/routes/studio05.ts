@@ -5,9 +5,12 @@ import { CatalogueGlobeSchema } from "@parcours/geodata-model";
 import { capacites, espacePersonnel, introuvable, requete, transaction, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
+import { publications05 } from "./studio05-publications.js";
+
 export const studio05Router = Router();
 studio05Router.use(requireAuth);
 studio05Router.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
+studio05Router.use(publications05);
 
 const brouillon = z.custom<Configuration>(value => {
   try { lireConfiguration(value); return true; } catch { return false; }
