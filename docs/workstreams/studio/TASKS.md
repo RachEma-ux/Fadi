@@ -1,5 +1,13 @@
 # Tâches — Studio, programme156
 
+## Checkpoint 2026-12-08 — Studio 05 approved-interface implementation plan
+
+Bounded documentation unit [#786](https://github.com/RachEma-ux/Fadi/issues/786), branch `docs/786-studio05-faithful-implementation-plan`, base revalidated at `8903e1296a538d17cfeadc2229ecba6b8803696d`. [Review for this branch](https://github.com/RachEma-ux/Fadi/pulls?q=is%3Apr%20head%3Adocs%2F786-studio05-faithful-implementation-plan).
+
+- Completed and verified as documentation: exact design/interaction specification, code reuse map, reference manifest, source links and content-integrity checks.
+- Planned: ASP-L00–ASP-L15, with dependencies and acceptance criteria in the [implementation plan](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Plan-Implementation.md). No implementation lot is marked delivered by this entry.
+- Next action: review this baseline, then scope the first implementation increment. No existing 630-obligation status or count is changed.
+
 ## Rapprochement complet et compléments — 25 octobre 2026
 
 - Fait :
