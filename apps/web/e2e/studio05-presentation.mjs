@@ -7,6 +7,8 @@ try {
   await page.route("**/auth/me", r => r.fulfill({ json: {
     id: "test", displayName: "Recette", email: "studio@example.invalid", emailVerified:true,
   } }));
+  await page.route("**/studio05/api/studies", r => r.fulfill({json:{studies:[]}}));
+  await page.route("**/notifications", r => r.fulfill({json:{items:[], seenAt:null}}));
   const palettes = [];
   await page.route("**/preferences/studio05-palettes", r => {
     if (r.request().method() === "POST") {
