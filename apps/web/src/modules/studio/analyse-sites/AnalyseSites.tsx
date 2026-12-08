@@ -1,3 +1,4 @@
+import { RecitEtude } from "./RecitEtude";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -102,9 +103,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     [contraintes, setContraintes] = useState(true);
   const [recherche, setRecherche] = useState(""),
     [references, setReferences] = useState<Reference[]>([]);
-  const [recit, setRecit] = useState<
-    { titre: string; mode: string; vue: string }[]
-  >([]);
+  const [recit, setRecit] = useState<Configuration["recit"]>([]);
   const [couleurs, setCouleurs] = useState({
     Bâti: "#c8c0b4",
     Végétation: "#a1b59a",
@@ -160,7 +159,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   ) => (
     <label>
       {titre}
-      <select value={valeur} onChange={(e) => setter(e.target.value)}>
+      <select aria-label={titre} value={valeur} onChange={(e) => setter(e.target.value)}>
         {liste.map((v) => (
           <option key={v}>{v}</option>
         ))}
@@ -470,43 +469,11 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                   </label>
                 ))}
               </article>
-              <section>
-                <h2>Récit</h2>
-                {!recit.length && <p>Commencez par une vue.</p>}
-                <ol>
-                  {recit.map((c, i) => (
-                    <li key={i}>
-                      {c.titre} · {c.mode} · {c.vue}{" "}
-                      <button
-                        onClick={() =>
-                          setRecit(recit.filter((_, j) => i !== j))
-                        }
-                      >
-                        Retirer
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-                <button
-                  disabled={
-                    recit.length >= 24 ||
-                    recit.some(
-                      (c) =>
-                        c.titre === familles[famille] &&
-                        c.mode === mode &&
-                        c.vue === vue,
-                    )
-                  }
-                  onClick={() =>
-                    setRecit([
-                      ...recit,
-                      { titre: familles[famille]!, mode, vue },
-                    ])
-                  }
-                >
-                  Ajouter la vue au récit
-                </button>
-              </section>
+              <RecitEtude cartes={recit} modifier={setRecit} vueCourante={{
+                titre: familles[famille]!, famille:familles[famille]!,
+                mode: modes.find(m => m === mode)!, vue: vues.find(v => v === vue)!,
+                scene:{ camera:{...globe.camera}, couleurs:{...couleurs}, revisionCadre:revision }
+              }} />
             </div>
           </>
         )}
@@ -539,7 +506,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <h3>Récit</h3>
               {recit.map((c, i) => (
                 <p key={i}>
-                  {c.titre} · {c.mode} · {c.vue}
+                  {c.titre} · {c.mode} · {c.vue} {c.legende}
                 </p>
               ))}
               <h3>Limites</h3>

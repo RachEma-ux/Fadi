@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { RevisionEtudeSchema } from "./studio-etude.js";
 import { familles, modes, vues } from "./studio05-choix.js";
 
 export interface Reference {
@@ -8,6 +10,18 @@ export interface Reference {
 export const globeInitial = { camera: { lon: -55, lat: 22, zoom: 1 }, code: "", marqueur: "",
   categorie: "bld" as "bld" | "geo" | "env", pays: "", notice: "", catalogue: null as { id: string; revision: string } | null };
 export type EtatGlobe = typeof globeInitial;
+const sceneRecit = z.strictObject({
+  camera: z.strictObject({ lon:z.number().min(-180).max(180), lat:z.number().min(-85).max(85), zoom:z.number().min(.72).max(5) }),
+  couleurs:z.record(z.enum(["Bâti","Végétation","Eau","Voirie"]), z.string().regex(/^#[0-9a-f]{6}$/i)),
+  revisionCadre:z.number().int().nonnegative(),
+  analyse:z.strictObject({ resultat:RevisionEtudeSchema, representation:RevisionEtudeSchema }).optional(),
+});
+const carteRecit = z.strictObject({
+  titre:z.string().trim().min(1).max(180), mode:z.enum(modes), vue:z.enum(vues),
+  id:z.string().min(1).max(120).optional(), famille:z.enum(familles).optional(),
+  legende:z.string().max(1200).optional(), scene:sceneRecit.optional(),
+}).refine(c => c.id ? !!c.famille : familles.some(f => f === c.titre));
+export type CarteRecit = z.infer<typeof carteRecit>;
 export interface Configuration {
   globe?: EtatGlobe;
   famille?: number;
@@ -28,7 +42,7 @@ export interface Configuration {
   mode: string;
   vue: string;
   couleurs: Record<"Bâti" | "Végétation" | "Eau" | "Voirie", string>;
-  recit: { titre: string; mode: string; vue: string }[];
+  recit: CarteRecit[];
 }
 const objet = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
@@ -91,13 +105,8 @@ export function lireConfiguration(raw: unknown): Configuration {
   if (
     !Array.isArray(raw.recit) ||
     raw.recit.length > 24 ||
-    !raw.recit.every(
-      (r) =>
-        objet(r) &&
-        contient(familles, r.titre) &&
-        contient(modes, r.mode) &&
-        contient(vues, r.vue),
-    )
+    !raw.recit.every(r => carteRecit.safeParse(r).success) ||
+    new Set(raw.recit.flatMap(r => r.id ? [r.id] : [])).size !== raw.recit.filter(r => r.id).length
   )
     throw Error("Récit invalide.");
   if (raw.globe !== undefined) {

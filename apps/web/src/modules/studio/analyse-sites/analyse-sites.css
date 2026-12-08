@@ -350,3 +350,11 @@
     padding: 0;
   }
 }
+
+.analyse-sites .as-dialog-recit {
+  box-sizing: border-box;
+  max-width: min(36rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  overflow: auto;
+}
+.analyse-sites .as-dialog-recit textarea { width: 100%; box-sizing: border-box; }

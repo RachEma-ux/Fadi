@@ -37,3 +37,16 @@ describe("Studio 05 · reprise de la représentation", () => {
     expect(() => lireConfiguration({...dossier,globe:{...globe,catalogue:{id:"catalogue",revision:""}}})).toThrow();
   });
 });
+
+describe("ASP-L13 · cartes versionnées", () => {
+  const carte = {id:"carte-A", titre:"Solstice", famille:"Trajectoires solaires", legende:"Instant fixé.",
+    mode:dossier.mode, vue:dossier.vue, scene:{camera:{lon:3,lat:5,zoom:1}, couleurs:dossier.couleurs,
+      revisionCadre:2, analyse:{resultat:{id:"resultat-A",revision:"8"},representation:{id:"vue-A",revision:"3"}}}};
+  it("conserve l'ordre, le titre édité, les couleurs et les révisions à la réouverture", () => {
+    const recit=[{...carte,id:"carte-B",legende:"Autre lecture."},carte];
+    expect(lireConfiguration(JSON.parse(JSON.stringify({...dossier,recit}))).recit).toEqual(recit);
+  });
+  it.each([[carte,carte],[{...carte,titre:" "}],[{...carte,titre:"x".repeat(181)}],
+    [{...carte,legende:"x".repeat(1201)}],[{...carte,scene:{...carte.scene,analyse:{...carte.scene.analyse,resultat:{id:"r"}}}}]])
+    ("refuse un récit invalide", (...recit) => { expect(()=>lireConfiguration({...dossier,recit})).toThrow(); });
+});

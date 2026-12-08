@@ -1,3 +1,4 @@
+import { destinationC2 } from "./navigation-c2.js";
 /**
  * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `familles/C2-Presentation/maquettes/p3/`, point 59
  * validé le 29.11.2026). Pur : ni DOM ni Three.js. Le lecteur ne lit que la scène préparée (étape 2) : il retrouve le plan
@@ -58,12 +59,7 @@ export function progressionDuPlan(s: SceneLecteur, i: number): number {
  * bas, Page bas et Espace = plan suivant ; flèches gauche / haut, Page haut = précédent ; Début = 0 ; Fin = 1.
  */
 export function toucheLecteur(s: SceneLecteur, t: number, cle: string): number | null {
-  if (cle === "Home") return 0;
-  if (cle === "End") return 1;
-  if (s.plans.length === 0) return null;
-  if (cle === "ArrowRight" || cle === "ArrowDown" || cle === "PageDown" || cle === " ") return progressionVoisine(s.vol, t, 1);
-  if (cle === "ArrowLeft" || cle === "ArrowUp" || cle === "PageUp") return progressionVoisine(s.vol, t, -1);
-  return null;
+  return destinationC2(cle, 0, 1, sens => s.plans.length ? progressionVoisine(s.vol, t, sens) : null);
 }
 
 /** Molette ou doigt : déplacement de la visée (pixels → progression), borné à [0, 1]. */

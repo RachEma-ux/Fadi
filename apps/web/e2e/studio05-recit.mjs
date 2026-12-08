@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH });
+try {
+  const page = await browser.newPage({hasTouch:true});
+  await page.route("**/auth/me", r => r.fulfill({json:{id:"recit",email:"recit@example.invalid",displayName:"Récit",emailVerified:true}}));
+  await page.route("**/studio05/api/studies", r => r.fulfill({json:{studies:[]}}));
+  await page.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=presenter");
+  const module = page.locator(".analyse-sites");
+  const bouton = (name) => module.getByRole("button",{name,exact:true});
+  await bouton("Ajouter la vue au récit").click();
+  await bouton("Ajouter la vue au récit").click();
+  await module.getByText("Cette vue figure déjà dans le récit.").waitFor();
+  await module.getByLabel("Vue",{exact:true}).selectOption("Plan 2D");
+  await bouton("Ajouter la vue au récit").click();
+  await bouton("Modifier").last().click();
+  await module.getByLabel("Titre de la carte").fill("Lecture en plan");
+  await module.getByLabel("Légende",{exact:true}).fill("Contexte du matin");
+  await bouton("Enregistrer la carte").click();
+  await bouton("Monter").last().click();
+  assert(await bouton("Monter").first().isDisabled());
+  assert(await bouton("Descendre").last().isDisabled());
+  await bouton("Présenter le récit").click();
+  const d=module.getByRole("dialog",{name:"Présentation du récit"});
+  await d.getByRole("heading",{name:"Lecture en plan"}).waitFor();
+  await d.press("End"); await d.getByRole("heading",{name:"Trajectoires solaires"}).waitFor();
+  await d.press("Home"); await d.getByText("Contexte du matin").waitFor();
+  await d.evaluate(el => {
+    const point = x => new Touch({identifier:1,target:el,clientX:x,clientY:100});
+    el.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,touches:[point(180)]}));
+    el.dispatchEvent(new TouchEvent("touchend",{bubbles:true,changedTouches:[point(50)]}));
+  });
+  await d.getByRole("heading",{name:"Trajectoires solaires"}).waitFor();
+  await d.getByRole("button",{name:"Aller à la carte 1"}).click();
+  await page.clock.install();
+  await d.getByRole("button",{name:"Lecture automatique"}).click();
+  await page.clock.fastForward(5100);
+  await d.getByRole("heading",{name:"Trajectoires solaires"}).waitFor();
+  await d.press("Escape");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await bouton("Présenter le récit").click();
+  assert(await d.getByRole("button",{name:"Lecture automatique"}).isDisabled());
+  await bouton("Fermer").click();
+  assert.equal(await module.getByLabel("Vue",{exact:true}).inputValue(),"Plan 2D");
+  await bouton("Retirer").last().click();
+  assert.equal(await bouton("Retirer").count(),1);
+  console.log("Récit C2 : édition, tri, progression, tactile, mouvement réduit, restauration de la vue vérifiés.");
+} finally { await browser.close(); }
