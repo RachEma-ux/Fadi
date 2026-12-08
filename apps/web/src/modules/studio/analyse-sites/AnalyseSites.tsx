@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Globe, { lireGeo } from "./Globe";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
+import { ChampEnvironnement } from "./ChampEnvironnement";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { familles, modes, vues } from "./choix";
 import {
@@ -388,7 +389,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : (
+              {famille === 10 ? <ChampEnvironnement /> : famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : (
               <article>
                 <h3>Résultat indisponible</h3>
                 <p>Aucun calcul qualifié pour cette étude.</p>

@@ -10,7 +10,7 @@
  */
 import { Router } from "express";
 import {
-  capacitesRendu, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
+  capacitesRendu, contexteChamp, echantillonnerCoucheScalaire, echantillonnerCoucheVectorielle, evaluerRecit,
   type CoucheChamp, type NiveauScientifique, type RecitAnalytique,
 } from "@parcours/geodata-model";
 import { erreur, introuvable, requete } from "../../lib/geodata/acces.js";
@@ -75,6 +75,7 @@ champsRouter.get("/champs/:id", async (req, res) => {
   if (!l) return introuvable(res);
   const motifs = await nonQualifiee(l.couche);
   if (motifs.length) return nonServie(res, motifs);
+  if (req.query["vue"] === "contexte") return res.json(contexteChamp(l.couche));
   res.json({ ...resume(l), couche: servie(l.couche, l.niveau) });
 });
 
