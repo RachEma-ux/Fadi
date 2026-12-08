@@ -1,0 +1,49 @@
+import { expect, it, vi } from "vitest";
+import { DefinitionEtudeSchema, HandoffEtudeSchema, ouvrirTransfertPrive, RepresentationEtudeSchema, ResultatEtudeSchema, SiteContextSchema } from "./studio-etude.js";
+
+const ref = { id: "r", revision: "v1" };
+const transfert = { format: "fadi.private-transfer/1", requeteId: "t1", ressource: ref, espaceSource: "a", destinataireId: "b", usage: "partage" };
+it("réévalue le droit au nouvel accès avec le même transfert", async () => {
+  const autorite = { autoriser: vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false), ouvrir: vi.fn().mockResolvedValue(ref) };
+  expect(await ouvrirTransfertPrive(transfert, autorite)).toEqual(ref);
+  await expect(ouvrirTransfertPrive(transfert, autorite)).rejects.toThrow(/refusé/);
+  expect(autorite.ouvrir).toHaveBeenCalledTimes(1);
+  await expect(ouvrirTransfertPrive({ ...transfert, autorise: true }, autorite)).rejects.toThrow();
+  expect(autorite.autoriser).toHaveBeenCalledTimes(2);
+});
+it("distingue surface déclarée, mesure absente et repère cadastral", () => {
+  const perimetre = { role: "parcelle-juridique", geometrie: ref, repere: { type:"cadastral",crs:"EPSG:2056",unite:"m" },surfaceDeclaree:{ m2:800, source:ref },surfaceMesuree:null };
+  const site = { format:"fadi.site-context/1",site:ref,perimetres:[perimetre],transformations:[] };
+  expect(SiteContextSchema.parse(site)).toEqual(site);
+  expect(SiteContextSchema.safeParse({ ...site, perimetres:[{ ...perimetre,repere:{type:"local"} }] }).success).toBe(false);
+});
+it("sépare la représentation du résultat et exige unités et versions", () => {
+  const resultat = { format:"studio.analysis-result/1",resultat:ref,definition:ref,executionId:"job",empreinteEntrees:"f".repeat(64),methode:ref,sources:[ref],valeurs:[{ grandeur:"aire",valeur:1,unite:"m2" }],geometries:[],couverture:0.5,qualite:"partielle",limites:["hors emprise"] };
+  expect(ResultatEtudeSchema.parse(resultat)).toEqual(resultat);
+  for (const diff of [{ style:ref },{ valeurs:[{ grandeur:"aire",valeur:1 }] },{ definition:{ id:"r" } }]) {
+    expect(ResultatEtudeSchema.safeParse({ ...resultat,...diff }).success).toBe(false);
+  }
+});
+it("refuse de greffer un brouillon graphique à une définition et une méthode à sa vue", () => {
+  const etude = {
+    format: "studio.study-definition/1", etude: ref, espaceId: "w", proprietaireId: "u",
+    question: "Accès au site", site: ref, sources: [], scenarios: [], methode: ref,
+    parametres: {}, unites: [], reperes: [], hypotheses: [],
+  };
+  const vue = {
+    format: "studio.representation/1", representation: ref, resultats: [ref], vue: "plan",
+    camera: {}, style: null, legendes: [], annotations: [], narration: null,
+  };
+  expect(DefinitionEtudeSchema.parse(etude)).toEqual(etude);
+  expect(RepresentationEtudeSchema.parse(vue)).toEqual(vue);
+  expect(DefinitionEtudeSchema.safeParse({ ...etude, camera: {} }).success).toBe(false);
+  expect(RepresentationEtudeSchema.safeParse({ ...vue, methode: ref }).success).toBe(false);
+});
+it("valide l'intégrité du manifeste attendu pour une remise", () => {
+  const remise = {
+    format: "studio.parcours-handoff/1", publication: ref, transfert, preuves: [ref],
+    artefacts: [{ fichier: ref, sha256: "a".repeat(64) }], permissions: [ref], recu: null,
+  };
+  expect(HandoffEtudeSchema.parse(remise)).toEqual(remise);
+  expect(HandoffEtudeSchema.safeParse({ ...remise, artefacts: [{ fichier: ref, sha256: "absent" }] }).success).toBe(false);
+});
