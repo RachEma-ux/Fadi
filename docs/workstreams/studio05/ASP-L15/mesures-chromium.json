@@ -1,0 +1,272 @@
+[
+  {
+    "width": 1440,
+    "height": 1000,
+    "language": "fr",
+    "browser": "156.0.8078.79",
+    "entryP95Ms": 259.2603650000001,
+    "frameP95Ms": 16.799999999999272,
+    "frameBudgetMs": 33,
+    "overflow": false,
+    "retained": [
+      {
+        "documents": 1,
+        "nodes": 413,
+        "jsEventListeners": 236,
+        "usedHeapBytes": 24249024
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24322736
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24464720
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24595608
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 233,
+        "usedHeapBytes": 24829820
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24852588
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24903948
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24957032
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 233,
+        "usedHeapBytes": 24984108
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 24997632
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25056028
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25054292
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25084464
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 233,
+        "usedHeapBytes": 25103780
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25167340
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25186372
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25214628
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25204736
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25232748
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 25223788
+      }
+    ],
+    "continuousHeapGrowth": false,
+    "continuousNodeGrowth": false,
+    "continuousListenerGrowth": false
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "language": "en",
+    "browser": "156.0.8078.79",
+    "entryP95Ms": 202.08077599999888,
+    "frameP95Ms": 16.800000000000182,
+    "frameBudgetMs": 50,
+    "overflow": false,
+    "retained": [
+      {
+        "documents": 1,
+        "nodes": 410,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 27588272
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 27836152
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 27946292
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28128328
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28328552
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28358856
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28399684
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28432812
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28470116
+      },
+      {
+        "documents": 1,
+        "nodes": 409,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28520772
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28537784
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28547504
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28587436
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28625688
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28629668
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28683268
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28693400
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28698728
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28726240
+      },
+      {
+        "documents": 1,
+        "nodes": 411,
+        "jsEventListeners": 230,
+        "usedHeapBytes": 28715624
+      }
+    ],
+    "continuousHeapGrowth": false,
+    "continuousNodeGrowth": false,
+    "continuousListenerGrowth": false
+  }
+]
