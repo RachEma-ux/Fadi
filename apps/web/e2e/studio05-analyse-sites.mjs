@@ -1,5 +1,6 @@
 // Parcours dans la véritable enveloppe React, avec services HTTP de recette isolés.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
@@ -63,6 +64,27 @@ try {
   await page.route("**/studio05/api/studies/1", r => r.request().method() === "PUT"
     ? r.fulfill({status: 409, json: { error: "revision_conflict", revision: 2 }})
     : r.fulfill({json: { id: "1", revision: 1, configuration: dossier }}));
+  const sections = { contexte: true, sources: true, recit: true };
+  let rapportRelu;
+  await page.route("**/studio05/api/transmissions", route => route.fulfill({ json: { envois: [] } }));
+  await page.route("**/studio05/api/rapports/apercu", route => {
+    const { etude, revision, options } = route.request().postDataJSON();
+    if (!dossier || etude !== "1" || revision !== 1) return route.fulfill({ status: 404, json: {} });
+    assert.deepEqual(options, sections);
+    const rapport = {
+      titre: dossier.cadre.nom, auteur: "recette-05", revision,
+      contexte: [dossier.cadre.territoire], sources: [],
+      recit: dossier.recit.map(carte => [carte.titre, carte.mode, carte.vue].join(" · ")),
+      limites: ["Aucun résultat analytique versionné n’est joint à ce rapport."],
+    };
+    rapportRelu = { rapport, empreinte: createHash("sha256").update(JSON.stringify(rapport)).digest("hex") };
+    return route.fulfill({ json: rapportRelu });
+  });
+  await page.route("**/studio05/api/publications", route => {
+    assert.ok(rapportRelu);
+    assert.deepEqual(route.request().postDataJSON(), { etude: "1", revision: 1, options: sections, revue: rapportRelu.empreinte });
+    return route.fulfill({ json: { id: "publication-1", empreinte: rapportRelu.empreinte } });
+  });
   const direct = await browser.newPage();
   const lecturesProjet = [];
   await direct.route("**/auth/me", (r) => r.fulfill({
@@ -118,17 +140,13 @@ try {
     .waitFor();
   await tabs.getByRole("link", { name: /Comparer/ }).click();
   await module.getByText("Total : 100 points").waitFor();
+  assert.equal(await module.getByLabel("Comparaison des variantes").getByRole("combobox", {name:"Périmètre"}).count(), 3);
+  assert.ok(await module.getByRole("button", {name:"Comparer les mesures"}).isDisabled());
   await tabs.getByRole("link", { name: /Présenter/ }).click();
   await module.getByRole("button", { name: "Ajouter la vue au récit" }).click();
   await tabs.getByRole("link", { name: /Livrer/ }).click();
-  await module
-    .locator(".as-paper")
-    .getByRole("heading", { name: "Projet de recette" })
-    .waitFor();
-  assert.match(
-    await module.locator(".as-paper").innerText(),
-    /Trajectoires solaires/,
-  );
+  await module.getByRole("heading", { name: "Publication et transmission" }).waitFor();
+  assert.equal(await module.locator(".as-paper").count(), 0, "Le rapport exige une révision enregistrée.");
   for (const [width, height, canvasHeight] of [
     [1920, 1080, 600],
     [1440, 1000, 560],
@@ -207,6 +225,18 @@ try {
   assert.equal(dossier.cadre.nom, "Projet de recette");
   assert.equal(dossier.globe.pays, "XX");
   assert.deepEqual(dossier.globe.catalogue, {id:"recette",revision:"1"});
+  await tabs.getByRole("link", { name: /Livrer/ }).click();
+  await module.getByLabel("Révision à relire").selectOption("1");
+  const rapport = module.locator(".as-paper");
+  await rapport.getByRole("heading", { name: "Projet de recette" }).waitFor();
+  await rapport.getByText("recette-05 · r1").waitFor();
+  await rapport.getByText("Territoire de recette").waitFor();
+  await rapport.getByText(/Trajectoires solaires/).waitFor();
+  await rapport.getByText("Aucun résultat analytique versionné n’est joint à ce rapport.").waitFor();
+  await module.getByRole("button", { name: "Publier la révision relue" }).click();
+  const publication = module.getByRole("link", { name: "Télécharger le rapport HTML" });
+  await publication.waitFor();
+  assert.equal(await publication.getAttribute("href"), "/studio05/api/publications/publication-1/rapport.html");
   await page.reload();
   await module.locator(".as-persistance summary").click();
   await module.getByLabel("Étude enregistrée").selectOption("1");
