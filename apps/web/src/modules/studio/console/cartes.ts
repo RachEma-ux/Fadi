@@ -7,7 +7,9 @@
 import { DOMAINES_STUDIO, type DomaineStudio } from "../domaines/definitions";
 import { cheminOutilConsoleStudio, cheminSandboxStudio } from "../routes-studio";
 
-export type IdCarteConsole = "sandbox" | DomaineStudio;
+import { adresseAnalyse } from "../analyse-sites/navigation";
+
+export type IdCarteConsole = "analyse-sites" | "sandbox" | DomaineStudio;
 
 export interface CarteConsole {
   readonly id: IdCarteConsole;
@@ -29,4 +31,5 @@ export const CARTES_CONSOLE: readonly CarteConsole[] = Object.freeze([
   ...DOMAINES_STUDIO.map((d): CarteConsole => ({
     id: d.id, numero: d.numero, libelleFR: d.libelleFR, descriptionFR: d.responsabiliteFR, chemin: cheminOutilConsoleStudio(d.id),
   })),
+  { id: "analyse-sites", numero: "05", libelleFR: "Analyse de sites de projets", descriptionFR: "Cadrer une étude, examiner ses sources et préparer un dossier.", chemin: adresseAnalyse() },
 ]);
