@@ -4,7 +4,7 @@ Mis à jour : 2026-12-08 (UTC).
 
 ## Point de reprise
 
-Reprendre la revue des lots ASP-L00 et ASP-L01 dans #788 sur la base 8903e129.
+Reprendre la revue de la PR #789 et la matrice ASP-L15/MATRICE-PR.md. Base commune 8903e129.
 
 ## Dernier état vérifié
 
@@ -12,7 +12,7 @@ La navigation et le cadrage sont exécutés par Chromium. Le scénario de catalo
 
 ## Prochaine action
 
-Exécuter le parcours sur une source autorisée après intégration de la persistance L03.
+Rétablir les deux prérequis de CI, relire les portes J0/J6 et effectuer les contrôles d’environnement et de version en préproduction après validation des paires.
 
 ## Tests et preuves
 
