@@ -1,3 +1,4 @@
+import { ComparaisonSites } from "./ComparaisonSites";
 import { ContraintesSite } from "./ContraintesSite";
 import { MobiliteServices } from "./MobiliteServices";
 import { ChampEnvironnement } from "./ChampEnvironnement";
@@ -422,18 +423,6 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
         {onglet === "comparer" && (
           <>
             <h1>Trois variantes. Les mêmes questions.</h1>
-            <div className="as-cards">
-              {[
-                "A — Volume compact",
-                "B — Barre orientée",
-                "C — Programme mixte",
-              ].map((s) => (
-                <article key={s}>
-                  <h3>{s}</h3>
-                  <p>Résultats à qualifier</p>
-                </article>
-              ))}
-            </div>
             <h2>Critères de comparaison</h2>
             {criteres.map((c, i) => (
               <label key={c}>
@@ -460,7 +449,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               />{" "}
               Afficher les contraintes impératives
             </label>
-            {contraintes && <p>Conformité à vérifier</p>}
+            <ComparaisonSites criteres={criteres} poids={poids} contraintes={contraintes} />
           </>
         )}
         {onglet === "presenter" && (
