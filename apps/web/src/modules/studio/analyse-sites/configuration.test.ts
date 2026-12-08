@@ -20,3 +20,20 @@ describe("configuration locale Studio 05", () => {
     expect(() => lireConfiguration({ ...dossier, [String(champ)]: valeur })).toThrow();
   });
 });
+
+describe("Studio 05 · reprise de la représentation", () => {
+  const globe = { camera: {lon: 179, lat: -85, zoom: 5}, code: "X", marqueur: "Z", pays: "X", notice: "N",
+    categorie: "geo", catalogue: { id:"catalogue", revision:"1" } };
+  it("conserve caméra, sélection, référence épinglée, famille, onglet et formulaire", () => {
+    const etude = { ...dossier, globe, famille: 15, onglet:"cadrer", formulaire: { ...dossier.cadre, nom:"Brouillon" } };
+    expect(lireConfiguration(JSON.parse(JSON.stringify(etude)))).toEqual(etude);
+  });
+  it.each([{lon: Infinity, lat:0, zoom:1},{lon:181,lat:0,zoom:1},{lon:0,lat:-86,zoom:1},{lon:0,lat:0,zoom:.71}])
+    ("refuse la caméra invalide", camera => {
+      expect(() => lireConfiguration({ ...dossier, globe:{ ...globe,camera } })).toThrow();
+    });
+  it("rejette le pays invalide et une référence de catalogue sans révision", () => {
+    expect(() => lireConfiguration({...dossier,globe:{...globe,pays:1}})).toThrow();
+    expect(() => lireConfiguration({...dossier,globe:{...globe,catalogue:{id:"catalogue",revision:""}}})).toThrow();
+  });
+});

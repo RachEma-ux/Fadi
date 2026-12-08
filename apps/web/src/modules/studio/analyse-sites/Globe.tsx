@@ -1,3 +1,5 @@
+import { globeInitial, type EtatGlobe } from "./configuration";
+import type { Dispatch, SetStateAction } from "react";
 import { SourcesGlobe } from "./SourcesGlobe";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -19,18 +21,24 @@ export async function lireGeo<T>(
   return response.json();
 }
 
-const origine = { lon: -55, lat: 22, zoom: 1 };
+const origine = globeInitial.camera;
 const rad = Math.PI / 180;
 const borne = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 const normaliser = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
-  const [vue, setVue] = useState(origine);
+export default function Globe({ choisir, globe, setGlobe }: {
+  choisir: (nom: string) => void; globe: EtatGlobe; setGlobe: Dispatch<SetStateAction<EtatGlobe>>;
+}) {
+  const { camera: vue, code, marqueur } = globe;
+  const setVue = (next: SetStateAction<EtatGlobe["camera"]>) => setGlobe(g => {
+    const camera = typeof next === "function" ? next(g.camera) : next;
+    return { ...g, camera: { ...camera, lon: ((camera.lon + 180) % 360 + 360) % 360 - 180, lat: borne(camera.lat,-85,85) } };
+  });
+  const setCode = (valeur: string) => setGlobe(g => ({ ...g, code: valeur }));
+  const setMarqueur = (valeur: string) => setGlobe(g => ({ ...g, marqueur: valeur }));
   const [texte, setTexte] = useState("");
-  const [code, setCode] = useState("");
-  const [marqueur, setMarqueur] = useState("");
   const pays = useQuery({
     queryKey: ["studio05", "territoires"],
     queryFn: ({ signal }) =>
@@ -362,7 +370,7 @@ export default function Globe({ choisir }: { choisir: (nom: string) => void }) {
           )}
           {detail.data && <p>{detail.data.attribution}</p>}
           {detail.isError && <p>Contour indisponible.</p>}
-          <SourcesGlobe />
+          <SourcesGlobe globe={globe} setGlobe={setGlobe} />
         </aside>
       </div>
     </>
