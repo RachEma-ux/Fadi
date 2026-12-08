@@ -208,6 +208,19 @@
   letter-spacing: -0.045em;
   margin-block: 12px;
 }
+/* Lorsque le module dispose de toute sa largeur de lecture, centrer le globe
+   sur la fenêtre en tenant compte du rail Fadi déjà présent à gauche. */
+@media (min-width: 1600px) {
+  .as-page[data-onglet="globe-map"] {
+    margin-inline-start: max(0px, calc(100% - (100vw + 1440px) / 2));
+  }
+  .as-globe {
+    grid-template-columns: minmax(0, 1.475fr) minmax(350px, 1fr);
+  }
+  .as-page[data-onglet="globe-map"] > p:first-of-type {
+    margin-bottom: 42.5px;
+  }
+}
 @media (min-width: 1500px) {
   .as-sphere canvas {
     height: 600px;
@@ -316,6 +329,7 @@
   }
   .as-guide-tactile {
     display: block;
+    margin-bottom: 7px;
   }
   .as-sphere {
     display: flex;
