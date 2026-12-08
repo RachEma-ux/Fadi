@@ -2,14 +2,15 @@ import { ColorgramEtude } from "./ColorgramEtude";
 import { CapacitesGde } from "./CapacitesGde";
 import { couleursInitiales, ouvrirPalette, reduirePalette } from "./palette-etude";
 import { useRef, useState, useReducer } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { PersistanceEtude } from "./PersistanceEtude";
 import Globe, { lireGeo } from "./Globe";
-import { adresseAnalyse, onglets, type Onglet } from "./navigation";
+import { adresseAnalyse, estOnglet, onglets, type Onglet } from "./navigation";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { familles, modes, vues } from "./choix";
 import {
-  lireConfiguration,
+  lireConfiguration, globeInitial,
   type Configuration,
   type Reference,
 } from "./configuration";
@@ -93,6 +94,8 @@ function SelecteurFamille({
 }
 
 export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
+  const naviguer = useNavigate();
+  const [globe, setGlobe] = useState(globeInitial);
   const [cadre, setCadre] = useState(initial),
     [form, setForm] = useState(initial);
   const [revision, setRevision] = useState(0),
@@ -112,6 +115,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     [erreur, setErreur] = useState("");
   const config: Configuration = {
     schema: "studio05-brouillon/1",
+    formulaire: form, famille, globe, onglet,
     cadre,
     revision,
     references,
@@ -124,7 +128,10 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   };
   function appliquerImport(c: Configuration) {
     setCadre(c.cadre);
-    setForm(c.cadre);
+    setForm(c.formulaire ?? c.cadre);
+    setGlobe(c.globe ?? globeInitial);
+    setFamille(c.famille ?? 8);
+    if (c.onglet && estOnglet(c.onglet)) naviguer(adresseAnalyse(c.onglet));
     setRevision(c.revision);
     setReferences(c.references);
     setPoids(c.poids);
@@ -196,7 +203,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
       </div>
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
-          <Globe
+          <Globe globe={globe} setGlobe={setGlobe}
             choisir={(territoire) => setForm((f) => ({ ...f, territoire }))}
           />
         )}
@@ -532,6 +539,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           </>
         )}
       </div>
+      <details className="as-persistance"><summary>Ouvrir ou enregistrer une étude</summary>
+        <PersistanceEtude configuration={config} restaurer={appliquerImport} />
+      </details>
     </section>
   );
 }

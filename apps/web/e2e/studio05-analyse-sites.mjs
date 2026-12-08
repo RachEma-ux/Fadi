@@ -36,15 +36,24 @@ try {
   await page.route("**/geodata/api/registre-sources", (r) =>
     r.fulfill({ json: { registre: null } }),
   );
-  await page.route("**/studio05/api/catalogues/actif", r => r.fulfill({
-    json: { catalogue: {
+  const catalogueRecette = {
       reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
       pays: [{ id: "XX", nom: "Pays de recette" }],
       fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
       notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
         anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
-    } },
-  }));
+  };
+  await page.route("**/studio05/api/catalogues/actif", r => r.fulfill({ json: { catalogue: catalogueRecette } }));
+  await page.route("**/studio05/api/catalogues/recette/versions/1", r => r.fulfill({ json: catalogueRecette }));
+  let dossier = null;
+  await page.route("**/studio05/api/studies", r => {
+    if (r.request().method() === "GET") return r.fulfill({ json: { studies: dossier ? [{ id: "1", revision: 1, nom: dossier.cadre.nom }] : [] } });
+    dossier = r.request().postDataJSON().configuration;
+    return r.fulfill({ status: 201, json: { id: "1", revision: 1 } });
+  });
+  await page.route("**/studio05/api/studies/1", r => r.request().method() === "PUT"
+    ? r.fulfill({status: 409, json: { error: "revision_conflict", revision: 2 }})
+    : r.fulfill({json: { id: "1", revision: 1, configuration: dossier }}));
   const direct = await browser.newPage();
   const lecturesProjet = [];
   await direct.route("**/auth/me", (r) => r.fulfill({
@@ -170,6 +179,22 @@ try {
     assert.equal(await list.isVisible(), false);
     assert.ok(await toggle.evaluate((el) => el === document.activeElement));
   }
+  await module.locator(".as-persistance summary").click();
+  await module.getByRole("button", { name: "Enregistrer sur le compte" }).click();
+  await module.getByText("Enregistré sur le compte", {exact: true}).waitFor();
+  assert.equal(dossier.cadre.nom, "Projet de recette");
+  assert.equal(dossier.globe.pays, "XX");
+  assert.deepEqual(dossier.globe.catalogue, {id:"recette",revision:"1"});
+  await page.reload();
+  await module.locator(".as-persistance summary").click();
+  await module.getByLabel("Étude enregistrée").selectOption("1");
+  await module.getByRole("button", {name:"Remplacer le brouillon par la version enregistrée"}).click();
+  await tabs.getByRole("link", { name: /Cadrer/ }).click();
+  assert.equal(await module.getByLabel("Nom de l’étude").inputValue(), "Projet de recette");
+  await module.getByLabel("Nom de l’étude").fill("Conserver ma saisie");
+  await module.getByRole("button", {name:"Enregistrer sur le compte"}).click();
+  await module.getByText("Une autre révision existe. Votre saisie est conservée.").waitFor();
+  assert.equal(await module.getByLabel("Nom de l’étude").inputValue(), "Conserver ma saisie");
   assert.deepEqual(projets, []);
   console.log(
     "Studio 05 : Console, sept onglets, cadrage, récit et dossier vérifiés.",
