@@ -114,10 +114,16 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await tabs.getByRole("link", { name: /Globe-Map/ }).click();
-    assert.equal(
-      (await module.locator("canvas").boundingBox()).height,
-      canvasHeight,
-    );
+    const canvas = await module.locator("canvas").boundingBox();
+    assert.equal(canvas.height, canvasHeight);
+    // Repères CSS de la maquette gelée (coordonnées du document).
+    const reference = { 1920: [277, 470.3, 801.5], 390: [17, 480.3, 356], 360: [17, 513.2, 326] }[width];
+    if (reference) {
+      const y = canvas.y + await page.evaluate(() => window.scrollY);
+      for (const [i, value] of [canvas.x, y, canvas.width].entries()) {
+        assert.ok(Math.abs(value - reference[i]) <= 1, `Globe ${width}px : ${value} attendu à 1px de ${reference[i]}`);
+      }
+    }
     await tabs.getByRole("link", { name: /Analyser/ }).click();
     await module.locator(".as-analysis h1").waitFor();
     const toggle = module.getByRole("button", { name: "Familles d’analyse" });
