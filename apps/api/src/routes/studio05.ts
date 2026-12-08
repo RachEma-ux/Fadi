@@ -1,3 +1,4 @@
+import { scenariosStudio05 } from "./studio05-scenarios.js";
 import { Router } from "express";
 import { z } from "zod";
 import { lireConfiguration, type Configuration } from "@parcours/domain-model";
@@ -8,6 +9,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 export const studio05Router = Router();
 studio05Router.use(requireAuth);
 studio05Router.use((_req, res, next) => { res.setHeader("Cache-Control", "private, no-store"); next(); });
+studio05Router.use(scenariosStudio05);
 
 const brouillon = z.custom<Configuration>(value => {
   try { lireConfiguration(value); return true; } catch { return false; }
