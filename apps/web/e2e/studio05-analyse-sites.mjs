@@ -146,7 +146,8 @@ try {
   await module.getByRole("button", { name: "Ajouter la vue au récit" }).click();
   await tabs.getByRole("link", { name: /Livrer/ }).click();
   await module.getByRole("heading", { name: "Publication et transmission" }).waitFor();
-  assert.equal(await module.locator(".as-paper").count(), 0, "Le rapport exige une révision enregistrée.");
+  await module.locator(".as-apercu-brouillon").getByRole("heading", {name: "Projet de recette"}).waitFor();
+  assert.equal(await module.locator(".as-apercu-publication").count(), 0, "Le rapport exige une révision enregistrée.");
   for (const [width, height, canvasHeight] of [
     [1920, 1080, 600],
     [1440, 1000, 560],
@@ -227,7 +228,7 @@ try {
   assert.deepEqual(dossier.globe.catalogue, {id:"recette",revision:"1"});
   await tabs.getByRole("link", { name: /Livrer/ }).click();
   await module.getByLabel("Révision à relire").selectOption("1");
-  const rapport = module.locator(".as-paper");
+  const rapport = module.locator(".as-apercu-publication");
   await rapport.getByRole("heading", { name: "Projet de recette" }).waitFor();
   await rapport.getByText("recette-05 · r1").waitFor();
   await rapport.getByText("Territoire de recette").waitFor();
