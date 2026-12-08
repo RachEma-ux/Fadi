@@ -25,6 +25,7 @@ export function AppShell() {
   const projectMatch = useMatch("/projets/:projectId");
   const cockpitMatch = useMatch("/projets/:projectId/pilotage");
   // Routes Studio (`/studio/projets/:projectId…`) : l'en-tête nomme le projet, comme pour les pages du projet (NAV-006).
+  const analyseSites = useMatch("/studio/analyse-sites");
   const studioMatch = useMatch("/studio/projets/:projectId/*");
   const projectId = projectMatch?.params.projectId ?? cockpitMatch?.params.projectId ?? studioMatch?.params.projectId;
   const last = useLastDossier(user?.id);
@@ -67,7 +68,7 @@ export function AppShell() {
     setPlus(null);
     if (plusGeoData) { setPlusGeoData(false); window.dispatchEvent(new CustomEvent(EVENEMENT_PLUS_FERME)); }
   };
-  const projects = useQuery({ queryKey: ["projects"], queryFn: api.listProjects, staleTime: 30_000 });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: api.listProjects, enabled: !analyseSites || projectsOpen, staleTime: 30_000 });
   const collaborationActive = location.pathname === "/collaboration" || !!projectId && new URLSearchParams(location.search).get("module") === "collaboration";
 
   function openProjects() {
