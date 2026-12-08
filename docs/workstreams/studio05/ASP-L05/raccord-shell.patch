@@ -1,0 +1,17 @@
+diff --git a/apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx b/apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx
+index 1e7b9577..3dd46be9 100644
+--- a/apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx
++++ b/apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx
+@@ -11,2 +11,3 @@ import {
+ } from "./configuration";
++import RatiosSpatiaux from "./RatiosSpatiaux";
+ import "./analyse-sites.css";
+@@ -389,6 +390,6 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
+               <div className="as-controls">{presentation}</div>
+-              <article>
++              {famille === 5 ? <RatiosSpatiaux /> : <article>
+                 <h3>Résultat indisponible</h3>
+                 <p>Aucun calcul qualifié pour cette étude.</p>
+-              </article>
++              </article>}
+             </section>
