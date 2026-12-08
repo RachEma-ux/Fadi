@@ -7,6 +7,15 @@ try {
   await page.route("**/auth/me", r => r.fulfill({ json: {
     id: "test", displayName: "Recette", email: "studio@example.invalid", emailVerified:true,
   } }));
+  const palettes = [];
+  await page.route("**/preferences/studio05-palettes", r => {
+    if (r.request().method() === "POST") {
+      const palette = r.request().postDataJSON();
+      palettes.push(palette);
+      return r.fulfill({status:201, json:palette});
+    }
+    return r.fulfill({json:{palettes}});
+  });
   const calculs = [];
   page.on("request", r => { if (/\/compute(?:\/|$)/.test(new URL(r.url()).pathname)) calculs.push(r.url()); });
   await page.route("**/geodata/api/zones", r => r.fulfill({ json: {zones:[{
