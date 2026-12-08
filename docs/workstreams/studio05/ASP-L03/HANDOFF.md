@@ -4,7 +4,7 @@ Tester la composition après ASP-L01 et ASP-L02. Appliquer la migration additive
 
 ```sh
 npm test -w @fadi/web -- src/lib/prefixes-api.test.ts src/modules/studio/analyse-sites/configuration.test.ts
-npm test -w @fadi/api -- src/db/migrations.test.ts
+npm test -w @fadi/api -- src/db/migrations.test.ts src/lib/geodata/archive-fichiers.test.ts
 npm test -w @fadi/api -- src/routes/studio05.test.ts
 npm run typecheck -w @fadi/api
 npm run typecheck -w @fadi/web

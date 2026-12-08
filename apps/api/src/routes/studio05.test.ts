@@ -1,3 +1,4 @@
+import { archiverDans } from "../lib/geodata/archive-fichiers.js";
 import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
@@ -9,7 +10,13 @@ import { inscrire } from "../test-helpers/inscription.js";
 const app = createApp();
 const url = "/studio05/api";
 beforeEach(async () => { await resetTestDatabase(pool, ["users", "sessions", "projects"]); });
-afterAll(async () => { await pool.end(); });
+const sourcesDeRecette: string[] = [];
+afterAll(async () => {
+  try {
+    await pool.query("DELETE FROM studio05_catalogues_versions WHERE catalogue_id=ANY($1::text[])",[sourcesDeRecette]);
+    await pool.query("DELETE FROM geodata_fichiers WHERE source_cle=ANY($1::text[])",[sourcesDeRecette]);
+  } finally { await pool.end(); }
+});
 async function compte(nom: string) {
   const client = request.agent(app);
   expect((await inscrire(client, nom + "@example.com", "correct-horse-battery")).status).toBe(201);
@@ -57,6 +64,7 @@ describe("Studio 05 · études autonomes", () => {
     const suffix = randomUUID();
     const id = "asp03-" + suffix;
     const source = id, geo = id + "-geo", chemin = "studio05-tests/" + id;
+    sourcesDeRecette.push(id);
     await pool.query("INSERT INTO geodata_roles(user_id,role) SELECT id,'gestionnaire-donnees' FROM users WHERE email=$1", ["asp03-d@example.com"]);
     await pool.query("INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES($1,$1,'Essai','Essai','climat','Essai')", [source]);
     await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat)
@@ -82,6 +90,13 @@ describe("Studio 05 · études autonomes", () => {
     expect((await importer(v2)).status).toBe(201);
     expect((await a.get(url + "/catalogues/actif")).body.catalogue).toEqual(v2.catalogue);
     const historique = url + "/catalogues/" + id + "/versions/1";
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await archiverDans(client, "", []);
+      const retenue = await client.query("SELECT retire_le FROM geodata_fichiers WHERE chemin=$1", ["studio05/catalogues/" + v1.catalogue.sha256Archive]);
+      expect(retenue.rows).toEqual([{retire_le:null}]);
+    } finally { await client.query("ROLLBACK"); client.release(); }
     expect((await a.get(historique)).body).toEqual(v1.catalogue);
     const globe = { camera: { lon: 0, lat: 0, zoom: 1 }, code:"",marqueur:"",pays:"absent",notice:"",categorie:"geo",catalogue:{id,revision:"1"} };
     expect((await a.post(url+"/studies").send({configuration:{...configuration("étude"),globe}})).status).toBe(422);

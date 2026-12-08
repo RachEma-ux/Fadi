@@ -128,16 +128,18 @@ studio05Router.post("/catalogues", async (req, res) => {
     if (!source) return 404;
     // Le chemin d’import courant peut être remplacé. La copie par empreinte garde les octets de cette version.
     const chemin = "studio05/catalogues/" + catalogue.sha256Archive;
+    // Deux importeurs d'une même version prennent leur décision d'idempotence avant toute copie.
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [JSON.stringify([id,revision])]);
+    const args = [id,revision,versionGeoData,chemin,JSON.stringify(catalogue)];
+    const [existante] = await requete<{identique: boolean}>(`SELECT geodata_version_id=$3 AND fichier_chemin=$4 AND catalogue=$5::jsonb AS identique
+      FROM studio05_catalogues_versions WHERE catalogue_id=$1 AND revision=$2`, args, c);
+    if (existante) return existante.identique ? 200 : 409;
     await c.query(`INSERT INTO geodata_fichiers (chemin,role,source_cle,type_media,taille,empreinte,contenu)
       SELECT $1,role,source_cle,type_media,taille,empreinte,contenu FROM geodata_fichiers WHERE chemin=$2
       ON CONFLICT (chemin) DO NOTHING`, [chemin, archive]);
-    const args = [id,revision,versionGeoData,chemin,JSON.stringify(catalogue)];
-    const ajoute = await c.query(`INSERT INTO studio05_catalogues_versions(catalogue_id,revision,geodata_version_id,fichier_chemin,catalogue)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING catalogue_id`, args);
-    if (ajoute.rowCount) return 201;
-    const identique = await c.query(`SELECT 1 FROM studio05_catalogues_versions WHERE catalogue_id=$1 AND revision=$2
-      AND geodata_version_id=$3 AND fichier_chemin=$4 AND catalogue=$5::jsonb`, args);
-    return identique.rowCount ? 200 : 409;
+    await c.query(`INSERT INTO studio05_catalogues_versions(catalogue_id,revision,geodata_version_id,fichier_chemin,catalogue)
+      VALUES ($1,$2,$3,$4,$5)`, args);
+    return 201;
   });
   if (resultat === 404) return introuvable(res);
   if (resultat === 409) { res.status(409).json({ error: "immutable_version" }); return; }
