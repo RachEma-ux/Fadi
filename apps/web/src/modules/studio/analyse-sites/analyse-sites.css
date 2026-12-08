@@ -372,3 +372,6 @@
   overflow: auto;
 }
 .analyse-sites .as-dialog-recit textarea { width: 100%; box-sizing: border-box; }
+@media print {
+  .analyse-sites:has(.as-apercu-publication) .as-apercu-brouillon { display: none; }
+}

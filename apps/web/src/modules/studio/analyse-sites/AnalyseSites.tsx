@@ -492,12 +492,18 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
         {onglet === "livrer" && (
           <>
             <h1>Un dossier que l’on peut relire.</h1>
-            <PublicationEtude />
             <div className="as-tools">
               <button onClick={() => exporter("studio-05.json", config)}>
                 Exporter la configuration JSON
               </button>
             </div>
+            <article className="as-paper as-apercu-brouillon">
+              <small>STUDIO 05</small><h2>{cadre.nom || "Étude sans titre"}</h2>
+              <p>{cadre.question}</p><p>{cadre.territoire} · {cadre.phase}</p>
+              <h3>Récit</h3>{recit.map((c,i)=><p key={i}>{c.titre} · {c.mode} · {c.vue}</p>)}
+              <h3>Limites</h3><p>Aperçu du brouillon. Choisissez une révision enregistrée pour publier le rapport.</p>
+            </article>
+            <PublicationEtude />
           </>
         )}
       </div>
