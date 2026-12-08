@@ -1,7 +1,13 @@
+import { lireConfiguration, globeInitial } from "@parcours/domain-model";
 import { describe, it, expect } from "vitest";
-import type { Configuration } from "@parcours/domain-model";
 import { empreinteRapport, htmlRapport, rapportEtude, type SourceRapport } from "./studio05-rapport.js";
-const conf={cadre:{nom:"<script>alert(1)</script>",question:"Q",territoire:"T",phase:"F"},references:[{id:"source",empreinte:"abc",titre:"Untrusted title"}],recit:[{titre:"A",mode:"M",vue:"V"}]} as Configuration;
+const conf=lireConfiguration({
+  schema:"studio05-brouillon/1", revision:2, cadre:{nom:"<script>alert(1)</script>",question:"Q",territoire:"T",phase:"Conception",scenario:"A"},
+  globe:{...globeInitial,camera:{lon:12.5,lat:-24.25,zoom:1.4}}, references:[{id:"source",empreinte:"abc",titre:"Untrusted title"}],
+  poids:[35,30,20,15],contraintes:true,mode:"Environnemental",vue:"Perspective",
+  couleurs:{Bâti:"#102030",Végétation:"#405060",Eau:"#708090",Voirie:"#A0B0C0"},
+  recit:[{titre:"Trajectoires solaires",mode:"Environnemental",vue:"Perspective"}],
+});
 const src: SourceRapport={id:"source",empreinte:"abc",titre:"Autorité",licence:"Licence",attribution:"Auteur"};
 const opts={contexte:true,sources:true,recit:true};
 describe("Rapport de révision",()=>{

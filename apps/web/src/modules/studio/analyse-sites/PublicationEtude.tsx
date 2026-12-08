@@ -13,6 +13,7 @@ function Revue({etude,revision}:{etude:string;revision:number}) {
   const [publication,publier]=useState("");
   const [message,informer]=useState("");
   const [occupe,attendre]=useState(false);
+  const [envoi,choisirEnvoi]=useState("");
   const [destinataire,destiner]=useState("");
   const [module,cibler]=useState("06");
   const apercu=useQuery({queryKey:["studio05","apercu",etude,revision,options],queryFn:()=>poster<Apercu>("/rapports/apercu",{etude,revision,options}),staleTime:0});
@@ -23,10 +24,10 @@ function Revue({etude,revision}:{etude:string;revision:number}) {
   }
   const r=apercu.data?.rapport;
   return <fieldset disabled={occupe}><legend>Sections du rapport</legend>
-    {(["contexte","sources","recit"] as const).map((k,i)=><label key={k}><input type="checkbox" checked={options[k]} onChange={e=>{changer({...options,[k]:e.target.checked});publier("");informer("");}}/>{["Contexte","Sources","Récit"][i]}</label>)}
+    {(["contexte","sources","recit"] as const).map((k,i)=><label key={k}><input type="checkbox" checked={options[k]} onChange={e=>{changer({...options,[k]:e.target.checked});publier("");choisirEnvoi("");informer("");}}/>{["Contexte","Sources","Récit"][i]}</label>)}
     <label><input type="checkbox" checked disabled/>Limites</label>
     {apercu.isError && <p role="alert">La révision est inaccessible.</p>}
-    {r && <article className="as-paper"><h2>{r.titre}</h2><p>{r.auteur} · r{r.revision}</p>{r.contexte.map((s,i)=><p key={i}>{s}</p>)}
+    {r && <article className="as-paper as-apercu-publication"><h2>{r.titre}</h2><p>{r.auteur} · r{r.revision}</p>{r.contexte.map((s,i)=><p key={i}>{s}</p>)}
       {r.sources.map(s=><p key={s.id}>{s.titre} · {s.id} · {s.empreinte} · {s.licence} · {s.attribution}</p>)}
       {r.mesures?.map(m=><section key={m.scenario+"/"+m.critere}><h3>{m.scenario} · {m.critere}</h3><p>{m.valeur.toFixed(2)} %</p>
         <table><tbody><tr><th>Couverture</th><td>{m.valeur.toFixed(2)} %</td></tr><tr><th>Surface mesurée</th><td>{m.surfaceM2.toFixed(2)} m²</td></tr></tbody></table>
@@ -42,8 +43,8 @@ function Revue({etude,revision}:{etude:string;revision:number}) {
       <label>Compte destinataire<input value={destinataire} onChange={e=>destiner(e.target.value)}/></label>
       <label>Module destinataire<select value={module} onChange={e=>cibler(e.target.value)}>{["06","Parcours","00/01","04"].map(s=><option key={s}>{s}</option>)}</select></label>
       <button type="button" disabled={!destinataire.trim()} onClick={()=>void agir(async()=>{
-        const e=await poster<{recu_le:string|null}>("/publications/"+publication+"/transmissions",{destinataire:destinataire.trim(),module});informer(e.recu_le?"Réception confirmée.":"Transmission enregistrée, en attente du destinataire.");
-      })}>Transmettre au compte</button></div>}
+        const e=await poster<{id:string;recu_le:string|null}>("/publications/"+publication+"/transmissions",{destinataire:destinataire.trim(),module});choisirEnvoi(e.id);informer(e.recu_le?"Réception confirmée.":"Transmission enregistrée, en attente du destinataire.");
+      })}>Transmettre au compte</button>{envoi && <a href={base+"/transmissions/"+envoi+"/manifeste"}>Manifeste de transmission</a>}</div>}
     <p role="status">{message}</p>
   </fieldset>;
 }
@@ -56,7 +57,7 @@ export function PublicationEtude() {
   return <section><h2>Publication et transmission</h2><label>Révision à relire<select value={etude} onChange={e=>choisir(e.target.value)}><option value="">Choisir une étude</option>
     {liste.data?.studies.map(v=><option key={v.id} value={v.id}>{v.nom} · r{v.revision}</option>)}</select></label>
     {selection && <Revue key={etude+"/"+selection.revision} etude={etude} revision={selection.revision}/>}
-    {boite.data?.envois.map(e=><p key={e.id}>{e.module} · {e.publication} {e.recu_le?<a href={base+"/publications/"+e.publication+"/rapport.html"}>Télécharger le rapport HTML</a>:
+    {boite.data?.envois.map(e=><p key={e.id}>{e.module} · {e.publication} <a href={base+"/transmissions/"+e.id+"/manifeste"}>Manifeste de transmission</a> {e.recu_le?<a href={base+"/publications/"+e.publication+"/rapport.html"}>Télécharger le rapport HTML</a>:
       <button type="button" onClick={async()=>{try{await poster("/transmissions/"+e.id+"/reception",{});signaler(false);await boite.refetch();}catch{signaler(true);}}}>Accuser réception</button>}</p>)}
     {(erreur || boite.isError || liste.isError) && <p role="alert">Les données de publication sont indisponibles.</p>}
   </section>;

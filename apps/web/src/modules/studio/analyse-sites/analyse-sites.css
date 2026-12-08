@@ -364,3 +364,7 @@
     padding: 0;
   }
 }
+
+@media print {
+  .analyse-sites:has(.as-apercu-publication) .as-apercu-brouillon { display: none; }
+}

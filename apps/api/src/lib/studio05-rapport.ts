@@ -9,14 +9,15 @@ export interface Rapport {
   format: "studio05.rapport/1"; etude: string; revision: number; auteur: string; options: OptionsRapport;
   mesures?: MesureRapport[]; titre: string; contexte: string[]; sources: SourceRapport[]; recit: string[]; limites: string[];
 }
-export function rapportEtude(etude: string, revision: number, auteur: string, config: Configuration, options: OptionsRapport, admises: SourceRapport[], mesures: MesureRapport[] = []): Rapport {
+type DonneesRapport = { cadre: Pick<Configuration["cadre"], "nom"|"question"|"territoire"|"phase">; references: Configuration["references"]; recit: {titre:string;mode:string;vue:string;legende?:string | undefined}[] };
+export function rapportEtude(etude: string, revision: number, auteur: string, config: DonneesRapport, options: OptionsRapport, admises: SourceRapport[], mesures: MesureRapport[] = []): Rapport {
   const sources = options.sources ? admises.filter(s => config.references.some(r => r.id === s.id && r.empreinte === s.empreinte)) : [];
   const limites = ["Les textes du cadre et du récit sont des déclarations de l’auteur."];
   limites.push(mesures.length ? "Seules les mesures reconfirmées sur la révision du périmètre et de la couche sont incluses." : "Aucun résultat analytique versionné n’est joint à ce rapport.");
   if (options.sources && sources.length < config.references.length) limites.push("Des références sans version exportable ont été écartées.");
   return { format: "studio05.rapport/1", etude, revision, auteur, options, titre: config.cadre.nom,
     contexte: options.contexte ? [config.cadre.question, config.cadre.territoire, config.cadre.phase] : [],
-    mesures, sources, recit: options.recit ? config.recit.map(c => [c.titre, c.mode, c.vue].join(" · ")) : [], limites };
+    mesures, sources, recit: options.recit ? config.recit.map(c => [c.titre, c.mode, c.vue, c.legende].filter(Boolean).join(" · ")) : [], limites };
 }
 const echapper = (s: string) => s.replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]!);
 export function htmlRapport(r: Rapport): string {

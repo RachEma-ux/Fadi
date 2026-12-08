@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { lireConfiguration } from "@parcours/domain-model";
+import { HandoffEtudeSchema, lireConfiguration } from "@parcours/domain-model";
 import { espacePersonnel, requete, introuvable, VERSION_CONSULTABLE } from "../lib/geodata/acces.js";
 import { empreinteRapport, htmlRapport, rapportEtude, type Rapport, type SourceRapport } from "../lib/studio05-rapport.js";
 
@@ -74,6 +74,22 @@ publications05.post("/transmissions/:id/reception",async(req,res)=>{
   if (!p || !await droitsCourants(p.rapport,user,true) || !await droitsCourants(p.rapport,p.auteur,true)) return introuvable(res);
   const [recu]=await requete("UPDATE studio05_envois SET recu_le=coalesce(recu_le,now()) WHERE id=$1 AND destinataire=$2 RETURNING id,publication,module,recu_le",[req.params.id,user]);
   res.json(recu);
+});
+publications05.get("/transmissions/:id/manifeste",async(req,res)=>{
+  if (!z.uuid().safeParse(req.params.id).success) return introuvable(res);
+  const user=req.user!.id;
+  const [e]=await requete<{id:string;publication:string;destinataire:string;module:string;recu_le:Date|null;rapport:Rapport;auteur:string}>(`SELECT e.id,e.publication,e.destinataire,e.module,e.recu_le,p.rapport,p.auteur
+    FROM studio05_envois e JOIN studio05_publications p ON p.id=e.publication WHERE e.id=$1 AND (p.auteur=$2 OR e.destinataire=$2)`,[req.params.id,user]);
+  if (!e || !await droitsCourants(e.rapport,e.auteur,true) || !await droitsCourants(e.rapport,e.destinataire,true)) return introuvable(res);
+  const publication={id:e.publication,revision:String(e.rapport.revision)};
+  const sources=[...e.rapport.sources,...(e.rapport.mesures??[]).map(m=>m.source)];
+  const permissions=sources.map(s=>({id:s.id,revision:s.empreinte}));
+  const manifeste=HandoffEtudeSchema.parse({format:"studio.parcours-handoff/1",publication,
+    transfert:{format:"fadi.private-transfer/1",requeteId:e.id,ressource:publication,espaceSource:e.auteur,destinataireId:e.destinataire,usage:"partage"},
+    preuves:[{id:e.rapport.etude,revision:publication.revision}],permissions,
+    artefacts:[{fichier:{id:"studio05-rapport.html",revision:publication.revision},sha256:empreinteRapport(e.rapport)}],
+    recu:e.recu_le?{id:e.id,revision:e.recu_le.toISOString()}:null});
+  res.json({module:e.module,manifeste});
 });
 publications05.get(["/publications/:id/rapport.html","/publications/:id/imprimer","/publications/:id/manifeste"],async(req,res)=>{
   if (!z.uuid().safeParse(req.params.id).success) return introuvable(res);
