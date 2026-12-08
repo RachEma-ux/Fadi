@@ -45,6 +45,15 @@ try {
   };
   await page.route("**/studio05/api/catalogues/actif", r => r.fulfill({ json: { catalogue: catalogueRecette } }));
   await page.route("**/studio05/api/catalogues/recette/versions/1", r => r.fulfill({ json: catalogueRecette }));
+  let scenario = null;
+  await page.route("**/studio05/api/scenario-sources/00", r => r.fulfill({json:{sources:[{id:"site-test",nom:"Planche d’essai",revision:"5"}]}}));
+  await page.route("**/studio05/api/scenario-sources/00/site-test", r => r.fulfill({json:{revision:"5",objets:["e1"]}}));
+  await page.route("**/studio05/api/studies/1/scenarios", r => {
+    if (r.request().method() === "GET") return r.fulfill({json:{scenarios:scenario ? [scenario] : []}});
+    assert.deepEqual(r.request().postDataJSON(),{revisionEtude:1,producteur:"00",sourceId:"site-test",revisionSource:"5",objetId:"e1"});
+    scenario = {id:"1",revision_etude:1,producteur:"00",source_id:"site-test",revision_source:"5",objet_id:"e1"};
+    return r.fulfill({status:201,json:{id:"1"}});
+  });
   let dossier = null;
   await page.route("**/studio05/api/studies", r => {
     if (r.request().method() === "GET") return r.fulfill({ json: { studies: dossier ? [{ id: "1", revision: 1, nom: dossier.cadre.nom }] : [] } });
@@ -176,6 +185,12 @@ try {
   await module.locator(".as-persistance summary").click();
   await module.getByRole("button", { name: "Enregistrer sur le compte" }).click();
   await module.getByText("Enregistré sur le compte", {exact: true}).waitFor();
+  const scenarios = module.getByRole("group",{name:"Scénarios de site"});
+  await scenarios.getByRole("combobox",{name:/^Source/}).selectOption("site-test");
+  await scenarios.getByLabel("Segment physique").selectOption("e1");
+  assert.equal(scenario,null);
+  await scenarios.getByRole("button",{name:/Rattacher le segment/}).click();
+  await scenarios.getByText("Étude r1 · 00 · site-test · 5 · e1").waitFor();
   assert.equal(dossier.cadre.nom, "Projet de recette");
   assert.equal(dossier.globe.pays, "XX");
   assert.deepEqual(dossier.globe.catalogue, {id:"recette",revision:"1"});

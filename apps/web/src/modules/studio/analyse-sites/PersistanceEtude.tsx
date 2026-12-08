@@ -1,3 +1,4 @@
+import { ScenariosSite } from "./ScenariosSite";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../../lib/api";
@@ -78,6 +79,7 @@ export function PersistanceEtude({ configuration, restaurer }: {
     <button type="button" disabled={!selection} onClick={() => ouvrir(selection)}>Remplacer le brouillon par la version enregistrée</button>
     <button type="button" disabled={conflit} onClick={() => enregistrer(false)}>Enregistrer sur le compte</button>
     {conflit && <button type="button" onClick={() => enregistrer(true)}>Enregistrer une copie</button>}
+    {version && <ScenariosSite key={version.id + "/" + version.revision} etude={version} modifie={document !== instantane || conflit} />}
     <p role="status">{message || (occupe ? "Opération en cours…" : version && instantane === document ? "Enregistré sur le compte" : "Brouillon de session")}</p>
   </fieldset>;
 }
