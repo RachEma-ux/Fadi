@@ -12,7 +12,7 @@
  * d'Ariane de Studio nomme l'étude, la variante et la révision affichée, sans répéter le projet. Accueil : suggestion de
  * reprise (jamais de redirection), choix explicite, nouvelle étude (`accueil/AccueilStudio.tsx`).
  */
-import { Component, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, Component, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { StudioPhaseWorkflow } from "@parcours/atelier-model";
@@ -63,12 +63,15 @@ class StudioErrorBoundary extends Component<{ cle: string; children: ReactNode }
   }
 }
 
+const AnalyseSites = lazy(() => import("./analyse-sites/AnalyseSites"));
+
 export function StudioShell() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const route = lireRouteStudio(pathname, search);
   // Ancienne adresse de la Sandbox : le Sandbox est un module à part (`/sandbox`, lot 1), l'adresse y redirige.
   if (route.vue === "console-sandbox") return <Navigate to={cheminSandboxStudio()} replace />;
+  if (route.vue === "analyse-sites") return <StudioErrorBoundary cle={pathname}><Suspense fallback={<p role="status">Chargement de Studio 05…</p>}><AnalyseSites onglet={route.onglet} /></Suspense></StudioErrorBoundary>;
   return (
     <div className="studio-shell" data-studio={route.vue}>
       <DemarrageStudio projectId={"projectId" in route ? route.projectId : null} />

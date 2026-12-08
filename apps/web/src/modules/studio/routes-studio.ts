@@ -32,6 +32,8 @@
  */
 import { estDomaineStudio, estModePlanche, type DomaineStudio, type ModePlanche } from "./domaines/definitions";
 
+import { estOnglet, type Onglet } from "./analyse-sites/navigation";
+
 export const RACINE_STUDIO = "/studio";
 
 /** Un côté de comparaison : une variante, à sa tête (`revisionId` nul) ou à une révision donnée. */
@@ -43,6 +45,7 @@ export type RouteStudio =
   | { vue: "etude"; projectId: string; studyId: string; archives: boolean }
   | { vue: "comparer"; projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
   | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null }
+  | { vue: "analyse-sites"; onglet: Onglet }
   | { vue: "console" }
   | { vue: "console-sandbox" }
   | { vue: "console-outil"; domaine: DomaineStudio; planche: ModePlanche | null }
@@ -76,6 +79,11 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
   const params = new URLSearchParams(search);
   const cles = [...params.keys()];
   const reste = pathname.slice(RACINE_STUDIO.length).replace(/\/+$/, "");
+  if (reste === "/analyse-sites") {
+    if (cles.length === 0) return { vue: "analyse-sites", onglet: "globe-map" };
+    const onglet = params.get("onglet");
+    return cles.length === 1 && onglet && estOnglet(onglet) ? { vue: "analyse-sites", onglet } : inconnue;
+  }
   if (reste === "") {
     if (cles.some((k) => k !== "domaine")) return inconnue;
     const domaines = params.getAll("domaine");
