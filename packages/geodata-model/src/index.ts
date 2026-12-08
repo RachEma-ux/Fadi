@@ -45,3 +45,4 @@ export * from "./champs-recit.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
+export * from "./contexte-champ.js";

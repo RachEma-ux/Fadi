@@ -128,6 +128,11 @@ describe("SU-6b — API de lecture", () => {
     const c = await a.get(`${API}/champs/scen`);
     expect(c.body).toMatchObject({ niveau: "E0", capacites: { valeurs: false, mention: "illustratif" } });
     expect(c.body.couche.pas[0].grille.values).toBeNull();
+    const contexte = await a.get(`${API}/champs/scen?revision=r1&vue=contexte`);
+    expect(contexte.status).toBe(200);
+    expect(contexte.body).toMatchObject({ id: "scen", revision: "r1", niveau: "E0", animation: false, rapportQualite: "q1" });
+    expect(contexte.body.grille).not.toHaveProperty("values");
+    expect(contexte.body).not.toHaveProperty("couche");
     // La valeur du résultat E0 n'est pas servie ; sa provenance reste jointe.
     expect(c.body.couche.resultat).toMatchObject({ value: null, methodologyRef: "m1", qualityReportId: "q1" });
     expect((await a.get(`${API}/champs/scen/echantillon?x=0&y=0&instant=2026-07-01T12:00:00Z`)).body).toMatchObject({ valeur: null, motif: "niveau-illustratif" });
@@ -152,6 +157,7 @@ describe("SU-6b — API de lecture", () => {
     expect(c.status).toBe(409);
     expect(c.body).toMatchObject({ error: "champ_non_qualifie", motifs: [`${V.aRetirer} : version non publiée`] });
     expect((await a.get(`${API}/champs/temp?revision=r1`)).status).toBe(409);
+    expect((await a.get(`${API}/champs/temp?revision=r1&vue=contexte`)).status).toBe(409);
     expect((await a.get(`${API}/champs/temp/echantillon?x=0&y=0&instant=2026-07-01T12:00:00Z`)).status).toBe(409);
     expect((await a.get(`${API}/recits/ilot`)).body.evaluation).toMatchObject({ niveau: "E0", motifs: ["reference-inconnue"] });
   });

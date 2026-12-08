@@ -70,7 +70,7 @@ export type MotifChamp = "identite" | "repere" | "unite" | "preuve" | "pas" | "i
 
 const texte = (s: unknown): s is string => typeof s === "string" && s.trim().length > 0;
 /** Instant ISO 8601 avec fuseau ; une date inexistante (30 février, 24 h) est refusée, jamais reportée au jour suivant. */
-function instantValide(s: string): boolean {
+export function instantChampValide(s: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-](\d{2}):(\d{2}))$/.exec(s);
   if (!m || !Number.isFinite(Date.parse(s))) return false;
   const [an, mois, jour, h, min, sec] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? "0"].map(Number) as [number, number, number, number, number, number];
@@ -95,7 +95,7 @@ export function validerCoucheChamp(c: CoucheChamp): MotifChamp[] {
   let precedent = -Infinity;
   let reference: ChampRegulier | null = null;
   for (const p of c.pas) {
-    if (!instantValide(p.instant)) { motifs.add("instant"); continue; }
+    if (!instantChampValide(p.instant)) { motifs.add("instant"); continue; }
     const t = Date.parse(p.instant);
     if (t <= precedent) motifs.add("ordre");
     precedent = t;
@@ -120,7 +120,7 @@ function recevablePourEchantillon(c: CoucheChamp): boolean {
   let precedent = -Infinity;
   let grilleReference: ChampRegulier | undefined;
   for (const p of c.pas) {
-    if (!instantValide(p.instant)) return false;
+    if (!instantChampValide(p.instant)) return false;
     const t = Date.parse(p.instant);
     if (t <= precedent) return false;
     precedent = t;
@@ -135,7 +135,7 @@ function recevablePourEchantillon(c: CoucheChamp): boolean {
 
 /** Encadrement d'un instant : deux pas voisins et la fraction ; `null` hors de la période (aucune extrapolation). */
 function encadrer(pas: readonly { instant: string }[], instant: string): { i: number; j: number; f: number } | null {
-  if (!instantValide(instant) || !pas.length) return null;
+  if (!instantChampValide(instant) || !pas.length) return null;
   const t = Date.parse(instant);
   const temps = pas.map((p) => Date.parse(p.instant));
   if (t < temps[0]! || t > temps[temps.length - 1]!) return null;
@@ -213,7 +213,7 @@ export function evaluerRecit(r: RecitAnalytique, disponibles: { readonly champs:
     if (!texte(e.id) || ids.has(e.id) || !texte(e.titre)) m.add("etape");
     ids.add(e.id);
     if (!e.references.length) m.add("reference");
-    if (e.instant !== undefined && !instantValide(e.instant)) m.add("instant");
+    if (e.instant !== undefined && !instantChampValide(e.instant)) m.add("instant");
     if (e.vue && (!e.vue.centre.every(Number.isFinite) || !Number.isFinite(e.vue.zoom) || Math.abs(e.vue.centre[1]) > 90 || Math.abs(e.vue.centre[0]) > 180)) m.add("vue");
     const niveaux: NiveauScientifique[] = [];
     for (const ref of e.references) {
