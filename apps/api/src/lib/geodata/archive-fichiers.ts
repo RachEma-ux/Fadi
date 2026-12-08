@@ -130,7 +130,7 @@ export async function archiverFichiers(source: SourceConnexions, dossier: string
   }
 }
 
-async function archiverDans(ex: Executeur, dossier: string, livres: readonly FichierLivre[]): Promise<BilanArchive> {
+export async function archiverDans(ex: Executeur, dossier: string, livres: readonly FichierLivre[]): Promise<BilanArchive> {
   const enBase = new Map((await ex.query<{ chemin: string; empreinte: string; retire: boolean }>("SELECT chemin, empreinte, retire_le IS NOT NULL AS retire FROM geodata_fichiers")).rows.map((r) => [r.chemin, r]));
   let ajoutes = 0, modifies = 0, inchanges = 0, octets = 0;
   for (const f of livres) {
@@ -154,7 +154,11 @@ async function archiverDans(ex: Executeur, dossier: string, livres: readonly Fic
     if (avant) modifies++; else ajoutes++;
   }
   const presents = livres.map((f) => f.chemin);
-  const retires = (await ex.query("UPDATE geodata_fichiers SET retire_le = now() WHERE retire_le IS NULL AND role <> 'import-prix' AND NOT (chemin = ANY($1::text[])) RETURNING chemin", [presents])).rowCount ?? 0;
+  // Les archives Studio 05 sont créées par import versionné et restent adressables après le prochain inventaire disque.
+  const retires = (await ex.query(`UPDATE geodata_fichiers SET retire_le = now()
+    WHERE retire_le IS NULL AND role <> 'import-prix' AND NOT (chemin = ANY($1::text[]))
+      AND NOT EXISTS (SELECT 1 FROM studio05_catalogues_versions s WHERE s.fichier_chemin=geodata_fichiers.chemin)
+    RETURNING chemin`, [presents])).rowCount ?? 0;
   return { ajoutes, modifies, inchanges, retires, octets };
 }
 
