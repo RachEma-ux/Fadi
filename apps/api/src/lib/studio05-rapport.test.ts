@@ -21,3 +21,9 @@ describe("Rapport de révision",()=>{
     expect(empreinteRapport({...r,revision:3})).not.toBe(empreinteRapport(r));
   });
 });
+it("emploie la même valeur vérifiée dans le texte, la cellule et la légende",()=>{
+  const mesure={scenario:"A",critere:1,valeur:68.75,surfaceM2:96,zone:"z",revisionZone:2,couche:"c",source:src};
+  const r=rapportEtude("1",2,"u",conf,opts,[src],[mesure]);
+  const h=htmlRapport(r);
+  for(const fragment of ["Couverture mesurée : 68.75 %","<td>68.75 %</td>","<figcaption>68.75 %</figcaption>","EPSG:6933","emprise-couche-sur-perimetre/1"]) expect(h).toContain(fragment);
+});

@@ -6,7 +6,7 @@ const base = "/studio05/api";
 const poster = <T,>(path: string, body: object) => apiRequest<T>(base+path,{method:"POST",body:JSON.stringify(body)});
 interface Apercu {
   empreinte:string;
-  rapport:{ titre:string; revision:number; auteur:string; contexte:string[]; sources:{id:string;titre:string;attribution:string;empreinte:string;licence:string}[]; recit:string[]; limites:string[] };
+  rapport:{ mesures?:{scenario:string;critere:number;valeur:number;surfaceM2:number;zone:string;revisionZone:number;couche:string;source:{id:string;empreinte:string;licence:string;attribution:string}}[]; titre:string; revision:number; auteur:string; contexte:string[]; sources:{id:string;titre:string;attribution:string;empreinte:string;licence:string}[]; recit:string[]; limites:string[] };
 }
 function Revue({etude,revision}:{etude:string;revision:number}) {
   const [options,changer]=useState({contexte:true,sources:true,recit:true});
@@ -28,6 +28,10 @@ function Revue({etude,revision}:{etude:string;revision:number}) {
     {apercu.isError && <p role="alert">La révision est inaccessible.</p>}
     {r && <article className="as-paper"><h2>{r.titre}</h2><p>{r.auteur} · r{r.revision}</p>{r.contexte.map((s,i)=><p key={i}>{s}</p>)}
       {r.sources.map(s=><p key={s.id}>{s.titre} · {s.id} · {s.empreinte} · {s.licence} · {s.attribution}</p>)}
+      {r.mesures?.map(m=><section key={m.scenario+"/"+m.critere}><h3>{m.scenario} · {m.critere}</h3><p>{m.valeur.toFixed(2)} %</p>
+        <table><tbody><tr><th>Couverture</th><td>{m.valeur.toFixed(2)} %</td></tr><tr><th>Surface mesurée</th><td>{m.surfaceM2.toFixed(2)} m²</td></tr></tbody></table>
+        <figure><meter min={0} max={100} value={m.valeur}/><figcaption>{m.valeur.toFixed(2)} %</figcaption></figure>
+        <p>{m.zone} · r{m.revisionZone} · {m.couche} · {m.source.id} · {m.source.empreinte} · {m.source.licence} · {m.source.attribution} · EPSG:6933</p></section>)}
       {r.recit.map((s,i)=><p key={i}>{s}</p>)}<h3>Limites</h3>{r.limites.map(s=><p key={s}>{s}</p>)}</article>}
     <button type="button" disabled={!apercu.data || apercu.isFetching} onClick={()=>void agir(async()=>{
       const p=await poster<{id:string}>("/publications",{etude,revision,options,revue:apercu.data!.empreinte});publier(p.id);
