@@ -61,3 +61,18 @@ Répartition de supervision selon la section 13.2. Vérifier en parallèle le co
 | QA-32 | Regression outside 05 | 15 | Existing Studio domains, shared sites, GeoData and 21-step Parcours navigation/contracts remain intact. |
 | QA-33 | French/English | 01/15 | French source labels preserved, English catalogue complete, translated strings fit, IDs/source names unchanged. |
 | QA-34 | Private reference project | 15 | P.118 only under applicable authorisation; inputs and evidence isolated; no invented or published private source material. |
+
+## Suivi de livraison du 8 décembre 2026
+
+La [première PR](https://github.com/RachEma-ux/Fadi/pull/789) est en brouillon. La matrice des fusions a réussi. Le job e2e p2 signale un épuisement du tas de Node puis un refus de stockage des artefacts.
+
+| Paire | Lots | Têtes de travail publiées |
+|---|---|---|
+| 1 | L00 et L01 | [65a6a4c5](https://github.com/RachEma-ux/Fadi/commit/65a6a4c5c86c310f5f861652d990b197274aef62) · [6840b945](https://github.com/RachEma-ux/Fadi/commit/6840b9459a54ef4b1046c7150d948ae51db3ce2a) |
+| 2 | L02 et L03 | [5fe5970a](https://github.com/RachEma-ux/Fadi/commit/5fe5970ab26c6446956a80445256b5da11d1506a) · [295395dc](https://github.com/RachEma-ux/Fadi/commit/295395dc1ea1ba9ecb99a6f1cd7fd815d7723cb5) |
+| 3 | L04 et L05 | [93a2e5b4](https://github.com/RachEma-ux/Fadi/commit/93a2e5b4207b9c827182015fafed1665d04535d8) · [0c896666](https://github.com/RachEma-ux/Fadi/commit/0c8966668e5bdf6794033aeb1babd11070f4456d) |
+| 4 | L06 et L07 | [6314dc66](https://github.com/RachEma-ux/Fadi/commit/6314dc6688915d9d3dd90c30d277a3014cb7b99f) · [ddc8a2be](https://github.com/RachEma-ux/Fadi/commit/ddc8a2beee9adc0f0e4e8a9b3ea271be91394240) |
+| 5 | L08 et L09 | [64c8d7e8](https://github.com/RachEma-ux/Fadi/commit/64c8d7e8000bbe65cd1ca3ec97c4376dbe277fab) · [0e7c968e](https://github.com/RachEma-ux/Fadi/commit/0e7c968ee5fea03664f8960551241baf42432447) |
+| 6 | L10 et L11 | [22f2e26a](https://github.com/RachEma-ux/Fadi/commit/22f2e26a388c78fc8564ada637765a90ca895191) · [0ae6c939](https://github.com/RachEma-ux/Fadi/commit/0ae6c939a73b24af6b9665eebc8aac0d1946b237) |
+| 7 | L12 et L13 | [58f6abaf](https://github.com/RachEma-ux/Fadi/commit/58f6abafcc0496ba0ca294377a25c6b5bf11d77c) · [80254e87](https://github.com/RachEma-ux/Fadi/commit/80254e87b958ad36dc215d3edaf1e7d26197ee04) |
+| 8 | L14 et L15 | [869f0a2a](https://github.com/RachEma-ux/Fadi/commit/869f0a2a2dd4db06f71f5f69c9e62c150fadbcdc) · [857e310a](https://github.com/RachEma-ux/Fadi/commit/857e310a9d6d133af762f3387b6ab46d12aa1dff) |
