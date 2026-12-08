@@ -1,3 +1,4 @@
+import { ComparaisonEtudeSchema, type ComparaisonEtude } from "./studio05-comparaison.js";
 import { familles, modes, vues } from "./studio05-choix.js";
 
 export interface Reference {
@@ -9,6 +10,7 @@ export const globeInitial = { camera: { lon: -55, lat: 22, zoom: 1 }, code: "", 
   categorie: "bld" as "bld" | "geo" | "env", pays: "", notice: "", catalogue: null as { id: string; revision: string } | null };
 export type EtatGlobe = typeof globeInitial;
 export interface Configuration {
+  comparaison?: ComparaisonEtude;
   globe?: EtatGlobe;
   famille?: number;
   formulaire?: Configuration["cadre"];
@@ -75,6 +77,11 @@ export function lireConfiguration(raw: unknown): Configuration {
     typeof raw.contraintes !== "boolean"
   )
     throw Error("Critères invalides.");
+  if (raw.comparaison !== undefined) {
+    const comparaison = ComparaisonEtudeSchema.parse(raw.comparaison);
+    if (comparaison.lecture?.poids.some((n,i) => n !== (raw.poids as number[])[i]))
+      throw Error("Le classement et les poids du brouillon diffèrent.");
+  }
   const couleurs = raw.couleurs;
   if (
     !objet(couleurs) ||

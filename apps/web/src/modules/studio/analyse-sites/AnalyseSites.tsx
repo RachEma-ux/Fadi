@@ -1,3 +1,4 @@
+import { comparaisonInitiale } from "@parcours/domain-model";
 import { ComparaisonSites } from "./ComparaisonSites";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -101,6 +102,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     [vue, setVue] = useState<string>("Perspective");
   const [poids, setPoids] = useState([35, 30, 20, 15]),
     [contraintes, setContraintes] = useState(true);
+  const [comparaison, setComparaison] = useState(comparaisonInitiale);
   const [recherche, setRecherche] = useState(""),
     [references, setReferences] = useState<Reference[]>([]);
   const [recit, setRecit] = useState<
@@ -116,6 +118,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     [erreur, setErreur] = useState("");
   const config: Configuration = {
     schema: "studio05-brouillon/1",
+    comparaison: comparaison.lecture?.poids.some((p,i)=>p!==poids[i]) ? {...comparaison,lecture:undefined} : comparaison,
     formulaire: form, famille, globe, onglet,
     cadre,
     revision,
@@ -136,6 +139,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     setRevision(c.revision);
     setReferences(c.references);
     setPoids(c.poids);
+    setComparaison(c.comparaison ?? comparaisonInitiale());
     setContraintes(c.contraintes);
     setMode(c.mode);
     setVue(c.vue);
@@ -436,7 +440,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               />{" "}
               Afficher les contraintes impératives
             </label>
-            <ComparaisonSites criteres={criteres} poids={poids} contraintes={contraintes} />
+            <ComparaisonSites criteres={criteres} poids={poids} contraintes={contraintes} choix={config.comparaison!} changerChoix={setComparaison} />
           </>
         )}
         {onglet === "presenter" && (
