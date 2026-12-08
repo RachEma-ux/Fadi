@@ -1,3 +1,4 @@
+import RatiosSpatiaux from "./RatiosSpatiaux";
 import { ColorgramEtude } from "./ColorgramEtude";
 import { CapacitesGde } from "./CapacitesGde";
 import { couleursInitiales, ouvrirPalette, reduirePalette } from "./palette-etude";
@@ -394,7 +395,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : (
+              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} references={references} onChange={setReferences} /> : famille === 5 ? <RatiosSpatiaux /> : (
               <article>
                 <h3>Résultat indisponible</h3>
                 <p>Aucun calcul qualifié pour cette étude.</p>
