@@ -1,4 +1,13 @@
 {
+  "Joindre la référence à une étape Parcours": "Attach reference to a Parcours step",
+  "Pièce de référence du projet": "Project reference attachment",
+  "Les membres du projet pourront lire le lien. L’ouverture du manifeste exige les droits Studio 05.": "Project members can read the link. Opening the manifest requires Studio 05 permissions.",
+  "Projet destinataire": "Destination project",
+  "Étape destinataire": "Destination step",
+  "Choisir une étape": "Choose a step",
+  "Ajouter aux sources de l’étape": "Add to step sources",
+  "Ajout de la référence impossible.": "Unable to add the reference.",
+  "Destination Parcours inaccessible.": "Parcours destination unavailable.",
   "Aperçu du brouillon. Choisissez une révision enregistrée pour publier le rapport.": "Draft preview. Choose a saved revision to publish the report.",
   "Manifeste de transmission": "Handoff manifest",
   "Sections du rapport": "Report sections",

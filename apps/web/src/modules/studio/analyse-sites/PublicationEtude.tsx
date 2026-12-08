@@ -1,3 +1,4 @@
+import { ReceptionParcours } from "./ReceptionParcours";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../../lib/api";
@@ -57,8 +58,8 @@ export function PublicationEtude() {
   return <section><h2>Publication et transmission</h2><label>Révision à relire<select value={etude} onChange={e=>choisir(e.target.value)}><option value="">Choisir une étude</option>
     {liste.data?.studies.map(v=><option key={v.id} value={v.id}>{v.nom} · r{v.revision}</option>)}</select></label>
     {selection && <Revue key={etude+"/"+selection.revision} etude={etude} revision={selection.revision}/>}
-    {boite.data?.envois.map(e=><p key={e.id}>{e.module} · {e.publication} <a href={base+"/transmissions/"+e.id+"/manifeste"}>Manifeste de transmission</a> {e.recu_le?<a href={base+"/publications/"+e.publication+"/rapport.html"}>Télécharger le rapport HTML</a>:
-      <button type="button" onClick={async()=>{try{await poster("/transmissions/"+e.id+"/reception",{});signaler(false);await boite.refetch();}catch{signaler(true);}}}>Accuser réception</button>}</p>)}
+    {boite.data?.envois.map(e=><div key={e.id}><p>{e.module} · {e.publication} <a href={base+"/transmissions/"+e.id+"/manifeste"}>Manifeste de transmission</a> {e.recu_le?<a href={base+"/publications/"+e.publication+"/rapport.html"}>Télécharger le rapport HTML</a>:
+      <button type="button" onClick={async()=>{try{await poster("/transmissions/"+e.id+"/reception",{});signaler(false);await boite.refetch();}catch{signaler(true);}}}>Accuser réception</button>}</p>{e.recu_le && e.module==="Parcours" && <ReceptionParcours envoi={e.id}/>}</div>)}
     {(erreur || boite.isError || liste.isError) && <p role="alert">Les données de publication sont indisponibles.</p>}
   </section>;
 }
