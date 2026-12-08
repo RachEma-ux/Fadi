@@ -9,4 +9,15 @@ Commandes depuis le worktree :
     node_modules/.bin/vitest run apps/web/src/modules/studio/analyse-sites/comparaison.test.ts --maxWorkers=1
     CHROMIUM_PATH=/usr/bin/chromium node docs/workstreams/studio05/ASP-L12/recette-navigateur.mjs
 
-Le moteur de comparaison exploite les emprises de couches qualifiées pour les hypothèses choisies. Les autres grandeurs spécialisées et la sauvegarde des choix de périmètres, couches et seuils de comparaison restent ouvertes. La vérification avec des sources privées réelles relève de la préproduction.
+Le moteur de comparaison exploite les emprises de couches qualifiées pour les hypothèses choisies. Les autres grandeurs spécialisées restent ouvertes. La vérification avec des sources privées réelles relève de la préproduction.
+
+
+## Sauvegarde et lecture d’une comparaison
+
+La configuration L03 conserve les trois emplacements de variante, chaque périmètre et sa révision, les quatre couches et leurs versions, le sens et les seuils. Les poids restent dans le champ existant de la configuration. Les anciens brouillons ouvrent des sélections vides. Une révision obsolète demande une sélection explicite avant recalcul.
+
+« Figer la lecture de comparaison » ajoute la lecture au brouillon. Enregistrer l’étude en crée une révision L03. Le contrat public est `Configuration.comparaison?: ComparaisonEtude`, format `studio05.comparaison-emprises/1`. La lecture facultative `studio05.lecture-comparaison/1` appartient à cette révision d’étude. Elle conserve les mesures, les entrées versionnées, la méthode, l’empreinte de source, la période, les poids, les contributions, l’ordre et les motifs des absences. Le parseur partagé de L03 reproduit le calcul et rejette les preuves décalées et les scores altérés. Un instantané importé reste une déclaration dont les sources et les permissions doivent être revérifiées pour publication.
+
+Cinq tests Vitest passent. Chromium vérifie également le gel et la réouverture du contrat avec une révision de zone désormais indisponible, sans réémettre de calcul. Les réponses HTTP du navigateur sont simulées. La persistance sur PostgreSQL avec accès privé réel reste dans la recette L03 et préproduction.
+
+    node_modules/.bin/vitest run --maxWorkers=1 packages/domain-model/src/studio05-comparaison.test.ts apps/web/src/modules/studio/analyse-sites/comparaison.test.ts

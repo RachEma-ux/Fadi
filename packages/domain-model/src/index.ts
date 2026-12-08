@@ -22,3 +22,4 @@ export * from "./portees.js";
 export * from "./studio-etude.js";
 export * from "./studio05-choix.js";
 export { lireConfiguration, globeInitial, type Configuration, type Reference, type EtatGlobe } from "./studio05-configuration.js";
+export * from "./studio05-comparaison.js";

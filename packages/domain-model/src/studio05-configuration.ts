@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RevisionEtudeSchema } from "./studio-etude.js";
+import { ComparaisonEtudeSchema, type ComparaisonEtude } from "./studio05-comparaison.js";
 import { familles, modes, vues } from "./studio05-choix.js";
 
 export interface Reference {
@@ -23,6 +24,7 @@ const carteRecit = z.strictObject({
 }).refine(c => c.id ? !!c.famille : familles.some(f => f === c.titre));
 export type CarteRecit = z.infer<typeof carteRecit>;
 export interface Configuration {
+  comparaison?: ComparaisonEtude;
   globe?: EtatGlobe;
   famille?: number;
   formulaire?: Configuration["cadre"];
@@ -89,6 +91,11 @@ export function lireConfiguration(raw: unknown): Configuration {
     typeof raw.contraintes !== "boolean"
   )
     throw Error("Critères invalides.");
+  if (raw.comparaison !== undefined) {
+    const comparaison = ComparaisonEtudeSchema.parse(raw.comparaison);
+    if (comparaison.lecture?.poids.some((n,i) => n !== (raw.poids as number[])[i]))
+      throw Error("Le classement et les poids du brouillon diffèrent.");
+  }
   const couleurs = raw.couleurs;
   if (
     !objet(couleurs) ||
