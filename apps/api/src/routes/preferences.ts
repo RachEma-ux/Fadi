@@ -19,6 +19,7 @@
  * du modèle, `ensemble.enregistrer`). Aucune donnée de projet n'est lue ni écrite ici.
  */
 import { Router } from "express";
+import { palettesPrivees05 } from "./studio05-palettes.js";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db/client.js";
@@ -29,6 +30,7 @@ import { basculerProjet, fusionner, lirePreferences, NOTIFICATION_KINDS, notific
 
 export const preferencesRouter = Router();
 preferencesRouter.use(requireAuth);
+preferencesRouter.use("/studio05-palettes", palettesPrivees05);
 
 const ident = z.string().min(1).max(200);
 export const ensembleSchema = z.object({

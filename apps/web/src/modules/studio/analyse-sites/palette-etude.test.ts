@@ -24,12 +24,6 @@ describe("Colorgram Studio 05", () => {
     expect(etat.avant).toHaveLength(0);
     expect(etat.apres).toHaveLength(0);
   });
-  it("limite la collection à 20 noms non vides de 60 caractères maximum", () => {
-    let etat=ouvrirPalette(couleursInitiales);
-    for(const nom of [" ", "a".repeat(61)]) expect(reduirePalette(etat,{type:"sauver",nom})).toBe(etat);
-    for(let i=0;i<21;i++) etat=reduirePalette(etat,{type:"sauver",nom:"Palette "+i});
-    expect(etat.personnelles).toHaveLength(20);
-  });
   it("conserve les 36 qualifications de l’audit et leurs limites", () => {
     expect(new Set(registre.map(f=>f.famille)).size).toBe(36);
     expect(registre.every(f=>f.prerequis && f.producteur && f.preuve)).toBe(true);

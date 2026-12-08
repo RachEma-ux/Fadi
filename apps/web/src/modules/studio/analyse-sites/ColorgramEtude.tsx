@@ -1,10 +1,41 @@
-import { useState, type Dispatch } from "react";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useAuth } from "../../../lib/auth-context";
+import { apiRequest } from "../../../lib/api";
+import { useRef, useState, type Dispatch } from "react";
 import { couleursInitiales, reduirePalette, roles } from "./palette-etude";
 
 type Props = { palette: Parameters<typeof reduirePalette>[0]; agir: Dispatch<Parameters<typeof reduirePalette>[1]> };
-export function ColorgramEtude({ palette, agir }: Props) {
+type PalettePrivee = { id: string; nom: string; couleurs: Props["palette"]["couleurs"] };
+const chemin = "/preferences/studio05-palettes";
+
+export function ColorgramEtude(props: Props) {
+  const { user } = useAuth();
+  return user ? <EditeurPalette key={user.id} {...props} compte={user.id} /> : null;
+}
+function EditeurPalette({ palette, agir, compte }: Props & { compte: string }) {
   const [nom, nommer] = useState("");
   const c = palette.couleurs;
+  const cle = ["account", compte, "studio05-palettes"];
+  const cache = useQueryClient();
+  const collection = useQuery({
+    queryKey: cle, queryFn: ({ signal }) => apiRequest<{ palettes: PalettePrivee[] }>(chemin, { signal }),
+  });
+  const tentative = useRef<PalettePrivee | null>(null);
+  const creation = useMutation({
+    mutationFn: (entree: PalettePrivee) => apiRequest<PalettePrivee>(chemin, { method: "POST", body: JSON.stringify(entree) }),
+    onSuccess: async () => {
+      tentative.current = null;
+      nommer("");
+      await cache.invalidateQueries({ queryKey: cle });
+    },
+  });
+  function sauver() {
+    const derniere = tentative.current;
+    if (!derniere || derniere.nom !== nom.trim() || derniere.couleurs !== c) {
+      tentative.current = { id: crypto.randomUUID(), nom: nom.trim(), couleurs: c };
+    }
+    creation.mutate(tentative.current!);
+  }
   return <section aria-label="Colorgram">
     <h2>Colorgram</h2>
     {roles.map(role => <div key={role}>
@@ -16,10 +47,11 @@ export function ColorgramEtude({ palette, agir }: Props) {
     <button disabled={!palette.avant.length} onClick={() => agir({ type: "annuler" })}>Annuler</button>
     <button disabled={!palette.apres.length} onClick={() => agir({ type: "retablir" })}>Rétablir</button>
     <label>Nom de la palette<input maxLength={60} value={nom} onChange={e => nommer(e.target.value)} /></label>
-    <button disabled={!nom.trim() || palette.personnelles.length >= 20} onClick={() => {
-      agir({ type: "sauver", nom }); nommer("");
-    }}>Enregistrer la palette</button>
-    {palette.personnelles.map((p, i) => <button key={i} onClick={() => agir({ type: "appliquer", couleurs: p.couleurs })}>Appliquer {p.nom}</button>)}
+    <button disabled={!nom.trim() || !collection.data || collection.data.palettes.length >= 20 || creation.isPending}
+      onClick={sauver}>Enregistrer la palette</button>
+    {collection.isError && <p role="alert">Les palettes du compte sont indisponibles.</p>}
+    {creation.isError && <p role="alert">{creation.error.message}</p>}
+    {collection.data?.palettes.map(p => <button key={p.id} onClick={() => agir({ type: "appliquer", couleurs: p.couleurs })}>Appliquer {p.nom}</button>)}
     <figure>
       <svg role="img" aria-label="Aperçu schématique fictif des quatre rôles" viewBox="0 0 640 490" width="100%">
         <rect width="640" height="490" fill={c.Végétation}/>

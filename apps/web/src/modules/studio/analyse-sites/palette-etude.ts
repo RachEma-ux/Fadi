@@ -8,7 +8,6 @@ export const roles: Role[] = ["Bâti", "Végétation", "Eau", "Voirie"];
 export function ouvrirPalette(couleurs: Couleurs) {
   return {
     couleurs: { ...couleurs }, verrous: [] as Role[], avant: [] as Couleurs[], apres: [] as Couleurs[],
-    personnelles: [] as { nom: string; couleurs: Couleurs }[],
   };
 }
 type Etat = ReturnType<typeof ouvrirPalette>;
@@ -16,7 +15,6 @@ type Action =
   | { type: "verrou"; role: Role }
   | { type: "appliquer"; couleurs: Partial<Couleurs> }
   | { type: "ouvrir"; couleurs: Couleurs }
-  | { type: "sauver"; nom: string }
   | { type: "annuler" | "retablir" };
 
 export function reduirePalette(etat: Etat, action: Action): Etat {
@@ -24,11 +22,6 @@ export function reduirePalette(etat: Etat, action: Action): Etat {
     case "ouvrir": return ouvrirPalette(action.couleurs);
     case "verrou": return { ...etat, verrous: etat.verrous.includes(action.role)
       ? etat.verrous.filter(r => r !== action.role) : [...etat.verrous, action.role] };
-    case "sauver": {
-      const nom = action.nom.trim();
-      if (!nom || nom.length > 60 || etat.personnelles.length >= 20) return etat;
-      return { ...etat, personnelles: [...etat.personnelles, { nom, couleurs: { ...etat.couleurs } }] };
-    }
     case "appliquer": {
       const couleurs = { ...etat.couleurs };
       for (const role of roles) {
