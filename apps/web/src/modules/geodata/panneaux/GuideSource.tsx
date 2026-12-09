@@ -34,7 +34,7 @@ export function GuideSource({ contexte }: { contexte: 1 | 2 | 3 | 4 }) {
 
   return <>
     <button ref={bouton} type="button" aria-haspopup="dialog" onClick={ouvrir}>Guide utilisateur</button>
-    <dialog ref={dialogue} className="gd-source-guide" aria-labelledby={titreId} onClose={() => bouton.current?.focus()}>
+    <dialog ref={dialogue} className="gd-source-guide" aria-labelledby={titreId} onKeyDown={(e) => e.stopPropagation()} onClose={() => bouton.current?.focus()}>
       <header className="gd-source-guide-entete">
         <h2 id={titreId}>Guide utilisateur</h2>
         <button type="button" onClick={() => dialogue.current?.close()}>Fermer le guide</button>

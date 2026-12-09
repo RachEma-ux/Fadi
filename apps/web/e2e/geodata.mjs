@@ -1203,6 +1203,8 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
       (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"
       && await vues.first().getAttribute("aria-pressed") === "true");
     const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
+    const navigationSource = page.locator("[data-gd-mini-navigation]");
+    const filAvantGuide = await navigationSource.getAttribute("aria-expanded");
     for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs"].entries()) {
       await vues.nth(index).click();
       await guide.focus();
@@ -1221,6 +1223,7 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
       await page.keyboard.press("Escape");
       check(`Guide Source : retour du focus ${titre}`, await guide.evaluate((element) => element === document.activeElement));
     }
+    check("Guide Source : Échap conserve l’état du fil territorial", await navigationSource.getAttribute("aria-expanded") === filAvantGuide);
     await panneau.locator("[data-gd-source-mode=registre]").click();
     await attendrePanneau();
     const vide = (await page.locator("[data-gd-source-vide]").count()) === 1;
