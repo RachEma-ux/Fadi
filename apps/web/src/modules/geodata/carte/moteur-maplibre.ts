@@ -771,7 +771,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

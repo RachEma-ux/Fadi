@@ -8,7 +8,7 @@ le pays synthétique de la recette GeoData.
 
 | Planche | État d’application observé | Écart ou critère ouvert |
 | --- | --- | --- |
-| 1. Accueil Données | Titre, aide, trois lignes de synthèse, navigation, recherche, filtres et cartes de domaines à droite du globe. | Le globe utilise MapLibre 6.12.0 et les contours du découpage publié et consultable en base. Le fond mondial Natural Earth dépend d’une source de frontières autorisée en base. L’application conserve son chrome GeoData. |
+| 1. Accueil Données | Titre, aide, trois lignes de synthèse, navigation, recherche, filtres et cartes de domaines à droite du globe. | Le globe utilise MapLibre 6.12.0 et les contours du découpage publié et consultable en base. La carte du site privé reste cadrée pendant la consultation de Source. Le fond mondial Natural Earth dépend d’une source de frontières autorisée en base. L’application conserve son chrome GeoData. |
 | 2. Domaine C | Domaine et famille C01 dépliables, compteurs et états de la matrice. | Les totaux et les publications de démonstration sont remplacés par les résultats du territoire courant. |
 | 3. Fiche C01.02 | Sous-famille, pistes ordonnées, provenance, licence, droits, état territorial et liens vers les références ou versions. | La recette L8-A doit établir la concordance d’une couche réelle au Maroc. |
 | 4. Sources, Sentinel-2 | Résultat GL-S2 ouvert, rattachements, droits, diagnostic et plans SU-5. | Fiche native accessible au clavier et mise en page du registre Fadi. |
@@ -23,6 +23,18 @@ L’application et le téléchargement utilisent le même document d’aide dans
 par les références conserve les filtres et le territoire. Le diagnostic de Fournisseurs et la porte SU-5
 lisent les preuves territoriales côté serveur, au pays ou à l’unité courante. Les plans concernés conservent
 leur espace et leur territoire de création. Les acquisitions existantes conservent leur parcours.
+
+## Contrôles locaux
+
+- C01.02 sur le territoire d’essai ZZ. La publication synthétique `geodata-synthetique-regions`
+  a rendu l’emprise Polygon de la version `gdver_150653e8-e0f0-4bf5-826c-e33046acf294`,
+  couche `gdcou_6da5b64e-524a-4e29-b3b4-48a0c374fe06`. Le bouton de cadrage a conservé le territoire.
+  Le rattachement temporaire de la fixture a été retiré à la fin.
+- SU-7 avec KML synthétique. Le site privé garde son cadrage pendant la consultation de Source.
+  La recette s’est terminée sans requête externe pendant l’activation, puis le site d’essai a été retiré.
+- Fournisseurs. La révision concurrente a produit HTTP 200/409, le rôle non habilité HTTP 403.
+  Le contrôle SU-5 couvre séparément le droit de téléchargement manquant et la couverture
+  non vérifiée. Ces contrôles utilisent des données d’essai.
 
 ## Préproduction
 

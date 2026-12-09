@@ -143,6 +143,7 @@ check("carte : contour et périmètres définis posés (ou carte indisponible, d
 // 3. Onglet Source : registre et matrice de disponibilité lus par l'API (aucune copie dans l'interface).
 await page.locator("[data-gd-onglet-page='source']").click();
 await page.locator("[data-gd-source-panel]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+check("Source : le site privé conserve sa carte sans commande de rotation", (await page.locator(".gd-rotation-source").count()) === 0);
 await page.locator("[data-gd-source-mode=registre]").click();
 // Le panneau s'affiche avant la réponse du registre : attendre le compte ou l'état vide avant de compter.
 await page.locator("[data-gd-source-compte], [data-gd-source-vide]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);

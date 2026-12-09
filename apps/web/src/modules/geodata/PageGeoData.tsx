@@ -562,8 +562,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (estTelephone()) ficheDifferee.current = window.setTimeout(() => { ficheDifferee.current = null; if (serie.current === s) void ouvrirFiche(u.coucheId, u.code); }, DELAI_CLICS_MS + 50);
     else void ouvrirFiche(u.coucheId, u.code);
   };
+  const globeSourceActif = ongletPage === "source" && !sitePriveActif;
   const sourceActive = useRef(false);
-  sourceActive.current = ongletPage === "source";
+  sourceActive.current = globeSourceActif;
   const recherchePaysSource = useRef(0);
   const [rotationSource, setRotationSource] = useState(true);
   const cliquerGlobe = (lon: number, lat: number) => {
@@ -1256,18 +1257,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Emprises des versions publiées de la sous-famille ouverte dans la matrice de disponibilité (SU-4) : onglet Source seulement.
   const [contoursSource, setContoursSource] = useState<Awaited<ReturnType<typeof api.contoursPays>>["pays"]>([]);
   useEffect(() => {
-    if (ongletPage !== "source") return;
+    if (!globeSourceActif) return;
     let vivant = true;
     api.contoursPays().then(({ pays }) => { if (vivant) setContoursSource(pays); })
       .catch(() => { if (vivant) setContoursSource([]); });
     return () => { vivant = false; };
-  }, [ongletPage]);
+  }, [globeSourceActif]);
   useEffect(() => {
-    moteur.current?.afficherPays(ongletPage === "source" ? contoursSource : [], paysCourant);
-  }, [contoursSource, generation, ongletPage, paysCourant]);
+    moteur.current?.afficherPays(globeSourceActif ? contoursSource : [], paysCourant);
+  }, [contoursSource, generation, globeSourceActif, paysCourant]);
   useEffect(() => {
     const carte = moteur.current;
-    if (ongletPage !== "source" || !carte) return;
+    if (!globeSourceActif || !carte) return;
     const camera = compositionCourante.current.camera;
     carte.definirGlobe(true);
     return () => {
@@ -1275,20 +1276,22 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       carte.definirGlobe(false);
       carte.allerA(camera);
     };
-  }, [ongletPage, generation]);
+  }, [globeSourceActif, generation]);
   useEffect(() => {
-    const centre = ongletPage === "source" ? contoursSource.find((p) => p.code === paysCourant)?.centre : null;
+    const centre = globeSourceActif ? contoursSource.find((p) => p.code === paysCourant)?.centre : null;
     if (centre) moteur.current?.allerA({ lon: centre[0], lat: centre[1], zoom: 1.5, cap: 0 });
-  }, [ongletPage, contoursSource, paysCourant, generation]);
+  }, [globeSourceActif, contoursSource, paysCourant, generation]);
   useEffect(() => {
-    if (ongletPage !== "source" || !rotationSource) return;
+    if (!globeSourceActif || !rotationSource) return;
     const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)");
     const rotation = window.setInterval(() => {
       const carte = conteneurCarte.current;
-      if (!document.hidden && !mouvementReduit.matches && carte && !carte.contains(document.activeElement)) moteur.current?.tournerGlobe();
+      const focus = document.activeElement;
+      const focusSource = carte?.parentElement?.contains(focus) || focus?.closest("[data-gd-source-panel]");
+      if (!document.hidden && !mouvementReduit.matches && carte && !focusSource) moteur.current?.tournerGlobe();
     }, 1000);
     return () => window.clearInterval(rotation);
-  }, [ongletPage, rotationSource]);
+  }, [globeSourceActif, rotationSource]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
@@ -1422,12 +1425,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={composition.camera.zoom.toFixed(2)}>
           <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
-            onPointerDown={ongletPage === "source" ? () => setRotationSource(false) : undefined}
-            onWheel={ongletPage === "source" ? () => setRotationSource(false) : undefined} />
-          {ongletPage === "source" && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
+            onPointerDown={globeSourceActif ? () => setRotationSource(false) : undefined}
+            onWheel={globeSourceActif ? () => setRotationSource(false) : undefined} />
+          {globeSourceActif && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
             {[...new Set(contoursSource.flatMap((p) => p.attributions))].filter(Boolean).join(" · ")}
           </p>}
-          {ongletPage === "source" && etatMoteur.cas === "pret" && <button type="button" className="gd-rotation-source"
+          {globeSourceActif && etatMoteur.cas === "pret" && <button type="button" className="gd-rotation-source"
             onClick={() => setRotationSource(!rotationSource)}>{rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}</button>}
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
