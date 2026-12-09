@@ -4,7 +4,7 @@
  * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
  * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté. Plans d'acquisition (SU-5) : `PlansAcquisition`.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
@@ -99,11 +99,36 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   }, [matrice]);
   const sourcesFiltrees = useMemo(() => (preuve || texte) && etat === "pret"
     ? new Set(registre?.sources.map((s) => s.id) ?? []) : null, [preuve, texte, etat, registre]);
+  // Les résultats Données restent montés pendant la consultation d’une fiche liée.
+  const boutonOrigine = useRef<HTMLElement | null>(null);
+  const boutonDonnees = useRef<HTMLButtonElement>(null);
+  const boutonRetour = useRef<HTMLButtonElement>(null);
+  const focusDemande = useRef<"fiche" | "resultat" | null>(null);
+  useLayoutEffect(() => {
+    if (focusDemande.current === "fiche") boutonRetour.current?.focus();
+    if (focusDemande.current === "resultat") {
+      const cible = boutonOrigine.current;
+      (cible?.isConnected && cible.getClientRects().length ? cible : boutonDonnees.current)?.focus();
+      boutonOrigine.current = null;
+    }
+    focusDemande.current = null;
+  }, [mode]);
+  const revenirAuxResultats = () => {
+    setSource(null);
+    setPublication(null);
+    focusDemande.current = "resultat";
+    setMode("disponibilite");
+  };
   const ouvrir = (type: "registre" | "publication", id: string) => {
+    const actif = document.activeElement;
+    boutonOrigine.current = actif instanceof HTMLButtonElement && actif.closest("[data-gd-dispo-fiche]") ? actif : null;
+    focusDemande.current = "fiche";
     if (type === "publication") {
+      setSource(null);
       setPublication(id);
       setMode("publie");
     } else {
+      setPublication(null);
       setSource(id);
       setMode("registre");
     }
@@ -122,7 +147,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <div><dt>Couverture vérifiée</dt><dd>{couverture}</dd></div>
     </dl>
     <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
-      <button type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Données</button>
+      <button ref={boutonDonnees} type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Données</button>
       <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")} data-gd-source-mode="registre">Sources (registre)</button>
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Couches publiées</button>
       <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")}>Fournisseurs</button>
@@ -154,7 +179,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
     {mode === "registre" ? <>
-      {source && <button type="button" onClick={() => setSource(null)}>Revenir aux résultats</button>}
+      {source && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       {source && !referenceCible && <p role="status">Chargement du registre…</p>}
       {source && referenceCible?.erreur && etat !== "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
       {source && referenceCible && !referenceCible.erreur && !referenceCible.source && <p role="status">Référence indisponible.</p>}
@@ -205,7 +230,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         })}
       </>}
     </> : mode === "publie" && <>
-      {publication && <button type="button" onClick={() => setPublication(null)}>Revenir aux résultats</button>}
+      {publication && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
       <label>Famille<select value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
         <option value="">Toutes les familles</option>
         {registre?.familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}

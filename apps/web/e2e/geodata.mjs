@@ -1297,10 +1297,11 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await page.waitForFunction((t) => document.querySelector("[data-gd-source-compte]")?.textContent?.includes(`${t} / ${t}`), total, { timeout: 15_000 }).catch(() => undefined);
     // Depuis SU-2, certaines sources ont tous leurs droits qualifiés « autorisé » : le diagnostic porte sur la première
     // source dont un droit reste non autorisé (lue en base par l'API), pour vérifier le motif de droit.
-    const idNonQualifie = await page.evaluate(async () => {
+    const sourceNonQualifiee = await page.evaluate(async () => {
       const r = await (await fetch("/geodata/api/registre-sources")).json();
-      return r.registre?.sources?.find((s) => Object.values(s.droits ?? {}).some((d) => d !== "autorise"))?.id ?? null;
+      return r.registre?.sources?.find((s) => s.taxonomie.length && Object.values(s.droits ?? {}).some((d) => d !== "autorise")) ?? null;
     });
+    const idNonQualifie = sourceNonQualifiee?.id;
     const premiere = idNonQualifie ? page.locator(`[data-gd-source-id="${idNonQualifie}"]`) : page.locator("[data-gd-source-id]").first();
     await premiere.locator("summary").click();
     await premiere.locator("[data-gd-source-diagnostic]").click();
@@ -1318,6 +1319,27 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
       const cellules = await page.locator("[data-gd-dispo-sous-famille]").count();
       check("Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de sous-familles, aucun pourcentage",
         totaux.map(([e]) => e).join(",") === "publie,verifie,declare,candidat,aucun" && somme === cellules && cellules > 0 && !((await page.locator("[data-gd-dispo]").textContent()) ?? "").includes("%"), JSON.stringify({ totaux, cellules }));
+      const sousFamilleL1 = sourceNonQualifiee?.taxonomie[0];
+      check("Source : référence et sous-famille disponibles pour la navigation", !!sousFamilleL1);
+      if (sousFamilleL1) {
+        const cellule = panneau.locator(`[data-gd-dispo-sous-famille="${sousFamilleL1}"]`);
+        const famille = cellule.locator("xpath=ancestor::details[@data-gd-dispo-famille]");
+        const domaine = cellule.locator("xpath=ancestor::details[@data-gd-dispo-domaine]");
+        await domaine.locator(":scope > summary").click();
+        await famille.locator(":scope > summary").click();
+        await cellule.click();
+        const origine = panneau.locator(`[data-gd-dispo-entree="${idNonQualifie}"] button`);
+        await origine.press("Enter");
+        await panneau.locator(`details[open][data-gd-source-id="${idNonQualifie}"]`).waitFor();
+        const retour = panneau.getByRole("button", { name: "Revenir aux résultats" });
+        check("Source : ouverture au clavier de la fiche liée", await retour.evaluate((el) => document.activeElement === el));
+        await retour.press("Enter");
+        await origine.waitFor();
+        check("Source : retour à la même sous-famille et au lien d’origine", await origine.evaluate((el) => document.activeElement === el)
+          && await cellule.getAttribute("aria-pressed") === "true");
+        await famille.locator(":scope > summary").click();
+        await domaine.locator(":scope > summary").click();
+      }
       const inconnue = page.locator("[data-gd-dispo-sous-famille][data-etat='aucun']").first();
       if (await inconnue.count()) {
         await inconnue.locator("xpath=ancestor::details[1]/ancestor::details[1]/summary").click().catch(() => undefined);
