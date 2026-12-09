@@ -1242,6 +1242,19 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.locator("[data-gd-source-mode=registre]").click();
     await compte.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await panneau.getByRole("button", { name: "Couches publiées", exact: true }).click();
+    const famillePublication = panneau.getByLabel("Famille", { exact: true });
+    await famillePublication.selectOption("F03");
+    const publications = panneau.locator("[data-gd-couche-publiee]");
+    const feenway = publications.filter({ hasText: "Prix immobiliers affichés — FeenWay, Casablanca" });
+    const publicationSansFamille = panneau.locator(`[data-gd-couche-publiee='${idCoucheSynthetique}']`);
+    check("Publications : la famille F03 conserve FeenWay et exclut la couche sans rattachement",
+      (await feenway.count()) === 1 && (await publicationSansFamille.count()) === 0);
+    await famillePublication.selectOption("sans-rattachement");
+    check("Publications : le filtre sans rattachement conserve la couche autorisée sans famille",
+      (await feenway.count()) === 0 && (await publicationSansFamille.count()) === 1);
+    await famillePublication.selectOption("");
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);

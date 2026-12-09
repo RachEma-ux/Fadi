@@ -82,8 +82,23 @@ describe("GEO 01 / GEO 02 — compte sans projet", () => {
     await publierReference();
     const cat = await alice.client.get(`${API}/catalogue`);
     expect(cat.body.couches).toHaveLength(1);
+    expect(cat.body.couches[0].familles).toEqual([]);
     expect(cat.body.couches[0].version).toMatchObject({ licence: "Test", synthetique: true, privee: false });
     expect((await request(app).get(`${API}/espace`)).status).toBe(401);
+  });
+
+  it("ouvre la version demandée même après une nouvelle publication, et masque une version non publiée", async () => {
+    const { client } = await compte("gd-catalogue-version@example.com");
+    const origine = await publierReference();
+    const nouvelle = await publierReference({ libelle: "v2" });
+    const preparation = await publierReference({ libelle: "v3", publier: false });
+    const derniere = await client.get(`${API}/catalogue`);
+    expect(derniere.body.couches.map((c: { id: string }) => c.id)).toEqual([nouvelle.coucheId]);
+    expect(derniere.body.suivant).toBeNull();
+    const cible = await client.get(`${API}/catalogue`).query({ version: origine.versionId });
+    expect(cible.body.couches).toMatchObject([{ id: origine.coucheId, version: { id: origine.versionId } }]);
+    expect((await client.get(`${API}/catalogue`).query({ version: preparation.versionId })).body.couches).toEqual([]);
+    expect((await client.get(`${API}/catalogue`).query({ debut: -1 })).status).toBe(400);
   });
 });
 

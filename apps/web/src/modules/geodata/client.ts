@@ -52,6 +52,8 @@ export interface VersionRecue {
   source: { id: string; titre: string; producteur: string; theme: string; couverture: string; description: string };
 }
 export interface CoucheRecue {
+  /** Rattachements natifs de la fiche, fournis par le catalogue même sans territoire sélectionné. */
+  familles?: string[];
   id: string; titre: string; description: string; typeGeometrie: "polygone" | "ligne" | "point" | "mixte" | "raster"; niveau: string | null; proprietesExposees: string[];
   styleDefaut: StyleCouche; nombreObjets: number; emprise: { type: "Polygon"; coordinates: number[][][] } | null; indicateurs: IndicateurRecu[]; version: VersionRecue;
   /** Couche raster (D-GD-13) : grandeur, unité et symbologie ; null pour une couche d'objets. */
@@ -316,7 +318,21 @@ export const api = {
   espace: () => appeler<EspaceRecu>("/espace"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
-  catalogue: (q = "") => appeler<{ couches: CoucheRecue[] }>(`/catalogue${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  catalogue: async (q = "", version?: string) => {
+    const parametres = new URLSearchParams();
+    if (q) parametres.set("q", q);
+    if (version) parametres.set("version", version);
+    const couches = new Map<string, CoucheRecue>();
+    let suivant: number | null = 0;
+    do {
+      if (suivant) parametres.set("debut", String(suivant));
+      const page: { couches: CoucheRecue[]; suivant?: number | null } =
+        await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
+      for (const couche of page.couches) couches.set(couche.id, couche);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return { couches: [...couches.values()] };
+  },
   couche: (id: string) => appeler<CoucheRecue>(`/couches/${encodeURIComponent(id)}`),
   rechercher: (q: string) => appeler<{ resultats: ResultatRecherche[]; avertissement?: { code: string; message: string } }>(`/recherche?q=${encodeURIComponent(q)}`),
   table: (id: string, p: { page: number; taille: number; tri: "nom" | "code"; ordre: "asc" | "desc"; propriete?: string; operateur?: "egal" | "contient"; valeur?: string; zone?: string | null }) => {

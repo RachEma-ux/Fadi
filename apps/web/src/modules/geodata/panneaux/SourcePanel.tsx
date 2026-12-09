@@ -28,6 +28,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
   const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs">("disponibilite");
+  useEffect(() => { if (mode === "publie") onRechargerCatalogue(); }, [mode, onRechargerCatalogue]);
   const lecture = useDisponibilite(zone);
   const matrice = lecture.etat.etat === "pret" ? lecture.etat.r.matrice : null;
   const couverture = matrice
@@ -35,6 +36,18 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     : lecture.etat.etat === "erreur" ? "Erreur de chargement" : lecture.etat.etat === "chargement" ? "Chargement…" : "Inconnue";
   const [qPublie, setQPublie] = useState("");
   const [publication, setPublication] = useState<string | null>(null);
+  const [detailPublication, setDetailPublication] = useState<{ version: string; couches: CoucheRecue[] | null } | null>(null);
+  const ciblePublication = mode === "publie" ? publication : null;
+  useEffect(() => {
+    if (!ciblePublication) return;
+    let actif = true;
+    setDetailPublication(null);
+    api.catalogue("", ciblePublication).then(({ couches }) => {
+      if (actif) setDetailPublication({ version: ciblePublication, couches: couches.filter((c) => c.version.id === ciblePublication) });
+    }).catch(() => { if (actif) setDetailPublication({ version: ciblePublication, couches: null }); });
+    return () => { actif = false; };
+  }, [ciblePublication, reessai]);
+  const detail = detailPublication?.version === ciblePublication ? detailPublication : null;
   const [source, setSource] = useState<string | null>(null);
   const [famillePubliee, setFamillePubliee] = useState("");
   const [q, setQ] = useState(""), [texte, setTexte] = useState("");
@@ -86,17 +99,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const familles = (registre?.familles ?? []).filter((f) => !domaine || f.domaine === domaine);
   const codesFamilles = new Set(familles.map((f) => f.code));
   const sousFamilles = (registre?.sousFamilles ?? []).filter((s) => codesFamilles.has(s.famille) && (!famille || s.famille === famille));
-  const famillesParVersion = useMemo(() => {
-    const resultat = new Map<string, Set<string>>();
-    for (const domaine of matrice?.domaines ?? []) for (const famille of domaine.familles) {
-      for (const cellule of famille.cellules) for (const entree of cellule.entrees) {
-        if (entree.type !== "publication") continue;
-        if (!resultat.has(entree.ref)) resultat.set(entree.ref, new Set());
-        resultat.get(entree.ref)?.add(famille.code);
-      }
-    }
-    return resultat;
-  }, [matrice]);
+  const codesCatalogue = useMemo(() => [...new Set(couches?.flatMap((c) => c.familles ?? []))].sort(), [couches]);
   const sourcesFiltrees = useMemo(() => (preuve || texte) && etat === "pret"
     ? new Set(registre?.sources.map((s) => s.id) ?? []) : null, [preuve, texte, etat, registre]);
   const ouvrir = (type: "registre" | "publication", id: string) => {
@@ -108,7 +111,13 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       setMode("registre");
     }
   };
-  const couchesFiltrees = (couches ?? []).filter((c) => c.version.id === publication || normaliser([c.titre, c.version.source.producteur, c.version.source.titre].join(" ")).includes(normaliser(qPublie.trim())) && (!famillePubliee || famillesParVersion.get(c.version.id)?.has(famillePubliee)));
+  const recherchePublication = normaliser(qPublie.trim());
+  const couchesFiltrees = publication ? detail?.couches ?? [] : (couches ?? []).filter((c) => {
+    const texte = [c.titre, c.version.source.producteur, c.version.source.titre].join(" ");
+    const familleConforme = famillePubliee === "sans-rattachement"
+      ? c.familles?.length === 0 : !famillePubliee || c.familles?.includes(famillePubliee);
+    return familleConforme && normaliser(texte).includes(recherchePublication);
+  });
   const filtresActifs = !!(domaine || famille || sous || preuve || texte);
 
   return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel>
@@ -208,15 +217,39 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       {publication && <button type="button" onClick={() => setPublication(null)}>Revenir aux résultats</button>}
       <label>Famille<select value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
         <option value="">Toutes les familles</option>
-        {registre?.familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}
+        <option value="sans-rattachement">Sans rattachement</option>
+        {codesCatalogue.map((code) => {
+          const famille = registre?.familles.find((f) => f.code === code);
+          return <option key={code} value={code} translate="no">{famille ? `${code} — ${famille.nom}` : code}</option>;
+        })}
       </select></label>
       {erreurCatalogue && <div role="alert"><p>Catalogue indisponible</p><p>{erreurCatalogue}</p><button type="button" onClick={onRechargerCatalogue}>Réessayer</button></div>}
-      {!erreurCatalogue && !couches && <p>Chargement du catalogue…</p>}
-      {!erreurCatalogue && couches && !couches.length && <p>Aucune couche publiée accessible.</p>}
-      {!erreurCatalogue && couches?.length && !couchesFiltrees.length ? <p>Aucune couche publiée ne correspond aux filtres.</p> : null}
-      {!erreurCatalogue && couches && publication && !couches.some((c) => c.version.id === publication) &&
+      {!publication && !erreurCatalogue && !couches && <p>Chargement du catalogue…</p>}
+      {!publication && !erreurCatalogue && couches && !couches.length && <p>Aucune couche publiée accessible.</p>}
+      {!publication && !erreurCatalogue && couches?.length && !couchesFiltrees.length ? <p>Aucune couche publiée ne correspond aux filtres.</p> : null}
+      {!erreurCatalogue && publication && !detail && <p>Chargement du catalogue…</p>}
+      {!erreurCatalogue && publication && detail?.couches === null && <div role="alert"><p>Catalogue indisponible</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
+      {!erreurCatalogue && publication && detail?.couches?.length === 0 &&
         <p role="status">Version publiée retirée ou inaccessible.</p>}
-      {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id} open={c.version.id === publication || undefined}><summary translate="no">{c.titre}</summary><dl><dt>Producteur</dt><dd translate="no">{c.version.source.producteur}</dd><dt>Version de données</dt><dd translate="no">{c.version.libelle}</dd><dt>Identifiant de version</dt><dd translate="no">{c.version.id}</dd><dt>Source</dt><dd translate="no">{c.version.source.titre} ({c.version.source.id})</dd><dt>Attribution</dt><dd translate="no">{c.version.attribution}</dd><dt>Licence</dt><dd translate="no">{c.version.licence}</dd><dt>Couverture</dt><dd translate="no">{c.version.source.couverture}</dd><dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={c.version.droits[u]}>{LIBELLES_USAGES[u]} : {etatDroit(c.version.droits[u])}</li>)}</ul></dd></dl><button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button></details>)}
+      {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id} data-gd-couche-publiee={c.id} open={c.version.id === publication || undefined}>
+        <summary translate="no">{c.titre}</summary>
+        <dl>
+          <dt>Producteur</dt><dd translate="no">{c.version.source.producteur}</dd>
+          <dt>Version de données</dt><dd translate="no">{c.version.libelle}</dd>
+          <dt>Identifiant de version</dt><dd translate="no">{c.version.id}</dd>
+          <dt>Source</dt><dd translate="no">{c.version.source.titre} ({c.version.source.id})</dd>
+          <dt>Attribution</dt><dd translate="no">{c.version.attribution}</dd>
+          <dt>Licence</dt><dd translate="no">{c.version.licence}</dd>
+          <dt>Territoire déclaré</dt><dd translate="no">{c.version.source.couverture}</dd>
+          <dt>Identifiant de couche</dt><dd translate="no">{c.id}</dd>
+          <dt>Famille</dt><dd>{c.familles?.length ? <span translate="no">{c.familles.join(", ")}</span> : c.familles ? "Sans rattachement" : "Inconnue"}</dd>
+          <dt>Emprise de la version</dt><dd>{c.emprise ? "Disponible" : "Inconnue"}</dd>
+          <dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) =>
+            <li key={u} data-droit={c.version.droits[u]}>{LIBELLES_USAGES[u]} : {etatDroit(c.version.droits[u])}</li>
+          )}</ul></dd>
+        </dl>
+        <button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button>
+      </details>)}
     </>}
   </aside>;
 }
