@@ -134,7 +134,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("idle", () => { releverEtats(false); signalerTerrain(false); });
   carte.on("dataloading", (e) => { releverEtats(true); if (String((e as { sourceId?: string }).sourceId ?? "").startsWith("gd-terrain-")) signalerTerrain(true); });
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
-  carte.on("moveend", () => {
+  carte.on("moveend", (e) => {
+    if ("rotationSource" in e && e.rotationSource) return;
     const c = carte.getCenter();
     ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) });
   });
@@ -706,6 +707,15 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
         carte.addLayer({ id: CALQUES_CHAMP[1], type: "line", source: "gd-champ-emprise", paint: { "line-color": "#1a6b70", "line-width": 1.5, "line-dasharray": [2, 2] } });
       };
       if (pret) f(); else carte.once("load", f);
+    },
+    definirGlobe(actif) {
+      const f = () => carte.setProjection({ type: actif ? "globe" : "mercator" });
+      if (pret) f(); else carte.once("load", f);
+    },
+    tournerGlobe() {
+      if (!pret || carte.isMoving()) return;
+      const centre = carte.getCenter();
+      carte.easeTo({ center: [centre.lng + 0.45, centre.lat], duration: 950, easing: (t) => t }, { rotationSource: true });
     },
     afficherEmprises(emprises) {
       const f = () => {

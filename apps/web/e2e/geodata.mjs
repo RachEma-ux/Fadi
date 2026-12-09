@@ -1197,6 +1197,21 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.waitFor();
+    const vues = panneau.locator(".gd-source-modes button");
+    check("Source : quatre vues et Données active à l’arrivée",
+      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"
+      && await vues.first().getAttribute("aria-pressed") === "true");
+    const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
+    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs"].entries()) {
+      await vues.nth(index).click();
+      await guide.focus();
+      await page.keyboard.press("Enter");
+      const dialogue = panneau.getByRole("dialog");
+      check(`Guide Source : aide contextuelle ${titre}`, (await dialogue.locator("article h3").textContent()) === titre);
+      await page.keyboard.press("Escape");
+      check(`Guide Source : retour du focus ${titre}`, await guide.evaluate((element) => element === document.activeElement));
+    }
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     await attendrePanneau();
     const vide = (await page.locator("[data-gd-source-vide]").count()) === 1;
     check("Source : registre absent de la base → état vide explicite, aucune donnée de repli (ou registre déjà chargé)", vide || (await compte.count()) === 1);
@@ -1206,10 +1221,46 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     await compte.waitFor({ timeout: 15_000 }).catch(() => undefined);
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
+    const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
+    const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
+    const f = (await lireFournisseurs(page)).categories.flatMap((c) => c.fournisseurs).find((x) => x.id === "opentopography");
+    const type = f.types[0].id;
+    const urlPreference = `${urlFournisseurs}/${f.id}/preference`;
+    const modifier = (p, data) => p.request.put(urlPreference, { data, headers: { Origin: BASE } });
+    const initiale = { actif: f.actif, types: f.types.filter((t) => t.selectionne).map((t) => t.id), revision: f.revision };
+    const simultanes = await Promise.all([
+      modifier(page, { actif: true, types: [type], revision: initiale.revision }),
+      modifier(page, { actif: true, types: [type], revision: initiale.revision }),
+    ]);
+    check("Source · fournisseurs : une seule écriture à révision égale",
+      simultanes.map((r) => r.status()).sort().join(",") === "200,409");
+    const succes = simultanes.find((r) => r.ok());
+    if (!succes) throw new Error("Aucune révision fournisseur enregistrée.");
+    let { preference } = await succes.json();
+    const suite = await modifier(page, { actif: false, types: [type], revision: preference.revision });
+    ({ preference } = await suite.json());
+    check("Source · fournisseurs : la suspension conserve le type enregistré", !preference.actif && preference.types.includes(type));
+    const reactiver = await modifier(page, { actif: true, types: [], revision: preference.revision });
+    ({ preference } = await reactiver.json());
+    check("Source · fournisseurs : activation et zéro type sélectionné", preference.actif && !preference.types.length);
+    const ctxTiersSource = await navigateur.newContext();
+    try {
+      const autre = await ctxTiersSource.newPage();
+      await inscrire(autre, `gd-source-tiers-${suffixe}@example.test`);
+      const lecture = await lireFournisseurs(autre);
+      const offre = lecture.categories.flatMap((c) => c.fournisseurs).find((x) => x.id === f.id);
+      const refuse = await modifier(autre, { actif: true, types: [type], revision: 0 });
+      check("Source · fournisseurs : isolation d’espace et capacité d’écriture", !lecture.modifiable && !offre.actif && offre.revision === 0 && refuse.status() === 403);
+    } finally {
+      await ctxTiersSource.close();
+      const restauree = await modifier(page, { ...initiale, revision: preference.revision });
+      check("Source · fournisseurs : réglages initiaux restaurés", restauree.ok());
+    }
     const options = await page.locator("[data-gd-source-preuve] option").allTextContents();
     check("Source : libellés des niveaux de preuve lus en base (légende du registre)", options.length > 1 && options.slice(1).every((o) => / — .+/.test(o)), options.join(" | "));
     await page.locator("[data-gd-source-preuve]").selectOption({ index: 1 });

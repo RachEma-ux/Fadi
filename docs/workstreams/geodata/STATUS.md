@@ -9,6 +9,14 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
+- **Source #687, PR #790 (9 décembre 2026)** — **Implémenté** : navigation, guide contextuel, globe sur le moteur
+  existant, regroupements documentaires, liens vers le registre et les versions, catalogue fournisseurs et réglages
+  isolés. Import local de 13 entrées, 109 références, 15 référentiels et 141 correspondances de disponibilité.
+  **Vérifié localement** : écritures concurrentes HTTP 200/409, persistance, suspension, sélection vide, refus HTTP
+  403 et isolation d’espace sur PostGIS jetable. **Bloqué** en préproduction : HTTP 401 sur `/version`, aucun SHA
+  ni jeu réel vérifié, L8-A et L8-B ouverts. Aucun rattachement fournisseur → jeu qualifié n’est livré par le catalogue
+  documentaire. La projection métier à 15 domaines reste soumise à la matrice approuvée.
+
 - Améliorations équipe A, suite après P14 (grilles I3 / I6 dans la lecture de site) : **implémenté et vérifié** en
   local, non accepté, **non fusionné** (consigne du maître d'ouvrage du 27 novembre 2026 à 17 h 29 : aucune fusion avant
   le déploiement complet). Modèle pur testé (`site.test.ts`, `reference-site.test.ts`), recette `geodata.mjs` conforme

@@ -227,6 +227,19 @@ export interface RegistreSourcesRecu {
   sousFamilles: { code: string; famille: string; nom: string }[];
   total: number; sources: SourceRegistreRecue[];
 }
+export interface FournisseursRecus {
+  modifiable: boolean;
+  categories: { id: string; libelle: string; fournisseurs: {
+    id: string; libelle: string; actif: boolean; revision: number;
+    types: { id: string; libelle: string; selectionne: boolean; jeux: { source: string; type: string; fiche: string; motifs: string[] }[] }[];
+  }[] }[];
+}
+export interface ProjectionsSourceRecues {
+  regroupements: { registreRevision: string } | null;
+  references?: { id: string; natures: { code: string | null; provenance: string }[] }[];
+  natures?: { code: string | null; libelle: string | null }[];
+  referentiels?: { nom: string; referentiel: string; sousFamilles: string[] }[];
+}
 export interface FiltresRegistreEnvoyes { domaine?: string; famille?: string; sousFamille?: string; niveauPreuve?: string; texte?: string }
 export interface DiagnosticSourceRecu {
   source: string; execution: false; planEvalue: false;
@@ -240,6 +253,7 @@ export interface PlanAcquisitionRecu {
   etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
 }
 export interface DemandePlanEnvoyee {
+  pays?: string;
   source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
   budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
 }
@@ -262,6 +276,10 @@ const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
 };
 export const api = {
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
+  fournisseurs: (pays: string | null) => appeler<FournisseursRecus>(pays ? `/fournisseurs?pays=${encodeURIComponent(pays)}` : "/fournisseurs"),
+  reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
+    envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
+  projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
@@ -277,6 +295,7 @@ export const api = {
     return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
+  paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
   decoupage: (pays: string) => appeler<DecoupageRecu>(`/territoires/${encodeURIComponent(pays)}/decoupage`),

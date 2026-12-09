@@ -562,7 +562,24 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (estTelephone()) ficheDifferee.current = window.setTimeout(() => { ficheDifferee.current = null; if (serie.current === s) void ouvrirFiche(u.coucheId, u.code); }, DELAI_CLICS_MS + 50);
     else void ouvrirFiche(u.coucheId, u.code);
   };
+  const sourceActive = useRef(false);
+  sourceActive.current = ongletPage === "source";
+  const recherchePaysSource = useRef(0);
+  const [rotationSource, setRotationSource] = useState(true);
+  const cliquerGlobe = (lon: number, lat: number) => {
+    const jeton = ++recherchePaysSource.current;
+    const paysInitial = contexteClic.current.paysCourant;
+    void api.paysAuPoint(((lon + 180) % 360 + 360) % 360 - 180, lat).then(({ pays }) => {
+      if (sourceActive.current && jeton === recherchePaysSource.current && contexteClic.current.paysCourant === paysInitial && pays) changerPays(pays);
+    }).catch(() => {
+      if (sourceActive.current && jeton === recherchePaysSource.current) setAnnonce("Impossible de sélectionner le pays sur le globe.");
+    });
+  };
   const clicCarte = (objets: readonly ObjetDesigne[], p: { lon: number; lat: number }, nbClics: number) => {
+    if (sourceActive.current) {
+      if (nbClics === 1) cliquerGlobe(p.lon, p.lat);
+      return;
+    }
     const { rangs: rangsConnus, paysListe: pays, paysCourant: paysClic } = contexteClic.current;
     const composition = compositionCourante.current;
     const { rasters: rs, couches } = rastersCourants.current;
@@ -847,6 +864,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     void remonterA(index);
   }
   function changerPays(code: string) {
+    if (sourceActive.current) effacerSelection();
     setPaysCourant(code);
     ecrireLocal("geodata.pays", code);
     setChemin([]);
@@ -1236,6 +1254,26 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [compositionAffichee, rasters, rangs]);
   useEffect(() => { moteur.current?.afficherTerritoire(contourTerritoire?.contour ?? null); }, [contourTerritoire, generation]);
   // Emprises des versions publiées de la sous-famille ouverte dans la matrice de disponibilité (SU-4) : onglet Source seulement.
+  useEffect(() => {
+    const carte = moteur.current;
+    if (ongletPage !== "source" || !carte) return;
+    const camera = compositionCourante.current.camera;
+    carte.definirGlobe(true);
+    return () => {
+      if (moteur.current !== carte) return;
+      carte.definirGlobe(false);
+      carte.allerA(camera);
+    };
+  }, [ongletPage, generation]);
+  useEffect(() => {
+    if (ongletPage !== "source" || !rotationSource) return;
+    const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const rotation = window.setInterval(() => {
+      const carte = conteneurCarte.current;
+      if (!document.hidden && !mouvementReduit.matches && carte && !carte.contains(document.activeElement)) moteur.current?.tournerGlobe();
+    }, 1000);
+    return () => window.clearInterval(rotation);
+  }, [ongletPage, rotationSource]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
@@ -1368,7 +1406,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={composition.camera.zoom.toFixed(2)}>
-          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas} />
+          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
+            onPointerDown={ongletPage === "source" ? () => setRotationSource(false) : undefined}
+            onWheel={ongletPage === "source" ? () => setRotationSource(false) : undefined} />
+          {ongletPage === "source" && etatMoteur.cas === "pret" && <button type="button" className="gd-rotation-source"
+            onClick={() => setRotationSource(!rotationSource)}>{rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}</button>}
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
             <span>Données</span>
@@ -1428,7 +1470,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         </main>
         {colorgram && colorgramOuvert && !erreurCarte && <ColorgramPanel {...colorgramAffiche!} id={ID_COLORGRAM} onClose={fermerColorgram} />}
         {/* Onglet Source (SU-1) : carte conservée à gauche, registre lu en base à droite. */}
-        {ongletPage === "source" && <SourcePanel couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+        {ongletPage === "source" && <SourcePanel couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />

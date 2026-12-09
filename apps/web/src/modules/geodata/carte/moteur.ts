@@ -164,6 +164,8 @@ export interface MoteurCarte {
    * GeoJSON WGS 84 ; calque hors composition (jamais enregistré), masqué à l'export comme le contour territorial ; null ou
    * liste vide : retirées.
    */
+  definirGlobe(actif: boolean): void;
+  tournerGlobe(): void;
   afficherEmprises(emprises: readonly unknown[] | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;

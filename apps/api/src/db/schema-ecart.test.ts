@@ -86,6 +86,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
   "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
   "public.geodata_registre_sous_familles",
+  "public.geodata_fournisseurs_catalogue", "public.geodata_fournisseurs_preferences",
   // SRC-0d (migration 0043) : générations documentaires de regroupement de l’onglet Source.
   "public.geodata_registre_regroupements_chargements", "public.geodata_registre_natures",
   "public.geodata_registre_sources_natures", "public.geodata_registre_domaines_metier",

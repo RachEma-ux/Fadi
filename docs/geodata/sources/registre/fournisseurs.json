@@ -1,0 +1,150 @@
+[
+  {
+    "id": "cartographie",
+    "libelle": "Cartographie générale et adresses",
+    "fournisseurs": [
+      {
+        "id": "openstreetmap",
+        "libelle": "OpenStreetMap",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données cartographiques"
+          }
+        ]
+      },
+      {
+        "id": "natural-earth",
+        "libelle": "Natural Earth",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Cartographie de référence"
+          }
+        ]
+      },
+      {
+        "id": "openaddresses",
+        "libelle": "OpenAddresses",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Adresses"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "imagerie",
+    "libelle": "Imagerie satellite, aérienne et relief",
+    "fournisseurs": [
+      {
+        "id": "usgs-earthexplorer",
+        "libelle": "USGS EarthExplorer",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Imagerie satellite"
+          }
+        ]
+      },
+      {
+        "id": "opentopography",
+        "libelle": "OpenTopography",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données de relief"
+          }
+        ]
+      },
+      {
+        "id": "openaerialmap",
+        "libelle": "OpenAerialMap",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Imagerie aérienne"
+          }
+        ]
+      },
+      {
+        "id": "planetary-computer",
+        "libelle": "Microsoft Planetary Computer",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Imagerie et données géospatiales"
+          }
+        ]
+      },
+      {
+        "id": "earth-engine",
+        "libelle": "Google Earth Engine",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données d’observation de la Terre"
+          }
+        ]
+      },
+      {
+        "id": "aws-open-data",
+        "libelle": "AWS Open Data Registry",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données géospatiales ouvertes"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thematique",
+    "libelle": "Données thématiques, environnementales et institutionnelles",
+    "fournisseurs": [
+      {
+        "id": "nasa-sedac",
+        "libelle": "NASA SEDAC",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données socio-environnementales"
+          }
+        ]
+      },
+      {
+        "id": "nasa-neo",
+        "libelle": "NASA NEO",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Observations environnementales"
+          }
+        ]
+      },
+      {
+        "id": "inspire",
+        "libelle": "INSPIRE",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données géographiques institutionnelles"
+          }
+        ]
+      },
+      {
+        "id": "data-europa",
+        "libelle": "Portail européen des données ouvertes",
+        "types": [
+          {
+            "id": "offre-documentaire",
+            "libelle": "Données publiques"
+          }
+        ]
+      }
+    ]
+  }
+]

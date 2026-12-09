@@ -658,3 +658,11 @@
 .geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
 .geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
 .geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}
+
+
+.geodata-page .gd-source-panel dl.gd-source-synthese{display:block}
+.geodata-page .gd-source-synthese>div{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px}
+.geodata-page .gd-source-fournisseur{margin:8px 0;border:1px solid var(--gd-ligne);min-width:0}
+.geodata-page .gd-source-fournisseur label{display:flex;align-items:center;gap:8px;min-height:32px}
+.geodata-page .gd-source-fournisseur input[type=checkbox]{width:auto}
+.geodata-page .gd-rotation-source{position:absolute;left:10px;bottom:calc(var(--gd-barre-bas,0px) + 12px);z-index:3}

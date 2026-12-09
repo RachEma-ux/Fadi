@@ -54,6 +54,8 @@ describe("SU-5 — lecture de la demande", () => {
   });
   it("aucune adresse, aucune géométrie, aucun champ inconnu", () => {
     for (const k of ["url", "adresse", "URL", "geometrie", "emprise", "bbox"]) expect(lireDemandePlan({ ...corps, [k]: "https://exemple.test/x.tif" })).toMatchObject({ ok: false, champ: k });
+    expect(lireDemandePlan({ ...corps, pays: "MA" })).toMatchObject({ ok: true, demande: { pays: "MA" } });
+    expect(lireDemandePlan({ ...corps, pays: "Maroc" })).toMatchObject({ ok: false, champ: "pays" });
     expect(lireDemandePlan({ ...corps, autre: 1 })).toMatchObject({ ok: false, champ: "autre" });
     expect(lireDemandePlan({ ...corps, cible: { type: "terrain", fiche: "jeu-essai", url: "https://x" } })).toMatchObject({ ok: false, champ: "cible" });
     expect(lireDemandePlan({ ...corps, cible: { type: "terrain", fiche: "../etc/passwd" } })).toMatchObject({ ok: false, champ: "cible" });

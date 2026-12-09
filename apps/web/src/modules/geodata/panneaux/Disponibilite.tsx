@@ -10,7 +10,7 @@ import {
   ETATS_DISPONIBILITE, LIBELLES_ETATS_DISPONIBILITE, LIBELLES_EXPLOITATION_COMMERCIALE, LIBELLES_MOTIFS_DISPONIBILITE, LIBELLES_USAGES, USAGES,
   type CelluleDisponibilite, type ComptesEtats, type EtatDisponibilite, type MatriceDisponibilite,
 } from "@parcours/geodata-model";
-import { api, type DisponibiliteRecue } from "../client";
+import { api, type DisponibiliteRecue, type ProjectionsSourceRecues } from "../client";
 
 export interface ZoneDisponibilite { readonly pays: string; readonly code: string | null; readonly rang: number | null }
 
@@ -29,41 +29,81 @@ function Comptes({ comptes }: { comptes: ComptesEtats }) {
 
 type Etat = { etat: "attente" } | { etat: "chargement" } | { etat: "erreur"; message: string } | { etat: "pret"; r: DisponibiliteRecue };
 
-export function Disponibilite({ zone, onEmprises }: {
-  zone: ZoneDisponibilite | null; onEmprises: (emprises: readonly unknown[] | null) => void;
-}) {
-  const [etat, setEtat] = useState<Etat>({ etat: "attente" });
+export function useDisponibilite(zone: ZoneDisponibilite | null) {
+  const [lecture, setLecture] = useState<{ cle: string; etat: Etat } | null>(null);
   const [reessai, setReessai] = useState(0);
-  const [filtre, setFiltre] = useState<"" | EtatDisponibilite>("");
-  const [choisie, setChoisie] = useState<string | null>(null);
 
   const pays = zone?.pays ?? null, code = zone?.code ?? null, rang = zone?.rang ?? null;
+  const cle = JSON.stringify([pays, code, rang, reessai]);
   useEffect(() => {
-    if (!pays) { setEtat({ etat: "attente" }); return; }
+    if (!pays) return;
+    const setEtat = (etat: Etat) => setLecture({ cle, etat });
     let vivant = true;
     setEtat({ etat: "chargement" });
-    setChoisie(null);
     api.disponibilite(pays, code, rang)
       .then((r) => { if (vivant) setEtat({ etat: "pret", r }); })
       .catch((e: unknown) => { if (vivant) setEtat({ etat: "erreur", message: e instanceof Error ? e.message : "Erreur" }); });
     return () => { vivant = false; };
-  }, [pays, code, rang, reessai]);
+  }, [pays, code, rang, cle]);
+  const etat: Etat = !pays ? { etat: "attente" } : lecture?.cle === cle ? lecture.etat : { etat: "chargement" };
+  return { etat, relancer: () => setReessai((n) => n + 1) };
+}
+
+export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, sous, sources, rechercheTaxonomie, projections, erreurProjections, onOuvrir }: {
+  lecture: ReturnType<typeof useDisponibilite>;
+  onEmprises: (emprises: readonly unknown[] | null) => void;
+  visible: boolean;
+  domaine: string;
+  famille: string;
+  sous: string;
+  sources: ReadonlySet<string> | null;
+  rechercheTaxonomie: string;
+  projections: ProjectionsSourceRecues | null;
+  erreurProjections: boolean;
+  onOuvrir: (type: "registre" | "publication", id: string) => void;
+}) {
+  const { etat, relancer } = lecture;
+  const [filtre, setFiltre] = useState<"" | EtatDisponibilite>("");
+  const [regroupement, setRegroupement] = useState("domaine");
+  const [nature, setNature] = useState("");
+  const [choisie, setChoisie] = useState<{ code: string; matrice: MatriceDisponibilite } | null>(null);
 
   const matrice = etat.etat === "pret" ? etat.r.matrice : null;
   const cellules = useMemo(() => new Map((matrice?.domaines ?? []).flatMap((d) => d.familles.flatMap((f) => f.cellules)).map((c) => [c.code, c])), [matrice]);
-  const cellule = choisie ? cellules.get(choisie) ?? null : null;
+  const natures = new Map(projections?.references?.map((r) => [r.id, r.natures]));
+  const aPourNature = (cellule: CelluleDisponibilite, code: string) => cellule.entrees.some((e) =>
+    e.type === "registre" && (!sources || sources.has(e.ref)) && natures.get(e.ref)?.some((n) => (n.code ?? "inconnue") === code));
+  const normaliser = (texte: string) => texte.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const terme = normaliser(rechercheTaxonomie);
+  const familles = (matrice?.domaines ?? []).filter((d) => !domaine || d.code === domaine).map((d) => ({
+    ...d,
+    familles: d.familles.filter((f) => !famille || f.code === famille).map((f) => ({
+      ...f,
+      cellules: f.cellules.filter((c) => (!sous || c.code === sous) && (!filtre || c.etat === filtre)
+        && (!nature || aPourNature(c, nature))
+        && (!sources || c.entrees.some((e) => e.type === "registre" && sources.has(e.ref))
+          || (terme && normaliser([d.code, d.nom, f.code, f.nom, c.code, c.nom].join(" ")).includes(terme)))),
+    })).filter((f) => f.cellules.length),
+  })).filter((d) => d.familles.length);
+  const resultats = familles.flatMap((d) => d.familles.flatMap((f) => f.cellules));
+  const entrees = resultats.flatMap((c) => c.entrees);
+  const references = new Set(entrees.filter((e) => e.type === "registre" && (!sources || sources.has(e.ref))
+    && (!nature || natures.get(e.ref)?.some((n) => (n.code ?? "inconnue") === nature))).map((e) => e.ref));
+  const publications = new Set(entrees.filter((e) => e.type === "publication" && e.etat === "publie").map((e) => e.ref));
+  const cellule = choisie && choisie.matrice === matrice && resultats.some((c) => c.code === choisie?.code)
+    ? cellules.get(choisie.code) ?? null : null;
 
   // Carte : emprises des versions publiées de la sous-famille ouverte ; rien sinon.
   useEffect(() => {
-    if (!cellule || etat.etat !== "pret") { onEmprises(null); return; }
-    const emprises = cellule.entrees.filter((e) => e.type === "publication" && e.etat !== "hors-territoire").map((e) => etat.r.emprises?.[e.ref]).filter((g) => !!g);
+    if (!visible || !cellule || etat.etat !== "pret") { onEmprises(null); return; }
+    const emprises = cellule.entrees.filter((e) => e.type === "publication" && e.etat === "publie").map((e) => etat.r.emprises?.[e.ref]).filter((g) => !!g);
     onEmprises(emprises.length ? emprises : null);
-  }, [cellule, etat, onEmprises]);
+  }, [cellule, etat, onEmprises, visible]);
   useEffect(() => () => onEmprises(null), [onEmprises]);
 
-  if (!zone) return <div className="gd-source-vide" data-gd-dispo-sans-territoire><p><strong>Aucun territoire sélectionné</strong></p><p>Choisissez un pays ou une unité dans la barre territoriale : la matrice se calcule pour ce territoire.</p></div>;
-  if (etat.etat === "chargement" || etat.etat === "attente") return <p role="status">Calcul de la matrice…</p>;
-  if (etat.etat === "erreur") return <div role="alert"><p>Impossible de calculer la matrice.</p><p>{etat.message}</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>;
+  if (etat.etat === "attente") return <div className="gd-source-vide" data-gd-dispo-sans-territoire><p><strong>Aucun territoire sélectionné</strong></p><p>Choisissez un pays ou une unité dans la barre territoriale : la matrice se calcule pour ce territoire.</p></div>;
+  if (etat.etat === "chargement") return <p role="status">Calcul de la matrice…</p>;
+  if (etat.etat === "erreur") return <div role="alert"><p>Impossible de calculer la matrice.</p><p>{etat.message}</p><button type="button" onClick={relancer}>Réessayer</button></div>;
   if (!matrice) return <div className="gd-source-vide" data-gd-dispo-vide><p><strong>Registre absent de la base</strong></p><p>La matrice se calcule à partir du registre universel chargé en base par la chaîne d’import ; l’interface n’en garde aucune copie.</p></div>;
 
   return <div className="gd-dispo" data-gd-dispo>
@@ -78,28 +118,57 @@ export function Disponibilite({ zone, onEmprises }: {
       <option value="">Tous les états</option>
       {ETATS_DISPONIBILITE.map((e) => <option key={e} value={e}>{LIBELLES_ETATS_DISPONIBILITE[e]}</option>)}
     </select></label>
-    {cellule && <FicheSousFamille cellule={cellule} matrice={matrice} onFermer={() => setChoisie(null)} />}
+    <label>Regroupement<select value={regroupement} onChange={(e) => setRegroupement(e.target.value)}>
+      <option value="domaine">Domaine et famille</option>
+      <option value="famille">Famille de données</option>
+      <option value="nature">Nature de la source</option>
+    </select></label>
+    <label>Nature<select value={nature} onChange={(e) => setNature(e.target.value)} disabled={!projections}>
+      <option value="">Toutes les natures</option>
+      {projections?.natures?.map((n) => <option key={n.code ?? "inconnue"} value={n.code ?? "inconnue"}>{n.libelle ?? "Nature inconnue"}</option>)}
+    </select></label>
+    {!resultats.length && <p>Aucune sous-famille ne correspond aux filtres.</p>}
+    <p role="status">{references.size} <span>Références</span> · {resultats.length} <span>Sous-familles</span> · {publications.size} <span>Versions publiées</span></p>
+    {regroupement !== "domaine" && !projections && <p role="status">{erreurProjections ? "Impossible de lire les regroupements." : "Regroupements indisponibles pour ce registre."}</p>}
+    {cellule && <FicheSousFamille cellule={cellule} matrice={matrice} onFermer={() => setChoisie(null)} onOuvrir={onOuvrir} natures={natures} />}
     <div className="gd-dispo-arbre">
-      {matrice.domaines.map((d) => {
-        const familles = d.familles.map((f) => ({ f, cs: f.cellules.filter((c) => !filtre || c.etat === filtre) })).filter((x) => x.cs.length);
-        if (!familles.length) return null;
-        return <details key={d.code} data-gd-dispo-domaine={d.code}>
+      {regroupement === "domaine" ? familles.map((d) =>
+        <details key={d.code} data-gd-dispo-domaine={d.code}>
           <summary><span translate="no">{d.code} — {d.nom}</span> <Comptes comptes={d.comptes} /></summary>
-          {familles.map(({ f, cs }) => <details key={f.code} className="gd-dispo-famille" data-gd-dispo-famille={f.code}>
-            <summary><span translate="no">{f.code} — {f.nom}</span> <Comptes comptes={f.comptes} /></summary>
-            <ul className="gd-dispo-cellules">{cs.map((c) => <li key={c.code}>
-              <button type="button" aria-pressed={choisie === c.code} onClick={() => setChoisie(c.code)} data-gd-dispo-sous-famille={c.code} data-etat={c.etat}>
-                <Pastille etat={c.etat} /> <span translate="no">{c.code} — {c.nom}</span> <span className="gd-dispo-etat">{LIBELLES_ETATS_DISPONIBILITE[c.etat]}</span>
-              </button>
-            </li>)}</ul>
-          </details>)}
-        </details>;
-      })}
+          {d.familles.map(rendreFamille)}
+        </details>
+      ) : regroupement === "famille" ? projections?.referentiels?.map((r) =>
+        <details key={r.nom}><summary translate="no">{r.nom}</summary>
+          <p translate="no">{r.referentiel}</p>
+          {rendreCellules(resultats.filter((c) => r.sousFamilles.includes(c.code)))}
+        </details>
+      ) : projections?.natures?.filter((n) => !nature || nature === (n.code ?? "inconnue")).map((n) =>
+        <details key={n.code ?? "inconnue"}><summary>{n.libelle ?? "Nature inconnue"}</summary>
+          {rendreCellules(resultats.filter((c) => aPourNature(c, n.code ?? "inconnue")))}
+        </details>
+      )}
     </div>
   </div>;
+
+  function rendreFamille(f: (typeof familles)[number]["familles"][number]) {
+    return <details key={f.code} className="gd-dispo-famille" data-gd-dispo-famille={f.code}>
+      <summary><span translate="no">{f.code} — {f.nom}</span> <Comptes comptes={f.comptes} /></summary>
+      {rendreCellules(f.cellules)}
+    </details>;
+  }
+
+  function rendreCellules(liste: readonly CelluleDisponibilite[]) {
+    return <ul className="gd-dispo-cellules">{liste.map((c) => <li key={c.code}>
+      <button type="button" aria-pressed={cellule?.code === c.code} onClick={() => { if (matrice) setChoisie({ code: c.code, matrice }); }}
+        data-gd-dispo-sous-famille={c.code} data-etat={c.etat}>
+        <Pastille etat={c.etat} /> <span translate="no">{c.code} — {c.nom}</span> <span className="gd-dispo-etat">{LIBELLES_ETATS_DISPONIBILITE[c.etat]}</span>
+      </button>
+    </li>)}</ul>;
+  }
+
 }
 
-function FicheSousFamille({ cellule, matrice, onFermer }: { cellule: CelluleDisponibilite; matrice: MatriceDisponibilite; onFermer: () => void }) {
+function FicheSousFamille({ cellule, matrice, onFermer, onOuvrir, natures }: { cellule: CelluleDisponibilite; matrice: MatriceDisponibilite; onFermer: () => void; onOuvrir: (type: "registre" | "publication", id: string) => void; natures: ReadonlyMap<string, { code: string | null; provenance: string }[]> }) {
   return <section className="gd-dispo-fiche" aria-label="Fiche de la sous-famille" data-gd-dispo-fiche={cellule.code}>
     <h3><span translate="no">{cellule.code} — {cellule.nom}</span></h3>
     <p><Pastille etat={cellule.etat} /> <strong>{LIBELLES_ETATS_DISPONIBILITE[cellule.etat]}</strong></p>
@@ -124,10 +193,13 @@ function FicheSousFamille({ cellule, matrice, onFermer }: { cellule: CelluleDisp
             {p && <><dt>Version de données</dt><dd translate="no">{p.libelleVersion}</dd></>}
             <dt>Licence</dt><dd translate="no">{p?.licence ?? s?.licenceIndicative}</dd>
             {s && <><dt>Territoire déclaré</dt><dd translate="no">{s.territoireDeclare}</dd><dt>Niveau de preuve</dt><dd translate="no">{s.niveauPreuve}</dd></>}
+            {s && !!natures.get(e.ref)?.length && <dt>Provenance du rattachement</dt>}
+            {s && natures.get(e.ref)?.map((n) => <dd key={n.code ?? ""} translate="no">{n.provenance}</dd>)}
             {e.justification && <><dt>Rattachement</dt><dd translate="no">{e.justification}</dd></>}
             {commercial && <><dt>Usage commercial</dt><dd data-gd-dispo-commercial={commercial.etat}>{LIBELLES_EXPLOITATION_COMMERCIALE[commercial.motif]}</dd></>}
             {droits && <><dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={droits[u]}>{LIBELLES_USAGES[u]} : {etatDroit(droits[u])}</li>)}</ul></dd></>}
           </dl>
+          <button type="button" onClick={() => onOuvrir(e.type, e.ref)}>{e.type === "registre" ? "Ouvrir dans le registre" : "Ouvrir la version publiée"}</button>
           {url && <a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Voir la documentation</a>}
         </li>;
       })}

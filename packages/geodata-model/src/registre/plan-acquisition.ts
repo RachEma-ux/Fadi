@@ -150,6 +150,7 @@ export const LIMITES_PLAN = Object.freeze({
 export interface BudgetPlan { readonly octets: number; readonly requetes: number }
 
 export interface DemandePlan {
+  readonly pays?: string;
   readonly sourceId: string;
   readonly cible: CibleAcquisition;
   readonly modalite: ModaliteDisponibilite;
@@ -163,7 +164,7 @@ export interface DemandePlan {
   readonly versionVisee: string | null;
 }
 
-const CHAMPS_DEMANDE = ["source", "cible", "modalite", "aLaDemande", "portee", "usage", "budget", "dureeCacheSecondes", "versionVisee"] as const;
+const CHAMPS_DEMANDE = ["source", "cible", "modalite", "aLaDemande", "portee", "usage", "budget", "dureeCacheSecondes", "versionVisee", "pays"] as const;
 /** Champs jamais reçus : l'adresse vient de la fiche approuvée, aucune géométrie n'entre dans un plan. */
 const CHAMPS_INTERDITS = /^(url|uri|adresse|lien|href|endpoint|geometrie|geometry|emprise|bbox|site|coordonnees)$/i;
 
@@ -206,12 +207,14 @@ export function lireDemandePlan(x: unknown): LectureDemande {
   const duree = o["dureeCacheSecondes"] ?? null;
   if (duree !== null && !entierNonNegatif(duree)) return refus("dureeCacheSecondes", "Durée de cache : entier de secondes attendu.");
   if (duree !== null && o["modalite"] !== "hybride") return refus("dureeCacheSecondes", "Durée de cache réservée à la modalité hybride.");
+  const pays = o["pays"];
+  if (pays !== undefined && (typeof pays !== "string" || !/^[A-Z]{2}$/.test(pays))) return refus("pays", "Pays invalide.");
   const vv = o["versionVisee"] ?? null;
   if (vv !== null && (typeof vv !== "string" || !vv.trim() || vv.length > 300)) return refus("versionVisee", "Référence de version invalide.");
   return {
     ok: true,
     demande: {
-      sourceId: o["source"], cible, modalite: o["modalite"], aLaDemande: o["aLaDemande"], portee, usage: usage as Usage,
+      sourceId: o["source"], ...(pays ? { pays } : {}), cible, modalite: o["modalite"], aLaDemande: o["aLaDemande"], portee, usage: usage as Usage,
       budget: { octets, requetes }, dureeCacheSecondes: duree as number | null, versionVisee: vv as string | null,
     },
   };
@@ -219,16 +222,18 @@ export function lireDemandePlan(x: unknown): LectureDemande {
 
 // ——— Porte du plan ———
 
-export const MOTIFS_PLAN = ["fiche", "adaptateur"] as const;
+export const MOTIFS_PLAN = ["fiche", "adaptateur", "preference-fournisseur", "couverture-fournisseur"] as const;
 export type MotifPlan = MotifBlocage | (typeof MOTIFS_PLAN)[number];
 
 export const LIBELLES_MOTIFS_PLAN: Readonly<Record<(typeof MOTIFS_PLAN)[number], string>> = {
+  "couverture-fournisseur": "Couverture non vérifiée pour le territoire sélectionné",
+  "preference-fournisseur": "Le fournisseur ou le type n’est pas sélectionné pour cet espace.",
   fiche: "Fiche approuvée introuvable dans le dépôt",
   adaptateur: "Aucun adaptateur pour cette modalité et cette fiche",
 };
 
 export function libelleMotifPlan(m: MotifPlan, libellesUsages?: Readonly<Record<Usage, string>>): string {
-  if (m === "fiche" || m === "adaptateur") return LIBELLES_MOTIFS_PLAN[m];
+  if (m === "fiche" || m === "adaptateur" || m === "preference-fournisseur" || m === "couverture-fournisseur") return LIBELLES_MOTIFS_PLAN[m];
   if (m === "duree-cache") return "Durée de cache absente, invalide ou supérieure à 30 jours";
   return libelleMotif(m, libellesUsages);
 }

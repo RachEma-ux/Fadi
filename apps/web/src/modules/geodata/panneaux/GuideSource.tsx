@@ -3,7 +3,7 @@ import guide from "./Fadi-GeoData-Source-Guide-Utilisateur.md?raw";
 import "./guide-source.css";
 
 const sections = guide.trim().split(/\n(?=## )/).slice(1).map((bloc) => {
-  const [titre, ...lignes] = bloc.split("\n");
+  const [titre = "", ...lignes] = bloc.split("\n");
   return { titre: titre.slice(3), paragraphes: lignes.join("\n").trim().split(/\n\s*\n/) };
 });
 

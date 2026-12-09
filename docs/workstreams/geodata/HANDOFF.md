@@ -15,6 +15,15 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Source #687, PR #790, branche `feat/687-geodata-source` (9 décembre 2026)** : reprise du guide au SHA `cc7553a3`.
+  Quatre vues, globe MapLibre, lecture des regroupements importés et liens de la matrice aux fiches. Catalogue de 13
+  fournisseurs et préférences révisées par espace. Les offres livrées restent documentaires. La porte SU-5 des futurs
+  rattachements explicites exige préférence, couverture locale vérifiée et contrôles habituels à la préparation, à
+  l’autorisation, au lancement et dans le travailleur. Voir `STATUS.md`.
+- Prochaines preuves Source : revue coordonnée par Claude, CI du SHA courant, contrôle de la version déployée et
+  L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La bibliothèque fournit une page HTML dont l’empreinte
+  diffère de celle de la maquette. Les comparaisons des dix états bureau et téléphone attendent le fichier validé.
+
 - Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
   `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
   Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.

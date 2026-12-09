@@ -2,6 +2,9 @@
 
 ## À faire
 
+- [ ] GEO-SOURCE-687 — PR #790 : vérifier la CI de la branche, comparer les dix planches au fichier validé,
+  faire valider les rattachements fournisseurs et vérifier les deux scénarios réels L8-A/L8-B sur le SHA déployé.
+
 - [ ] GEO-REC-01 — Recette métier par le maître d'ouvrage sur appareils physiques (GEO 12) et validation d'usage.
 - [x] GEO-OPS-01 — Outils `geodata-role` / `geodata-reference` exécutables dans l'image de production, fiches embarquées, publication d'une version préparée à la relance ; dossier `RELEASE-V1.md`.
 - [ ] GEO-PROD-00 — Phase B du déploiement (`fadi-prod-auto`) ou procédure manuelle de l'exploitant : préalable à toute mise en production (hors délégation).

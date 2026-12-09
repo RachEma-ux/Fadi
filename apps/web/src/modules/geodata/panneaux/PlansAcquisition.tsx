@@ -30,7 +30,7 @@ function actionsPour(p: PlanAcquisitionRecu, preparer: boolean, autoriser: boole
 
 const message = (e: unknown) => (e instanceof ErreurGeoData ? e.message : "Action impossible.");
 
-export function PlansAcquisition({ source }: { source: string }) {
+export function PlansAcquisition({ source, pays }: { source: string; pays?: string }) {
   const [etat, setEtat] = useState<Etat>({ etat: "ferme" });
   const [type, setType] = useState<TypeCible>("terrain");
   const [fiche, setFiche] = useState("");
@@ -54,7 +54,7 @@ export function PlansAcquisition({ source }: { source: string }) {
     if (!Number.isSafeInteger(o) || !Number.isSafeInteger(r) || !octets || !requetes) { setErreur("Budget : nombres entiers d'octets et de requêtes requis."); return; }
     const d = duree ? Number(duree) : null;
     setEnCours(true);
-    api.creerPlanAcquisition({ source, cible: { type, fiche: fiche.trim() }, modalite, aLaDemande, budget: { octets: o, requetes: r }, ...(modalite === "hybride" ? { dureeCacheSecondes: d } : {}) })
+    api.creerPlanAcquisition({ source, ...(pays ? { pays } : {}), cible: { type, fiche: fiche.trim() }, modalite, aLaDemande, budget: { octets: o, requetes: r }, ...(modalite === "hybride" ? { dureeCacheSecondes: d } : {}) })
       .then((x) => remplacer(x.plan))
       .catch((e) => setErreur(message(e)))
       .finally(() => setEnCours(false));

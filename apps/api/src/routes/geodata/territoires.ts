@@ -38,6 +38,18 @@ territoiresRouter.get("/territoires", async (_req, res) => {
   });
 });
 
+territoiresRouter.get("/territoires/point", async (req, res) => {
+  const lon = typeof req.query["lon"] === "string" ? Number(req.query["lon"]) : NaN;
+  const lat = typeof req.query["lat"] === "string" ? Number(req.query["lat"]) : NaN;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+    return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
+  }
+  const pays = await requete<{ code: string }>(
+    `SELECT DISTINCT p.code FROM ${T} t JOIN geodata_pays p ON p.code = t.pays
+     WHERE ST_Intersects(t.geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)) ORDER BY p.code LIMIT 2`, [lon, lat]);
+  res.json({ pays: pays.length === 1 ? pays[0]?.code : null });
+});
+
 const emprise = "json_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e))";
 
 /**
