@@ -254,9 +254,16 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, []);
 
   const connaitre = useCallback((cs: CoucheRecue[]) => setCouchesConnues((m) => { const n = new Map(m); for (const c of cs) n.set(c.id, c); return n; }), []);
+  const revisionCatalogue = useRef(0);
   const chargerCatalogue = useCallback(() => {
+    const revision = ++revisionCatalogue.current;
     setErreurCatalogue(null);
-    api.catalogue().then((r) => { setCatalogue(r.couches); connaitre(r.couches); }).catch((e) => setErreurCatalogue(message(e)));
+    setCatalogue(null);
+    api.catalogue().then((r) => {
+      if (revision !== revisionCatalogue.current) return;
+      setCatalogue(r.couches);
+      connaitre(r.couches);
+    }).catch((e) => { if (revision === revisionCatalogue.current) setErreurCatalogue(message(e)); });
   }, [connaitre]);
   const chargerRangement = useCallback(async () => {
     try { setRangement(await api.rangement()); setErreurRangement(null); } catch (e) { setErreurRangement(message(e)); }
