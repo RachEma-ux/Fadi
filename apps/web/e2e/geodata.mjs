@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { verifierRefusSource } from "./geodata-source-refus.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue, observerZoomArriere } from "./lib-geodata-p3-4.mjs";
 
@@ -1245,10 +1246,12 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
-    const ctxGestionSource = await navigateur.newContext();
+    const ctxGestionSource = await navigateur.newContext({ serviceWorkers: "block" });
     try {
       const gestion = await ctxGestionSource.newPage();
       await connecter(gestion, gestionnaire);
+      await verifierRefusSource(gestion, BASE, OUT);
+      check("Source · refus simulés : motifs distincts, préférences persistées et restaurées, aucune acquisition", true);
       const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
       const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
       const f = (await lireFournisseurs(gestion)).categories.flatMap((c) => c.fournisseurs).find((x) => x.id === "opentopography");
