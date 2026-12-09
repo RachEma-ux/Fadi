@@ -13,7 +13,7 @@ le pays synthétique de la recette GeoData.
 | 3. Fiche C01.02 | Sous-famille, pistes ordonnées, provenance, licence, droits, état territorial et liens vers les références ou versions. | La recette L8-A doit établir la concordance d’une couche réelle au Maroc. |
 | 4. Sources, Sentinel-2 | Résultat GL-S2 ouvert, rattachements, droits, diagnostic et plans SU-5. | Fiche native accessible au clavier et mise en page du registre Fadi. |
 | 5. Téléphone | Quatre vues, contrôles tactiles, carte et panneau empilés. Le panneau reste disponible sans WebGL. | La disposition empilée suit le plan d’implémentation. |
-| 6. Quinze domaines | La génération importée porte le statut `proposition_soumise_validation`. | La taxonomie native reste seule disponible dans le parcours principal en attendant la validation de la correspondance métier. |
+| 6. Quinze domaines | La génération importée porte le statut `proposition_soumise_validation`. | Sur le commit de référence, le parcours affiche la taxonomie native. Le maître d’ouvrage a ensuite validé la matrice au démarrage des lots ci-dessous. |
 | 7. Famille de données | Regroupement utilisant les référentiels et les sous-familles de l’API. | Les libellés et relations proviennent de la génération chargée. |
 | 8. Nature de la source | Facette et regroupement sur les natures importées, provenance des liens et preuve distincte. | Les références dont la nature est inconnue sont visibles via la facette du registre. |
 | 9. Couches publiées | Catalogue autorisé, filtre par famille, fiche versionnée, attribution, licence, droits et cadrage lorsque l’emprise existe. | Les deux couches de démonstration sont remplacées par les publications accessibles. |
@@ -23,6 +23,34 @@ L’application et le téléchargement utilisent le même document d’aide dans
 par les références conserve les filtres et le territoire. Le diagnostic de Fournisseurs et la porte SU-5
 lisent les preuves territoriales côté serveur, au pays ou à l’unité courante. Les plans concernés conservent
 leur espace et leur territoire de création. Les acquisitions existantes conservent leur parcours.
+
+## L0 — Contrats et écrans de référence au 9 décembre 2026
+
+La branche des lots part du commit `d532fe7d6` de la PR #790. Les captures ci-dessous montrent le client React rendu par Chromium sur le territoire de recette ZZ, avec le serveur Fadi et un PostgreSQL 16 / PostGIS 3.4 jetable migré jusqu’à 0047. Le client utilise MapLibre GL JS 6.12.0. Les dimensions sont 1 440 × 900, sauf la planche 5 à 390 × 844. Les figures représentent l’état de départ du plan. [Code de référence](https://github.com/RachEma-ux/Fadi/tree/d532fe7d6baff0576c5ee568dbb3cc3aaa8c9904) · [Recette Chromium sur ce commit](https://github.com/RachEma-ux/Fadi/actions/runs/48389860347/job/148610676118)
+
+**Décision métier du 9 décembre 2026.** Le maître d’ouvrage a validé la matrice des quinze domaines fournie pour Source. La décision porte sur les 267 sous-familles et leurs 333 rattachements aux domaines M01 à M15 du blob Git `97e170dc2eacead7b70de075c13dbb47471d9a1b`. La taxonomie native conserve ses identifiants. Le statut `proposition_soumise_validation` observé dans la génération de départ décrit la version archivée avant cette décision. Le lot L3 porte la révision d’import et l’affichage de la version validée. [Matrice examinée](https://github.com/RachEma-ux/Fadi/blob/d532fe7d6baff0576c5ee568dbb3cc3aaa8c9904/docs/geodata/sources/registre/matrice-metier.json) · [Provenance des regroupements](REGROUPEMENTS.md)
+
+| Source contrôlée | Observation sur la base jetable |
+| --- | --- |
+| [Registre SU-1](sources/registre/registre-universel-v2.json) | La somme SHA-256 du fichier est identique à `registre.empreinte` renvoyée par l’API, `67cfe6a845684f721d330e16dfaaac6af889fefad44745ad89da408208997906`. La réponse contient 109 références. La fixture compte 7 domaines, 33 familles, 267 sous-familles et 737 liens. |
+| [Correspondances SU-4](sources/registre/disponibilite-correspondances.json) | La fixture associe 63 fiches à 141 rattachements et décrit 21 territoires déclarés. L’import a enregistré les 141 rattachements et les 21 territoires. La matrice calculée cible le pays de test ZZ. |
+| [Regroupements](REGROUPEMENTS.md) | La génération `bdfa6b4357d9685ce5b48c7d26f0b08d6a8d1431128b3e3c8dd7ad5b565194d4` reçue sur `/registre/projections` porte la même révision de registre. L’import a enregistré 15 référentiels logiques. |
+| [Catalogue publié](../../apps/api/src/routes/geodata/consultation.ts) | Le catalogue renvoie 10 versions consultables dans cet espace, dont « Provinces synthétiques (test) », couche `gdcou_3fdc520f-0c7a-408c-8359-37d99c95308e`, version `gdver_330ba6e1-1e3d-4560-98eb-3655a86dae07`. Ces identifiants appartiennent à cette base jetable. |
+
+Les routes du tableau sont relatives à `/geodata/api`. « Lecture » désigne un compte connecté dans son espace GeoData. Le serveur applique le filtre de consultation des versions aux publications et protège les lectures en contexte de site privé. Les préférences et les actions d’acquisition ont des contrôles supplémentaires. [Authentification et montage des routes](../../apps/api/src/routes/geodata/index.ts) · [Client React](../../apps/web/src/modules/geodata/client.ts)
+
+| Planche | Composant | Requêtes utiles | Capacité ou portée | État vide ou erreur | Capture de référence |
+| --- | --- | --- | --- | --- | --- |
+| 1. Accueil Données | PageGeoData, SourcePanel, Disponibilite | GET `/territoires/contours-pays`, `/registre-sources`, `/disponibilite?pays=ZZ` | Lecture, contours consultables | Territoire manquant, registre absent, calcul en erreur avec relance. La synthèse distingue couverture inconnue et absence vérifiée. | [Accueil](captures/source-790/01-donnees.webp) |
+| 2. Domaine C → C01 | Disponibilite | GET `/disponibilite`, `/registre-sources` avec filtres | Lecture | Sous-familles sans résultat affichées comme résultat vide, erreur de calcul signalée. | [Topographie](captures/source-790/02-topographie.webp) |
+| 3. Sous-famille C01.02 | FicheSousFamille, moteur MapLibre | GET `/disponibilite` renvoie les entrées et les emprises par version | Lecture, géométrie de version publiée accessible | Une piste documentaire peut avoir une disponibilité inconnue. Sans géométrie, aucune emprise de substitution. | [Fiche C01.02](captures/source-790/03-sous-famille.webp) |
+| 4. Registre GL-S2 | SourcePanel, PlansAcquisition | GET `/registre-sources`, `/registre-sources/GL-S2/diagnostic`, `/acquisitions?source=GL-S2` | Lecture. Préparation ou lancement avec `preparer-acquisition`, autorisation avec `autoriser-acquisition`. | Registre vide, référence indisponible, erreur de lecture avec relance ou diagnostic indisponible. | [Sentinel-2](captures/source-790/04-sentinel2.webp) |
+| 5. Téléphone | PageGeoData, SourcePanel, GuideSource | Mêmes lectures que l’onglet ouvert. Guide Markdown livré dans le client. | Lecture | Le sélecteur et le panneau restent utilisables sans WebGL. | [Affichage mobile](captures/source-790/05-telephone.webp) |
+| 6. Domaines métier | Disponibilite, projections du registre | GET `/registre/metier` pour la génération du registre | Lecture | Génération absente ou incompatible, statut et motif API. Au point de départ, l’interface affiche le classement natif. | [Classement natif de départ](captures/source-790/01-donnees.webp). La vue validée relève du lot L3. |
+| 7. Famille de données | SourcePanel, Disponibilite | GET `/registre/projections`, `/disponibilite` | Lecture, génération concordante | Référentiels absents ou erreur de lecture des regroupements. | [Famille](captures/source-790/07-famille.webp) |
+| 8. Nature de la source | SourcePanel, Disponibilite | GET `/registre/projections`, `/registre-sources`, `/disponibilite` | Lecture, génération concordante | Nature inconnue, aucun résultat ou regroupements indisponibles. | [Nature](captures/source-790/08-nature.webp) |
+| 9. Couches publiées | SourcePanel, PageGeoData | GET `/catalogue`, `/disponibilite` pour les familles par version | Lecture filtrée par version et espace | Catalogue vide, filtre vide, version retirée ou inaccessible, erreur de lecture. Cadrage désactivé sans emprise. | [Version publiée](captures/source-790/09-couches.webp) |
+| 10. Fournisseurs | FournisseursSource | GET `/fournisseurs?pays=ZZ`, PUT `/fournisseurs/:id/preference` | Lecture. Écriture avec `regler-fournisseurs` dans l’espace. | Catalogue vide, offre documentaire sans jeu qualifié, erreur de lecture ou conflit de révision avec relecture. | [Catalogue fournisseurs](captures/source-790/10-fournisseurs.webp) |
 
 ## Contrôles locaux
 
