@@ -41,6 +41,23 @@ describe("Éligibilité fournisseur pour SU-5", () => {
   });
 
   it.each([
+    { libelle: "offre retirée du catalogue", catalogue: [], preferences: [] },
+    { libelle: "préférence suspendue", catalogue: categories, preferences: [] },
+    { libelle: "type désélectionné", catalogue: categories, preferences: [{ fournisseur: "fournisseur-essai", types: [] }] },
+  ])("refuse la réévaluation d’un plan déjà lié après $libelle", async ({ catalogue, preferences }) => {
+    const query = vi.fn().mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ categories: catalogue }] })
+      .mockResolvedValueOnce({ rows: preferences });
+    const verdict = await evaluerEnBase({ query } as Executeur, demande, () => ({
+      trouvee: false, versionRef: null, methode: null, droits: {}, empreinteFiche: null,
+      adresse: null, declarationTerrain: null, fichiersLivres: [],
+    }), { id: "espace-essai", exige: true });
+    expect(verdict.admissible).toBe(false);
+    expect(verdict.motifs).toContain("preference-fournisseur");
+    expect(verdict.espaceFournisseurId).toBe("espace-essai");
+  });
+
+  it.each([
     { telechargement: "inconnu", couverture: true, motif: "droit:telechargement" },
     { telechargement: "autorise", couverture: false, motif: "couverture-fournisseur" },
   ] as const)("SU-5 refuse un type actif avec le motif $motif", async ({ telechargement, couverture, motif }) => {
