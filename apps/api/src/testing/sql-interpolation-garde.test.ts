@@ -36,7 +36,9 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/etudes.ts": 4,
   "routes/geodata/exports.ts": 1,
   "routes/geodata/prix.ts": 4,
-  "routes/geodata/territoires.ts": 8,
+  // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
+  // Le point WGS 84 reste un paramètre lié.
+  "routes/geodata/territoires.ts": 10,
   "testing/guarded-test-pool.ts": 1,
 };
 
