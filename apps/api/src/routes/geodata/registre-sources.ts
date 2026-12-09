@@ -119,6 +119,7 @@ async function lireRegroupements<T extends object>(
 
 registreSourcesRouter.get("/registre/projections", async (_req, res) => {
   res.json(await lireRegroupements(async (client, generation) => ({
+    metier: await lireMetierRegroupements(client, generation),
     references: (await lireReferencesRegroupements(client, generation)).map(({ id, natures }) => ({ id, natures })),
     natures: await lireNaturesRegroupements(client, generation),
     referentiels: await lireReferentielsRegroupements(client, generation),

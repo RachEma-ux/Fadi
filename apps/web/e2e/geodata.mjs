@@ -1198,6 +1198,11 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
   // Onglet Source (SU-1) : registre universel lu en base (D-GD-29) ; état vide explicite tant qu'il n'y est pas.
   {
+    let reponseMatrice;
+    const releverMatrice = (reponse) => {
+      if (reponse.ok() && new URL(reponse.url()).pathname === "/geodata/api/disponibilite") reponseMatrice = reponse;
+    };
+    page.on("response", releverMatrice);
     const panneau = page.locator("[data-gd-source-panel]");
     const compte = page.locator("[data-gd-source-compte]");
     const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
@@ -1318,6 +1323,30 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
       const cellules = await page.locator("[data-gd-dispo-sous-famille]").count();
       check("Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de sous-familles, aucun pourcentage",
         totaux.map(([e]) => e).join(",") === "publie,verifie,declare,candidat,aucun" && somme === cellules && cellules > 0 && !((await page.locator("[data-gd-dispo]").textContent()) ?? "").includes("%"), JSON.stringify({ totaux, cellules }));
+      const classement = page.getByLabel("Classement des domaines");
+      const metier = await page.evaluate(async () => (await fetch("/geodata/api/registre/metier")).json());
+      await classement.selectOption("metier");
+      const idsMetier = await page.locator("[data-gd-dispo-metier]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-dispo-metier")));
+      const codesMetier = await page.locator("[data-gd-dispo-metier] [data-gd-dispo-sous-famille]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-dispo-sous-famille")));
+      check("Disponibilité : la projection métier validée restitue les domaines et liens de l’API sans doubler les sous-familles",
+        metier.statut === "validee" && idsMetier.length > 0 && idsMetier.join() === metier.domaines.map((d) => d.code).join()
+        && codesMetier.length === metier.domaines.reduce((n, d) => n + d.rattachements.length, 0) && new Set(codesMetier).size === cellules);
+      const domaineNatif = page.locator("[data-gd-source-domaine]");
+      const codeDomaine = await domaineNatif.locator("option").nth(1).getAttribute("value");
+      await domaineNatif.selectOption(codeDomaine);
+      const { matrice } = await reponseMatrice.json();
+      const cellulesDomaine = matrice.domaines.find((d) => d.code === codeDomaine).familles.flatMap((f) => f.cellules);
+      const entrees = cellulesDomaine.flatMap((c) => c.entrees);
+      const compteurs = [
+        new Set(entrees.filter((e) => e.type === "registre").map((e) => e.ref)).size,
+        cellulesDomaine.length,
+        new Set(entrees.filter((e) => e.type === "publication" && e.etat === "publie").map((e) => e.ref)).size,
+      ];
+      const lus = (await page.locator("[data-gd-dispo-comptes]").textContent()).match(/\d+/g)?.map(Number);
+      check("Disponibilité : compteurs distincts du filtre natif sur la projection métier conformes à la matrice de l’API",
+        JSON.stringify(lus) === JSON.stringify(compteurs), JSON.stringify({ lus, compteurs }));
+      await domaineNatif.selectOption("");
+      await classement.selectOption("natif");
       const inconnue = page.locator("[data-gd-dispo-sous-famille][data-etat='aucun']").first();
       if (await inconnue.count()) {
         await inconnue.locator("xpath=ancestor::details[1]/ancestor::details[1]/summary").click().catch(() => undefined);
@@ -1336,6 +1365,7 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await page.waitForFunction((zoom) => document.querySelector("[data-gd-zoom]")?.getAttribute("data-gd-zoom") === zoom,
       zoomAvantSource, { timeout: 5000 }).catch(() => undefined);
+    page.off("response", releverMatrice);
     const zoomRestaure = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
     check("Source : retour au zoom de la carte avant le globe", zoomRestaure === zoomAvantSource,
       `avant Source : ${zoomAvantSource}, après Source : ${zoomRestaure}`);

@@ -35,17 +35,31 @@ const schemaNatures = z.object({
   })).min(1),
 });
 
-const schemaMetier = z.object({
-  schema: z.literal("fadi-proposition/vue-metier/1"),
-  statut: z.literal("proposition_soumise_validation"),
+const baseMetier = z.object({
   blob_registre: z.string().regex(/^[0-9a-f]{40}$/),
   domaines: z.array(z.object({ id: codeDomaine, nom: texte })).min(1),
-  rattachements: z.array(z.object({
-    code: codeSousFamille,
-    domaines_metier: z.array(codeDomaine).min(1),
-    regle: z.enum(["héritage famille à valider", "exception explicite à valider"]),
-  })).min(1),
 });
+const rattachement = z.object({
+  code: codeSousFamille,
+  domaines_metier: z.array(codeDomaine).min(1),
+});
+const schemaMetier = z.discriminatedUnion("statut", [
+  baseMetier.extend({
+    schema: z.literal("fadi-proposition/vue-metier/1"),
+    statut: z.literal("proposition_soumise_validation"),
+    rattachements: z.array(rattachement.extend({
+      regle: z.enum(["héritage famille à valider", "exception explicite à valider"]),
+    })).min(1),
+  }),
+  baseMetier.extend({
+    schema: z.literal("fadi/vue-metier/1"),
+    statut: z.literal("validee"),
+    validation: z.object({ date: z.iso.date(), origine: texte, blob_proposition: z.string().regex(/^[0-9a-f]{40}$/) }),
+    rattachements: z.array(rattachement.extend({
+      regle: z.enum(["héritage famille", "exception explicite"]),
+    })).min(1),
+  }),
+]);
 
 const schemaReferentiels = z.object({
   referentiels: z.array(z.object({
@@ -116,7 +130,7 @@ function lireDocuments(fichiers: FichiersRegroupements) {
   const projection = metier.rattachements.flatMap((ligne) => {
     verifierCodes(ligne.domaines_metier, domaines, `Projection de ${ligne.code}`);
     return ligne.domaines_metier.map((domaine) => ({
-      sous_famille: ligne.code, domaine, regle: ligne.regle, etat: "à valider",
+      sous_famille: ligne.code, domaine, regle: ligne.regle, etat: metier.statut === "validee" ? "validé" : "à valider",
     }));
   });
 
