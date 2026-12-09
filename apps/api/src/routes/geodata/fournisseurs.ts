@@ -6,7 +6,7 @@ import { pool } from "../../db/client.js";
 import { resoudreFiche } from "../../lib/geodata/acquisitions/fiches.js";
 import { conditionsEnBase } from "../../lib/geodata/acquisitions/plans.js";
 import { lireDisponibilite } from "../../lib/geodata/disponibilite.js";
-import { couvertureFournisseurVerifiee, idFournisseur, lireFournisseurs } from "../../lib/geodata/fournisseurs.js";
+import { couvertureFournisseurVerifiee, idFournisseur, lireFournisseurs, lireReferencesFournisseurs, referencesOffre } from "../../lib/geodata/fournisseurs.js";
 
 export const fournisseursRouter = Router();
 const capacite = "regler-fournisseurs";
@@ -50,7 +50,10 @@ fournisseursRouter.get("/fournisseurs", async (req, res) => {
     capacites(acteur),
   ]);
   const jeux = catalogue.flatMap((c) => c.fournisseurs.flatMap((f) => f.types.flatMap((t) => t.jeux ?? [])));
-  const disponibilite = territoire?.ok && jeux.length ? await lireDisponibilite(pool, territoire, false) : null;
+  const [disponibilite, references] = await Promise.all([
+    territoire?.ok && jeux.length ? lireDisponibilite(pool, territoire, false) : null,
+    lireReferencesFournisseurs(pool, catalogue),
+  ]);
   const matrice = disponibilite?.etat === "pret" ? disponibilite.matrice : null;
   const parId = new Map(preferences.map((p) => [p.fournisseur, p]));
   const categories = await Promise.all(catalogue.map(async (c) => ({
@@ -58,6 +61,7 @@ fournisseursRouter.get("/fournisseurs", async (req, res) => {
       const preference: Pick<Preference, "actif" | "revision" | "types"> = parId.get(f.id) ?? { actif: false, revision: 0, types: [] };
       const types = await Promise.all(f.types.map(async (t) => ({
         id: t.id, libelle: t.libelle, selectionne: preference.types.includes(t.id),
+        references: referencesOffre(t).flatMap((id) => references.get(id) ?? []),
         jeux: await Promise.all((t.jeux ?? []).map((j) => lireJeu(j, matrice))),
       })));
       return { ...f, actif: preference.actif, revision: preference.revision, types };

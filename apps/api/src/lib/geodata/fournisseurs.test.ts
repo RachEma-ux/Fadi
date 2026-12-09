@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { calculerMatriceDisponibilite, droitsComplets, type DemandePlan } from "@parcours/geodata-model";
 import { evaluerEnBase } from "./acquisitions/plans.js";
 import { lireDisponibilite } from "./disponibilite.js";
 import type { Executeur } from "./archive-fichiers.js";
-import { lireEligibiliteFournisseur, verifierCouvertureFournisseur } from "./fournisseurs.js";
+import { chargerFournisseurs, lireEligibiliteFournisseur, lireReferencesFournisseurs, referencesOffre, verifierCouvertureFournisseur } from "./fournisseurs.js";
 
 vi.mock("./disponibilite.js", () => ({ lireDisponibilite: vi.fn() }));
 
@@ -15,6 +16,47 @@ const demande: DemandePlan = {
 const categories = [{ id: "cat", libelle: "Catégorie", fournisseurs: [{ id: "fournisseur-essai", libelle: "Fournisseur",
   types: [{ id: "type-essai", libelle: "Type", jeux: [{ source: demande.sourceId, ...demande.cible }] }],
 }] }];
+
+describe("Catalogue documentaire des fournisseurs", () => {
+  it("importe les trois catégories, treize fournisseurs et quarante types de la planche", async () => {
+    const contenu = readFileSync(new URL("../../../../../docs/geodata/sources/registre/fournisseurs.json", import.meta.url));
+    const query = vi.fn().mockResolvedValueOnce({ rows: [{ contenu, empreinte: "archive-test" }] }).mockResolvedValueOnce({ rows: [] });
+    await chargerFournisseurs({ query } as Executeur);
+    const [, [empreinte, fichier, donnees]] = query.mock.calls[1]!;
+    const importees: typeof categories = JSON.parse(donnees);
+    const fournisseurs = importees.flatMap((c) => c.fournisseurs);
+    expect([empreinte, fichier]).toEqual(["archive-test", "registre/fournisseurs.json"]);
+    expect(importees).toHaveLength(3);
+    expect(fournisseurs).toHaveLength(13);
+    expect(fournisseurs.flatMap((f) => f.types)).toHaveLength(40);
+    expect(fournisseurs.find((f) => f.id === "usgs-earthexplorer")?.types.find((t) => t.id === "imagerie-landsat"))
+      .toMatchObject({ references: ["GL-LANDSAT"] });
+  });
+
+  it("conserve le producteur d’une source liée à plusieurs offres même sans rattachement opérationnel", async () => {
+    const reference = { id: "source-essai", producteur: "Producteur du jeu", titre: "Jeu de test" };
+    const offre = { id: "offre", libelle: "Offre de test", references: [reference.id] };
+    const catalogue = [{ id: "cat", libelle: "Catégorie", fournisseurs: [{
+      id: "portail", libelle: "Portail tiers", types: [offre, { ...offre, id: "autre" }],
+    }] }];
+    const query = vi.fn().mockResolvedValueOnce({ rows: [reference] }).mockResolvedValueOnce({ rows: [{ categories: catalogue }] });
+    const ex = { query } as Executeur;
+    expect(await lireReferencesFournisseurs(ex, catalogue)).toEqual(new Map([[reference.id, reference]]));
+    expect(query.mock.calls[0]?.[1]).toEqual([[reference.id]]);
+    expect(query.mock.calls[0]?.[0]).toContain("retire_le IS NULL");
+    expect(referencesOffre({ ...offre, jeux: [{ source: reference.id, ...demande.cible }] })).toEqual([reference.id]);
+    await expect(lireEligibiliteFournisseur(ex, demande, "espace-essai")).resolves.toEqual({ liee: false, autorisee: false });
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuse les références documentaires en doublon avant de publier une génération", async () => {
+    const entree = [{ ...categories[0], fournisseurs: [{ id: "f", libelle: "F",
+      types: [{ id: "t", libelle: "T", references: ["R1", "R1"] }] }] }];
+    const query = vi.fn().mockResolvedValueOnce({ rows: [{ contenu: Buffer.from(JSON.stringify(entree)), empreinte: "test" }] });
+    await expect(chargerFournisseurs({ query } as Executeur)).rejects.toThrow("Rattachement en double");
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("Éligibilité fournisseur pour SU-5", () => {
   it("cherche la préférence dans l’espace demandeur et exige une sélection du type", async () => {

@@ -1251,7 +1251,14 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
       await connecter(gestion, gestionnaire);
       const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
       const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
-      const f = (await lireFournisseurs(gestion)).categories.flatMap((c) => c.fournisseurs).find((x) => x.id === "opentopography");
+      const categories = (await lireFournisseurs(gestion)).categories;
+      const fournisseurs = categories.flatMap((c) => c.fournisseurs);
+      const offreLandsat = fournisseurs.find((x) => x.id === "usgs-earthexplorer")?.types.find((t) => t.id === "imagerie-landsat");
+      check("Source · catalogue : trois catégories, treize fournisseurs et quarante types importés",
+        categories.length === 3 && fournisseurs.length === 13 && fournisseurs.flatMap((x) => x.types).length === 40);
+      check("Source · catalogue : EarthExplorer conserve le producteur du jeu Landsat et son identifiant documentaire",
+        offreLandsat?.references.some((r) => r.id === "GL-LANDSAT" && r.producteur === "USGS / NASA"));
+      const f = fournisseurs.find((x) => x.id === "opentopography");
       const type = f.types[0].id;
       const urlPreference = `${urlFournisseurs}/${f.id}/preference`;
       const modifier = (p, data) => p.request.put(urlPreference, { data, headers: { Origin: BASE } });
