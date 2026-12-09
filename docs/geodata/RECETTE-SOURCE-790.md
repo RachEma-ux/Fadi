@@ -77,3 +77,12 @@ Les routes du tableau sont relatives à `/geodata/api`. « Lecture » désigne u
 - L8-A — **Bloqué** avant lecture du SHA et identification d’une couche réelle C01 accessible au Maroc.
 - L8-B — **Bloqué** avant lecture du SHA, disponibilité des deux jeux de recette autorisés et contrôle des préférences.
 - La sonde `/version` retourne HTTP 401. La fusion, la CI de main et le déploiement automatique suivent le circuit de revue coordonné par Claude.
+
+### Vérification L8 du 9 décembre 2026
+
+La sonde HTTPS de préproduction du 9 décembre à 20 h 08 UTC a reçu HTTP 401 sur `/version`. Aucun SHA servi n’a pu être lu. L8-A et L8-B restent **bloqués**. Sur l’espace autorisé, consigner le SHA servi et vérifier que le commit testé appartient à son historique avant les parcours du [plan](PLAN-SOURCE-GLOBE-FOURNISSEURS.md).
+
+- **L8-A** nécessite les identifiants de la référence, de la couche et de la version admise en C01 au Maroc, l’emprise vérifiée de cette version et la capture de son cadrage. La disponibilité de cette donnée reste indéterminée derrière le contrôle d’accès.
+- **L8-B** nécessite les deux décisions réelles du serveur, les captures des motifs avec fournisseur et type cochés, la vérification de l’absence d’acquisition et la relecture des préférences restaurées.
+
+Le témoin complémentaire `apps/web/e2e/geodata-source-refus.mjs`, appelé dans la recette GeoData, a réussi sous Chromium sur un PostGIS jetable. Les cases passent par les routes de préférence réelles et sont relues après rechargement. Seuls les deux diagnostics de jeu sont ajoutés à la réponse HTTP pour cet essai. Le témoin vérifie les deux libellés exacts et l’absence de requête d’écriture d’acquisition, capture le fournisseur dans `source-fournisseur-refus-synthetiques.png`, restaure la préférence par sa révision et vérifie sa relecture. Les décisions SU-5 sont couvertes séparément par les tests serveur `fournisseurs.test.ts` (5 réussites sur le commit de départ).
