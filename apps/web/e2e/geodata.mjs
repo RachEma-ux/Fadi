@@ -1229,6 +1229,18 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
       await page.keyboard.press("Escape");
       check(`Guide Source : retour du focus ${titre}`, await guide.evaluate((element) => element === document.activeElement));
     }
+    await guide.click();
+    const aideOuverte = panneau.getByRole("dialog");
+    await aideOuverte.getByRole("button", { name: "Prise en main" }).click();
+    check("Guide Source : le sommaire ouvre la rubrique sans changer la vue",
+      await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-prise-en-main"
+      && await vues.nth(3).getAttribute("aria-pressed") === "true");
+    await vues.nth(1).click();
+    check("Guide Source : changer de vue avec le guide ouvert affiche sa rubrique",
+      await aideOuverte.isVisible() && await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-registre");
+    await page.keyboard.press("Escape");
+    check("Guide Source : Échap depuis les onglets rend le focus au guide",
+      await guide.evaluate((element) => element === document.activeElement));
     check("Guide Source : Échap conserve l’état du fil territorial", await navigationSource.getAttribute("aria-expanded") === filAvantGuide);
     await panneau.locator("[data-gd-source-mode=registre]").click();
     await attendrePanneau();
@@ -2026,6 +2038,27 @@ if (routesPrix) {
 }
 writeFileSync(join(OUT, "residus-anglais.txt"), [...residus].join("\n"));
 check("interface anglaise : aucun texte d'interface resté en français", residus.size === 0, [...residus].slice(0, 8).join(" | "));
+
+await en.setViewportSize({ width: 390, height: 844 });
+await en.goto(`${BASE}/geodata/source`);
+const boutonGuideEn = en.getByRole("button", { name: "User guide", exact: true });
+await boutonGuideEn.click();
+const guideEn = en.getByRole("dialog", { name: "User guide" });
+await en.locator("[data-gd-source-mode='registre']").click();
+const boiteGuideEn = await guideEn.boundingBox();
+check("Guide Source anglais sur téléphone : onglets accessibles et aide du registre dans la fenêtre",
+  (await guideEn.locator("article h3").textContent()) === "Sources (registry)"
+  && boiteGuideEn && boiteGuideEn.x >= 0 && boiteGuideEn.x + boiteGuideEn.width <= 391);
+const [fichierGuideEn] = await Promise.all([
+  en.waitForEvent("download"),
+  guideEn.getByRole("button", { name: "Download the guide (.md)" }).click(),
+]);
+const nomGuideEn = "Fadi-GeoData-Source-Guide-Utilisateur.en.md";
+check("Guide Source anglais : le téléchargement reprend le document livré en anglais",
+  fichierGuideEn.suggestedFilename() === nomGuideEn
+  && readFileSync(await fichierGuideEn.path()).equals(readFileSync(join(RACINE, "apps/web/src/modules/geodata/panneaux", nomGuideEn))));
+await en.keyboard.press("Escape");
+check("Guide Source anglais sur téléphone : retour du focus", await boutonGuideEn.evaluate((b) => b === document.activeElement));
 
 check("aucun appel à l'API d'un projet depuis GeoData", appelsProjet.length === 0, appelsProjet.slice(0, 3).join(", "));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));

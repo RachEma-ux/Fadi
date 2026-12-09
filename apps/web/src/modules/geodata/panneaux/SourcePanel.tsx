@@ -4,7 +4,7 @@
  * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
  * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté. Plans d'acquisition (SU-5) : `PlansAcquisition`.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
@@ -28,6 +28,16 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
   const [mode, setMode] = useState<"registre" | "disponibilite" | "publie" | "fournisseurs">("disponibilite");
+  const [guideOuvert, setGuideOuvert] = useState(false);
+  const boutonGuide = useRef<HTMLButtonElement>(null);
+  const fermetureGuide = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (guideOuvert) fermetureGuide.current?.focus();
+  }, [guideOuvert]);
+  function fermerGuide() {
+    setGuideOuvert(false);
+    boutonGuide.current?.focus({ preventScroll: true });
+  }
   const lecture = useDisponibilite(zone);
   const matrice = lecture.etat.etat === "pret" ? lecture.etat.r.matrice : null;
   const couverture = matrice
@@ -111,10 +121,13 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const couchesFiltrees = (couches ?? []).filter((c) => c.version.id === publication || normaliser([c.titre, c.version.source.producteur, c.version.source.titre].join(" ")).includes(normaliser(qPublie.trim())) && (!famillePubliee || famillesParVersion.get(c.version.id)?.has(famillePubliee)));
   const filtresActifs = !!(domaine || famille || sous || preuve || texte);
 
-  return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel>
+  return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel onKeyDownCapture={(e) => {
+    if (guideOuvert && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerGuide(); }
+  }}>
     <div className="gd-source-guide-entete">
       <h2>Source</h2>
-      <GuideSource key={mode} contexte={mode === "registre" ? 2 : mode === "disponibilite" ? 1 : mode === "publie" ? 3 : 4} />
+      <button type="button" ref={boutonGuide} aria-haspopup="dialog" aria-expanded={guideOuvert}
+        onClick={() => guideOuvert ? fermerGuide() : setGuideOuvert(true)}>Guide utilisateur</button>
     </div>
     <dl className="gd-source-synthese">
       <div><dt>Territoire</dt><dd translate={territoire ? "no" : undefined}>{territoire ?? "Aucun territoire sélectionné"}</dd></div>
@@ -127,6 +140,8 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Couches publiées</button>
       <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")}>Fournisseurs</button>
     </div>
+    {guideOuvert && <div className="gd-source-guide-support"><GuideSource key={mode}
+      contexte={mode} fermeture={fermetureGuide} onFermer={fermerGuide} /></div>}
     {mode === "fournisseurs" && <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />}
     {mode !== "fournisseurs" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
       <label>{mode === "disponibilite" ? "Que cherchez-vous ?" : "Rechercher une source"}<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
