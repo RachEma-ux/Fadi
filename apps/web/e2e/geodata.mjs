@@ -1204,6 +1204,21 @@ check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await
     const zoomAvantSource = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.waitFor();
+    const rotation = page.locator(".gd-rotation-source");
+    await rotation.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("button", { name: "Rotation désactivée (mouvement réduit)" }).waitFor();
+    check("Source : la préférence de mouvement réduit désactive la rotation", await rotation.isDisabled());
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByRole("button", { name: "Mettre le globe en pause" }).waitFor();
+    await rotation.focus();
+    await rotation.press("Enter");
+    await page.getByRole("button", { name: "Reprendre la rotation du globe" }).waitFor();
+    await rotation.press("Enter");
+    check("Source : la commande de reprise conserve le focus clavier", await rotation.evaluate((b) => b === document.activeElement));
+    const recentrer = page.getByRole("button", { name: "Recentrer sur le pays" });
+    await recentrer.click();
+    check("Source : recentrer sur le pays suspend la rotation", await rotation.textContent().then((texte) => texte.includes("Reprendre la rotation du globe")));
     const vues = panneau.locator(".gd-source-modes button");
     check("Source : quatre vues et Données active à l’arrivée",
       (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"

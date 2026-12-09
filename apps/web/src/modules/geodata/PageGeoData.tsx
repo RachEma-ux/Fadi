@@ -564,17 +564,20 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   };
   const globeSourceActif = ongletPage === "source" && !sitePriveActif;
   const sourceActive = useRef(false);
-  const recherchePaysSource = useRef(0);
+  const navigationTerritoriale = useRef(0);
+  const commandeRotation = useRef<HTMLButtonElement>(null);
+  const repriseExplicite = useRef(false);
+  const [mouvementReduit, setMouvementReduit] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [rotationSource, setRotationSource] = useState(true);
   const [cameraGlobe, setCameraGlobe] = useState<Composition["camera"] | null>(null);
   const restitutionCamera = useRef(false);
   const cliquerGlobe = (lon: number, lat: number) => {
-    const jeton = ++recherchePaysSource.current;
+    const jeton = ++navigationTerritoriale.current;
     const paysInitial = contexteClic.current.paysCourant;
     void api.paysAuPoint(((lon + 180) % 360 + 360) % 360 - 180, lat).then(({ pays }) => {
-      if (sourceActive.current && jeton === recherchePaysSource.current && contexteClic.current.paysCourant === paysInitial && pays) changerPays(pays);
+      if (sourceActive.current && jeton === navigationTerritoriale.current && contexteClic.current.paysCourant === paysInitial && pays) changerPays(pays);
     }).catch(() => {
-      if (sourceActive.current && jeton === recherchePaysSource.current) setAnnonce("Impossible de sélectionner le pays sur le globe.");
+      if (sourceActive.current && jeton === navigationTerritoriale.current) setAnnonce("Impossible de sélectionner le pays sur le globe.");
     });
   };
   const clicCarte = (objets: readonly ObjetDesigne[], p: { lon: number; lat: number }, nbClics: number) => {
@@ -823,9 +826,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   async function allerUnite(code: string, rang?: number, versionId?: string): Promise<boolean> {
     if (!versionId && !paysCourant) return false;
+    const navigation = ++navigationTerritoriale.current;
     try {
       // Depuis une fiche, l'unité est retrouvée par la version de sa couche : son pays peut différer du pays affiché.
       const u = versionId ? await api.uniteTerritorialeDeVersion(versionId, code, rang) : await api.uniteTerritoriale(paysCourant!, code, rang);
+      if (navigation !== navigationTerritoriale.current) return true;
       if (u.pays !== paysCourant) { setPaysCourant(u.pays); ecrireLocal("geodata.pays", u.pays); }
       setChemin([...u.ancetres, u].map((e) => ({ coucheId: "", rang: e.rang, code: e.code, nom: e.nom })));
       setContourTerritoire({ contour: u.contour, attribution: u.attribution });
@@ -833,12 +838,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       setAnnonce(`Niveau : ${u.nom}`);
       return true;
     } catch (e) {
+      if (navigation !== navigationTerritoriale.current) return true;
       setAnnonce(message(e));
       return false;
     }
   }
   /** Retour au pays entier : chemin vide, contour retiré, carte cadrée sur l'ensemble du premier niveau. */
   async function allerAuPays() {
+    const navigation = ++navigationTerritoriale.current;
     setChemin([]);
     setContourTerritoire(null);
     const p = paysListe?.find((x) => x.code === paysCourant);
@@ -846,7 +853,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (!paysCourant) return;
     try {
       const { unites } = await api.unitesTerritoriales(paysCourant, null);
-      if (!unites.length) return;
+      if (navigation !== navigationTerritoriale.current || !unites.length) return;
       const e = unites.reduce<[number, number, number, number]>((m, u) => [Math.min(m[0], u.emprise[0]), Math.min(m[1], u.emprise[1]), Math.max(m[2], u.emprise[2]), Math.max(m[3], u.emprise[3])], [...unites[0]!.emprise] as [number, number, number, number]);
       moteur.current?.allerA({ emprise: e });
     } catch { /* cadrage seulement */ }
@@ -873,6 +880,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     void remonterA(index);
   }
   function changerPays(code: string) {
+    navigationTerritoriale.current++;
     if (sourceActive.current) effacerSelection();
     setPaysCourant(code);
     ecrireLocal("geodata.pays", code);
@@ -1282,6 +1290,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     carte.definirGlobe(true);
     return () => {
       sourceActive.current = false;
+      navigationTerritoriale.current++;
       if (moteur.current !== carte) return;
       restitutionCamera.current = true;
       try {
@@ -1294,21 +1303,32 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       }
     };
   }, [globeSourceActif, generation]);
+  const centrePaysSource = contoursSource.find((p) => p.code === paysCourant)?.centre;
+  const recentrerGlobe = useCallback(() => {
+    if (centrePaysSource) moteur.current?.allerA({ lon: centrePaysSource[0], lat: centrePaysSource[1], zoom: 1.5, cap: 0 });
+  }, [centrePaysSource]);
   useEffect(() => {
-    const centre = globeSourceActif ? contoursSource.find((p) => p.code === paysCourant)?.centre : null;
-    if (centre) moteur.current?.allerA({ lon: centre[0], lat: centre[1], zoom: 1.5, cap: 0 });
-  }, [globeSourceActif, contoursSource, paysCourant, generation]);
+    if (globeSourceActif) recentrerGlobe();
+  }, [globeSourceActif, recentrerGlobe, generation]);
   useEffect(() => {
-    if (!globeSourceActif || !rotationSource || etatMoteur.cas !== "pret") return;
-    const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!globeSourceActif) return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const synchroniser = () => setMouvementReduit(media.matches);
+    synchroniser();
+    media.addEventListener("change", synchroniser);
+    return () => media.removeEventListener("change", synchroniser);
+  }, [globeSourceActif]);
+  useEffect(() => {
+    if (!globeSourceActif || !rotationSource || mouvementReduit || etatMoteur.cas !== "pret") return;
     const rotation = window.setInterval(() => {
       const carte = conteneurCarte.current;
       const focus = document.activeElement;
       const focusSource = carte?.parentElement?.contains(focus) || focus?.closest("[data-gd-source-panel]");
-      if (!document.hidden && !mouvementReduit.matches && carte && !focusSource) moteur.current?.tournerGlobe();
+      const repriseAuClavier = focus === commandeRotation.current && repriseExplicite.current;
+      if (!document.hidden && carte && (!focusSource || repriseAuClavier)) moteur.current?.tournerGlobe();
     }, 1000);
     return () => window.clearInterval(rotation);
-  }, [globeSourceActif, rotationSource, etatMoteur.cas]);
+  }, [globeSourceActif, rotationSource, mouvementReduit, etatMoteur.cas]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
@@ -1448,8 +1468,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           {globeSourceActif && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
             {[...new Set(contoursSource.flatMap((p) => p.attributions))].filter(Boolean).join(" · ")}
           </p>}
-          {globeSourceActif && etatMoteur.cas === "pret" && <button type="button" className="gd-rotation-source"
-            onClick={() => setRotationSource(!rotationSource)}>{rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}</button>}
+          {globeSourceActif && etatMoteur.cas === "pret" && <div className="gd-commandes-globe">
+            <button type="button" className="gd-rotation-source"
+              ref={commandeRotation} disabled={mouvementReduit} onBlur={() => { repriseExplicite.current = false; }}
+              onClick={() => { repriseExplicite.current = !rotationSource; setRotationSource(!rotationSource); }}>
+              {mouvementReduit ? "Rotation désactivée (mouvement réduit)" : rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}
+            </button>
+            <button type="button" disabled={!centrePaysSource} onClick={() => { setRotationSource(false); recentrerGlobe(); }}>Recentrer sur le pays</button>
+          </div>}
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
             <span>Données</span>
