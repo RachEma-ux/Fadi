@@ -319,3 +319,9 @@ Rejouer la recette GeoData avec le correctif de synchronisation P3-4 et contrôl
 Sur `7bc1c8f27`, les étapes GeoData, terrain et SU-7 du [job navigateur](https://github.com/RachEma-ux/Fadi/actions/runs/48374378254/job/148555021922) ont réussi. Le contrôle Codex, tentative 3, a encore rencontré le quota après nettoyage. Le correctif suivant permet de réessayer la lecture d’une référence ouverte depuis Données.
 
 Reprise après les deux échecs navigateur de 57e0954ff. Vérifier le retour de la caméra thématique et le triple clic dans la tranche complements. Le scénario de clic utilise le point testé avant les changements de taille de fenêtre.
+
+### Reprise après assemblage L0–L8 de la PR #790
+
+La décision du maître d’ouvrage valide la matrice métier de référence du plan. La chaîne `geodata:import-reference -- --registre-sources` installe la génération validée, la réimportation est idempotente. La projection métier est disponible dans Données → Domaine et famille → Classement des domaines. La consultation des références documentaires conserve les décisions SU-5.
+
+Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS. Après intégration par le circuit Fadi, vérifier /version avec une session autorisée, puis L8-A et L8-B en préproduction avec des jeux réels. Le test navigateur local L8-B utilise deux diagnostics synthétiques.

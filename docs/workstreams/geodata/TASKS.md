@@ -119,3 +119,6 @@ Rien de bloqué dans la délégation. La production et la recette sur appareils 
 ## Critères de sortie
 
 GEO 01–13 prouvés par tests et recette sur le HEAD ; CI verte ; fusion dans `main` ; production par Release du maître d'ouvrage.
+
+- [x] GEO-SOURCE-687-MATRICE — Approbation des rattachements M01–M15, import versionné, projection consultable et conservation de la taxonomie native (lot L3).
+- [ ] GEO-SOURCE-687-ACCEPTATION — Recette sur version déployée, couche C01 marocaine et deux refus serveur en espace autorisé. Voir le [rapport](../../geodata/RECETTE-SOURCE-790.md).

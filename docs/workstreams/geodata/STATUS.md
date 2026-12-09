@@ -525,3 +525,7 @@ Sur `05130ff6`, le job validate a réussi. La recette GeoData a obtenu 6/6 objet
 La recette de zoom corrigée, le parcours GeoData, le terrain et SU-7 ont réussi dans le job 148555021922 sur `7bc1c8f27`. Le 9 décembre à 18 h 57 UTC, GitHub a de nouveau refusé l’envoi d’artefact pour dépassement du quota. Une erreur de lecture de la fiche ciblée dans Sources affiche désormais une alerte et permet une nouvelle lecture en conservant la sélection.
 
 Le passage Source → Cartes restaure la caméra du moteur et la composition dans le même effet de disposition. La recette relève les zooms avant et après et vérifie le triple clic depuis une province connue, après la réponse territoriale.
+
+### Assemblage des lots Source de la PR #790 — 9 décembre 2026
+
+Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les écrans. L1 et L7 conservent le contexte de navigation et le focus pendant la lecture d’une fiche ou du guide. L2 traite la sélection territoriale et les commandes accessibles du globe. L3 importe la matrice validée par le maître d’ouvrage, propose ses 15 domaines et conserve les 267 identifiants natifs et les 333 rattachements. L4 lit les familles et les versions consultables depuis le catalogue. L5 distingue les références documentaires des jeux qualifiés et L6 isole les plans soumis aux préférences de l’espace. L8 complète le contrôle navigateur des deux motifs fournisseur avec données de test. Les conditions et preuves de recette figurent dans le [rapport Source](../../geodata/RECETTE-SOURCE-790.md).
