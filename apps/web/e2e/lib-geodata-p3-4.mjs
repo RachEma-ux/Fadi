@@ -1,3 +1,32 @@
+/** Relève le zoom et son heure dès la mutation du DOM, même si Chromium retarde le prochain rendu. */
+export async function observerZoomArriere(page, zoomAvant, action) {
+  const suivi = await page.evaluateHandle((avant) => {
+    const carte = document.querySelector("main.gd-carte");
+    const etat = { camera: null, arreter: () => observateur.disconnect() };
+    const observateur = new MutationObserver(() => {
+      const zoom = carte.getAttribute("data-gd-zoom");
+      if (zoom && Number(zoom) < Number(avant)) {
+        etat.camera = { zoom, depuis: Date.now() };
+        observateur.disconnect();
+      }
+    });
+    observateur.observe(carte, { attributes: true, attributeFilter: ["data-gd-zoom"] });
+    return etat;
+  }, zoomAvant);
+  try {
+    await action();
+    const camera = await page.waitForFunction((etat) => etat.camera, suivi, { timeout: 5_000 });
+    try {
+      return await camera.jsonValue();
+    } finally {
+      await camera.dispose();
+    }
+  } finally {
+    await suivi.evaluate((etat) => etat.arreter());
+    await suivi.dispose();
+  }
+}
+
 /** Attend et retourne l’observation qui satisfait P3-4, sans relire ensuite le DOM. */
 export async function attendreEtatCoucheAuZoom(page, coucheId, zoom, timeout = 10_000) {
   const observation = await page.waitForFunction(({ coucheId, zoom }) => {

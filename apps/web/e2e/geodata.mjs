@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
+import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue, observerZoomArriere } from "./lib-geodata-p3-4.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -443,14 +443,8 @@ await onglet(page, "couches");
 const visibiliteP34 = page.locator(`[data-gd-couche-active='${idCoucheSynthetique}'] .gd-ligne-titre input[type=checkbox]`);
 let zoomP34 = await page.locator("main.gd-carte").getAttribute("data-gd-zoom");
 const dezoomerP34 = async () => {
-  await page.locator("[data-gd-barre-outil='zoom-moins']").click();
-  // data-gd-zoom est renseigné à la fin du mouvement par le moteur.
-  const zoomAtteint = await page.waitForFunction((avant) => {
-    const courant = document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom");
-    return courant && Number(courant) < Number(avant) ? { zoom: courant, depuis: Date.now() } : false;
-  }, zoomP34, { timeout: 5_000 });
-  const camera = await zoomAtteint.jsonValue();
-  await zoomAtteint.dispose();
+  const camera = await observerZoomArriere(page, zoomP34, () =>
+    page.locator("[data-gd-barre-outil='zoom-moins']").click());
   zoomP34 = camera.zoom;
   return camera;
 };
@@ -460,7 +454,7 @@ let empriseP34 = empriseDeReponseP34(repVue);
 for (let i = 0; i < 3; i++) {
   const reponse = await observerRelectureVue(page, idCoucheSynthetique, empriseP34, dezoomerP34);
   reponsesZoomP34.push(reponse?.status());
-  empriseP34 = empriseDeReponseP34(reponse);
+  if (reponse) empriseP34 = empriseDeReponseP34(reponse);
 }
 // L’état et la caméra arrivent par deux callbacks distincts. Le dernier zoom part sans ancien état de la couche.
 await visibiliteP34.uncheck();

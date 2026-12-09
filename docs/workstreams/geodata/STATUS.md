@@ -517,3 +517,7 @@ synthétique. SU-7b (passage réel P.118) attend le fichier du site du maître d
 adaptateurs 2D / 3D sur le même résolveur, présentation Studio figée) ; non accepté. Preuves :
 `colorgram/CG-E/HISTORIQUE.md`, tests `colorgram/rendu.test.ts` et `colorgram/adaptateur.test.ts` (7). Non branché :
 aucune scène 3D GeoData ni carte Studio « Analyse du Site de Projet » dans le dépôt (déclaré, rien d'inventé).
+
+### Reprise du 9 décembre — PR #790
+
+Sur `05130ff6`, le job validate a réussi. La recette GeoData a obtenu 6/6 objets sur la vue finale mais a rejeté deux réponses intermédiaires. Le témoin Chromium P3-4 vérifie maintenant que la mutation du zoom est horodatée avant la lecture différée du test. Le quota GitHub Actions a également bloqué le dépôt des artefacts. La sonde de préproduction /version retourne HTTP 401.

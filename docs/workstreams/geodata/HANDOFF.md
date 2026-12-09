@@ -311,3 +311,7 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
   `registre/disponibilite-correspondances.json` et tenir `comptages` à jour (test du fichier livré). SU-2 : toute
   nouvelle valeur de `territoire_declare` reste « indéterminée » (candidat) tant qu'elle n'est pas lue dans ce fichier ;
   `couverture_effective = "verifiee"` fait passer une source nationale à « couverture vérifiée ».
+
+### Suite de la PR #790
+
+Rejouer la recette GeoData avec le correctif de synchronisation P3-4 et contrôler le stockage des artefacts Actions. Le témoin local Chromium a réussi. L8-A et L8-B restent bloqués avant lecture du SHA servi en préproduction.
