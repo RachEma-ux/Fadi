@@ -258,7 +258,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       </>}
     </> : mode === "publie" && <>
       {publication && <button ref={boutonRetour} type="button" onClick={revenirAuxResultats}>Revenir aux résultats</button>}
-      <label>Famille<select value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
+      <label>Famille<select aria-label="Famille" value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
         <option value="">Toutes les familles</option>
         <option value="sans-rattachement">Sans rattachement</option>
         {codesCatalogue.map((code) => {
