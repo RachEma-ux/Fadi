@@ -564,7 +564,6 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   };
   const globeSourceActif = ongletPage === "source" && !sitePriveActif;
   const sourceActive = useRef(false);
-  sourceActive.current = globeSourceActif;
   const recherchePaysSource = useRef(0);
   const [rotationSource, setRotationSource] = useState(true);
   const [cameraGlobe, setCameraGlobe] = useState<Composition["camera"] | null>(null);
@@ -1275,17 +1274,21 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => {
     moteur.current?.afficherPays(globeSourceActif ? contoursSource : [], paysCourant);
   }, [contoursSource, generation, globeSourceActif, paysCourant]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const carte = moteur.current;
     if (!globeSourceActif || !carte) return;
     const camera = compositionCourante.current.camera;
+    sourceActive.current = true;
     carte.definirGlobe(true);
     return () => {
+      sourceActive.current = false;
       if (moteur.current !== carte) return;
       restitutionCamera.current = true;
       try {
         carte.definirGlobe(false);
+        carte.redimensionner();
         carte.allerA(camera);
+        setComposition((c) => c.camera === camera ? c : { ...c, camera });
       } finally {
         restitutionCamera.current = false;
       }

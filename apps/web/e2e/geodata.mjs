@@ -1164,7 +1164,17 @@ await page.mouse.click(xClic, yClic);
 await attendreSelection("2:1001");
 await page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }).catch(() => undefined);
 check("clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en base), fiche ouverte, aucune couche ajoutée", (await selectionCourante()) === "2:1001" && (await page.locator("[data-gd-fiche='1001']").count()) === 1 && (await page.locator("[data-gd-couche-active]").filter({ hasText: "Provinces synthétiques (test)" }).count()) === 0, await selectionCourante());
-await page.waitForTimeout(500);
+await page.waitForTimeout(650);
+// Tester la série complète au point déjà identifié, avant tout changement de cadrage.
+const lectureTriple = page.waitForResponse((r) => new URL(r.url()).pathname === "/geodata/api/territoires/ZZ/point" && r.ok());
+await page.mouse.click(xClic, yClic, { clickCount: 3 });
+await lectureTriple;
+await attendreSelection("1:1");
+check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
+await page.waitForTimeout(650);
+await page.mouse.click(xClic, yClic);
+await attendreSelection("2:1001");
+await page.waitForTimeout(650);
 await page.mouse.dblclick(xClic, yClic);
 await attendreSelection("1:1");
 await page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -1324,8 +1334,9 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await page.waitForFunction((zoom) => document.querySelector("[data-gd-zoom]")?.getAttribute("data-gd-zoom") === zoom,
       zoomAvantSource, { timeout: 5000 }).catch(() => undefined);
-    check("Source : retour au zoom de la carte avant le globe",
-      (await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom")) === zoomAvantSource);
+    const zoomRestaure = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
+    check("Source : retour au zoom de la carte avant le globe", zoomRestaure === zoomAvantSource,
+      `avant Source : ${zoomAvantSource}, après Source : ${zoomRestaure}`);
   }
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);
@@ -1379,10 +1390,6 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   check("onglets : retour aux cartes — sélection, zoom, carte et fil déplié (D-GD-38) conservés", (await page.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) === "true" && (await page.locator("[data-gd-tableau-bord]").isHidden()) && (await selectionCourante()) === "1:1" && (await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom")) === zoomAvant && (await page.locator(".maplibregl-canvas").isVisible()), `${await selectionCourante()} ${zoomAvant}`);
   await page.screenshot({ path: join(OUT, "07c-retour-cartes.png") });
 }
-await page.waitForTimeout(500);
-await page.mouse.click(xClic, yClic); await page.mouse.click(xClic, yClic); await page.mouse.click(xClic, yClic);
-await page.waitForTimeout(600);
-check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
 // Clic hors du découpage du pays courant (carte recentrée loin des unités synthétiques) : la sélection est effacée.
 await ouvrirRecherche(page);
 await page.locator("[data-gd-recherche]").fill("lon -7 lat 32.5");
