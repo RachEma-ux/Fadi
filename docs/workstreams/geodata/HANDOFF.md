@@ -16,7 +16,8 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 ## Dernier checkpoint
 
 - **Source #687, PR #790, branche `feat/687-geodata-source` (9 décembre 2026)** : reprise du guide au SHA `cc7553a3`.
-  Quatre vues, globe MapLibre, lecture des regroupements importés et liens de la matrice aux fiches. Catalogue de 13
+  Quatre vues, globe MapLibre alimenté par le découpage autorisé, guide FR/EN, lecture des regroupements importés
+  et liens de la matrice aux fiches avec conservation des filtres. Catalogue de 13
   fournisseurs et préférences révisées par espace. Les offres livrées restent documentaires. La porte SU-5 des futurs
   rattachements explicites exige préférence, couverture locale vérifiée et contrôles habituels à la préparation, à
   l’autorisation, au lancement et dans le travailleur. Voir `STATUS.md`.

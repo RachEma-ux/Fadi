@@ -295,6 +295,7 @@ export const api = {
     return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
+  contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[] }[] }>("/territoires/contours-pays"),
   paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */

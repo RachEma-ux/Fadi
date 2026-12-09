@@ -1254,6 +1254,17 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [compositionAffichee, rasters, rangs]);
   useEffect(() => { moteur.current?.afficherTerritoire(contourTerritoire?.contour ?? null); }, [contourTerritoire, generation]);
   // Emprises des versions publiées de la sous-famille ouverte dans la matrice de disponibilité (SU-4) : onglet Source seulement.
+  const [contoursSource, setContoursSource] = useState<Awaited<ReturnType<typeof api.contoursPays>>["pays"]>([]);
+  useEffect(() => {
+    if (ongletPage !== "source") return;
+    let vivant = true;
+    api.contoursPays().then(({ pays }) => { if (vivant) setContoursSource(pays); })
+      .catch(() => { if (vivant) setContoursSource([]); });
+    return () => { vivant = false; };
+  }, [ongletPage]);
+  useEffect(() => {
+    moteur.current?.afficherPays(ongletPage === "source" ? contoursSource : [], paysCourant);
+  }, [contoursSource, generation, ongletPage, paysCourant]);
   useEffect(() => {
     const carte = moteur.current;
     if (ongletPage !== "source" || !carte) return;
@@ -1409,6 +1420,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
             onPointerDown={ongletPage === "source" ? () => setRotationSource(false) : undefined}
             onWheel={ongletPage === "source" ? () => setRotationSource(false) : undefined} />
+          {ongletPage === "source" && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
+            {[...new Set(contoursSource.flatMap((p) => p.attributions))].filter(Boolean).join(" · ")}
+          </p>}
           {ongletPage === "source" && etatMoteur.cas === "pret" && <button type="button" className="gd-rotation-source"
             onClick={() => setRotationSource(!rotationSource)}>{rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}</button>}
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>

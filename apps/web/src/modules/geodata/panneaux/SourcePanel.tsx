@@ -33,6 +33,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const couverture = matrice
     ? (matrice.totaux.publie + matrice.totaux.verifie > 0 ? "Présente" : lecture.etat.etat === "pret" && lecture.etat.r.correspondances ? "Aucune couverture vérifiée" : "Inconnue")
     : lecture.etat.etat === "erreur" ? "Erreur de chargement" : lecture.etat.etat === "chargement" ? "Chargement…" : "Inconnue";
+  const [qPublie, setQPublie] = useState("");
   const [publication, setPublication] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const [famillePubliee, setFamillePubliee] = useState("");;
@@ -47,6 +48,17 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   }, [reessai]);
   const projections = projectionsRecues && projectionsRecues !== "erreur" &&
     projectionsRecues.regroupements?.registreRevision === registre?.empreinte ? projectionsRecues : null;
+  const cibleRegistre = mode === "registre" ? source : null;
+  const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null } | null>(null);
+  useEffect(() => {
+    if (!cibleRegistre) return;
+    let vivant = true;
+    api.registreSources().then(({ registre }) => {
+      if (vivant) setReferencesCible({ id: cibleRegistre, source: registre?.sources.find((s) => s.id === cibleRegistre) ?? null });
+    }).catch(() => { if (vivant) setReferencesCible({ id: cibleRegistre, source: null }); });
+    return () => { vivant = false; };
+  }, [cibleRegistre]);
+  const referenceCible = referencesCible?.id === cibleRegistre ? referencesCible : null;
   const [diagnostics, setDiagnostics] = useState<Record<string, EtatDiagnostic>>({});
 
   // Recherche envoyée au serveur après une courte pause de saisie.
@@ -87,26 +99,19 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const ouvrir = (type: "registre" | "publication", id: string) => {
     if (type === "publication") {
       setPublication(id);
-      setFamillePubliee("");
       setMode("publie");
     } else {
       setSource(id);
-      setDomaine("");
-      setFamille("");
-      setSous("");
-      setPreuve("");
       setMode("registre");
     }
-    setQ("");
-    setTexte("");
   };
-  const couchesFiltrees = (couches ?? []).filter((c) => normaliser([c.titre, c.version.source.producteur, c.version.source.titre].join(" ")).includes(normaliser(q.trim())) && (!famillePubliee || famillesParVersion.get(c.version.id)?.has(famillePubliee)));
+  const couchesFiltrees = (couches ?? []).filter((c) => c.version.id === publication || normaliser([c.titre, c.version.source.producteur, c.version.source.titre].join(" ")).includes(normaliser(qPublie.trim())) && (!famillePubliee || famillesParVersion.get(c.version.id)?.has(famillePubliee)));
   const filtresActifs = !!(domaine || famille || sous || preuve || texte);
 
   return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel>
     <div className="gd-source-guide-entete">
       <h2>Source</h2>
-      <GuideSource key={mode} contexte={mode === "registre" ? "Sources (registre)" : mode === "disponibilite" ? "Données" : mode === "publie" ? "Couches publiées" : "Fournisseurs"} />
+      <GuideSource key={mode} contexte={mode === "registre" ? 2 : mode === "disponibilite" ? 1 : mode === "publie" ? 3 : 4} />
     </div>
     <dl className="gd-source-synthese">
       <div><dt>Territoire</dt><dd translate={territoire ? "no" : undefined}>{territoire ?? "Aucun territoire sélectionné"}</dd></div>
@@ -121,7 +126,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     </div>
     {mode === "fournisseurs" && <FournisseursSource key={zone?.pays ?? ""} pays={zone?.pays ?? null} />}
     {mode !== "fournisseurs" && <div className="gd-source-filtres">
-      <label>Rechercher une source<input type="search" value={q} maxLength={120} onChange={(e) => setQ(e.target.value)} data-gd-source-recherche /></label>
+      <label>Rechercher une source<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
       {mode !== "publie" && registre && <>
         <label>Domaine<select value={domaine} onChange={(e) => { setDomaine(e.target.value); setFamille(""); setSous(""); }} data-gd-source-domaine><option value="">Tous les domaines</option>{registre.domaines.map((d) => <option key={d.code} value={d.code} translate="no">{d.code} — {d.nom}</option>)}</select></label>
         <label>Famille<select value={famille} onChange={(e) => { setFamille(e.target.value); setSous(""); }}><option value="">Toutes les familles</option>{familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}</select></label>
@@ -135,6 +140,9 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         erreurProjections={projectionsRecues === "erreur"} onOuvrir={ouvrir} />
     </div>
     {mode === "registre" ? <>
+      {source && <button type="button" onClick={() => setSource(null)}>Revenir aux résultats</button>}
+      {source && !referenceCible && <p role="status">Chargement du registre…</p>}
+      {source && referenceCible && !referenceCible.source && <p role="status">Référence indisponible.</p>}
       <p>Le registre n’active aucun connecteur.</p>
       {etat === "chargement" && <p role="status">Chargement du registre…</p>}
       {etat === "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
@@ -143,9 +151,9 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         <p>Le registre universel des sources n’est pas encore chargé en base. Il y arrive par la chaîne d’import ; l’interface n’en garde aucune copie.</p>
       </div>}
       {etat === "pret" && registre && <>
-        <p role="status" data-gd-source-compte><strong>{registre.sources.length} / {registre.total}</strong> <span>Références</span></p>
-        {!registre.sources.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
-        {registre.sources.map((s) => {
+        {!source && <p role="status" data-gd-source-compte><strong>{registre.sources.length} / {registre.total}</strong> <span>Références</span></p>}
+        {!source && !registre.sources.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
+        {(source ? referenceCible?.source ? [referenceCible.source] : [] : registre.sources).map((s) => {
           const diag = diagnostics[s.id];
           return <details key={s.id} open={s.id === source || undefined} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
             <p>Source documentaire, sans autorisation d’exploitation.</p>
@@ -182,6 +190,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         })}
       </>}
     </> : mode === "publie" && <>
+      {publication && <button type="button" onClick={() => setPublication(null)}>Revenir aux résultats</button>}
       <label>Famille<select value={famillePubliee} onChange={(e) => setFamillePubliee(e.target.value)}>
         <option value="">Toutes les familles</option>
         {registre?.familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}

@@ -1208,6 +1208,15 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
       await page.keyboard.press("Enter");
       const dialogue = panneau.getByRole("dialog");
       check(`Guide Source : aide contextuelle ${titre}`, (await dialogue.locator("article h3").textContent()) === titre);
+      if (index === 0) {
+        const telechargement = page.waitForEvent("download");
+        await dialogue.getByRole("button", { name: "Télécharger le guide (.md)" }).click();
+        const fichier = await telechargement;
+        const reference = join(RACINE, "apps/web/src/modules/geodata/panneaux/Fadi-GeoData-Source-Guide-Utilisateur.md");
+        const chemin = await fichier.path();
+        check("Guide Source : téléchargement du Markdown affiché",
+          fichier.suggestedFilename() === "Fadi-GeoData-Source-Guide-Utilisateur.md" && !!chemin && readFileSync(chemin).equals(readFileSync(reference)));
+      }
       await page.keyboard.press("Escape");
       check(`Guide Source : retour du focus ${titre}`, await guide.evaluate((element) => element === document.activeElement));
     }

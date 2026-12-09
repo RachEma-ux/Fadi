@@ -166,6 +166,7 @@ export interface MoteurCarte {
    */
   definirGlobe(actif: boolean): void;
   tournerGlobe(): void;
+  afficherPays(contours: readonly { code: string; geometrie: unknown }[], selection: string | null): void;
   afficherEmprises(emprises: readonly unknown[] | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;

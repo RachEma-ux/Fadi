@@ -709,13 +709,38 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (pret) f(); else carte.once("load", f);
     },
     definirGlobe(actif) {
-      const f = () => carte.setProjection({ type: actif ? "globe" : "mercator" });
+      const f = () => {
+        carte.setProjection({ type: actif ? "globe" : "mercator" });
+        carte.setSky(actif ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
+        if (actif) carte.jumpTo({ zoom: Math.min(carte.getZoom(), 1.5), bearing: 0, pitch: 0 });
+      };
       if (pret) f(); else carte.once("load", f);
     },
     tournerGlobe() {
       if (!pret || carte.isMoving()) return;
       const centre = carte.getCenter();
       carte.easeTo({ center: [centre.lng + 0.45, centre.lat], duration: 950, easing: (t) => t }, { rotationSource: true });
+    },
+    afficherPays(contours, selection) {
+      const f = () => {
+        const id = "gd-contours-pays";
+        if (!carte.getSource(id) && !contours.length) return;
+        if (!carte.getSource(id)) {
+          carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          carte.addLayer({ id, type: "fill", source: id, paint: {
+            "fill-color": ["case", ["==", ["get", "selection"], true], "#4c9288", "#a6c4bb"],
+            "fill-opacity": 0.65,
+          } }, "gd-trace-ligne");
+          carte.addLayer({ id: "gd-contours-pays-trait", type: "line", source: id, paint: { "line-color": "#367b73", "line-width": 1.25 } }, "gd-trace-ligne");
+        }
+        (carte.getSource(id) as GeoJSONSource).setData({
+          type: "FeatureCollection",
+          features: contours.flatMap(({ code, geometrie }) => geometrie && typeof geometrie === "object" ? [{
+            type: "Feature", properties: { code, selection: code === selection }, geometry: geometrie as Feature["geometry"],
+          }] : []),
+        });
+      };
+      if (pret) f(); else carte.once("load", f);
     },
     afficherEmprises(emprises) {
       const f = () => {
