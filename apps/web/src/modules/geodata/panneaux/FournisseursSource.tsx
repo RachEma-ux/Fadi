@@ -48,6 +48,7 @@ export function FournisseursSource({ pays, code, rang }: { pays: string | null; 
         <h3>{c.libelle}</h3>
         {c.fournisseurs.map((f) => {
           const selection = f.types.filter((t) => t.selectionne).map((t) => t.id);
+          const toutDocumentaire = f.types.every((t) => !t.jeux.length);
           return <fieldset key={f.id} disabled={!catalogue.modifiable || enCours !== null} className="gd-source-fournisseur">
             <legend translate="no">{f.libelle}</legend>
             <label><input type="checkbox" checked={f.actif} onChange={(e) => void enregistrer(f.id, e.target.checked, selection, f.revision)} /> Fournisseur actif</label>
@@ -55,6 +56,10 @@ export function FournisseursSource({ pays, code, rang }: { pays: string | null; 
             {f.types.map((t) => <div key={t.id}>
               <label><input type="checkbox" checked={t.selectionne} onChange={(e) => void enregistrer(f.id, f.actif,
                 e.target.checked ? [...selection, t.id] : selection.filter((id) => id !== t.id), f.revision)} /> {t.libelle}</label>
+              {!!t.references.length && <ul aria-label="Références documentaires">
+                {t.references.map((r) => <li key={r.id} translate="no">{r.id} · {r.titre} — {r.producteur}</li>)}
+              </ul>}
+              {!toutDocumentaire && !t.jeux.length && <p>Offre documentaire sans jeu qualifié rattaché.</p>}
               {t.jeux.map((j) => <div key={`${j.source}:${j.type}:${j.fiche}`}>
                 <p><span translate="no">{j.fiche}</span> · <strong>{j.motifs.length || !f.actif || !t.selectionne ? "Inutilisable" : "Conditions documentaires réunies"}</strong></p>
                 <ul>
@@ -64,7 +69,7 @@ export function FournisseursSource({ pays, code, rang }: { pays: string | null; 
               </div>)}
             </div>)}
             </div>
-            {!!f.types.length && f.types.every((t) => !t.jeux.length) &&
+            {!!f.types.length && toutDocumentaire &&
               <p><strong>Inutilisable</strong> · <span>Offre documentaire sans jeu qualifié rattaché.</span></p>}
           </fieldset>;
         })}

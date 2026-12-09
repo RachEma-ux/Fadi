@@ -63,6 +63,11 @@ Les routes du tableau sont relatives à `/geodata/api`. « Lecture » désigne u
 - Régression de la carte. Le passage par le globe rend le zoom et la caméra de la carte à la sortie
   de Source. Une perte réelle du contexte WebGL, provoquée dans Chromium, laisse les vues Source
   accessibles et la restauration attend la reconstruction du style MapLibre.
+- Catalogue L5. Deux imports consécutifs de la même archive sur PostGIS jetable ont conservé une seule génération,
+  trois catégories, treize fournisseurs et quarante types. Dix couples fournisseur–type renvoient à cinq références
+  documentaires du registre actif (GL-OSM, GL-NE, GL-LANDSAT, GL-GFW et GL-CANOPY). Par exemple, la rubrique
+  d'accès de GL-LANDSAT cite EarthExplorer et la fiche attribue Landsat à USGS / NASA. Les autres types sont
+  documentaires en attente de référence explicite. Le catalogue livré contient zéro rattachement opérationnel.
 - Fournisseurs. La révision concurrente a produit HTTP 200/409, le rôle non habilité HTTP 403.
   Le contrôle SU-5 couvre séparément le droit de téléchargement manquant et la couverture
   non vérifiée. Ces contrôles utilisent des données d’essai.

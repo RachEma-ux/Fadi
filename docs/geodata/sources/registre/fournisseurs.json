@@ -9,19 +9,31 @@
         "types": [
           {
             "id": "routes",
-            "libelle": "Routes"
+            "libelle": "Routes",
+            "references": [
+              "GL-OSM"
+            ]
           },
           {
             "id": "batiments",
-            "libelle": "Bâtiments"
+            "libelle": "Bâtiments",
+            "references": [
+              "GL-OSM"
+            ]
           },
           {
             "id": "infrastructures",
-            "libelle": "Infrastructures"
+            "libelle": "Infrastructures",
+            "references": [
+              "GL-OSM"
+            ]
           },
           {
             "id": "points-dinteret",
-            "libelle": "Points d’intérêt"
+            "libelle": "Points d’intérêt",
+            "references": [
+              "GL-OSM"
+            ]
           }
         ]
       },
@@ -31,15 +43,24 @@
         "types": [
           {
             "id": "fonds-culturels-vectoriels",
-            "libelle": "Fonds culturels vectoriels"
+            "libelle": "Fonds culturels vectoriels",
+            "references": [
+              "GL-NE"
+            ]
           },
           {
             "id": "fonds-physiques-vectoriels",
-            "libelle": "Fonds physiques vectoriels"
+            "libelle": "Fonds physiques vectoriels",
+            "references": [
+              "GL-NE"
+            ]
           },
           {
             "id": "fonds-raster",
-            "libelle": "Fonds raster"
+            "libelle": "Fonds raster",
+            "references": [
+              "GL-NE"
+            ]
           }
         ]
       },
@@ -65,7 +86,10 @@
         "types": [
           {
             "id": "imagerie-landsat",
-            "libelle": "Imagerie Landsat"
+            "libelle": "Imagerie Landsat",
+            "references": [
+              "GL-LANDSAT"
+            ]
           },
           {
             "id": "imagerie-sentinel-2",
@@ -145,7 +169,10 @@
           },
           {
             "id": "occupation-des-sols",
-            "libelle": "Occupation des sols"
+            "libelle": "Occupation des sols",
+            "references": [
+              "GL-GFW"
+            ]
           },
           {
             "id": "relief",
@@ -167,7 +194,10 @@
           },
           {
             "id": "observation-de-la-terre",
-            "libelle": "Observation de la Terre"
+            "libelle": "Observation de la Terre",
+            "references": [
+              "GL-CANOPY"
+            ]
           }
         ]
       }

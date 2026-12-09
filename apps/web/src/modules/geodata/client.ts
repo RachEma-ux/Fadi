@@ -231,7 +231,7 @@ export interface FournisseursRecus {
   modifiable: boolean;
   categories: { id: string; libelle: string; fournisseurs: {
     id: string; libelle: string; actif: boolean; revision: number;
-    types: { id: string; libelle: string; selectionne: boolean; jeux: { source: string; type: string; fiche: string; motifs: string[] }[] }[];
+    types: { id: string; libelle: string; selectionne: boolean; references: { id: string; producteur: string; titre: string }[]; jeux: { source: string; type: string; fiche: string; motifs: string[] }[] }[];
   }[] }[];
 }
 export interface ProjectionsSourceRecues {
