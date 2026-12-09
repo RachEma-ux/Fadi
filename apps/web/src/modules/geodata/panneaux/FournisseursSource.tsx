@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type FournisseursRecus } from "../client";
 
-export function FournisseursSource({ pays }: { pays: string | null }) {
+export function FournisseursSource({ pays, code, rang }: { pays: string | null; code: string | null; rang: number | null }) {
   const [catalogue, setCatalogue] = useState<FournisseursRecus | null>(null);
   const [erreur, setErreur] = useState(false);
   const [relecture, setRelecture] = useState(0);
@@ -11,10 +11,10 @@ export function FournisseursSource({ pays }: { pays: string | null }) {
   useEffect(() => {
     let vivant = true;
     setErreur(false);
-    api.fournisseurs(pays).then((r) => { if (vivant) setCatalogue(r); })
+    api.fournisseurs(pays, code, rang).then((r) => { if (vivant) setCatalogue(r); })
       .catch(() => { if (vivant) setErreur(true); });
     return () => { vivant = false; };
-  }, [pays, relecture]);
+  }, [pays, code, rang, relecture]);
 
   async function enregistrer(id: string, actif: boolean, types: string[], revision: number) {
     setEnCours(id);
@@ -51,10 +51,10 @@ export function FournisseursSource({ pays }: { pays: string | null }) {
           return <fieldset key={f.id} disabled={!catalogue.modifiable || enCours !== null} className="gd-source-fournisseur">
             <legend translate="no">{f.libelle}</legend>
             <label><input type="checkbox" checked={f.actif} onChange={(e) => void enregistrer(f.id, e.target.checked, selection, f.revision)} /> Fournisseur actif</label>
+            <div className="gd-source-types-fournisseur">
             {f.types.map((t) => <div key={t.id}>
               <label><input type="checkbox" checked={t.selectionne} onChange={(e) => void enregistrer(f.id, f.actif,
                 e.target.checked ? [...selection, t.id] : selection.filter((id) => id !== t.id), f.revision)} /> {t.libelle}</label>
-              {!t.jeux.length && <p><strong>Inutilisable</strong> · <span>Offre documentaire sans jeu qualifié rattaché.</span></p>}
               {t.jeux.map((j) => <div key={`${j.source}:${j.type}:${j.fiche}`}>
                 <p><span translate="no">{j.fiche}</span> · <strong>{j.motifs.length || !f.actif || !t.selectionne ? "Inutilisable" : "Conditions documentaires réunies"}</strong></p>
                 <ul>
@@ -63,6 +63,9 @@ export function FournisseursSource({ pays }: { pays: string | null }) {
                 </ul>
               </div>)}
             </div>)}
+            </div>
+            {!!f.types.length && f.types.every((t) => !t.jeux.length) &&
+              <p><strong>Inutilisable</strong> · <span>Offre documentaire sans jeu qualifié rattaché.</span></p>}
           </fieldset>;
         })}
       </section>

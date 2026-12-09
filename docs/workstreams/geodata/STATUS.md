@@ -15,7 +15,7 @@ Mis à jour : 2026-11-03 (UTC).
   **Vérifié localement** : écritures concurrentes HTTP 200/409, persistance, suspension, sélection vide, refus HTTP
   403 et isolation d’espace sur PostGIS jetable. Chromium a vérifié les quatre états d’aide, Échap, le retour du
   focus et l’accès aux fournisseurs sur téléphone 390 px sans WebGL. Tests ciblés réussis : Web GeoData 150,
-  modèle GeoData 445, API fournisseurs et SU-5 18. **Bloqué** en préproduction : HTTP 401 sur `/version`, aucun SHA
+  modèle GeoData 445, API fournisseurs, SU-5 et garde SQL 22. La [comparaison à la maquette](../../geodata/RECETTE-SOURCE-790.md) est consignée. **Bloqué** en préproduction : HTTP 401 sur `/version`, aucun SHA
   ni jeu réel vérifié, L8-A et L8-B ouverts. Aucun rattachement fournisseur → jeu qualifié n’est livré par le catalogue
   documentaire. La projection métier à 15 domaines reste soumise à la matrice approuvée.
 

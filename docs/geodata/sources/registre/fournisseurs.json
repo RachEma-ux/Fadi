@@ -8,8 +8,20 @@
         "libelle": "OpenStreetMap",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données cartographiques"
+            "id": "routes",
+            "libelle": "Routes"
+          },
+          {
+            "id": "batiments",
+            "libelle": "Bâtiments"
+          },
+          {
+            "id": "infrastructures",
+            "libelle": "Infrastructures"
+          },
+          {
+            "id": "points-dinteret",
+            "libelle": "Points d’intérêt"
           }
         ]
       },
@@ -18,8 +30,16 @@
         "libelle": "Natural Earth",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Cartographie de référence"
+            "id": "fonds-culturels-vectoriels",
+            "libelle": "Fonds culturels vectoriels"
+          },
+          {
+            "id": "fonds-physiques-vectoriels",
+            "libelle": "Fonds physiques vectoriels"
+          },
+          {
+            "id": "fonds-raster",
+            "libelle": "Fonds raster"
           }
         ]
       },
@@ -28,7 +48,7 @@
         "libelle": "OpenAddresses",
         "types": [
           {
-            "id": "offre-documentaire",
+            "id": "adresses",
             "libelle": "Adresses"
           }
         ]
@@ -44,8 +64,20 @@
         "libelle": "USGS EarthExplorer",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Imagerie satellite"
+            "id": "imagerie-landsat",
+            "libelle": "Imagerie Landsat"
+          },
+          {
+            "id": "imagerie-sentinel-2",
+            "libelle": "Imagerie Sentinel-2"
+          },
+          {
+            "id": "modeles-delevation",
+            "libelle": "Modèles d’élévation"
+          },
+          {
+            "id": "cartes-topographiques-historiques",
+            "libelle": "Cartes topographiques historiques"
           }
         ]
       },
@@ -54,8 +86,12 @@
         "libelle": "OpenTopography",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données de relief"
+            "id": "nuages-de-points-lidar",
+            "libelle": "Nuages de points LiDAR"
+          },
+          {
+            "id": "modeles-delevation",
+            "libelle": "Modèles d’élévation"
           }
         ]
       },
@@ -64,8 +100,16 @@
         "libelle": "OpenAerialMap",
         "types": [
           {
-            "id": "offre-documentaire",
+            "id": "imagerie-aerienne",
             "libelle": "Imagerie aérienne"
+          },
+          {
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "imagerie-drone",
+            "libelle": "Imagerie drone"
           }
         ]
       },
@@ -74,8 +118,16 @@
         "libelle": "Microsoft Planetary Computer",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Imagerie et données géospatiales"
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "occupation-des-sols",
+            "libelle": "Occupation des sols"
+          },
+          {
+            "id": "empreintes-de-batiments",
+            "libelle": "Empreintes de bâtiments"
           }
         ]
       },
@@ -84,8 +136,20 @@
         "libelle": "Google Earth Engine",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données d’observation de la Terre"
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "climat",
+            "libelle": "Climat"
+          },
+          {
+            "id": "occupation-des-sols",
+            "libelle": "Occupation des sols"
+          },
+          {
+            "id": "relief",
+            "libelle": "Relief"
           }
         ]
       },
@@ -94,8 +158,16 @@
         "libelle": "AWS Open Data Registry",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données géospatiales ouvertes"
+            "id": "donnees-geospatiales",
+            "libelle": "Données géospatiales"
+          },
+          {
+            "id": "meteorologie",
+            "libelle": "Météorologie"
+          },
+          {
+            "id": "observation-de-la-terre",
+            "libelle": "Observation de la Terre"
           }
         ]
       }
@@ -110,8 +182,16 @@
         "libelle": "NASA SEDAC",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données socio-environnementales"
+            "id": "population",
+            "libelle": "Population"
+          },
+          {
+            "id": "donnees-socio-economiques",
+            "libelle": "Données socio-économiques"
+          },
+          {
+            "id": "risques-et-exposition",
+            "libelle": "Risques et exposition"
           }
         ]
       },
@@ -120,8 +200,20 @@
         "libelle": "NASA NEO",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Observations environnementales"
+            "id": "atmosphere",
+            "libelle": "Atmosphère"
+          },
+          {
+            "id": "oceans",
+            "libelle": "Océans"
+          },
+          {
+            "id": "surfaces-terrestres",
+            "libelle": "Surfaces terrestres"
+          },
+          {
+            "id": "climat",
+            "libelle": "Climat"
           }
         ]
       },
@@ -130,8 +222,16 @@
         "libelle": "INSPIRE",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données géographiques institutionnelles"
+            "id": "referentiels-territoriaux",
+            "libelle": "Référentiels territoriaux"
+          },
+          {
+            "id": "donnees-environnementales",
+            "libelle": "Données environnementales"
+          },
+          {
+            "id": "services-geographiques",
+            "libelle": "Services géographiques"
           }
         ]
       },
@@ -140,8 +240,16 @@
         "libelle": "Portail européen des données ouvertes",
         "types": [
           {
-            "id": "offre-documentaire",
-            "libelle": "Données publiques"
+            "id": "sols-esdac",
+            "libelle": "Sols (ESDAC)"
+          },
+          {
+            "id": "environnement-aee",
+            "libelle": "Environnement (AEE)"
+          },
+          {
+            "id": "donnees-publiques-europeennes",
+            "libelle": "Données publiques européennes"
           }
         ]
       }

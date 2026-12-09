@@ -254,6 +254,7 @@ export interface PlanAcquisitionRecu {
 }
 export interface DemandePlanEnvoyee {
   pays?: string;
+  unite?: { code: string; rang: number | null };
   source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
   budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
 }
@@ -276,7 +277,13 @@ const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
 };
 export const api = {
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
-  fournisseurs: (pays: string | null) => appeler<FournisseursRecus>(pays ? `/fournisseurs?pays=${encodeURIComponent(pays)}` : "/fournisseurs"),
+  fournisseurs: (pays: string | null, code: string | null, rang: number | null) => {
+    const params = new URLSearchParams();
+    if (pays) params.set("pays", pays);
+    if (code) params.set("code", code);
+    if (rang !== null) params.set("rang", String(rang));
+    return appeler<FournisseursRecus>(`/fournisseurs${params.size ? "?" + params.toString() : ""}`);
+  },
   reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
     envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
   projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
@@ -295,7 +302,7 @@ export const api = {
     return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
-  contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[] }[] }>("/territoires/contours-pays"),
+  contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[]; centre: [number, number] }[] }>("/territoires/contours-pays"),
   paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */

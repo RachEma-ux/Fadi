@@ -1,4 +1,4 @@
-import { LIBELLES_USAGES, diagnostiquerAcquisition, libelleMotif, modalitesAdaptateur, type MatriceDisponibilite, type TypeCible } from "@parcours/geodata-model";
+import { LIBELLES_USAGES, diagnostiquerAcquisition, libelleMotif, lireTerritoireDemande, modalitesAdaptateur, type MatriceDisponibilite, type TypeCible } from "@parcours/geodata-model";
 import { Router } from "express";
 import { z } from "zod";
 import { capacites, erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
@@ -41,10 +41,8 @@ async function lireJeu(jeu: { source: string; type: TypeCible; fiche: string }, 
 
 fournisseursRouter.get("/fournisseurs", async (req, res) => {
   const acteur = req.user!.id;
-  const pays = req.query["pays"];
-  if (pays !== undefined && (typeof pays !== "string" || !/^[A-Z]{2}$/.test(pays))) {
-    return erreur(res, 400, "invalid_input", "Pays invalide.");
-  }
+  const territoire = Object.keys(req.query).length ? lireTerritoireDemande(req.query) : null;
+  if (territoire && !territoire.ok) return erreur(res, 400, "invalid_input", "Territoire invalide.");
   const { id } = await espacePersonnel(acteur);
   const [catalogue, preferences, droits] = await Promise.all([
     lireFournisseurs(pool),
@@ -52,7 +50,7 @@ fournisseursRouter.get("/fournisseurs", async (req, res) => {
     capacites(acteur),
   ]);
   const jeux = catalogue.flatMap((c) => c.fournisseurs.flatMap((f) => f.types.flatMap((t) => t.jeux ?? [])));
-  const disponibilite = pays && jeux.length ? await lireDisponibilite(pool, { pays, code: null, rang: null }, false) : null;
+  const disponibilite = territoire?.ok && jeux.length ? await lireDisponibilite(pool, territoire, false) : null;
   const matrice = disponibilite?.etat === "pret" ? disponibilite.matrice : null;
   const parId = new Map(preferences.map((p) => [p.fournisseur, p]));
   const categories = await Promise.all(catalogue.map(async (c) => ({

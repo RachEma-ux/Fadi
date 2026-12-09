@@ -2,7 +2,7 @@
 
 ## À faire
 
-- [ ] GEO-SOURCE-687 — PR #790 : vérifier la CI de la branche, comparer les dix planches au fichier validé,
+- [ ] GEO-SOURCE-687 — PR #790 : vérifier la CI de la branche et traiter les écarts ouverts du [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md),
   faire valider les rattachements fournisseurs et vérifier les deux scénarios réels L8-A/L8-B sur le SHA déployé.
 
 - [ ] GEO-REC-01 — Recette métier par le maître d'ouvrage sur appareils physiques (GEO 12) et validation d'usage.

@@ -1,0 +1,31 @@
+# Relevé de recette GeoData Source — PR #790
+
+La comparaison utilise le fichier joint `Fadi-GeoData-Source-Maquette-Validee.html`.
+SHA-256 vérifié `96233bad01614615dbd061272ebafcd6b6f8fb6590f94ff9a53f630f64d1ab0b`.
+Les dix planches ont été rendues aux dimensions prévues, 1 440 × 900 sur ordinateur et 390 × 844
+pour le téléphone. La comparaison de l’application utilise un PostGIS jetable, le registre importé et
+le pays synthétique de la recette GeoData.
+
+| Planche | État d’application observé | Écart ou critère ouvert |
+| --- | --- | --- |
+| 1. Accueil Données | Titre, aide, trois lignes de synthèse, navigation, recherche, filtres et cartes de domaines à droite du globe. | Le globe utilise MapLibre 6.12.0 et les contours du découpage publié et consultable en base. Le fond mondial Natural Earth dépend d’une source de frontières autorisée en base. L’application conserve son chrome GeoData. |
+| 2. Domaine C | Domaine et famille C01 dépliables, compteurs et états de la matrice. | Les totaux et les publications de démonstration sont remplacés par les résultats du territoire courant. |
+| 3. Fiche C01.02 | Sous-famille, pistes ordonnées, provenance, licence, droits, état territorial et liens vers les références ou versions. | La recette L8-A doit établir la concordance d’une couche réelle au Maroc. |
+| 4. Sources, Sentinel-2 | Résultat GL-S2 ouvert, rattachements, droits, diagnostic et plans SU-5. | Fiche native accessible au clavier et mise en page du registre Fadi. |
+| 5. Téléphone | Quatre vues, contrôles tactiles, carte et panneau empilés. Le panneau reste disponible sans WebGL. | La disposition empilée suit le plan d’implémentation. |
+| 6. Quinze domaines | La génération importée porte le statut `proposition_soumise_validation`. | La taxonomie native reste seule disponible dans le parcours principal en attendant la validation de la correspondance métier. |
+| 7. Famille de données | Regroupement utilisant les référentiels et les sous-familles de l’API. | Les libellés et relations proviennent de la génération chargée. |
+| 8. Nature de la source | Facette et regroupement sur les natures importées, provenance des liens et preuve distincte. | Les références dont la nature est inconnue sont visibles via la facette du registre. |
+| 9. Couches publiées | Catalogue autorisé, filtre par famille, fiche versionnée, attribution, licence, droits et cadrage lorsque l’emprise existe. | Les deux couches de démonstration sont remplacées par les publications accessibles. |
+| 10. Fournisseurs | Trois catégories, treize entrées et les quarante types de la planche. Chaque couple fournisseur–type porte un identifiant stable. La révision est imposée côté serveur. | Les offres sont importées comme documentaires. Une fiche ou version qualifiée et un rattachement explicite sont nécessaires pour toute utilisation opérationnelle. |
+
+L’application et le téléchargement utilisent le même document d’aide dans la langue active. La navigation
+par les références conserve les filtres et le territoire. Le diagnostic de Fournisseurs et la porte SU-5
+lisent les preuves territoriales côté serveur, au pays ou à l’unité courante. Les plans concernés conservent
+leur espace et leur territoire de création. Les acquisitions existantes conservent leur parcours.
+
+## Préproduction
+
+- L8-A — **Bloqué** avant lecture du SHA et identification d’une couche réelle C01 accessible au Maroc.
+- L8-B — **Bloqué** avant lecture du SHA, disponibilité des deux jeux de recette autorisés et contrôle des préférences.
+- La sonde `/version` retourne HTTP 401. La fusion, la CI de main et le déploiement automatique suivent le circuit de revue coordonné par Claude.

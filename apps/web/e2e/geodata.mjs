@@ -1235,40 +1235,47 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
-    const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
-    const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
-    const f = (await lireFournisseurs(page)).categories.flatMap((c) => c.fournisseurs).find((x) => x.id === "opentopography");
-    const type = f.types[0].id;
-    const urlPreference = `${urlFournisseurs}/${f.id}/preference`;
-    const modifier = (p, data) => p.request.put(urlPreference, { data, headers: { Origin: BASE } });
-    const initiale = { actif: f.actif, types: f.types.filter((t) => t.selectionne).map((t) => t.id), revision: f.revision };
-    const simultanes = await Promise.all([
-      modifier(page, { actif: true, types: [type], revision: initiale.revision }),
-      modifier(page, { actif: true, types: [type], revision: initiale.revision }),
-    ]);
-    check("Source · fournisseurs : une seule écriture à révision égale",
-      simultanes.map((r) => r.status()).sort().join(",") === "200,409");
-    const succes = simultanes.find((r) => r.ok());
-    if (!succes) throw new Error("Aucune révision fournisseur enregistrée.");
-    let { preference } = await succes.json();
-    const suite = await modifier(page, { actif: false, types: [type], revision: preference.revision });
-    ({ preference } = await suite.json());
-    check("Source · fournisseurs : la suspension conserve le type enregistré", !preference.actif && preference.types.includes(type));
-    const reactiver = await modifier(page, { actif: true, types: [], revision: preference.revision });
-    ({ preference } = await reactiver.json());
-    check("Source · fournisseurs : activation et zéro type sélectionné", preference.actif && !preference.types.length);
-    const ctxTiersSource = await navigateur.newContext();
+    const ctxGestionSource = await navigateur.newContext();
     try {
-      const autre = await ctxTiersSource.newPage();
-      await inscrire(autre, `gd-source-tiers-${suffixe}@example.test`);
-      const lecture = await lireFournisseurs(autre);
-      const offre = lecture.categories.flatMap((c) => c.fournisseurs).find((x) => x.id === f.id);
-      const refuse = await modifier(autre, { actif: true, types: [type], revision: 0 });
-      check("Source · fournisseurs : isolation d’espace et capacité d’écriture", !lecture.modifiable && !offre.actif && offre.revision === 0 && refuse.status() === 403);
+      const gestion = await ctxGestionSource.newPage();
+      await connecter(gestion, gestionnaire);
+      const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
+      const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
+      const f = (await lireFournisseurs(gestion)).categories.flatMap((c) => c.fournisseurs).find((x) => x.id === "opentopography");
+      const type = f.types[0].id;
+      const urlPreference = `${urlFournisseurs}/${f.id}/preference`;
+      const modifier = (p, data) => p.request.put(urlPreference, { data, headers: { Origin: BASE } });
+      const initiale = { actif: f.actif, types: f.types.filter((t) => t.selectionne).map((t) => t.id), revision: f.revision };
+      const simultanes = await Promise.all([
+        modifier(gestion, { actif: true, types: [type], revision: initiale.revision }),
+        modifier(gestion, { actif: true, types: [type], revision: initiale.revision }),
+      ]);
+      check("Source · fournisseurs : une seule écriture à révision égale",
+        simultanes.map((r) => r.status()).sort().join(",") === "200,409", simultanes.map((r) => r.status()).join("/"));
+      const succes = simultanes.find((r) => r.ok());
+      if (!succes) throw new Error("Aucune révision fournisseur enregistrée.");
+      let { preference } = await succes.json();
+      const suite = await modifier(gestion, { actif: false, types: [type], revision: preference.revision });
+      ({ preference } = await suite.json());
+      check("Source · fournisseurs : la suspension conserve le type enregistré", !preference.actif && preference.types.includes(type));
+      const reactiver = await modifier(gestion, { actif: true, types: [], revision: preference.revision });
+      ({ preference } = await reactiver.json());
+      check("Source · fournisseurs : activation et zéro type sélectionné", preference.actif && !preference.types.length);
+      const ctxTiersSource = await navigateur.newContext();
+      try {
+        const autre = await ctxTiersSource.newPage();
+        await inscrire(autre, `gd-source-tiers-${suffixe}@example.test`);
+        const lecture = await lireFournisseurs(autre);
+        const offre = lecture.categories.flatMap((c) => c.fournisseurs).find((x) => x.id === f.id);
+        const refuse = await modifier(autre, { actif: true, types: [type], revision: 0 });
+        check("Source · fournisseurs : isolation d’espace et capacité d’écriture", !lecture.modifiable && !offre.actif && offre.revision === 0 && refuse.status() === 403);
+      } finally {
+        await ctxTiersSource.close();
+        const restauree = await modifier(gestion, { ...initiale, revision: preference.revision });
+        check("Source · fournisseurs : réglages initiaux restaurés", restauree.ok());
+      }
     } finally {
-      await ctxTiersSource.close();
-      const restauree = await modifier(page, { ...initiale, revision: preference.revision });
-      check("Source · fournisseurs : réglages initiaux restaurés", restauree.ok());
+      await ctxGestionSource.close();
     }
     const options = await page.locator("[data-gd-source-preuve] option").allTextContents();
     check("Source : libellés des niveaux de preuve lus en base (légende du registre)", options.length > 1 && options.slice(1).every((o) => / — .+/.test(o)), options.join(" | "));

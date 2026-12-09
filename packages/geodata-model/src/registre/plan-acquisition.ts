@@ -15,6 +15,7 @@
  *    géométrie, et une portée privée est refusée par la porte (les adaptateurs de ce lot remplissent le commun).
  */
 import { USAGES, type DroitsVersion, type EtatDroit, type Usage } from "../droits.js";
+import { lireTerritoireDemande } from "./matrice-disponibilite.js";
 import { droitsRequis, evaluerAcquisition, libelleMotif, type ConditionsSource, type FormeAcquisition, type MotifBlocage } from "./acquisition.js";
 import { estModalite, estPortee, type ModaliteDisponibilite, type PorteeDonnee } from "./disponibilite.js";
 import { planEviction, type EntreeCache } from "../terrain/distant.js";
@@ -151,6 +152,7 @@ export interface BudgetPlan { readonly octets: number; readonly requetes: number
 
 export interface DemandePlan {
   readonly pays?: string;
+  readonly unite?: { readonly code: string; readonly rang: number | null };
   readonly sourceId: string;
   readonly cible: CibleAcquisition;
   readonly modalite: ModaliteDisponibilite;
@@ -164,7 +166,7 @@ export interface DemandePlan {
   readonly versionVisee: string | null;
 }
 
-const CHAMPS_DEMANDE = ["source", "cible", "modalite", "aLaDemande", "portee", "usage", "budget", "dureeCacheSecondes", "versionVisee", "pays"] as const;
+const CHAMPS_DEMANDE = ["source", "cible", "modalite", "aLaDemande", "portee", "usage", "budget", "dureeCacheSecondes", "versionVisee", "pays", "unite"] as const;
 /** Champs jamais reçus : l'adresse vient de la fiche approuvée, aucune géométrie n'entre dans un plan. */
 const CHAMPS_INTERDITS = /^(url|uri|adresse|lien|href|endpoint|geometrie|geometry|emprise|bbox|site|coordonnees)$/i;
 
@@ -208,13 +210,24 @@ export function lireDemandePlan(x: unknown): LectureDemande {
   if (duree !== null && !entierNonNegatif(duree)) return refus("dureeCacheSecondes", "Durée de cache : entier de secondes attendu.");
   if (duree !== null && o["modalite"] !== "hybride") return refus("dureeCacheSecondes", "Durée de cache réservée à la modalité hybride.");
   const pays = o["pays"];
-  if (pays !== undefined && (typeof pays !== "string" || !/^[A-Z]{2}$/.test(pays))) return refus("pays", "Pays invalide.");
+  const unite = o["unite"];
+  let territoire: Pick<DemandePlan, "pays" | "unite"> = {};
+  if (pays !== undefined || unite !== undefined) {
+    if (unite !== undefined && (!unite || typeof unite !== "object" || Array.isArray(unite) ||
+      Object.keys(unite).some((k) => k !== "code" && k !== "rang"))) return refus("unite", "Unité territoriale invalide.");
+    const u = unite as Record<string, unknown> | undefined;
+    if (u && (typeof u["code"] !== "string" || !u["code"] ||
+      (u["rang"] !== null && u["rang"] !== undefined && !Number.isSafeInteger(u["rang"])))) return refus("unite", "Unité territoriale invalide.");
+    const t = lireTerritoireDemande({ pays, code: u?.["code"], rang: u?.["rang"] == null ? undefined : String(u["rang"]) });
+    if (!t.ok) return refus(t.champ === "pays" ? "pays" : "unite", "Territoire invalide.");
+    territoire = { pays: t.pays, ...(t.code ? { unite: { code: t.code, rang: t.rang } } : {}) };
+  }
   const vv = o["versionVisee"] ?? null;
   if (vv !== null && (typeof vv !== "string" || !vv.trim() || vv.length > 300)) return refus("versionVisee", "Référence de version invalide.");
   return {
     ok: true,
     demande: {
-      sourceId: o["source"], ...(pays ? { pays } : {}), cible, modalite: o["modalite"], aLaDemande: o["aLaDemande"], portee, usage: usage as Usage,
+      sourceId: o["source"], ...territoire, cible, modalite: o["modalite"], aLaDemande: o["aLaDemande"], portee, usage: usage as Usage,
       budget: { octets, requetes }, dureeCacheSecondes: duree as number | null, versionVisee: vv as string | null,
     },
   };

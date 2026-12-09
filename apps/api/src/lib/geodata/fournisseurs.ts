@@ -62,6 +62,6 @@ export function couvertureFournisseurVerifiee(fiche: string, matrice: MatriceDis
 
 export async function verifierCouvertureFournisseur(ex: Executeur, demande: DemandePlan): Promise<boolean> {
   if (!demande.pays) return false;
-  const r = await lireDisponibilite(ex, { pays: demande.pays, code: null, rang: null }, false);
+  const r = await lireDisponibilite(ex, { pays: demande.pays, code: demande.unite?.code ?? null, rang: demande.unite?.rang ?? null }, false);
   return r.etat === "pret" && couvertureFournisseurVerifiee(demande.cible.fiche, r.matrice);
 }

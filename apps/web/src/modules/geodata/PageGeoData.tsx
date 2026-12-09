@@ -1277,6 +1277,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     };
   }, [ongletPage, generation]);
   useEffect(() => {
+    const centre = ongletPage === "source" ? contoursSource.find((p) => p.code === paysCourant)?.centre : null;
+    if (centre) moteur.current?.allerA({ lon: centre[0], lat: centre[1], zoom: 1.5, cap: 0 });
+  }, [ongletPage, contoursSource, paysCourant, generation]);
+  useEffect(() => {
     if (ongletPage !== "source" || !rotationSource) return;
     const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)");
     const rotation = window.setInterval(() => {

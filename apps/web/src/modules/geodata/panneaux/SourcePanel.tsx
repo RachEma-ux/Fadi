@@ -59,6 +59,8 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     return () => { vivant = false; };
   }, [cibleRegistre]);
   const referenceCible = referencesCible?.id === cibleRegistre ? referencesCible : null;
+  const [regroupement, setRegroupement] = useState<"domaine" | "famille" | "nature">("domaine");
+  const [nature, setNature] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, EtatDiagnostic>>({});
 
   // Recherche envoyée au serveur après une courte pause de saisie.
@@ -124,20 +126,31 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Couches publiées</button>
       <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")}>Fournisseurs</button>
     </div>
-    {mode === "fournisseurs" && <FournisseursSource key={zone?.pays ?? ""} pays={zone?.pays ?? null} />}
-    {mode !== "fournisseurs" && <div className="gd-source-filtres">
-      <label>Rechercher une source<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
+    {mode === "fournisseurs" && <FournisseursSource key={JSON.stringify(zone)} pays={zone?.pays ?? null} code={zone?.code ?? null} rang={zone?.rang ?? null} />}
+    {mode !== "fournisseurs" && <div className="gd-source-filtres" data-gd-filtres-donnees={mode === "disponibilite" ? "" : undefined}>
+      <label>{mode === "disponibilite" ? "Que cherchez-vous ?" : "Rechercher une source"}<input type="search" value={mode === "publie" ? qPublie : q} maxLength={120} onChange={(e) => mode === "publie" ? setQPublie(e.target.value) : setQ(e.target.value)} data-gd-source-recherche /></label>
+      {mode === "disponibilite" && <div className="gd-source-regroupements" role="group" aria-label="Regrouper par">
+        <span>Regrouper par</span>
+        <button type="button" aria-pressed={regroupement === "domaine"} onClick={() => setRegroupement("domaine")}>Domaine et famille</button>
+        <button type="button" aria-pressed={regroupement === "famille"} onClick={() => setRegroupement("famille")}>Famille de données</button>
+        <button type="button" aria-pressed={regroupement === "nature"} onClick={() => setRegroupement("nature")}>Nature de la source</button>
+      </div>}
       {mode !== "publie" && registre && <>
         <label>Domaine<select value={domaine} onChange={(e) => { setDomaine(e.target.value); setFamille(""); setSous(""); }} data-gd-source-domaine><option value="">Tous les domaines</option>{registre.domaines.map((d) => <option key={d.code} value={d.code} translate="no">{d.code} — {d.nom}</option>)}</select></label>
         <label>Famille<select value={famille} onChange={(e) => { setFamille(e.target.value); setSous(""); }}><option value="">Toutes les familles</option>{familles.map((f) => <option key={f.code} value={f.code} translate="no">{f.code} — {f.nom}</option>)}</select></label>
-        <label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label>
-        <label>Niveau de preuve<select value={preuve} onChange={(e) => setPreuve(e.target.value)} data-gd-source-preuve><option value="">Toutes les preuves</option>{registre.niveauxPreuve.map((n) => <option key={n.code} value={n.code} translate="no">{n.code} — {n.libelle}</option>)}</select></label>
+
+        {mode === "disponibilite" && <label>Nature<select value={nature} onChange={(e) => setNature(e.target.value)} disabled={!projections}>
+          <option value="">Toutes les natures</option>
+          {projections?.natures?.map((n) => <option key={n.code ?? "inconnue"} value={n.code ?? "inconnue"}>{n.libelle ?? "Nature inconnue"}</option>)}
+        </select></label>}
+        {mode === "registre" && <label>Sous-famille<select value={sous} onChange={(e) => setSous(e.target.value)}><option value="">Toutes les sous-familles</option>{sousFamilles.map((s) => <option key={s.code} value={s.code} translate="no">{s.code} — {s.nom}</option>)}</select></label>}
+        <label>{mode === "disponibilite" ? "Preuve" : "Niveau de preuve"}<select value={preuve} onChange={(e) => setPreuve(e.target.value)} data-gd-source-preuve><option value="">Toutes les preuves</option>{registre.niveauxPreuve.map((n) => <option key={n.code} value={n.code} translate="no">{n.code} — {n.libelle}</option>)}</select></label>
       </>}
     </div>}
     <div hidden={mode !== "disponibilite"}>
       <Disponibilite lecture={lecture} onEmprises={onEmprises} visible={mode === "disponibilite"}
-        domaine={domaine} famille={famille} sous={sous} sources={sourcesFiltrees} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
-        erreurProjections={projectionsRecues === "erreur"} onOuvrir={ouvrir} />
+        domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
+        erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
     {mode === "registre" ? <>
       {source && <button type="button" onClick={() => setSource(null)}>Revenir aux résultats</button>}
@@ -168,7 +181,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
               </div>)}
               <p>Budget et durée de cache : évalués seulement avec un plan d’acquisition.</p>
             </div>}
-            <PlansAcquisition source={s.id} {...(zone ? { pays: zone.pays } : {})} />
+            <PlansAcquisition source={s.id} zone={zone} />
             <dl>
               <dt>Identifiant</dt><dd translate="no">{s.id}</dd>
               <dt>Niveau de preuve</dt><dd translate="no">{s.niveau_preuve} — {preuves.get(s.niveau_preuve) ?? s.niveau_preuve}</dd>

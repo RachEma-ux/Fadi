@@ -23,7 +23,7 @@ export class ErreurPlan extends Error {
 }
 
 export interface LignePlan {
-  id: string; source_id: string; activation_id: string | null; espace_id: string | null; espace_fournisseur_id?: string | null; pays_fournisseur?: string | null;
+  id: string; source_id: string; activation_id: string | null; espace_id: string | null; espace_fournisseur_id?: string | null; pays_fournisseur?: string | null; unite_fournisseur?: string | null; rang_fournisseur?: number | null;
   cible_type: TypeCible; cible_fiche: string; version_visee: string | null;
   modalite: DemandePlan["modalite"]; a_la_demande: boolean; portee: DemandePlan["portee"]; usage: Usage;
   budget_octets: number; budget_requetes: number; duree_cache_s: number | null;
@@ -32,16 +32,16 @@ export interface LignePlan {
 }
 
 // Requêtes écrites en entier, sans fragment interpolé (garde BD-2.5).
-export const SQL_PLAN = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+export const SQL_PLAN = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
   FROM geodata_acquisitions_plans WHERE id = $1`;
-export const SQL_PLAN_VERROU = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+export const SQL_PLAN_VERROU = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
   FROM geodata_acquisitions_plans WHERE id = $1 FOR UPDATE`;
 /** Plans visibles d'une source : communs, et privés de l'espace du demandeur seulement. */
-export const SQL_PLANS_SOURCE = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+export const SQL_PLANS_SOURCE = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
   FROM geodata_acquisitions_plans WHERE source_id = $1 AND (espace_id IS NULL OR espace_id = $2) ORDER BY cree_le DESC, id LIMIT 50`;
@@ -77,7 +77,8 @@ export async function conditionsEnBase(ex: Executeur, sourceId: string): Promise
 }
 
 export const demandeDe = (p: LignePlan): DemandePlan => ({
-  sourceId: p.source_id, ...(p.pays_fournisseur ? { pays: p.pays_fournisseur } : {}), cible: { type: p.cible_type, fiche: p.cible_fiche }, modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
+  sourceId: p.source_id, ...(p.pays_fournisseur ? { pays: p.pays_fournisseur } : {}),
+  ...(p.unite_fournisseur ? { unite: { code: p.unite_fournisseur, rang: p.rang_fournisseur ?? null } } : {}), cible: { type: p.cible_type, fiche: p.cible_fiche }, modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
   budget: { octets: Number(p.budget_octets), requetes: p.budget_requetes }, dureeCacheSecondes: p.duree_cache_s, versionVisee: p.version_visee,
 });
 
@@ -173,10 +174,11 @@ export async function creerPlan(ex: Executeur, d: DemandePlan, acteur: string, e
   if (!etat.ok) throw new ErreurPlan(409, "transition_refusee", etat.motif);
   await ex.query(
     `INSERT INTO geodata_acquisitions_plans (id, source_id, activation_id, espace_id, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
-       budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, espace_fournisseur_id, pays_fournisseur)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), $17, $18, $19)`,
+       budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), $17, $18, $19, $20, $21)`,
     [id, d.sourceId, verdict.activationId, d.portee === "privee" ? espaceId : null, d.cible.type, d.cible.fiche, d.versionVisee, d.modalite, d.aLaDemande, d.portee, d.usage,
-      d.budget.octets, d.budget.requetes, d.dureeCacheSecondes, etat.etat, verdict.motifs, acteur, verdict.espaceFournisseurId, verdict.espaceFournisseurId ? d.pays ?? null : null],
+      d.budget.octets, d.budget.requetes, d.dureeCacheSecondes, etat.etat, verdict.motifs, acteur, verdict.espaceFournisseurId, verdict.espaceFournisseurId ? d.pays ?? null : null,
+      verdict.espaceFournisseurId ? d.unite?.code ?? null : null, verdict.espaceFournisseurId ? d.unite?.rang ?? null : null],
   );
   await provenance(ex, id, "plan.cree", acteur, { fiche: d.cible.fiche, details: { modalite: d.modalite, aLaDemande: d.aLaDemande, portee: d.portee, usage: d.usage, budget: d.budget, dureeCacheSecondes: d.dureeCacheSecondes } });
   await provenance(ex, id, "plan.evalue", acteur, { details: { admissible: verdict.admissible, motifs: verdict.motifs } });

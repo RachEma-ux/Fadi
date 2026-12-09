@@ -49,7 +49,7 @@ export function useDisponibilite(zone: ZoneDisponibilite | null) {
   return { etat, relancer: () => setReessai((n) => n + 1) };
 }
 
-export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, sous, sources, rechercheTaxonomie, projections, erreurProjections, onOuvrir }: {
+export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, sous, sources, rechercheTaxonomie, projections, erreurProjections, regroupement, nature, onOuvrir }: {
   lecture: ReturnType<typeof useDisponibilite>;
   onEmprises: (emprises: readonly unknown[] | null) => void;
   visible: boolean;
@@ -60,12 +60,12 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
   rechercheTaxonomie: string;
   projections: ProjectionsSourceRecues | null;
   erreurProjections: boolean;
+  regroupement: "domaine" | "famille" | "nature";
+  nature: string;
   onOuvrir: (type: "registre" | "publication", id: string) => void;
 }) {
   const { etat, relancer } = lecture;
   const [filtre, setFiltre] = useState<"" | EtatDisponibilite>("");
-  const [regroupement, setRegroupement] = useState("domaine");
-  const [nature, setNature] = useState("");
   const [choisie, setChoisie] = useState<{ code: string; matrice: MatriceDisponibilite } | null>(null);
 
   const matrice = etat.etat === "pret" ? etat.r.matrice : null;
@@ -107,34 +107,26 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
   if (!matrice) return <div className="gd-source-vide" data-gd-dispo-vide><p><strong>Registre absent de la base</strong></p><p>La matrice se calcule à partir du registre universel chargé en base par la chaîne d’import ; l’interface n’en garde aucune copie.</p></div>;
 
   return <div className="gd-dispo" data-gd-dispo>
-    <p><strong>Disponibilité pour</strong> <span translate="no" data-gd-dispo-territoire>{matrice.territoire.nom}</span></p>
-    <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
+    <span className="sr-only" translate="no" data-gd-dispo-territoire>{matrice.territoire.nom}</span>
     {!etat.r.correspondances && <p role="note" data-gd-dispo-sans-correspondances>Correspondances des fiches absentes de la base : aucune donnée publiée n’est rattachée, aucun territoire déclaré n’est interprété.</p>}
     <ul className="gd-dispo-legende" aria-label="Légende des états">
       {ETATS_DISPONIBILITE.map((e) => <li key={e} data-etat={e}><Pastille etat={e} /> <span>{LIBELLES_ETATS_DISPONIBILITE[e]}</span> <span className="gd-dispo-nombre" data-gd-dispo-total={e}>{matrice.totaux[e]}</span></li>)}
     </ul>
-    <p className="gd-dispo-note">Nombre de sous-familles par état ; aucun pourcentage n’est calculé.</p>
     <label>Afficher<select value={filtre} onChange={(e) => setFiltre(e.target.value as typeof filtre)} data-gd-dispo-filtre>
       <option value="">Tous les états</option>
       {ETATS_DISPONIBILITE.map((e) => <option key={e} value={e}>{LIBELLES_ETATS_DISPONIBILITE[e]}</option>)}
-    </select></label>
-    <label>Regroupement<select value={regroupement} onChange={(e) => setRegroupement(e.target.value)}>
-      <option value="domaine">Domaine et famille</option>
-      <option value="famille">Famille de données</option>
-      <option value="nature">Nature de la source</option>
-    </select></label>
-    <label>Nature<select value={nature} onChange={(e) => setNature(e.target.value)} disabled={!projections}>
-      <option value="">Toutes les natures</option>
-      {projections?.natures?.map((n) => <option key={n.code ?? "inconnue"} value={n.code ?? "inconnue"}>{n.libelle ?? "Nature inconnue"}</option>)}
     </select></label>
     {!resultats.length && <p>Aucune sous-famille ne correspond aux filtres.</p>}
     <p role="status">{references.size} <span>Références</span> · {resultats.length} <span>Sous-familles</span> · {publications.size} <span>Versions publiées</span></p>
     {regroupement !== "domaine" && !projections && <p role="status">{erreurProjections ? "Impossible de lire les regroupements." : "Regroupements indisponibles pour ce registre."}</p>}
     {cellule && <FicheSousFamille cellule={cellule} matrice={matrice} onFermer={() => setChoisie(null)} onOuvrir={onOuvrir} natures={natures} />}
-    <div className="gd-dispo-arbre">
+    <div className={regroupement === "domaine" ? "gd-dispo-arbre gd-dispo-domaines" : "gd-dispo-arbre"}>
       {regroupement === "domaine" ? familles.map((d) =>
         <details key={d.code} data-gd-dispo-domaine={d.code}>
-          <summary><span translate="no">{d.code} — {d.nom}</span> <Comptes comptes={d.comptes} /></summary>
+          <summary><strong translate="no">{d.code} — {d.nom}</strong>
+            <span className="gd-dispo-aperçu-familles" translate="no">{d.familles.map((f) => f.code + " " + f.nom).join(" · ")}</span>
+            <Comptes comptes={d.comptes} />
+          </summary>
           {d.familles.map(rendreFamille)}
         </details>
       ) : regroupement === "famille" ? projections?.referentiels?.map((r) =>

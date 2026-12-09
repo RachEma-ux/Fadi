@@ -39,14 +39,18 @@ territoiresRouter.get("/territoires", async (_req, res) => {
 });
 
 territoiresRouter.get("/territoires/contours-pays", async (_req, res) => {
-  const pays = await requete<{ code: string; geometrie: string; attributions: string[] }>(
+  const pays = await requete<{ code: string; geometrie: string; attributions: string[]; centre: [number, number] }>(
     `WITH niveaux AS (
        SELECT t.*, min(t.rang) OVER (PARTITION BY t.pays) AS premier_rang FROM ${T} t
+     ), contours AS (
+       SELECT t.pays AS code, ST_SimplifyPreserveTopology(ST_Union(t.geom), 0.02) AS geom,
+              array_agg(DISTINCT v.attribution) AS attributions
+         FROM niveaux t JOIN geodata_versions v ON v.id = t.version_id
+        WHERE t.rang = t.premier_rang GROUP BY t.pays
      )
-     SELECT t.pays AS code, ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_Union(t.geom), 0.02), 5) AS geometrie,
-            array_agg(DISTINCT v.attribution) AS attributions
-       FROM niveaux t JOIN geodata_versions v ON v.id = t.version_id
-      WHERE t.rang = t.premier_rang GROUP BY t.pays ORDER BY t.pays`);
+     SELECT code, ST_AsGeoJSON(geom, 5) AS geometrie, attributions,
+            json_build_array(ST_X(centre), ST_Y(centre)) AS centre
+       FROM contours CROSS JOIN LATERAL (SELECT ST_PointOnSurface(geom) AS centre) p ORDER BY code`);
   res.json({ pays: pays.map((p) => ({ ...p, geometrie: JSON.parse(p.geometrie) as unknown })) });
 });
 
