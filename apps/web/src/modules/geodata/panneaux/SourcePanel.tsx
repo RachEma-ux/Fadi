@@ -49,13 +49,15 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const [famillePubliee, setFamillePubliee] = useState("");
   const [q, setQ] = useState(""), [texte, setTexte] = useState("");
   const [domaine, setDomaine] = useState(""), [famille, setFamille] = useState(""), [sous, setSous] = useState(""), [preuve, setPreuve] = useState("");
+  const [tentativeProjections, setTentativeProjections] = useState(0);
   const [projectionsRecues, setProjections] = useState<ProjectionsSourceRecues | "erreur" | null>(null);
   useEffect(() => {
     let vivant = true;
+    setProjections(null);
     api.projectionsSource().then((r) => { if (vivant) setProjections(r); })
       .catch(() => { if (vivant) setProjections("erreur"); });
     return () => { vivant = false; };
-  }, [reessai]);
+  }, [reessai, tentativeProjections]);
   const projections = projectionsRecues && projectionsRecues !== "erreur" &&
     projectionsRecues.regroupements?.registreRevision === registre?.empreinte ? projectionsRecues : null;
   const cibleRegistre = mode === "registre" ? source : null;
@@ -191,6 +193,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     <div hidden={mode !== "disponibilite"}>
       <Disponibilite lecture={lecture} onEmprises={onEmprises} visible={mode === "disponibilite"}
         domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
+        relancerProjections={() => setTentativeProjections((n) => n + 1)}
         erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
     {mode === "registre" ? <>

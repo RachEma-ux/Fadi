@@ -6,7 +6,7 @@ Le lot SRC-0c reprend les sources de la [PR #769 au SHA 9e9228d5](https://github
 | --- | --- |
 | `natures.json` | `natures-109.json` (blob `fc447a6985dbca896aadee47286df5607ff476c9`) et les définitions du concept V4.2 §4.3. Ajout du schéma de livraison et du tableau de définitions. Les lignes, chaînes d’origine, écarts et comptes de contrôle de la source sont conservés. Le rang principal est la nature du champ `nature`. L’ordre de `natures_supplementaires` donne les rangs suivants. |
 | `referentiels-logiques.json` | Copie exacte de #769 (blob `edac8a3b4a3fdd13c5936986ecf3d52759746293`), avec les pistes dans l’ordre fourni. |
-| `matrice-metier.json` | Copie exacte du fichier fourni par Roch (blob `97e170dc2eacead7b70de075c13dbb47471d9a1b`). Le statut reste `proposition_soumise_validation`. Les règles de chaque rattachement restent « à valider ». |
+| `matrice-metier.json` | Matrice fournie par Roch (proposition d’origine au blob `97e170dc2eacead7b70de075c13dbb47471d9a1b`), validée par le maître d’ouvrage le 9 décembre 2026. Les 333 rattachements des 267 sous-familles vers les 15 domaines conservent leur règle et leurs identifiants natifs. La génération importée porte le statut `validee`. |
 
 La nature et l’origine documentent le tri. Elles ne qualifient ni les droits, ni l’opposabilité, ni la couverture. Les domaines métier par famille se lisent à partir de la matrice. Le fichier de familles de la maquette de proposition ne constitue pas une deuxième projection.
 
@@ -20,10 +20,10 @@ Le retrait du code se fait par retour à l’image précédente. La migration aj
 
 ## Contrat de lecture (SRC-0e)
 
-Les quatre routes GET sous `/geodata/api/registre/` demandent un compte GeoData et partagent la même forme `regroupements` avec révision du chargement et du registre. Une génération absente ou incompatible avec les lignes du registre courant renvoie `regroupements: null` et un motif. L’ancien chemin `/registre-sources` reste disponible.
+Les routes GET sous `/geodata/api/registre/` demandent un compte GeoData et partagent la même forme `regroupements` avec révision du chargement et du registre. Une génération absente ou incompatible avec les lignes du registre courant renvoie `regroupements: null` et un motif. L’ancien chemin `/registre-sources` reste disponible.
 
 - `natures` donne le nombre de références par nature et la part principale. La nature inconnue garde son code nul.
-- `metier` expose M01–M15 et les liens par sous-famille, leur règle, leur état et le statut de proposition de la matrice. La matrice est disponible lorsque le fichier livré actif et l’archive de la génération ont la même empreinte. Si elle est retirée ou remplacée sans nouvel import, `metier` renvoie `statut: null`, aucun domaine et le motif `matrice_metier_non_disponible`. La sélection signale le même motif dans `metier` et applique les filtres à la seule taxonomie native pour l’axe Familles. Les archives et les autres facettes du registre restent accessibles.
+- `metier` expose M01–M15 et les liens par sous-famille, leur règle, leur état et le statut de sa génération. La matrice est disponible lorsque le fichier livré actif et l’archive de la génération ont la même empreinte. Si elle est retirée ou remplacée sans nouvel import, `metier` renvoie `statut: null`, aucun domaine et le motif `matrice_metier_non_disponible`. La sélection signale le même motif dans `metier` et applique les filtres à la seule taxonomie native pour l’axe Familles. Les archives et les autres facettes du registre restent accessibles.
 - `referentiels` donne les sous-familles et pistes dans l’ordre de leur fichier.
 - `selection` combine `familles` (domaine ou famille native, sous-famille ou domaine métier), `natures` et `fournisseurs`. Les codes acceptent les paramètres répétés ou séparés par virgule. Les libellés de producteurs déclarés se répètent dans le filtre `fournisseurs`, avec conservation de la virgule dans un libellé. `territoire` compare un libellé déclaré du registre, sans couvrir ni évaluer un territoire. La disponibilité SU-4 reste indépendante. Le total global de paires se recalcule depuis les liens actifs. `Server-Timing` donne la durée de la lecture et du croisement.
 

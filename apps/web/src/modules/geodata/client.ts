@@ -237,6 +237,10 @@ export interface FournisseursRecus {
 export interface ProjectionsSourceRecues {
   regroupements: { registreRevision: string } | null;
   references?: { id: string; natures: { code: string | null; provenance: string }[] }[];
+  metier?: {
+    statut: string | null;
+    domaines: { code: string; nom: string; rattachements: { sousFamille: string; famille: string; regle: string; etat: string }[] }[];
+  };
   natures?: { code: string | null; libelle: string | null }[];
   referentiels?: { nom: string; referentiel: string; sousFamilles: string[] }[];
 }

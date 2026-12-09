@@ -112,6 +112,24 @@ describe("SRC-0d — import des regroupements Source", () => {
     expect(generation?.valeurs.at(-1)).toBe("proposition_soumise_validation");
   });
 
+  it("importe la matrice validée comme une nouvelle génération et conserve la règle métier", async () => {
+    const livraison = fichiers();
+    const proposition = documents().metier;
+    const initial = await chargerRegroupementsDans(executeur().client, livraison);
+    const ex = executeur({ precedent: initial.empreinte });
+    livraison.metier = json({
+      ...proposition, schema: "fadi/vue-metier/1", statut: "validee",
+      validation: { date: "2026-12-09", origine: "Décision d’essai", blob_proposition: blob },
+      rattachements: [{ ...proposition.rattachements[0], regle: "exception explicite" }],
+    });
+    const validee = await chargerRegroupementsDans(ex.client, livraison);
+    expect(validee.empreinte).not.toBe(initial.empreinte);
+    expect(ex.lignes("geodata_registre_projection_metier")).toEqual([
+      { sous_famille: "A04.01", domaine: "M01", regle: "exception explicite", etat: "validé" },
+    ]);
+    expect(ex.insertions().find((r) => r.sql.includes("statut_metier"))?.valeurs.at(-1)).toBe("validee");
+  });
+
   it("relit le même chargement sans ajouter d’archive, de génération ou de journal", async () => {
     const livraison = fichiers();
     const initial = await chargerRegroupementsDans(executeur().client, livraison);
