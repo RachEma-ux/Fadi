@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type RegistreSourcesRecu } from "../client";
+import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
 import { Disponibilite, type ZoneDisponibilite } from "./Disponibilite";
 
@@ -55,7 +56,10 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const filtresActifs = !!(domaine || famille || sous || preuve || texte);
 
   return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel>
-    <h2>Source</h2>
+    <div className="gd-source-guide-entete">
+      <h2>Source</h2>
+      <GuideSource contexte={mode === "registre" ? "Sources (registre)" : mode === "disponibilite" ? "Données" : "Couches publiées"} />
+    </div>
     <p><strong>Territoire sélectionné</strong> : <span translate={territoire ? "no" : undefined}>{territoire ?? "Aucun territoire sélectionné"}</span></p>
     <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
     <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
