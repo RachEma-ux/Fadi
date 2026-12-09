@@ -1195,6 +1195,7 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     const panneau = page.locator("[data-gd-source-panel]");
     const compte = page.locator("[data-gd-source-compte]");
     const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
+    const zoomAvantSource = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.waitFor();
     const vues = panneau.locator(".gd-source-modes button");
@@ -1324,6 +1325,10 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     check("Source (téléphone 390 px) : carte au-dessus, catalogue dessous, aucun défilement horizontal", !!carteTel && !!boiteTel && boiteTel.y >= carteTel.y + carteTel.height - 2 && boiteTel.width <= 391 && !debordement, JSON.stringify({ carteTel, boiteTel, debordement }));
     if (taille) await page.setViewportSize(taille);
     await ongletPage("cartes", /\/geodata(#.*)?$/);
+    await page.waitForFunction((zoom) => document.querySelector("[data-gd-zoom]")?.getAttribute("data-gd-zoom") === zoom,
+      zoomAvantSource, { timeout: 5000 }).catch(() => undefined);
+    check("Source : retour au zoom de la carte avant le globe",
+      (await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom")) === zoomAvantSource);
   }
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);

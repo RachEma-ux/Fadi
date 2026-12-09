@@ -60,6 +60,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.keyboard.enable();
 
   let pret = false;
+  let globeVoulu = false;
   let enAttente: (() => void) | null = null;
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
@@ -69,18 +70,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   const sourcesRegroupees = new Map<string, boolean>();
   let fondCourant = "neutre";
 
-  carte.on("load", () => {
-    carte.addSource("gd-zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-trace", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-territoire", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-entite", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-terrain-couvertures", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-terrain-repere", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const poserSourcesLocales = () => {
+    for (const id of ["gd-zones", "gd-trace", "gd-territoire", "gd-entite", "gd-terrain-couvertures", "gd-terrain-repere"]) {
+      if (!carte.getSource(id)) carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    }
+  };
+  const reprendreRendu = () => {
+    poserSourcesLocales();
     pret = true;
     enAttente?.();
     enAttente = null;
     ev.surEmprise?.();
-  });
+  };
+  carte.on("load", reprendreRendu);
   carte.on("resize", () => ev.surEmprise?.());
   let fondSignale: string | null = null;
   carte.on("error", (e) => {
@@ -101,9 +103,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Tuiles d'une couche refusées (P2) : avis sur cette couche seulement, jamais une panne de toute la carte.
     if (m?.status === 404 || m?.status === 403) ev.surRefusTuiles?.(sid, m.status);
   });
-  conteneur.addEventListener("webglcontextlost", () => ev.surErreur("Le rendu graphique (WebGL) a été perdu : la recherche, la table et les fiches restent disponibles."), true);
-  // Contexte rendu par le navigateur (P2) : MapLibre le recrée ; la page repose son état par la génération du moteur.
-  carte.on("webglcontextrestored", () => ev.surRestauration?.());
+  conteneur.addEventListener("webglcontextlost", () => {
+    pret = false;
+    ev.surErreur("Le rendu graphique (WebGL) a été perdu : la recherche, la table et les fiches restent disponibles.");
+  }, true);
+  // MapLibre recrée son style de manière asynchrone après la restauration du contexte.
+  carte.on("webglcontextrestored", () => {
+    const restaurer = () => {
+      reprendreRendu();
+      ev.surRestauration?.();
+    };
+    if (carte.isStyleLoaded()) restaurer();
+    else carte.once("style.load", restaurer);
+  });
   // État d'affichage par couche (P3-4) : relevé quand la carte est au repos (toutes les tuiles visibles chargées) et quand
   // une source charge ; signalé seulement s'il change. Une couche masquée n'a pas d'état.
   let etatsSignales = "";
@@ -709,7 +721,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (pret) f(); else carte.once("load", f);
     },
     definirGlobe(actif) {
+      globeVoulu = actif;
       const f = () => {
+        if (actif !== globeVoulu) return;
         carte.setProjection({ type: actif ? "globe" : "mercator" });
         carte.setSky(actif ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
         if (actif) carte.jumpTo({ zoom: Math.min(carte.getZoom(), 1.5), bearing: 0, pitch: 0 });

@@ -32,6 +32,9 @@ leur espace et leur territoire de création. Les acquisitions existantes conserv
   Le rattachement temporaire de la fixture a été retiré à la fin.
 - SU-7 avec KML synthétique. Le site privé garde son cadrage pendant la consultation de Source.
   La recette s’est terminée sans requête externe pendant l’activation, puis le site d’essai a été retiré.
+- Régression de la carte. Le passage par le globe rend le zoom et la caméra de la carte à la sortie
+  de Source. Une perte réelle du contexte WebGL, provoquée dans Chromium, laisse les vues Source
+  accessibles et la restauration attend la reconstruction du style MapLibre.
 - Fournisseurs. La révision concurrente a produit HTTP 200/409, le rôle non habilité HTTP 403.
   Le contrôle SU-5 couvre séparément le droit de téléchargement manquant et la couverture
   non vérifiée. Ces contrôles utilisent des données d’essai.

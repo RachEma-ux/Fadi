@@ -567,6 +567,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   sourceActive.current = globeSourceActif;
   const recherchePaysSource = useRef(0);
   const [rotationSource, setRotationSource] = useState(true);
+  const [cameraGlobe, setCameraGlobe] = useState<Composition["camera"] | null>(null);
+  const restitutionCamera = useRef(false);
   const cliquerGlobe = (lon: number, lat: number) => {
     const jeton = ++recherchePaysSource.current;
     const paysInitial = contexteClic.current.paysCourant;
@@ -664,7 +666,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           surEtatsCouches: (e, n) => { setEtatsCouches(new Map(e)); setNombresVus(new Map(n)); },
           // Terrain (TER-09) : tuiles en chargement ou indisponibles, dites dans le panneau Terrain.
           surEtatTerrain: (e) => terrainRef.current.setTuiles(e),
-          surDeplacement: (camera) => setComposition((c) => (c.camera.lon === camera.lon && c.camera.lat === camera.lat && c.camera.zoom === camera.zoom && c.camera.cap === camera.cap ? c : { ...c, camera })),
+          surDeplacement: (camera) => {
+            if (restitutionCamera.current) return;
+            if (sourceActive.current) {
+              setCameraGlobe(camera);
+              return;
+            }
+            setComposition((c) => (c.camera.lon === camera.lon && c.camera.lat === camera.lat && c.camera.zoom === camera.zoom && c.camera.cap === camera.cap ? c : { ...c, camera }));
+          },
           surClic: (objets, p, nbClics) => clicRef.current(objets, p, nbClics),
           surTrace: (o, s) => setTrace({ outil: o, sommets: [...s] }),
           surTraceTermine: (o, s) => finirTraceRef.current(o, s, "dessin"),
@@ -1273,8 +1282,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     carte.definirGlobe(true);
     return () => {
       if (moteur.current !== carte) return;
-      carte.definirGlobe(false);
-      carte.allerA(camera);
+      restitutionCamera.current = true;
+      try {
+        carte.definirGlobe(false);
+        carte.allerA(camera);
+      } finally {
+        restitutionCamera.current = false;
+      }
     };
   }, [globeSourceActif, generation]);
   useEffect(() => {
@@ -1282,7 +1296,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (centre) moteur.current?.allerA({ lon: centre[0], lat: centre[1], zoom: 1.5, cap: 0 });
   }, [globeSourceActif, contoursSource, paysCourant, generation]);
   useEffect(() => {
-    if (!globeSourceActif || !rotationSource) return;
+    if (!globeSourceActif || !rotationSource || etatMoteur.cas !== "pret") return;
     const mouvementReduit = window.matchMedia("(prefers-reduced-motion: reduce)");
     const rotation = window.setInterval(() => {
       const carte = conteneurCarte.current;
@@ -1291,7 +1305,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       if (!document.hidden && !mouvementReduit.matches && carte && !focusSource) moteur.current?.tournerGlobe();
     }, 1000);
     return () => window.clearInterval(rotation);
-  }, [globeSourceActif, rotationSource]);
+  }, [globeSourceActif, rotationSource, etatMoteur.cas]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
@@ -1340,6 +1354,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Zone des onglets du tableau de bord : l'entité sélectionnée sur la carte, sinon le niveau courant de la barre
   // territoriale, sinon rien (zone nationale de la définition en base).
   const dernierNiveau = chemin[chemin.length - 1];
+  const zoomCarte = (globeSourceActif ? cameraGlobe?.zoom : null) ?? composition.camera.zoom;
   const zoneCarte = useMemo<ZoneCarte | null>(() => (entite ? { pays: paysCourant, rang: entite.rang, code: entite.code, nom: entite.nom, coucheId: entite.coucheId ?? null }
     : dernierNiveau ? { pays: paysCourant, rang: dernierNiveau.rang, code: dernierNiveau.code, nom: dernierNiveau.nom, coucheId: dernierNiveau.coucheId || null } : null), [entite, dernierNiveau, paysCourant]);
 
@@ -1423,7 +1438,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               {onglet === "legende" && <PanneauLegende composition={composition} couches={couchesConnues} categories={categories} colorations={legendesLues} />}
           </div>
         </aside>}
-        <main className="gd-carte" aria-label="Carte" data-gd-zoom={composition.camera.zoom.toFixed(2)}>
+        <main className="gd-carte" aria-label="Carte" data-gd-zoom={zoomCarte.toFixed(2)}>
           <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
             onPointerDown={globeSourceActif ? () => setRotationSource(false) : undefined}
             onWheel={globeSourceActif ? () => setRotationSource(false) : undefined} />
@@ -1474,7 +1489,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
           {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}
-          {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${composition.camera.zoom.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{composition.camera.zoom.toFixed(1).replace(".", ",")}</span></p>}
+          {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${zoomCarte.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{zoomCarte.toFixed(1).replace(".", ",")}</span></p>}
           {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
             decalee={panneauOuvert} onFermer={() => setConsigneEcartee(true)}
             onCatalogue={() => { setConsigneEcartee(true); ouvrirOnglet("catalogue"); }} onChercher={() => { setConsigneEcartee(true); basculerRecherche(true); }} />}

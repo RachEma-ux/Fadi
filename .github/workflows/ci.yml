@@ -89,6 +89,8 @@ jobs:
         run: npm run test:db-guard
       - if: ${{ steps.perimetre.outputs.studio == 'true' }}
         run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       # Installation bornée (10 min par essai, 3 essais) : un miroir figé ne bloque plus le job jusqu'à son annulation.
       - name: Installer le Chromium attendu par Playwright
         if: ${{ steps.perimetre.outputs.studio == 'true' }}
