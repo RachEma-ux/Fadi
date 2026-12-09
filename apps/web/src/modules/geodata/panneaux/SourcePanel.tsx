@@ -36,7 +36,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const [qPublie, setQPublie] = useState("");
   const [publication, setPublication] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
-  const [famillePubliee, setFamillePubliee] = useState("");;
+  const [famillePubliee, setFamillePubliee] = useState("");
   const [q, setQ] = useState(""), [texte, setTexte] = useState("");
   const [domaine, setDomaine] = useState(""), [famille, setFamille] = useState(""), [sous, setSous] = useState(""), [preuve, setPreuve] = useState("");
   const [projectionsRecues, setProjections] = useState<ProjectionsSourceRecues | "erreur" | null>(null);
@@ -49,15 +49,16 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const projections = projectionsRecues && projectionsRecues !== "erreur" &&
     projectionsRecues.regroupements?.registreRevision === registre?.empreinte ? projectionsRecues : null;
   const cibleRegistre = mode === "registre" ? source : null;
-  const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null } | null>(null);
+  const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null; erreur: boolean } | null>(null);
   useEffect(() => {
     if (!cibleRegistre) return;
     let vivant = true;
+    setReferencesCible(null);
     api.registreSources().then(({ registre }) => {
-      if (vivant) setReferencesCible({ id: cibleRegistre, source: registre?.sources.find((s) => s.id === cibleRegistre) ?? null });
-    }).catch(() => { if (vivant) setReferencesCible({ id: cibleRegistre, source: null }); });
+      if (vivant) setReferencesCible({ id: cibleRegistre, erreur: false, source: registre?.sources.find((s) => s.id === cibleRegistre) ?? null });
+    }).catch(() => { if (vivant) setReferencesCible({ id: cibleRegistre, erreur: true, source: null }); });
     return () => { vivant = false; };
-  }, [cibleRegistre]);
+  }, [cibleRegistre, reessai]);
   const referenceCible = referencesCible?.id === cibleRegistre ? referencesCible : null;
   const [regroupement, setRegroupement] = useState<"domaine" | "famille" | "nature">("domaine");
   const [nature, setNature] = useState("");
@@ -155,7 +156,8 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     {mode === "registre" ? <>
       {source && <button type="button" onClick={() => setSource(null)}>Revenir aux résultats</button>}
       {source && !referenceCible && <p role="status">Chargement du registre…</p>}
-      {source && referenceCible && !referenceCible.source && <p role="status">Référence indisponible.</p>}
+      {source && referenceCible?.erreur && etat !== "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}
+      {source && referenceCible && !referenceCible.erreur && !referenceCible.source && <p role="status">Référence indisponible.</p>}
       <p>Le registre n’active aucun connecteur.</p>
       {etat === "chargement" && <p role="status">Chargement du registre…</p>}
       {etat === "erreur" && <div role="alert"><p>Impossible de lire le registre.</p><button type="button" onClick={() => setReessai((n) => n + 1)}>Réessayer</button></div>}

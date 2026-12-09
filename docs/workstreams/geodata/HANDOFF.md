@@ -315,3 +315,5 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
 ### Suite de la PR #790
 
 Rejouer la recette GeoData avec le correctif de synchronisation P3-4 et contrôler le stockage des artefacts Actions. Le témoin local Chromium a réussi. L8-A et L8-B restent bloqués avant lecture du SHA servi en préproduction.
+
+Sur `7bc1c8f27`, les étapes GeoData, terrain et SU-7 du [job navigateur](https://github.com/RachEma-ux/Fadi/actions/runs/48374378254/job/148555021922) ont réussi. Le contrôle Codex, tentative 3, a encore rencontré le quota après nettoyage. Le correctif suivant permet de réessayer la lecture d’une référence ouverte depuis Données.

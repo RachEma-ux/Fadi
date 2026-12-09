@@ -521,3 +521,5 @@ aucune scène 3D GeoData ni carte Studio « Analyse du Site de Projet » dans le
 ### Reprise du 9 décembre — PR #790
 
 Sur `05130ff6`, le job validate a réussi. La recette GeoData a obtenu 6/6 objets sur la vue finale mais a rejeté deux réponses intermédiaires. Le témoin Chromium P3-4 vérifie maintenant que la mutation du zoom est horodatée avant la lecture différée du test. Le quota GitHub Actions a également bloqué le dépôt des artefacts. La sonde de préproduction /version retourne HTTP 401.
+
+La recette de zoom corrigée, le parcours GeoData, le terrain et SU-7 ont réussi dans le job 148555021922 sur `7bc1c8f27`. Le 9 décembre à 18 h 57 UTC, GitHub a de nouveau refusé l’envoi d’artefact pour dépassement du quota. Une erreur de lecture de la fiche ciblée dans Sources affiche désormais une alerte et permet une nouvelle lecture en conservant la sélection.
