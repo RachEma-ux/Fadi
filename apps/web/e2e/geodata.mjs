@@ -1159,22 +1159,12 @@ if (await page.locator("[data-gd-panneau]").count()) await page.locator("[data-g
 await page.waitForTimeout(1200);
 const canevas = await page.locator(".maplibregl-canvas").boundingBox();
 const xClic = canevas.x + canevas.width * 0.35, yClic = canevas.y + canevas.height * 0.5;
-const zoomAvantClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.click(xClic, yClic);
 await attendreSelection("2:1001");
 await page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }).catch(() => undefined);
 check("clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en base), fiche ouverte, aucune couche ajoutée", (await selectionCourante()) === "2:1001" && (await page.locator("[data-gd-fiche='1001']").count()) === 1 && (await page.locator("[data-gd-couche-active]").filter({ hasText: "Provinces synthétiques (test)" }).count()) === 0, await selectionCourante());
 await page.waitForTimeout(650);
-// Tester la série complète au point déjà identifié, avant tout changement de cadrage.
-const lectureTriple = page.waitForResponse((r) => new URL(r.url()).pathname === "/geodata/api/territoires/ZZ/point" && r.ok());
-await page.mouse.click(xClic, yClic, { clickCount: 3 });
-await lectureTriple;
-await attendreSelection("1:1");
-check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
-await page.waitForTimeout(650);
-await page.mouse.click(xClic, yClic);
-await attendreSelection("2:1001");
-await page.waitForTimeout(650);
+const zoomAvantClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.dblclick(xClic, yClic);
 await attendreSelection("1:1");
 await page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -1184,6 +1174,18 @@ check("fiabilité déclarée (D-GD-51) : sans indice déclaré par la source, la
 const zoomApresClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 check("clics : le double-clic ne zoome plus", zoomApresClics === zoomAvantClics, `${zoomAvantClics} → ${zoomApresClics}`);
 check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) === "true" && !(await page.locator("[data-gd-territoires]").isHidden()));
+
+// Repartir de la province au même point avant tout changement de taille de la carte.
+await page.waitForTimeout(650);
+await page.mouse.click(xClic, yClic);
+await attendreSelection("2:1001");
+check("clics, carte vierge : province sélectionnée avant le triple clic", (await selectionCourante()) === "2:1001");
+await page.waitForTimeout(650);
+const lectureTriple = page.waitForResponse((r) => new URL(r.url()).pathname === "/geodata/api/territoires/ZZ/point" && r.ok());
+await page.mouse.click(xClic, yClic, { clickCount: 3 });
+await lectureTriple;
+await attendreSelection("1:1");
+check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
 
 // --- Onglets (D-GD-37) : une adresse par onglet, carte conservée, zone = sélection de la carte, valeurs lues en base ---
 {
