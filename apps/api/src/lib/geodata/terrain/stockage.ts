@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { chmod, copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
 export const DOSSIERS_TERRAIN = ["depot", "travail", "originaux", "derives", "exports"] as const;
@@ -74,6 +74,21 @@ export class StockageTerrain {
     const p = resolve(this.racine, cle);
     if (!p.startsWith(this.racine + sep)) throw new ErreurStockage("Clé de stockage hors du volume terrain.");
     return p;
+  }
+
+  /** Noms des répertoires présents sous `exports/` (un par export), relus pour la réconciliation des tours interrompus. */
+  async repertoiresExports(): Promise<string[]> {
+    return (await readdir(join(this.racine, "exports"), { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => e.name);
+  }
+
+  /** Entrées d'un répertoire d'export (une par prise depuis B5, `exports/<id>/<tentative>` ; fichiers d'avant B5). */
+  async entreesExport(id: string): Promise<string[]> {
+    return readdir(join(this.racine, "exports", id)).catch((e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return []; throw e; });
+  }
+
+  /** Retire `exports/<id>` s'il est vide ; laissé en place s'il contient encore une prise plus récente. */
+  async retirerRepertoireExportVide(id: string): Promise<void> {
+    await rmdir(join(this.racine, "exports", id)).catch((e: NodeJS.ErrnoException) => { if (e.code !== "ENOENT" && e.code !== "ENOTEMPTY" && e.code !== "EEXIST") throw e; });
   }
 
   /** Octets occupés par tout le volume terrain (dépôt, travail, originaux, dérivés) : base du quota (TER-D7). */

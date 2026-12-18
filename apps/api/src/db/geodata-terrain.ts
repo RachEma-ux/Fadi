@@ -47,7 +47,7 @@ import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, traiterUneExecution } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
-import { expirerExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -280,7 +280,18 @@ async function principal(): Promise<void> {
               console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
             }
           }
-          while (await traiterUnExport(client, stockage())) n++;
+          // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
+          // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
+          // exports du tour (revue de Codex A sur #753).
+          try {
+            const orphelins = await reconcilierExports(client, stockage());
+            if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
+          } catch (e) {
+            if (connexionPerdue(e)) throw e;
+            console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
+          }
+          // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
+          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
         }),

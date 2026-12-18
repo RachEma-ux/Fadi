@@ -5,7 +5,8 @@
  *   importé comme fond ; non calé, la commande refuse et le dit ;
  * - calé par deux points (longueur), la commande (Ctrl+Maj+Espace, Maj+B, Q) détecte hors du fil principal : 5 murs
  *   proposés un par un, épaisseur au cm, écart au trait au mm, propositions dessinées sur le fond ;
- * - Entrée accepte (un mur et sa fenêtre, un pas), Suppr rejette, Tab passe ; réglage illisible refusé ; Annuler revient
+ * - les largeurs de baies viennent des pixels calés du PNG, sans calque ; Entrée accepte un mur et ses baies en un pas ;
+ * - Suppr rejette sans pas, Tab passe ; réglage illisible refusé ; Annuler revient
  *   (la proposition redevient à accepter, Rétablir la rend acceptée) ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
@@ -160,6 +161,15 @@ const lignes = () => panneau.locator("[data-planche-murs-scan-ligne]").evaluateA
 let l = await lignes();
 check("5 murs proposés : 4 de 0,30 m, une cloison de 0,10 m ; le premier en cours", l.length === 5 && l.filter((x) => x.e === 0.3).length === 4 && l.filter((x) => x.e === 0.1).length === 1 && l[0].etat === "en-cours" && l.slice(1).every((x) => x.etat === "a-venir"), JSON.stringify(l.map((x) => [x.id, x.e, x.l.toFixed(2), x.baies])));
 check("une porte et une fenêtre relevées", l.flatMap((x) => x.baies).sort().join(",") === "fenetre,porte");
+const largeurBaieTemoin = { porte: 0.90, fenetre: 1.60 };
+for (const [genre, largeur] of Object.entries(largeurBaieTemoin)) {
+  const baie = panneau.locator(`[data-planche-murs-scan-baie='${genre}']`);
+  const texte = (await baie.count()) === 1 ? (await baie.textContent()) ?? "" : "";
+  check(`largeur mesurée dans le PNG (${genre}) : ${largeur.toFixed(2)} m`,
+    // Jeton numérique complet (« Porte 0,90 m ») : une sous-chaîne accepterait aussi « 10,90 » (revue Codex de #760).
+    // Le signe fait partie du jeton (revue #760) : « -0,90 » ou « −0,90 » ne passent pas pour « 0,90 ».
+    (texte.match(/[-\u2212]?\d+(?:,\d+)?\s*m\b/g) ?? []).map((x) => x.replace(/\s*m$/, "")).join("|") === largeur.toFixed(2).replace(".", ","), texte);
+}
 check("écart au trait affiché au mm (sous 5 mm)", l.every((x) => x.ecart < 5));
 check("propositions dessinées sur le fond : une en cours, quatre à venir", JSON.stringify(await page.evaluate(() => window.fadiPlanche.propositionsMurs())) === JSON.stringify({ "a-venir": 4, courante: 1, baies: l[0].baies.length }), JSON.stringify(await page.evaluate(() => window.fadiPlanche.propositionsMurs())));
 check("détection : rien n'est modifié", (await murs()).length === 0);
@@ -173,7 +183,12 @@ await page.keyboard.press("Enter");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasAvant);
 let w = await murs();
 check("Entrée accepte : un mur de la Planche, épaisseur relevée, un pas", w.length === 1 && w[0].epaisseur === premier.e && Math.abs(w[0].axe[0].z - f.altitude) < 1e-9, JSON.stringify(w.map((x) => [x.epaisseur, x.hauteur])));
-check("sa baie posée dans le mur", (w[0].baies ?? []).length === premier.baies.length && (w[0].baies ?? []).every((b, i) => b.genre === premier.baies[i]));
+const baiesPosees = w[0]?.baies ?? [];
+check("ses ouvertures issues du raster sont réellement posées dans le mur, aux largeurs relevées",
+  premier.baies.length > 0 && baiesPosees.length === premier.baies.length &&
+    baiesPosees.every((b, i) => b.genre === premier.baies[i] && Math.abs(b.largeur - largeurBaieTemoin[b.genre]) < 1e-6),
+  JSON.stringify(baiesPosees.map((b) => [b.genre, b.largeur])));
+const murTemoin = w[0]?.id;
 check("message : mur accepté, écart au trait, proposition suivante", /Mur 1 accepté \(0,30 × .* m, écart au trait \d+ mm\) · proposition suivante : mur 2/.test(await message()), await message());
 l = await lignes();
 check("ligne 1 « accepté », ligne 2 en cours", l[0].etat === "accepte" && l[1].etat === "en-cours");
@@ -182,14 +197,16 @@ check("ligne 1 « accepté », ligne 2 en cours", l[0].etat === "accepte" && l[1
 await panneau.focus();
 await page.keyboard.press("Delete");
 await page.waitForFunction(() => document.querySelector("[data-planche-murs-scan-ligne='m2']")?.getAttribute("data-etat") === "rejete");
-check("Suppr rejette : rien n'est posé", (await murs()).length === 1 && /Mur 2 rejeté/.test(await message()));
+check("Suppr rejette : rien n'est posé ni ajouté à l'historique",
+  (await murs()).length === 1 && (await pas()) === pasAvant + 1 && /Mur 2 rejeté/.test(await message()));
 await panneau.focus();
 await page.keyboard.press("Tab");
 await page.waitForFunction(() => document.querySelector("[data-planche-murs-scan-ligne='m4']")?.getAttribute("data-etat") === "en-cours");
 check("Tab passe à la suivante : le mur 3 reste à venir", (await lignes())[2].etat === "a-venir");
+const avantSecond = await pas();
 await panneau.locator("[data-planche-murs-scan-accepter]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 2);
-check("Accepter (bouton) : second mur posé", (await lignes())[3].etat === "accepte");
+check("Accepter (bouton) : second mur posé, en un seul pas", (await lignes())[3].etat === "accepte" && (await pas()) === avantSecond + 1);
 check("propositions dessinées : deux acceptées", (await page.evaluate(() => window.fadiPlanche.propositionsMurs()))?.acceptees === 2);
 await page.screenshot({ path: `${OUT}/scan-acceptes.png` });
 
@@ -205,7 +222,11 @@ await panneau.locator("[data-planche-murs-scan-fermer]").click();
 await vue.focus();
 await page.keyboard.press("Control+Z");
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 1);
-check("Annuler : le dernier mur accepté est retiré", (await murs()).length === 1);
+const apresRetrait = await murs();
+check("Annuler : le dernier mur accepté est retiré, le mur témoin et ses baies restent, retour au pas précédent",
+  apresRetrait.length === 1 && apresRetrait[0].id === murTemoin &&
+    JSON.stringify(apresRetrait[0].baies ?? []) === JSON.stringify(baiesPosees) &&
+    (await pas()) === avantSecond);
 // Relecture #620 : la décision suit l'historique ; le mur annulé redevient une proposition à accepter, Rétablir la rend acceptée.
 await ouvrir();
 await page.waitForSelector("[data-planche-murs-scan='pret']", { timeout: 20000 });
