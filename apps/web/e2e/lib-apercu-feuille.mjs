@@ -37,18 +37,42 @@ export const boiteApercuStable = async (page, img) => {
   return img.boundingBox();
 };
 
+/**
+ * Relevé de la mise en page autour de l'aperçu (E-16, diagnostic du décalage de ~21,6 px vu en CI seulement) : pour
+ * l'aperçu et chacun de ses ancêtres, position haute et défilement ; pour chaque frère qui le précède, sa hauteur. Sert
+ * à nommer, dans le message d'échec, l'élément apparu ou le défilement qui a déplacé l'aperçu.
+ */
+const releveMiseEnPage = (img) => {
+  const nom = (n) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ""}${[...n.attributes].filter((a) => a.name.startsWith("data-")).map((a) => `[${a.name}${a.value ? `=${a.value.slice(0, 24)}` : ""}]`).join("")}${typeof n.className === "string" && n.className ? `.${n.className.trim().split(/\s+/).slice(0, 2).join(".")}` : ""}`;
+  const releve = {};
+  for (let n = img, rang = 0; n && n.nodeType === 1; n = n.parentElement, rang++) {
+    releve[`ancetre ${rang} ${nom(n)}`] = `haut ${Math.round(n.getBoundingClientRect().top * 10) / 10} defile ${n.scrollTop}`;
+    for (let f = n.previousElementSibling; f; f = f.previousElementSibling) releve[`frere ${rang} ${nom(f)}`] = `hauteur ${Math.round(f.getBoundingClientRect().height * 10) / 10}`;
+  }
+  releve.fenetre = `defile ${window.scrollY}`;
+  return releve;
+};
+
+const differencesMiseEnPage = (avant = {}, apres = {}) => {
+  const cles = new Set([...Object.keys(avant), ...Object.keys(apres)]);
+  return [...cles].filter((c) => avant[c] !== apres[c] && !c.startsWith("ancetre 0 ")).map((c) => `${c} : ${avant[c] ?? "absent"} → ${apres[c] ?? "absent"}`).slice(0, 12);
+};
+
 /** Clic sur l'aperçu à un point de la feuille en millimètres (feuille de `largeur` × `hauteur` mm). */
 export const cliquerApercu = async (page, img, x, y, largeur, hauteur) => {
   const ib = await boiteApercuStable(page, img);
   // Boîte de l'aperçu relevée au moment même où le clic arrive (écouteur posé avant le geste) : un aperçu déplacé
   // entre la mesure et le clic fausse le point reçu ; le dire ici plutôt que par une mesure fausse plus loin.
-  await img.evaluate((el) => {
+  await img.evaluate((el, releve) => {
+    window.__releveMiseEnPage = new Function(`return (${releve})`)();
+    window.__miseEnPageAvant = window.__releveMiseEnPage(el);
     window.__boiteAuClic = null;
-    el.addEventListener("click", () => { const r = el.getBoundingClientRect(); window.__boiteAuClic = { x: r.left, y: r.top, width: r.width, height: r.height }; }, { capture: true, once: true });
-  });
+    el.addEventListener("click", () => { const r = el.getBoundingClientRect(); window.__boiteAuClic = { x: r.left, y: r.top, width: r.width, height: r.height, miseEnPage: window.__releveMiseEnPage(el) }; }, { capture: true, once: true });
+  }, releveMiseEnPage.toString());
   await img.click({ position: { x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height } });
   const auClic = await page.evaluate(() => window.__boiteAuClic);
   if (auClic && (Math.abs(auClic.y - ib.y) > 0.5 || Math.abs(auClic.x - ib.x) > 0.5 || Math.abs(auClic.height - ib.height) > 0.5)) {
-    throw new Error(`aperçu de feuille déplacé entre la mesure et le clic : ${JSON.stringify(ib)} → ${JSON.stringify(auClic)}`);
+    const avant = await page.evaluate(() => window.__miseEnPageAvant);
+    throw new Error(`aperçu de feuille déplacé entre la mesure et le clic : ${JSON.stringify(ib)} → ${JSON.stringify({ x: auClic.x, y: auClic.y, width: auClic.width, height: auClic.height })} ; changements de mise en page : ${JSON.stringify(differencesMiseEnPage(avant, auClic.miseEnPage))}`);
   }
 };
