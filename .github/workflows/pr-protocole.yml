@@ -19,7 +19,7 @@ permissions:
 jobs:
   protocole:
     name: PR — protocole Studio (PR-01 à PR-06, PR-09)
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
