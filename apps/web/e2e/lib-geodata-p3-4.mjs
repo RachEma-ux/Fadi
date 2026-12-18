@@ -33,6 +33,17 @@ export function empriseDemandeeVue(url) {
   return emprise[0] < emprise[2] && emprise[1] < emprise[3] && emprise[1] > -90 && emprise[3] < 90 ? emprise : null;
 }
 
+/**
+ * Emprise que l’API renvoie pour une emprise demandée : `/couches/:id/vue` la borne au monde Web Mercator
+ * (même règle que `bornerEmprise` de @parcours/geodata-model). Une vue très élargie dépasse ±180° / ±85,05°.
+ */
+export function empriseServieVue(emprise) {
+  if (!emprise) return null;
+  const [o, s, e, n] = emprise;
+  const bornee = [Math.max(-180, o), Math.max(-85.05, s), Math.min(180, e), Math.min(85.05, n)];
+  return bornee[0] < bornee[2] && bornee[1] < bornee[3] ? bornee : null;
+}
+
 const RADIAN = Math.PI / 180;
 const latitudeMercator = (latitude) => Math.asinh(Math.tan(latitude * RADIAN));
 

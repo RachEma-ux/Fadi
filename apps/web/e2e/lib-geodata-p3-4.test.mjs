@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { observerRelectureVue } from "./lib-geodata-p3-4.mjs";
+import { empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
 const VUE_INITIALE = { zoom: "10.00", emprise: [-2, -2, 2, 2] };
 const EMPRISE_ELARGIE = [-4, -3.997565, 4, 3.997565];
@@ -76,4 +76,11 @@ test("un échec HTTP sur la vue cible reste observable", async () => {
   const echec = reponse(EMPRISE_ELARGIE, { statut: 500 });
   assert.equal(await temoin.recevoir(echec), true);
   assert.equal((await observation).status(), 500);
+});
+
+test("l’emprise servie est l’emprise demandée bornée au monde Web Mercator, comme l’API", () => {
+  assert.deepEqual(empriseServieVue([-2, -2, 2, 2]), [-2, -2, 2, 2]);
+  assert.deepEqual(empriseServieVue([-200.5, -86, 190, 87.2]), [-180, -85.05, 180, 85.05]);
+  assert.equal(empriseServieVue([181, 0, 190, 1]), null);
+  assert.equal(empriseServieVue(null), null);
 });

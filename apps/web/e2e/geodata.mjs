@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
+import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -480,7 +480,8 @@ const reponseVueP34 = await observerRelectureVue(page, idCoucheSynthetique, dern
   return zoomFinalP34;
 });
 const vueFinaleP34 = reponseVueP34?.status() === 200 ? await reponseVueP34.json() : null;
-const empriseFinaleP34 = reponseVueP34 && empriseDemandeeVue(reponseVueP34.url());
+// L’API borne l’emprise demandée (±180°, ±85,05°) avant de la renvoyer : comparer à l’emprise bornée.
+const empriseFinaleP34 = reponseVueP34 && empriseServieVue(empriseDemandeeVue(reponseVueP34.url()));
 const empriseConfirmeeP34 = empriseFinaleP34?.every((coordonnee, i) => coordonnee === vueFinaleP34?.emprise?.[i]);
 const compteObserveP34 = await page.waitForFunction(({ id, total }) => {
   const compte = document.querySelector(`[data-gd-synthese-couche='${id}'] [data-gd-synthese-compte]`)?.getAttribute("data-gd-synthese-compte");
