@@ -18,6 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
+# tsc --noEmit d'apps/web atteint la limite par défaut du tas de Node (2 Go sur les runners) : main rouge le 7.12
+# (8903e129, OOM dans validate et toutes les tranches e2e). Même plafond que la construction de l'image (Dockerfile).
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
 jobs:
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
