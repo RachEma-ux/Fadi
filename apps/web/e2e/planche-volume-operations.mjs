@@ -45,8 +45,14 @@ try{
   const op0=await menuLeger.inputValue(), op1=op0==="intersection"?"union":"intersection";
   const n0=await pas();
   await menuLeger.selectOption(op1);
-  await cases.click();
-  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+2,n0);
+  // E-16 (rouge de main a4353c40) : au chargement à froid, le bandeau « calcul en cours » s'insère au-dessus de la liste
+  // et la décale (80 px mesurés), puis disparaît à l'issue. Un clic à la souris visé avant ce décalage tombe à l'ancienne
+  // place et le second geste n'est jamais fait. La case reçoit donc le geste au clavier (focus puis Espace), quelle que
+  // soit sa position à l'écran : c'est toujours le même geste « Active » rejoué par la file.
+  await cases.press("Space");
+  await p.waitForFunction(i=>window.fadiPlanche.pas()===i+2,n0).catch(async e=>{
+    throw new Error(`${e.message} — pas ${await pas()} (attendu ${n0+2}), en attente ${await liste.locator("[data-planche-volume-en-attente]").count()?await liste.locator("[data-planche-volume-en-attente]").getAttribute("data-planche-volume-en-attente"):"0"}`);
+  });
   assert.equal(await menuLeger.inputValue(),op1,"premier geste appliqué");
   assert.equal(await liste.locator('[data-planche-volume-active="false"]').count(),1,"second geste appliqué après le premier");
   assert.equal(await liste.locator("[data-planche-volume-en-attente]").count(),0,"plus aucun geste en attente");
