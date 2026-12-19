@@ -967,8 +967,8 @@ const COULEUR_BALISE_ELECTRICITE = "#c2410c";
 const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
 import { DialogueDeplier } from "./dialogue-deplier";
-import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, type CibleDepliage } from "@parcours/sandbox-planche-model";
-import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
+import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, relireApercuPatron, type ActionPatron, type CibleDepliage, type MotifDepliage } from "@parcours/sandbox-planche-model";
+import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
@@ -5419,8 +5419,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const changerSeuilsControle = (r: Partial<ReglagesControle>) => operer(t("planche.controle.seuils"), (m) => ({ modele: changerReglagesControle(m, r).modele }));
   const ciblesImpression = (): CibleImpression[] => {
-    const c = contexteDe(hist.present.modele, dans);
-    return selectionRef.current.flatMap((id): CibleImpression[] => c.occurrences[id] ? [{ genre: "objet", chemin: [...chemin, id] }] : c.faces[id] ? [{ genre: "face", chemin, id }] : []);
+    const modele = hist.present.modele;
+    const c = contexteDe(modele, dans);
+    const annotations = annotationsDe(modele.annotations);
+    return selectionRef.current.flatMap((id): CibleImpression[] => {
+      if (c.occurrences[id]) return [{ genre: "objet", chemin: [...chemin, id] }];
+      if (c.faces[id]) return [{ genre: "face", chemin, id }];
+      if (c.aretes[id]) return [{ genre: "arete", chemin, id }];
+      if (annotations.guides[id]) return [{ genre: "annotation", chemin: [], id }];
+      const cote = annotations.cotes[id];
+      if (cote) return [{ genre: "annotation", chemin: cote.chemin ?? [], id }];
+      const texte = annotations.textes[id];
+      if (texte) return [{ genre: "annotation", chemin: texte.genre === "repere" ? texte.chemin ?? [] : [], id }];
+      return [];
+    });
   };
   const montrerImpression = (mesh: MaillageImpression) => {
     const m = histRef.current.present.modele;
@@ -13707,9 +13719,56 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const o = occs.length === 1 ? c.occurrences[occs[0]!]! : null;
     return o && estGabarit(m, o.definition) ? { definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: o.id, chemin: [...cheminRef.current, o.id] } : null;
   };
+  const [pairePatron, setPairePatron] = useState<{ occurrence: string; cle: string } | null>(null);
+  const [focusLanguette, setFocusLanguette] = useState<{ occurrence: string; paire: string; demande: number } | null>(null);
+  const selectionFabrication = vue.selection ?? selectionRef.current;
+  const occurrencePatron = dans === undefined && selectionFabrication.length === 1 ? selectionFabrication[0] : undefined;
+  const patronCourant = useMemo(() => {
+    const m = hist.present.modele;
+    const o = occurrencePatron ? m.racine.occurrences[occurrencePatron] : undefined;
+    if (!o || o.verrouille || o.masquee) return null;
+    const apercu = relireApercuPatron(m, o.definition);
+    return apercu ? { modele: m, occurrence: o.id, paires: apercu.paires } : null;
+  }, [hist.present.modele, occurrencePatron]);
+  const pairePatronCourante = patronCourant?.paires.find(p => pairePatron && pairePatron.occurrence === occurrencePatron && pairePatron.cle === p.cle)
+    ?? patronCourant?.paires[0];
   const etatFabrication = () => {
     const c = contexteDe(hist.present.modele, dans);
-    return { lecture: readOnly, entites: selectionRef.current.filter((id) => c.faces[id] || c.occurrences[id]).length, gabarit: gabaritDecoupeChoisi() !== null };
+    return {
+      lecture: readOnly,
+      entites: selectionRef.current.filter((id) => c.faces[id] || c.occurrences[id]).length,
+      gabarit: gabaritDecoupeChoisi() !== null,
+      ...(patronCourant ? { patron: { paireReunie: pairePatronCourante?.reunie ?? null } } : {}),
+    };
+  };
+  const executerCommandePatron = (
+    id: IdCommandePatron, reglage?: Extract<ActionPatron, { type: "languette" }>["reglage"],
+  ): MotifDepliage | null => {
+    const avant = histRef.current;
+    const selection = selectionRef.current;
+    if (readOnly || masqueesRef.current.has(`commande:${id}`) || !patronCourant || !pairePatronCourante
+      || avant.present.modele !== patronCourant.modele || dansRef.current !== undefined
+      || selection.length !== 1 || selection[0] !== patronCourant.occurrence
+      || pairePatronCourante.reunie !== (id === "separer-patron")) return "objet";
+
+    if (id === "editer-languette" && reglage === undefined) {
+      setPanneau("info-entite");
+      setFocusLanguette(focus => ({ occurrence: patronCourant.occurrence, paire: pairePatronCourante.cle, demande: (focus?.demande ?? 0) + 1 }));
+      return null;
+    }
+    const paire = pairePatronCourante.cle;
+    const action: ActionPatron = id === "editer-languette"
+      ? { type: "languette", paire, reglage: reglage ?? null }
+      : { type: id === "reunir-patron" ? "reunir" : "separer", paire };
+    const r = appliquerActionPatronNatif(avant.present.modele, patronCourant.occurrence, action);
+    if (!r.ok) return r.raison;
+    if (r.modele !== avant.present.modele) {
+      poserHistorique(enregistrer(avant, r.modele, t("planche.patron.titre")));
+      rafraichir();
+    }
+    setFocusLanguette(null);
+    setPanneau("info-entite");
+    return null;
   };
   const motifFabrication = (e: unknown): string => (e instanceof ErreurFabrication ? t(`planche.fabrication.motif.${e.motif}` as "planche.fabrication.motif.rien", { nombre: "" }) : e instanceof Error ? e.message : String(e));
   /** Pose (ou repose, écart changé au champ Mesures) le gabarit : un pas d'historique ; on revient à la racine où il est posé. */
@@ -13801,6 +13860,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const executerFabrication = (id: IdCommandeFabrication) => {
     const d = disponibiliteFabrication(id, etatFabrication());
     if (!d.disponible) return setMessage(t(d.motif ?? "planche.fabrication.motif.rien"));
+    if (estCommandePatron(id)) {
+      const motif = executerCommandePatron(id);
+      if (motif) setMessage(t(`planche.deplier.err.${motif}`));
+      return;
+    }
     if (id === "deplier") {
       const avant=histRef.current.present.modele, ids=[...selectionRef.current];
       const c=cibleDepliage(avant,ids,cheminRef.current);
@@ -19183,16 +19247,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
                 return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })}
-                  {...(!readOnly&&!o.verrouille&&dansRef.current===undefined?{modifierPatron:(action)=>{
-                    const courant=histRef.current;
-                    if(courant.present.modele!==m||dansRef.current!==undefined||selectionRef.current.length!==1||selectionRef.current[0]!==occ)return "objet";
-                    const r=appliquerActionPatronNatif(m,occ,action);
-                    if(!r.ok)return r.raison;
-                    if(r.modele===m)return null;
-                    poserHistorique(enregistrer(courant,r.modele,t("planche.patron.titre")));
-                    rafraichir();
-                    return null;
-                  }}:{})} /> : null;
+                  {...(!readOnly && patronCourant?.occurrence === occ ? {
+                    commandesPatron: {
+                      paire: pairePatronCourante?.cle ?? null,
+                      choisirPaire: (cle) => { setPairePatron({ occurrence: occ, cle }); setFocusLanguette(null); },
+                      executer: executerCommandePatron,
+                      visible: (id) => !masquees.has(`commande:${id}`),
+                      focusLanguette: focusLanguette?.occurrence === occ && focusLanguette.paire === pairePatronCourante?.cle
+                        ? focusLanguette.demande : null,
+                    },
+                  } : {})} /> : null;
               }}
               coupe={(planId) => {
                 const plan = hist.present.modele.annotations?.plansDeCoupe[planId];

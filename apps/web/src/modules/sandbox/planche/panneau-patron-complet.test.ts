@@ -16,8 +16,23 @@ it("rend les deux bords numérotés et les contrôles uniquement pour un patron 
   expect(ro).toContain("data-patron-coupe");
   expect(ro).toContain("data-patron-pli");
   expect(ro).not.toContain("data-patron-liaison");
-  const rw = renderToStaticMarkup(createElement(PanneauPatronComplet, { patron: apercu.apercu, separateur: ",", modifier: () => null }));
+  const commandes = { paire: null, choisirPaire: () => undefined, executer: () => null, focusLanguette: null, visible: () => true };
+  const rw = renderToStaticMarkup(createElement(PanneauPatronComplet, { patron: apercu.apercu, separateur: ",", commandes }));
   expect(rw).toContain("data-patron-liaison");
   expect(rw).toContain("data-patron-forme");
   expect(rw).toContain("stroke-dasharray");
+  expect(rw).toMatch(/data-patron-commande="reunir-patron"[^>]*>[\s\S]*?data-picto="tabler:arrows-join-2"/);
+  expect(rw).toMatch(/data-patron-commande="editer-languette"[^>]*>[\s\S]*?data-picto="tabler:sticker-2"/);
+  expect(rw).not.toContain('data-patron-commande="separer-patron"');
+
+  const reuni = apercuDepliage(cible, "sol");
+  if (!reuni.ok) throw Error(reuni.raison);
+  const rl = renderToStaticMarkup(createElement(PanneauPatronComplet, { patron: reuni.apercu, separateur: ",", commandes }));
+  expect(rl).toMatch(/data-patron-commande="separer-patron"[^>]*>[\s\S]*?data-picto="tabler:page-break"/);
+  expect(rl).not.toContain('data-patron-commande="editer-languette"');
+  const masque = renderToStaticMarkup(createElement(PanneauPatronComplet, {
+    patron: apercu.apercu, separateur: ",", commandes: { ...commandes, visible: () => false },
+  }));
+  expect(masque).not.toContain("data-patron-commande");
+  expect(masque).not.toContain("data-patron-appliquer");
 });

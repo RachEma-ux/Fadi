@@ -1,4 +1,4 @@
-import { encombrementImpression, epaisseursImpression, maillagesPourImpression, type CibleImpression, type Modele, type Triplet } from "@parcours/sandbox-planche-model";
+import { donneesPourImpression, encombrementImpression, epaisseursImpression, type CibleImpression, type Modele, type Triplet } from "@parcours/sandbox-planche-model";
 
 export interface DemandeImpression {
   readonly modele: Modele;
@@ -10,11 +10,12 @@ export interface DemandeImpression {
 
 function calculerImpression(a: DemandeImpression, signaler: (phase: "maillage" | "rayons") => void) {
   signaler("maillage");
-  const maillages = maillagesPourImpression(a.modele, a.cibles);
+  const donnees = donneesPourImpression(a.modele, a.cibles);
+  const { maillages } = donnees;
   const encombrement = encombrementImpression(maillages, a.plateauMm, a.echelle);
   signaler("rayons");
   const parois = encombrement.ok ? epaisseursImpression(maillages, a.echelle, a.seuilMm) : null;
-  return { encombrement, parois, maillages };
+  return { ...donnees, encombrement, parois };
 }
 
 export type ReponseImpression =

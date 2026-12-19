@@ -4,9 +4,9 @@
  * fenêtre « Exporter le gabarit ». Aucun nouveau panneau.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, plisGabarit, relireApercuPatron, tailleGabarit, type ActionPatron, type MotifDepliage } from "@parcours/sandbox-planche-model";
+import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, plisGabarit, relireApercuPatron, tailleGabarit } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
-import { PanneauPatronComplet } from "./panneau-patron-complet";
+import { PanneauPatronComplet, type CommandesEditionPatron } from "./panneau-patron-complet";
 
 const nombreFr = (v: number, separateur: "." | ","): string => {
   const s = String(Math.round(v * 1000) / 1000);
@@ -16,7 +16,7 @@ const nombreFr = (v: number, separateur: "." | ","): string => {
 const pastille = (couleur: string) => <i className="planche-fab-pastille" style={{ background: couleur }} aria-hidden="true" />;
 
 /** Rubrique « Découpe » de l'Info entité d'un gabarit : nombre de contours par classe, puis « Exporter le gabarit… ». */
-export function SectionDecoupe({ modele, definition, separateur, onExporter, modifierPatron }: { modele: Modele; definition: Id; separateur: "." | ","; onExporter: () => void; modifierPatron?: (a:ActionPatron)=>MotifDepliage|null }) {
+export function SectionDecoupe({ modele, definition, separateur, onExporter, commandesPatron }: { modele: Modele; definition: Id; separateur: "." | ","; onExporter: () => void; commandesPatron?: CommandesEditionPatron }) {
   const patron = useMemo(()=>relireApercuPatron(modele,definition),[modele,definition]);
   const { classes, poches } = comptesGabarit(modele, definition);
   const plis = plisGabarit(modele, definition).length;
@@ -48,7 +48,7 @@ export function SectionDecoupe({ modele, definition, separateur, onExporter, mod
           : [...parProfondeur].map(([k, n]) => ligne("poche", k ? t("planche.fabrication.info.poche", { profondeur: k }) : t("planche.fabrication.info.poche-sans"), n, `poche-${k}`))}
         {ligne("gravure", t("planche.fabrication.info.gravure"), classes.gravure)}
         {plis>0&&<p data-planche-decoupe-plis={plis}>{t("planche.deplier.compte.plis",{nombre:String(plis)})}</p>}
-        {patron&&<PanneauPatronComplet key={definition} patron={patron} separateur={separateur} {...(modifierPatron?{modifier:modifierPatron}:{})} />}
+        {patron&&<PanneauPatronComplet key={definition} patron={patron} separateur={separateur} {...(commandesPatron ? { commandes: commandesPatron } : {})} />}
         <button type="button" className="planche-fab-exporter" onClick={onExporter} data-planche-decoupe-exporter>
           {t("planche.fabrication.info.exporter")}
         </button>

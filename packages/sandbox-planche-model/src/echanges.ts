@@ -4,23 +4,9 @@
  * même modèle, mêmes octets. L'OBJ garde un objet (`o`) par maillage ; le STL, un solide unique avec les normales des
  * triangles. Les entités hors géométrie (cotes, textes, guides) ne sont pas exportées.
  */
-import type { Contexte, Id, Modele } from "./geometrie-libre.js";
-import { maillagesPlanche, volumePourImpression, type MaillageImpression, type MaillagePlanche } from "./representation.js";
-
-/** Ce que l'export de maillage laisse de côté : arêtes libres (sans face) à tous les niveaux, annotations. */
-export interface OmisExport {
-  readonly aretesLibres: number;
-  readonly annotations: number;
-}
-
-function aretesLibresDe(c: Contexte): number {
-  const bordees = new Set<string>();
-  const cle = (a: Id, b: Id) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  for (const f of Object.values(c.faces)) for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) bordees.add(cle(b[i] as Id, b[(i + 1) % b.length] as Id));
-  let n = 0;
-  for (const a of Object.values(c.aretes)) if (!bordees.has(cle(a.a, a.b))) n++;
-  return n;
-}
+import type { Modele } from "./geometrie-libre.js";
+import { aretesLibresDe, maillagesPlanche, volumePourImpression, type DonneesImpression, type MaillageImpression, type MaillagePlanche, type OmisExport } from "./representation.js";
+export type { OmisExport } from "./representation.js";
 
 /** Entités hors maillage : comptées pour prévenir (jamais exportées en silence). */
 export function omisExport(m: Modele): OmisExport {
@@ -118,10 +104,10 @@ function normaleTriangle(p: readonly number[], a: number, b: number, c: number):
 
 /** STL ASCII : un `solid` par Planche, chaque triangle avec sa normale (orientation des faces du maillage). */
 export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
-  return stlDesMaillages(m, nom, maillagesPlanche(m), 1);
+  return stlDesMaillages(nom, maillagesPlanche(m), 1, omisExport(m));
 }
 
-function stlDesMaillages(m: Modele, nom: string, maillages: readonly MaillagePlanche[], facteur: number): ExportMaillage {
+function stlDesMaillages(nom: string, maillages: readonly MaillagePlanche[], facteur: number, omis: OmisExport): ExportMaillage {
   const lignes: string[] = [`solid ${nomObj(nom)}`];
   let triangles = 0;
   const ecrire = (mesh: MaillagePlanche) => {
@@ -136,7 +122,7 @@ function stlDesMaillages(m: Modele, nom: string, maillages: readonly MaillagePla
   };
   for (const mesh of maillages) ecrire(mesh);
   lignes.push(`endsolid ${nomObj(nom)}`);
-  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+  return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis, nonEtanches: nonEtanchesDe(maillages) };
 }
 
 /** Même diagnostic des enveloppes pour le bilan et l'export orientés impression. */
@@ -174,7 +160,7 @@ function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boole
 }
 
 /** STL ne porte pas d'unité normalisée ; le suffixe mm rappelle la convention des coordonnées. */
-export function exporterStlImpression(m: Modele, maillages: readonly MaillageImpression[], echelle: number, forcer = false):
+export function exporterStlImpression({ maillages, omis }: DonneesImpression, echelle: number, forcer = false):
   | { readonly ok: true; readonly export: ExportMaillage }
   | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "coordonnees" | "volume-nul" | "degenerescence"; readonly objets?: readonly MaillageImpression[] } {
   const facteur = 1000 / echelle;
@@ -186,5 +172,5 @@ export function exporterStlImpression(m: Modele, maillages: readonly MaillageImp
   if (volumesNuls.length) return { ok: false, raison: "volume-nul", objets: volumesNuls };
   if (retenus.some(mesh => trianglesStlDegeneres(mesh, facteur))) return { ok: false, raison: "degenerescence" };
   if (ouverts.length && !forcer) return { ok: false, raison: "ouvert", objets: ouverts };
-  return { ok: true, export: stlDesMaillages(m, "Planche_mm", retenus, facteur) };
+  return { ok: true, export: stlDesMaillages("Planche_mm", retenus, facteur, omis) };
 }

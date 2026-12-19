@@ -78,6 +78,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const cle = JSON.stringify([champs, tout ? "tout" : selection]);
   const rapport = termine?.cle === cle && termine.modele === modele ? termine.rapport : null;
   const bilan = rapport?.encombrement;
+  const omis = rapport?.omis;
   const parois = rapport?.parois;
   const occupe = phase === "maillage" || phase === "rayons";
   const nbFines = parois?.ok ? parois.objets.reduce((s, o) => s + o.faces.filter((f) => f.fine).length, 0) : 0;
@@ -124,7 +125,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
 
   const stl = (accord: boolean) => {
     if (!rapport) return;
-    const r = exporterStlImpression(modele, rapport.maillages, echelle, accord);
+    const r = exporterStlImpression(rapport, echelle, accord);
     setForcer(!r.ok && r.raison === "ouvert");
     setRefus(!r.ok && r.raison !== "ouvert" ? r.raison : null);
     if (r.ok) exporter(r.export.contenu);
@@ -164,6 +165,10 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
       <button type="button" data-impression-lancer disabled={!ok || (!tout && !selection.length) || occupe} onClick={lancer}>{t("planche.impression.lancer")}</button>
       {occupe && <button type="button" data-impression-annuler onClick={() => { actif.current?.(); setPhase(null); }}>{t("planche.impression.annuler")}</button>}
       {phase && <p role="status" data-impression-phase={phase}>{t(CLE_PHASE[phase])}</p>}
+      {omis && (omis.aretesLibres > 0 || omis.annotations > 0) &&
+        <p role="status" data-impression-omis data-impression-omis-aretes={omis.aretesLibres} data-impression-omis-annotations={omis.annotations}>
+          {t("planche.export.omis", { aretes: String(omis.aretesLibres), annotations: String(omis.annotations) })}
+        </p>}
       {bilan?.ok === false && <p role="status">{t(bilan.raison === "vide" ? "planche.impression.vide" : "planche.impression.erreur")}</p>}
       {bilan?.ok && <>
         <output data-impression-dimensions>{t("planche.impression.dimensions", { valeurs: bilan.dimensionsMm.map((d) => fmt(d, sep)).join(" x ") })}</output>

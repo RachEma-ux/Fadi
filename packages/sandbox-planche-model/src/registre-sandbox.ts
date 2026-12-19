@@ -696,6 +696,10 @@ const commandes: EntreeSandbox[] = [
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
   c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
   c("deplier", "fabrication", "fold-down", "Ctrl+Maj+Espace, Maj+I, D", "outils", true),
+  // F22.4 : chaque modification du patron est accessible dans Outils et depuis l’Info entité.
+  c("reunir-patron", "fabrication", "arrows-join-2", "Ctrl+Maj+Espace, Maj+I, U", "outils", true),
+  c("separer-patron", "fabrication", "page-break", "Ctrl+Maj+Espace, Maj+I, P", "outils", true),
+  c("editer-languette", "fabrication", "sticker-2", "Ctrl+Maj+Espace, Maj+I, F", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),

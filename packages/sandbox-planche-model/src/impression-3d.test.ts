@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, creerGroupeDepuisFaces, grouper, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
+import { ANNOTATIONS_VIDES } from "./annotations.js";
+import { ajouterRectangle, ajouterSegment, creerGroupeDepuisFaces, grouper, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
 import { exporterStl, exporterStlImpression } from "./echanges.js";
-import { maillagesPourImpression } from "./representation.js";
+import { donneesPourImpression, maillagesPourImpression } from "./representation.js";
 import { BUDGET_IMPRESSION, budgetEpaisseurs, encombrementImpression, epaisseursImpression } from "./impression-3d.js";
 import { v3 } from "./vecteur.js";
 
@@ -50,40 +51,84 @@ describe("Contrôle Impression 3D", () => {
   it("conserve l'ancien STL et refuse l'ouvert sauf consentement explicite", () => {
     const { m, id } = temoin();
     const avant = JSON.stringify(m), ancien = exporterStl(m).contenu;
-    const tout = maillagesPourImpression(m, "tout");
-    expect(exporterStlImpression(m, tout, 20)).toMatchObject({ ok: false, raison: "ouvert", objets: [{ id: "racine" }] });
-    const r = exporterStlImpression(m, maillagesPourImpression(m, [{ genre: "objet", chemin: [id] }]), 20);
+    const tout = donneesPourImpression(m, "tout");
+    expect(exporterStlImpression(tout, 20)).toMatchObject({ ok: false, raison: "ouvert", objets: [{ id: "racine" }] });
+    const r = exporterStlImpression(donneesPourImpression(m, [{ genre: "objet", chemin: [id] }]), 20);
     expect(r).toMatchObject({ ok: true, export: { triangles: 12, objets: 1 } });
     if (r.ok) {
       expect(r.export.contenu).toContain("solid Planche_mm");
       expect(r.export.contenu).toMatch(/vertex 200 100 10/);
       expect(r.export.contenu).not.toContain("vertex 300");
     }
-    expect(exporterStlImpression(m, tout, 20, true)).toMatchObject({ ok: true, export: { triangles: 14 } });
+    expect(exporterStlImpression(tout, 20, true)).toMatchObject({ ok: true, export: { triangles: 14 } });
     // Une surface ouverte ne se transforme pas en "volume nul" si une mesure technique vaut zéro.
-    const surface = { ...tout.find(x => x.id === "racine")!, volume: 0 };
+    const surface = { ...tout.maillages.find(x => x.id === "racine")!, volume: 0 };
     expect(encombrementImpression([surface], [200, 100, 10], 20)).toMatchObject({ ouverts: [surface], volumesNuls: [] });
-    expect(exporterStlImpression(m, [surface], 20, true)).toMatchObject({ ok: true, export: { triangles: 2 } });
+    expect(exporterStlImpression({ ...tout, maillages: [surface] }, 20, true)).toMatchObject({ ok: true, export: { triangles: 2 } });
     expect(exporterStl(m).contenu).toBe(ancien);
     expect(JSON.stringify(m)).toBe(avant);
+  });
+  it("annonce les omissions du même périmètre que le STL, en incluant les choix explicites", () => {
+    const { m, id } = temoin();
+    const ferme = { ...m, racine: { ...modeleVide().racine, occurrences: m.racine.occurrences } };
+    const dessin = ajouterSegment(ferme, v3(7, 0, 0), v3(8, 0, 0)).modele;
+    const arete = Object.keys(dessin.racine.aretes)[0]!;
+    const guide = `g${dessin.prochainId}`;
+    const modele = { ...dessin, annotations: { ...ANNOTATIONS_VIDES, guides: {
+      [guide]: { id: guide, genre: "point" as const, origine: v3(9, 0, 0) },
+    } } };
+    const tout = donneesPourImpression(modele, "tout");
+    expect(tout.omis).toEqual({ aretesLibres: 1, annotations: 1 });
+    expect(exporterStlImpression(tout, 20)).toMatchObject({ ok: true, export: { triangles: 12, omis: tout.omis } });
+
+    const objet = { genre: "objet" as const, chemin: [id] };
+    const seul = donneesPourImpression(modele, [objet]);
+    expect(seul.omis).toEqual({ aretesLibres: 0, annotations: 0 });
+    const explicite = donneesPourImpression(modele, [objet, { genre: "arete", chemin: [], id: arete }, { genre: "annotation", chemin: [], id: guide }]);
+    expect(explicite.omis).toEqual(tout.omis);
+    expect(explicite.maillages).toEqual(seul.maillages);
+    expect(exporterStlImpression(explicite, 20)).toMatchObject({ ok: true, export: { triangles: 12, omis: explicite.omis } });
+  });
+  it("compte les arêtes libres des occurrences visibles par chemin et les annotations du contexte choisi", () => {
+    const trace = ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele;
+    const groupe = grouper(trace, Object.keys(trace.racine.aretes));
+    const id = groupe.occurrence;
+    const origine = v3(0, 0, 0);
+    const o = groupe.modele.racine.occurrences[id]!;
+    const copie = { ...o, id: "copie" };
+    const cachee = { ...o, id: "cachee", masquee: true };
+    const modele = {
+      ...groupe.modele,
+      racine: { ...groupe.modele.racine, occurrences: { [id]: o, copie, cachee } },
+      annotations: { ...ANNOTATIONS_VIDES, textes: {
+        t1: { id: "t1", genre: "repere" as const, ancre: origine, position: origine, texte: "Témoin", chemin: [id] },
+        t2: { id: "t2", genre: "repere" as const, ancre: origine, position: origine, texte: "Masqué", chemin: [cachee.id] },
+      } },
+    };
+    expect(donneesPourImpression(modele, "tout").omis).toEqual({ aretesLibres: 2, annotations: 1 });
+    expect(donneesPourImpression(modele, [{ genre: "objet", chemin: [id] }]).omis).toEqual({ aretesLibres: 1, annotations: 1 });
+    expect(donneesPourImpression(modele, [{ genre: "objet", chemin: [copie.id] }]).omis).toEqual({ aretesLibres: 1, annotations: 0 });
+    expect(donneesPourImpression(modele, [{ genre: "objet", chemin: [cachee.id] }]).omis).toEqual({ aretesLibres: 0, annotations: 0 });
   });
   it("signale l'enveloppe fermée de volume nul et refuse le STL même forcé", () => {
     const contour = [v3(0, 0, 0), v3(4, 0, 0), v3(4, 2, 0), v3(0, 2, 0)];
     const { modele, occurrence } = creerGroupeDepuisFaces(modeleVide(), [[contour], [[...contour].reverse()]], { nom: "Faces coïncidentes" });
-    const mesh = maillagesPourImpression(modele, [{ genre: "objet", chemin: [occurrence] }]);
+    const donnees = donneesPourImpression(modele, [{ genre: "objet", chemin: [occurrence] }]);
+    const mesh = donnees.maillages;
     expect(mesh).toHaveLength(1);
     expect(mesh[0]).toMatchObject({ solide: false, volume: 0, volumeNul: true });
     expect(mesh[0]?.triangles).toHaveLength(12);
     expect(encombrementImpression(mesh, [200, 100, 10], 20)).toMatchObject({ ok: true, volumesNuls: mesh, ouverts: [] });
     expect(budgetEpaisseurs(mesh)).toMatchObject({ rayons: 0, tests: 0 });
     for (const forcer of [false, true]) {
-      expect(exporterStlImpression(modele, mesh, 20, forcer)).toEqual({ ok: false, raison: "volume-nul", objets: mesh });
+      expect(exporterStlImpression(donnees, 20, forcer)).toEqual({ ok: false, raison: "volume-nul", objets: mesh });
     }
     expect(exporterStl(modele)).toMatchObject({ triangles: 4, nonEtanches: 0 });
   });
   it("refuse les facettes écrasées par l'échelle et conserve les petits volumes positifs", () => {
     const modele = cube(0.0001);
-    const mesh = maillagesPourImpression(modele, "tout");
+    const donnees = donneesPourImpression(modele, "tout");
+    const mesh = donnees.maillages;
     expect(mesh[0]?.triangles).toHaveLength(36);
     const metre = exporterStl(modele);
     expect(metre.contenu).toContain("vertex 0.0001");
@@ -91,18 +136,19 @@ describe("Contrôle Impression 3D", () => {
     expect(encombrementImpression(mesh, [200, 100, 10], echelle)).toMatchObject({
       ok: true, dimensionsMm: [1.0000000000000001e-7, 1.0000000000000001e-7, 1.0000000000000001e-7], ouverts: [], volumesNuls: [],
     });
-    expect(exporterStlImpression(modele, mesh, 200_000)).toMatchObject({ ok: true, export: { triangles: 12 } });
+    expect(exporterStlImpression(donnees, 200_000)).toMatchObject({ ok: true, export: { triangles: 12 } });
     for (const forcer of [false, true]) {
-      expect(exporterStlImpression(modele, mesh, echelle, forcer)).toEqual({ ok: false, raison: "degenerescence" });
+      expect(exporterStlImpression(donnees, echelle, forcer)).toEqual({ ok: false, raison: "degenerescence" });
     }
     expect(exporterStl(modele)).toEqual(metre);
 
     const plusPetit = cube(0.00005);
-    const petitMesh = maillagesPourImpression(plusPetit, "tout");
+    const petit = donneesPourImpression(plusPetit, "tout");
+    const petitMesh = petit.maillages;
     expect(petitMesh[0]?.solide).toBe(true);
     expect(petitMesh[0]?.volume).toBeGreaterThan(0);
     expect(petitMesh[0]?.volume).toBeLessThan(1e-12);
-    expect(exporterStlImpression(plusPetit, petitMesh, 1)).toMatchObject({ ok: true, export: { triangles: 12 } });
+    expect(exporterStlImpression(petit, 1)).toMatchObject({ ok: true, export: { triangles: 12 } });
   });
   it("refuse un triangle sérialisé aligné même si ses trois sommets restent distincts", () => {
     const { modele } = creerGroupeDepuisFaces(
@@ -110,9 +156,9 @@ describe("Contrôle Impression 3D", () => {
       [[[v3(0, 0, 0), v3(1, 3, 0), v3(2, 6.0000002, 0)]]],
       { nom: "Triangle presque aligné" },
     );
-    const mesh = maillagesPourImpression(modele, "tout");
-    expect(mesh[0]?.positions).toContain(6.0000002);
-    expect(exporterStlImpression(modele, mesh, 1_000, true)).toEqual({ ok: false, raison: "degenerescence" });
+    const donnees = donneesPourImpression(modele, "tout");
+    expect(donnees.maillages[0]?.positions).toContain(6.0000002);
+    expect(exporterStlImpression(donnees, 1_000, true)).toEqual({ ok: false, raison: "degenerescence" });
   });
   it("différencie les chemins physiques de deux instances imbriquées et ignore les objets masqués", () => {
     const { m, id } = temoin();
@@ -127,11 +173,12 @@ describe("Contrôle Impression 3D", () => {
       cache: { ...parent, id: "cache", masquee: true },
     } } };
     const enfant = Object.keys(contexte(g, p).occurrences)[0]!;
-    const deux = maillagesPourImpression(clone, [{ genre: "objet", chemin: [p] }, { genre: "objet", chemin: ["autre", enfant] }, { genre: "objet", chemin: ["cache", enfant] }, { genre: "objet", chemin: [p, enfant] }]);
+    const donnees = donneesPourImpression(clone, [{ genre: "objet", chemin: [p] }, { genre: "objet", chemin: ["autre", enfant] }, { genre: "objet", chemin: ["cache", enfant] }, { genre: "objet", chemin: [p, enfant] }]);
+    const deux = donnees.maillages;
     expect(deux.map((x) => x.chemin)).toEqual([["autre", enfant], [p, enfant]]);
     expect(deux[0]!.positions[0]! - deux[1]!.positions[0]!).toBeCloseTo(10);
     expect(deux.every((x) => x.solide)).toBe(true);
-    expect(exporterStlImpression(clone, deux, 20).ok).toBe(true);
+    expect(exporterStlImpression(donnees, 20).ok).toBe(true);
     const face = deux[0]!.facesParTriangle[0]!;
     const une = maillagesPourImpression(clone, [{ genre: "face", chemin: ["autre", enfant], id: face }]);
     expect(une).toHaveLength(1);

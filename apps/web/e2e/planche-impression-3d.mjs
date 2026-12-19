@@ -90,6 +90,13 @@ try {
     await bouton("lancer").click();
     await page.waitForFunction((v) => document.querySelector("[data-impression-dimensions]")?.textContent.includes(v), x);
   };
+  const verifierOmissions = async () => {
+    const avertissement = bouton("omis");
+    await avertissement.waitFor();
+    assert.equal(await avertissement.getAttribute("data-impression-omis-aretes"), "1");
+    assert.equal(await avertissement.getAttribute("data-impression-omis-annotations"), "1");
+    assert.match(await avertissement.innerText(), /Non exportés par ce format/);
+  };
   const octets = async (act) => {
     const [dl] = await Promise.all([page.waitForEvent("download"), act()]);
     assert.match(dl.suggestedFilename(), /-mm\.stl$/);
@@ -110,6 +117,7 @@ try {
   for (const [k, n] of Object.entries({ x: "200", y: "120", z: "20", echelle: "20", seuil: "10.1" })) await choix(k).fill(n);
   await rapport("200 x 100 x 10");
   assert.match(await bouton("depasse").textContent(), /: -$/);
+  assert.equal(await bouton("omis").count(), 0, "Les omissions hors sélection ne sont pas annoncées.");
   await choix("x").fill("180");
   await rapport("200 x 100 x 10");
   assert.match(await bouton("depasse").textContent(), /: X$/);
@@ -123,6 +131,12 @@ try {
   assert.match(seul, /vertex 200 100 10/);
   assert.doesNotMatch(seul, /vertex 300/);
 
+  await page.evaluate((ids) => window.fadiPlanche.choisir(ids), [f.plaque, f.areteLibre, f.guide]);
+  await rapport("200 x 100 x 10");
+  await verifierOmissions();
+  assert.equal((await octets(() => bouton("exporter").click())).match(/facet normal/g)?.length, 12);
+  await page.evaluate((id) => window.fadiPlanche.choisir([id]), f.plaque);
+
   await page.evaluate(() => { window.recetteRetenirImpression = true; });
   await bouton("lancer").click();
   await page.waitForFunction(() => Boolean(window.recetteReponseRetenue));
@@ -132,6 +146,7 @@ try {
   assert(await page.evaluate(() => window.recetteArretsImpression >= 3));
   await bouton("portee").selectOption("tout");
   await rapport("300 x 100 x 10");
+  await verifierOmissions();
   await bouton("exporter").click();
   await bouton("forcer").waitFor();
   const force = await octets(() => bouton("forcer").click());
@@ -165,7 +180,7 @@ try {
   assert(sansProfil.ok());
   assert.deepEqual((await sansProfil.json()).profils, []);
   assert.equal(await bouton("profils").count(), 0);
-  console.log("Impression 3D : plateau, parois, interruptions, profils et deux exports contrôlés.");
+  console.log("Impression 3D : plateau, parois, interruptions, profils, STL et omissions annoncées avant export.");
 
   // Des faces coïncidentes opposées ont un volume nul malgré leurs arêtes jointives. Un cube de 0,1 mm à 1:1 000 000
   // est volumique, mais ses sommets coïncident après l'arrondi d'écriture du STL.

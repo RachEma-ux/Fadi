@@ -1,6 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActionPatron, ApercuDepliage, MotifDepliage } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { COMMANDES_PATRON, type IdCommandePatron } from "./commandes-objets";
+import { afficherRaccourci } from "./outils-planche";
 
 const coord = (p:{x:number;y:number})=>`${p.x},${-p.y}`;
 function DessinPatron({ patron, selection }: { patron:ApercuDepliage;selection:string }) {
@@ -36,13 +39,35 @@ function DessinPatron({ patron, selection }: { patron:ApercuDepliage;selection:s
   </svg>;
 }
 
-type Modifier = (a:ActionPatron)=>MotifDepliage|null;
-export function PanneauPatronComplet({ patron, modifier, separateur }: {
-  patron:ApercuDepliage; modifier?: Modifier; separateur:"."|",";
+type ReglageLanguette = Extract<ActionPatron, { type: "languette" }>["reglage"];
+export interface CommandesEditionPatron {
+  readonly paire: string | null;
+  readonly choisirPaire: (paire: string) => void;
+  readonly executer: (id: IdCommandePatron, reglage?: ReglageLanguette) => MotifDepliage | null;
+  readonly focusLanguette: number | null;
+  readonly visible: (id: IdCommandePatron) => boolean;
+}
+
+function BoutonPatron({ id, liaison, executer }: { id: IdCommandePatron; liaison?: true; executer: () => void }) {
+  const commande = COMMANDES_PATRON[id];
+  const raccourci = afficherRaccourci(commande.raccourci);
+  const libelle = t(commande.libelle);
+  return <button
+    type="button"
+    data-patron-commande={id}
+    data-patron-liaison={liaison || undefined}
+    title={`${libelle} (${raccourci})`}
+    onClick={executer}
+  ><Pictogramme picto={commande.picto} />{libelle}</button>;
+}
+
+export function PanneauPatronComplet({ patron, commandes, separateur }: {
+  patron:ApercuDepliage; commandes?: CommandesEditionPatron; separateur:"."|",";
 }) {
   const [id,setId]=useState(patron.paires[0]?.cle??"");
   const [erreur,setErreur]=useState<MotifDepliage|null>(null);
-  const paire=patron.paires.find(p=>p.cle===id)??patron.paires[0];
+  const paire = patron.paires.find(p => p.cle === (commandes?.paire ?? id)) ?? patron.paires[0];
+  const liaison = paire?.reunie ? "separer-patron" : "reunir-patron";
   const l=patron.etat.languettes.find(x=>x.paire===paire?.cle);
   const initial=useMemo(()=>({face:l?.face??paire?.bords[0].face??"",forme:l?.forme??"",largeur:l?String(l.largeur*1000).replace(".",separateur):""}),
     [paire?.cle,l?.face,l?.forme,l?.largeur,separateur]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,32 +76,46 @@ export function PanneauPatronComplet({ patron, modifier, separateur }: {
     <DessinPatron patron={patron} selection={paire?.cle??""} />
     {paire&&<>
       <label>{t("planche.patron.paires")}{" "}
-        <select data-patron-paire value={paire.cle} onChange={e=>{setId(e.currentTarget.value);setErreur(null);}}>
+        <select data-patron-paire value={paire.cle} onChange={e => {
+          const cle = e.currentTarget.value;
+          setId(cle);
+          commandes?.choisirPaire(cle);
+          setErreur(null);
+        }}>
           {patron.paires.map(p=><option key={p.cle} value={p.cle}>
             {t(p.reunie?"planche.patron.paire-pliee":"planche.patron.paire-coupee",{n:String(p.numero)})}
           </option>)}
         </select>
       </label>
-      {modifier&&<div>
-        <button data-patron-liaison type="button" onClick={()=>setErreur(modifier({type:paire.reunie?"separer":"reunir",paire:paire.cle}))}>
-          {t(paire.reunie?"planche.patron.separer":"planche.patron.reunir")}
-        </button>
-        {!paire.reunie&&<Reglage key={JSON.stringify([paire.cle,initial])} initial={initial} faces={paire.bords.map(b=>b.face)} modifier={r=>setErreur(modifier({type:"languette",paire:paire.cle,reglage:r}))} />}
+      {commandes && <div>
+        {commandes.visible(liaison) && <BoutonPatron id={liaison} liaison
+          executer={() => setErreur(commandes.executer(liaison))} />}
+        {!paire.reunie && commandes.visible("editer-languette") && <>
+          <BoutonPatron id="editer-languette" executer={() => setErreur(commandes.executer("editer-languette"))} />
+          <Reglage key={JSON.stringify([paire.cle, initial])} initial={initial} faces={paire.bords.map(b => b.face)}
+            focus={commandes.focusLanguette} modifier={r => setErreur(commandes.executer("editer-languette", r))} />
+        </>}
       </div>}
     </>}
     {erreur&&<p role="alert" data-patron-refus>{t(`planche.deplier.err.${erreur}`)}</p>}
   </section>;
 }
 
-function Reglage({initial,faces,modifier}:{
-  initial:{face:string;forme:string;largeur:string};faces:readonly string[];
-  modifier(r:{face:string;forme:"triangle"|"trapeze";largeur:number}|null):void;
-}){
+function Reglage({ initial, faces, focus, modifier }: {
+  initial: { face: string; forme: string; largeur: string };
+  faces: readonly string[];
+  focus: number | null;
+  modifier(r: ReglageLanguette): void;
+}) {
   const [f,setF]=useState(initial.forme),[d,setD]=useState(initial.largeur),[c,setC]=useState(initial.face);
+  const listeFormes = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (focus !== null) listeFormes.current?.focus();
+  }, [focus]);
   const n=Number(d.trim().replace(",","."));
   return <fieldset>
     <legend>{t("planche.patron.languette")}</legend>
-    <label>{t("planche.patron.forme")}{" "}<select data-patron-forme value={f} onChange={e=>setF(e.currentTarget.value)}>
+    <label>{t("planche.patron.forme")}{" "}<select ref={listeFormes} data-patron-forme value={f} onChange={e=>setF(e.currentTarget.value)}>
       <option value="">{t("planche.patron.aucune")}</option>
       <option value="triangle">{t("planche.patron.triangle")}</option><option value="trapeze">{t("planche.patron.trapeze")}</option>
     </select></label>

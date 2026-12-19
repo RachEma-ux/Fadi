@@ -574,8 +574,18 @@ export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readon
   if (contours.length === 0) throw new ErreurFabrication("sans-face");
   if (aretesOuvertesGabarit(m, definition).length > 0) throw new ErreurFabrication("ouvert");
   const z0 = contours[0]!.points[0]!.z;
-  for (const f of Object.values(c.faces)) if (Math.abs(Math.abs(f.normale.z) - 1) > 1e-6) throw new ErreurFabrication("hors-plan");
-  for (const x of contours) for (const p of x.points) if (Math.abs(p.z - z0) > TOL_PLAT) throw new ErreurFabrication("hors-plan");
+  const verifierPoint = (p: Vec3): void => {
+    if (!(Math.abs(p.z - z0) <= TOL_PLAT)) throw new ErreurFabrication("hors-plan");
+  };
+  // Les contours extérieurs d'un patron omettent les sommets intérieurs des faces assemblées.
+  for (const f of Object.values(c.faces)) {
+    if (Math.abs(Math.abs(f.normale.z) - 1) > 1e-6) throw new ErreurFabrication("hors-plan");
+    for (const boucle of [f.exterieur, ...f.trous]) for (const id of boucle) verifierPoint(c.sommets[id]!.position);
+  }
+  if (patron) {
+    for (const [a, b] of patron.plis) { verifierPoint(a); verifierPoint(b); }
+    for (const [a, b] of patron.fentes) { verifierPoint(a); verifierPoint(b); }
+  }
   let [xmin, ymin, xmax, ymax] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const x of contours) for (const p of x.points) [xmin, ymin, xmax, ymax] = [Math.min(xmin, p.x), Math.min(ymin, p.y), Math.max(xmax, p.x), Math.max(ymax, p.y)];
   // Les deux formats partagent la même grille d'un micromètre et la même origine.

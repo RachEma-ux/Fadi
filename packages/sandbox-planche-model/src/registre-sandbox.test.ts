@@ -221,3 +221,18 @@ it("place Blender dans Collaboration sur Maj+L, B", () => {
   expect(pose.raccourci).toBe("Ctrl+Maj+Espace, Maj+L, B");
   expect(pose.famille).toBe("agent");
 });
+
+
+it("rattache les trois commandes du patron à Fabrication, dans Outils et sous Échanges", () => {
+  const commandes = [
+    ["reunir-patron", "arrows-join-2", "U"],
+    ["separer-patron", "page-break", "P"],
+    ["editer-languette", "sticker-2", "F"],
+  ] as const;
+  for (const [id, nom, touche] of commandes) {
+    expect(entreeCommande(id)).toMatchObject({
+      famille: "fabrication", pictogramme: { nom }, raccourci: `Ctrl+Maj+Espace, Maj+I, ${touche}`, emplacement: "outils",
+    });
+    expect(extensionDe("commande", id)?.id).toBe("fabrication");
+  }
+});

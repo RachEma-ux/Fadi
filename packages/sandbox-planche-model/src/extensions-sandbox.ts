@@ -117,7 +117,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Mise à plat et export de gabarits SVG et DXF pour la découpe (laser, CNC).",
     pictogramme: "commande:mettre-a-plat",
     activeParDefaut: false,
-    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier"],
+    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier", "commande:reunir-patron", "commande:separer-patron", "commande:editer-languette"],
   },
 ]);
 
