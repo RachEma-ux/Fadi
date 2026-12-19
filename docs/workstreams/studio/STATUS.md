@@ -1,5 +1,16 @@
 # État — Studio
 
+## Checkpoint 2026-12-19 (heure suisse 09:30) — Studio 05 : entrée autonome et coque ASP-L00–L01
+
+PR [#800](https://github.com/RachEma-ux/Fadi/pull/800) (remplace le brouillon #789), branche `claude/project-thread-1sgn9b-studio05`, base `main` 3dee0f1d1ebd843d16029bacb1c53a88eed757cc.
+
+- Studio 05 « Analyse de sites de projets » : entrée autonome depuis la console, sept onglets (00 Globe-Map puis 01–06) portés par l'adresse, aucune requête de projet, configuration de brouillon exportée et relue (`apps/web/src/modules/studio/analyse-sites/`).
+- Matrice des échanges révision 14 : `natif-studio05-brouillon` (export) et `natif-studio05-brouillon-import`, capacité `studio05-brouillon` (édition « non évaluée ») ; documents générés `MATRICE-ECHANGES.md` et `REVUE-G1-03.md` régénérés ; traductions anglaises ajoutées.
+- Couleurs et points de rupture de `analyse-sites.css` ramenés sur les valeurs normalisées du plafond de design (validé par le coordinateur, aucune exception).
+- Recette `apps/web/e2e/studio05-analyse-sites.mjs` branchée dans la CI (tranche `complements`) et donc dans E2E_DEFAUT.
+- Contrôles locaux : typecheck, vitest web (2113), atelier-model (1413), revue-g1, echanges-ui, plafonds, check-continuity. Non joués localement : tests API sur base, e2e complet (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés. Suite : ASP-L02/L03 (données et persistance), lot séparé.
+
 ## Checkpoint 2026-12-08 — Studio 05 approved-interface implementation plan
 
 Bounded documentation unit [#786](https://github.com/RachEma-ux/Fadi/issues/786), branch `docs/786-studio05-faithful-implementation-plan`, base revalidated at `8903e1296a538d17cfeadc2229ecba6b8803696d`. [PR #787](https://github.com/RachEma-ux/Fadi/pull/787).
