@@ -18,6 +18,7 @@ import { QualificationSource } from "./source/QualificationSource";
 import { BlocSource, type ChoixAxe } from "./source/BlocSource";
 import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
 import { useInstantaneSource } from "./source/use-instantane-source";
+import { enrichissementsFiche } from "./source/instantane-source";
 import "./source/source-panel.css";
 
 const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -86,14 +87,14 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   const projectionsLues = projectionsRecues && projectionsRecues !== "erreur" &&
     projectionsRecues.regroupements?.registreRevision === registre?.empreinte ? projectionsRecues : null;
   const cibleRegistre = mode === "registre" ? source : null;
-  const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null; erreur: boolean } | null>(null);
+  const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null; empreinte: string | null; erreur: boolean } | null>(null);
   useEffect(() => {
     if (!cibleRegistre) return;
     let vivant = true;
     setReferencesCible(null);
     api.registreSources().then(({ registre }) => {
-      if (vivant) setReferencesCible({ id: cibleRegistre, erreur: false, source: registre?.sources.find((s) => s.id === cibleRegistre) ?? null });
-    }).catch(() => { if (vivant) setReferencesCible({ id: cibleRegistre, erreur: true, source: null }); });
+      if (vivant) setReferencesCible({ id: cibleRegistre, erreur: false, empreinte: registre?.empreinte ?? null, source: registre?.sources.find((s) => s.id === cibleRegistre) ?? null });
+    }).catch(() => { if (vivant) setReferencesCible({ id: cibleRegistre, erreur: true, empreinte: null, source: null }); });
     return () => { vivant = false; };
   }, [cibleRegistre, reessai]);
   const referenceCible = referencesCible?.id === cibleRegistre ? referencesCible : null;
@@ -352,9 +353,14 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
         {!source && !attenteAxes && !sourcesRegistre.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
         {(source ? referenceCible?.source ? [referenceCible.source] : [] : attenteAxes ? [] : sourcesRegistre).map((s) => {
           const diag = diagnostics[cleDiagnostic(s.id)];
-          const ref = correspondances.get(s.id);
+          // Une fiche relue sur une autre révision du registre que la sélection ne reçoit pas ses enrichissements.
+          const jointure = source ? enrichissementsFiche(referenceCible?.source ? referenceCible : null, natif, correspondances.get(s.id))
+            : { decalee: false, enrichissement: correspondances.get(s.id) };
+          const ref = jointure.enrichissement;
           return <details key={s.id} open={s.id === source || undefined} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
             <p>Source documentaire, sans autorisation d’exploitation.</p>
+            {jointure.decalee && <div role="alert" data-gd-source-fiche-decalee><p>Le registre a changé depuis la sélection : natures et liens métier masqués.</p>
+              <button type="button" onClick={recharger}>Relire</button></div>}
             <button type="button" onClick={() => verifier(s.id)} data-gd-source-diagnostic>Diagnostiquer les conditions d’acquisition</button>
             {diag?.etat === "chargement" && <p role="status">Diagnostic en cours…</p>}
             {diag?.etat === "erreur" && <p role="alert">Diagnostic indisponible.</p>}
