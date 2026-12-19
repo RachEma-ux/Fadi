@@ -3,6 +3,9 @@
  * base par l'API (D-GD-29 : aucune source, aucune taxonomie ni légende dans ce code). La carte reste à gauche ; le
  * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
  * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté. Plans d'acquisition (SU-5) : `PlansAcquisition`.
+ * Quatre blocs (SRC-1abc, PR-S2) : 1 Source (axes croisés Familles · Nature · Fournisseurs du registre versionné),
+ * 2 Qualification (vues Données, registre, couches publiées et fournisseurs de #799, guide, retour de fiche),
+ * 3 Données retenues et 4 Présentation. La sélection par axes restreint les références lues sans remplacer les filtres.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
@@ -11,6 +14,10 @@ import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
 import { Disponibilite, useDisponibilite, type ZoneDisponibilite } from "./Disponibilite";
+import { BlocSource, type ChoixAxe } from "./source/BlocSource";
+import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
+import { useInstantaneSource } from "./source/use-instantane-source";
+import "./source/source-panel.css";
 
 const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
@@ -88,6 +95,33 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const [regroupement, setRegroupement] = useState<"domaine" | "famille" | "nature">("domaine");
   const [nature, setNature] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, EtatDiagnostic>>({});
+  // Axes croisés (bloc 1). Le registre natif, non filtré, porte l'empreinte comparée à la génération des regroupements ;
+  // la liste filtrée par le serveur reste celle du bloc 2.
+  const [filtresAxes, modifierAxes] = useState<FiltresAxesSource>(FILTRES_AXES_VIDES);
+  const [registreNatif, setRegistreNatif] = useState<RegistreSourcesRecu | null | "erreur">(null);
+  useEffect(() => {
+    let vivant = true;
+    setRegistreNatif(null);
+    api.registreSources().then((r) => { if (vivant) setRegistreNatif(r.registre); })
+      .catch(() => { if (vivant) setRegistreNatif("erreur"); });
+    return () => { vivant = false; };
+  }, [reessai]);
+  const natif = registreNatif && registreNatif !== "erreur" ? registreNatif : null;
+  const instantane = useInstantaneSource(filtresAxes, reessai);
+  const registreDivergent = instantane.etat === "pret" && !!natif && instantane.generation.registreRevision !== natif.empreinte;
+  const courant = instantane.etat === "pret" && !registreDivergent ? instantane : null;
+  const axesLus = courant?.axes ?? (instantane.etat === "chargement" ? instantane.axes : undefined);
+  const modeNatif = registreDivergent || instantane.etat === "non-charge" || instantane.etat === "erreur" || instantane.etat === "revisions-divergentes";
+  const axesActifs = !!(filtresAxes.familles.length || filtresAxes.natures.length || filtresAxes.fournisseurs.length);
+  const correspondances = useMemo(() => new Map((courant?.selection.references ?? []).map((ref) => [ref.id, ref])), [courant]);
+  const retenuParAxes = (s: RegistreSourcesRecu["sources"][number]) => {
+    if (!axesActifs) return true;
+    if (courant) return correspondances.has(s.id);
+    if (!modeNatif || filtresAxes.natures.length) return false;
+    if (filtresAxes.familles.length && !s.taxonomie.some((code) => filtresAxes.familles.some((f) => code === f || code.startsWith(f + ".") || (f.length === 1 && code.startsWith(f))))) return false;
+    return !filtresAxes.fournisseurs.length || filtresAxes.fournisseurs.includes(s.producteur);
+  };
+  const recharger = () => setReessai((n) => n + 1);
 
   // Recherche envoyée au serveur après une courte pause de saisie.
   useEffect(() => { const t = setTimeout(() => setTexte(q.trim().slice(0, 120)), 300); return () => clearTimeout(t); }, [q]);
@@ -100,11 +134,14 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     return () => { vivant = false; };
   }, [reessai, domaine, famille, sous, preuve, texte]);
 
+  // Un diagnostic n'est rattaché qu'à la révision du registre et à l'essai qui l'ont produit.
+  const cleDiagnostic = (id: string) => [reessai, natif?.empreinte ?? "", id].join(":");
   const verifier = (id: string) => {
-    setDiagnostics((d) => ({ ...d, [id]: { etat: "chargement" } }));
+    const cle = cleDiagnostic(id);
+    setDiagnostics((d) => ({ ...d, [cle]: { etat: "chargement" } }));
     api.diagnosticSource(id)
-      .then((r) => setDiagnostics((d) => ({ ...d, [id]: { etat: "pret", d: r } })))
-      .catch(() => setDiagnostics((d) => ({ ...d, [id]: { etat: "erreur" } })));
+      .then((r) => setDiagnostics((d) => ({ ...d, [cle]: { etat: "pret", d: r } })))
+      .catch(() => setDiagnostics((d) => ({ ...d, [cle]: { etat: "erreur" } })));
   };
 
   const preuves = new Map((registre?.niveauxPreuve ?? []).map((n) => [n.code, n.libelle]));
@@ -112,8 +149,31 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const codesFamilles = new Set(familles.map((f) => f.code));
   const sousFamilles = (registre?.sousFamilles ?? []).filter((s) => codesFamilles.has(s.famille) && (!famille || s.famille === famille));
   const codesCatalogue = useMemo(() => [...new Set(couches?.flatMap((c) => c.familles ?? []))].sort(), [couches]);
-  const sourcesFiltrees = useMemo(() => (preuve || texte) && etat === "pret"
-    ? new Set(registre?.sources.map((s) => s.id) ?? []) : null, [preuve, texte, etat, registre]);
+  const sourcesFiltrees = useMemo(() => {
+    if (axesActifs) return new Set((natif?.sources ?? []).filter(retenuParAxes)
+      .filter((s) => !(preuve || texte) || etat !== "pret" || registre?.sources.some((r) => r.id === s.id)).map((s) => s.id));
+    return (preuve || texte) && etat === "pret" ? new Set(registre?.sources.map((s) => s.id) ?? []) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- retenuParAxes dépend des valeurs listées.
+  }, [preuve, texte, etat, registre, natif, axesActifs, courant, modeNatif, filtresAxes]);
+  // Choix des axes : taxonomie et libellés producteurs du registre natif, natures de la génération courante.
+  const choixFamilles: ChoixAxe[] = (natif?.domaines ?? []).flatMap((d) => [
+    { code: d.code, libelle: d.code + " — " + d.nom, externe: true, profondeur: 0 },
+    ...(natif?.familles ?? []).filter((f) => f.domaine === d.code).flatMap((f) => {
+      const enfants = (natif?.sousFamilles ?? []).filter((x) => x.famille === f.code);
+      return [
+        { code: f.code, libelle: f.code + " — " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>sous-familles</span></> },
+        ...enfants.map((x) => ({ code: x.code, libelle: x.code + " — " + x.nom, externe: true, profondeur: 2 })),
+      ];
+    }),
+  ]);
+  const choixNatures: ChoixAxe[] = axesLus?.natures.regroupements ? axesLus.natures.natures.map((n) => ({
+    code: n.code ?? "inconnue", libelle: n.libelle ?? "Nature inconnue",
+    detail: <>{n.references} <span>références, dont</span> {n.principales} <span>au premier rang</span></>,
+    externe: !!n.libelle,
+  })) : [];
+  const choixFournisseurs: ChoixAxe[] = [...new Set((natif?.sources ?? []).map((x) => x.producteur))]
+    .sort((a, b) => a.localeCompare(b, "fr")).map((libelle) => ({ code: libelle, libelle, externe: true }));
+  const compteurs = courant?.selection.compteurs;
   // Les résultats Données restent montés pendant la consultation d’une fiche liée.
   const boutonOrigine = useRef<HTMLElement | null>(null);
   const boutonDonnees = useRef<HTMLButtonElement>(null);
@@ -155,7 +215,13 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       ? c.familles?.length === 0 : !famillePubliee || c.familles?.includes(famillePubliee);
     return familleConforme && normaliser(texte).includes(recherchePublication);
   });
-  const filtresActifs = !!(domaine || famille || sous || preuve || texte);
+  const filtresActifs = !!(domaine || famille || sous || preuve || texte || axesActifs);
+  const sourcesRegistre = (registre?.sources ?? []).filter(retenuParAxes);
+  if (axesActifs && courant && filtresAxes.natures.length) {
+    const rangs = new Map(sourcesRegistre.map(({ id }) => [id, rangNatureSelectionnee(correspondances.get(id)?.natures ?? [], filtresAxes.natures)]));
+    sourcesRegistre.sort((a, b) => (rangs.get(a.id) ?? 0) - (rangs.get(b.id) ?? 0)); // Égalité : ordre natif conservé.
+  }
+  const attenteAxes = axesActifs && !courant && !modeNatif;
 
   return <aside className="gd-source-panel" aria-label="Source" data-gd-source-panel onKeyDownCapture={(e) => {
     if (guideOuvert && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermerGuide(); }
@@ -170,11 +236,44 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <div><dt>Source</dt><dd>{etat === "erreur" ? "Erreur de chargement" : etat === "chargement" ? "Chargement…" : registre?.total ?? "Inconnue"}</dd></div>
       <div><dt>Couverture vérifiée</dt><dd>{couverture}</dd></div>
     </dl>
+    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-1" data-gd-source-bloc="source">
+      <h3 id="gd-source-bloc-1">1 · Source</h3>
+      <BlocSource choix={{ familles: choixFamilles, natures: choixNatures, fournisseurs: choixFournisseurs }}
+        filtres={filtresAxes} modifier={modifierAxes} pret={!!axesLus?.natures.regroupements} />
+      {instantane.etat === "chargement" && <p role="status">Chargement de la sélection…</p>}
+      {instantane.etat === "non-charge" && <p role="status">Regroupements non chargés. Seul le registre natif est consultable.</p>}
+      {(registreDivergent || instantane.etat === "revisions-divergentes") && <p role="alert">Les révisions de la sélection divergent. Le registre natif reste consultable. <button type="button" onClick={recharger}>Réessayer</button></p>}
+      {instantane.etat === "erreur" && <p role="alert">Impossible de lire la sélection. <button type="button" onClick={recharger}>Réessayer</button></p>}
+      {!courant && modeNatif && filtresAxes.natures.length > 0 && <p>Effacez le filtre de nature pour consulter le registre natif.</p>}
+      {compteurs && <p role="status" data-gd-source-selection-compteurs>
+        {compteurs.references} <span>références</span> · {compteurs.sousFamilles} <span>sous-familles</span> · {compteurs.libellesProducteursDeclares} <span>libellés producteurs déclarés</span>.
+        {" "}<span>Fournisseurs non qualifiés.</span>{" "}{compteurs.produits === null ? <span>Nombre de produits non évalué.</span> : <>{compteurs.produits} <span>produits</span>.</>}
+      </p>}
+      {courant?.selection.motifs.includes("opposabilite_non_attestee") && <p>Opposabilité non attestée.</p>}
+      {courant?.selection.metier.statut === null && <p>Matrice métier non disponible. La taxonomie du registre reste consultable.</p>}
+      {courant?.axes.metier.regroupements && courant.axes.metier.domaines.length > 0 && <details>
+        <summary>Rattachements métier</summary>
+        <ul>{courant.axes.metier.domaines.map((d) => <li key={d.code}>
+          <span translate="no">{d.code} — {d.nom}</span>
+          <ul>{d.rattachements.map((r) => <li key={[r.sousFamille, r.famille, r.regle].join(":")} translate="no">{r.sousFamille} · {r.famille} · {r.regle} · {r.etat}</li>)}</ul>
+        </li>)}</ul>
+      </details>}
+      {courant?.axes.referentiels.regroupements && courant.axes.referentiels.referentiels.length > 0 && <details>
+        <summary>Référentiels logiques</summary>
+        <ul>{courant.axes.referentiels.referentiels.map((ref) => <li key={ref.referentiel}>
+          <span translate="no">{ref.nom} · {ref.sousFamilles.join(", ")}</span>
+          <ul>{ref.pistes.map((piste) => <li key={piste.sourceId + ":" + piste.rang} translate="no">{piste.rang} · {piste.libelle}</li>)}</ul>
+        </li>)}</ul>
+      </details>}
+    </section>
+    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-2" data-gd-source-bloc="qualification">
+    <h3 id="gd-source-bloc-2">2 · Qualification</h3>
+    <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
     <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
       <button ref={boutonDonnees} type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Données</button>
       <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")} data-gd-source-mode="registre">Sources (registre)</button>
-      <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Couches publiées</button>
-      <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")}>Fournisseurs</button>
+      <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")} data-gd-source-mode="publie">Couches publiées</button>
+      <button type="button" aria-pressed={mode === "fournisseurs"} onClick={() => setMode("fournisseurs")} data-gd-source-mode="fournisseurs">Fournisseurs</button>
     </div>
     {guideOuvert && <div className="gd-source-guide-support"><GuideSource key={mode}
       contexte={mode} fermeture={fermetureGuide} onFermer={fermerGuide} /></div>}
@@ -218,10 +317,12 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         <p>Le registre universel des sources n’est pas encore chargé en base. Il y arrive par la chaîne d’import ; l’interface n’en garde aucune copie.</p>
       </div>}
       {etat === "pret" && registre && <>
-        {!source && <p role="status" data-gd-source-compte><strong>{registre.sources.length} / {registre.total}</strong> <span>Références</span></p>}
-        {!source && !registre.sources.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
-        {(source ? referenceCible?.source ? [referenceCible.source] : [] : registre.sources).map((s) => {
-          const diag = diagnostics[s.id];
+        {!source && attenteAxes && <p role="status">Chargement de la sélection…</p>}
+        {!source && !attenteAxes && <p role="status" data-gd-source-compte><strong>{sourcesRegistre.length} / {registre.total}</strong> <span>Références</span></p>}
+        {!source && !attenteAxes && !sourcesRegistre.length && <p>{filtresActifs ? "Aucune source ne correspond aux filtres." : "Aucune source dans le registre."}</p>}
+        {(source ? referenceCible?.source ? [referenceCible.source] : [] : attenteAxes ? [] : sourcesRegistre).map((s) => {
+          const diag = diagnostics[cleDiagnostic(s.id)];
+          const ref = correspondances.get(s.id);
           return <details key={s.id} open={s.id === source || undefined} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
             <p>Source documentaire, sans autorisation d’exploitation.</p>
             <button type="button" onClick={() => verifier(s.id)} data-gd-source-diagnostic>Diagnostiquer les conditions d’acquisition</button>
@@ -235,6 +336,12 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
               </div>)}
               <p>Budget et durée de cache : évalués seulement avec un plan d’acquisition.</p>
             </div>}
+            {!!ref?.natures.length && <div><strong>Natures documentaires</strong><ul>{ref.natures.map((n) =>
+              <li key={String(n.code) + ":" + n.rang}><span translate="no">{n.code ?? "—"}</span> · {n.rang === 1 ? "Principale" : "Secondaire"} · <span translate="no">{n.provenance}</span></li>
+            )}</ul></div>}
+            {!!ref?.liensMetier.length && <div><strong>Liens métier</strong><ul>{ref.liensMetier.map((lien) =>
+              <li key={[lien.sousFamille, lien.domaine, lien.regle].join(":")} translate="no">{lien.sousFamille} · {lien.domaine} · {lien.regle} · {lien.statut} · {lien.etat}</li>
+            )}</ul></div>}
             <PlansAcquisition source={s.id} zone={zone} />
             <dl>
               <dt>Identifiant</dt><dd translate="no">{s.id}</dd>
@@ -294,5 +401,14 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
         <button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button>
       </details>)}
     </>}
+    </section>
+    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-3" data-gd-source-bloc="retenues">
+      <h3 id="gd-source-bloc-3">3 · Données retenues</h3>
+      <p>Aucune donnée retenue.</p>
+    </section>
+    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-4" data-gd-source-bloc="presentation">
+      <h3 id="gd-source-bloc-4">4 · Présentation</h3>
+      <p>Aucune donnée retenue consultable.</p>
+    </section>
   </aside>;
 }

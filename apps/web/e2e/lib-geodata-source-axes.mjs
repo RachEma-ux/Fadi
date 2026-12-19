@@ -33,7 +33,11 @@ export async function preparerSourceAxes(page) {
     const path = url.pathname.split("/").at(-1);
     const repondre = (json) => route.fulfill({ json });
     const metier = etat.metierRetire ? { statut: null, motif: "matrice_metier_non_disponible" } : { statut: "test" };
-    if (path === "registre-sources") return repondre({ registre });
+    if (path === "registre-sources") {
+      // Le niveau de preuve est un filtre serveur du registre (#799) : le témoin l'applique comme l'API.
+      const niveau = url.searchParams.get("niveau-preuve");
+      return repondre({ registre: niveau ? { ...registre, sources: SOURCE.filter((s) => s.niveau_preuve === niveau) } : registre });
+    }
     if (path === "natures") return repondre({ regroupements: GEN, natures });
     if (path === "metier") return repondre({ regroupements: GEN, domaines: [], ...metier });
     if (path === "referentiels") return repondre({ regroupements: GEN, referentiels: [] });
@@ -66,6 +70,8 @@ export async function verifierSourceAxes(page, etat) {
   const attendreCompte = (n) => page.waitForFunction((n) =>
     document.querySelector("[data-gd-source-compte]")?.textContent?.includes(n + " / 3"), n);
   await panneau.waitFor();
+  // Le registre se lit dans la vue « Sources (registre) » du bloc Qualification (#799 conservée).
+  await panneau.locator("[data-gd-source-mode='registre']").click();
   await attendreCompte(3);
   assert.deepEqual(await panneau.locator("[data-gd-source-bloc]").evaluateAll((nodes) => nodes.map((el) => el.dataset.gdSourceBloc)),
     ["source", "qualification", "retenues", "presentation"]);
@@ -101,13 +107,11 @@ export async function verifierSourceAxes(page, etat) {
   await panneau.locator("[data-gd-source-id='test-a'] [data-gd-plan-preparer]").click();
   await panneau.locator("[data-gd-plans]").getByText("Aucun plan d’acquisition pour cette source.", { exact: true }).waitFor();
   assert.equal(await panneau.locator("[data-gd-plan-formulaire]").count(), 0);
-  const catalogue = panneau.getByText("Catalogue des versions", { exact: true });
-  await catalogue.click();
-  await panneau.getByRole("heading", { name: "Couches accessibles par le catalogue serveur" }).waitFor();
-  await catalogue.click();
-  await panneau.locator("summary[data-gd-source-mode='disponibilite']").click();
+  await panneau.locator("[data-gd-source-mode='publie']").click();
+  await panneau.locator("[data-gd-source-mode='publie'][aria-pressed='true']").waitFor();
+  await panneau.locator("[data-gd-source-mode='disponibilite']").click();
   await panneau.locator("[data-gd-dispo], [data-gd-dispo-vide], [data-gd-dispo-sans-territoire]").first().waitFor();
-  await panneau.locator("summary[data-gd-source-mode='disponibilite']").click();
+  await panneau.locator("[data-gd-source-mode='registre']").click();
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await panneau.evaluate((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth), true);
