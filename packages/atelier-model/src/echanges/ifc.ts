@@ -154,7 +154,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   const lignes = new Map<string, LigneRapportEchange>();
   const remarques = new Set<string>();
   const compter = (classe: string, ifc: string, representation: string, exporte: boolean, remarque?: string) => {
-    const cle = JSON.stringify([classe, representation]);
+    const cle = JSON.stringify([classe, ifc, representation]);
     const l = lignes.get(cle) ?? { classe, source: 0, cible: 0, ifc, representation, remarques: [] };
     l.source++;
     if (exporte) l.cible++;

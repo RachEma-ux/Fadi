@@ -104,6 +104,27 @@ function escalier(id: string, nom: string, y: number, avecComptes: boolean): Com
 }
 
 describe("LOD-3 : représentations IFC natives d'Atelier", () => {
+  it("sépare les panneaux CLT mur et plancher par entité IFC dans le rapport", () => {
+    const { contenu, rapport } = exporter(
+      { type: "ontologie.activer", params: { nom: "timber" } },
+      { type: "panneauClt.creer", params: {
+        id: "clt-mur", niveauId: "rez", pose: "mur", a: pt(0, 2), b: pt(5, 2),
+        hauteur: m(2.7), epaisseur: m(0.1), couches: 5,
+      } },
+      { type: "panneauClt.creer", params: {
+        id: "clt-plancher", niveauId: "etage", pose: "plancher", contour: carre(0, 0, 4),
+        z: 3, epaisseur: m(0.14), couches: 5,
+      } },
+    );
+    const step = lire(contenu);
+    expect(step.type("IFCWALL")).toHaveLength(1);
+    expect(step.type("IFCSLAB")).toHaveLength(1);
+    expect(rapport.classes.filter(l => l.classe === "panneau-clt")).toMatchObject([
+      { classe: "panneau-clt", ifc: "IfcWall", source: 1, cible: 1, representation: "Tessellation" },
+      { classe: "panneau-clt", ifc: "IfcSlab", source: 1, cible: 1, representation: "Tessellation" },
+    ]);
+  });
+
   it("rattache le trou au corps de la dalle plate et la tessellation à la dalle inclinée dans le même export", () => {
     const ifc = lire(exporter(dallePlate, dalleInclinee).contenu);
     expect(ifc.type("IFCSLAB")).toHaveLength(2);
