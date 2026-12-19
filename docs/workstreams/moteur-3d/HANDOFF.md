@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-07 (UTC).
 
 ## Point de reprise
 
@@ -9,13 +9,20 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-04, Voie B (7.12.2026)
+
+- PR #756 (B2 + B3) fusionnée le 7.12 (`849aeda5`). B4 rebasée sur ce main, seule dans sa PR (décision du coordinateur : pas de regroupement avec B2 + B3).
+- B4a : cycle de vie des moteurs (C05) dans `apps/web/src/lib/calcul/gestionnaire-ressources.ts`, catalogue injecté par l'hôte ; Studio garde `GestionnaireRessources` (même constructeur). B4b : `lib/calcul/manifold.ts`, chargement unique de manifold-3d et booléens génériques composés par les deux Planches.
+- Dernière preuve : typecheck, tests web (286 fichiers, 2047 verts), `check-module-deps` verts en local sur `main@849aeda5` + B4.
+- Prochaine action : CI verte et relecture, fusion par la veille ; puis B5 (dans #753), OCCT option B en une PR, B6a + b. Aucun gain de performance revendiqué avant B0d.
+
 ## Checkpoint relevés B0f et F17.0 (6.12.2026)
 
 - Branche `claude/project-thread-38ykf3-docs` : B0f (couverture C01-C48), F17.0 (audit du socle solaire, livré par #680), relevés Planche C2.D8 et F08/F09 (`docs/planche/analyses/`). Documentation seule.
 - PR #757 (avec le relevé de la série 18, `docs/planche/analyses/RELEVE-SERIE-18.md`) ; aucune suite de code engagée par ces relevés.
 - 7.12, revue croisée Codex A (#692 7476198144) : preuve d'annulation F17 attribuée au seul job Chromium historique de #680 (les tests client n'annulent pas), résultat de #747 sur main ajouté (garde B9 maintenue), F10.C2 daté (#749 fusionnée `9755fa75`), portée des preuves C2.D8 et témoin C28 (`scenes-liste.test.ts`) précisés. Exception de rangement : l'audit F17.0 reste dans ce chantier parce qu'il conditionne B9 (consommateurs GeoData, Studio et Planche) ; les autres relevés Planche restent sous `docs/planche/analyses/`.
 
-## Checkpoint CE-02 / CE-03, Voie B (7.12.2026)
+## Checkpoint CE-02 / CE-03, Voie B (7.12.2026) — fusionné (#756)
 
 - PR #748 (B0a à B0c) et #752 (B0e, B1, ADR-COMPUTE-01 acceptée) fusionnées ; main `a8edb7f0`. PR #751 (robustesse PostgreSQL) fusionnée ; #753 (X1, exports) en file.
 - Branche `claude/project-thread-ri1z3y` repartie de `main@a8edb7f0` : B2 (ordonnanceur, empreintes, transferts, enveloppe des messages, hôte de Worker et cœur du groupe de Workers déplacés dans `apps/web/src/lib/calcul/`, relais `export *` aux anciens chemins Studio, câblage Studio injecté) et B3 (protocole côté Worker dans `lib/calcul`, pilote Sandbox « Réduire le maillage » sur l'hôte commun).
