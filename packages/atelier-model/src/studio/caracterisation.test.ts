@@ -445,6 +445,8 @@ const AJOUTS = {
     "STUDIO_TYPES_CONTRAINTES", "STUDIO_POINTS_CONTRAINTE", "STUDIO_MODES_TANGENCE", "STUDIO_LIMITES_CONTRAINTES", "STUDIO_TOLERANCES_CONTRAINTES", "validerContrainte", "studioRefusContrainte", "studioEvaluerContrainte", "studioModeTangence", "studioResoudreContraintes", "studioPointContrainte", "SCHEMA_CONTRAINTE",
     // LOD-4 : details de contours du rapport HTML Atelier.
     "detailsTrousDalles",
+    // LOD-6 : lecture des références attestées d’un noyau d’ascenseur.
+    "lireNoyauAscenseur",
   ]),
 };
 function sansAjouts(value: unknown): unknown {

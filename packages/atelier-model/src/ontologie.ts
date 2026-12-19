@@ -19,6 +19,7 @@ export type Classe =
   | "escalier"
   | "piece"
   | "espace"
+  | "noyau:ascenseur"
   | "zone"
   | "poteau"
   | "solide"
@@ -114,6 +115,7 @@ export const CLASSES: Readonly<Record<Classe, DescriptionClasse>> = {
   // Ontologie mécanique (P2-2) : pièce (géométrie canonique = brep ou maillage copié de sa source, posée dans son
   // assemblage), assemblage (repère dans le niveau, numérotation, éclaté), liaison (contraintes entre deux pièces).
   "piece-mecanique": { classe: "piece-mecanique", ontologie: "mechanical", libelle: "Pièce mécanique", ifc: "IfcBuildingElementProxy", caracteristiques: ["centre"], parNiveau: true },
+  "noyau:ascenseur": { classe: "noyau:ascenseur", ontologie: "building.architecture", libelle: "Noyau d’ascenseur", ifc: "IfcElementAssembly", caracteristiques: [], parNiveau: true },
   assemblage: { classe: "assemblage", ontologie: "mechanical", libelle: "Assemblage", ifc: "IfcElementAssembly", caracteristiques: ["centre"], parNiveau: true },
   liaison: { classe: "liaison", ontologie: "mechanical", libelle: "Liaison", ifc: "IfcAnnotation", caracteristiques: [], parNiveau: false },
   // Ontologie structure (P2-3, DA-08) : éléments linéaires (poutres, contreventements…), trames, plaques, assemblages

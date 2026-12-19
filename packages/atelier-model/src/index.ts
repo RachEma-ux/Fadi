@@ -71,6 +71,7 @@ export { profilFerme } from "./commandes/hachures-associees.js";
 export * from "./compositions.js";
 export * from "./references.js";
 export * from "./quantites.js";
+export { lireNoyauAscenseur } from "./noyaux-ascenseur.js";
 export * from "./commandes/index.js";
 export * from "./import/natif.js";
 export * from "./projection/analyse.js";

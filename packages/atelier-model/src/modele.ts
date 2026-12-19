@@ -933,7 +933,16 @@ export interface ParamsNuageDePoints {
   epaisseurCoupe: Longueur;
 }
 
+/** Références métier exclusivement ; ni géométrie de machine, ni dimensions déduites. */
+export interface ParamsNoyauAscenseur {
+  nom: string | null;
+  gaineId: string;
+  murIds: string[];
+  tremies: { dalleId: string; empreinteContour: string }[];
+}
+
 export interface ParamsParClasse {
+  "noyau:ascenseur": ParamsNoyauAscenseur;
   mur: ParamsMur;
   porte: ParamsOuverture;
   fenetre: ParamsOuverture;

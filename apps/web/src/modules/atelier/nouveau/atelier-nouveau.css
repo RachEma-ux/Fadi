@@ -3108,3 +3108,50 @@
 .animation-apercu { width: 100%; height: 11rem; background: #f6f5f2; border: 1px solid #d8d4cc; border-radius: 4px; margin: 0.4rem 0; }
 .fiche-mecanique [data-animation-pas] { width: 100%; }
 .fiche-mecanique [data-surface-niveaux-fiche] { width: 100%; }
+
+/* LOD-6 : fiche dans l’inspecteur existant, y compris sur sa largeur mobile. */
+.inspecteur-noyau-ascenseur {
+  margin-block: 0.5rem;
+  border-top: 1px solid var(--atelier-ligne);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspecteur-noyau-ascenseur h3,
+.inspecteur-noyau-ascenseur .noyau-actions,
+.inspecteur-noyau-ascenseur .noyau-case {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.inspecteur-noyau-ascenseur h3 svg,
+.inspecteur-noyau-ascenseur input[type="checkbox"] {
+  flex: none;
+}
+.inspecteur-noyau-ascenseur .noyau-actions,
+.inspecteur-noyau-ascenseur .noyau-case {
+  flex-wrap: wrap;
+}
+.inspecteur-noyau-ascenseur fieldset {
+  min-inline-size: 0;
+  margin: 0.5rem 0;
+  border: 1px solid var(--atelier-ligne);
+}
+.inspecteur-noyau-ascenseur select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 32px;
+}
+.inspecteur-noyau-ascenseur button {
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+}
+.inspecteur-noyau-ascenseur .noyau-bilan > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.inspecteur-noyau-ascenseur .noyau-bilan dd {
+  margin: 0;
+}

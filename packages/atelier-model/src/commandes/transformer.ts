@@ -50,6 +50,7 @@ export function transformerOccurrence(o: OccurrenceQuelconque, t: Transformation
   const T = (q: Point2) => transformerPoint2(q, t);
   const rot = t.type === "rotation" ? t.angleDeg : 0;
   switch (o.classe) {
+    case "noyau:ascenseur": return o; // Liens métier, aucune géométrie propre à transformer.
     case "mur":
       // Mur courbe (D-086) : le miroir inverse le sens de l'arc. Mur aligné sur une face (D-150) : le miroir change le
       // côté de l'épaisseur (gauche ↔ droite), sinon le corps passerait de l'autre côté de l'axe.
@@ -459,7 +460,7 @@ function appliquerEnPlace(etat: ModeleAtelier, selection: OccurrenceQuelconque[]
   let problemes = etat.problemes;
   const effets: Effets = effetsVides();
   for (const o of selection) {
-    if (estOuverture(o.classe)) continue;
+    if (o.classe === "noyau:ascenseur" || estOuverture(o.classe)) continue; // Les liens natifs ne sont pas remappés par la copie générique.
     objets[o.id] = transformerOccurrence(objets[o.id] ?? o, t);
     effets.modifies.push(o.id);
     if (o.niveauId) effets.niveauxTouches.push(o.niveauId);

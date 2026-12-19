@@ -1,0 +1,17 @@
+# LOD-6 · Noyau d’ascenseur · Atelier
+
+[Plan et maquette d’origine](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7486358770) · [visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7873224673) · [backlog](LOD-6-backlog.md).
+
+## Périmètre autonome
+
+Une occurrence native d’Atelier conserve le lien explicite vers une gaine D-142 existante, des murs existants et des trémies déjà présentes dans les dalles des niveaux strictement traversés. L’identifiant de dalle et l’empreinte exacte d’un contour qualifié distinguent la trémie ; le rang n’est jamais enregistré. Une correspondance absente, ambiguë ou située hors de la gaine passe à « non évalué ». Un ancien document ne reçoit aucun noyau à la relecture. Retirer le noyau ne retire ni mur, ni gaine, ni dalle. Les copies génériques n’emportent pas le noyau tant que leurs références ne sont pas remappées par contrat.
+
+Le rapport HTML peut décrire ces liens ; les quantités des objets restent celles du modèle. L’équipement, ses dimensions et sa conformité restent non évalués. La trémie éventuelle de la dalle d’arrivée est hors de ce périmètre (le niveau haut n’est pas traversé au sens D-142).
+
+## Échange IFC
+
+Un assemblage IFC contextualise les produits existants sans modifier leur rattachement spatial. Une ouverture qualifiée est reliée une seule fois à sa dalle ; déjà évidé dans l’hôte, le trou est représenté en `Reference` sans soustraction supplémentaire. L’export réemploie une réservation native équivalente quand le lien est attesté. Il ne crée pas de géométrie de cabine, de machine ou d’enveloppe fictive. Un cas non attesté reste explicite dans le rapport d’échange.
+
+## Limites de preuve
+
+Le témoin local est fictif et ne constitue ni une recette P.118, ni une validation réglementaire, ni une validation BCF. Les scénarios soumis au visa après LOD-2 et LOD-5 figurent dans le backlog.

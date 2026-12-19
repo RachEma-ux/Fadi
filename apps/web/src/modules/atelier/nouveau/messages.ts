@@ -9,6 +9,10 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "noyau.ascenseur.titre": "Noyau d’ascenseur",
+  "noyau.ascenseur.definir": "Définir un noyau d’ascenseur",
+  "noyau.ascenseur.modifier": "Modifier les liens",
+  "noyau.ascenseur.retirer": "Retirer le noyau",
   "canevas.panneaux": "Panneaux",
   "panneau.instructeur": "Instructeur",
   "panneau.entite": "Info entité",
@@ -681,6 +685,10 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "noyau.ascenseur.titre": "Lift core",
+  "noyau.ascenseur.definir": "Define a lift core",
+  "noyau.ascenseur.modifier": "Edit links",
+  "noyau.ascenseur.retirer": "Remove lift core",
   "canevas.panneaux": "Panels",
   "panneau.instructeur": "Instructor",
   "panneau.entite": "Entity info",

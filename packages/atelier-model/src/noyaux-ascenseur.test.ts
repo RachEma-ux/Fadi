@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { verifierModele } from "./archive.js";
+import { appliquerLot, CONTRAT_COMMANDES, type Commande } from "./commandes/index.js";
+import { pdfVue } from "./documents/rendu-pdf.js";
+import { svgVue } from "./documents/rendu-svg.js";
+import { genererVue, lireParamsVue } from "./documents/vues.js";
+import { csvTableau, genererTableau, rapportQuantitesHtml } from "./documents/tableaux.js";
+import { csvQuantites, dxfNiveau } from "./echanges/plan.js";
+import { modeleVide, objetsDeClasse, type ModeleAtelier } from "./modele.js";
+import { lireNoyauAscenseur } from "./noyaux-ascenseur.js";
+import { copierSelection } from "./presse-papiers.js";
+import { detailsTrousDalles, quantites } from "./quantites.js";
+import { m, pt } from "./unites.js";
+
+const rect = (x: number, y: number, w: number, h: number) => [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)];
+const trou = rect(2, 2, 2, 2);
+const autre = rect(7, 7, 1, 1);
+const lot = (etat: ModeleAtelier, requestId: string, ...commands: Commande[]) =>
+  appliquerLot(etat, { requestId, baseRevision: 0, contract: CONTRAT_COMMANDES, label: requestId, commands });
+
+const exemple = () => {
+  const etat = lot(modeleVide(), "temoin",
+    ...[0, 1, 2].map((i) => ({ type: "niveau.creer", params: { id: `n${i}`, nom: `Niveau ${i}`, elevation: i * 3, hauteur: 3 } })),
+    { type: "objet.creer", params: { id: "gaine", classe: "espace", niveauId: "n0", params: { nom: "Gaine témoin", niveauHautId: "n2", polygones: [{ contour: rect(1, 1, 4, 4), trous: [] }] } } },
+    { type: "mur.tracer", params: { id: "mur", niveauId: "n0", a: pt(1, 1), b: pt(5, 1), epaisseur: m(.2), hauteur: m(3) } },
+    { type: "dalle.creer", params: { id: "dalle", niveauId: "n1", contour: rect(0, 0, 10, 10), trous: [trou, autre], epaisseur: m(.25) } },
+    { type: "dalle.creer", params: { id: "arrivee", niveauId: "n2", contour: rect(0, 0, 10, 10), trous: [trou], epaisseur: m(.25) } }).etat;
+  const empreinteContour = detailsTrousDalles(etat)[0]!.trous[0]!.empreinteContour;
+  const params = { nom: "Noyau <test>", gaineId: "gaine", murIds: ["mur"], tremies: [{ dalleId: "dalle", empreinteContour }] };
+  return { etat, params };
+};
+
+const enregistrer = (etat: ModeleAtelier, params: Record<string, unknown>, requestId = "noyau") =>
+  lot(etat, requestId, { type: "noyau.ascenseur.enregistrer", params });
+const noyau = (etat: ModeleAtelier) => objetsDeClasse(etat, "noyau:ascenseur")[0]!;
+
+describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
+  it("crée, relit, édite, retire et annule le noyau seul", () => {
+    const { etat, params } = exemple();
+    const ajoute = enregistrer(etat, params);
+    const n = noyau(ajoute.etat);
+    expect(ajoute.effets).toMatchObject({ crees: [n.id], modifies: [], supprimes: [] });
+    for (const id of Object.keys(etat.objets)) expect(ajoute.etat.objets[id]).toBe(etat.objets[id]);
+    expect(lireNoyauAscenseur(ajoute.etat, n)).toMatchObject({ evalue: true, gaine: { id: "gaine" }, murs: [{ id: "mur" }], tremies: [{ dalle: { id: "dalle" } }] });
+    const relu = verifierModele(JSON.parse(JSON.stringify(ajoute.etat)));
+    expect(relu.ok).toBe(true);
+    if (relu.ok) expect(noyau(relu.modele)).toEqual(n);
+    const edite = enregistrer(ajoute.etat, { ...params, id: n.id, nom: "Renommé" }, "edit");
+    expect(noyau(edite.etat).id).toBe(n.id);
+    expect(noyau(edite.etat).params.nom).toBe("Renommé");
+    expect(lot(edite.etat, "annuler", edite.inverse).etat).toEqual(ajoute.etat);
+    const retire = lot(edite.etat, "retrait", { type: "noyau.ascenseur.retirer", params: { id: n.id } });
+    expect(retire.etat).toEqual(etat);
+    expect(lot(retire.etat, "annuler-retrait", retire.inverse).etat).toEqual(edite.etat);
+  });
+
+  it("refuse une gaine absente, un mur inconnu, une dalle d’arrivée, une association répétée ou un contournement de commande", () => {
+    const { etat, params } = exemple();
+    const avant = JSON.stringify(etat);
+    const refus = [
+      { ...params, gaineId: "introuvable" },
+      { ...params, murIds: ["introuvable"] },
+      { ...params, tremies: [{ ...params.tremies[0]!, dalleId: "arrivee" }] },
+      { ...params, tremies: [{ ...params.tremies[0]!, empreinteContour: "introuvable" }] },
+      { ...params, tremies: [...params.tremies, ...params.tremies] },
+    ];
+    for (const p of refus) expect(() => enregistrer(etat, p)).toThrow();
+    expect(JSON.stringify(etat)).toBe(avant);
+    const dalleHorsGaine = lot(etat, "decalage-vertical", { type: "objet.modifier", params: { id: "dalle", params: { decalageBase: m(10) } } }).etat;
+    expect(() => enregistrer(dalleHorsGaine, params)).toThrow(/attestés/);
+    expect(() => lot(etat, "contournement", { type: "objet.creer", params: { classe: "noyau:ascenseur", niveauId: "n0", params } })).toThrow(/commande dédiée/);
+    const ajoute = enregistrer(etat, params).etat;
+    expect(() => enregistrer(ajoute, params, "deuxieme-noyau")).toThrow(/ambigu/);
+    expect(copierSelection(ajoute, [noyau(ajoute).id]).objets).toEqual([]);
+  });
+
+  it("retrouve le contour réordonné, mais ne remplace pas automatiquement un lien disparu", () => {
+    const { etat, params } = exemple();
+    const ajoute = enregistrer(etat, params).etat;
+    const change = (a: ModeleAtelier, ...trous: typeof trou[]) => lot(a, "changements", {
+      type: "objet.modifier", params: { id: "dalle", params: { trous } },
+    }).etat;
+    const reordonne = change(ajoute, autre, trou);
+    expect(lireNoyauAscenseur(reordonne, noyau(reordonne)).evalue).toBe(true);
+    const deplace = change(reordonne, autre, rect(2.2, 2.2, 2, 2));
+    expect(lireNoyauAscenseur(deplace, noyau(deplace))).toMatchObject({ evalue: false, tremies: [] });
+    const relu = verifierModele(JSON.parse(JSON.stringify(deplace)));
+    expect(relu.ok).toBe(true);
+    if (relu.ok) expect(noyau(relu.modele).params.tremies).toEqual(params.tremies);
+  });
+
+  it("ne change ni les métrés ni les sorties CSV/DXF ; seul le rapport HTML ajoute le détail", () => {
+    const { etat, params } = exemple();
+    const projet = { nom: "Témoin fictif", code: "L6" };
+    const ajoute = enregistrer(etat, params).etat;
+    expect(quantites(ajoute)).toEqual(quantites(etat));
+    expect(csvQuantites(ajoute)).toBe(csvQuantites(etat));
+    expect(csvTableau(genererTableau(ajoute, "synthese"))).toBe(csvTableau(genererTableau(etat, "synthese")));
+    expect(dxfNiveau(ajoute, "n0")).toBe(dxfNiveau(etat, "n0"));
+    const paramsVue = lireParamsVue(etat, { type: "plan", niveauId: "n0", titre: "Comparatif", echelle: 50 });
+    const avantVue = genererVue(etat, paramsVue), apresVue = genererVue(ajoute, paramsVue);
+    expect(svgVue(apresVue, 1)).toBe(svgVue(avantVue, 1));
+    expect(pdfVue(apresVue, 1)).toEqual(pdfVue(avantVue, 1));
+    expect(rapportQuantitesHtml(etat, projet, 1)).not.toContain("Noyaux d’ascenseur");
+    expect(rapportQuantitesHtml(ajoute, projet, 1)).toMatch(/Noyaux d’ascenseur[\s\S]+Noyau &lt;test&gt;[\s\S]+non évaluée/);
+  });
+});

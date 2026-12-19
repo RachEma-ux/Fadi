@@ -30,6 +30,8 @@ import type { PortReseau, ProfilReseau, SectionReseau, SystemeReseau } from "../
 import { PORTS_PAR_RACCORD } from "../modele.js";
 import { sectionReseauDepuisCatalogue } from "../ontologies/mep/sections.js";
 
+import { lireParamsNoyauAscenseur } from "./noyaux-ascenseur.js";
+
 type Brut = Record<string, unknown>;
 /** Faces subdivisées admises au plus pour une surface libre (triangles × 4ⁿ). */
 const BUDGET_SUBDIVISION = 200_000;
@@ -76,6 +78,7 @@ function contour(params: Brut, min = 3) {
 }
 
 export const VALIDATEURS: { [C in Classe]: (etat: ModeleAtelier, params: Brut) => ParamsParClasse[C] } = {
+  "noyau:ascenseur": (_etat, p) => lireParamsNoyauAscenseur(p),
   mur(etat, p) {
     const a = lire.point(p, "a")!;
     const b = lire.point(p, "b")!;

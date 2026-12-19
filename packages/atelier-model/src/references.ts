@@ -20,6 +20,7 @@ export function pointCaracteristique(etat: ModeleAtelier, objetId: string, carac
   const nom = indexe ? indexe[1]! : caracteristique;
   const index = indexe ? Number(indexe[2]) : null;
   switch (o.classe) {
+    case "noyau:ascenseur": return null;
     case "mur": {
       const { a, b, epaisseur, alignement } = o.params;
       if (nom === "arete-debut") return a;
