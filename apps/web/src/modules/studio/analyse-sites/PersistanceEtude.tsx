@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  lireConfigurationStudio05,
   RevisionEtudeSchema,
-  type ConfigurationStudio05,
   type RevisionEtude,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
+import { lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -24,7 +23,7 @@ interface EntreeListe extends Version {
 }
 
 interface EtudeReprise extends VersionLiee {
-  configuration: ConfigurationStudio05;
+  configuration: BrouillonEtude;
 }
 
 interface EtudeOuverte extends EtudeReprise {
@@ -57,11 +56,10 @@ function lireVersion(valeur: unknown): Version {
 
 function lireEtude(valeur: unknown): EtudeReprise {
   if (!objet(valeur)) throw new Error(M.etudeIndisponible);
-  return {
-    ...lireVersion(valeur),
-    configuration: lireConfigurationStudio05(valeur.configuration),
-    sources: RevisionEtudeSchema.array().parse(valeur.sources),
-  };
+  const configuration = lireBrouillonEtude(valeur.configuration);
+  const sources = RevisionEtudeSchema.array().parse(valeur.sources);
+  if (!siteCouvert(configuration.referenceSite, sources)) throw new Error(M.etudeIndisponible);
+  return { ...lireVersion(valeur), configuration, sources };
 }
 
 function cheminEtude(id: string): string {
@@ -93,14 +91,15 @@ function signature(valeur: unknown): string {
   });
 }
 
-function resumeCadrage(cadre: ConfigurationStudio05["cadre"]): string {
+function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
 
-export function PersistanceEtude({ configuration, lier, restaurer, visible }: {
-  configuration: ConfigurationStudio05;
+export function PersistanceEtude({ configuration, sources, lier, restaurer, visible }: {
+  configuration: BrouillonEtude;
+  sources: RevisionEtude[];
   lier: (version: VersionLiee) => void;
-  restaurer: (configuration: ConfigurationStudio05) => void;
+  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[]) => void;
   visible: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -118,7 +117,7 @@ export function PersistanceEtude({ configuration, lier, restaurer, visible }: {
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
   const demande = useRef<DemandeEcriture | null>(null);
-  const empreinteBrouillon = signature(configuration);
+  const empreinteBrouillon = signature({ configuration, sources });
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -183,15 +182,11 @@ export function PersistanceEtude({ configuration, lier, restaurer, visible }: {
       ...lecture.configuration,
       formulaire: lecture.configuration.formulaire ?? lecture.configuration.cadre,
     };
-    restaurer(reprise);
+    restaurer(reprise, lecture.sources);
     setEtude(lecture);
     lier({ id: lecture.id, revision: lecture.revision, sources: lecture.sources });
     setApercu(null);
-    // Les extensions conservées au prochain enregistrement n'affectent pas le brouillon affiché.
-    const champsAffiches = Object.fromEntries(
-      Object.entries(reprise).filter(([cle]) => cle === "famille" || Object.hasOwn(configuration, cle)),
-    );
-    setInstantane(signature(champsAffiches));
+    setInstantane(signature({ configuration: reprise, sources: lecture.sources }));
     setSelection(lecture.id);
     setConflit(false);
     setMessage(null);
@@ -230,8 +225,12 @@ export function PersistanceEtude({ configuration, lier, restaurer, visible }: {
 
   function enregistrer(copie: boolean) {
     if (!copie && (conflit || etude?.historique)) return;
+    if (!siteCouvert(configuration.referenceSite, sources)) {
+      setMessage(M.referenceSiteAQualifier);
+      return;
+    }
     const cible = copie ? null : etude;
-    const contenu = { configuration: { ...etude?.configuration, ...configuration }, sources: etude?.sources ?? [] };
+    const contenu = { configuration: { ...etude?.configuration, ...configuration }, sources };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });

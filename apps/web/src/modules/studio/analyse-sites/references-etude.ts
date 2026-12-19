@@ -1,0 +1,121 @@
+import { lireConfigurationStudio05, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
+import { lireDroits, lireReferenceSiteCompatible, verifierUsage } from "@parcours/geodata-model";
+
+export type ReferenceSiteEtude = ReturnType<typeof lireReferenceSiteCompatible>;
+export type BrouillonEtude = ConfigurationStudio05 & { referenceSite?: ReferenceSiteEtude };
+export type Declaration = ConfigurationStudio05["references"][number];
+
+export interface ReferencesEtude {
+  references: Declaration[];
+  sources: RevisionEtude[];
+}
+
+export interface SelectionVersion {
+  coucheId: string;
+  source: RevisionEtude;
+}
+
+export interface CoucheSource {
+  id: string;
+  titre: string;
+  version: {
+    id: string;
+    empreinte: string;
+    libelle: string;
+    etat: string;
+    droits: unknown;
+    source: { titre: string };
+  };
+}
+
+function lireSite(value: unknown): ReferenceSiteEtude {
+  // Le validateur peut normaliser des libellés du /2. Le document garde ses valeurs reçues.
+  lireReferenceSiteCompatible(value);
+  return value as ReferenceSiteEtude;
+}
+
+export function lireBrouillonEtude(value: unknown): BrouillonEtude {
+  const { referenceSite, ...configuration } =
+    lireConfigurationStudio05(value) as ConfigurationStudio05 & { referenceSite?: unknown };
+  return referenceSite === undefined ? configuration : { ...configuration, referenceSite: lireSite(referenceSite) };
+}
+
+export type ImportEtude =
+  | { type: "brouillon"; configuration: BrouillonEtude }
+  | { type: "site"; reference: ReferenceSiteEtude };
+
+export function lireImportEtude(value: unknown): ImportEtude {
+  if (value && typeof value === "object" && "format" in value &&
+      (value.format === "geodata.reference-site/1" || value.format === "geodata.reference-site/2")) {
+    return { type: "site", reference: lireSite(value) };
+  }
+  return { type: "brouillon", configuration: lireBrouillonEtude(value) };
+}
+
+export function couplesSite(reference: ReferenceSiteEtude | undefined): RevisionEtude[] {
+  if (!reference) return [];
+  const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
+  const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
+  if (reference.format === "geodata.reference-site/2") {
+    couples.push(...reference.perimetres.map(perimetre => perimetre.source));
+  }
+  return couples;
+}
+
+export function referenceSitePourBrouillon(reference: ReferenceSiteEtude | undefined): ReferenceSiteEtude | undefined {
+  if (!reference) return;
+  const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
+  return couplesSite(reference).length === 0 && lecture.exclusions.length === 0 ? reference : undefined;
+}
+
+export function siteCouvert(reference: ReferenceSiteEtude | undefined, sources: readonly RevisionEtude[]): boolean {
+  const parId = new Map(sources.map(source => [source.id, source.revision]));
+  return couplesSite(reference).every(source => parId.get(source.id) === source.revision);
+}
+
+export function declarationQualifiee(declaration: Declaration, sources: readonly RevisionEtude[]): boolean {
+  return sources.some(source => source.id === declaration.id && source.revision === declaration.empreinte);
+}
+
+export function qualifierReference(choix: SelectionVersion, couche: CoucheSource): { declaration: Declaration; source: RevisionEtude } | null {
+  const version = couche?.version;
+  if (!version || couche.id !== choix.coucheId || version.id !== choix.source.id ||
+      version.empreinte !== choix.source.revision || version.etat !== "publiee" ||
+      typeof version.source?.titre !== "string") return null;
+  const droits = lireDroits(version.droits);
+  if (!verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "stockage").ok) return null;
+  return {
+    declaration: { id: version.id, titre: version.source.titre, empreinte: version.empreinte },
+    source: { id: version.id, revision: version.empreinte },
+  };
+}
+
+export function retenirReference(
+  etat: ReferencesEtude,
+  choix: { declaration: Declaration; source: RevisionEtude },
+  aRemplacer?: string,
+): ReferencesEtude {
+  const { declaration, source } = choix;
+  const ancienne = etat.references.find(ref => ref.id === aRemplacer);
+  const dejaLiee = etat.sources.find(lien => lien.id === source.id);
+  const dejaDeclaree = etat.references.find(ref => ref.id === declaration.id);
+  if ((aRemplacer !== undefined && (!ancienne || declarationQualifiee(ancienne, etat.sources))) ||
+      (dejaLiee && dejaLiee.revision !== source.revision) ||
+      (dejaDeclaree && dejaDeclaree.id !== aRemplacer && dejaDeclaree.empreinte !== declaration.empreinte)) return etat;
+  let references = etat.references;
+  if (ancienne) {
+    references = dejaDeclaree && dejaDeclaree !== ancienne
+      ? references.filter(ref => ref !== ancienne)
+      : references.map(ref => ref === ancienne ? declaration : ref);
+  } else if (!dejaDeclaree) {
+    references = [...references, declaration];
+  }
+  return { references, sources: dejaLiee ? etat.sources : [...etat.sources, source] };
+}
+
+export function retirerReference(etat: ReferencesEtude, declaration: Declaration): ReferencesEtude {
+  return {
+    references: etat.references.filter(ref => ref.id !== declaration.id),
+    sources: etat.sources.filter(source => source.id !== declaration.id || source.revision !== declaration.empreinte),
+  };
+}

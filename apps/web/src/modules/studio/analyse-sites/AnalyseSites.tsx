@@ -1,13 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { lireConfigurationStudio05, type ConfigurationStudio05 } from "@parcours/domain-model";
-import Globe, { lireGeo } from "./Globe";
+import type { RevisionEtude } from "@parcours/domain-model";
+import Globe from "./Globe";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
-import type { Configuration, Reference } from "./configuration";
+import { PanneauReferences } from "./PanneauReferences";
+import { SiteRepris } from "./SiteRepris";
+import {
+  lireImportEtude,
+  referenceSitePourBrouillon,
+  siteCouvert,
+  type BrouillonEtude,
+  type ImportEtude,
+  type ReferenceSiteEtude,
+  type ReferencesEtude,
+} from "./references-etude";
 import "./analyse-sites.css";
 
 const initial = {
@@ -18,14 +27,6 @@ const initial = {
   scenario: "A",
 };
 const criteres = ["Exposition", "Accessibilité", "Paysage", "Terrassement"];
-interface Source {
-  id: string;
-  producteur: string;
-  jeu_ou_service: string;
-  niveau_preuve: string;
-  licence_indicative: string;
-}
-
 function exporter(nom: string, objet: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(objet, null, 2)], { type: "application/json" }),
@@ -97,8 +98,10 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     [vue, setVue] = useState<string>("Perspective");
   const [poids, setPoids] = useState([35, 30, 20, 15]),
     [contraintes, setContraintes] = useState(true);
-  const [recherche, setRecherche] = useState(""),
-    [references, setReferences] = useState<Reference[]>([]);
+  const [liaisons, setLiaisons] = useState<ReferencesEtude>({ references: [], sources: [] });
+  const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
+  const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
+  const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
   const [recit, setRecit] = useState<
     { titre: string; mode: string; vue: string }[]
   >([]);
@@ -108,32 +111,33 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     Eau: "#b5d3d6",
     Voirie: "#e5e2db",
   });
-  const [importation, setImportation] = useState<ConfigurationStudio05 | null>(null),
+  const [importation, setImportation] = useState<ImportEtude | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
+  const lectureImport = useRef(0);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
-  const [impression, setImpression] = useState<Configuration | null>(null);
+  const [impression, setImpression] = useState<BrouillonEtude | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
-  const config: Configuration = {
+  const brouillon: BrouillonEtude = {
+    ...reprise,
     schema: "studio05-brouillon/1",
     cadre,
     revision,
-    references,
+    references: liaisons.references,
     poids,
     contraintes,
     mode,
     vue,
     couleurs,
     recit,
-  };
-  const brouillon = {
-    ...config,
     formulaire: form,
-    ...(familleChoisie === undefined ? {} : { famille: familleChoisie }),
+    famille: familleChoisie,
+    globe,
+    referenceSite,
   };
-  const dossier = impression ?? config;
+  const dossier = impression ?? brouillon;
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -154,10 +158,11 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   }, [onglet, impression]);
 
   function exporterBrouillon() {
-    const liees = new Set(versionLiee?.sources.map(source => source.id));
+    const liees = new Set([...liaisons.sources, ...(versionLiee?.sources ?? [])].map(source => source.id));
     exporter("studio-05-brouillon.json", {
       ...brouillon,
       references: brouillon.references.filter(reference => !liees.has(reference.id)),
+      referenceSite: referenceSitePourBrouillon(brouillon.referenceSite),
       statut: M.brouillonNonExporte,
     });
   }
@@ -186,11 +191,16 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     }
   }
 
-  function appliquerImport(c: Configuration, formulaire = c.cadre) {
+  function appliquerImport(c: BrouillonEtude, sources: RevisionEtude[] = []) {
+    lectureImport.current++;
+    setReprise(c);
     setCadre(c.cadre);
-    setForm(formulaire);
+    setForm(c.formulaire ?? c.cadre);
+    setFamille(c.famille);
+    setGlobe(c.globe);
+    setReferenceSite(c.referenceSite);
     setRevision(c.revision);
-    setReferences(c.references);
+    setLiaisons({ references: c.references, sources });
     setPoids(c.poids);
     setContraintes(c.contraintes);
     setMode(c.mode);
@@ -199,16 +209,6 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     setRecit(c.recit);
     setImportation(null);
   }
-  const registre = useQuery({
-    queryKey: ["studio05", "registre"],
-    enabled: onglet === "donnees",
-    queryFn: ({ signal }) =>
-      lireGeo<{ registre: { empreinte: string; sources: Source[] } | null }>(
-        "registre-sources",
-        signal,
-      ),
-  });
-  const catalogue = registre.data?.registre;
   const choix = (
     titre: string,
     valeur: string,
@@ -278,9 +278,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
       </div>
       <div className="as-page" data-onglet={onglet}>
         {onglet === "globe-map" && (
-          <Globe
-            choisir={(territoire) => setForm((f) => ({ ...f, territoire }))}
-          />
+          globe?.catalogue
+            ? <p role="status">{M.globeIndisponible}</p>
+            : <Globe choisir={(territoire) => setForm(f => ({ ...f, territoire }))} />
         )}
         {onglet === "cadrer" && (
           <>
@@ -288,7 +288,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             <div className="as-grid">
               <section>
                 <h2>Contexte et usages du site</h2>
-                {[
+                {referenceSite ? (
+                  <>
+                    <SiteRepris reference={referenceSite} />
+                    {!siteCouvert(referenceSite, liaisons.sources) && <p>{M.referenceSiteAQualifier}</p>}
+                  </>
+                ) : [
                   "Parcelle juridique",
                   "Zone d’étude",
                   "Contexte",
@@ -315,6 +320,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                     type="file"
                     accept=".json,application/json"
                     onChange={async (e) => {
+                      const generation = ++lectureImport.current;
                       const file = e.target.files?.[0];
                       e.target.value = "";
                       setImportation(null);
@@ -323,13 +329,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                       try {
                         if (file.size > 2_000_000)
                           throw Error("Fichier trop volumineux.");
-                        setImportation(
-                          lireConfigurationStudio05(JSON.parse(await file.text())),
-                        );
+                        const document = lireImportEtude(JSON.parse(await file.text()));
+                        if (generation === lectureImport.current) setImportation(document);
                       } catch {
-                        setErreur(
-                          "Configuration invalide. Le brouillon est conservé.",
-                        );
+                        if (generation === lectureImport.current) {
+                          setErreur("Configuration invalide. Le brouillon est conservé.");
+                        }
                       }
                     }}
                   />
@@ -337,22 +342,26 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                 {erreur && <p role="alert">{erreur}</p>}
                 {importation && (
                   <article>
-                    <p>Remplacer le brouillon par cette configuration ?</p>
-                    <strong>{importation.cadre.nom}</strong>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        appliquerImport(importation, importation.formulaire ?? importation.cadre);
-                        setFamille(importation.famille);
-                        setVersionLiee(null);
-                        setClePersistance(cle => cle + 1);
-                      }}
-                    >
-                      Remplacer le brouillon
-                    </button>
-                    <button type="button" onClick={() => setImportation(null)}>
-                      Annuler
-                    </button>
+                    {importation.type === "brouillon" ? (
+                      <>
+                        <p>Remplacer le brouillon par cette configuration ?</p>
+                        <strong>{importation.configuration.cadre.nom}</strong>
+                        <button type="button" onClick={() => {
+                          appliquerImport(importation.configuration);
+                          setVersionLiee(null);
+                          setClePersistance(cle => cle + 1);
+                        }}>Remplacer le brouillon</button>
+                      </>
+                    ) : (
+                      <>
+                        <p><code>{importation.reference.format}</code></p>
+                        <button type="button" onClick={() => {
+                          setReferenceSite(importation.reference);
+                          setImportation(null);
+                        }}>{M.reprendreSite}</button>
+                      </>
+                    )}
+                    <button type="button" onClick={() => setImportation(null)}>Annuler</button>
                   </article>
                 )}
                 <label>
@@ -401,64 +410,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           </>
         )}
         {onglet === "donnees" && (
-          <>
-            <h1>Savoir sur quoi repose l’étude.</h1>
-            <label>
-              Rechercher une source
-              <input
-                value={recherche}
-                onChange={(e) => setRecherche(e.target.value)}
-              />
-            </label>
-            <p>{references.length} références retenues</p>
-            {registre.isError ? (
-              <button onClick={() => void registre.refetch()}>
-                Réessayer le chargement
-              </button>
-            ) : registre.isPending ? (
-              <p>Chargement du registre…</p>
-            ) : !catalogue?.sources.length ? (
-              <p>Aucune source disponible dans le registre.</p>
-            ) : null}
-            <div className="as-cards">
-              {catalogue?.sources
-                .filter((s) =>
-                  (s.jeu_ou_service + " " + s.producteur)
-                    .toLocaleLowerCase()
-                    .includes(recherche.toLocaleLowerCase()),
-                )
-                .map((s) => (
-                  <article key={s.id}>
-                    <small>{s.producteur}</small>
-                    <h3>{s.jeu_ou_service}</h3>
-                    <p>
-                      {s.niveau_preuve} · {s.licence_indicative}
-                    </p>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={references.some((r) => r.id === s.id)}
-                        onChange={(e) =>
-                          setReferences(
-                            e.target.checked
-                              ? [
-                                  ...references,
-                                  {
-                                    id: s.id,
-                                    titre: s.jeu_ou_service,
-                                    empreinte: catalogue.empreinte,
-                                  },
-                                ]
-                              : references.filter((r) => r.id !== s.id),
-                          )
-                        }
-                      />{" "}
-                      Retenir la référence
-                    </label>
-                  </article>
-                ))}
-            </div>
-          </>
+          <PanneauReferences etat={liaisons} referenceSite={referenceSite} modifier={setLiaisons} />
         )}
         {onglet === "analyser" && (
           <div className="as-analysis">
@@ -481,7 +433,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             </section>
             <aside>
               <h2>Paramètres</h2>
-              <p>{references.length} références retenues</p>
+              <p>{liaisons.sources.length} références retenues</p>
               <Link to={adresseAnalyse("donnees")}>Examiner les sources</Link>
             </aside>
           </div>
@@ -618,6 +570,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <p>
                 {dossier.cadre.territoire} · {dossier.cadre.phase}
               </p>
+              {dossier.referenceSite && <SiteRepris reference={dossier.referenceSite} />}
               <h3>Sources retenues</h3>
               <ul>
                 {dossier.references.map((r) => (
@@ -641,11 +594,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           key={clePersistance}
           visible={onglet === "cadrer"}
           configuration={brouillon}
+          sources={liaisons.sources}
           lier={setVersionLiee}
-          restaurer={c => {
-            appliquerImport(c, c.formulaire ?? c.cadre);
-            setFamille(c.famille);
-          }}
+          restaurer={appliquerImport}
         />
       </div>
     </section>

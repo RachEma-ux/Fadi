@@ -1,5 +1,6 @@
 // Parcours dans la véritable enveloppe React, avec services HTTP de recette isolés.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
@@ -37,6 +38,9 @@ try {
     );
     await p.route("**/geodata/api/registre-sources", (r) =>
       r.fulfill({ json: { registre: null } }),
+    );
+    await p.route((url) => url.pathname === "/geodata/api/catalogue", (r) =>
+      r.fulfill({ json: { couches: [], suivant: null } }),
     );
     await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({
       json: { catalogue: {
@@ -638,6 +642,253 @@ try {
     console.log("Studio 05 L03A : sauvegarde, réouverture, historique et conservation de la saisie après conflit vérifiés.");
   } finally {
     await etudesPage.close();
+  }
+
+  const referencesPage = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await servicesDeRecette(referencesPage);
+    const racineGeo = "/geodata/api";
+    const etudes = "/studio05/api/studies";
+    const id = "61";
+    const etude = etudes + "/" + id;
+    const sansDeclaration = { id: "lien-sans-declaration", revision: "1".repeat(64) };
+    const sourceSite = { id: "source-du-site-v1", revision: "2".repeat(64) };
+    const v1 = { id: "source-choisie-v1", revision: "3".repeat(64) };
+    const v2 = { id: "source-choisie-v2", revision: "4".repeat(64) };
+    const reg = { id: "document-ancien", titre: "Fiche documentaire importée", empreinte: "5".repeat(64) };
+    const epingle = {
+      camera: { lon: -55, lat: 22, zoom: 1 },
+      code: "XX", marqueur: "", categorie: "geo", pays: "XX", notice: "",
+      catalogue: { id: "catalogue-epingle", revision: "1" },
+    };
+    const canonique = (valeur) => JSON.stringify(valeur, (_cle, champ) =>
+      champ && typeof champ === "object" && !Array.isArray(champ)
+        ? Object.fromEntries(Object.keys(champ).sort().map(cle => [cle, champ[cle]]))
+        : champ);
+    const documentLecture = {
+      format: "geodata.reference-site/1", constitueeLe: "2026-01-01T10:00:00.000Z",
+      entree: {
+        nature: "point", repere: "geographic", crs: "EPSG:4326",
+        point: { lon: 1, lat: 2 }, geometrie: { type: "Point", coordinates: [1, 2] },
+      },
+      lectures: [], exclusions: [],
+    };
+    const lecture = { ...documentLecture, empreinte: createHash("sha256").update(canonique(documentLecture)).digest("hex") };
+    const exterieur = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]];
+    const trou = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]];
+    const autre = [[6, 0], [7, 0], [7, 1], [6, 1], [6, 0]];
+    const referenceSite = {
+      format: "geodata.reference-site/2", lecture,
+      perimetres: [
+        { id: "p1", revision: "r1", role: "zone-etude", qualification: "Déclaration de recette", source: sourceSite,
+          geometrie: { repere: "geographic", type: "Polygon", coordinates: [exterieur, trou] } },
+        { id: "p2", revision: "r2", role: "zone-etude", qualification: "Déclaration de recette", source: sourceSite,
+          geometrie: { repere: "geographic", type: "MultiPolygon", coordinates: [[exterieur, trou], [autre]] } },
+      ],
+    };
+    const initial = (numero, site) => ({
+      schema: "studio05-brouillon/1",
+      cadre: { nom: "Cadrage n" + numero, question: "", territoire: "", phase: "Opportunité", scenario: "A" },
+      formulaire: { nom: "Formulaire n" + numero, question: "", territoire: "", phase: "Opportunité", scenario: "A" },
+      revision: 20 + numero,
+      references: [{ id: sourceSite.id, titre: "Source de site", empreinte: sourceSite.revision }],
+      poids: [35, 30, 20, 15], contraintes: true, mode: "Environnemental", vue: "Perspective",
+      couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+      recit: [], referenceSite: site,
+      extension: { transformations: [{ methode: "Déclarée dans la fixture" }] },
+      ...(numero === 2 ? { globe: epingle } : {}),
+    });
+    const r1 = initial(1, lecture);
+    const r2 = initial(2, referenceSite);
+    const revisions = new Map([
+      [1, { id, revision: 1, configuration: r1, sources: [sansDeclaration, sourceSite] }],
+      [2, { id, revision: 2, configuration: r2, sources: [sansDeclaration, sourceSite] }],
+    ]);
+    let tete = 2;
+    let active = v1;
+    let escamotee = false;
+    const couche = (source) => ({
+      id: "couche-" + source.id,
+      titre: "Couche de recette", version: {
+        id: source.id, libelle: source.id, empreinte: source.revision, etat: "publiee",
+        droits: { consultation: "autorise", stockage: "autorise", export: "refuse" },
+        source: { titre: "Ressource GeoData de recette" },
+      },
+    });
+    const requetes = [];
+    referencesPage.on("request", req => requetes.push(new URL(req.url()).pathname));
+    await referencesPage.route(url => url.pathname === racineGeo + "/registre-sources", r => r.fulfill({
+      json: { registre: { sources: [{
+        id: reg.id, producteur: "Producteur", jeu_ou_service: "Fiche documentaire du registre",
+        niveau_preuve: "Notice", licence_indicative: "Licence",
+      }] } },
+    }));
+    await referencesPage.route(url => url.pathname === racineGeo + "/catalogue", r => {
+      const url = new URL(r.request().url());
+      return r.fulfill({ json: { couches: url.searchParams.has("version") ? [] : [couche(active)], suivant: null } });
+    });
+    await referencesPage.route(url => url.pathname.startsWith(racineGeo + "/couches/"), r => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith("couche-" + v1.id) && !escamotee) return r.fulfill({ json: couche(v1) });
+      return r.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    await referencesPage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
+      const req = r.request(), path = new URL(req.url()).pathname;
+      if (req.method() === "GET" && path === etudes) {
+        return r.fulfill({ json: { studies: [{ id, revision: tete, nom: revisions.get(tete).configuration.cadre.nom }] } });
+      }
+      if (req.method() === "GET" && path === etude) return r.fulfill({ json: revisions.get(tete) });
+      const historique = path.match(/\/versions\/(\d+)$/);
+      if (req.method() === "GET" && historique && revisions.has(Number(historique[1]))) {
+        return r.fulfill({ json: revisions.get(Number(historique[1])) });
+      }
+      if (req.method() === "PUT" && path === etude) {
+        if ((req.postDataBuffer()?.length ?? 0) > 256 * 1024) {
+          return r.fulfill({ status: 413, json: { error: "payload_too_large" } });
+        }
+        const { configuration, sources, expectedRevision } = req.postDataJSON();
+        if (expectedRevision !== tete) return r.fulfill({ status: 409, json: { error: "revision_conflict", revision: tete } });
+        if (escamotee && sources.some(source => source.id === v1.id)) {
+          return r.fulfill({ status: 422, json: { error: "source_reference_unavailable" } });
+        }
+        tete++;
+        revisions.set(tete, { id, revision: tete, configuration, sources });
+        return r.fulfill({ json: { id, revision: tete } });
+      }
+      return r.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+
+    await referencesPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
+    const studio = referencesPage.locator(".analyse-sites");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    const onglets = studio.getByRole("navigation");
+    const nom = studio.getByLabel("Nom de l’étude", { exact: true });
+    await studio.getByLabel("Importer une configuration").setInputFiles({
+      name: "ancienne-configuration.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...r1, references: [reg] })),
+    });
+    await studio.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
+    await onglets.getByRole("link", { name: /Données/ }).click();
+    const aQualifier = studio.getByRole("listitem").filter({ hasText: reg.titre });
+    await aQualifier.getByText("À qualifier", { exact: true }).waitFor();
+    await aQualifier.getByRole("button", { name: "Vérifier la version", exact: true }).click();
+    await studio.getByRole("alert").filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
+    await aQualifier.getByText("À qualifier", { exact: true }).waitFor();
+    await onglets.getByRole("link", { name: /Cadrer/ }).click();
+    assert.equal(await nom.inputValue(), "Formulaire n1");
+    await panneau.locator("summary").click();
+    await panneau.getByLabel("Choisir une étude", { exact: true }).selectOption(id);
+    const historique = panneau.getByRole("group", { name: "Historique des révisions", exact: true });
+    await historique.getByLabel("Révision", { exact: true }).fill("1");
+    await historique.getByRole("button", { name: "Ouvrir", exact: true }).click();
+    await studio.getByText("geodata.reference-site/1", { exact: true }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire n1");
+    assert.equal(await studio.locator("header").getByRole("link", { name: "Cadrage n1" }).count(), 1);
+    await studio.getByText("Périmètres non évalués.", { exact: true }).waitFor();
+    await panneau.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
+    await studio.getByText("geodata.reference-site/2", { exact: true }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire n2");
+    assert.equal(await studio.locator("header").getByRole("link", { name: "Cadrage n2" }).count(), 1);
+    assert.equal(await studio.locator(".as-site-reference").getByText("Zone d’étude", { exact: true }).count(), 2);
+
+    await onglets.getByRole("link", { name: /Globe/ }).click();
+    await studio.getByText("Globe indisponible.", { exact: true }).waitFor();
+    assert.equal(await studio.locator("canvas").count(), 0);
+    assert.ok(!requetes.some(p => p.startsWith("/studio05/api/catalogues") || p.startsWith("/geodata/api/territoires")));
+
+    await onglets.getByRole("link", { name: /Données/ }).click();
+    await studio.getByText("Fiche documentaire du registre", { exact: true }).waitFor();
+    const select = studio.getByLabel("Choisir une version GeoData", { exact: true });
+    await select.selectOption("couche-" + v1.id);
+    active = v2;
+    await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
+    await studio.getByText(v1.id + " / " + v1.revision, { exact: true }).waitFor();
+    assert.equal(await aQualifier.count(), 0);
+    assert.ok(requetes.includes(racineGeo + "/couches/couche-" + v1.id));
+    assert.ok(!requetes.includes(racineGeo + "/couches/couche-" + v2.id));
+
+    await onglets.getByRole("link", { name: /Cadrer/ }).click();
+    assert.equal(await nom.inputValue(), "Formulaire n2");
+    const [reponse] = await Promise.all([
+      referencesPage.waitForResponse(r => r.request().method() === "PUT" && new URL(r.url()).pathname === etude),
+      panneau.getByRole("button", { name: "Enregistrer", exact: true }).click(),
+    ]);
+    assert.equal(reponse.status(), 200);
+    const ecriture = reponse.request().postDataJSON();
+    assert.equal(ecriture.expectedRevision, 2);
+    assert.deepEqual(ecriture.sources, [sansDeclaration, sourceSite, v1]);
+    assert.deepEqual(ecriture.configuration.referenceSite, referenceSite);
+    assert.deepEqual(ecriture.configuration.extension, r2.extension);
+    assert.deepEqual(ecriture.configuration.globe, epingle);
+    assert.equal(ecriture.configuration.cadre.nom, "Cadrage n2");
+    assert.equal(ecriture.configuration.formulaire.nom, "Formulaire n2");
+    assert.equal(ecriture.configuration.revision, 22);
+    assert.ok(!requetes.some(path => /^\/projects(?:\/|$)/.test(path)));
+
+    await onglets.getByRole("link", { name: /Données/ }).click();
+    escamotee = true;
+    await select.selectOption("couche-" + v2.id);
+    await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
+    await studio.getByRole("alert").filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
+    await studio.getByText(v1.id + " / " + v1.revision, { exact: true }).waitFor();
+    assert.equal(await studio.getByText(v2.id + " / " + v2.revision, { exact: true }).count(), 0);
+    await onglets.getByRole("link", { name: /Cadrer/ }).click();
+    await nom.fill("Formulaire préservé après retrait");
+    const [retrait] = await Promise.all([
+      referencesPage.waitForResponse(r => r.request().method() === "PUT" && new URL(r.url()).pathname === etude),
+      panneau.getByRole("button", { name: "Enregistrer", exact: true }).click(),
+    ]);
+    assert.equal(retrait.status(), 422);
+    assert.deepEqual(retrait.request().postDataJSON().sources, [sansDeclaration, sourceSite, v1]);
+    assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
+
+    await studio.getByLabel("Importer une configuration").setInputFiles({
+      name: "site-invalide.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...lecture, empreinte: "0".repeat(64) })),
+    });
+    await studio.getByRole("alert").filter({ hasText: /^Configuration invalide\. Le brouillon est conservé\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
+    await studio.getByText("geodata.reference-site/2", { exact: true }).waitFor();
+    await studio.getByLabel("Importer une configuration").setInputFiles({
+      name: "reference-de-site.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(lecture)),
+    });
+    const reprendreSite = studio.getByRole("button", { name: "Reprendre la référence de site", exact: true });
+    await reprendreSite.waitFor();
+    await studio.locator(".as-site-reference").getByText("geodata.reference-site/2", { exact: true }).waitFor();
+    await reprendreSite.click();
+    await studio.locator(".as-site-reference").getByText("geodata.reference-site/1", { exact: true }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
+
+    const anneauDense = Array.from({ length: 10_000 }, (_valeur, i) => {
+      const angle = i * 2 * Math.PI / 10_000;
+      return [10 + Math.cos(angle), 10 + Math.sin(angle)];
+    });
+    anneauDense.push(anneauDense[0]);
+    const siteDense = {
+      ...referenceSite,
+      perimetres: [{
+        ...referenceSite.perimetres[0],
+        geometrie: { repere: "geographic", type: "Polygon", coordinates: [anneauDense] },
+      }],
+    };
+    const fichierDense = Buffer.from(JSON.stringify(siteDense));
+    assert.ok(fichierDense.length > 256 * 1024 && fichierDense.length < 2_000_000);
+    await studio.getByLabel("Importer une configuration").setInputFiles({
+      name: "reference-de-site-dense.json", mimeType: "application/json", buffer: fichierDense,
+    });
+    await reprendreSite.click();
+    await studio.locator(".as-site-reference").getByText("geodata.reference-site/2", { exact: true }).waitFor();
+    const [taille] = await Promise.all([
+      referencesPage.waitForResponse(r => r.request().method() === "PUT" && new URL(r.url()).pathname === etude),
+      panneau.getByRole("button", { name: "Enregistrer", exact: true }).click(),
+    ]);
+    assert.equal(taille.status(), 413);
+    await panneau.getByRole("status").filter({ hasText: /^Enregistrement refusé\. Le brouillon reste non enregistré\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
+    await studio.locator(".as-site-reference").getByText("geodata.reference-site/2", { exact: true }).waitFor();
+  } finally {
+    await referencesPage.close();
   }
   console.log(
     "Studio 05 : Console, sept onglets, cadrage, récit et dossier vérifiés.",
