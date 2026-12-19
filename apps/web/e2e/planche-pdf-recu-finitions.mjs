@@ -1,0 +1,86 @@
+/** F15.6 : files locales, archive, insertion/annulation réelles dans la Planche. */
+import assert from "node:assert/strict";
+import {mkdirSync,readFileSync} from "node:fs";
+import {chromium} from "playwright";
+import {inscrireDansLaPage} from "./lib-inscription.mjs";
+const BASE=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
+const OUT=process.env.OUT??"atelier-captures/planche-pdf-recu-finitions";
+mkdirSync(OUT,{recursive:true});
+const pdf=Buffer.from(readFileSync(new URL("./fixtures/f156-temoin-reception.b64",import.meta.url),"utf8"),"base64");
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
+try{
+  const contexte=await browser.newContext({viewport:{width:1440,height:900},locale:"fr-CH"});
+  const page=await contexte.newPage();
+  const erreurs=[];
+  page.on("pageerror",e=>erreurs.push(e.message));
+  page.on("filechooser",()=>{});
+  page.setDefaultTimeout(30000);
+  await inscrireDansLaPage(page,"pdf-finitions-"+Date.now()+"@example.com","planche-pdf-finitions-123",BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  await page.goto(BASE+"/sandbox");
+  const vue=page.locator("[data-planche-vue]");
+  await vue.locator("canvas").first().waitFor();
+  await page.waitForFunction(()=>!!window.fadiPlanche);
+  const touche=async(k)=>{
+    await vue.focus();
+    await page.keyboard.press("Control+Shift+Space");
+    await page.locator("[data-planche-deux-temps]").waitFor();
+    await page.keyboard.press(k);
+  };
+  await touche("p");
+  const recevoir=async(nom)=>{
+    const c=page.waitForEvent("filechooser");
+    await touche("Shift+P");
+    await (await c).setFiles({name:nom,mimeType:"application/pdf",buffer:pdf});
+    await page.waitForFunction(n=>{const el=document.querySelector("[data-planche-pdf-fichier]");return Boolean(el?.getAttribute("data-planche-pdf-fichier")&&el.textContent?.includes(n));},nom);
+  };
+  await recevoir("temoin-F15-6.pdf");
+  const pas=()=>page.evaluate(()=>window.fadiPlanche.pas());
+  const modele=()=>page.evaluate(()=>window.fadiPlanche.modele());
+  const n=await pas();
+  const reg=page.locator("[data-planche-pdf-regrouper]");
+  const option=page.locator("[data-planche-pdf-aplats-option]");
+  const inserer=page.locator("[data-planche-commande='inserer-pdf']");
+  assert.equal(await reg.inputValue(),"aucun");
+  assert.equal(await option.isChecked(),false);
+  assert.equal(await inserer.isDisabled(),true);
+  const f=await page.locator("[data-planche-pdf-fichier]").getAttribute("data-planche-pdf-fichier");
+  const archive=await contexte.request.get(BASE+"/sandbox/references/"+f);
+  assert(archive.ok()&&(await archive.body()).equals(pdf));
+  const confirmer=async()=>{
+    await page.locator("[data-planche-pdf-echelle]").fill("100");
+    await touche("Shift+E");
+    await page.waitForFunction(()=>document.querySelector("[data-planche-commande='inserer-pdf']")?.disabled===false);
+  };
+  await confirmer();
+  const poser=async()=>{
+    await touche("i");
+    await page.waitForFunction(nb=>window.fadiPlanche.pas()===nb+1,n);
+    const m=await modele();
+    assert.equal(Object.keys(m.racine.occurrences).length,1);
+    return m;
+  };
+  await reg.selectOption("couleur");
+  const couleurs=await poser();
+  assert(Object.values(couleurs.annotations.balises).some(x=>x.nom.startsWith("#ff0000")&&x.trait==="tirets"));
+  assert(!Object.values(couleurs.definitions).some(d=>Object.values(d.contenu.faces).some(f=>f.trous.length)));
+  await vue.focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction(nb=>window.fadiPlanche.pas()===nb,n);
+  assert.equal(Object.keys((await modele()).racine.occurrences).length,0);
+  await reg.selectOption("calque");
+  await option.check();
+  assert.equal(await page.locator("[data-planche-pdf-aplat]").count(),2);
+  assert.match(await page.locator("[data-planche-pdf-finitions]").textContent(),/transparence/i);
+  const calques=await poser();
+  const balises=Object.values(calques.annotations.balises);
+  assert(balises.some(x=>x.nom.startsWith("Structure")&&x.trait==="tirets"));
+  assert(balises.some(x=>x.nom.startsWith("Reseaux")));
+  assert(Object.values(calques.definitions).some(d=>Object.values(d.contenu.faces).some(f=>f.trous.length===1)));
+  await page.screenshot({path:OUT+"/calques-et-aplats.png"});
+  await recevoir("temoin-F15-6-rerouvert.pdf");
+  assert.equal(await option.isChecked(),false);
+  assert.equal(await reg.inputValue(),"aucun");
+  assert.deepEqual(erreurs,[]);
+  console.log("F15.6 : contrôle de l'archive, de la confirmation, des calques, des tirets, de l'aplat à trou et de l'annulation.");
+}finally{await browser.close();}

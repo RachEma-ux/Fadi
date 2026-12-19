@@ -354,7 +354,7 @@ export function RapportEchangeDialogue({ rapport, onFermer }: { rapport: Rapport
               </thead>
               <tbody>
                 {ifc.classes.map((l) => (
-                  <tr key={l.classe} className={l.cible < l.source ? "rapport-perte" : undefined}>
+                  <tr key={ifc.sens === "export" ? JSON.stringify([l.classe, l.ifc, l.representation]) : l.classe} className={l.cible < l.source ? "rapport-perte" : undefined}>
                     <th scope="row">{l.classe}</th>
                     <td>{l.source}</td>
                     <td>{l.cible}</td>

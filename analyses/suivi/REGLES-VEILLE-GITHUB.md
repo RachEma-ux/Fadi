@@ -83,6 +83,7 @@ La tâche historique « Veille GitHub et préprod » et les règles de fusion r�
 | PR ouvertes | liste des PR, check-runs de la tête | verte / rouge / en cours ; job relancé (tentative 2) |
 | Remarques Codex | fils de relecture de chaque PR | non résolus ou sans réponse |
 | Conflits et piles | `analyses/suivi/outils/veille-github.sh` (git local) | retard sur main, conflit, branche empilée |
+| Candidates à une CI parallèle | `analyses/suivi/outils/ci-parallele.sh --journal <veille-journal.txt>` (1 appel API pour les PR, 1 pour main, le reste en git local) | paires de PR pouvant tourner en CI ensemble (jamais plus de 2), raisons d'exclusion ; **repérage seul** : la règle de fusion (E-32) et `ci.yml` restent inchangés tant que la phase 2 n'est pas décidée |
 | Runners | runs `queued` | attente la plus longue |
 | Préprod | règle du déployeur (§ 6) | heure attendue ; seule la capture de Roch fait foi |
 
@@ -129,6 +130,34 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   signalée au coordinateur au passage suivant (numéro, fil, heure). La veille ne la ferme pas.
 - Les PR ouvertes avant cette règle (#579, #582, #584, #586, #559, #385) restent dans la file sans nouvel Ok.
 
+## 4 ter. CI parallèle (phase 2)
+
+Accord de Roch : 7.12.2026 3 h 18 (« ça vaut la peine d'être essayé »). Au plus **2 PR** en CI en même temps (dépôt
+public : 20 jobs simultanés, ~10 jobs par run). Outil : `analyses/suivi/outils/ci-parallele.sh` (lecture seule ;
+test `ci-parallele.test.sh`).
+
+1. **Choisir la paire** : à chaque passage, `ci-parallele.sh --journal <veille-journal.txt>`. Une paire n'est candidate que
+   si l'outil la donne éligible : matrice des fusions (contrôle « Analyse des conflits ») verte sur les deux têtes et sans
+   conflit entre elles, aucun fichier commun, pas les deux sur Planche.tsx, le catalogue de traductions (messages.ts,
+   en.json), ci.yml ou les migrations, pas de recette e2e dans une même tranche, chaque tête à 3 fusions de main au plus.
+   On prend la première paire proposée (ordre d'ancienneté), sauf correctif de rouge en tête (il passe seul).
+2. **Lancer** : les deux CI tournent ensemble. Pas de troisième PR en CI pendant ce temps. Si la CI de main tourne, la
+   paire attend des runners : c'est accepté, sans relance.
+3. **Première fusion (A)** : la plus ancienne des deux, CI verte sur sa tête, main vert, 0 fil Codex, merge commit. Règle
+   E-32 inchangée pour A.
+4. **Retest de B** : après la fusion de A, un seul report de main (avec A) dans B, poussé une fois (E-18 : c'est son tour) ;
+   la CI de B tourne sur la nouvelle tête, en même temps que la CI de main avec A.
+5. **Seconde fusion (B)**, E-32 adapté : `ci-parallele.sh --seconde <B> <A>` doit répondre « FUSIONNABLE » : A dans main,
+   CI de main verte avec A, tête de B contenant A et verte (exécution du workflow CI sur cette tête exacte, rattachée à la
+   PR B vers main), fichiers toujours disjoints ; main et B sont relus juste avant le verdict. Sinon B attend (code 3).
+   La fusion se fait avec `sha=<tête de B citée dans le verdict>` : si B a bougé entre-temps, GitHub refuse.
+6. **Arrêt** : un rouge de main après A ou après B se traite comme tout rouge (RB-05) ; la paire suivante attend son
+   vert. Deux rouges de main imputables à une paire dans la même journée : retour au mode une PR à la fois et signal au
+   coordinateur.
+
+La matrice ne voit que les conflits Git ; deux PR sans conflit peuvent casser ensemble (E-08). Le retest de B sur une tête
+qui contient A, puis la CI de main, couvrent ce risque.
+
 ## 5. Ce que la veille fait seule, et ce qu'elle remonte
 
 **Sans demander à personne :**
@@ -170,6 +199,9 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
+- 07.12.2026 7 h 30 : § 4 ter point 5, CI de B liée à sa tête et à la PR B vers main, relecture avant verdict, fusion avec `sha=` (revue Codex D de #764, PR E-16).
+- 07.12.2026 3 h 30 : § 4 ter, CI parallèle (phase 2, accord de Roch 3 h 18) ; matrice des fusions et retest de la seconde PR (coordinateur, 3 h 21).
+- 06.12.2026 18 h 35 : repérage des candidates à une CI parallèle (`ci-parallele.sh`, test `ci-parallele.test.sh`), lancé à chaque passage ; aucune règle de fusion changée (Roch, 6.12 18 h 26).
 - 30.11.2026 11 h 05 : règle 11, contrôles d'ouverture d'une PR (ci.yml, pictogrammes uniques, filechooser), E-FADI-42 (coordinateur).
 - 29.11.2026 21 h 31 : règle 10, entrées de JOURNAL / DECISIONS versées par la veille (Roch, point 51, option A).
 - 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).

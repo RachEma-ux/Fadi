@@ -148,6 +148,79 @@ await page.keyboard.press("Escape");
 await lecteur.waitFor({ state: "detached" });
 check("Échap : la Planche revient, rien n'y est écrit", (await pas()) === pas0, `${pas0} → ${await pas()}`);
 
+// --- Préférence système : le lecteur passe aux coupes franches sans supprimer la navigation manuelle. ---
+await page.emulateMedia({ reducedMotion: "reduce" });
+await ouvrir();
+await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
+await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+await lecteur.locator("[data-planche-lecteur-suivant]").click();
+await page.locator("[data-planche-lecteur-plan='2']").waitFor();
+await page.keyboard.press("End");
+await page.locator("[data-planche-lecteur-plan='3']").waitFor();
+// Effet rendu (revue Codex de #759) : la caméra réellement posée, relevée à chaque image pendant un geste.
+const cameraRendue = () => lecteur.getAttribute("data-planche-lecteur-camera");
+const progression = async () => Number(await lecteur.getAttribute("data-planche-lecteur-progression"));
+const relever = (ms) => page.evaluate((duree) => new Promise((fin) => {
+  const n = document.querySelector("[data-planche-lecteur]"), vues = [];
+  const t0 = performance.now();
+  const image = () => {
+    const c = n?.getAttribute("data-planche-lecteur-camera");
+    if (c && vues[vues.length - 1] !== c) vues.push(c);
+    if (performance.now() - t0 < duree) requestAnimationFrame(image); else fin(vues);
+  };
+  requestAnimationFrame(image);
+}), ms);
+await page.keyboard.press("Home");
+await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+await page.waitForFunction(() => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) === 0);
+const camera1 = await cameraRendue(), progression1 = await progression();
+check("témoin de caméra : position et orientation posées après lookAt (revue #759)", /^-?\d+\.\d{3},-?\d+\.\d{3},-?\d+\.\d{3}\|(-?\d\.\d{5},){3}-?\d\.\d{5}$/.test(camera1 ?? ""), camera1 ?? "");
+await page.mouse.move(fenetre.width / 2, fenetre.height / 2);
+// Revue Codex A de #759 : le relevé est ARMÉ et confirmé AVANT le geste. Un observateur de mutations note chaque
+// écriture du témoin (aucune image manquée, même un aller-retour), depuis l'état initial jusqu'à 400 ms après l'effet.
+const arme = await page.evaluate(() => {
+  const n = document.querySelector("[data-planche-lecteur]");
+  if (!n) return null;
+  const releve = [n.getAttribute("data-planche-lecteur-camera")];
+  const o = new MutationObserver((l) => { for (const m of l) releve.push(m.target.getAttribute("data-planche-lecteur-camera")); });
+  o.observe(n, { attributes: true, attributeFilter: ["data-planche-lecteur-camera"] });
+  window.__releveLecteur = { o, releve };
+  return releve[0];
+});
+check("relevé du petit défilement armé avant le geste, sur la caméra initiale", arme === camera1, String(arme));
+await page.mouse.wheel(0, 40);
+await page.waitForFunction((p) => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) > p, progression1);
+await page.waitForTimeout(400);
+// Chaque valeur distincte écrite pendant le geste ; une rotation suivie d'un retour en laisse deux.
+const dansLePlan = await page.evaluate(() => { const r = window.__releveLecteur; r.o.takeRecords(); r.o.disconnect(); return [...new Set(r.releve)]; });
+check("A6b réduit : petit défilement dans le plan 1, progression modifiée, cadrage rendu fixe (position et orientation)",
+  (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && (await progression()) > progression1 && dansLePlan.length === 1 && dansLePlan[0] === camera1,
+  `${progression1} → ${await progression()} ; ${JSON.stringify(dansLePlan)} / ${camera1}`);
+const sautReduit = relever(900);
+await lecteur.locator("[data-planche-lecteur-suivant]").click();
+const vuesReduit = await sautReduit;
+check("A6b réduit : franchissement de station en un seul saut, sans position intermédiaire",
+  (await lecteur.getAttribute("data-planche-lecteur-plan")) === "2" && vuesReduit.length === 2 && vuesReduit[0] === camera1 && vuesReduit[1] !== camera1,
+  JSON.stringify(vuesReduit));
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
+await page.keyboard.press("Home");
+await page.locator("[data-planche-lecteur-plan='1']").waitFor();
+await page.waitForFunction((c) => document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-camera") === c, camera1);
+const sautStandard = relever(900);
+await lecteur.locator("[data-planche-lecteur-suivant]").click();
+const vuesStandard = await sautStandard;
+check("témoin sensible : sans préférence, le même franchissement passe par des positions interpolées", vuesStandard.length > 3, String(vuesStandard.length));
+await page.emulateMedia({ reducedMotion: "reduce" });
+await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
+await page.keyboard.press("End");
+await page.locator("[data-planche-lecteur-plan='3']").waitFor();
+await page.emulateMedia({ reducedMotion: "no-preference" });
+await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
+check("A6b : préférence système modifiable et navigation manuelle conservée", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "3");
+await page.keyboard.press("Escape");
+await lecteur.waitFor({ state: "detached" });
+
 // --- Téléphone : version allégée ------------------------------------------------------------------------------------
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(500);

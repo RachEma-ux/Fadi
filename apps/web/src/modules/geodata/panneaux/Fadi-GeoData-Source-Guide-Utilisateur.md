@@ -1,0 +1,40 @@
+# Fadi GeoData — Guide utilisateur de Source
+
+## Prise en main
+<a id="guide-source-prise-en-main"></a>
+
+Ouvrez GeoData puis Source. Choisissez votre pays sur le globe ou ouvrez la navigation territoriale de la carte et identifiez l’information nécessaire à votre étude.
+
+Une référence documentaire, une disponibilité territoriale et une version publiée répondent à des questions différentes. Vérifiez les trois avant d’engager un calcul ou une acquisition.
+
+Gardez le guide ouvert et choisissez un onglet de Source pour lire son aide. Le sommaire permet de consulter les autres rubriques. Fermez le guide avec Échap ou le bouton de fermeture.
+
+## Données
+<a id="guide-source-disponibilite"></a>
+
+Dans Données, choisissez le regroupement Domaine et famille, Famille de données ou Nature de la source. Filtrez par domaine, famille, sous-famille, nature ou preuve. Ouvrez une sous-famille, par exemple sous C01 Topographie, puis suivez les liens vers les références du registre ou les versions publiées.
+
+Sous Domaine et famille, utilisez Classement des domaines pour passer de la taxonomie native aux 15 domaines métier lorsque la matrice validée est chargée. Consultez les codes natifs et la règle de rattachement du domaine. Survolez une sous-famille ou placez-y le focus pour prévisualiser les emprises disponibles. Un clic, une pression sur Entrée ou un toucher ouvre sa fiche.
+
+Faites glisser le globe pour le déplacer et utilisez les commandes de zoom de la carte. Vous pouvez mettre la rotation en pause. La préférence de mouvement réduit désactive la rotation. Utilisez Recentrer sur le pays lorsque le territoire dispose d’un centre autorisé. Si la carte est indisponible, la navigation territoriale et les fiches restent utilisables.
+
+La disponibilité inconnue signale que les informations présentes ne permettent pas de conclure. L’emprise cartographique provient d’une version publiée accessible.
+
+## Sources (registre)
+<a id="guide-source-registre"></a>
+
+Recherchez par nom de source ou filtrez par domaine, famille, sous-famille et niveau de preuve. Ouvrez la fiche et vérifiez le producteur, le territoire déclaré et les droits par usage.
+
+Utilisez le diagnostic des conditions d’acquisition pour lire les motifs de blocage du jeu. Le diagnostic seul ne lance aucune acquisition.
+
+## Couches publiées
+<a id="guide-source-publie"></a>
+
+Filtrez par famille et ouvrez une fiche pour examiner le producteur, la version, la licence, la couverture et les droits par usage. Utilisez Centrer sur l’emprise lorsqu’une géométrie est disponible.
+
+## Fournisseurs
+<a id="guide-source-fournisseurs"></a>
+
+Filtrez les fournisseurs par catégorie. Si votre rôle autorise la modification, cochez un fournisseur puis sélectionnez les types souhaités. Les préférences sont enregistrées dans votre espace GeoData. Décochez le fournisseur pour le suspendre en conservant ses types. Vous pouvez laisser un fournisseur actif avec une sélection vide.
+
+Les offres documentaires affichent Inutilisable tant qu’aucun jeu qualifié ne leur est rattaché. La préférence enregistrée ne crée ni droit d’usage ni acquisition.
