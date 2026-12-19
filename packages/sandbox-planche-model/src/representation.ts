@@ -5,8 +5,8 @@
  * objets non solides et les faces libres sont triangulés face par face, sans volume (« non évalué »).
  */
 import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
-import { maillageDuSolide, motifNonSolide, triangulerFace, volumeDuMaillage } from "./maillage.js";
-import { normalize, type Vec3 } from "./vecteur.js";
+import { maillageDuSolide, motifNonSolide, translaterMaillage, triangulerFace, volumeDuMaillage } from "./maillage.js";
+import { normalize, v3, type Vec3 } from "./vecteur.js";
 
 export interface MaillagePlanche {
   /** Identifiant de l'occurrence, ou `"racine"` pour la géométrie libre. */
@@ -87,6 +87,16 @@ export interface MaillageImpression extends MaillagePlanche {
   /** Chemin physique, distingue deux instances d'une même définition. Vide à la racine. */
   readonly chemin: readonly Id[];
   readonly facesParTriangle: readonly Id[];
+  /** Enveloppe fermée par la topologie native, sans volume. */
+  readonly volumeNul?: true;
+}
+
+/** Volume d'une enveloppe fermée, indépendant de l'éloignement de l'origine du projet. */
+export function volumePourImpression(mesh: Pick<MaillageImpression, "positions" | "triangles">): number {
+  if (!mesh.triangles.length) return 0;
+  const i = 3 * mesh.triangles[0]!;
+  const versOrigine = v3(-mesh.positions[i]!, -mesh.positions[i + 1]!, -mesh.positions[i + 2]!);
+  return Math.abs(volumeDuMaillage(translaterMaillage(mesh, versOrigine)));
 }
 
 const cleChemin = (chemin: readonly Id[]): string => JSON.stringify(chemin);
@@ -124,7 +134,13 @@ export function maillagesPourImpression(m: Modele, cibles: "tout" | readonly Cib
           // maillageDuSolide numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
           const nomsFaces = Object.values(c.faces).map((f) => f.id);
           const facesParTriangle = (mesh.facesParTriangle ?? []).map((index) => nomsFaces[index]!);
-          resultat.push({ id, chemin, nom, genre, solide, volume: volumeDuMaillage(mesh), positions: mesh.positions, triangles: mesh.triangles, facesParTriangle });
+          const calcule = volumePourImpression(mesh);
+          const volume = Number.isFinite(calcule) ? calcule : null;
+          resultat.push({
+            id, chemin, nom, genre, solide: volume !== null && volume > 0, volume,
+            ...(volume === 0 ? { volumeNul: true as const } : {}),
+            positions: mesh.positions, triangles: mesh.triangles, facesParTriangle,
+          });
         } else {
           const positions: number[] = [], triangles: number[] = [], facesParTriangle: Id[] = [];
           triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);

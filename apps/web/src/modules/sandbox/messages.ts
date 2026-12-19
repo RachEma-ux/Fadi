@@ -9,6 +9,9 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "planche.impression.volumes-nuls": "Objets de volume nul, non imprimables",
+  "planche.impression.refus-volume-nul": "STL refusé : le périmètre contient un objet de volume nul.",
+  "planche.impression.refus-degenerescence": "STL refusé : après arrondi, au moins un triangle s’écrase. Réduisez le dénominateur de l’échelle 1:N.",
   "planche.fabrication.export.reperes-omis": "Paires de repères omises faute de place sur le patron : {nombre}.",
   "planche.patron.titre": "Patron de collage",
   "planche.patron.apercu": "Aperçu du patron (coupes, plis et repères)",
@@ -8506,6 +8509,9 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "planche.impression.volumes-nuls": "Zero-volume objects, unsuitable for printing",
+  "planche.impression.refus-volume-nul": "STL refused: the scope contains a zero-volume object.",
+  "planche.impression.refus-degenerescence": "STL refused: rounding collapses at least one triangle. Lower the denominator of the 1:N scale.",
   "planche.fabrication.export.reperes-omis": "Marker pairs omitted for lack of room on the template: {nombre}.",
   "planche.patron.titre": "Glue pattern",
   "planche.patron.apercu": "Pattern preview (cuts, folds and marks)",

@@ -5,6 +5,7 @@ import { MAX_PROFILS_IMPRESSION, lireProfilsImpression, enregistrerProfilImpress
 import type { DemandeImpression, ReponseImpression } from "./impression-3d.worker";
 
 type Rapport = Extract<ReponseImpression, { genre: "fini" }>["rapport"];
+type MotifRefusStl = Exclude<Extract<ReturnType<typeof exporterStlImpression>, { ok: false }>["raison"], "ouvert">;
 type Champ = "x" | "y" | "z" | "echelle" | "seuil";
 type Champs = Record<Champ, string>;
 type Phase = "maillage" | "rayons" | "trop-long" | "erreur";
@@ -15,6 +16,13 @@ const valide = (v: number) => Number.isFinite(v) && v >= 0.000001 && v <= 1_000_
 const fmt = (x: number, sep: "." | ",") => String(Number(x.toFixed(5))).replace(".", sep);
 const delaiMs = 5000;
 const CLE_PHASE = { maillage: "planche.impression.maillage", rayons: "planche.impression.rayons", "trop-long": "planche.impression.trop-long", erreur: "planche.impression.erreur" } as const;
+const CLE_REFUS_STL = {
+  echelle: "planche.impression.erreur",
+  vide: "planche.impression.erreur",
+  coordonnees: "planche.impression.erreur",
+  "volume-nul": "planche.impression.refus-volume-nul",
+  degenerescence: "planche.impression.refus-degenerescence",
+} as const;
 
 export interface PropsImpression {
   readonly modele: Modele;
@@ -62,7 +70,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const [phase, setPhase] = useState<Phase | null>(null);
   const [forcer, setForcer] = useState(false);
   const [affiche, setAffiche] = useState(false);
-  const [refus, setRefus] = useState(false);
+  const [refus, setRefus] = useState<MotifRefusStl | null>(null);
   const [termine, setTermine] = useState<{ rapport: Rapport; cle: string; modele: Modele } | null>(null);
   const actif = useRef<(() => void) | null>(null);
   const [x, y, z, echelle, seuilMm] = CHAMPS.map((k) => nombre(champs[k])) as [number, number, number, number, number];
@@ -76,7 +84,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const nbInconnues = parois?.ok ? parois.objets.reduce((s, o) => s + o.faces.filter((f) => f.mm === null).length, 0) : 0;
 
   useEffect(() => {
-    setPhase(null); setTermine(null); setForcer(false); setAffiche(false); setRefus(false);
+    setPhase(null); setTermine(null); setForcer(false); setAffiche(false); setRefus(null);
     return () => actif.current?.();
   }, [cle, modele]);
 
@@ -89,7 +97,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
 
   const lancer = () => {
     actif.current?.();
-    setTermine(null); setForcer(false); setAffiche(false); setRefus(false);
+    setTermine(null); setForcer(false); setAffiche(false); setRefus(null);
     if (!ok) return;
     if (typeof Worker === "undefined") { setPhase("erreur"); return; }
     let w: Worker;
@@ -118,7 +126,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
     if (!rapport) return;
     const r = exporterStlImpression(modele, rapport.maillages, echelle, accord);
     setForcer(!r.ok && r.raison === "ouvert");
-    setRefus(!r.ok && r.raison !== "ouvert");
+    setRefus(!r.ok && r.raison !== "ouvert" ? r.raison : null);
     if (r.ok) exporter(r.export.contenu);
   };
   const prendre = (p: ProfilImpression) => {
@@ -163,11 +171,15 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
         <p data-impression-borne>{t("planche.impression.borne", { valeurs: bilan.borneParAxe.join(" / ") })}</p>
         <h4>{t("planche.impression.ouverts")}</h4>
         <ul>{bilan.ouverts.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        {bilan.volumesNuls.length > 0 && <div data-impression-volume-nul>
+          <h4>{t("planche.impression.volumes-nuls")}</h4>
+          <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
+        </div>}
         {parois && (parois.ok ? <p data-impression-parois>{t("planche.impression.fines", { n: String(nbFines), inconnues: String(nbInconnues) })}{" "}{nbFines > 0 && <label><input type="checkbox" checked={affiche} onChange={(e) => setAffiche(e.target.checked)} />{t("planche.impression.surligner")}</label>}</p> : <p role="status">{t("planche.impression.limite")}</p>)}
         <p className="inspecteur-aide">{t("planche.impression.stl-aide")}</p>
         <button type="button" data-impression-exporter onClick={() => stl(false)}>{t("planche.impression.stl")}</button>
         {forcer && <><p role="alert">{t("planche.impression.refus")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
-        {refus && <p role="alert">{t("planche.impression.erreur")}</p>}
+        {refus && <p role="alert" data-impression-refus={refus}>{t(CLE_REFUS_STL[refus])}</p>}
       </>}
     </section>
   );
