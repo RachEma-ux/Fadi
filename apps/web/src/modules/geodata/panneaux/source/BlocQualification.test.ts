@@ -6,6 +6,7 @@ import type { RegistreSourcesRecu, SourceRegistreRecue } from "../../client";
 import { BlocQualification, type BlocQualificationProps } from "./BlocQualification";
 import { NaturesReference } from "./NaturesReference";
 import { PastilleEtat } from "./PastilleEtat";
+import { QualificationSource, type QualificationSourceProps } from "./QualificationSource";
 
 const source: SourceRegistreRecue = {
   id: "ref", producteur: "Producteur témoin", jeu_ou_service: "Produit témoin", taxonomie: ["A01.01"],
@@ -98,5 +99,47 @@ describe("SRC-2a : les résultats de la sélection croisée", () => {
       expect(html).toContain('data-etat="' + etat + '"');
       expect(html).toMatch(/<span>[^<]+<\/span>/);
     }
+  });
+});
+
+describe("raccord du bloc 2 à PR-S2", () => {
+  const extrait = { ...source, taxonomie: ["B01.01", "A01.01"] };
+  const natif = {
+    ...registre, sources: [extrait, { ...source, id: "ecarte", jeu_ou_service: "Hors filtre" }],
+    familles: [{ code: "A01", domaine: "A", nom: "Premier" }, { code: "B01", domaine: "B", nom: "Second" }],
+    sousFamilles: [{ code: "A01.01", famille: "A01", nom: "Un" }, { code: "B01.01", famille: "B01", nom: "Deux" }],
+  };
+  const generation = { registreRevision: natif.empreinte, revision: "courante", chargeLe: "" };
+  const lecture = { ...projections, regroupements: generation };
+  function panneau(props: Partial<QualificationSourceProps> = {}) {
+    return renderToStaticMarkup(createElement(QualificationSource, {
+      etat: "pret", registre: { ...natif, sources: [extrait] }, natif, sources: [extrait],
+      generation, projections: lecture, matrice: null, zone: null,
+      familles: [], domaine: "", famille: "", sous: "", nature: "",
+      onReessayer: vi.fn(), onOuvrirPublication: vi.fn(), ...props,
+    }));
+  }
+
+  it.each(["A", "A01", "A01.01"])("n’ouvre que les fiches de l’axe %s dans un produit multi-familles", (axe) => {
+    const html = panneau({ familles: [axe] });
+    expect(html).toContain("A01.01");
+    expect(html).not.toContain("B01.01");
+    expect(html).not.toContain("Hors filtre");
+    expect(html).toContain("La sélection de données est indisponible.");
+  });
+
+  it("croise les filtres du panneau, y compris la nature secondaire, et conserve l’ordre transmis", () => {
+    expect(panneau({ domaine: "B", familles: ["A"] })).toContain("Aucun résultat");
+    expect(panneau({ famille: "A01", nature: "N07" })).toContain("Produit témoin");
+    expect(panneau({ nature: "N01" })).toContain("Aucun résultat");
+    expect(panneau({ sources: [...natif.sources].reverse() })).toMatch(/Hors filtre.*Produit témoin/);
+  });
+
+  it("attend le registre complet, distingue une sélection vide et rejette les révisions incohérentes", () => {
+    expect(panneau({ natif: null })).toContain("Chargement");
+    expect(panneau({ sources: [] })).toContain("Aucun résultat");
+    expect(panneau({ natif: { ...natif, empreinte: "autre" } })).toContain("Réessayer");
+    expect(panneau({ generation: { ...generation, registreRevision: "autre" } })).toContain("Réessayer");
+    expect(panneau({ generation: { ...generation, revision: "autre" } })).toContain("Réessayer");
   });
 });

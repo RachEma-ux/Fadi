@@ -99,6 +99,8 @@
   color: var(--ink, #183d32);
 }
 
+.geodata-page .gd-source-panel .gd-fiche-donnee :focus-visible,
+.geodata-page .gd-source-panel .gd-ff :focus-visible,
 .geodata-page .gd-qualification button:focus-visible,
 .geodata-page .gd-qualification-retenir button:focus-visible {
   outline: 3px solid #6b4f2a;

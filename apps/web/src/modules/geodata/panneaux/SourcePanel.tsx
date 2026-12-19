@@ -14,6 +14,7 @@ import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
 import { Disponibilite, useDisponibilite, type ZoneDisponibilite } from "./Disponibilite";
+import { QualificationSource } from "./source/QualificationSource";
 import { BlocSource, type ChoixAxe } from "./source/BlocSource";
 import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
 import { useInstantaneSource } from "./source/use-instantane-source";
@@ -304,6 +305,16 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       </>}
     </div>}
     <div hidden={mode !== "disponibilite"}>
+      {(mode === "disponibilite" || (mode === "publie" && publication)) && <QualificationSource
+        key={JSON.stringify([registre?.empreinte, filtresAxes, domaine, famille, sous, preuve, texte, nature, zone, reessai])}
+        etat={attenteAxes ? "chargement" : etat} registre={registre} natif={registreNatif}
+        generation={courant?.generation} sources={sourcesRegistre} projections={projections} matrice={matrice} zone={zone}
+        familles={filtresAxes.familles} domaine={domaine} famille={famille} sous={sous} nature={nature}
+        onReessayer={recharger} onOuvrirPublication={(version) => {
+          const origine = document.activeElement;
+          ouvrir("publication", version);
+          if (origine instanceof HTMLButtonElement) boutonOrigine.current = origine;
+        }} />}
       <Disponibilite lecture={lecture} onEmprises={onEmprises} visible={mode === "disponibilite"}
         domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
         relancerProjections={() => setTentativeProjections((n) => n + 1)}
