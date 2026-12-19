@@ -1,0 +1,31 @@
+# Voie D · lot 1 · Studio 05 ASP-L02
+
+## Mandat
+
+Contrats d'étude autonome et écriture serveur des révisions, sur Studio 05. [#791](https://github.com/RachEma-ux/Fadi/issues/791) fait foi, avec les [décisions](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7871470906) et le [visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7871674202). Le report reprend `studio05/asp-l02@5fe5970a` pour les contrats et `studio05/asp-l03@295395dc` pour les routes et la migration d'étude. La branche de report proposée est `codex/voie-d-lot-1`, issue de main. #800 fournit le shell L00–L01.
+
+## Fichiers et ordre
+
+- Les contrats versionnés et leurs tests dans `packages/domain-model` et `packages/geodata-model`, leurs exports, manifestes et déclarations de dépendances. Le codec du brouillon existant reste distinct du numéro de révision serveur.
+- Le routeur `apps/api/src/routes/studio05.ts`, les révisions et liaisons de source en base, le montage dans `app.ts` et les garde-fous des préfixes API. La migration additive `0052_studio05_etudes.sql` est provisoire selon la règle de la veille. Les liaisons versionnées référencent les versions GeoData existantes.
+- Le job DB-3 de validation exécute `studio05.test.ts` et le contrôle de schéma SQL. Rejouer les suites de contrats, le contrôle des préfixes, la recette #800 et le cycle du projet. Donner la preuve sur une base jetable attestée.
+
+## Hypothèses à vérifier
+
+La source d'une lecture qualifiée se désigne par l'identifiant et l'empreinte exacts de sa version GeoData, transmis dans `sources`. Les chaînes d'un brouillon antérieur restent des déclarations. Elles ne valent pas autorisation d'export ni résolution implicite d'une version. La réouverture et l'export contrôlent les droits au moment de la lecture. La mise à jour requiert la révision attendue et un nouvel identifiant de requête lors d'une modification du contenu.
+
+L03A rassemble la sauvegarde, la reprise et le conflit côté interface. L03B rassemble les références présentées et la consommation des formats de reprise et d'export. Ces répartitions restent des hypothèses. Le geste Globe vers Cadrer de L01 reste à qualifier en J0 en conservant la recette #800.
+
+## Preuves requises
+
+| ID | Vérification |
+| --- | --- |
+| DAT-01 | Identités et schémas versionnés, compatibilité du brouillon et du site. |
+| DAT-02 | Lecture du registre par autorité existante, aucune écriture de source, contrôles de lecteur, d'usage et d'export. L'autorité des transferts à un autre destinataire reste à éprouver sur sa route consommante. |
+| DAT-05 | Réouverture des révisions exactes et de leurs références, y compris après une mise à jour concurrente. Contrôle des droits au rejeu. |
+| DAT-06, DAT-07 | Les contrats distinguent définition, résultat et représentation. Le moteur, l'invalidation sélective et la visibilité en situation doivent être vérifiés à leur raccord. |
+| OPS-01 | Rejeu de création et de mise à jour, refus d'une révision périmée et retour arrière sur contrainte de référence. |
+| BMCP-R19, R24 | Repères et transformations explicités par les schémas. Conservation du brouillon antérieur et des références exactes. Cas intégré de publication et de transformation à éprouver. |
+| BMCP-R35 | Lien à la version source protégé par la contrainte de référence. Protection du cycle de publication et de ses autres ressources à vérifier à son raccord. |
+
+Le suivi distingue la preuve documentaire, les tests exécutés et la réception. Aucune preuve de production ou de recette intégrée n'est attribuée avant exécution.

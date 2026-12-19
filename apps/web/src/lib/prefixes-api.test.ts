@@ -25,7 +25,7 @@ describe("BD-7.6 — préfixes d'API partagés service worker / serveur", () => 
 
   it("chaque préfixe du serveur est reconnu par le service worker, et les routes de l'application ne le sont pas", () => {
     const api = new Function(`return ${sw};`)() as RegExp;
-    for (const p of ["/auth/me", "/projects/p1", "/geodata/api/exports/x", "/organizations", "/admin/users", "/reviews/r", "/mcp", "/sandbox/preferences", "/version", "/com/boite"]) expect(api.test(p), p).toBe(true);
-    for (const p of ["/", "/geodata", "/geodata/carte", "/organisations", "/admin/utilisateurs", "/sandbox", "/assets/app.js", "/parcelle/"]) expect(api.test(p), p).toBe(false);
+    for (const p of ["/auth/me", "/projects/p1", "/geodata/api/exports/x", "/studio05/api/studies", "/organizations", "/admin/users", "/reviews/r", "/mcp", "/sandbox/preferences", "/version", "/com/boite"]) expect(api.test(p), p).toBe(true);
+    for (const p of ["/", "/geodata", "/geodata/carte", "/studio/analyse-sites", "/organisations", "/admin/utilisateurs", "/sandbox", "/assets/app.js", "/parcelle/"]) expect(api.test(p), p).toBe(false);
   });
 });

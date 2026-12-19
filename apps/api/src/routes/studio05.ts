@@ -1,0 +1,286 @@
+import { Router, type Response } from "express";
+import { z } from "zod";
+import {
+  lireConfigurationStudio05,
+  RevisionEtudeSchema,
+  type ConfigurationStudio05,
+  type RevisionEtude,
+} from "@parcours/domain-model";
+import { lireDroits, verifierUsage, type Usage } from "@parcours/geodata-model";
+import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
+import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
+import { requireAuth } from "../middleware/require-auth.js";
+
+export const studio05Router = Router();
+studio05Router.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  next();
+});
+studio05Router.use(requireAuth);
+
+const configuration = z.custom<ConfigurationStudio05>(value => {
+  try {
+    lireConfigurationStudio05(value);
+    return true;
+  } catch {
+    return false;
+  }
+});
+const sources = z.array(RevisionEtudeSchema)
+  .refine(refs => new Set(refs.map(ref => ref.id)).size === refs.length)
+  .default([]);
+const revisionPositive = z.int().positive().max(2147483647);
+const creation = z.strictObject({ creationId: z.uuid(), configuration, sources });
+const modification = z.strictObject({
+  requestId: z.uuid(),
+  expectedRevision: revisionPositive,
+  configuration,
+  sources,
+});
+const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/)
+  .transform(Number).pipe(revisionPositive);
+const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
+
+interface RevisionStockee {
+  id: string;
+  revision: number;
+  configuration: ConfigurationStudio05;
+  sources: RevisionEtude[];
+}
+
+interface ContenuRevision {
+  configuration: ConfigurationStudio05;
+  sources: readonly RevisionEtude[];
+}
+
+/**
+ * Les identifiants sont ceux des versions du registre GeoData et leur révision est
+ * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
+ */
+async function verifierSources(
+  ex: Executeur,
+  utilisateur: string,
+  references: readonly RevisionEtude[],
+  usage: Usage,
+): Promise<boolean> {
+  if (references.length === 0) return true;
+  const versions = await requete<{ id: string; empreinte: string; droits: unknown }>(`
+    SELECT v.id, v.empreinte, v.droits
+      FROM geodata_versions v
+     WHERE v.id = ANY($1::text[]) AND v.etat = 'publiee'
+       AND (
+         (v.espace_id IS NULL AND v.droits->>'consultation' = 'autorise'
+           AND ($3::boolean OR v.qualification = 'qualifiee'))
+         OR EXISTS (
+           SELECT 1 FROM geodata_espaces e
+            WHERE e.id = v.espace_id AND e.type = 'personnel' AND e.proprietaire_id = $2
+         )
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM geodata_sources s
+           JOIN geodata_prix_sources p ON p.fiche_geodata = s.cle
+          WHERE s.id = v.source_id AND s.espace_id IS NULL
+            AND p.statut NOT IN ('active', 'autorisee')
+       )
+     ORDER BY v.id
+     FOR SHARE OF v`, [references.map(ref => ref.id), utilisateur, sourcesProvisoiresAdmises()], ex);
+  const parId = new Map(versions.map(version => [version.id, version]));
+  return references.every(ref => {
+    const version = parId.get(ref.id);
+    return version !== undefined && version.empreinte === ref.revision
+      && verifierUsage(lireDroits(version.droits), usage).ok;
+  });
+}
+
+async function ecrireRevision(
+  ex: Executeur,
+  id: string,
+  revision: number,
+  requestId: string,
+  contenu: ContenuRevision,
+): Promise<void> {
+  await ex.query(
+    `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration)
+     VALUES ($1, $2, $3, $4::jsonb)`,
+    [id, revision, requestId, JSON.stringify(contenu.configuration)],
+  );
+  if (contenu.sources.length === 0) return;
+  await ex.query(
+    `INSERT INTO studio05_etudes_sources (etude_id, revision, position, version_id, empreinte)
+     SELECT $1, $2, position, version_id, empreinte
+       FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS s(version_id, empreinte, position)`,
+    [id, revision, contenu.sources.map(ref => ref.id), contenu.sources.map(ref => ref.revision)],
+  );
+}
+
+async function relireRequete(
+  ex: Executeur,
+  id: string,
+  requestId: string,
+  contenu: ContenuRevision,
+): Promise<{ revision: number; identique: boolean } | undefined> {
+  const [relecture] = await requete<{ revision: number; identique: boolean }>(`
+    SELECT v.revision, v.configuration = $3::jsonb
+      AND COALESCE((
+        SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
+          FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
+      ), '[]'::jsonb) = $4::jsonb AS identique
+      FROM studio05_etudes_versions v WHERE v.etude_id = $1 AND v.requete_id = $2`,
+  [id, requestId, JSON.stringify(contenu.configuration), JSON.stringify(contenu.sources)], ex);
+  return relecture;
+}
+
+type ResultatEcriture =
+  | { statut: 200 | 201; id: string; revision: number }
+  | { statut: 404 | 409 | 422; revision?: number };
+
+function sourceIndisponible(res: Response): void {
+  erreur(res, 422, "source_reference_unavailable", "Une référence de source n’est pas qualifiée pour cet usage.");
+}
+
+function repondreEcriture(res: Response, resultat: ResultatEcriture): void {
+  if ("id" in resultat) {
+    res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision });
+    return;
+  }
+  if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 422) return sourceIndisponible(res);
+  erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.",
+    resultat.revision === undefined ? {} : { revision: resultat.revision });
+}
+
+studio05Router.get("/", async (req, res) => {
+  const studies = await requete(`
+    SELECT e.id, e.revision, v.configuration->'cadre'->>'nom' AS nom, v.enregistre_le
+      FROM studio05_etudes e
+      JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision
+     WHERE e.utilisateur_id = $1 AND NOT e.archivee
+     ORDER BY e.id DESC`, [req.user!.id]);
+  res.json({ studies });
+});
+
+studio05Router.post("/", async (req, res) => {
+  const entree = creation.safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration d’étude invalide.");
+  const utilisateur = req.user!.id;
+  const contenu = entree.data;
+  const resultat = await transaction<ResultatEcriture>(async ex => {
+    if (!await verifierSources(ex, utilisateur, contenu.sources, "stockage")) return { statut: 422 };
+    const [nouvelle] = await requete<{ id: string }>(`
+      INSERT INTO studio05_etudes (utilisateur_id, revision, creation_id)
+      VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
+    [utilisateur, contenu.creationId], ex);
+    if (nouvelle) {
+      await ecrireRevision(ex, nouvelle.id, 1, contenu.creationId, contenu);
+      return { statut: 201, id: nouvelle.id, revision: 1 };
+    }
+    const [existante] = await requete<{ id: string }>(
+      "SELECT id FROM studio05_etudes WHERE utilisateur_id = $1 AND creation_id = $2 AND NOT archivee",
+      [utilisateur, contenu.creationId], ex,
+    );
+    if (!existante) return { statut: 409 };
+    const precedente = await relireRequete(ex, existante.id, contenu.creationId, contenu);
+    return precedente?.identique ? { statut: 200, id: existante.id, revision: precedente.revision } : { statut: 409 };
+  });
+  repondreEcriture(res, resultat);
+});
+
+async function lireEtude(
+  res: Response,
+  utilisateur: string,
+  id: string,
+  version: string | undefined,
+  usage: "consultation" | "export",
+): Promise<void> {
+  if (!idValide(id)) return introuvable(res);
+  const demandee = version === undefined ? null : revisionChemin.safeParse(version);
+  if (demandee && !demandee.success) return introuvable(res);
+  const revision = demandee?.success ? demandee.data : null;
+  const lecture = await transaction(async ex => {
+    const [ligne] = await requete<RevisionStockee>(`
+      SELECT e.id, v.revision, v.configuration,
+        COALESCE((
+          SELECT jsonb_agg(jsonb_build_object('id', s.version_id, 'revision', s.empreinte) ORDER BY s.position)
+            FROM studio05_etudes_sources s WHERE s.etude_id = v.etude_id AND s.revision = v.revision
+        ), '[]'::jsonb) AS sources
+        FROM studio05_etudes e
+        JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
+       WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
+    [id, utilisateur, revision], ex);
+    if (!ligne) return { statut: 404 as const };
+    if (!await verifierSources(ex, utilisateur, ligne.sources, usage)) return { statut: 422 as const };
+    // Les références déclarées par un ancien brouillon ne valent pas un droit d'export.
+    if (usage === "export" && ligne.configuration.references.some(ref =>
+      !ligne.sources.some(source => source.id === ref.id && source.revision === ref.empreinte))) {
+      return { statut: 422 as const };
+    }
+    return { statut: 200 as const, ligne };
+  });
+  if (lecture.statut === 404) return introuvable(res);
+  if (lecture.statut === 422) return sourceIndisponible(res);
+  res.json(lecture.ligne);
+}
+
+studio05Router.get("/:id", async (req, res) => {
+  await lireEtude(res, req.user!.id, req.params.id, undefined, "consultation");
+});
+studio05Router.get("/:id/versions/:revision", async (req, res) => {
+  await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "consultation");
+});
+studio05Router.get("/:id/versions/:revision/export", async (req, res) => {
+  await lireEtude(res, req.user!.id, req.params.id, req.params.revision, "export");
+});
+
+studio05Router.put("/:id", async (req, res) => {
+  const { id } = req.params;
+  if (!idValide(id)) return introuvable(res);
+  const entree = modification.safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration ou révision d’étude invalide.");
+  const utilisateur = req.user!.id;
+  const contenu = entree.data;
+  const resultat = await transaction<ResultatEcriture>(async ex => {
+    const [tete] = await requete<{ revision: number }>(
+      "SELECT revision FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
+      [id, utilisateur], ex,
+    );
+    if (!tete) return { statut: 404 };
+    const precedente = await relireRequete(ex, id, contenu.requestId, contenu);
+    if (precedente) {
+      if (!precedente.identique || precedente.revision !== contenu.expectedRevision + 1) {
+        return { statut: 409, revision: tete.revision };
+      }
+      if (!await verifierSources(ex, utilisateur, contenu.sources, "consultation")) return { statut: 422 };
+      return { statut: 200, id, revision: precedente.revision };
+    }
+    if (tete.revision !== contenu.expectedRevision || tete.revision === 2147483647) {
+      return { statut: 409, revision: tete.revision };
+    }
+    if (!await verifierSources(ex, utilisateur, contenu.sources, "stockage")) return { statut: 422 };
+    const revision = tete.revision + 1;
+    await ecrireRevision(ex, id, revision, contenu.requestId, contenu);
+    await ex.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [id, revision]);
+    return { statut: 200, id, revision };
+  });
+  repondreEcriture(res, resultat);
+});
+
+studio05Router.post("/:id/archive", async (req, res) => {
+  const { id } = req.params;
+  if (!idValide(id)) return introuvable(res);
+  const entree = z.strictObject({ expectedRevision: revisionPositive }).safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Révision d’étude invalide.");
+  const utilisateur = req.user!.id;
+  const resultat = await transaction(async ex => {
+    const [tete] = await requete<{ revision: number; archivee: boolean }>(
+      "SELECT revision, archivee FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 FOR UPDATE",
+      [id, utilisateur], ex,
+    );
+    if (!tete) return { statut: 404 as const };
+    if (tete.revision !== entree.data.expectedRevision) return { statut: 409 as const, revision: tete.revision };
+    if (!tete.archivee) await ex.query("UPDATE studio05_etudes SET archivee = true WHERE id = $1", [id]);
+    return { statut: 204 as const };
+  });
+  if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 409) return repondreEcriture(res, resultat);
+  res.sendStatus(204);
+});
