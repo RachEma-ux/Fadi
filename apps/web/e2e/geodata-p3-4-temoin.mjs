@@ -1,7 +1,7 @@
 /** Témoin local Chromium de P3-4, autonome et sans connexion à une base. */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue, observerZoomArriere } from "./lib-geodata-p3-4.mjs";
+import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
@@ -57,34 +57,32 @@ try {
 
   const lancienne = Promise.withResolvers();
   const repondreAncienne = Promise.withResolvers();
+  const empriseAvant = [-2, -2, 2, 2];
+  const empriseAttendue = [-4, -3.997565, 4, 3.997565].join(",");
   await page.route("http://p34.test/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<main></main>" });
-    if (url.searchParams.get("bbox") === "demarree-avant") {
+    if (url.searchParams.has("ancienne")) {
       lancienne.resolve();
       await repondreAncienne.promise;
     }
-    return route.fulfill({ json: { emprise: url.searchParams.get("bbox") } });
+    return route.fulfill({ json: { emprise: url.searchParams.get("bbox"), ancienne: url.searchParams.has("ancienne") } });
   });
   await page.goto("http://p34.test/");
-  await page.evaluate(() => { void fetch("/geodata/api/couches/synthese/vue?bbox=demarree-avant"); });
+  await page.evaluate((bbox) => { void fetch(`/geodata/api/couches/synthese/vue?bbox=${bbox}&ancienne=1`); }, empriseAttendue);
   await lancienne.promise;
-  await afficher("6.00", "synthese:ok");
-  const relecture = await observerRelectureVue(page, coucheId, "precedente", () =>
-    observerZoomArriere(page, "6.00", async () => {
-      repondreAncienne.resolve();
-      await page.evaluate(async () => {
-      await fetch("/geodata/api/couches/synthese/vue?bbox=zoom-avant-moveend");
-      document.querySelector("main.gd-carte").setAttribute("data-gd-zoom", "5.00");
-      await new Promise((suite) => setTimeout(suite, 0));
-      await fetch("/geodata/api/couches/autre/vue?bbox=finale");
-      await fetch("/geodata/api/couches/synthese/vue?bbox=precedente");
-      await fetch("/geodata/api/couches/synthese/vue?bbox=finale");
-      });
-    }),
-  );
-  assert.deepEqual(await relecture?.json(), { emprise: "finale" });
-  console.log("P3-4 : une requête du zoom précédent est écartée même si elle est émise pendant le mouvement.");
+  const relecture = await observerRelectureVue(page, coucheId, { emprise: empriseAvant, zoom: "6.00" }, async () => {
+    repondreAncienne.resolve();
+    await page.evaluate(async (bbox) => {
+      await fetch("/geodata/api/couches/synthese/vue?bbox=-3.99,-3.99,3.99,3.99");
+      await fetch("/geodata/api/couches/synthese/vue?bbox=-4,-2.001,4,80");
+      await fetch(`/geodata/api/couches/autre/vue?bbox=${bbox}`);
+      await fetch(`/geodata/api/couches/synthese/vue?bbox=${bbox}`);
+    }, empriseAttendue);
+    return zoomFinal;
+  });
+  assert.deepEqual(await relecture?.json(), { emprise: empriseAttendue, ancienne: false });
+  console.log("P3-4 : l’ancienne requête et les emprises intermédiaires sont écartées, la réponse du zoom cible reste observable.");
 } finally {
   await navigateur.close();
 }

@@ -66,6 +66,7 @@ const lireLocal = (k: string) => { try { return window.localStorage.getItem(k); 
 const ecrireLocal = (k: string, v: string | null) => { try { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch { /* stockage indisponible : simple confort perdu */ } };
 /** Rayon de lecture des équipements de l'analyse de site (P13), le défaut de la proximité (D-GD-49). */
 const RAYON_SITE_M = 500;
+const AVIS_EXPORT_SOURCE = "Revenez à l’onglet Cartes pour exporter ou imprimer : la vue Source n’est pas la vue enregistrée de la carte.";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const estTelephone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
 const empriseDe = (coords: number[][][] | undefined): [number, number, number, number] | null => {
@@ -1183,6 +1184,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 
   /** Image autorisée de la carte (export et impression : même verdict du serveur, D-GD-07). */
   const imageAutorisee = async (analyseIds: string[]) => {
+    // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
+    if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
     const r = await api.exporter(carte!.id, carte!.revision, analyseIds);
     if (r.etat !== "autorise") return { r, png: null };
     // Moteur absent, ou présent mais sans rendu (contexte perdu, P2) : aucune image tentée.
@@ -1228,6 +1231,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   const imprimerCarte = () => {
     if (!carte || etat.etat !== "enregistree") { setAnnonce("Enregistrez la carte pour l'imprimer : l'impression suit les mêmes droits que l'export."); return; }
+    if (globeSourceActif) { setAnnonce(AVIS_EXPORT_SOURCE); return; }
     const fenetre = ouvrirFenetreImpression(carte.nom);
     if (!fenetre) { setAnnonce(AVIS_IMPRESSION_BLOQUEE); return; }
     setAnnonce("Impression de la carte en préparation.");

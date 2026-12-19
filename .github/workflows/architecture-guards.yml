@@ -11,7 +11,7 @@ concurrency:
 jobs:
   architecture-guards:
     name: Architecture — frontières et isolation
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, SHA observé dans le premier run L1

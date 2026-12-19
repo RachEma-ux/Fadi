@@ -12,6 +12,8 @@ import {
   PREMIERS_PAS,
   barreDeLOutil,
   barresLivrees,
+  COMMANDES_BARRE_AGENTS,
+  ID_BARRE_AGENTS,
   barresPersonnelles,
   deplacerEntree,
   entreesDe,
@@ -23,11 +25,12 @@ import {
   nomDeCopie,
   normaliserBarres,
 } from "./barres-nommees";
+import { COMMANDES_AGENTS } from "./commandes-objets";
 
 describe("Barres d'outils nommées (25 novembre 2026) — chaque barre une seule fois", () => {
-  it("barres livrées : « Premiers pas » puis une barre par objet, chacune avec un nom dans les deux langues", () => {
+  it("barres livrées : « Premiers pas », une barre par objet, puis « Agents », chacune avec un nom dans les deux langues", () => {
     const b = barresLivrees();
-    expect(b.map((x) => x.id)).toEqual([ID_PREMIERS_PAS, ...OBJETS_BARRES.map(idBarreObjet)]);
+    expect(b.map((x) => x.id)).toEqual([ID_PREMIERS_PAS, ...OBJETS_BARRES.map(idBarreObjet), ID_BARRE_AGENTS]);
     expect(new Set(b.map((x) => x.id)).size).toBe(b.length);
     expect([...OBJETS_BARRES].sort()).toEqual(Object.keys(BARRES).sort());
     for (const x of b) {
@@ -36,6 +39,12 @@ describe("Barres d'outils nommées (25 novembre 2026) — chaque barre une seule
       expect(CATALOGUE.en[x.nomCle!], x.id).toBeTruthy();
     }
     expect(Object.keys(NOM_BARRE).sort()).toEqual([...OBJETS_BARRES].sort());
+  });
+
+  it("« Agents » (revue de #767, D-202) : les commandes de la boîte Agents, dont Blender, toutes au registre", () => {
+    const agents = barresLivrees().find((x) => x.id === ID_BARRE_AGENTS)!;
+    expect(entreesDe(agents)).toEqual(["commande:agents", "commande:propositions", "commande:blender"]);
+    expect([...COMMANDES_BARRE_AGENTS]).toEqual(COMMANDES_AGENTS.map((c) => c.id));
   });
 
   it("« Premiers pas » : douze outils du catalogue, sans doublon, aucun d'une extension", () => {
