@@ -16550,8 +16550,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
-        { id: COMMANDE_PROFILS_RENDU.id, picto: COMMANDE_PROFILS_RENDU.pictogramme,
-          nom: t("commande.profils-rendu"), raccourci: COMMANDE_PROFILS_RENDU.raccourci!, motif: null, executer: ouvrirProfilsRendu },
         ...COMMANDES_OBJETS.map((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
@@ -16792,6 +16790,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const d = disponibiliteRepere(c.id, etatReperes());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reperes.motif.face"), executer: () => executerRepere(c.id) };
         }),
+        // Lot A13 : Profils de rendu (porte M, Maj+J), ouverture du sélecteur.
+        { id: COMMANDE_PROFILS_RENDU.id, picto: COMMANDE_PROFILS_RENDU.pictogramme,
+          nom: t("commande.profils-rendu"), raccourci: COMMANDE_PROFILS_RENDU.raccourci!, motif: null, executer: ouvrirProfilsRendu },
   ]
     .filter((c) => !masquees.has(`commande:${c.id}`))
     .map((c) => {
