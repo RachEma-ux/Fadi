@@ -72,6 +72,12 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     const ajoute = enregistrer(etat, params).etat;
     expect(() => enregistrer(ajoute, params, "deuxieme-noyau")).toThrow(/ambigu/);
     expect(copierSelection(ajoute, [noyau(ajoute).id]).objets).toEqual([]);
+    // Copier, répéter ou dupliquer le niveau ne copie pas le noyau : ses liens ne sont pas remappés (P2 Codex #817).
+    const copie = lot(ajoute, "copie-noyau", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: [noyau(ajoute).id] });
+    expect(objetsDeClasse(copie.etat, "noyau:ascenseur")).toHaveLength(1);
+    const duplique = lot(ajoute, "duplique", { type: "niveau.dupliquer", params: { source: "n0", id: "n0bis", nom: "Copie", elevation: 9 } });
+    expect(objetsDeClasse(duplique.etat, "noyau:ascenseur")).toEqual([noyau(ajoute)]);
+    expect(lireNoyauAscenseur(duplique.etat, noyau(duplique.etat))).toMatchObject({ evalue: true });
   });
 
   it("retrouve le contour réordonné, mais ne remplace pas automatiquement un lien disparu", () => {

@@ -496,6 +496,9 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
   const aCopier: OccurrenceQuelconque[] = [];
   for (const o of selection) {
     if (estOuverture(o.classe)) continue;
+    // Noyau d'ascenseur : ses liens (gaine, murs, ouvertures) ne sont pas remappés, il n'est pas copié
+    // (comme au presse-papiers) ; une copie partagerait les références et rendrait les deux noyaux non évalués.
+    if (o.classe === "noyau:ascenseur") continue;
     aCopier.push(o);
     if (o.classe === "mur") for (const ouv of ouverturesDuMur(etat, o.id)) if (!ids.has(ouv.id)) aCopier.push(ouv);
   }
