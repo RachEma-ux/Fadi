@@ -9755,6 +9755,109 @@
     max-height: calc(100% - 16px);
   }
 }
+/* Profils de rendu (A13) : ancrage dans la vue, au-dessus du volet dans la disposition étroite. */
+.sandbox-planche .planche-profils-rendu {
+  position: absolute;
+  z-index: 7;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 24px);
+  max-width: calc(100% - var(--colonne-l) - 48px);
+  max-height: calc(100% - 32px);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu:has(.planche-profils-rendu-panneau) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+@media (min-width: 761px) {
+  .sandbox-planche .planche:has(> .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
+    inset-inline-end: calc(var(--colonne-l) + 23rem + 32px);
+    max-width: calc(100% - var(--colonne-l) - 23rem - 48px);
+  }
+}
+.sandbox-planche .planche-lecteur > .planche-profils-rendu {
+  inset-block-start: 78px;
+  inset-inline-end: 16px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 94px);
+}
+.sandbox-planche .planche-profils-rendu-panneau {
+  width: 320px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-panneau header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3,
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-profils-rendu-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-profils-rendu-panneau p {
+  margin: 0 0 8px;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-profils-rendu .planche-profils-rendu-choix,
+.sandbox-planche .planche-profils-rendu button {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-profils-rendu-choix input {
+  accent-color: var(--atelier-encre);
+}
+.sandbox-planche .planche-profils-rendu button,
+.sandbox-planche .planche-lecteur .planche-profils-rendu button {
+  padding: 0 10px;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.sandbox-planche .planche-profils-rendu-etat {
+  margin-inline-start: auto;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-profils-rendu-etat svg {
+  width: 20px;
+  height: 20px;
+}
+.sandbox-planche .planche-profils-rendu-retour {
+  width: 100%;
+  justify-content: center;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-profils-rendu,
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    max-width: none;
+    max-height: calc(100% - 16px);
+  }
+  .sandbox-planche .planche-lecteur > .planche-profils-rendu {
+    inset-block-end: calc(82px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100% - 148px);
+  }
+  .sandbox-planche .planche-profils-rendu-panneau {
+    width: 100%;
+  }
+}
 
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
