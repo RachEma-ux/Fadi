@@ -24,6 +24,19 @@ const CLE_REFUS_STL = {
   degenerescence: "planche.impression.refus-degenerescence",
 } as const;
 
+export function compterFacesParois(parois: Rapport["parois"] | undefined) {
+  const comptes = { fines: 0, inconnues: 0, partielles: 0 };
+  if (!parois?.ok) return comptes;
+  for (const objet of parois.objets) {
+    for (const face of objet.faces) {
+      if (face.fine) comptes.fines++;
+      if (face.mm === null) comptes.inconnues++;
+      else if (face.sansMesure > 0) comptes.partielles++;
+    }
+  }
+  return comptes;
+}
+
 export interface PropsImpression {
   readonly modele: Modele;
   readonly selection: readonly CibleImpression[];
@@ -81,8 +94,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
   const omis = rapport?.omis;
   const parois = rapport?.parois;
   const occupe = phase === "maillage" || phase === "rayons";
-  const nbFines = parois?.ok ? parois.objets.reduce((s, o) => s + o.faces.filter((f) => f.fine).length, 0) : 0;
-  const nbInconnues = parois?.ok ? parois.objets.reduce((s, o) => s + o.faces.filter((f) => f.mm === null).length, 0) : 0;
+  const compteParois = compterFacesParois(parois);
 
   useEffect(() => {
     setPhase(null); setTermine(null); setForcer(false); setAffiche(false); setRefus(null);
@@ -180,7 +192,15 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
           <h4>{t("planche.impression.volumes-nuls")}</h4>
           <ul>{bilan.volumesNuls.map((o) => <li key={JSON.stringify(o.chemin)}>{o.nom}{" "}<button type="button" onClick={() => montrer(o)}>{t("planche.impression.montrer")}</button></li>)}</ul>
         </div>}
-        {parois && (parois.ok ? <p data-impression-parois>{t("planche.impression.fines", { n: String(nbFines), inconnues: String(nbInconnues) })}{" "}{nbFines > 0 && <label><input type="checkbox" checked={affiche} onChange={(e) => setAffiche(e.target.checked)} />{t("planche.impression.surligner")}</label>}</p> : <p role="status">{t("planche.impression.limite")}</p>)}
+        {parois && (parois.ok ? <>
+          <p data-impression-parois>
+            {t("planche.impression.fines", { n: String(compteParois.fines), inconnues: String(compteParois.inconnues) })}{" "}
+            {compteParois.fines > 0 && <label><input type="checkbox" checked={affiche} onChange={(e) => setAffiche(e.target.checked)} />{t("planche.impression.surligner")}</label>}
+          </p>
+          {compteParois.partielles > 0 && <p data-impression-parois-partielles role="status">
+            {t("planche.impression.partielles", { nombre: String(compteParois.partielles) })}
+          </p>}
+        </> : <p role="status">{t("planche.impression.limite")}</p>)}
         <p className="inspecteur-aide">{t("planche.impression.stl-aide")}</p>
         <button type="button" data-impression-exporter onClick={() => stl(false)}>{t("planche.impression.stl")}</button>
         {forcer && <><p role="alert">{t("planche.impression.refus")}</p><button type="button" data-impression-forcer onClick={() => stl(true)}>{t("planche.impression.forcer")}</button></>}
