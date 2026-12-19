@@ -755,6 +755,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-qualification node apps/web/e2e/geodata-source-qualification.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData — Contexte territorial et fond neutre, FR/EN bureau et mobile (apps/web/e2e/geodata-source-contexte.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
