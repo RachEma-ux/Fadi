@@ -27,7 +27,7 @@ function local(m: Modele, numero: string, x: number, y: number, z: number, large
   const sol = rectangle(m, x, y, z, largeur, profondeur);
   const face = Object.keys(sol.racine.faces).find((id) => !m.racine.faces[id]);
   if (!face) throw new Error("Face de sol absente de la fixture");
-  return { ...ok(creerLocal(sol, face, { numero, nom: numero, hauteur })), face };
+  return { ...ok(creerLocal(sol, face, { numero, nom: numero, ...(hauteur === undefined ? {} : { hauteur }) })), face };
 }
 
 function planDeuxLocaux() {
