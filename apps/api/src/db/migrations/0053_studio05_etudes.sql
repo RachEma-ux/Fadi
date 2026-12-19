@@ -22,8 +22,8 @@ CREATE TABLE studio05_etudes_versions (
 );
 
 -- La FK différée garantit la paire, même si une version privée est supprimée
--- pendant la même purge de compte que les études qui y renvoient.
-CREATE UNIQUE INDEX studio05_geodata_version_empreinte_idx ON geodata_versions(id, empreinte);
+-- pendant la même purge de compte que les études qui y renvoient. L'index unique
+-- (id, empreinte) de geodata_versions qu'elle exige est posé sans verrou par 0052.
 
 -- Une association à la version du registre canonique, sans copie de la source.
 CREATE TABLE studio05_etudes_sources (
