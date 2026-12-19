@@ -53,6 +53,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/reviews.test.ts',
   'src/routes/sandbox-consultations.test.ts',
   'src/routes/sandbox-presentations.test.ts',
+  'src/routes/sandbox-references.test.ts',
   'src/routes/sites.test.ts',
   'src/routes/studio-journal-acces.test.ts',
 ]);

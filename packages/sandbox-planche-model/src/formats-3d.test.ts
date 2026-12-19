@@ -281,6 +281,16 @@ describe("reconnaissance, refus et outils", () => {
     expect(estFormatRefuse("glb")).toBe(false);
     expect(formatDuFichier("a.txt", new Uint8Array(4))).toBeNull();
   });
+
+  it("oriente STEP et STP vers la lecture serveur et refuse IGES", () => {
+    const enveloppe = new TextEncoder().encode("ISO-10303-21;");
+    expect(formatDuFichier("pièce.STEP", enveloppe)).toBe("step");
+    expect(formatDuFichier("pièce.stp", enveloppe)).toBe("step");
+    expect(formatDuFichier("pièce.ifc", enveloppe)).toBeNull();
+    expect(formatDuFichier("pièce.igs", enveloppe)).toBe("iges");
+    expect(estFormatRefuse(formatDuFichier("pièce.iges", enveloppe))).toBe(true);
+    expect(() => lireScene("step", enveloppe)).toThrow(/serveur/);
+  });
   it("lireScene refuse une scène vide ; base64, inverse affine et rigidité", () => {
     expect(() => lireScene("gltf", new TextEncoder().encode(JSON.stringify({ asset: { version: "2.0" } })))).toThrow(/Aucun maillage/);
     expect([...decoderBase64("QUJD")]).toEqual([65, 66, 67]);

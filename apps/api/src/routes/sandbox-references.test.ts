@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { MoteurExact } from "@parcours/geometry-exact";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "../app.js";
@@ -102,6 +103,66 @@ describe("Fichiers des références — /sandbox/references", () => {
       .parse((res,fin)=>{const o:Buffer[]=[];res.on("data",(q:Buffer)=>o.push(q));res.on("end",()=>fin(null,Buffer.concat(o)));});
     expect(lu.status).toBe(200);expect(lu.body).toEqual(oktets);
     expect((await b.get(`/sandbox/references/${id}`)).status).toBe(404);
+  });
+
+  it("STEP : prélecture sans écriture puis archive et relecture privées après confirmation", async () => {
+    const a = await compte("reference-step-a@example.com"), b = await compte("reference-step-b@example.com");
+    const moteur = await MoteurExact.charger();
+    const profil = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+    const step = Buffer.from(moteur.exporterStepPieces([{ nom: "Bloc", solides: [{ extrusion: { profil, z0: 0, hauteur: 3 } }] }], {
+      horodatage: "2026-12-19T00:00:00", nomFichier: "temoin-sandbox.step",
+    }));
+    const prelecture = "/sandbox/references/lire-step";
+    expect((await request(app).post(prelecture).type("application/octet-stream").send(step)).status).toBe(401);
+    const ifc = Buffer.from("ISO-10303-21; HEADER; FILE_SCHEMA(('IFC4')); ENDSEC; DATA; ENDSEC; END-ISO-10303-21;");
+    expect((await a.post(prelecture).type("application/octet-stream").send(ifc)).status).toBe(415);
+    const tronque = step.subarray(0, step.lastIndexOf("END-ISO-10303-21"));
+    const refus = await a.post(prelecture).type("application/octet-stream").send(tronque);
+    expect(refus.status).toBe(422);
+    expect(refus.body).toMatchObject({ error: "step_fichier" });
+    const lu = await a.post(prelecture).type("application/octet-stream").send(step);
+    expect(lu.status, JSON.stringify(lu.body)).toBe(200);
+    expect(lu.headers["cache-control"]).toBe("private, no-store");
+    expect(lu.body).toMatchObject({ lecture: { format: "step", axeFichier: "z", uniteFichier: 1 }, uniteSource: { metresParUnite: 0.001 }, chemins: [["Bloc"]] });
+    expect((await pool.query("SELECT count(*)::int AS n FROM sandbox_references_fichiers")).rows[0].n).toBe(0);
+
+    const archiver = (octets: Buffer) => a.post("/sandbox/references").type("application/octet-stream")
+      .set("X-Fadi-Format", "step").set("X-Fadi-Nom", "temoin.stp").send(octets);
+    expect((await archiver(ifc)).status).toBe(415);
+    const archive = await archiver(step);
+    expect(archive.status).toBe(201);
+    expect(archive.body.fichier).toMatchObject({ format: "step", nom: "temoin.stp", empreinte: createHash("sha256").update(step).digest("hex") });
+    const id = archive.body.fichier.id as string;
+    const encore = await archiver(step);
+    expect(encore.status).toBe(200);
+    expect(encore.body.fichier.id).toBe(id);
+    const donnees = await a.get(`/sandbox/references/${id}`);
+    expect(donnees.status).toBe(200);
+    expect(donnees.body).toEqual(step);
+    const url = `/sandbox/references/${id}/scene-step`;
+    const relu = await a.get(url);
+    expect(relu.status).toBe(200);
+    expect(relu.body).toEqual(lu.body);
+    expect((await b.get(url)).status).toBe(404);
+    expect((await b.get(`/sandbox/references/${id}`)).status).toBe(404);
+
+    // Une archive historique pouvait enregistrer un STEP mécanique comme IFC sur la seule signature Part 21.
+    const ancien = Buffer.concat([step, Buffer.from("\n")]);
+    const empreinte = createHash("sha256").update(ancien).digest("hex");
+    const archiveAncienne = await pool.query<{ id: string }>(
+      `INSERT INTO sandbox_references_fichiers (id, proprietaire_id, nom, format, taille, empreinte, contenu)
+       SELECT 'sbxref_step_ancien', id, 'ancien.ifc', 'ifc', $1, $2, $3 FROM users WHERE email = $4
+       RETURNING id`,
+      [ancien.length, empreinte, ancien, "reference-step-a@example.com"],
+    );
+    const identifiantAncien = archiveAncienne.rows[0]!.id;
+    expect((await a.get(`/sandbox/references/${identifiantAncien}/scene-step`)).status).toBe(404);
+    const conflit = await archiver(ancien);
+    expect(conflit.status).toBe(409);
+    expect(conflit.body).toEqual({ error: "reference_format_conflict" });
+    const ancienRelu = await a.get(`/sandbox/references/${identifiantAncien}`);
+    expect(ancienRelu.headers["x-fadi-format"]).toBe("ifc");
+    expect(ancienRelu.body).toEqual(ancien);
   });
 
   it("signatures : IFC, STL ASCII et binaire, OBJ texte, PDF", () => {

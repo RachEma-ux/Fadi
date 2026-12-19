@@ -14,10 +14,10 @@ import { ErreurImport, lireMaillages, trianglesDuMaillage, type MaillageLu } fro
 import { lireZip } from "./zip.js";
 import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXml } from "./xml-mini.js";
 
-export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
-export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply", "fbx"];
+export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx" | "step";
+export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply", "fbx", "step"];
 /** Formats reconnus mais refusés (motif dit à l'utilisateur). */
-export type FormatRefuse = "3dm" | "usd";
+export type FormatRefuse = "3dm" | "usd" | "iges";
 export type AxeHaut = "z" | "y";
 
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
@@ -52,6 +52,15 @@ export interface LectureScene {
   readonly axeFichier: AxeHaut | null;
   /** Ce qui a été laissé de côté, dit à l'utilisateur (codes traduits par l'interface). */
   readonly omis: readonly OmisScene[];
+}
+
+/** Les coordonnées STEP sont normalisées par le serveur. L'unité déclarée sert à la confirmation de la lecture. */
+export interface LectureStepFabricant {
+  readonly lecture: LectureScene & { readonly format: "step"; readonly uniteFichier: 1; readonly axeFichier: "z" };
+  readonly uniteSource: { readonly libelle: string; readonly metresParUnite: number };
+  /** Chemin d'assemblage dans le même ordre que les solides de la scène. */
+  readonly chemins: readonly (readonly string[])[];
+  readonly ignores: readonly { readonly chemin: readonly string[]; readonly motif: string }[];
 }
 
 const IDENT: Matrice4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -728,6 +737,8 @@ export function lire3ds(octets: Uint8Array): LectureScene {
 /** Format déduit de l'extension, confirmé par la signature quand elle existe. */
 export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabricant | FormatRefuse | null {
   const ext = /\.([a-z0-9]+)$/i.exec(nom)?.[1]?.toLowerCase() ?? "";
+  if (ext === "step" || ext === "stp") return "step";
+  if (ext === "iges" || ext === "igs") return "iges";
   const debut = new TextDecoder("latin1").decode(octets.subarray(0, 32));
   if (debut.startsWith("Kaydara FBX Binary") || ext === "fbx") return "fbx";
   if (debut.startsWith("3D Geometry File Format") || ext === "3dm") return "3dm";
@@ -741,12 +752,14 @@ export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabrican
 export const MOTIFS_REFUS: Readonly<Record<FormatRefuse, string>> = {
   "3dm": "3DM se lit avec la bibliothèque OpenNURBS, non intégrée. Exportez en glTF (.glb), 3MF ou OBJ.",
   usd: "USD (et USDZ) demande la bibliothèque OpenUSD, non intégrée. Exportez en glTF (.glb) ou OBJ.",
+  iges: "Le noyau de cette version ne prend pas en charge IGES.",
 };
 
-export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "usd";
+export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "usd" || f === "iges";
 
 export function lireScene(format: FormatFabricant, octets: Uint8Array): LectureScene {
   if (format === "fbx") throw new ErreurImport("illisible", "FBX : lecture dans le travailleur d’import requise.");
+  if (format === "step") throw new ErreurImport("illisible", "STEP : lecture par le serveur requise.");
   const texte = () => new TextDecoder().decode(octets);
   const l = format === "glb" ? lireGlb(octets) : format === "gltf" ? lireGltf(texte()) : format === "ply" ? lirePly(octets) : format === "3mf" ? lire3mf(octets) : format === "dae" ? lireDae(texte()) : lire3ds(octets);
   if (l.objets.length === 0 || l.objets.every((o) => o.triangles.length === 0)) throw new ErreurImport("vide", "Aucun maillage triangulé dans ce fichier.");
@@ -894,7 +907,7 @@ export interface ResultatScene {
 }
 
 /** Pose en un pas, unité consignée (correspondance de l'import, comme OBJ et STL). */
-export function poserScene(m: Modele, s: SceneConstruite, echelle: number, consigner?: { readonly format: FormatFabricant; readonly fichier: string }): ResultatScene {
+export function poserScene(m: Modele, s: SceneConstruite, echelle: number, consigner?: { readonly format: Exclude<FormatFabricant, "step">; readonly fichier: string }): ResultatScene {
   const r = poserObjetsImportes(m, s.objets, s.matieres);
   let modele = r.modele;
   if (consigner && r.occurrences.length > 0)

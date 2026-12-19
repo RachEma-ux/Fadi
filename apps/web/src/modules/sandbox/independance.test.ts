@@ -60,7 +60,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Références verrouillées (cas 4, lot C4, étape 3) : fichiers rangés et relus sous /sandbox/references, seule adresse.
     const references = code(join(RACINE, "planche/references-client.ts"));
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
-    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
+    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(references).toContain("requeteReference(ADRESSE_REFERENCES,");
+    expect(references).toContain('requeteStep(`${ADRESSE_REFERENCES}/lire-step`,');
+    expect(references).toContain('requeteStepAvecReprises(`${ADRESSE_REFERENCES}/${encodeURIComponent(id)}/scene-step`,');
     expect(references).not.toMatch(/https?:\/\//);
     // Agents de la Planche (F23, lot 1) : jetons et journal de la personne sous /sandbox/agents seulement ; le jeton
     // n'est gardé nulle part dans le navigateur.

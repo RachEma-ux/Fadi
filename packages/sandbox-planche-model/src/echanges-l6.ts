@@ -19,6 +19,7 @@ import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, ty
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
 import type { LectureIfc, ObjetIfc } from "./echanges-ifc-lecture.js";
+import type { LectureStepFabricant } from "./formats-3d.js";
 import { add, cross, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
 
 // ————————————————————————————————————————————————————————————— Rapport d'échange (n° 6)
@@ -57,7 +58,7 @@ export interface RapportEchange {
   readonly lignes: readonly LigneRapport[];
   /** Représentations non lues, avec l'objet qui les portait (import IFC). */
   readonly nonLues: readonly { readonly classe: string; readonly objet: string }[];
-  /** Unité et repère réellement écrits (export, n° 90). */
+  /** Unité source et repère du résultat à l'import, unité et repère écrits à l'export. */
   readonly unite?: string;
   readonly repere?: string;
   /** (Cas 2, lot 7, n° 109, n° 40) Fiche du projet et révision reprises dans le rapport d'export. */
@@ -94,8 +95,8 @@ export function texteRapport(r: RapportEchange): string {
     `Rapport d'échange — ${sens} ${r.format.toUpperCase()}`,
     `Fichier : ${r.fichier}`,
     `Date : ${r.date}`,
-    ...(r.unite ? [`Unité écrite : ${r.unite}`] : []),
-    ...(r.repere ? [`Repère écrit : ${r.repere}`] : []),
+    ...(r.unite ? [`${r.sens === "import" ? "Unité lue" : "Unité écrite"} : ${r.unite}`] : []),
+    ...(r.repere ? [`${r.sens === "import" ? "Repère de la référence" : "Repère écrit"} : ${r.repere}`] : []),
     ...(r.revision ? [`Révision : ${r.revision}`] : []),
     ...(r.projet?.length ? ["", "Projet :", ...r.projet.map(([l, v]) => `  ${l} : ${v}`)] : []),
     "",
@@ -113,6 +114,29 @@ export function texteRapport(r: RapportEchange): string {
 /** Rapport d'un import OBJ ou STL : objets et triangles écrits, triangles d'aire nulle omis. */
 export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: string, r: { readonly objets: number; readonly triangles: number; readonly ignores: number }, date: string): RapportEchange {
   return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [] };
+}
+
+/** F15.3 : bilan de la représentation maillée associée à la référence privée STEP. */
+export function rapportImportStep(
+  fichier: string,
+  date: string,
+  step: LectureStepFabricant,
+  resultat: { readonly objets: number; readonly triangles: number; readonly ignores: number },
+): RapportEchange {
+  return {
+    sens: "import",
+    format: "step",
+    fichier,
+    date,
+    unite: step.uniteSource.libelle,
+    repere: "Planche, mètres, Z vers le haut",
+    lignes: [
+      ligne("objets", resultat.objets, null, null, step.ignores.length),
+      ligne("triangles", resultat.triangles, resultat.ignores),
+      ligne("triangulation", null, null, resultat.objets),
+    ],
+    nonLues: step.ignores.map(({ chemin, motif }) => ({ classe: motif, objet: chemin.join(" / ") })),
+  };
 }
 
 // ————————————————————————————————————————————————————————————— Import IFC (n° 2, 22, 91)

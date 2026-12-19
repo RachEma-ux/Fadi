@@ -14,7 +14,10 @@
  * mal formé produit sinon une forme nulle sans erreur — constat du banc P2-0) ; un objet paramétrique n'est jamais
  * remplacé par un brep (R15) : une extrusion de son contour sert d'opérande.
  */
-import { JoinType, OcctKernel, type ShapeHandle } from "occt-wasm";
+import { JoinType, OcctKernel, type LabelTag, type ShapeHandle } from "occt-wasm";
+import { uniteDansStep, type UniteSourceStep } from "./step-unite.js";
+
+export type { UniteSourceStep } from "./step-unite.js";
 
 export const MOTEUR_EXACT = "occt-wasm" as const;
 export const VERSION_MOTEUR_EXACT = "5.6.1";
@@ -60,6 +63,42 @@ export interface Nurbs { degreU: number; degreV: number; lignes: number; colonne
 export const LIMITES_NURBS = Object.freeze({ cotes: 64, degre: 9 } as const);
 
 export interface MaillageExact { positions: number[]; indices: number[] }
+
+export interface ObjetSceneStep {
+  readonly nom: string;
+  readonly chemin: readonly string[];
+  /** Sommets locaux en mètres, Z vertical. */
+  readonly positions: readonly number[];
+  readonly triangles: readonly number[];
+  /** Transformation 4 × 4 en lignes, translations en mètres. */
+  readonly pose: readonly number[];
+}
+
+export type MotifObjetStepIgnore = "sans-geometrie" | "sans-solide" | "solide-invalide" | "maillage-invalide" | "assemblage-invalide";
+
+export interface SceneStepLue {
+  /** Unité déclarée à confirmer. Les coordonnées reçues sont déjà normalisées. */
+  readonly uniteSource: UniteSourceStep;
+  readonly objets: readonly ObjetSceneStep[];
+  readonly ignores: readonly { readonly chemin: readonly string[]; readonly motif: MotifObjetStepIgnore }[];
+}
+
+const POSE_STEP_IDENTITE: readonly number[] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+// Bornes du lecteur : les données dérivées seront transférées à la Planche. Le budget de triangles suit le polyèdre OCCT.
+const LIMITES_SCENE_STEP = { profondeur: 64, etiquettes: 4096, solides: 4096, triangles: 200_000, sommets: 600_000 } as const;
+
+/** XCAF donne les trois premières lignes d'une transformation, avec ses translations en millimètres. */
+function composerPoseStep(parent: readonly number[], relativeMm: readonly number[]): readonly number[] {
+  const relative = relativeMm.map((v, i) => i % 4 === 3 ? v / 1000 : v);
+  const pose: number[] = [];
+  for (let i = 0; i < 12; i += 4) {
+    for (let j = 0; j < 4; j++) {
+      pose.push(parent[i]! * relative[j]! + parent[i + 1]! * relative[j + 4]! + parent[i + 2]! * relative[j + 8]!
+        + (j === 3 ? parent[i + 3]! : 0));
+    }
+  }
+  return [...pose, 0, 0, 0, 1];
+}
 
 export interface SolideExact {
   brep: string;
@@ -604,6 +643,137 @@ export class MoteurExact {
       doc.close();
       for (const s of liberer) { try { this.k.release(s); } catch { /* déjà libéré */ } }
     }
+  }
+
+  /** Lecture STEP des fabricants. XCAF exprime ses géométries et ses poses en mm, quelle que soit l'unité source. */
+  lireSceneStep(step: string): SceneStepLue {
+    if (typeof step !== "string" || !/^\s*ISO-10303-21;/.test(step)) {
+      throw new ErreurExacte("fichier", "fichier STEP (ISO 10303-21) incomplet ou mal formé");
+    }
+    if (step.length > 64 * 1024 * 1024) throw new ErreurExacte("limite", "fichier STEP trop volumineux");
+    if (!/END-ISO-10303-21;\s*$/.test(step)) throw new ErreurExacte("fichier", "fin du fichier STEP absente ou mal formée");
+    const uniteSource = uniteDansStep(step);
+    if (!uniteSource) throw new ErreurExacte("unite", "unité de longueur du STEP absente, ambiguë ou non reconnue");
+
+    const k = this.k;
+    let doc: ReturnType<OcctKernel["importXCAFFromSTEP"]>;
+    try {
+      doc = k.importXCAFFromSTEP(step);
+    } catch {
+      throw new ErreurExacte("fichier", "lecture de l'assemblage STEP impossible");
+    }
+
+    const objets: ObjetSceneStep[] = [];
+    const ignores: { chemin: readonly string[]; motif: MotifObjetStepIgnore }[] = [];
+    const ancetres = new Set<LabelTag>();
+    let etiquettes = 0, branches = 0, solidesLus = 0, sommetsLus = 0, trianglesLus = 0;
+
+    const nomsSolides = (tag: LabelTag, solides: readonly ShapeHandle[]): ReadonlyMap<ShapeHandle, string> => {
+      const noms = new Map<ShapeHandle, string>();
+      for (const sousEtiquette of doc.getSubShapes(tag)) {
+        const sous = doc.getLabelInfo(sousEtiquette);
+        if (sous.shapeHandle === null) continue;
+        try {
+          if (!sous.name.trim() || !k.isSolid(sous.shapeHandle)) continue;
+          const solide = solides.find((s) => k.isSame(s, sous.shapeHandle!));
+          if (solide !== undefined) noms.set(solide, sous.name);
+        } finally { k.release(sous.shapeHandle); }
+      }
+      return noms;
+    };
+
+    const maillerSolide = (s: ShapeHandle, nom: string, chemin: readonly string[], pose: readonly number[]): void => {
+      let mesh: ReturnType<OcctKernel["tessellate"]>;
+      try {
+        if (!k.isValid(s)) { ignores.push({ chemin, motif: "solide-invalide" }); return; }
+        mesh = k.tessellate(s, { linearDeflection: this.tess.lineaire * 1000, angularDeflection: this.tess.angulaire });
+      } catch {
+        ignores.push({ chemin, motif: "maillage-invalide" });
+        return;
+      }
+      const sommets = mesh.positions.length / 3, triangles = mesh.indices.length / 3;
+      if (!sommets || !triangles || !Number.isInteger(sommets) || !Number.isInteger(triangles)
+        || !mesh.positions.every(Number.isFinite) || !mesh.indices.every((i) => Number.isInteger(i) && i >= 0 && i < sommets)) {
+        ignores.push({ chemin, motif: "maillage-invalide" });
+        return;
+      }
+      sommetsLus += sommets;
+      trianglesLus += triangles;
+      if (trianglesLus > LIMITES_SCENE_STEP.triangles || sommetsLus > LIMITES_SCENE_STEP.sommets) {
+        throw new ErreurExacte("limite", "maillage STEP au-delà du budget de lecture");
+      }
+      objets.push({ nom, chemin, positions: Array.from(mesh.positions, (v) => v / 1000), triangles: Array.from(mesh.indices), pose });
+    };
+
+    // Dans une pièce composée, un solide voisin ne rend pas la coque ou la surface exportable.
+    const signalerFormesOuvertes = (forme: ShapeHandle, chemin: readonly string[], profondeur = 0): void => {
+      if (!k.isCompound(forme)) return;
+      if (profondeur >= LIMITES_SCENE_STEP.profondeur) throw new ErreurExacte("limite", "pièce STEP trop imbriquée");
+      const enfants = k.iterShapes(forme);
+      try {
+        branches += enfants.length;
+        if (branches > LIMITES_SCENE_STEP.etiquettes) throw new ErreurExacte("limite", "trop de sous-formes STEP");
+        for (const enfant of enfants) {
+          if (k.isCompound(enfant)) signalerFormesOuvertes(enfant, chemin, profondeur + 1);
+          else if (!k.isSolid(enfant) && !k.isCompSolid(enfant)) ignores.push({ chemin, motif: "sans-solide" });
+        }
+      } finally { for (const enfant of enfants) k.release(enfant); }
+    };
+
+    const parcourir = (tag: LabelTag, chemin: readonly string[], pose: readonly number[]): void => {
+      if (ancetres.has(tag)) { ignores.push({ chemin, motif: "assemblage-invalide" }); return; }
+      if (++etiquettes > LIMITES_SCENE_STEP.etiquettes || ancetres.size >= LIMITES_SCENE_STEP.profondeur) {
+        throw new ErreurExacte("limite", "assemblage STEP au-delà du budget de lecture");
+      }
+      ancetres.add(tag);
+      let courant = chemin;
+      try {
+        const info = doc.getLabelInfo(tag);
+        try {
+          const nom = info.name.trim() ? info.name : "";
+          if (nom && nom !== chemin.at(-1)) courant = [...chemin, nom];
+          if (info.isComponent) {
+            const prototype = doc.getReferredLabel(tag);
+            const locale = doc.getLocation(tag);
+            if (prototype === null || locale.length !== 12 || !locale.every(Number.isFinite)) {
+              ignores.push({ chemin: courant, motif: "assemblage-invalide" });
+              return;
+            }
+            parcourir(prototype, courant, composerPoseStep(pose, locale));
+          } else if (info.isAssembly) {
+            const enfants = doc.getChildren(tag);
+            if (!enfants.length) ignores.push({ chemin: courant, motif: "sans-geometrie" });
+            for (const enfant of enfants) parcourir(enfant, courant, pose);
+          } else if (info.shapeHandle === null || k.isNull(info.shapeHandle)) {
+            ignores.push({ chemin: courant, motif: "sans-geometrie" });
+          } else {
+            const nombre = k.subShapeCount(info.shapeHandle, "solid");
+            if (!nombre) { ignores.push({ chemin: courant, motif: "sans-solide" }); return; }
+            solidesLus += nombre;
+            if (solidesLus > LIMITES_SCENE_STEP.solides) throw new ErreurExacte("limite", "trop de solides STEP");
+            signalerFormesOuvertes(info.shapeHandle, courant);
+            const solides = k.getSubShapes(info.shapeHandle, "solid");
+            try {
+              const noms = nomsSolides(tag, solides);
+              for (const solide of solides) {
+                const nomSolide = noms.get(solide);
+                const cheminSolide = nomSolide && nomSolide !== courant.at(-1) ? [...courant, nomSolide] : courant;
+                maillerSolide(solide, cheminSolide.at(-1) ?? "", cheminSolide, pose);
+              }
+            } finally { for (const solide of solides) k.release(solide); }
+          }
+        } finally { if (info.shapeHandle !== null) k.release(info.shapeHandle); }
+      } catch (erreur) {
+        if (erreur instanceof ErreurExacte) throw erreur;
+        ignores.push({ chemin: courant, motif: "assemblage-invalide" });
+      } finally { ancetres.delete(tag); }
+    };
+
+    try {
+      for (const racine of doc.getRoots()) parcourir(racine, [], POSE_STEP_IDENTITE);
+      if (!objets.length) throw new ErreurExacte("solides", "aucun solide STEP exploitable");
+      return { uniteSource, objets, ignores };
+    } finally { doc.close(); }
   }
 
   /**

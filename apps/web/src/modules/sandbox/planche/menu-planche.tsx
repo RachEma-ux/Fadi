@@ -45,6 +45,8 @@ export interface ActionsMenuPlanche {
   importer(format: FormatEchange, fichier: File, unite: UniteFichier): Promise<void>;
   /** F15, lot 1 : choisir un fichier SVG ; le panneau « Ouvrir un fichier SVG » suit (unité demandée s'il n'en porte pas). */
   importerSvg?(): Promise<void>;
+  /** F15.3 : le panneau des fabricants demande confirmation de l’unité du STEP. */
+  importerStep?(): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
 }
@@ -487,6 +489,11 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
                   {actions.importerSvg && (
                     <li role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer="svg" onClick={() => void executer(async () => actions.importerSvg?.())}>{t("planche.sb.format-importer", { format: "SVG" })}</button>
+                    </li>
+                  )}
+                  {actions.importerStep && (
+                    <li role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer="step" onClick={() => void executer(async () => actions.importerStep?.())}>{t("planche.sb.format-importer", { format: "STEP" })}</button>
                     </li>
                   )}
                   {formatsDxf?.importer.map((x) => (

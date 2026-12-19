@@ -5,31 +5,35 @@
  *
  * Routes montées sous `/sandbox/references` (compte connecté exigé, 401 sinon) :
  *
- *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : obj, stl, ifc, pdf, ifczip, gltf, glb, ply, 3mf, dae, 3ds, fbx, kml, kmz, prj, las, laz, xyz, pts ou svg)
+ *   POST /      corps brut (en-têtes X-Fadi-Nom : nom du fichier encodé URI ; X-Fadi-Format : format de l'archive)
  *               → 201 { fichier: { id, nom, format, taille, empreinte, ajouteLe } } (200 si ce même fichier était déjà
  *               rangé pour ce compte) ; contenu qui ne ressemble pas au format annoncé → 415 ; nom illisible → 400 ;
  *               plus de 60 Mo → 413.
  *   GET  /:id   → les octets tels qu'ils ont été rangés ; 404 s'ils ne sont pas au compte.
+ *   POST /lire-step → scène issue du fichier reçu, sans écriture dans l'archive.
+ *   GET /:id/scene-step → scène issue d'un STEP archivé par le compte.
  *
  * Jamais effacé par l'application ; jamais mis en cache.
  */
 import { createHash } from "node:crypto";
 import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
-import express, { Router, type Response } from "express";
+import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
+import { formatEnteteStep, lireStepSandbox } from "../lib/sandbox-step.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 /** Taille maximale d'un fichier de référence (choix Fadi : maquette d'un bâtiment courant, relevé décimé). */
 export const LIMITE_FICHIER_REFERENCE = 60 * 1024 * 1024;
-const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg"] as const;
+const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg", "step"] as const;
 type FormatReference = (typeof FORMATS)[number];
 
 /** Le contenu ressemble-t-il au format annoncé ? (signature, jamais d'après le seul nom). */
 export function contenuConforme(format: FormatReference, o: Buffer): boolean {
   if (o.length === 0) return false;
+  if (format === "step") return formatEnteteStep(o) === "step";
   const tete = o.subarray(0, 65536).toString("latin1");
-  if (format === "ifc") return /^\s*ISO-10303-21\s*;/.test(tete);
+  if (format === "ifc") return /^\s*ISO-10303-21\s*;/.test(tete) && formatEnteteStep(o) !== "step";
   // PDF reçu (lot C4, étape 4) : signature « %PDF- » dans le premier kilo-octet.
   if (format === "pdf") return tete.slice(0, 1024).includes("%PDF-");
   // IFC structuré (lot C4, étape 6) : archive ZIP (signature « PK\x03\x04 »).
@@ -102,10 +106,60 @@ export const sandboxReferencesRouter = Router();
 sandboxReferencesRouter.use(requireAuth);
 sandboxReferencesRouter.use(prive);
 
+// Borner un calcul par processus avant de mettre en mémoire un autre fichier, en prélecture comme en réouverture.
+let lectureStepEnCours = false;
+function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | null>): RequestHandler {
+  return async (req, res) => {
+    if (lectureStepEnCours) {
+      res.setHeader("Retry-After", "1");
+      return void res.status(429).json({ error: "step_occupe" });
+    }
+    lectureStepEnCours = true;
+    const annulation = new AbortController();
+    const annuler = () => annulation.abort();
+    res.once("close", annuler);
+    try {
+      const octets = await charger(req, res);
+      if (!octets || annulation.signal.aborted) return;
+      if (formatEnteteStep(octets) !== "step") return void res.status(415).json({ error: "step_fichier" });
+      const resultat = await lireStepSandbox(octets, annulation.signal);
+      if (annulation.signal.aborted) return;
+      if (resultat.ok) return void res.type("application/json").send(resultat.contenu);
+      const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_indisponible: 503 }[resultat.code];
+      res.status(statut).json({ error: resultat.code });
+    } finally {
+      res.removeListener("close", annuler);
+      lectureStepEnCours = false;
+    }
+  };
+}
+
+const corpsStep = express.raw({ type: ["application/octet-stream", "application/step"], limit: LIMITE_FICHIER_REFERENCE, inflate: false });
+sandboxReferencesRouter.post("/lire-step", lectureStep(async (req, res) => {
+  const encodage = req.get("Content-Encoding");
+  if (encodage && encodage.toLowerCase() !== "identity") {
+    res.status(415).json({ error: "step_fichier" });
+    return null;
+  }
+  await new Promise<void>((resolve, reject) => corpsStep(req, res, (erreur) => erreur ? reject(erreur) : resolve()));
+  return Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+}));
+
+sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res) => {
+  const resultat = await pool.query<{ contenu: Buffer }>(
+    "SELECT contenu FROM sandbox_references_fichiers WHERE id = $1 AND proprietaire_id = $2 AND format = 'step'",
+    [String(req.params["id"]), req.user!.id],
+  );
+  const ligne = resultat.rows[0];
+  if (ligne) return ligne.contenu;
+  res.status(404).json({ error: "not_found" });
+  return null;
+}));
+
 sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, FBX, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS ou SVG attendu, conforme au format annoncé." });
+  if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, FBX, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS, SVG ou STEP attendu, conforme au format annoncé." });
   let nom: string;
   try {
     nom = decodeURIComponent(String(req.headers["x-fadi-nom"] ?? "")).trim();
@@ -121,6 +175,8 @@ sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_
   );
   if (insere.rows[0]) return void res.status(201).json({ fichier: fichier(insere.rows[0]) });
   const deja = await pool.query<Ligne>(`SELECT ${COLONNES} FROM sandbox_references_fichiers WHERE proprietaire_id = $1 AND empreinte = $2`, [req.user!.id, empreinte]);
+  // Une archive antérieure a pu recevoir ces mêmes octets sous l'étiquette IFC (signature Part 21 commune).
+  if (format === "step" && deja.rows[0]?.format !== "step") return void res.status(409).json({ error: "reference_format_conflict" });
   res.status(200).json({ fichier: fichier(deja.rows[0]!) });
 });
 

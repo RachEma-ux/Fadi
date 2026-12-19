@@ -73,6 +73,7 @@ import {
   preparerExport,
   rapportExport,
   rapportImportMaillages,
+  rapportImportStep,
   sommetsColles,
   texteCoordonnee,
   texteRapport,
@@ -699,6 +700,7 @@ import {
   type SceneConstruite,
   type AxeHaut,
   type FormatFabricant,
+  type LectureStepFabricant,
   lireKml,
   homographie,
   rectangleReference,
@@ -841,7 +843,7 @@ import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
-import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose } from "./import-hors-fil";
+import { type EtatImport, lancerImport, lireFbxHorsFil, noterPose, preparerReferenceFabricant } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
@@ -995,7 +997,7 @@ import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
-import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
+import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
 import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
@@ -4293,6 +4295,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       // F15, lot 1 : Planche > Importer > Importer un fichier SVG… (même chemin que Ctrl+Maj+Espace, Maj+I, S).
       importerSvg: async () => executerEchange("importer-svg"),
+      importerStep: async () => {
+        setPanneau("import-fabricant");
+        importStepRef.current?.click();
+      },
       importer: async (format: FormatEchange, fichier: File, unite: UniteFichier) => {
         if (annulerImportRef.current) return;
         try {
@@ -4333,7 +4339,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             setMessage(t("planche.sb.import.erreur", { motif: issue.message }));
             return;
           }
-          if (issue.genre === "fini-scene") return;
+          if (issue.genre !== "fini") return;
           const t0 = performance.now();
           const r = poserImport(histRef.current.present.modele, issue.contenus, issue.ignores, issue.echelle, { format, fichier: fichier.name });
           noterPose(performance.now() - t0);
@@ -7978,8 +7984,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   /** Triangles relus de chaque fichier (unité du fichier), par empreinte ; « lecture » / « introuvable » sinon. */
   // Clé du cache : empreinte et axe vertical choisi, les positions relues portant déjà la conversion d'axe (un même
   // fichier posé deux fois avec deux axes garde ses deux orientations).
-  const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined }) => `${r.fichier.empreinte}|${r.axe ?? "z"}`;
-  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable">>>({});
+  const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
+    `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
+  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe">>>({});
+  const controleRelecturesStep = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controle = new AbortController();
+    controleRelecturesStep.current = controle;
+    setFichiersReferences((courants) => Object.values(courants).includes("step-occupe")
+      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe"))
+      : courants);
+    return () => controle.abort();
+  }, [indexPlanches.courante]);
   /** (Cas 4, lot C4, étape 7f) Nuages relus du fichier archivé, par empreinte. */
   const [fichiersNuages, setFichiersNuages] = useState<Readonly<Record<string, NuagePointsLu | "lecture" | "introuvable">>>({});
   const [recolementBrut, setRecolement] = useState<{ reference: string; tolerance: number | null; resultat: ResultatRecolement; points: Vec3[]; modele: unknown } | null>(null);
@@ -7997,7 +8013,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (sourceAbsente(r)) return [r.id, "introuvable"] as const;
     if (r.source && planchesCompte === undefined) return [r.id, "lecture"] as const;
     const f = estNuage(r) ? fichiersNuages[r.fichier.empreinte] : fichiersReferences[cleFichierReference(r)];
-    return [r.id, f === undefined || f === "lecture" ? "lecture" : f === "introuvable" ? "introuvable" : "chargee"] as const;
+    return [r.id, f === undefined || f === "lecture" ? "lecture" : typeof f === "string" ? f : "chargee"] as const;
   }));
   /** (F19, lot 3) Objets à extraire : groupes ou composants de la racine choisis (hors édition d'un groupe). */
   const objetsAExtraire = (sel: readonly string[] = vue.selection ?? selectionRef.current): string[] => {
@@ -8019,28 +8035,40 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     for (const r of referencesListe) {
       if (estNuage(r) || !formatReferencePrisEnCharge(r)) continue;
       const cle = cleFichierReference(r);
-      if (fichiersReferences[cle] !== undefined || enLecture.current.has(cle)) continue;
-      enLecture.current.add(cle);
+      const cleLecture = r.format === "step" ? `${indexPlanches.courante}|${cle}` : cle;
+      if (fichiersReferences[cle] !== undefined || enLecture.current.has(cleLecture)) continue;
+      enLecture.current.add(cleLecture);
+      const signal = r.format === "step" ? controleRelecturesStep.current?.signal : undefined;
       void (async () => {
-        let etat: { positions: Float32Array } | "introuvable";
+        let etat: { positions: Float32Array } | "introuvable" | "step-occupe";
         try {
-          const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
-          if (r.format === "fbx") {
-            const lu = await lireFbxHorsFil(octets).issue;
-            if (lu.genre !== "fbx-lu") throw new Error("FBX");
-            etat = { positions: positionsReference(maillagesDeScene(lu.lecture, r.axe ?? "z")).positions };
-          } else if (r.format === "gltf" || r.format === "glb") {
-            const { lireFabricantGltf } = await import("./lot-fabricant-gltf");
-            const l = await lireFabricantGltf([{ nom: `archive.${octets[0] === 123 ? "gltf" : r.format}`, octets: await deplierSiZip(octets) }]);
-            etat = { positions: positionsReference(maillagesDeScene(l.lecture, r.axe ?? "z")).positions };
+          if (r.format === "step") {
+            const step = await relireStepReference(r.fichier.id, signal);
+            if (signal?.aborted) return;
+            const preparation = preparerReferenceFabricant(step.lecture, () => {});
+            signal?.addEventListener("abort", preparation.annuler, { once: true });
+            const issue = await preparation.issue.finally(() => signal?.removeEventListener("abort", preparation.annuler));
+            etat = issue.genre === "fini-reference" ? { positions: issue.positions } : "introuvable";
           } else {
-            etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "laz" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
+            const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
+            if (r.format === "fbx") {
+              const lu = await lireFbxHorsFil(octets).issue;
+              if (lu.genre !== "fbx-lu") throw new Error("FBX");
+              etat = { positions: positionsReference(maillagesDeScene(lu.lecture, r.axe ?? "z")).positions };
+            } else if (r.format === "gltf" || r.format === "glb") {
+              const { lireFabricantGltf } = await import("./lot-fabricant-gltf");
+              const l = await lireFabricantGltf([{ nom: `archive.${octets[0] === 123 ? "gltf" : r.format}`, octets: await deplierSiZip(octets) }]);
+              etat = { positions: positionsReference(maillagesDeScene(l.lecture, r.axe ?? "z")).positions };
+            } else {
+              etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "laz" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
+            }
           }
-        } catch {
-          etat = "introuvable";
+        } catch (e) {
+          etat = e instanceof ErreurLectureStep && e.code === "step_occupe" ? "step-occupe" : "introuvable";
+        } finally {
+          enLecture.current.delete(cleLecture);
         }
-        enLecture.current.delete(cle);
-        setFichiersReferences((a) => ({ ...a, [cle]: etat }));
+        if (!signal?.aborted) setFichiersReferences((a) => ({ ...a, [cle]: etat }));
       })();
     }
   });
@@ -11880,7 +11908,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     : null;
   // Formats des fabricants et relevé au capteur (cas 4, lot C4, étape 7a) : glTF, GLB, 3MF, COLLADA, 3DS, PLY lus sans
   // bibliothèque ; unité et axe vertical confirmés ; pose en objets (hors fil) ou en référence contrôlée.
-  interface FabricantLu { readonly nom: string; readonly format: FormatFabricant; readonly lecture: LectureScene; readonly fichier: File; readonly formatArchive: FormatFabricant; readonly octets: Uint8Array; readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number } }
+  interface FabricantLu { readonly nom: string; readonly format: FormatFabricant; readonly lecture: LectureScene; readonly fichier: File; readonly formatArchive: FormatFabricant; readonly octets: Uint8Array; readonly step?: LectureStepFabricant; readonly gltf?: { readonly compagnons: readonly string[]; readonly images: number; readonly normales: boolean; readonly draco: number; readonly meshopt: number } }
   const [luFabricant, setLuFabricant] = useState<FabricantLu | null>(null);
   const lectureFabricantId = useRef(0);
   const [uniteFabricant, setUniteFabricant] = useState(1);
@@ -11889,15 +11917,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [axeFbxConfirme, confirmerAxeFbx] = useState(true);
   const fbxPrecise = uniteFbxConfirmee && axeFbxConfirme;
   const [lectureFbxEnCours,setLectureFbxEnCours]=useState(false);
+  const [lectureStepEnCours, setLectureStepEnCours] = useState(false);
+  const [uniteStepConfirmee, setUniteStepConfirmee] = useState(false);
+  const uniteStepConfirmeeRef = useRef(false);
+  const confirmerUniteStep = (valeur: boolean) => {
+    uniteStepConfirmeeRef.current = valeur;
+    setUniteStepConfirmee(valeur);
+  };
   const attenteFabricant = useRef<null | (()=>void)>(null);
   const poseFabricantEnCours = useRef(false);
   // Changer de Planche annule la lecture FBX en cours ; l'état « Lecture du FBX… » est levé avec elle (sinon il reste affiché).
   useEffect(() => () => {
     lectureFabricantId.current++;
+    confirmerUniteStep(false);
+    setLuFabricant((courant) => courant?.step ? null : courant);
     if (!attenteFabricant.current) return;
     attenteFabricant.current();
     attenteFabricant.current = null;
     setLectureFbxEnCours(false);
+    setLectureStepEnCours(false);
     setProgressionFabricant(null);
   }, [indexPlanches.courante]);
   useEffect(()=>{
@@ -11906,12 +11944,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     attenteFabricant.current();
     attenteFabricant.current=null;
     setLectureFbxEnCours(false);
+    setLectureStepEnCours(false);
     setProgressionFabricant(null);
   },[panneau]);
   const [erreurFabricant, setErreurFabricant] = useState<string | null>(null);
   const [noteFabricant, setNoteFabricant] = useState<string | null>(null);
   const [progressionFabricant, setProgressionFabricant] = useState<string | null>(null);
   const importFabricantRef = useRef<HTMLInputElement | null>(null);
+  const importStepRef = useRef<HTMLInputElement | null>(null);
   const dossierFabricantRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => { dossierFabricantRef.current?.setAttribute("webkitdirectory", ""); }, []);
   // F15, lot 2 (point 46) : alléger à l'import ; aperçu calculé hors du fil principal, repris tel quel à l'import.
@@ -11923,7 +11963,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const optionsAllegement: OptionsAllegement | null = allegerCoche && allegerMm !== null && allegerMm > 0 ? { part: allegerPart / 100, ecartMax: allegerMm / 1000, angleVif: ANGLE_VIF_ALLEGEMENT } : null;
   // Chaque choix de fichier compte : un fichier révisé de même nom et de même taille ne reprend pas l'aperçu du précédent.
   const [choixFabricant, setChoixFabricant] = useState(0);
-  const cleAllegement = luFabricant && (luFabricant.format !== "fbx" || fbxPrecise) && optionsAllegement ? `${choixFabricant}|${luFabricant.nom}|${luFabricant.octets.byteLength}|${uniteFabricant}|${axeFabricant}|${optionsAllegement.part}|${optionsAllegement.ecartMax}` : null;
+  const cleAllegement = luFabricant && !luFabricant.step && (luFabricant.format !== "fbx" || fbxPrecise) && optionsAllegement ? `${choixFabricant}|${luFabricant.nom}|${luFabricant.octets.byteLength}|${uniteFabricant}|${axeFabricant}|${optionsAllegement.part}|${optionsAllegement.ecartMax}` : null;
   useEffect(() => {
     if (!cleAllegement || !luFabricant || !optionsAllegement || apercuAllegement?.cle === cleAllegement) return;
     let arrete = false;
@@ -11946,16 +11986,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(LOCALE, { maximumFractionDigits: 3 }) }),
     vives: t("planche.fabricant.alleger.vives.gardes"),
   });
-  const disponibiliteCommandeFabricant = (id: IdCommandeFabricant) =>
-    luFabricant?.format === "fbx" && !fbxPrecise && (id === "importer-fabricant" || id === "poser-releve")
-      ? { disponible: false as const, motif: "planche.fabricant.fbx.parametres" as const }
-      : disponibiliteFabricant(id, { lu: luFabricant !== null, lecture: readOnly });
+  const disponibiliteCommandeFabricant = (id: IdCommandeFabricant) => {
+    if (luFabricant?.step && id === "importer-fabricant") return { disponible: false as const, motif: "planche.fabricant.step.reference" as const };
+    if (luFabricant?.step && id === "poser-releve" && !uniteStepConfirmee) return { disponible: false as const, motif: "planche.fabricant.step.confirmer-unite" as const };
+    if (luFabricant?.format === "fbx" && !fbxPrecise && (id === "importer-fabricant" || id === "poser-releve")) {
+      return { disponible: false as const, motif: "planche.fabricant.fbx.parametres" as const };
+    }
+    return disponibiliteFabricant(id, { lu: luFabricant !== null, lecture: readOnly });
+  };
   const lireFichierFabricant = async (fichiers: readonly File[]) => {
     const id = ++lectureFabricantId.current;
     annulerImportRef.current?.();
     attenteFabricant.current?.();
     attenteFabricant.current = null;
     setLectureFbxEnCours(false);
+    setLectureStepEnCours(false);
+    confirmerUniteStep(false);
     const planche = indexRef.current.courante;
     const courant = () => id === lectureFabricantId.current && indexRef.current.courante === planche && panneauRef.current === "import-fabricant";
     setErreurFabricant(null);
@@ -11975,6 +12021,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const tete = seul ? new Uint8Array(await f.slice(0, 32).arrayBuffer()) : new Uint8Array();
       if (!courant()) return;
       const format = seul ? formatDuFichier(f.name, tete) : null;
+      if (format === "step") {
+        const controle = new AbortController();
+        attenteFabricant.current = () => controle.abort();
+        setLectureStepEnCours(true);
+        setProgressionFabricant(t("planche.fabricant.step.lecture"));
+        const step = await lireStepFabricant(f, controle.signal);
+        if (!courant() || controle.signal.aborted) return;
+        setUniteFabricant(1);
+        setAxeFabricant("z");
+        setLuFabricant({ nom: f.name, format, formatArchive: format, lecture: step.lecture, fichier: f, octets: new Uint8Array(), step });
+        return;
+      }
       if (format === "fbx" && f.size > 32 * 1024 * 1024) return setErreurFabricant(t("planche.fabricant.fbx.trop-grand"));
       const octets = seul ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array();
       if (!courant()) return;
@@ -12022,11 +12080,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     } catch (e) {
       if (!courant()) return;
       setLuFabricant(null);
-      setErreurFabricant(t("planche.fabricant.erreur", { motif: e instanceof Error ? e.message : String(e) }));
+      if (e instanceof Error && e.name === "AbortError") setNoteFabricant(t("planche.fabricant.annule"));
+      else if (e instanceof ErreurLectureStep) setErreurFabricant(t(`planche.fabricant.step.erreur.${e.code}`));
+      else setErreurFabricant(t("planche.fabricant.erreur", { motif: e instanceof Error ? e.message : String(e) }));
     } finally {
       if (id === lectureFabricantId.current) {
         attenteFabricant.current = null;
         setLectureFbxEnCours(false);
+        setLectureStepEnCours(false);
         setProgressionFabricant(null);
       }
     }
@@ -12042,7 +12103,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const importerFabricant = async () => {
     const lu = luFabricant;
-    if (!lu || readOnly || annulerImportRef.current || poseFabricantEnCours.current || (lu.format === "fbx" && !fbxPrecise)) return;
+    if (!lu || lu.format === "step" || readOnly || annulerImportRef.current || poseFabricantEnCours.current || (lu.format === "fbx" && !fbxPrecise)) return;
     poseFabricantEnCours.current = true;
     const planche = indexRef.current.courante, id = lectureFabricantId.current;
     const courant = () => indexRef.current.courante === planche && lectureFabricantId.current === id && panneauRef.current === "import-fabricant" && !readOnlyRef.current;
@@ -12082,9 +12143,48 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       poseFabricantEnCours.current = false;
     }
   };
+  const poserReferenceStep = async (lu: FabricantLu, step: LectureStepFabricant) => {
+    if (!uniteStepConfirmeeRef.current || annulerImportRef.current || poseFabricantEnCours.current || readOnlyRef.current) return;
+    poseFabricantEnCours.current = true;
+    const planche = indexRef.current.courante;
+    const id = lectureFabricantId.current;
+    const courant = () => indexRef.current.courante === planche && id === lectureFabricantId.current && panneauRef.current === "import-fabricant" && uniteStepConfirmeeRef.current && !readOnlyRef.current;
+    const actualiser = (e: EtatImport) => setImportCours({ ...e, fichier: lu.nom, octets: lu.fichier.size });
+    const preparation = preparerReferenceFabricant(step.lecture, actualiser);
+    annulerImportRef.current = preparation.annuler;
+    try {
+      const issue = await preparation.issue;
+      setImportCours(null);
+      if (!courant()) return;
+      if (issue.genre === "annule") return setNoteFabricant(t("planche.fabricant.annule"));
+      if (issue.genre === "trop-gros") return setErreurFabricant(t("planche.fabricant.step.erreur.step_limite"));
+      if (issue.genre !== "fini-reference" || issue.triangles === 0) return setErreurFabricant(t("planche.references.erreur.lecture"));
+      const fichier = await archiverFabricant(lu);
+      if (!fichier || !courant()) return;
+      const r = ajouterReference(histRef.current.present.modele, {
+        nom: lu.nom, format: "step", fichier, echelle: 1, triangles: issue.triangles, date: dateDuJour(), axe: "z",
+      });
+      const note = t("planche.fabricant.note.reference", { nom: lu.nom, triangles: issue.triangles.toLocaleString(LOCALE) });
+      operationReference(r, t("planche.fabricant.poser-releve"), r.ok ? note : null);
+      if (!r.ok) return;
+      const cle = cleFichierReference({ fichier, format: "step" });
+      setFichiersReferences((a) => ({ ...a, [cle]: { positions: issue.positions } }));
+      setReferenceChoisie(r.id);
+      setErreurFabricant(null);
+      setNoteFabricant(note);
+      const rapport = rapportImportStep(lu.nom, horodatage(), step, issue);
+      const nom = nomFichierSur(lu.nom.replace(/\.(?:step|stp)$/i, ""));
+      telechargerFichier(new Blob([texteRapport(rapport)], { type: "text/plain;charset=utf-8" }), `${nom}.rapport.txt`);
+    } finally {
+      if (annulerImportRef.current === preparation.annuler) annulerImportRef.current = null;
+      setImportCours(null);
+      poseFabricantEnCours.current = false;
+    }
+  };
   const poserReleve = async () => {
     const lu = luFabricant;
     if (!lu || readOnly || (lu.format === "fbx" && !fbxPrecise)) return;
+    if (lu.step) return poserReferenceStep(lu, lu.step);
     const planche = indexRef.current.courante, id = lectureFabricantId.current;
     const { positions, triangles } = positionsReference(maillagesDeScene(lu.lecture, axeFabricant));
     if (triangles === 0) return setErreurFabricant(t("planche.references.erreur.lecture"));
@@ -12111,7 +12211,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!luFabricant) return null;
     const r = resumerScene(luFabricant.lecture, uniteFabricant, axeFabricant);
     const n = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 3 });
-    return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : `${n(r.dimensions[0])} × ${n(r.dimensions[1])} × ${n(r.dimensions[2])} m`, uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: luFabricant.gltf } : {}) };
+    return { nom: luFabricant.nom, format: luFabricant.format.toUpperCase(), objets: r.objets, triangles: r.triangles, matieres: r.matieres, repetes: r.repetes, dimensions: luFabricant.format === "fbx" && !fbxPrecise ? "—" : r.dimensions.map(n).join(luFabricant.step ? " x " : " × ") + " m", uniteLue: luFabricant.lecture.uniteFichier !== null, axeLu: luFabricant.lecture.axeFichier !== null, omis: r.omis.map((o) => t(`planche.fabricant.omis.${o}` as CleMessage)), ...(luFabricant.gltf ? { gltf: luFabricant.gltf } : {}) };
   }, [luFabricant, uniteFabricant, axeFabricant, fbxPrecise]);
   // KML / KMZ (cas 4, lot C4, étape 7b) : lu sans bibliothèque, projeté par l'API dans le système du point de base
   // (définition connue de Fadi ou .prj fourni), posé à plat en un seul pas.
@@ -17683,7 +17783,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         ref={importFabricantRef}
         type="file"
         multiple
-        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.3dm,.usd,.usda,.usdc,.usdz"
+        accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2,.3mf,.dae,.3ds,.ply,.fbx,.step,.stp,.iges,.igs,.3dm,.usd,.usda,.usdc,.usdz"
         hidden
         onChange={(e) => {
           const f = Array.from(e.currentTarget.files ?? []);
@@ -17692,6 +17792,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         }}
         data-planche-import-fabricant-entree
       />
+      <input ref={importStepRef} type="file" accept=".step,.stp,.iges,.igs" hidden data-planche-import-fabricant-step-entree onChange={(e) => {
+        const fichier = e.currentTarget.files?.[0];
+        e.currentTarget.value = "";
+        if (fichier) void lireFichierFabricant([fichier]);
+      }} />
       <input ref={dossierFabricantRef} type="file" multiple hidden data-planche-import-fabricant-dossier onChange={(e) => {
         const f = Array.from(e.currentTarget.files ?? []);
         e.currentTarget.value = "";
@@ -17926,7 +18031,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 erreur={erreurFabricant}
                 note={noteFabricant}
                 progression={progressionFabricant}
-                {...(lectureFbxEnCours?{annulerLecture:()=>{attenteFabricant.current?.();}}:{})}
+                {...(lectureFbxEnCours || lectureStepEnCours ? { annulerLecture: () => attenteFabricant.current?.() } : {})}
+                lectureStep={lectureStepEnCours}
+                {...(luFabricant?.step ? { step: {
+                  uniteSource: luFabricant.step.uniteSource.libelle,
+                  uniteConfirmee: uniteStepConfirmee,
+                  onConfirmation: confirmerUniteStep,
+                  chemins: luFabricant.step.chemins,
+                  ignores: luFabricant.step.ignores,
+                } } : {})}
                 alleger={{
                   coche: allegerCoche,
                   part: allegerPart,
