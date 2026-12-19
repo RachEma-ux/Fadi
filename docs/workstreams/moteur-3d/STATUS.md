@@ -23,6 +23,15 @@ Mis à jour : 2026-12-07 (UTC).
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
 - Pilote B3 : la réduction de maillage de la Planche Sandbox passe par `HoteWorker` (un hôte par calcul, délai 5 s, arrêt garanti, annulation) au lieu de son Worker ad hoc.
 
+## CE-06, Voie B — B6c, rétention des jobs Studio (7.12.2026)
+
+- **En cours** — Catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) inscrite au registre CE-06, désactivée sans durée administrateur. Le code B6c et sa preuve de conservation sont visés. L'exécution sur base attestée relève de DB-3 en CI. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+
+## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
+
+- **Fiche acceptée, support à décider** — La [fiche B6e](ce-06/B6E-ARTEFACTS-OBJET.md) compare volume seul, objet seul et miroir pour les exports et dérivés terrain et décrit le comportement des exports après B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753). [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+- Préproduction **non évaluée** pour B6e. La qualification B0e, la preuve de restauration conjointe PostgreSQL/S3 et l'arbitrage restent à établir. Les scénarios terrain du lot B6d restent suivis séparément.
+
 ## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026) — fusionnée (#752)
 
 - `ce-00/B0E-SERVEUR-LOCAL.md` (+ `b0e-essais.sh`, sortie brute) : essais du serveur en local, **non qualifiants** (PostgreSQL 16 local, sans conteneurs). Constat principal : API et travailleur terrain arrêtés à la coupure de la base (correctif [PR #751](https://github.com/RachEma-ux/Fadi/pull/751)). Constat séparé des exports : X1 accusé d'écriture perdu (relevé par Dot), X2 aucun plafond de tentatives, X3 transaction ouverte pendant `gdal_translate`.
