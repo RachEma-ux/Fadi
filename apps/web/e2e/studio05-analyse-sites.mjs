@@ -135,7 +135,7 @@ try {
     await module.locator(".as-analysis h1").waitFor();
     const toggle = module.getByRole("button", { name: "Familles d’analyse" });
     const list = module.locator("#as-liste-familles");
-    if (width > 820) {
+    if (width > 850) {
       assert.equal(await toggle.isVisible(), false);
       assert.equal(await list.getByRole("button").count(), 16);
       continue;

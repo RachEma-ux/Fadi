@@ -1,6 +1,6 @@
 .analyse-sites {
-  background: #0e0e0f;
-  color: #eceae6;
+  background: #161616;
+  color: #e9ebe6;
   font:
     14px/1.5 Inter,
     Arial,
@@ -8,7 +8,7 @@
   min-height: 75vh;
   color-scheme: dark;
   --line: rgba(255, 255, 255, 0.12);
-  --acc: #e8802e;
+  --acc: #d9822b;
 }
 .analyse-sites * {
   box-sizing: border-box;
@@ -44,7 +44,7 @@
 .analyse-sites nav {
   gap: 0;
   overflow: auto;
-  background: #131315;
+  background: #161616;
 }
 .analyse-sites nav a {
   display: flex;
@@ -89,15 +89,15 @@
 }
 .analyse-sites p {
   font-size: 13px;
-  color: #b9b9b5;
+  color: #aebfb8;
 }
 .analyse-sites button,
 .analyse-sites input,
 .analyse-sites select,
 .analyse-sites textarea {
-  background: #17171a;
+  background: #161616;
   color: inherit;
-  border: 1px solid #686865;
+  border: 1px solid #6e675a;
   border-radius: 2px;
   padding: 9px 12px;
 }
@@ -148,7 +148,7 @@
   grid-template-columns: 218px minmax(0, 1fr) 274px;
 }
 .analyse-sites :is(article, aside, form) {
-  background: #17171a;
+  background: #161616;
   border: 1px solid var(--line);
   padding: 18px;
   margin-bottom: 10px;
@@ -183,7 +183,7 @@
 }
 .analyse-sites .as-paper {
   background: white;
-  color: #1a1a1a;
+  color: #1c1c1c;
   padding: 35px 40px;
   border-top: 5px solid var(--acc);
   min-height: 650px;
@@ -197,7 +197,7 @@
 .as-guide-tactile {
   display: none;
 }
-@media (min-width: 821px) {
+@media (min-width: 851px) {
   .as-page[data-onglet="globe-map"] > p:first-of-type {
     margin-bottom: 38px;
   }
@@ -221,7 +221,7 @@
     margin-bottom: 42.5px;
   }
 }
-@media (min-width: 1500px) {
+@media (min-width: 1600px) {
   .as-sphere canvas {
     height: 600px;
   }
@@ -229,7 +229,7 @@
     max-height: 600px;
   }
 }
-@media (min-width: 821px) and (max-width: 1100px) {
+@media (min-width: 851px) and (max-width: 1100px) {
   .as-page[data-onglet="globe-map"] {
     padding: 28px 24px;
   }
@@ -251,7 +251,7 @@
     grid-column: 2;
   }
 }
-@media (max-width: 820px) {
+@media (max-width: 850px) {
   .analyse-sites .as-familles-bascule {
     display: flex;
     justify-content: space-between;
