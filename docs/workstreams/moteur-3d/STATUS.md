@@ -12,6 +12,8 @@ Mis à jour : 2026-12-19 (UTC).
 
 - **Étape 2 B7a mesurée.** Le [relevé du rejeu](ce-07/B7A-PROTOCOLE-P118.md) consigne cinq paires valides, 53 contrôles de recette séparés et un écart de durées avec B0d. La cause de l’écart et les gains produit restent non évalués. [Visa B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872632463)
 
+- **Étape 3 B7a mesurée.** Le [relevé de répétabilité](ce-07/B7A-ETAPE-3-REPETABILITE.md) consigne dix paires valides sur le même banc. Le formulaire « Nouvelle étude » a été observé pendant l’installation sur un essai séparé, sans soumission. [Visa de l’étape 3](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874128453)
+
 ## CE-04, Voie B : lot B4 (7.12.2026)
 
 - B4a : `lib/calcul/gestionnaire-ressources.ts` (C05 neutre, générique sur l'identifiant de moteur, catalogue injecté) ; `modules/studio/chargement/gestionnaire-ressources.ts` garde l'API Studio et injecte `moteurs.ts`. TR-EX-032 (`manager-exact.test.ts`) contrôle les deux fichiers.

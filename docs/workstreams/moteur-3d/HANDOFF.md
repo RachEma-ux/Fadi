@@ -15,6 +15,8 @@ Mis à jour : 2026-12-19 (UTC).
 - Le banc `21e5496f` a validé cinq paires froid/chaud et dix installations `201`, avec six variantes et une empreinte de conversion constante. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) détaille la série exploratoire et la référence aux comptes isolés.
 - Claude a reçu le patch B0d et visé le [protocole B7a, étape 2](ce-07/B7A-PROTOCOLE-P118.md). Le rejeu a validé cinq paires et la recette séparée 53 contrôles. Remettre le [relevé et sa trace](ce-07/B7A-PROTOCOLE-P118.md#relevé-du-19-décembre-2026), puis attendre le verdict sur la suite du pilote. [Visa B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872632463)
 
+- L’étape 2 est intégrée sur `8c4150f8`. L’étape 3 repart de cette base pour la remise du patch. Le [relevé de répétabilité](ce-07/B7A-ETAPE-3-REPETABILITE.md) contient les deux séries de cinq paires et le geste hors agrégats. Remettre le patch et faire viser les dépendances du pilote complet. [Visa de l’étape 3](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874128453)
+
 ## Checkpoint CE-04, Voie B (7.12.2026)
 
 - PR #756 (B2 + B3) fusionnée le 7.12 (`849aeda5`). B4 rebasée sur ce main, seule dans sa PR (décision du coordinateur : pas de regroupement avec B2 + B3).

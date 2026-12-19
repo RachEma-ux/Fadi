@@ -3,6 +3,7 @@
  * B0d · Référence Studio P.118 sur une instance jetable. Les sorties ne contiennent que les mesures et leur contexte.
  * BASE_URL=http://127.0.0.1:3001 CHROMIUM_PATH=/chemin/chromium B0D_SHA=<commit> \
  *   API_LOG=/chemin/api.log OUT=/chemin/hors-depot/mesures.json node apps/web/e2e/studio-mesures-p118.mjs
+ * B7A_GESTE=1 effectue un essai indépendant du geste « Nouvelle étude », hors des paires de mesure.
  */
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
@@ -15,6 +16,9 @@ const PAIRES = 5;
 const DELAI = 120_000;
 const BOUTON = "[data-studio-charger-exemple]";
 const LIEN = "[data-studio-ouvrir-exemple]";
+const NOUVELLE_ETUDE = "[data-studio-nouvelle-etude]";
+const FORMULAIRE_ETUDE = "[data-studio-creer-etude]";
+const ANNULER_ETUDE = "[data-studio-annuler-creation]";
 const MUR_RDC = '[aria-label="Planche de dessin 2D"] [data-studio-architecture][data-studio-type="wall"]';
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
 
@@ -27,7 +31,7 @@ function configuration() {
   verifier(["http:", "https:"].includes(base.protocol) && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname));
   verifier(base.pathname === "/" && !base.username && !base.password && !base.search && !base.hash);
   verifier(process.env.CHROMIUM_PATH && /^[a-f0-9]{40}$/.test(process.env.B0D_SHA ?? ""));
-  return { base: base.origin, chromiumPath: process.env.CHROMIUM_PATH, sha: process.env.B0D_SHA };
+  return { base: base.origin, chromiumPath: process.env.CHROMIUM_PATH, sha: process.env.B0D_SHA, geste: process.env.B7A_GESTE === "1" };
 }
 
 async function json(requete, base, chemin, statut, donnees) {
@@ -81,8 +85,8 @@ function suivreWorkers(page) {
 }
 
 /** Les bornes partagent l'horloge de la page et sont armées avant le clic de l'utilisateur. */
-async function armerObservateurs(page, urlInstallation) {
-  await page.evaluate(({ bouton, lien, urlInstallation }) => {
+async function armerObservateurs(page, urlInstallation, gesteActif) {
+  await page.evaluate(({ bouton, lien, urlInstallation, nouvelleEtude, formulaireEtude }) => {
     const bloc = document.querySelector("[data-studio-exemple-p118]");
     const statut = bloc.querySelector("[data-studio-exemple-statut]");
     const initial = statut.textContent;
@@ -105,6 +109,32 @@ async function armerObservateurs(page, urlInstallation) {
       }
     }
     window.addEventListener("click", clic, true);
+
+    if (nouvelleEtude) {
+      const geste = { clic: null, trame: null };
+      m.geste = geste;
+      const controle = document.querySelector(nouvelleEtude);
+      function premiereTrame() {
+        if (bloc.getAttribute("aria-busy") !== "true") return;
+        const formulaire = document.querySelector(formulaireEtude);
+        if (controle.getAttribute("aria-expanded") === "true" && visible(formulaire)) {
+          const rect = formulaire.getBoundingClientRect();
+          if (rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight) {
+            geste.trame = performance.now();
+            return;
+          }
+        }
+        requestAnimationFrame(premiereTrame);
+      }
+      function clicSurNouvelleEtude(e) {
+        if (!e.isTrusted || !(e.target instanceof Element) || e.target.closest(nouvelleEtude) !== controle) return;
+        window.removeEventListener("click", clicSurNouvelleEtude, true);
+        if (bloc.getAttribute("aria-busy") !== "true" || controle.getAttribute("aria-expanded") !== "false") return;
+        geste.clic = performance.now();
+        requestAnimationFrame(premiereTrame);
+      }
+      if (controle) window.addEventListener("click", clicSurNouvelleEtude, true);
+    }
 
     const observation = new MutationObserver(() => {
       if (m.clic === null) return;
@@ -130,27 +160,85 @@ async function armerObservateurs(page, urlInstallation) {
       }
       const taches = m.taches?.filter((t) => t.debut < m.lien && t.debut + t.duree > m.clic);
       const requete = performance.getEntriesByName(urlInstallation, "resource").at(-1);
-      const reponseDansLaFenetre = requete && requete.startTime >= m.clic
+      const reponseDansLaFenetre = requete && Number.isFinite(requete.responseEnd) && requete.startTime >= m.clic
         && requete.responseEnd >= requete.startTime && requete.responseEnd <= m.lien;
+      const premierOctetConnu = reponseDansLaFenetre && requete.responseStart > 0
+        && requete.responseStart >= requete.startTime && requete.responseStart <= requete.responseEnd;
+      const envoiConnu = premierOctetConnu && requete.requestStart > 0
+        && requete.requestStart >= requete.startTime && requete.requestStart <= requete.responseStart;
+      let geste = null;
+      if (m.geste) {
+        const { clic, trame } = m.geste;
+        const observe = envoiConnu && clic !== null && trame !== null
+          && requete.requestStart <= clic && clic <= trame && trame < requete.responseStart;
+        geste = {
+          clicObserveEnOccupation: clic !== null,
+          trameObserveeEnOccupation: trame !== null,
+          clicJusquaTrameVisibleMs: observe ? trame - clic : null,
+        };
+      }
       return {
         premierRetourMs: m.retour - m.clic,
         reponseInstallationCompleteMs: reponseDansLaFenetre ? requete.responseEnd - m.clic : null,
+        ...(nouvelleEtude ? { geste } : {
+          requeteJusquaPremierOctetMs: envoiConnu ? requete.responseStart - requete.requestStart : null,
+          receptionReponseMs: premierOctetConnu ? requete.responseEnd - requete.responseStart : null,
+          finReponseJusquAuLienMs: reponseDansLaFenetre ? m.lien - requete.responseEnd : null,
+        }),
         lienEtudeCompleteMs: m.lien - m.clic,
         occupationObservee: m.occupation !== null,
         tachesLongues: taches ? { nombre: taches.length, dureeTotaleMs: taches.reduce((somme, t) => somme + t.duree, 0) } : null,
       };
     };
-  }, { bouton: BOUTON, lien: LIEN, urlInstallation });
+  }, { bouton: BOUTON, lien: LIEN, urlInstallation, nouvelleEtude: gesteActif ? NOUVELLE_ETUDE : null, formulaireEtude: FORMULAIRE_ETUDE });
 }
 
-async function mesurer(contexte, base, copie, essai) {
+/** Donne la priorité à la fin de réponse si la fenêtre se ferme avant le geste. */
+async function ouvrirNouvelleEtudeEnCours(page, requete, reponse) {
+  let reponseRecue = false;
+  const fin = reponse.then(() => { reponseRecue = true; return false; }, () => false);
+  if (!await Promise.race([requete.then(() => true, () => false), fin])) return;
+  const occupation = page.waitForFunction(() => {
+    const bloc = document.querySelector("[data-studio-exemple-p118]");
+    return bloc?.getAttribute("aria-busy") === "true" || Number.isFinite(globalThis.mesuresP118?.lien);
+  }).then(async (etat) => { await etat.dispose(); return true; }, () => false);
+  if (!await Promise.race([occupation, fin]) || reponseRecue) return;
+  const bouton = page.locator(NOUVELLE_ETUDE);
+  if (!await bouton.isVisible() || reponseRecue) return;
+  try {
+    await bouton.click();
+  } catch (erreur) {
+    if (erreur.name !== "TimeoutError") throw erreur;
+  }
+}
+
+async function fermerNouvelleEtude(page) {
+  const formulaire = page.locator(FORMULAIRE_ETUDE);
+  if (!await formulaire.count()) return false;
+  try {
+    await formulaire.locator(ANNULER_ETUDE).click();
+    await formulaire.waitFor({ state: "detached" });
+    return await page.locator(NOUVELLE_ETUDE).getAttribute("aria-expanded") === "false";
+  } catch (erreur) {
+    if (erreur.name !== "TimeoutError") throw erreur;
+    return false;
+  }
+}
+
+async function mesurer(contexte, base, copie, essai, gesteActif) {
   const page = await contexte.newPage();
   page.setDefaultTimeout(DELAI);
   const chemin = `/projects/${encodeURIComponent(copie)}/studio`;
   const urlInstallation = base + chemin + "/exemple";
+  const urlCreation = base + chemin + "/studies";
+  const demandeInstallation = (r) => r.method() === "POST" && r.url() === urlInstallation;
   let demandes = 0;
+  let soumissions = 0;
   let erreursPage = 0;
-  page.on("request", (r) => { if (r.method() === "POST" && r.url() === urlInstallation) demandes++; });
+  page.on("request", (r) => {
+    if (demandeInstallation(r)) demandes++;
+    if (gesteActif && r.method() === "POST" && r.url() === urlCreation) soumissions++;
+  });
   page.on("pageerror", () => { erreursPage++; });
   const workers = suivreWorkers(page);
   const reseau = await suivreReseau(page, contexte);
@@ -166,13 +254,15 @@ async function mesurer(contexte, base, copie, essai) {
     const tasAvant = await reseau.tas();
 
     essai.etape = "installation-via-interface";
-    await armerObservateurs(page, urlInstallation);
-    const reponseAttendue = page.waitForResponse((r) =>
-      r.request().method() === "POST" && r.url() === urlInstallation, { timeout: DELAI });
+    await armerObservateurs(page, urlInstallation, gesteActif);
+    const reponseAttendue = page.waitForResponse((r) => demandeInstallation(r.request()), { timeout: DELAI });
     const etatAttendu = page.waitForFunction(() => Number.isFinite(globalThis.mesuresP118?.lien));
-    const [reponse, etat] = await Promise.all([reponseAttendue, etatAttendu, bouton.click()]);
+    const gesteAttendu = gesteActif
+      ? ouvrirNouvelleEtudeEnCours(page, page.waitForRequest(demandeInstallation), reponseAttendue)
+      : undefined;
+    const [reponse, etat] = await Promise.all([reponseAttendue, etatAttendu, bouton.click(), gesteAttendu]);
     await etat.dispose();
-    const mesures = await page.evaluate(() => globalThis.mesuresP118.terminer());
+    const { geste, ...mesures } = await page.evaluate(() => globalThis.mesuresP118.terminer());
     const cache = reseau.releve();
     const workersInstallation = workers();
     const tasApres = await reseau.tas();
@@ -187,6 +277,18 @@ async function mesurer(contexte, base, copie, essai) {
       serviceWorkerActif,
       navigationPendantInstallation: null,
     };
+    if (gesteActif) {
+      const formulaireReferme = await fermerNouvelleEtude(page);
+      const observe = geste.clicJusquaTrameVisibleMs !== null && formulaireReferme && soumissions === 0;
+      essai.gesteNouvelleEtude = {
+        ...geste,
+        clicJusquaTrameVisibleMs: observe ? geste.clicJusquaTrameVisibleMs : null,
+        etat: observe ? "observe" : "non-evalue",
+        formulaireReferme,
+        soumissions,
+      };
+      verifier(soumissions === 0);
+    }
 
     essai.etape = "relecture-etude";
     verifier(reponse.status() === 201 && demandes === 1);
@@ -226,7 +328,8 @@ async function executer(config, rapport) {
     navigateur = await chromium.launch({ executablePath: config.chromiumPath, headless: true });
     const version = navigateur.version();
     rapport.versionNavigateur = /^\d+(\.\d+)+$/.test(version) ? version : null;
-    for (let paire = 1; paire <= PAIRES; paire++) {
+    const repetitions = config.geste ? 1 : PAIRES;
+    for (let paire = 1; paire <= repetitions; paire++) {
       etape = "contexte-preparation";
       const preparation = await navigateur.newContext();
       try {
@@ -254,7 +357,8 @@ async function executer(config, rapport) {
         const contexte = await navigateur.newContext({ viewport: FENETRE, storageState: etatAuth });
         try {
           let essaiFroidValide = false;
-          for (const [profil, copie] of [["froid", froid], ["chaud", chaud]]) {
+          const passages = config.geste ? [["froid", froid]] : [["froid", froid], ["chaud", chaud]];
+          for (const [profil, copie] of passages) {
             const essai = { paire, profil, etape: "preparation-copie" };
             rapport.essais.push(essai);
             if (profil === "chaud" && !essaiFroidValide) {
@@ -263,7 +367,7 @@ async function executer(config, rapport) {
               continue;
             }
             try {
-              await mesurer(contexte, config.base, copie.id, essai);
+              await mesurer(contexte, config.base, copie.id, essai, config.geste);
               if (profil === "froid") essaiFroidValide = true;
             } catch {
               essai.invalide = true;
@@ -291,9 +395,12 @@ let etape = "configuration";
 try {
   const config = configuration();
   rapport.shaDeclare = config.sha;
+  rapport.modeSerie = config.geste ? "geste-hors-agregats" : "froid-chaud";
+  rapport.pairesPrevues = config.geste ? 0 : PAIRES;
+  if (config.geste) rapport.essaisGestesPrevus = 1;
   etape = "preparation-ou-execution";
   await executer(config, rapport);
-  if (!rapport.incident) verifier(rapport.essais.length === PAIRES * 2);
+  if (!rapport.incident) verifier(rapport.essais.length === (config.geste ? 1 : PAIRES * 2));
 } catch {
   rapport.incident ??= etape;
 }
