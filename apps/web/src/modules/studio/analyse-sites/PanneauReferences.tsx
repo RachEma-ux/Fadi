@@ -43,6 +43,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
   const [ancienne, setAncienne] = useState("");
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState("");
+  const [info, setInfo] = useState("");
   const requete = useRef<AbortController | null>(null);
   const debut = departs.at(-1) ?? 0;
 
@@ -101,6 +102,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
     requete.current = controleur;
     setOccupe(true);
     setMessage("");
+    setInfo("");
     try {
       const qualifiee = await lire(controleur.signal);
       if (controleur.signal.aborted) return;
@@ -112,6 +114,10 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
       if (suivant === etat) {
         setMessage(M.referenceIndisponible);
         return;
+      }
+      if (etat.references.some(ref => (ref.id === remplacement || ref.id === qualifiee.declaration.id)
+          && ref.titre !== qualifiee.declaration.titre)) {
+        setInfo(M.titreActualise);
       }
       modifier(suivant);
       setAncienne("");
@@ -171,6 +177,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
             ))}
           </select>
         </label>
+        {choix?.version.qualification?.etat === "provisoire" && <p>{M.sourceProvisoire}</p>}
         {versions.etat === "chargement" && <p role="status">{M.operation}</p>}
         {versions.etat === "erreur" && (
           <button type="button" onClick={() => setRelireVersions(n => n + 1)}>{M.reessayer}</button>
@@ -202,6 +209,7 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
           {M.retenirReference}
         </button>
         {message && <p role="alert">{message}</p>}
+        {info && <p role="status">{info}</p>}
 
         {etat.references.length > 0 && (
           <>
@@ -211,10 +219,16 @@ export function PanneauReferences({ etat, referenceSite, modifier }: {
                 <li key={ref.id}>
                   <span translate="no">{ref.titre}</span>{" "}
                   {declarationQualifiee(ref, etat.sources)
-                    ? <code>{ref.id} / {ref.empreinte}</code>
+                    ? <>
+                        <code>{ref.id} / {ref.empreinte}</code>{" "}
+                        {ref.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
+                      </>
                     : <span>{M.aQualifier}</span>}{" "}
-                  {!declarationQualifiee(ref, etat.sources) && ref.empreinte && (
-                    <button type="button" onClick={() => verifier({ id: ref.id, revision: ref.empreinte }, ref.id)}>
+                  {ref.empreinte && (
+                    <button type="button" onClick={() => verifier(
+                      { id: ref.id, revision: ref.empreinte },
+                      declarationQualifiee(ref, etat.sources) ? undefined : ref.id,
+                    )}>
                       {M.verifierVersion}
                     </button>
                   )}{" "}

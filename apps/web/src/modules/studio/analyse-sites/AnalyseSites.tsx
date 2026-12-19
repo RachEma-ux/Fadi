@@ -9,6 +9,8 @@ import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import { SiteRepris } from "./SiteRepris";
 import {
+  declarationQualifiee,
+  lireBrouillonEtude,
   lireImportEtude,
   referenceSitePourBrouillon,
   siteCouvert,
@@ -118,7 +120,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
-  const [impression, setImpression] = useState<BrouillonEtude | null>(null);
+  const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
   const requeteExport = useRef<AbortController | null>(null);
   const brouillon: BrouillonEtude = {
     ...reprise,
@@ -137,7 +139,11 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     globe,
     referenceSite,
   };
-  const dossier = impression ?? brouillon;
+  const dossier = impression?.configuration ?? brouillon;
+  const sourcesDossier = impression?.sources ?? liaisons.sources;
+  const declarationsLiees = new Map(dossier.references
+    .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
+    .map(declaration => [declaration.id, declaration]));
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -177,7 +183,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
       const revision = await lireRevisionExportable(versionLiee, controleur.signal);
       if (controleur.signal.aborted) return;
       if (action === "imprimer") {
-        setImpression(revision.configuration);
+        setImpression(revision);
       } else {
         exporter("studio-05-revision-" + revision.revision + ".json", revision);
       }
@@ -191,16 +197,17 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     }
   }
 
-  function appliquerImport(c: BrouillonEtude, sources: RevisionEtude[] = []) {
+  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[]) {
     lectureImport.current++;
-    setReprise(c);
+    const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
+    setReprise({ ...c, references });
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
     setGlobe(c.globe);
     setReferenceSite(c.referenceSite);
     setRevision(c.revision);
-    setLiaisons({ references: c.references, sources });
+    setLiaisons({ references, sources: sources ?? [] });
     setPoids(c.poids);
     setContraintes(c.contraintes);
     setMode(c.mode);
@@ -330,10 +337,13 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                         if (file.size > 2_000_000)
                           throw Error("Fichier trop volumineux.");
                         const document = lireImportEtude(JSON.parse(await file.text()));
+                        if (document.type === "site") {
+                          lireBrouillonEtude({ ...brouillon, referenceSite: document.reference });
+                        }
                         if (generation === lectureImport.current) setImportation(document);
                       } catch {
                         if (generation === lectureImport.current) {
-                          setErreur("Configuration invalide. Le brouillon est conservé.");
+                          setErreur(M.configurationInvalide);
                         }
                       }
                     }}
@@ -356,7 +366,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                       <>
                         <p><code>{importation.reference.format}</code></p>
                         <button type="button" onClick={() => {
-                          setReferenceSite(importation.reference);
+                          try {
+                            const repris = lireBrouillonEtude({ ...brouillon, referenceSite: importation.reference });
+                            setReferenceSite(repris.referenceSite);
+                          } catch {
+                            setErreur(M.configurationInvalide);
+                          }
                           setImportation(null);
                         }}>{M.reprendreSite}</button>
                       </>
@@ -563,21 +578,30 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             </div>
             {erreurExport && <p role="alert">{erreurExport}</p>}
             {impression === null && <p>{M.brouillonNonExporte}</p>}
-            <article className="as-paper" data-impression-revision={impression ? "" : undefined} translate="no">
+            <article className="as-paper" data-impression-revision={impression ? "" : undefined}>
               <small>STUDIO 05</small>
-              <h2>{dossier.cadre.nom || "Étude sans titre"}</h2>
-              <p>{dossier.cadre.question}</p>
+              <h2>{dossier.cadre.nom ? <span translate="no">{dossier.cadre.nom}</span> : M.sansTitre}</h2>
+              <p translate="no">{dossier.cadre.question}</p>
               <p>
-                {dossier.cadre.territoire} · {dossier.cadre.phase}
+                <span translate="no">{dossier.cadre.territoire}</span> / {dossier.cadre.phase}
               </p>
-              {dossier.referenceSite && <SiteRepris reference={dossier.referenceSite} />}
-              <h3>Sources retenues</h3>
-              <ul>
-                {dossier.references.map((r) => (
-                  <li key={r.id}>
-                    {r.titre} · {r.id} · {r.empreinte}
-                  </li>
-                ))}
+              {dossier.referenceSite && (
+                siteCouvert(dossier.referenceSite, sourcesDossier)
+                  ? <SiteRepris reference={dossier.referenceSite} />
+                  : <p>{M.referenceSiteAQualifier}</p>
+              )}
+              <h3>{M.sourcesRetenues}</h3>
+              <ul aria-label={M.sourcesRetenues}>
+                {sourcesDossier.map(source => {
+                  const declaration = declarationsLiees.get(source.id);
+                  return (
+                    <li key={source.id}>
+                      {declaration && <span translate="no">{declaration.titre} / </span>}
+                      <code>{source.id} / {source.revision}</code>{" "}
+                      {declaration?.qualification?.etat === "provisoire" && <span>{M.sourceProvisoire}</span>}
+                    </li>
+                  );
+                })}
               </ul>
               <h3>Récit</h3>
               {dossier.recit.map((c, i) => (

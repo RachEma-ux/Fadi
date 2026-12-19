@@ -1,9 +1,12 @@
-import { lireConfigurationStudio05, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
-import { lireDroits, lireReferenceSiteCompatible, verifierUsage } from "@parcours/geodata-model";
+import { lireConfigurationStudio05, RevisionEtudeSchema, type ConfigurationStudio05, type RevisionEtude } from "@parcours/domain-model";
+import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Qualification } from "@parcours/geodata-model";
 
 export type ReferenceSiteEtude = ReturnType<typeof lireReferenceSiteCompatible>;
-export type BrouillonEtude = ConfigurationStudio05 & { referenceSite?: ReferenceSiteEtude };
-export type Declaration = ConfigurationStudio05["references"][number];
+export type Declaration = ConfigurationStudio05["references"][number] & { qualification?: Qualification };
+export type BrouillonEtude = Omit<ConfigurationStudio05, "references"> & {
+  references: Declaration[];
+  referenceSite?: ReferenceSiteEtude;
+};
 
 export interface ReferencesEtude {
   references: Declaration[];
@@ -25,6 +28,7 @@ export interface CoucheSource {
     etat: string;
     droits: unknown;
     source: { titre: string };
+    qualification?: Qualification;
   };
 }
 
@@ -36,7 +40,7 @@ function lireSite(value: unknown): ReferenceSiteEtude {
 
 export function lireBrouillonEtude(value: unknown): BrouillonEtude {
   const { referenceSite, ...configuration } =
-    lireConfigurationStudio05(value) as ConfigurationStudio05 & { referenceSite?: unknown };
+    lireConfigurationStudio05(value) as ConfigurationStudio05 & { references: Declaration[]; referenceSite?: unknown };
   return referenceSite === undefined ? configuration : { ...configuration, referenceSite: lireSite(referenceSite) };
 }
 
@@ -57,7 +61,7 @@ export function couplesSite(reference: ReferenceSiteEtude | undefined): Revision
   const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
   const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
   if (reference.format === "geodata.reference-site/2") {
-    couples.push(...reference.perimetres.map(perimetre => perimetre.source));
+    couples.push(...reference.perimetres.map(perimetre => RevisionEtudeSchema.parse(perimetre.source)));
   }
   return couples;
 }
@@ -85,7 +89,10 @@ export function qualifierReference(choix: SelectionVersion, couche: CoucheSource
   const droits = lireDroits(version.droits);
   if (!verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "stockage").ok) return null;
   return {
-    declaration: { id: version.id, titre: version.source.titre, empreinte: version.empreinte },
+    declaration: {
+      id: version.id, titre: version.source.titre, empreinte: version.empreinte,
+      ...(version.qualification?.etat === "provisoire" ? { qualification: version.qualification } : {}),
+    },
     source: { id: version.id, revision: version.empreinte },
   };
 }
@@ -102,14 +109,10 @@ export function retenirReference(
   if ((aRemplacer !== undefined && (!ancienne || declarationQualifiee(ancienne, etat.sources))) ||
       (dejaLiee && dejaLiee.revision !== source.revision) ||
       (dejaDeclaree && dejaDeclaree.id !== aRemplacer && dejaDeclaree.empreinte !== declaration.empreinte)) return etat;
-  let references = etat.references;
-  if (ancienne) {
-    references = dejaDeclaree && dejaDeclaree !== ancienne
-      ? references.filter(ref => ref !== ancienne)
-      : references.map(ref => ref === ancienne ? declaration : ref);
-  } else if (!dejaDeclaree) {
-    references = [...references, declaration];
-  }
+  const cible = dejaDeclaree ?? ancienne;
+  const references = cible
+    ? etat.references.flatMap(ref => ref === cible ? [declaration] : ref === ancienne ? [] : [ref])
+    : [...etat.references, declaration];
   return { references, sources: dejaLiee ? etat.sources : [...etat.sources, source] };
 }
 

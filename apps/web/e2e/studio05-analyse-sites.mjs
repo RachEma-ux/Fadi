@@ -647,6 +647,13 @@ try {
   const referencesPage = await browser.newPage({ serviceWorkers: "block" });
   try {
     await servicesDeRecette(referencesPage);
+    await referencesPage.addInitScript(() => {
+      window.appelsImpressionStudio05 = 0;
+      window.print = () => {
+        window.appelsImpressionStudio05++;
+        window.dispatchEvent(new Event("afterprint"));
+      };
+    });
     const racineGeo = "/geodata/api";
     const etudes = "/studio05/api/studies";
     const id = "61";
@@ -673,12 +680,25 @@ try {
       },
       lectures: [], exclusions: [],
     };
-    const lecture = { ...documentLecture, empreinte: createHash("sha256").update(canonique(documentLecture)).digest("hex") };
+    const lectureAuthentique = document => ({
+      ...document, empreinte: createHash("sha256").update(canonique(document)).digest("hex"),
+    });
+    const lecture = lectureAuthentique({
+      ...documentLecture, entree: {
+        ...documentLecture.entree, nature: "unite",
+        unite: { coucheId: "unite-couche-recette", code: "unite-code-recette" }, rayonM: 150,
+      },
+    });
     const exterieur = [[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]];
     const trou = [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]];
     const autre = [[6, 0], [7, 0], [7, 1], [6, 1], [6, 0]];
     const referenceSite = {
-      format: "geodata.reference-site/2", lecture,
+      format: "geodata.reference-site/2",
+      lecture: lectureAuthentique({
+        ...documentLecture, entree: {
+          ...documentLecture.entree, nature: "zone", zoneId: "zone-reprise-recette", rayonM: 0,
+        },
+      }),
       perimetres: [
         { id: "p1", revision: "r1", role: "zone-etude", qualification: "Déclaration de recette", source: sourceSite,
           geometrie: { repere: "geographic", type: "Polygon", coordinates: [exterieur, trou] } },
@@ -713,6 +733,9 @@ try {
         id: source.id, libelle: source.id, empreinte: source.revision, etat: "publiee",
         droits: { consultation: "autorise", stockage: "autorise", export: "refuse" },
         source: { titre: "Ressource GeoData de recette" },
+        ...(source.id === v1.id ? {
+          qualification: { etat: "provisoire", motif: "Qualification de recette", decision: "D-GD-54" },
+        } : {}),
       },
     });
     const requetes = [];
@@ -725,7 +748,9 @@ try {
     }));
     await referencesPage.route(url => url.pathname === racineGeo + "/catalogue", r => {
       const url = new URL(r.request().url());
-      return r.fulfill({ json: { couches: url.searchParams.has("version") ? [] : [couche(active)], suivant: null } });
+      const version = url.searchParams.get("version");
+      const couches = version === null ? [couche(active)] : version === sourceSite.id ? [couche(sourceSite)] : [];
+      return r.fulfill({ json: { couches, suivant: null } });
     });
     await referencesPage.route(url => url.pathname.startsWith(racineGeo + "/couches/"), r => {
       const path = new URL(r.request().url()).pathname;
@@ -738,6 +763,9 @@ try {
         return r.fulfill({ json: { studies: [{ id, revision: tete, nom: revisions.get(tete).configuration.cadre.nom }] } });
       }
       if (req.method() === "GET" && path === etude) return r.fulfill({ json: revisions.get(tete) });
+      if (req.method() === "GET" && path === etude + "/versions/2/export") {
+        return r.fulfill({ status: 422, json: { error: "source_reference_unavailable" } });
+      }
       const historique = path.match(/\/versions\/(\d+)$/);
       if (req.method() === "GET" && historique && revisions.has(Number(historique[1]))) {
         return r.fulfill({ json: revisions.get(Number(historique[1])) });
@@ -768,6 +796,10 @@ try {
       buffer: Buffer.from(JSON.stringify({ ...r1, references: [reg] })),
     });
     await studio.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
+    await onglets.getByRole("link", { name: /Livrer/ }).click();
+    const sourcesRetenues = studio.getByRole("list", { name: "Sources retenues" });
+    await sourcesRetenues.waitFor({ state: "attached" });
+    assert.equal(await sourcesRetenues.getByRole("listitem").count(), 0);
     await onglets.getByRole("link", { name: /Données/ }).click();
     const aQualifier = studio.getByRole("listitem").filter({ hasText: reg.titre });
     await aQualifier.getByText("À qualifier", { exact: true }).waitFor();
@@ -785,11 +817,44 @@ try {
     assert.equal(await nom.inputValue(), "Formulaire n1");
     assert.equal(await studio.locator("header").getByRole("link", { name: "Cadrage n1" }).count(), 1);
     await studio.getByText("Périmètres non évalués.", { exact: true }).waitFor();
+    const site = studio.locator(".as-site-reference");
+    await site.getByText("unite-couche-recette", { exact: true }).waitFor();
+    await site.getByText("unite-code-recette", { exact: true }).waitFor();
+    await site.getByText("150 m", { exact: true }).waitFor();
     await panneau.getByRole("button", { name: "Ouvrir", exact: true }).first().click();
     await studio.getByText("geodata.reference-site/2", { exact: true }).waitFor();
     assert.equal(await nom.inputValue(), "Formulaire n2");
     assert.equal(await studio.locator("header").getByRole("link", { name: "Cadrage n2" }).count(), 1);
-    assert.equal(await studio.locator(".as-site-reference").getByText("Zone d’étude", { exact: true }).count(), 2);
+    assert.equal(await site.getByText("Zone d’étude", { exact: true }).count(), 2);
+    await site.getByText("zone-reprise-recette", { exact: true }).waitFor();
+    await site.getByText("0 m", { exact: true }).waitFor();
+
+    await onglets.getByRole("link", { name: /Livrer/ }).click();
+    const paireSite = sourceSite.id + " / " + sourceSite.revision;
+    const pairesLivrees = sourcesRetenues.locator("code");
+    await pairesLivrees.last().waitFor();
+    assert.deepEqual(await pairesLivrees.allTextContents(), [sansDeclaration.id + " / " + sansDeclaration.revision, paireSite]);
+    const [refusImpression] = await Promise.all([
+      referencesPage.waitForResponse(r => r.request().method() === "GET" &&
+        new URL(r.url()).pathname === etude + "/versions/2/export"),
+      studio.getByRole("button", { name: "Imprimer le dossier", exact: true }).click(),
+    ]);
+    assert.equal(refusImpression.status(), 422);
+    await studio.getByRole("alert").filter({ hasText: /^Export impossible\.$/ }).waitFor();
+    assert.equal(await referencesPage.evaluate(() => window.appelsImpressionStudio05), 0);
+    for (const [onglet, contenu] of [
+      [/Cadrer/, site],
+      [/Données/, studio.getByText(paireSite, { exact: true })],
+      [/Livrer/, studio.getByRole("list", { name: "Sources retenues", includeHidden: true })
+        .getByText(paireSite, { exact: true })],
+    ]) {
+      await onglets.getByRole("link", { name: onglet }).click();
+      await contenu.waitFor();
+      await referencesPage.emulateMedia({ media: "print" });
+      assert.equal(await studio.locator(".as-page h1").evaluate(el => getComputedStyle(el).visibility), "hidden");
+      assert.equal(await contenu.evaluate(el => getComputedStyle(el).visibility), "hidden");
+      await referencesPage.emulateMedia({ media: null });
+    }
 
     await onglets.getByRole("link", { name: /Globe/ }).click();
     await studio.getByText("Globe indisponible.", { exact: true }).waitFor();
@@ -798,15 +863,24 @@ try {
 
     await onglets.getByRole("link", { name: /Données/ }).click();
     await studio.getByText("Fiche documentaire du registre", { exact: true }).waitFor();
+    const ficheSite = studio.getByRole("listitem").filter({ hasText: paireSite });
+    await ficheSite.getByText("Source de site", { exact: true }).waitFor();
+    await ficheSite.getByRole("button", { name: "Vérifier la version", exact: true }).click();
+    await studio.getByRole("status").filter({ hasText: /^Titre actualisé selon GeoData\.$/ }).waitFor();
+    await ficheSite.getByText("Ressource GeoData de recette", { exact: true }).waitFor();
     const select = studio.getByLabel("Choisir une version GeoData", { exact: true });
     await select.selectOption("couche-" + v1.id);
     active = v2;
     await studio.getByRole("button", { name: "Retenir la référence", exact: true }).click();
-    await studio.getByText(v1.id + " / " + v1.revision, { exact: true }).waitFor();
+    const ficheRetenue = studio.getByRole("listitem").filter({ hasText: v1.id + " / " + v1.revision });
+    await ficheRetenue.getByText("Source provisoire", { exact: true }).waitFor();
     assert.equal(await aQualifier.count(), 0);
     assert.ok(requetes.includes(racineGeo + "/couches/couche-" + v1.id));
     assert.ok(!requetes.includes(racineGeo + "/couches/couche-" + v2.id));
 
+    await onglets.getByRole("link", { name: /Livrer/ }).click();
+    await sourcesRetenues.getByRole("listitem").filter({ hasText: v1.id + " / " + v1.revision })
+      .getByText("Source provisoire", { exact: true }).waitFor();
     await onglets.getByRole("link", { name: /Cadrer/ }).click();
     assert.equal(await nom.inputValue(), "Formulaire n2");
     const [reponse] = await Promise.all([
@@ -842,6 +916,25 @@ try {
     assert.deepEqual(retrait.request().postDataJSON().sources, [sansDeclaration, sourceSite, v1]);
     assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
 
+    const entreeReservee = lectureAuthentique({
+      ...documentLecture, entree: { ...documentLecture.entree, extension: { projectId: null } },
+    });
+    const rejetImport = studio.getByRole("alert").filter({ hasText: /^Configuration invalide\. Le brouillon est conservé\.$/ });
+    const reprendreSite = studio.getByRole("button", { name: "Reprendre la référence de site", exact: true });
+    const importerSite = document => studio.getByLabel("Importer une configuration").setInputFiles({
+      name: "reference-de-site.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(document)),
+    });
+    for (const document of [entreeReservee, { ...referenceSite, lecture: entreeReservee }]) {
+      await importerSite(document);
+      await rejetImport.waitFor();
+      assert.equal(await reprendreSite.count(), 0);
+      await site.getByText("zone-reprise-recette", { exact: true }).waitFor();
+      assert.equal(await nom.inputValue(), "Formulaire préservé après retrait");
+      await importerSite(referenceSite);
+      await reprendreSite.click();
+      await rejetImport.waitFor({ state: "hidden" });
+    }
+
     await studio.getByLabel("Importer une configuration").setInputFiles({
       name: "site-invalide.json", mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ ...lecture, empreinte: "0".repeat(64) })),
@@ -853,7 +946,6 @@ try {
       name: "reference-de-site.json", mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(lecture)),
     });
-    const reprendreSite = studio.getByRole("button", { name: "Reprendre la référence de site", exact: true });
     await reprendreSite.waitFor();
     await studio.locator(".as-site-reference").getByText("geodata.reference-site/2", { exact: true }).waitFor();
     await reprendreSite.click();

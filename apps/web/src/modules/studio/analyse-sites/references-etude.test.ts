@@ -98,3 +98,41 @@ it("refuse une référence au contenu incohérent et garde un /1 sans provenance
   expect(() => lireBrouillonEtude({ ...brouillon, referenceSite: { ...reference, perimetres: [{}] } })).toThrow();
   expect(referenceSitePourBrouillon(lecture)).toEqual(lecture);
 });
+
+it("refuse une clé projet réservée avant l’adoption d’une lecture de site locale", () => {
+  expect(() => lireBrouillonEtude({ ...brouillon, referenceSite: {
+    ...lecture, entree: { ...lecture.entree, extension: { projectId: null } },
+  } })).toThrow(/projectId/);
+  expect(() => lireBrouillonEtude({ ...brouillon, referenceSite: {
+    ...reference, lecture: { ...lecture, entree: { ...lecture.entree, extension: { projectId: null } } },
+  } })).toThrow(/projectId/);
+});
+
+it("normalise le couple /2 pour le contrôle de couverture en conservant le document reçu", () => {
+  const document = {
+    ...reference,
+    perimetres: reference.perimetres.map(perimetre => ({
+      ...perimetre, source: { id: " " + version.id + " ", revision: " " + version.revision + " " },
+    })),
+  };
+  const reprise = lireBrouillonEtude({ ...brouillon, referenceSite: document });
+  expect(reprise.referenceSite).toEqual(document);
+  expect(siteCouvert(reprise.referenceSite, [version])).toBe(true);
+  expect(siteCouvert(reprise.referenceSite, [{ ...version, revision: autre.revision }])).toBe(false);
+});
+
+it("met à jour le titre natif d'une déclaration déjà liée et conserve sa place", () => {
+  const provisoire = { etat: "provisoire", motif: "Qualification de recette", decision: "D-GD-54" } as const;
+  const qualifiee = qualifierReference(choix, {
+    ...couche, version: { ...couche.version, qualification: provisoire },
+  });
+  expect(qualifiee?.declaration.qualification).toEqual(provisoire);
+  const ancienne = { id: "fiche", titre: "Fiche héritée", empreinte: autre.revision };
+  const deja = { id: version.id, titre: "Titre local", empreinte: version.revision };
+  const avant = { references: [ancienne, deja], sources: [autre, version] };
+  const apres = retenirReference(avant, qualifiee!, ancienne.id);
+  expect(apres).toEqual({ references: [qualifiee!.declaration], sources: avant.sources });
+  expect(retenirReference({ references: [deja], sources: [version] }, qualifiee!)).toEqual({
+    references: [qualifiee!.declaration], sources: [version],
+  });
+});

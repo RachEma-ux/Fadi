@@ -10,12 +10,26 @@ const roles = {
 
 export function SiteRepris({ reference }: { reference: ReferenceSiteEtude }) {
   const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
-  const point = lecture.entree.point;
+  const { nature, point, unite, zoneId, rayonM } = lecture.entree;
+  const typesEntree = { point: M.point, unite: M.unite, zone: M.zone };
   const perimetres = reference.format === "geodata.reference-site/2" ? reference.perimetres : [];
   return (
     <div className="as-site-reference">
       <h3>{M.referenceSite}</h3>
-      <p><code>{reference.format}</code>{point && <> / {point.lon}, {point.lat}</>}</p>
+      <p><code>{reference.format}</code></p>
+      <dl>
+        <dt>{M.typeEntree}</dt><dd>{typesEntree[nature]}</dd>
+        {point && <>
+          <dt>{M.longitude}</dt><dd>{point.lon}</dd>
+          <dt>{M.latitude}</dt><dd>{point.lat}</dd>
+        </>}
+        {unite && <>
+          <dt>{M.identifiantCouche}</dt><dd><code>{unite.coucheId}</code></dd>
+          <dt>{M.code}</dt><dd><code>{unite.code}</code></dd>
+        </>}
+        {zoneId && <><dt>{M.identifiant}</dt><dd><code>{zoneId}</code></dd></>}
+        {rayonM !== undefined && <><dt>{M.rayon}</dt><dd>{rayonM} m</dd></>}
+      </dl>
       {perimetres.length === 0 ? (
         <p>{M.perimetresNonEvalues}</p>
       ) : (
