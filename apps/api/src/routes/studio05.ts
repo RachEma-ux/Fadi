@@ -53,6 +53,11 @@ interface ContenuRevision {
   sources: readonly RevisionEtude[];
 }
 
+function declarationsResolues(contenu: ContenuRevision): boolean {
+  const empreintes = new Map(contenu.sources.map(source => [source.id, source.revision]));
+  return contenu.configuration.references.every(ref => empreintes.get(ref.id) === ref.empreinte);
+}
+
 /**
  * Les identifiants sont ceux des versions du registre GeoData et leur révision est
  * l'empreinte reçue. La lecture reprend l'autorité du registre sans écrire de source.
@@ -100,9 +105,9 @@ async function ecrireRevision(
   contenu: ContenuRevision,
 ): Promise<void> {
   await ex.query(
-    `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration)
-     VALUES ($1, $2, $3, $4::jsonb)`,
-    [id, revision, requestId, JSON.stringify(contenu.configuration)],
+    `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+     VALUES ($1, $2, $3, $4::jsonb, $5)`,
+    [id, revision, requestId, JSON.stringify(contenu.configuration), contenu.sources.length],
   );
   if (contenu.sources.length === 0) return;
   await ex.query(
@@ -165,7 +170,9 @@ studio05Router.post("/", async (req, res) => {
   const utilisateur = req.user!.id;
   const contenu = entree.data;
   const resultat = await transaction<ResultatEcriture>(async ex => {
-    if (!await verifierSources(ex, utilisateur, contenu.sources, "stockage")) return { statut: 422 };
+    if (!declarationsResolues(contenu) || !await verifierSources(ex, utilisateur, contenu.sources, "stockage")) {
+      return { statut: 422 };
+    }
     const [nouvelle] = await requete<{ id: string }>(`
       INSERT INTO studio05_etudes (utilisateur_id, revision, creation_id)
       VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
@@ -208,16 +215,23 @@ async function lireEtude(
        WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
     [id, utilisateur, revision], ex);
     if (!ligne) return { statut: 404 as const };
-    if (!await verifierSources(ex, utilisateur, ligne.sources, usage)) return { statut: 422 as const };
-    // Les références déclarées par un ancien brouillon ne valent pas un droit d'export.
-    if (usage === "export" && ligne.configuration.references.some(ref =>
-      !ligne.sources.some(source => source.id === ref.id && source.revision === ref.empreinte))) {
-      return { statut: 422 as const };
+    try {
+      lireConfigurationStudio05(ligne.configuration);
+    } catch {
+      return { statut: 422 as const, code: "invalid_stored_configuration" as const };
+    }
+    if (!declarationsResolues(ligne) || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
+      return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
     return { statut: 200 as const, ligne };
   });
   if (lecture.statut === 404) return introuvable(res);
-  if (lecture.statut === 422) return sourceIndisponible(res);
+  if (lecture.statut === 422) {
+    if (lecture.code === "invalid_stored_configuration") {
+      return erreur(res, 422, lecture.code, "Configuration d’étude enregistrée invalide.");
+    }
+    return sourceIndisponible(res);
+  }
   res.json(lecture.ligne);
 }
 
@@ -244,6 +258,7 @@ studio05Router.put("/:id", async (req, res) => {
       [id, utilisateur], ex,
     );
     if (!tete) return { statut: 404 };
+    if (!declarationsResolues(contenu)) return { statut: 422 };
     const precedente = await relireRequete(ex, id, contenu.requestId, contenu);
     if (precedente) {
       if (!precedente.identique || precedente.revision !== contenu.expectedRevision + 1) {

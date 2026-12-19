@@ -76,10 +76,25 @@ function estGlobe(raw: unknown): raw is EtatGlobeStudio05 {
         raw.catalogue.revision.length > 0));
 }
 
+function verifierAbsenceProjet(document: object): void {
+  const reste: unknown[] = [document];
+  const vus = new WeakSet<object>();
+  while (reste.length) {
+    const valeur = reste.pop();
+    if (valeur === null || typeof valeur !== "object" || vus.has(valeur)) continue;
+    vus.add(valeur);
+    if (Object.hasOwn(valeur, "projectId")) {
+      throw new Error("Clé réservée : projectId.");
+    }
+    for (const enfant of Object.values(valeur)) reste.push(enfant);
+  }
+}
+
 export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
   if (!objet(raw) || raw.schema !== "studio05-brouillon/1") {
     throw new Error("Format de configuration inconnu.");
   }
+  verifierAbsenceProjet(raw);
   if (!estCadre(raw.cadre) || !Number.isSafeInteger(raw.revision) || Number(raw.revision) < 0) {
     throw new Error("Cadrage invalide.");
   }

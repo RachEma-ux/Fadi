@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import type { ConfigurationStudio05 } from "@parcours/domain-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { espacePersonnel, transaction } from "../lib/geodata/acces.js";
@@ -30,7 +31,7 @@ async function compte(nom: string) {
   return client;
 }
 
-function configuration(nom: string) {
+function configuration(nom: string): ConfigurationStudio05 {
   return {
     schema: "studio05-brouillon/1",
     cadre: { nom, territoire: "", question: "", scenario: "A", phase: "Opportunité" },
@@ -126,6 +127,10 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     const sourceId = await sourceDeRecette();
     const v1 = await publierVersion(sourceId, sourceId + "-v1", "1".repeat(64), true);
     const v2 = await publierVersion(sourceId, sourceId + "-v2", "2".repeat(64), false);
+    const configV1 = configuration("Version 1");
+    configV1.references = [{ id: v1.id, titre: "Version publiée 1", empreinte: v1.revision }];
+    const configV2 = configuration("Version 2");
+    configV2.references = [{ id: v2.id, titre: "Version publiée 2", empreinte: v2.revision }];
 
     const invalide = await client.post(etudes).send({
       creationId: randomUUID(), configuration: configuration("Invalide"),
@@ -135,17 +140,41 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect((await client.get(etudes)).body.studies).toEqual([]);
     expect((await client.post("/studio05/api/catalogues").send({})).status).toBe(404);
 
+    for (const liaisons of [[], [v2]]) {
+      const divergence = await client.post(etudes).send({
+        creationId: randomUUID(), configuration: configV1, sources: liaisons,
+      });
+      expect(divergence.status).toBe(422);
+      expect(divergence.body.error).toBe("source_reference_unavailable");
+    }
+    const ancienne = { ...configV1, references: [{ id: sourceId, titre: "Fiche documentaire", empreinte: v2.revision }] };
+    for (const liaisons of [[], [v2]]) {
+      const refus = await client.post(etudes).send({
+        creationId: randomUUID(), configuration: ancienne, sources: liaisons,
+      });
+      expect(refus.status).toBe(422);
+      expect(refus.body.error).toBe("source_reference_unavailable");
+    }
+    expect((await client.get(etudes)).body.studies).toEqual([]);
+
     const cree = await client.post(etudes).send({
-      creationId: randomUUID(), configuration: configuration("Version 1"), sources: [v1],
+      creationId: randomUUID(), configuration: configV1, sources: [v1],
     });
     expect(cree.status).toBe(201);
     const chemin = etudes + "/" + cree.body.id;
-    expect((await client.get(chemin + "/versions/1/export")).body.sources).toEqual([v1]);
+    for (const suffixe of ["", "/versions/1", "/versions/1/export"]) {
+      const lue = await client.get(chemin + suffixe);
+      expect(lue.status).toBe(200);
+      expect(lue.body).toEqual({ id: cree.body.id, revision: 1, configuration: configV1, sources: [v1] });
+    }
     expect((await client.put(chemin).send({
-      requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Version 2"), sources: [v2],
+      requestId: randomUUID(), expectedRevision: 1, configuration: configV2, sources: [v1],
+    })).status).toBe(422);
+    expect((await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configV2, sources: [v2],
     })).status).toBe(200);
-    expect((await client.get(chemin + "/versions/1")).body.sources).toEqual([v1]);
-    expect((await client.get(chemin)).body.sources).toEqual([v2]);
+    expect((await client.get(chemin + "/versions/1")).body).toMatchObject({ configuration: configV1, sources: [v1] });
+    expect((await client.get(chemin)).body).toMatchObject({ configuration: configV2, sources: [v2] });
     expect((await client.get(chemin + "/versions/2/export")).status).toBe(422);
     await expect(pool.query("DELETE FROM geodata_versions WHERE id = $1", [v1.id])).rejects.toBeDefined();
 
@@ -156,7 +185,8 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     const retiree = await client.get(chemin + "/versions/1");
     expect(retiree.status).toBe(422);
     expect(retiree.body).not.toHaveProperty("configuration");
-    expect((await client.get(chemin)).body.sources).toEqual([v2]);
+    expect((await client.get(chemin + "/versions/1/export")).status).toBe(422);
+    expect((await client.get(chemin)).body).toMatchObject({ configuration: configV2, sources: [v2] });
   });
 
   it("réserve la lecture et la citation d’une version privée à son espace", async () => {
@@ -182,28 +212,129 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect((await voisin.get(chemin)).status).toBe(404);
   });
 
-  it("annule une révision et sa liaison quand la transaction rencontre une référence absente", async () => {
-    const client = await compte("asp-l02-rollback");
-    const initiale = configuration("Avant l’échec");
-    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: initiale });
+  it("scelle chaque révision et assure le rollback au commit sous le rôle DB-3", async () => {
+    const client = await compte("asp-l02-scellement");
+    const sourceId = await sourceDeRecette();
+    const source = await publierVersion(sourceId, sourceId + "-v1", "5".repeat(64), true);
+    const ajout = await publierVersion(sourceId, sourceId + "-v2", "6".repeat(64), true);
+    const initiale = configuration("Scellée");
+    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: initiale, sources: [source] });
     expect(cree.status).toBe(201);
-    const chemin = etudes + "/" + cree.body.id;
+    const { id } = cree.body;
+    const chemin = etudes + "/" + id;
+    const insertionLien = `
+      INSERT INTO studio05_etudes_sources (etude_id, revision, position, version_id, empreinte)
+      VALUES ($1, $2, $3, $4, $5)`;
 
-    // Même transaction et contraintes que les écritures du routeur, sans modifier le schéma de la cible DB-3.
-    await expect(transaction(async ex => {
-      await ex.query("UPDATE studio05_etudes SET revision = 2 WHERE id = $1", [cree.body.id]);
-      await ex.query(
-        `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration)
-         VALUES ($1, 2, $2, $3::jsonb)`,
-        [cree.body.id, randomUUID(), JSON.stringify(configuration("Non engagée"))],
-      );
-      await ex.query(
-        `INSERT INTO studio05_etudes_sources (etude_id, revision, position, version_id, empreinte)
-         VALUES ($1, 2, 1, $2, $3)`,
-        [cree.body.id, "version-absente-" + randomUUID(), "3".repeat(64)],
-      );
-    })).rejects.toBeDefined();
-    expect((await client.get(chemin)).body).toMatchObject({ revision: 1, configuration: initiale, sources: [] });
+    // Le pool attesté masque les détails PostgreSQL. Les résultats et les
+    // témoins de succès distinguent les refus sans désactiver cette protection.
+    await expect(pool.query(insertionLien, [id, 1, 2, ajout.id, ajout.revision]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(pool.query("DELETE FROM studio05_etudes_sources WHERE etude_id = $1 AND revision = 1", [id]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(pool.query("DELETE FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 1", [id]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(pool.query("DELETE FROM studio05_etudes WHERE id = $1", [id]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+
+    const proposition = configuration("Non engagée");
+    const essayer = (document: ConfigurationStudio05, nombreSources: number, liens: readonly [string, string][]) =>
+      transaction(async ex => {
+        await ex.query("UPDATE studio05_etudes SET revision = 2 WHERE id = $1", [id]);
+        await ex.query(
+          `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+           VALUES ($1, 2, $2, $3::jsonb, $4)`,
+          [id, randomUUID(), JSON.stringify(document), nombreSources],
+        );
+        for (const [index, [version, empreinte]] of liens.entries()) {
+          await ex.query(insertionLien, [id, 2, index + 1, version, empreinte]);
+        }
+      });
+
+    await expect(essayer(proposition, 1, [[source.id, ajout.revision]]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(essayer(proposition, 2, [[source.id, source.revision]]))
+      .rejects.toMatchObject({ code: "QUERY_FAILED" });
+    await expect(essayer({
+      ...proposition, references: [{ id: source.id, titre: "Déclaration", empreinte: source.revision }],
+    }, 0, [])).rejects.toMatchObject({ code: "QUERY_FAILED" });
+
+    for (const suffixe of ["", "/versions/1", "/versions/1/export"]) {
+      const lue = await client.get(chemin + suffixe);
+      expect(lue.status).toBe(200);
+      expect(lue.body).toEqual({ id, revision: 1, configuration: initiale, sources: [source] });
+    }
     expect((await client.get(chemin + "/versions/2")).status).toBe(404);
+
+    await essayer(proposition, 2, [[source.id, source.revision], [ajout.id, ajout.revision]]);
+    const suivante = await client.get(chemin);
+    expect(suivante.status).toBe(200);
+    expect(suivante.body).toEqual({ id, revision: 2, configuration: proposition, sources: [source, ajout] });
+    expect((await client.get(chemin + "/versions/1")).body.sources).toEqual([source]);
+  });
+
+  it("préserve la cascade de purge du compte avec une référence privée et une commune", async () => {
+    const client = await compte("asp-l02-purge");
+    const { rows: [comptePurge] } = await pool.query<{ id: string }>(
+      "SELECT id FROM users WHERE email = $1", ["asp-l02-purge@example.com"],
+    );
+    const espace = await espacePersonnel(comptePurge!.id);
+    const sourcePrivee = await sourceDeRecette(espace.id);
+    const sourceCommune = await sourceDeRecette();
+    const privee = await publierVersion(sourcePrivee, sourcePrivee + "-v1", "7".repeat(64), true, espace.id);
+    const commune = await publierVersion(sourceCommune, sourceCommune + "-v1", "8".repeat(64), true);
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("À purger"), sources: [privee, commune],
+    });
+    expect(cree.status).toBe(201);
+    const { id } = cree.body;
+    await transaction(async ex => {
+      await ex.query("DELETE FROM users WHERE id = $1", [comptePurge!.id]);
+    });
+    const { rows: [reste] } = await pool.query(`
+      SELECT EXISTS (SELECT 1 FROM studio05_etudes WHERE id = $1) AS etude,
+             EXISTS (SELECT 1 FROM studio05_etudes_versions WHERE etude_id = $1) AS version,
+             EXISTS (SELECT 1 FROM studio05_etudes_sources WHERE etude_id = $1) AS lien,
+             EXISTS (SELECT 1 FROM geodata_versions WHERE id = $2) AS privee,
+             EXISTS (SELECT 1 FROM geodata_versions WHERE id = $3) AS commune`,
+    [id, privee.id, commune.id]);
+    expect(reste).toEqual({ etude: false, version: false, lien: false, privee: false, commune: true });
+  });
+
+  it("réserve projectId à l’écriture et ne restitue pas un ancien document qui le contient", async () => {
+    const client = await compte("asp-l02-cle-reservee");
+    const initiale = configuration("Valide");
+    const valides = { ...initiale, extension: { lignes: [{ conservee: true }] } };
+    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: valides });
+    expect(cree.status).toBe(201);
+    const { id } = cree.body;
+    const chemin = etudes + "/" + id;
+    for (const invalide of [
+      { ...initiale, projectId: null },
+      { ...initiale, cadre: { ...initiale.cadre, projectId: "projet" } },
+      { ...initiale, extension: { lignes: [{ projectId: "projet" }] } },
+    ]) {
+      expect((await client.post(etudes).send({ creationId: randomUUID(), configuration: invalide })).status).toBe(400);
+      expect((await client.put(chemin).send({
+        requestId: randomUUID(), expectedRevision: 1, configuration: invalide,
+      })).status).toBe(400);
+    }
+    expect((await client.get(chemin)).body.configuration).toEqual(valides);
+
+    await transaction(async ex => {
+      await ex.query(
+        `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+         VALUES ($1, 2, $2, $3::jsonb, 0)`,
+        [id, randomUUID(), JSON.stringify({ ...initiale, extension: [{ projectId: null }] })],
+      );
+      await ex.query("UPDATE studio05_etudes SET revision = 2 WHERE id = $1", [id]);
+    });
+    for (const suffixe of ["", "/versions/2", "/versions/2/export"]) {
+      const lecture = await client.get(chemin + suffixe);
+      expect(lecture.status).toBe(422);
+      expect(lecture.body.error).toBe("invalid_stored_configuration");
+      expect(lecture.body).not.toHaveProperty("configuration");
+    }
+    expect((await client.get(chemin + "/versions/1")).body.configuration).toEqual(valides);
   });
 });

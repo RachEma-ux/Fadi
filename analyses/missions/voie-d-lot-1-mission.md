@@ -12,7 +12,7 @@ Contrats d'étude autonome et écriture serveur des révisions, sur Studio 05. [
 
 ## Hypothèses à vérifier
 
-La source d'une lecture qualifiée se désigne par l'identifiant et l'empreinte exacts de sa version GeoData, transmis dans `sources`. Les chaînes d'un brouillon antérieur restent des déclarations. Elles ne valent pas autorisation d'export ni résolution implicite d'une version. La réouverture et l'export contrôlent les droits au moment de la lecture. La mise à jour requiert la révision attendue et un nouvel identifiant de requête lors d'une modification du contenu.
+La source d'une lecture qualifiée se désigne par l'identifiant et l'empreinte exacts de sa version GeoData, transmis dans `sources`. Les chaînes d'un brouillon antérieur restent des déclarations. Le codec de fichier les préserve. Les écritures et lectures serveur refusent une déclaration sans couple version et empreinte exact dans `sources`. La clé `projectId` est réservée à toute profondeur, y compris dans les extensions. La réouverture et l'export contrôlent les droits au moment de la lecture. La mise à jour requiert la révision attendue et un nouvel identifiant de requête lors d'une modification du contenu.
 
 L03A rassemble la sauvegarde, la reprise et le conflit côté interface. L03B rassemble les références présentées et la consommation des formats de reprise et d'export. Ces répartitions restent des hypothèses. Le geste Globe vers Cadrer de L01 reste à qualifier en J0 en conservant la recette #800.
 
@@ -22,10 +22,10 @@ L03A rassemble la sauvegarde, la reprise et le conflit côté interface. L03B ra
 | --- | --- |
 | DAT-01 | Identités et schémas versionnés, compatibilité du brouillon et du site. |
 | DAT-02 | Lecture du registre par autorité existante, aucune écriture de source, contrôles de lecteur, d'usage et d'export. L'autorité des transferts à un autre destinataire reste à éprouver sur sa route consommante. |
-| DAT-05 | Réouverture des révisions exactes et de leurs références, y compris après une mise à jour concurrente. Contrôle des droits au rejeu. |
+| DAT-05 | Réouverture des révisions exactes et de leurs références, y compris après une mise à jour concurrente. Contrôle des droits au rejeu. Le commit vérifie le scellement des positions et le lien de chaque déclaration. Éprouver la cascade de suppression d'un compte avec références privée et commune. |
 | DAT-06, DAT-07 | Les contrats distinguent définition, résultat et représentation. Le moteur, l'invalidation sélective et la visibilité en situation doivent être vérifiés à leur raccord. |
 | OPS-01 | Rejeu de création et de mise à jour, refus d'une révision périmée et retour arrière sur contrainte de référence. |
 | BMCP-R19, R24 | Repères et transformations explicités par les schémas. Conservation du brouillon antérieur et des références exactes. Cas intégré de publication et de transformation à éprouver. |
-| BMCP-R35 | Lien à la version source protégé par la contrainte de référence. Protection du cycle de publication et de ses autres ressources à vérifier à son raccord. |
+| BMCP-R35 | Lien exact version et empreinte protégé par la contrainte de référence différée. Protection du cycle de publication et de ses autres ressources à vérifier à son raccord. |
 
 Le suivi distingue la preuve documentaire, les tests exécutés et la réception. Aucune preuve de production ou de recette intégrée n'est attribuée avant exécution.

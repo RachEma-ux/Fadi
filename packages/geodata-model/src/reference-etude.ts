@@ -1,10 +1,69 @@
 import { z } from "zod";
+import { USAGES } from "./droits.js";
+import { QUALIFICATIONS } from "./qualification.js";
 import { verifierEmpreinteReference, type ReferenceSiteGeoData } from "./reference-site.js";
 import { validerGeometrieSite } from "./site-prive.js";
 
 const texte = z.string().trim().min(1);
 const revision = z.strictObject({ id: texte, revision: texte });
-const lecture = z.custom<ReferenceSiteGeoData>(value => verifierEmpreinteReference(value).ok);
+const identifiantLecture = z.string().refine(value => value.trim().length > 0);
+const longitude = z.number().min(-180).max(180);
+const latitude = z.number().min(-90).max(90);
+const rubrique = z.enum(["unites", "indicateurs", "services", "prix", "grilles", "terrain"]);
+const provenance = z.object({
+  versionId: identifiantLecture,
+  empreinte: identifiantLecture,
+  libelle: z.string(),
+  sourceId: z.string().nullable(),
+  titre: z.string(),
+  producteur: z.string().nullable(),
+  periode: z.string().nullable(),
+  publieeLe: z.string().nullable(),
+  licence: z.string(),
+  attribution: z.string(),
+  urlSource: z.string().nullable(),
+  couvertureDeclaree: z.string().nullable(),
+  precisionDeclaree: z.string().nullable(),
+  qualification: z.object({
+    etat: z.enum(QUALIFICATIONS), motif: z.string().nullable(), decision: z.string().nullable(),
+  }).nullable(),
+  droits: z.record(z.enum(USAGES), z.enum(["autorise", "refuse", "inconnu"])).nullable(),
+  privee: z.boolean(),
+});
+const entree = z.object({
+  nature: z.enum(["point", "unite", "zone"]),
+  repere: z.literal("geographic"),
+  crs: z.literal("EPSG:4326"),
+  point: z.object({ lon: longitude, lat: latitude }).optional(),
+  unite: z.object({ coucheId: texte, code: texte }).optional(),
+  zoneId: texte.optional(),
+  rayonM: z.number().optional(),
+  geometrie: z.object({
+    type: z.literal("Point"),
+    coordinates: z.tuple([longitude, latitude]),
+  }).nullable(),
+}).refine(({ point, geometrie }) => point === undefined
+  ? geometrie === null
+  : geometrie !== null && geometrie.coordinates[0] === point.lon && geometrie.coordinates[1] === point.lat);
+const formeLecture = z.object({
+  format: z.literal("geodata.reference-site/1"),
+  constitueeLe: z.iso.datetime(),
+  entree,
+  lectures: z.array(z.object({
+    rubrique,
+    versionId: identifiantLecture,
+    empreinteVersion: identifiantLecture,
+    methode: texte,
+    parametres: z.record(z.string(), z.unknown()),
+    provenance,
+  }).refine(lue => lue.versionId === lue.provenance.versionId
+    && lue.empreinteVersion === lue.provenance.empreinte)),
+  exclusions: z.array(z.object({ rubrique, versionId: texte.nullable(), motif: texte })),
+  empreinte: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const lecture = z.custom<ReferenceSiteGeoData>(value =>
+  formeLecture.safeParse(value).success && verifierEmpreinteReference(value).ok);
+
 const paire = z.tuple([z.number(), z.number()]);
 const polygone = z.array(z.array(paire));
 const geometrie = z.discriminatedUnion("type", [

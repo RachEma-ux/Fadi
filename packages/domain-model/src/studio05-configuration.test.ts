@@ -60,3 +60,11 @@ describe("Studio 05 · compatibilité de la configuration de brouillon", () => {
     expect(() => lireConfigurationStudio05({ ...dossier, [String(champ)]: valeur })).toThrow(message);
   });
 });
+
+it.each([
+  { projectId: null },
+  { cadre: { ...dossier.cadre, projectId: "projet" } },
+  { extension: { lignes: [{ projectId: "projet" }] } },
+])("réserve projectId dans tout le document (%j)", champs => {
+  expect(() => lireConfigurationStudio05({ ...dossier, ...champs })).toThrow(/projectId/);
+});
