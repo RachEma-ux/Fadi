@@ -19,6 +19,26 @@ export const SiteContextSchema = z.strictObject({
   })),
   transformations: z.array(z.strictObject({ depuis: repere, vers: repere, methode: revision })),
 });
+export type ContexteSiteStudio05 = z.infer<typeof SiteContextSchema>;
+
+export const SelectionContexteStudio05Schema = z.strictObject({
+  site: revision,
+  zones: z.array(z.strictObject({
+    role: z.enum(["zone-etude", "contexte", "comparaison"]),
+    zone: revision,
+  })).max(3).refine(zones => new Set(zones.map(zone => zone.role)).size === zones.length),
+});
+export type SelectionContexteStudio05 = z.infer<typeof SelectionContexteStudio05Schema>;
+
+export function selectionDuContexteStudio05(contexte: ContexteSiteStudio05): SelectionContexteStudio05 {
+  return {
+    site: contexte.site,
+    zones: contexte.perimetres.flatMap(perimetre => perimetre.role === "parcelle-juridique"
+      ? []
+      : [{ role: perimetre.role, zone: perimetre.geometrie }]),
+  };
+}
+
 export const DefinitionEtudeSchema = z.strictObject({
   format: z.literal("studio.study-definition/1"), etude: revision, espaceId: texte, proprietaireId: texte,
   question: texte, site: revision, sources: z.array(revision), scenarios: z.array(revision),

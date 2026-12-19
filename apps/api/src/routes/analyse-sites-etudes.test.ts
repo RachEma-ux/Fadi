@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import type { ConfigurationStudio05 } from "@parcours/domain-model";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SiteContextSchema, type ConfigurationStudio05 } from "@parcours/domain-model";
 import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
@@ -70,6 +70,39 @@ async function publierVersion(
     }), espaceId],
   );
   return { id, revision: empreinte };
+}
+
+
+const routeSites = "/sites/api/sites";
+const routeZones = "/geodata/api/zones";
+
+async function creerSiteContexte(client: Awaited<ReturnType<typeof compte>>, nom: string, crs = "EPSG:26191") {
+  const reponse = await client.post(routeSites).send({
+    fiche: { nom },
+    parcelle: {
+      vertices: [[400000, 300000], [400020, 300000], [400020, 300010], [400000, 300010]],
+      crs, units: "m", officialArea: 180,
+    },
+  });
+  expect(reponse.status).toBe(201);
+  return { id: reponse.body.id as string, revision: String(reponse.body.revision) };
+}
+
+async function creerZoneContexte(client: Awaited<ReturnType<typeof compte>>) {
+  const reponse = await client.post(routeZones).send({
+    nature: "zone",
+    nom: "Zone de contexte de recette",
+    provenance: "dessin",
+    geometrie: {
+      type: "Polygon",
+      coordinates: [[[1, 2], [1.01, 2], [1.01, 2.01], [1, 2.01], [1, 2]]],
+    },
+  });
+  expect(reponse.status).toBe(201);
+  return {
+    zone: { id: reponse.body.id as string, revision: String(reponse.body.revision) },
+    aireM2: reponse.body.aireM2 as number,
+  };
 }
 
 describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
@@ -385,4 +418,214 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     }
     expect((await client.get(chemin + "/versions/1")).body.configuration).toEqual(valides);
   });
+
+  it("versionne le contexte natif et rejoue l'héritage après le retrait", async () => {
+    const client = await compte("asp-l04b-cycle");
+    const site = await creerSiteContexte(client, "Site du cycle");
+    const { zone, aireM2 } = await creerZoneContexte(client);
+    const selectionContexte = { site, zones: [{ role: "zone-etude", zone }] };
+    const ancienne = { ...configuration("Ancienne enveloppe"), contexteSite: { note: "Extension historique libre" } };
+    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: ancienne });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await client.get(chemin)).body.configuration).toEqual(ancienne);
+
+    const retenu = await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Retenu"), selectionContexte,
+    });
+    expect(retenu.status).toBe(200);
+    expect(retenu.body.revision).toBe(2);
+    const deux = await client.get(chemin + "/versions/2");
+    expect(deux.status).toBe(200);
+    expect(deux.body.configuration.schema).toBe("studio05-brouillon/2");
+    expect(deux.body.sources).toEqual([]);
+    const contexte = SiteContextSchema.parse(deux.body.configuration.contexteSite);
+    expect(contexte).toMatchObject({ format: "fadi.site-context/1", site, transformations: [] });
+    expect(contexte.perimetres).toHaveLength(2);
+    expect(contexte.perimetres.find(p => p.role === "parcelle-juridique")).toMatchObject({
+      geometrie: site,
+      repere: { type: "cadastral", crs: "EPSG:26191", unite: "m" },
+      surfaceDeclaree: { m2: 180, source: site },
+      surfaceMesuree: { m2: 200, source: site },
+    });
+    const perimetreZone = contexte.perimetres.find(p => p.role === "zone-etude");
+    expect(perimetreZone).toMatchObject({
+      geometrie: zone, repere: { type: "geographic", crs: "OGC:CRS84" },
+      surfaceDeclaree: null, surfaceMesuree: { source: zone },
+    });
+    expect(perimetreZone?.surfaceMesuree?.m2).toBeCloseTo(aireM2, 3);
+    const exportZone = await client.get(chemin + "/versions/2/export");
+    expect(exportZone.status).toBe(422);
+    expect(exportZone.body).not.toHaveProperty("configuration");
+
+    const herite = { requestId: randomUUID(), expectedRevision: 2, configuration: configuration("Hérité") };
+    const trois = await client.put(chemin).send(herite);
+    expect(trois.status).toBe(200);
+    expect(trois.body.revision).toBe(3);
+    expect((await client.get(chemin)).body.configuration.contexteSite).toEqual(contexte);
+    const retire = await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 3, configuration: configuration("Retiré"), selectionContexte: null,
+    });
+    expect(retire.status).toBe(200);
+    expect(retire.body.revision).toBe(4);
+    const rejoue = await client.put(chemin).send(herite);
+    expect(rejoue.status).toBe(200);
+    expect(rejoue.body).toEqual(trois.body);
+    expect((await client.put(chemin).send({ ...herite, selectionContexte: null })).status).toBe(409);
+    const tete = await client.get(chemin);
+    expect(tete.body.revision).toBe(4);
+    expect(tete.body.configuration).not.toHaveProperty("contexteSite");
+    expect((await client.get(chemin + "/versions/1")).body.configuration).toEqual(ancienne);
+    expect((await client.get(chemin + "/versions/2")).body.configuration.contexteSite).toEqual(contexte);
+
+    const creationCopie = { creationId: randomUUID(), configuration: configuration("Copie"), selectionContexte };
+    const copie = await client.post(etudes).send(creationCopie);
+    expect(copie.status).toBe(201);
+    expect(copie.body.id).not.toBe(cree.body.id);
+    const copieRejouee = await client.post(etudes).send(creationCopie);
+    expect(copieRejouee.status).toBe(200);
+    expect(copieRejouee.body).toEqual(copie.body);
+    expect((await client.get(etudes + "/" + copie.body.id)).body.configuration.contexteSite).toEqual(contexte);
+  });
+
+  it("refuse les couples d'un autre compte et expurge un contexte obsolète", async () => {
+    const proprietaire = await compte("asp-l04b-proprietaire");
+    const autre = await compte("asp-l04b-autre-compte");
+    const site = await creerSiteContexte(proprietaire, "Site du propriétaire");
+    const autreSite = await creerSiteContexte(autre, "Autre site");
+    const { zone } = await creerZoneContexte(proprietaire);
+    const zones = [{ role: "zone-etude", zone }];
+    for (const selectionContexte of [{ site, zones: [] }, { site: autreSite, zones }]) {
+      const refus = await autre.post(etudes).send({
+        creationId: randomUUID(), configuration: configuration("Refus"), selectionContexte,
+      });
+      expect(refus.status).toBe(422);
+      expect(refus.body).not.toHaveProperty("configuration");
+    }
+    expect((await autre.get(etudes)).body.studies).toEqual([]);
+    const selectionContexte = { site, zones };
+    const cree = await proprietaire.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Étude conservée"), selectionContexte,
+    });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const avant = await proprietaire.get(chemin);
+    expect(avant.status).toBe(200);
+    expect(avant.body.configuration.contexteSite).toBeDefined();
+    const modifiee = await proprietaire.put(routeZones + "/" + zone.id).send({
+      revisionAttendue: Number(zone.revision), nom: "Zone modifiée",
+    });
+    expect(modifiee.status).toBe(200);
+    expect(modifiee.body.revision).toBe(Number(zone.revision) + 1);
+    for (const suffixe of ["", "/versions/1"]) {
+      const lecture = await proprietaire.get(chemin + suffixe);
+      expect(lecture.status).toBe(200);
+      expect(lecture.body).toMatchObject({
+        revision: 1, contexteIndisponible: true,
+        configuration: { cadre: { nom: "Étude conservée" } },
+      });
+      expect(lecture.body.configuration).not.toHaveProperty("contexteSite");
+      expect(lecture.body.sources).toEqual([]);
+      expect((await autre.get(chemin + suffixe)).status).toBe(404);
+    }
+    const refusExport = await proprietaire.get(chemin + "/versions/1/export");
+    expect(refusExport.status).toBe(422);
+    expect(refusExport.body).not.toHaveProperty("configuration");
+    const refusMiseAJour = await proprietaire.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1,
+      configuration: configuration("Écriture non engagée"), selectionContexte,
+    });
+    expect(refusMiseAJour.status).toBe(422);
+    expect((await proprietaire.get(chemin + "/versions/2")).status).toBe(404);
+    const { rows: [stockee] } = await pool.query<{ configuration: unknown }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = 1", [cree.body.id],
+    );
+    expect(stockee?.configuration).toEqual(avant.body.configuration);
+
+    const adoptee = await proprietaire.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Nouvelle sélection"),
+      selectionContexte: { site, zones: [{ role: "zone-etude", zone: { ...zone, revision: String(modifiee.body.revision) } }] },
+    });
+    expect(adoptee.status).toBe(200);
+    expect((await proprietaire.post(routeZones + "/" + zone.id + "/archiver")).status).toBe(200);
+    expect((await proprietaire.get(chemin)).body).toMatchObject({ revision: 2, contexteIndisponible: true });
+  });
+
+  it("exporte seulement le contexte de Site exact et conserve le repère inconnu déclaré", async () => {
+    const client = await compte("asp-l04b-export-site");
+    const site = await creerSiteContexte(client, "Site au repère inconnu", "EPSG:999999");
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Export de recette"), selectionContexte: { site, zones: [] },
+    });
+    expect(cree.status).toBe(201);
+    const exportee = await client.get(etudes + "/" + cree.body.id + "/versions/1/export");
+    expect(exportee.status).toBe(200);
+    const contexte = SiteContextSchema.parse(exportee.body.configuration.contexteSite);
+    expect(contexte.site).toEqual(site);
+    expect(contexte.perimetres).toEqual([{
+      role: "parcelle-juridique", geometrie: site,
+      repere: { type: "cadastral", crs: "EPSG:999999", unite: "m" },
+      surfaceDeclaree: { m2: 180, source: site }, surfaceMesuree: null,
+    }]);
+  });
+
+  it("engage une seule modification concurrente de l'étude avec contexte", async () => {
+    const client = await compte("asp-l04b-concurrence");
+    const site = await creerSiteContexte(client, "Site de concurrence");
+    const { zone } = await creerZoneContexte(client);
+    const cree = await client.post(etudes).send({ creationId: randomUUID(), configuration: configuration("Initiale") });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const propositions = ["zone-etude", "contexte"].map(role => ({
+      requestId: randomUUID(), expectedRevision: 1, configuration: configuration(role),
+      selectionContexte: { site, zones: [{ role, zone }] },
+    }));
+    const reponses = await Promise.all(propositions.map(proposition => client.put(chemin).send(proposition)));
+    expect(reponses.map(r => r.status).sort()).toEqual([200, 409]);
+    const gagnante = propositions[reponses.findIndex(r => r.status === 200)]!;
+    const tete = await client.get(chemin);
+    expect(tete.body).toMatchObject({ revision: 2, configuration: { cadre: gagnante.configuration.cadre } });
+    const contexte = SiteContextSchema.parse(tete.body.configuration.contexteSite);
+    expect(contexte.perimetres.map(p => p.role).sort()).toEqual(["parcelle-juridique", gagnante.configuration.cadre.nom].sort());
+    expect(contexte.perimetres.find(p => p.role === gagnante.configuration.cadre.nom)?.geometrie).toEqual(zone);
+    expect((await client.get(chemin + "/versions/3")).status).toBe(404);
+  });
+
+  it("refuse une sélection si la révision native gagne la course", async () => {
+    const client = await compte("asp-l04b-course-zone");
+    const site = await creerSiteContexte(client, "Site de la course");
+    const { zone } = await creerZoneContexte(client);
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: configuration("Avant la course"),
+    });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    const requete: { enCours?: Promise<number> } = {};
+    try {
+      await transaction(async ex => {
+        const { rows: [session] } = await ex.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        await ex.query(
+          "UPDATE geodata_zones SET revision = revision + 1, modifie_le = now() WHERE id = $1", [zone.id],
+        );
+        requete.enCours = client.put(chemin).send({
+          requestId: randomUUID(), expectedRevision: 1, configuration: configuration("Après la course"),
+          selectionContexte: { site, zones: [{ role: "zone-etude", zone }] },
+        }).then(reponse => reponse.status);
+        await vi.waitFor(async () => {
+          const { rows: [preuve] } = await pool.query<{ bloque: boolean }>(`
+            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND $1::integer = ANY(pg_blocking_pids(pid))) AS bloque`,
+          [session!.pid]);
+          expect(preuve?.bloque).toBe(true);
+        }, { timeout: 4000, interval: 50 });
+      });
+      expect(await requete.enCours).toBe(422);
+    } finally {
+      await requete.enCours?.catch(() => undefined);
+    }
+    const tete = await client.get(chemin);
+    expect(tete.body).toMatchObject({ revision: 1, configuration: { cadre: { nom: "Avant la course" } } });
+    expect(tete.body.configuration).not.toHaveProperty("contexteSite");
+    expect((await client.get(chemin + "/versions/2")).status).toBe(404);
+  }, 15_000);
 });

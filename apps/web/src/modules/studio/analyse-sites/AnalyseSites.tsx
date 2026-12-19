@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { RevisionEtude } from "@parcours/domain-model";
+import {
+  selectionDuContexteStudio05,
+  type ContexteSiteStudio05,
+  type RevisionEtude,
+  type SelectionContexteStudio05,
+} from "@parcours/domain-model";
 import Globe from "./Globe";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
@@ -9,7 +14,9 @@ import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
+import { ContexteRepris } from "./ContexteRepris";
 import {
+  configurationTravailEtude,
   declarationQualifiee,
   lireBrouillonEtude,
   lireImportEtude,
@@ -105,6 +112,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const [reprise, setReprise] = useState<BrouillonEtude | null>(null);
   const [globe, setGlobe] = useState<BrouillonEtude["globe"]>();
   const [referenceSite, setReferenceSite] = useState<ReferenceSiteEtude>();
+  const [contexte, setContexte] = useState<{
+    selection: SelectionContexteStudio05 | null;
+    lu: ContexteSiteStudio05 | null;
+    modifie: boolean;
+    indisponible: boolean;
+  }>({ selection: null, lu: null, modifie: false, indisponible: false });
   const [recit, setRecit] = useState<
     { titre: string; mode: string; vue: string }[]
   >([]);
@@ -142,6 +155,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   };
   const dossier = impression?.configuration ?? brouillon;
   const sourcesDossier = impression?.sources ?? liaisons.sources;
+  const contexteImpression = impression?.configuration.schema === "studio05-brouillon/2"
+    ? impression.configuration.contexteSite : undefined;
+  const contexteDossier = impression ? contexteImpression : contexte.lu;
   const declarationsLiees = new Map(dossier.references
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
@@ -166,8 +182,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
 
   function exporterBrouillon() {
     const liees = new Set([...liaisons.sources, ...(versionLiee?.sources ?? [])].map(source => source.id));
+    const { contexteSite: _contexte, ...documentLocal } = brouillon;
     exporter("studio-05-brouillon.json", {
-      ...brouillon,
+      ...documentLocal,
       references: brouillon.references.filter(reference => !liees.has(reference.id)),
       referenceSite: referenceSitePourBrouillon(brouillon.referenceSite),
       statut: M.brouillonNonExporte,
@@ -198,10 +215,23 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     }
   }
 
-  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[]) {
+  function modifierContexte(selection: SelectionContexteStudio05 | null) {
+    setContexte({ selection, lu: null, modifie: true, indisponible: false });
+  }
+
+  function confirmerContexte(selection: SelectionContexteStudio05 | null) {
+    setContexte(actuel => actuel.selection === selection && actuel.modifie ? { ...actuel, modifie: false } : actuel);
+  }
+
+  function appliquerImport(c: BrouillonEtude, sources?: RevisionEtude[], contexteIndisponible = false) {
     lectureImport.current++;
     const references = sources ? c.references : c.references.map(({ qualification: _qualification, ...ref }) => ref);
-    setReprise({ ...c, references });
+    const contexteLu = sources && c.schema === "studio05-brouillon/2" ? c.contexteSite ?? null : null;
+    setContexte({
+      selection: contexteLu ? selectionDuContexteStudio05(contexteLu) : null,
+      lu: contexteLu, modifie: false, indisponible: contexteIndisponible,
+    });
+    setReprise({ ...configurationTravailEtude(c), references });
     setCadre(c.cadre);
     setForm(c.formulaire ?? c.cadre);
     setFamille(c.famille);
@@ -442,7 +472,14 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} /> : (
+              {famille >= 1 && famille <= 4 ? (
+                <TerrainEtContexte
+                  famille={famille}
+                  selectionContexte={contexte.selection}
+                  contexteIndisponible={contexte.indisponible}
+                  modifierContexte={modifierContexte}
+                />
+              ) : (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>
@@ -593,6 +630,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                   ? <SiteRepris reference={dossier.referenceSite} />
                   : <p>{M.referenceSiteAQualifier}</p>
               )}
+              {contexteDossier && <ContexteRepris contexte={contexteDossier} />}
               <h3>{M.sourcesRetenues}</h3>
               <ul aria-label={M.sourcesRetenues}>
                 {sourcesDossier.map(source => {
@@ -622,8 +660,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           visible={onglet === "cadrer"}
           configuration={brouillon}
           sources={liaisons.sources}
+          selectionContexte={contexte.selection}
+          contexteModifie={contexte.modifie}
+          contexteIndisponible={contexte.indisponible}
           lier={setVersionLiee}
           restaurer={appliquerImport}
+          confirmerContexte={confirmerContexte}
         />
       </div>
     </section>

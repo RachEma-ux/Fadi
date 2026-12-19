@@ -38,6 +38,7 @@ export const MESSAGES_PERSISTANCE = {
   ajouterReference: "Ajouter une référence",
   retenirReference: "Retenir la référence",
   retirer: "Retirer",
+  retirerContexte: "Retirer le contexte",
   verifierVersion: "Vérifier la version",
   aQualifier: "À qualifier",
   referenceIndisponible: "Référence indisponible.",
