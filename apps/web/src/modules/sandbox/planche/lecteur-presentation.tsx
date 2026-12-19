@@ -16,6 +16,7 @@ import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
+import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
 
 type Version = "complete" | "allegee";
 
@@ -116,7 +117,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const lecteur = new LecteurScene3D<THREE.WebGLRenderer>(canvas, { champDeVisionDeg: 50, proche: 0.05, lointain: 2000 });
     const scene3 = lecteur.scene;
     const camera = lecteur.perspective;
-    let composer: { render(): void; setSize(w: number, h: number): void; dispose(): void } | null = null;
+    let composer: (ComposeurLiberable & { render(): void; setSize(w: number, h: number): void }) | null = null;
     let passeGrain: { uniforms: { t: { value: number } } } | null = null;
     const dessinerAvecEffets = () => composer?.render();
     const coupe = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -137,7 +138,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       fini = true;
       cancelAnimationFrame(id);
       window.removeEventListener("resize", taille);
-      composer?.dispose();
+      if (composer) libererComposeur(composer);
+      composer = null;
       lecteur.liberer();
       libererMaillages(scene3);
       if (scene3.background instanceof THREE.Texture) scene3.background.dispose();

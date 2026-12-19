@@ -59,7 +59,7 @@ import { empreinteDe } from "../taches/empreinte";
 import { useTache } from "../taches/useTache";
 import { MESSAGES_TACHE } from "../taches/messages";
 import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, vider } from "../../../lib/moteur-3d/ressources-gpu";
-import { impactDe, SceneRendu } from "./scene-rendu";
+import { compterReconstruits, impactDe, SceneRendu } from "./scene-rendu";
 import { entreesArchitecture, entreesContenu, entreesLibres, type Lecture } from "./entrees-scene";
 import { designer } from "../../../lib/moteur-3d/picking";
 import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
@@ -927,7 +927,9 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
     const v = version ? `${version.revision}:${version.contenu}` : "";
     const bilans = [m.rendus.contenu.mettreAJour(entreesContenu(l), v), m.rendus.libres.mettreAJour(entreesLibres(l), v), m.rendus.architecture.mettreAJour(entreesArchitecture(l), v)];
     const el = m.renderer.domElement;
-    el.dataset.studioRenduReconstruits = String(bilans.reduce((n, b) => n + b.construits + b.lotsConstruits, 0));
+    const compte = compterReconstruits(bilans);
+    el.dataset.studioRenduReconstruits = String(compte.reconstruits);
+    el.dataset.studioRenduInstances = String(compte.instances);
     el.dataset.studioRenduConserves = String(bilans.reduce((n, b) => n + b.conserves, 0));
     el.dataset.studioRenduLots = String(m.rendus.contenu.taille.lots + m.rendus.architecture.taille.lots);
     if (!cadre.current && mesh !== MAILLAGE_VIDE) { cadrer(m, mesh); cadre.current = true; }
