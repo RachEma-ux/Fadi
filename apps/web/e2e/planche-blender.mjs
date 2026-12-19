@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 
 const base=(process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/,"");
 const id="recette-blender", pont="http://127.0.0.1:41726";
@@ -128,6 +129,8 @@ try {
   await page.setViewportSize({width:412,height:860});
   const geom=await panneau.boundingBox();assert.ok(geom && geom.x>=0 && geom.x+geom.width<=413);
   // La vignette conservée reste visible après fermeture et rechargement, sans le compagnon.
+  // Recharger pendant un envoi ouvre le dialogue de conflit serveur, qui intercepte les clics (E-16).
+  await attendreSynchroAuRepos(page);
   await page.reload();
   await page.waitForFunction(()=>!!window.fadiPlanche);
   await page.locator("[data-planche-menu-ouvrir]").click();
