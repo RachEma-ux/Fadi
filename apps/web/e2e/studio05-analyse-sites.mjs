@@ -47,6 +47,10 @@ try {
           anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
       } },
     }));
+    await p.route((url) => url.pathname === "/studio05/api/studies", (r) => {
+      if (r.request().method() !== "GET") return r.fulfill({ status: 405, json: { error: "method_not_allowed" } });
+      return r.fulfill({ json: { studies: [] } });
+    });
     await p.route("**/notifications", (r) => r.fulfill({ json: { seenAt: null, items: [] } }));
   };
   await servicesDeRecette(page);
@@ -182,6 +186,203 @@ try {
     assert.ok(await toggle.evaluate((el) => el === document.activeElement));
   }
   assert.deepEqual(projets, []);
+
+  const etudesPage = await browser.newPage({ serviceWorkers: "block" });
+  try {
+    await servicesDeRecette(etudesPage);
+    const racineEtudes = "/studio05/api/studies";
+    const id = "41";
+    const chemin = racineEtudes + "/" + id;
+    const versions = new Map();
+    let tete = 0;
+    let copie;
+    let attendreLecture = null;
+    const lectures = [];
+    const appelsInattendus = [];
+    const projetsEtudes = [];
+    etudesPage.on("request", (req) => {
+      const path = new URL(req.url()).pathname;
+      if (req.resourceType() === "fetch" && /^\/projects(?:\/|$)/.test(path)) projetsEtudes.push(path);
+    });
+    await etudesPage.route((url) => url.pathname === racineEtudes || url.pathname.startsWith(racineEtudes + "/"), async (r) => {
+      const req = r.request();
+      const path = new URL(req.url()).pathname;
+      const method = req.method();
+      if (method === "GET" && path === racineEtudes) {
+        const studies = tete === 0 ? [] : [{ id, revision: tete, nom: versions.get(tete).configuration.cadre.nom }];
+        if (copie) studies.push({ id: copie.id, revision: 1, nom: copie.configuration.cadre.nom });
+        await r.fulfill({ json: { studies } });
+        return;
+      }
+      if (method === "POST" && path === racineEtudes) {
+        const { configuration, sources, creationId } = req.postDataJSON();
+        if (tete === 0) {
+          tete = 1;
+          versions.set(1, { id, revision: 1, configuration, sources });
+          await r.fulfill({ status: 201, json: { id, revision: 1 } });
+          return;
+        }
+        if (tete === 3 && !copie) {
+          copie = { id: "42", revision: 1, configuration, sources, creationId };
+          // L'écriture est engagée, mais la réponse reçue invite à retenter le même geste.
+          await r.fulfill({ status: 500, json: { error: "internal_error" } });
+          return;
+        }
+        if (copie?.creationId === creationId) {
+          await r.fulfill({ json: { id: copie.id, revision: 1 } });
+          return;
+        }
+      }
+      if (method === "PUT" && path === chemin) {
+        const { expectedRevision, configuration, sources } = req.postDataJSON();
+        if (expectedRevision !== tete) {
+          await r.fulfill({ status: 409, json: { error: "revision_conflict", revision: tete } });
+          return;
+        }
+        tete += 1;
+        versions.set(tete, {
+          id, revision: tete, configuration: { ...configuration, extension: { conservee: true } }, sources,
+        });
+        await r.fulfill({ json: { id, revision: tete } });
+        return;
+      }
+      const version = path.startsWith(chemin + "/versions/") ? Number(path.slice((chemin + "/versions/").length)) : null;
+      if (method === "GET" && (path === chemin || versions.has(version))) {
+        lectures.push(path);
+        if (attendreLecture) await attendreLecture;
+        await r.fulfill({ json: versions.get(version ?? tete) });
+        return;
+      }
+      appelsInattendus.push({ method, path });
+      await r.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+
+    const cadrer = etudesPage.locator(".analyse-sites");
+    const nom = cadrer.getByLabel("Nom de l’étude", { exact: true });
+    const sommaire = cadrer.locator("summary").filter({ hasText: /^Études$/ });
+    const panneau = sommaire.locator("xpath=..");
+    const choisir = panneau.getByLabel("Choisir une étude", { exact: true });
+    const enregistrer = panneau.getByRole("button", { name: "Enregistrer", exact: true });
+    const rouvrir = panneau.getByRole("button", { name: "Ouvrir", exact: true }).first();
+    const historique = panneau.getByRole("group", { name: "Historique des révisions", exact: true });
+    const etat = panneau.getByRole("status");
+    const action = async (method, path, clic) => {
+      const [response] = await Promise.all([
+        etudesPage.waitForResponse((r) => r.request().method() === method && new URL(r.url()).pathname === path),
+        clic(),
+      ]);
+      return response;
+    };
+    const saisir = async (valeur) => {
+      await nom.fill(valeur);
+      await cadrer.getByRole("button", { name: "Enregistrer le cadrage", exact: true }).click();
+    };
+    const attendreNom = async (attendu) => {
+      const champ = await nom.elementHandle();
+      try {
+        await etudesPage.waitForFunction(({ champ, attendu }) => champ.value === attendu, { champ, attendu });
+      } finally {
+        await champ.dispose();
+      }
+    };
+
+    await etudesPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
+    await sommaire.click();
+    const premierNom = "Étude de recette, première révision";
+    const premierBrouillon = "Saisie non confirmée, première révision";
+    const secondNom = "Étude de recette, deuxième révision";
+    await saisir(premierNom);
+    await nom.fill(premierBrouillon);
+    const creation = await action("POST", racineEtudes, () => enregistrer.click());
+    assert.equal(creation.status(), 201);
+    const corpsCreation = creation.request().postDataJSON();
+    assert.deepEqual(Object.keys(corpsCreation).sort(), ["configuration", "creationId", "sources"]);
+    assert.equal(typeof corpsCreation.creationId, "string");
+    assert.ok(corpsCreation.creationId.length);
+    assert.equal(corpsCreation.configuration.cadre.nom, premierNom);
+    assert.equal(corpsCreation.configuration.formulaire.nom, premierBrouillon);
+    assert.deepEqual(corpsCreation.sources, []);
+    await choisir.selectOption(id);
+
+    await saisir(secondNom);
+    const update = await action("PUT", chemin, () => enregistrer.click());
+    assert.equal(update.status(), 200);
+    const corpsUpdate = update.request().postDataJSON();
+    assert.deepEqual(Object.keys(corpsUpdate).sort(), ["configuration", "expectedRevision", "requestId", "sources"]);
+    assert.equal(corpsUpdate.expectedRevision, 1);
+    assert.equal(typeof corpsUpdate.requestId, "string");
+    assert.ok(corpsUpdate.requestId.length);
+    assert.equal(corpsUpdate.configuration.cadre.nom, secondNom);
+    assert.equal(corpsUpdate.configuration.formulaire.nom, secondNom);
+    assert.deepEqual(corpsUpdate.sources, []);
+
+    await etudesPage.reload();
+    await nom.waitFor();
+    assert.notEqual(await nom.inputValue(), secondNom, "L’ouverture d’une étude doit rester explicite après rechargement.");
+    await sommaire.click();
+    await choisir.selectOption(id);
+    assert.deepEqual(lectures, []);
+    const lecture = await action("GET", chemin, () => rouvrir.click());
+    assert.equal(lecture.status(), 200);
+    await attendreNom(secondNom);
+    await etat.filter({ hasText: /^Enregistré$/ }).waitFor();
+
+    await historique.getByLabel("Révision", { exact: true }).fill("1");
+    const lectureHistorique = await action("GET", chemin + "/versions/1", () =>
+      historique.getByRole("button", { name: "Ouvrir", exact: true }).click(),
+    );
+    assert.equal(lectureHistorique.status(), 200);
+    await attendreNom(premierBrouillon);
+    assert.equal((await action("GET", chemin, () => rouvrir.click())).status(), 200);
+    await attendreNom(secondNom);
+
+    // Une lecture entamée avant une saisie ne remplace pas cette dernière.
+    let libererLecture;
+    attendreLecture = new Promise((resolve) => { libererLecture = resolve; });
+    const envoiLecture = etudesPage.waitForRequest((r) => r.method() === "GET" && new URL(r.url()).pathname === chemin);
+    await rouvrir.click();
+    await envoiLecture;
+    await nom.fill("Saisie pendant la lecture");
+    libererLecture();
+    attendreLecture = null;
+    await etat.filter({ hasText: /^Lecture impossible\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), "Saisie pendant la lecture");
+
+    const nomLocal = "Saisie à conserver après le conflit";
+    await saisir(nomLocal);
+    const autreVersion = structuredClone(versions.get(2));
+    autreVersion.revision = 3;
+    autreVersion.configuration.cadre.nom = "Révision d’une autre session";
+    autreVersion.configuration.formulaire.nom = autreVersion.configuration.cadre.nom;
+    versions.set(3, autreVersion);
+    tete = 3;
+    const refus = await action("PUT", chemin, () => enregistrer.click());
+    assert.equal(refus.status(), 409);
+    const corpsRefus = refus.request().postDataJSON();
+    assert.equal(corpsRefus.expectedRevision, 2);
+    assert.ok(corpsRefus.requestId && corpsRefus.requestId !== corpsUpdate.requestId);
+    assert.equal(corpsRefus.configuration.cadre.nom, nomLocal);
+    assert.equal(corpsRefus.configuration.formulaire.nom, nomLocal);
+    assert.deepEqual(corpsRefus.configuration.extension, { conservee: true });
+    await etat.filter({ hasText: /^Conflit de révision\. Le brouillon est conservé\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), nomLocal);
+
+    const dupliquer = panneau.getByRole("button", { name: "Dupliquer", exact: true });
+    const premiereCopie = await action("POST", racineEtudes, () => dupliquer.click());
+    assert.equal(premiereCopie.status(), 500);
+    await etat.filter({ hasText: /^Enregistrement impossible\.$/ }).waitFor();
+    const repriseCopie = await action("POST", racineEtudes, () => dupliquer.click());
+    assert.equal(repriseCopie.status(), 200);
+    assert.equal(repriseCopie.request().postDataJSON().creationId, premiereCopie.request().postDataJSON().creationId);
+    assert.equal(repriseCopie.request().postDataJSON().configuration.formulaire.nom, nomLocal);
+    assert.deepEqual(repriseCopie.request().postDataJSON().configuration.extension, { conservee: true });
+    assert.equal(await nom.inputValue(), nomLocal);
+    assert.deepEqual(appelsInattendus, []);
+    assert.deepEqual(projetsEtudes, []);
+    console.log("Studio 05 L03A : sauvegarde, réouverture, historique et conservation de la saisie après conflit vérifiés.");
+  } finally {
+    await etudesPage.close();
+  }
   console.log(
     "Studio 05 : Console, sept onglets, cadrage, récit et dossier vérifiés.",
   );

@@ -1,0 +1,22 @@
+/** Libellés de persistance Studio 05, déjà présents dans le catalogue FR/EN. */
+export const MESSAGES_PERSISTANCE = {
+  etudes: "Études",
+  choisir: "Choisir une étude",
+  sansTitre: "Étude sans titre",
+  reessayer: "Réessayer",
+  historique: "Historique des révisions",
+  revision: "Révision",
+  ouvrir: "Ouvrir",
+  enregistrer: "Enregistrer",
+  enregistre: "Enregistré",
+  dupliquer: "Dupliquer",
+  operation: "Opération en cours…",
+  brouillon: "Brouillon de session",
+  conflit: "Conflit de révision. Le brouillon est conservé.",
+  chargement: "Chargement des études…",
+  erreurListe: "Erreur de chargement",
+  erreurEnregistrement: "Enregistrement impossible.",
+  refusEnregistrement: "Enregistrement refusé. Le brouillon reste non enregistré.",
+  erreurLecture: "Lecture impossible.",
+  etudeIndisponible: "Étude indisponible.",
+} as const;

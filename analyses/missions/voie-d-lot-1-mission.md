@@ -16,6 +16,14 @@ La source d'une lecture qualifiée se désigne par l'identifiant et l'empreinte 
 
 L03A rassemble la sauvegarde, la reprise et le conflit côté interface. L03B rassemble les références présentées et la consommation des formats de reprise et d'export. Ces répartitions restent des hypothèses. Le geste Globe vers Cadrer de L01 reste à qualifier en J0 en conservant la recette #800.
 
+## Suite L03A
+
+Le mandat L03A couvre l'enregistrement, la réouverture, l'historique et la conservation du brouillon en cas de conflit, sur le shell #800 et le contrat L02 corrigé. [Mandat](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516920) · [Correctif L02](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872804201)
+
+`AnalyseSites.tsx` raccorde le panneau `PersistanceEtude.tsx` dans Cadrer. `messages.ts` réutilise les textes FR/EN du catalogue. `independance.test.ts` vérifie l'usage du client API commun et l'absence d'écriture du brouillon dans le navigateur. La recette `apps/web/e2e/studio05-analyse-sites.mjs` couvre la création, une révision suivante, la réouverture explicite, la lecture historique, une réponse tardive, un conflit et le rejeu de la duplication.
+
+Valider que le cadrage et la saisie en cours sont restaurés séparément. Une réponse tardive doit préserver les modifications saisies pendant l'ouverture. Un conflit doit préserver la saisie locale. Une révision historique peut servir de brouillon pour une autre étude. L'identifiant de demande est réutilisé si la même écriture est retentée après une réponse incertaine. La résolution des déclarations de source de l'ancien registre reste dans L03B.
+
 ## Preuves requises
 
 | ID | Vérification |

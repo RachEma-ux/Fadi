@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Globe, { lireGeo } from "./Globe";
+import { PersistanceEtude } from "./PersistanceEtude";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import {
@@ -110,6 +111,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   });
   const [importation, setImportation] = useState<Configuration | null>(null),
     [erreur, setErreur] = useState("");
+  const [clePersistance, setClePersistance] = useState(0);
   const config: Configuration = {
     schema: "studio05-brouillon/1",
     cadre,
@@ -122,9 +124,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     couleurs,
     recit,
   };
-  function appliquerImport(c: Configuration) {
+  function appliquerImport(c: Configuration, formulaire = c.cadre) {
     setCadre(c.cadre);
-    setForm(c.cadre);
+    setForm(formulaire);
     setRevision(c.revision);
     setReferences(c.references);
     setPoids(c.poids);
@@ -277,7 +279,10 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                     <strong>{importation.cadre.nom}</strong>
                     <button
                       type="button"
-                      onClick={() => appliquerImport(importation)}
+                      onClick={() => {
+                        appliquerImport(importation);
+                        setClePersistance(cle => cle + 1);
+                      }}
                     >
                       Remplacer le brouillon
                     </button>
@@ -558,6 +563,15 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             </article>
           </>
         )}
+        <PersistanceEtude
+          key={clePersistance}
+          visible={onglet === "cadrer"}
+          configuration={{ ...config, formulaire: form, famille }}
+          restaurer={c => {
+            appliquerImport(c, c.formulaire ?? c.cadre);
+            if (c.famille !== undefined) setFamille(c.famille);
+          }}
+        />
       </div>
     </section>
   );
