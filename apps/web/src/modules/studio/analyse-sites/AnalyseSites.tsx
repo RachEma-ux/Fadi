@@ -1,15 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { lireConfigurationStudio05, type ConfigurationStudio05 } from "@parcours/domain-model";
 import Globe, { lireGeo } from "./Globe";
-import { PersistanceEtude } from "./PersistanceEtude";
+import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
+import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
-import {
-  lireConfiguration,
-  type Configuration,
-  type Reference,
-} from "./configuration";
+import type { Configuration, Reference } from "./configuration";
 import "./analyse-sites.css";
 
 const initial = {
@@ -93,7 +91,8 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const [cadre, setCadre] = useState(initial),
     [form, setForm] = useState(initial);
   const [revision, setRevision] = useState(0),
-    [famille, setFamille] = useState(8);
+    [familleChoisie, setFamille] = useState<number>();
+  const famille = familleChoisie ?? 8;
   const [mode, setMode] = useState<string>("Environnemental"),
     [vue, setVue] = useState<string>("Perspective");
   const [poids, setPoids] = useState([35, 30, 20, 15]),
@@ -109,9 +108,14 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     Eau: "#b5d3d6",
     Voirie: "#e5e2db",
   });
-  const [importation, setImportation] = useState<Configuration | null>(null),
+  const [importation, setImportation] = useState<ConfigurationStudio05 | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
+  const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
+  const [exportEnCours, definirExportEnCours] = useState(false);
+  const [erreurExport, setErreurExport] = useState("");
+  const [impression, setImpression] = useState<Configuration | null>(null);
+  const requeteExport = useRef<AbortController | null>(null);
   const config: Configuration = {
     schema: "studio05-brouillon/1",
     cadre,
@@ -124,6 +128,64 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     couleurs,
     recit,
   };
+  const brouillon = {
+    ...config,
+    formulaire: form,
+    ...(familleChoisie === undefined ? {} : { famille: familleChoisie }),
+  };
+  const dossier = impression ?? config;
+
+  useLayoutEffect(() => {
+    definirExportEnCours(false);
+    setErreurExport("");
+    setImpression(null);
+    return () => {
+      requeteExport.current?.abort();
+      requeteExport.current = null;
+    };
+  }, [onglet, versionLiee]);
+
+  useEffect(() => {
+    if (onglet !== "livrer" || !impression) return;
+    const terminer = () => setImpression(null);
+    window.addEventListener("afterprint", terminer, { once: true });
+    window.print();
+    return () => window.removeEventListener("afterprint", terminer);
+  }, [onglet, impression]);
+
+  function exporterBrouillon() {
+    const liees = new Set(versionLiee?.sources.map(source => source.id));
+    exporter("studio-05-brouillon.json", {
+      ...brouillon,
+      references: brouillon.references.filter(reference => !liees.has(reference.id)),
+      statut: M.brouillonNonExporte,
+    });
+  }
+
+  async function transmettreRevision(action: "exporter" | "imprimer") {
+    if (!versionLiee || requeteExport.current) return;
+    const controleur = new AbortController();
+    requeteExport.current = controleur;
+    definirExportEnCours(true);
+    setErreurExport("");
+    try {
+      const revision = await lireRevisionExportable(versionLiee, controleur.signal);
+      if (controleur.signal.aborted) return;
+      if (action === "imprimer") {
+        setImpression(revision.configuration);
+      } else {
+        exporter("studio-05-revision-" + revision.revision + ".json", revision);
+      }
+    } catch {
+      if (!controleur.signal.aborted) setErreurExport(M.erreurExport);
+    } finally {
+      if (requeteExport.current === controleur) {
+        requeteExport.current = null;
+        definirExportEnCours(false);
+      }
+    }
+  }
+
   function appliquerImport(c: Configuration, formulaire = c.cadre) {
     setCadre(c.cadre);
     setForm(formulaire);
@@ -262,7 +324,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                         if (file.size > 2_000_000)
                           throw Error("Fichier trop volumineux.");
                         setImportation(
-                          lireConfiguration(JSON.parse(await file.text())),
+                          lireConfigurationStudio05(JSON.parse(await file.text())),
                         );
                       } catch {
                         setErreur(
@@ -280,7 +342,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                     <button
                       type="button"
                       onClick={() => {
-                        appliquerImport(importation);
+                        appliquerImport(importation, importation.formulaire ?? importation.cadre);
+                        setFamille(importation.famille);
+                        setVersionLiee(null);
                         setClePersistance(cle => cle + 1);
                       }}
                     >
@@ -530,30 +594,40 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           <>
             <h1>Un dossier que l’on peut relire.</h1>
             <div className="as-tools">
-              <button onClick={() => exporter("studio-05.json", config)}>
-                Exporter la configuration JSON
+              <button type="button" onClick={exporterBrouillon}>
+                {M.exporterBrouillon}
               </button>
-              <button onClick={() => window.print()}>
-                Imprimer le dossier
-              </button>
+              {versionLiee && (
+                <>
+                  <span>{M.revision} {versionLiee.revision}</span>
+                  <button type="button" disabled={exportEnCours} onClick={() => void transmettreRevision("exporter")}>
+                    {M.exporterRevision}
+                  </button>
+                  <button type="button" disabled={exportEnCours || impression !== null} onClick={() => void transmettreRevision("imprimer")}>
+                    {M.imprimer}
+                  </button>
+                </>
+              )}
             </div>
-            <article className="as-paper" translate="no">
+            {erreurExport && <p role="alert">{erreurExport}</p>}
+            {impression === null && <p>{M.brouillonNonExporte}</p>}
+            <article className="as-paper" data-impression-revision={impression ? "" : undefined} translate="no">
               <small>STUDIO 05</small>
-              <h2>{cadre.nom || "Étude sans titre"}</h2>
-              <p>{cadre.question}</p>
+              <h2>{dossier.cadre.nom || "Étude sans titre"}</h2>
+              <p>{dossier.cadre.question}</p>
               <p>
-                {cadre.territoire} · {cadre.phase}
+                {dossier.cadre.territoire} · {dossier.cadre.phase}
               </p>
               <h3>Sources retenues</h3>
               <ul>
-                {references.map((r) => (
+                {dossier.references.map((r) => (
                   <li key={r.id}>
                     {r.titre} · {r.id} · {r.empreinte}
                   </li>
                 ))}
               </ul>
               <h3>Récit</h3>
-              {recit.map((c, i) => (
+              {dossier.recit.map((c, i) => (
                 <p key={i}>
                   {c.titre} · {c.mode} · {c.vue}
                 </p>
@@ -566,10 +640,11 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
         <PersistanceEtude
           key={clePersistance}
           visible={onglet === "cadrer"}
-          configuration={{ ...config, formulaire: form, famille }}
+          configuration={brouillon}
+          lier={setVersionLiee}
           restaurer={c => {
             appliquerImport(c, c.formulaire ?? c.cadre);
-            if (c.famille !== undefined) setFamille(c.famille);
+            setFamille(c.famille);
           }}
         />
       </div>

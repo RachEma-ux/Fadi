@@ -190,15 +190,33 @@ try {
   const etudesPage = await browser.newPage({ serviceWorkers: "block" });
   try {
     await servicesDeRecette(etudesPage);
+    await etudesPage.addInitScript(() => {
+      window.impressionsStudio05 = [];
+      window.print = () => {
+        window.impressionsStudio05.push(document.querySelector("[data-impression-revision]")?.textContent ?? null);
+        window.dispatchEvent(new Event("afterprint"));
+      };
+    });
     const racineEtudes = "/studio05/api/studies";
     const id = "41";
     const chemin = racineEtudes + "/" + id;
+    const idLiee = "51";
+    const cheminLiee = racineEtudes + "/" + idLiee;
     const versions = new Map();
+    const versionsLiees = new Map();
+    const sourcesLiees = [
+      { id: "version-liee-b", revision: "b".repeat(64) },
+      { id: "version-liee-a", revision: "a".repeat(64) },
+    ];
+    let retrait = false;
     let tete = 0;
-    let copie;
+    const copies = new Map();
     let attendreLecture = null;
     const lectures = [];
+    const exportations = [];
+    const telechargements = [];
     const appelsInattendus = [];
+    etudesPage.on("download", (fichier) => telechargements.push(fichier.suggestedFilename()));
     const projetsEtudes = [];
     etudesPage.on("request", (req) => {
       const path = new URL(req.url()).pathname;
@@ -210,7 +228,13 @@ try {
       const method = req.method();
       if (method === "GET" && path === racineEtudes) {
         const studies = tete === 0 ? [] : [{ id, revision: tete, nom: versions.get(tete).configuration.cadre.nom }];
-        if (copie) studies.push({ id: copie.id, revision: 1, nom: copie.configuration.cadre.nom });
+        if (versionsLiees.size) {
+          const revision = versionsLiees.size;
+          studies.push({ id: idLiee, revision, nom: versionsLiees.get(revision).configuration.cadre.nom });
+        }
+        for (const copie of copies.values()) {
+          studies.push({ id: copie.id, revision: 1, nom: copie.configuration.cadre.nom });
+        }
         await r.fulfill({ json: { studies } });
         return;
       }
@@ -219,19 +243,33 @@ try {
         if (tete === 0) {
           tete = 1;
           versions.set(1, { id, revision: 1, configuration, sources });
+          const liee = structuredClone(configuration);
+          liee.references = [{ id: sourcesLiees[1].id, titre: "Source qualifiée", empreinte: sourcesLiees[1].revision }];
+          for (const revision of [1, 2]) {
+            const variante = {
+              ...liee,
+              cadre: { ...liee.cadre, nom: "Étude avec sources, cadrage " + revision },
+              formulaire: { ...liee.formulaire, nom: "Étude avec sources, formulaire " + revision },
+            };
+            versionsLiees.set(revision, { id: idLiee, revision, configuration: variante, sources: sourcesLiees });
+          }
           await r.fulfill({ status: 201, json: { id, revision: 1 } });
           return;
         }
-        if (tete === 3 && !copie) {
-          copie = { id: "42", revision: 1, configuration, sources, creationId };
+        const precedente = copies.get(creationId);
+        if (precedente) {
+          await r.fulfill({ json: { id: precedente.id, revision: 1 } });
+          return;
+        }
+        const copie = { id: String(42 + copies.size), revision: 1, configuration, sources };
+        copies.set(creationId, copie);
+        if (copies.size === 1) {
           // L'écriture est engagée, mais la réponse reçue invite à retenter le même geste.
           await r.fulfill({ status: 500, json: { error: "internal_error" } });
           return;
         }
-        if (copie?.creationId === creationId) {
-          await r.fulfill({ json: { id: copie.id, revision: 1 } });
-          return;
-        }
+        await r.fulfill({ status: 201, json: { id: copie.id, revision: 1 } });
+        return;
       }
       if (method === "PUT" && path === chemin) {
         const { expectedRevision, configuration, sources } = req.postDataJSON();
@@ -246,10 +284,47 @@ try {
         await r.fulfill({ json: { id, revision: tete } });
         return;
       }
+      if (path === cheminLiee && method === "PUT") {
+        if (retrait) {
+          await r.fulfill({ status: 422, json: { error: "source_reference_unavailable" } });
+          return;
+        }
+        const { expectedRevision, configuration, sources } = req.postDataJSON();
+        if (expectedRevision !== versionsLiees.size) {
+          await r.fulfill({ status: 409, json: { error: "revision_conflict", revision: versionsLiees.size } });
+          return;
+        }
+        const revision = versionsLiees.size + 1;
+        versionsLiees.set(revision, { id: idLiee, revision, configuration, sources });
+        await r.fulfill({ json: { id: idLiee, revision } });
+        return;
+      }
+      if (method === "GET" && path.endsWith("/export")) {
+        exportations.push(path);
+        const match = path.match(/\/studies\/(\d+)\/versions\/(\d+)\/export$/);
+        if (match?.[1] === idLiee) {
+          await r.fulfill({ status: 422, json: { error: "source_reference_unavailable" } });
+          return;
+        }
+        if (match?.[1] === id && versions.has(Number(match[2]))) {
+          await r.fulfill({ json: versions.get(Number(match[2])) });
+          return;
+        }
+      }
+      if (method === "GET" && (path === cheminLiee || path.startsWith(cheminLiee + "/versions/"))) {
+        if (retrait) {
+          await r.fulfill({ status: 422, json: { error: "source_reference_unavailable" } });
+          return;
+        }
+        const revision = path === cheminLiee ? versionsLiees.size : Number(path.slice((cheminLiee + "/versions/").length));
+        const stockee = versionsLiees.get(revision);
+        await r.fulfill(stockee ? { json: stockee } : { status: 404, json: { error: "not_found" } });
+        return;
+      }
       const version = path.startsWith(chemin + "/versions/") ? Number(path.slice((chemin + "/versions/").length)) : null;
       if (method === "GET" && (path === chemin || versions.has(version))) {
         lectures.push(path);
-        if (attendreLecture) await attendreLecture;
+        if (attendreLecture && !(await attendreLecture)) return;
         await r.fulfill({ json: versions.get(version ?? tete) });
         return;
       }
@@ -266,12 +341,20 @@ try {
     const rouvrir = panneau.getByRole("button", { name: "Ouvrir", exact: true }).first();
     const historique = panneau.getByRole("group", { name: "Historique des révisions", exact: true });
     const etat = panneau.getByRole("status");
+    const apercu = panneau.locator('article[aria-label="Lecture seule"]');
     const action = async (method, path, clic) => {
       const [response] = await Promise.all([
         etudesPage.waitForResponse((r) => r.request().method() === method && new URL(r.url()).pathname === path),
         clic(),
       ]);
       return response;
+    };
+    const lireTelechargement = async (fichier) => {
+      let texte = "";
+      const flux = await fichier.createReadStream();
+      flux.setEncoding("utf8");
+      for await (const morceau of flux) texte += morceau;
+      return JSON.parse(texte);
     };
     const saisir = async (valeur) => {
       await nom.fill(valeur);
@@ -343,13 +426,59 @@ try {
     await rouvrir.click();
     await envoiLecture;
     await nom.fill("Saisie pendant la lecture");
-    libererLecture();
+    libererLecture(true);
     attendreLecture = null;
     await etat.filter({ hasText: /^Lecture impossible\.$/ }).waitFor();
     assert.equal(await nom.inputValue(), "Saisie pendant la lecture");
 
-    const nomLocal = "Saisie à conserver après le conflit";
+    const navigation = cadrer.getByRole("navigation");
+    await navigation.getByRole("link", { name: /Livrer/ }).click();
+    const imprimer = cadrer.getByRole("button", { name: "Imprimer le dossier", exact: true });
+    const exporterRevision = cadrer.getByRole("button", { name: "Exporter la révision JSON", exact: true });
+    const exporterBrouillon = cadrer.getByRole("button", { name: "Exporter le brouillon JSON", exact: true });
+    const cheminExport = chemin + "/versions/2/export";
+    assert.equal((await action("GET", cheminExport, () => imprimer.click())).status(), 200);
+    await etudesPage.waitForFunction(() => window.impressionsStudio05.length === 1);
+    const impressions = await etudesPage.evaluate(() => window.impressionsStudio05);
+    assert.match(impressions[0], /Étude de recette, deuxième révision/);
+    assert.doesNotMatch(impressions[0], /Saisie pendant la lecture/);
+    const [fichierRevision, exportRevision] = await Promise.all([
+      etudesPage.waitForEvent("download"),
+      action("GET", cheminExport, () => exporterRevision.click()),
+    ]);
+    assert.equal(exportRevision.status(), 200);
+    assert.equal(fichierRevision.suggestedFilename(), "studio-05-revision-2.json");
+    assert.deepEqual(await lireTelechargement(fichierRevision), versions.get(2));
+
+    await navigation.getByRole("link", { name: /Cadrer/ }).click();
+    await choisir.selectOption(id);
+    const interrompreLecture = async (abandonner, revenir) => {
+      let liberer;
+      attendreLecture = new Promise((resolve) => { liberer = resolve; });
+      const ouverte = etudesPage.waitForRequest((r) => r.method() === "GET" && new URL(r.url()).pathname === chemin);
+      await rouvrir.click();
+      await ouverte;
+      const annulation = etudesPage.waitForEvent("requestfailed", {
+        predicate: (r) => r.method() === "GET" && new URL(r.url()).pathname === chemin,
+      });
+      await abandonner();
+      await annulation;
+      liberer(false);
+      attendreLecture = null;
+      await revenir();
+      await choisir.selectOption(id);
+      assert.equal(await nom.inputValue(), "Saisie pendant la lecture");
+    };
+    await interrompreLecture(() => sommaire.click(), () => sommaire.click());
+    await interrompreLecture(
+      () => navigation.getByRole("link", { name: /Analyser/ }).click(),
+      () => navigation.getByRole("link", { name: /Cadrer/ }).click(),
+    );
+
+    const nomLocal = "Cadrage à conserver après le conflit";
+    const formulaireLocal = "Saisie à conserver après le conflit";
     await saisir(nomLocal);
+    await nom.fill(formulaireLocal);
     const autreVersion = structuredClone(versions.get(2));
     autreVersion.revision = 3;
     autreVersion.configuration.cadre.nom = "Révision d’une autre session";
@@ -362,10 +491,41 @@ try {
     assert.equal(corpsRefus.expectedRevision, 2);
     assert.ok(corpsRefus.requestId && corpsRefus.requestId !== corpsUpdate.requestId);
     assert.equal(corpsRefus.configuration.cadre.nom, nomLocal);
-    assert.equal(corpsRefus.configuration.formulaire.nom, nomLocal);
+    assert.equal(corpsRefus.configuration.formulaire.nom, formulaireLocal);
     assert.deepEqual(corpsRefus.configuration.extension, { conservee: true });
     await etat.filter({ hasText: /^Conflit de révision\. Le brouillon est conservé\.$/ }).waitFor();
-    assert.equal(await nom.inputValue(), nomLocal);
+    assert.equal(await nom.inputValue(), formulaireLocal);
+    const saisiePoursuivie = "Saisie poursuivie après le conflit";
+    await nom.fill(saisiePoursuivie);
+    const revision = historique.getByLabel("Révision", { exact: true });
+    assert.equal(await revision.getAttribute("max"), "3");
+
+    // Le GET de tête annonce une nouvelle version même lorsque la liste est encore à r3.
+    const nouvelleTete = structuredClone(autreVersion);
+    nouvelleTete.revision = 4;
+    nouvelleTete.configuration.cadre.nom = "Révision suivante d’une autre session";
+    nouvelleTete.configuration.formulaire.nom = nouvelleTete.configuration.cadre.nom;
+    versions.set(4, nouvelleTete);
+    tete = 4;
+    const lectureConcurrente = await action("GET", chemin, () => rouvrir.click());
+    assert.equal(lectureConcurrente.status(), 200);
+    await apercu.getByRole("heading", { name: "Lecture seule / Révision 4" }).waitFor();
+    assert.match(await apercu.innerText(), /Révision suivante d’une autre session/);
+    assert.equal(await revision.getAttribute("max"), "4");
+    assert.equal(await nom.inputValue(), saisiePoursuivie);
+    assert.equal(await cadrer.locator("header").getByRole("link", { name: nomLocal }).count(), 1);
+
+    await revision.fill("1");
+    const lectureAncienne = await action("GET", chemin + "/versions/1", () =>
+      historique.getByRole("button", { name: "Ouvrir", exact: true }).click(),
+    );
+    assert.equal(lectureAncienne.status(), 200);
+    await apercu.getByRole("heading", { name: "Lecture seule / Révision 1" }).waitFor();
+    assert.match(await apercu.innerText(), /Saisie non confirmée, première révision/);
+    assert.equal(await nom.inputValue(), saisiePoursuivie);
+    await apercu.getByRole("button", { name: "Annuler", exact: true }).click();
+    await apercu.waitFor({ state: "hidden" });
+    assert.equal(await nom.inputValue(), saisiePoursuivie);
 
     const dupliquer = panneau.getByRole("button", { name: "Dupliquer", exact: true });
     const premiereCopie = await action("POST", racineEtudes, () => dupliquer.click());
@@ -374,9 +534,105 @@ try {
     const repriseCopie = await action("POST", racineEtudes, () => dupliquer.click());
     assert.equal(repriseCopie.status(), 200);
     assert.equal(repriseCopie.request().postDataJSON().creationId, premiereCopie.request().postDataJSON().creationId);
-    assert.equal(repriseCopie.request().postDataJSON().configuration.formulaire.nom, nomLocal);
+    assert.equal(repriseCopie.request().postDataJSON().configuration.cadre.nom, nomLocal);
+    assert.equal(repriseCopie.request().postDataJSON().configuration.formulaire.nom, saisiePoursuivie);
     assert.deepEqual(repriseCopie.request().postDataJSON().configuration.extension, { conservee: true });
-    assert.equal(await nom.inputValue(), nomLocal);
+    assert.equal(await nom.inputValue(), saisiePoursuivie);
+
+    const copiesHistoriques = [];
+    for (const indice of [0, 1]) {
+      await navigation.getByRole("link", { name: /Analyser/ }).click();
+      await cadrer.locator("#as-liste-familles").getByRole("button").nth(indice).click();
+      await navigation.getByRole("link", { name: /Cadrer/ }).click();
+      await choisir.selectOption(id);
+      await revision.fill("1");
+      const lecture = await action("GET", chemin + "/versions/1", () =>
+        historique.getByRole("button", { name: "Ouvrir", exact: true }).click(),
+      );
+      assert.equal(lecture.status(), 200);
+      await attendreNom(premierBrouillon);
+      const duplication = await action("POST", racineEtudes, () => dupliquer.click());
+      assert.equal(duplication.status(), 201);
+      await etat.filter({ hasText: /^Enregistré$/ }).waitFor();
+      copiesHistoriques.push(duplication.request().postDataJSON().configuration);
+    }
+    assert.equal(Object.hasOwn(copiesHistoriques[0], "famille"), false);
+    assert.deepEqual(copiesHistoriques[0], copiesHistoriques[1]);
+
+    await choisir.selectOption(idLiee);
+    await revision.fill("1");
+    const histoireLiee = await action("GET", cheminLiee + "/versions/1", () =>
+      historique.getByRole("button", { name: "Ouvrir", exact: true }).click(),
+    );
+    assert.equal(histoireLiee.status(), 200);
+    await attendreNom("Étude avec sources, formulaire 1");
+    const copieLiee = await action("POST", racineEtudes, () => dupliquer.click());
+    assert.equal(copieLiee.status(), 201);
+    assert.deepEqual(copieLiee.request().postDataJSON().sources, sourcesLiees);
+    assert.deepEqual(copieLiee.request().postDataJSON().configuration.references,
+      versionsLiees.get(1).configuration.references);
+    await etat.filter({ hasText: /^Enregistré$/ }).waitFor();
+
+    await choisir.selectOption(idLiee);
+    assert.equal((await action("GET", cheminLiee, () => rouvrir.click())).status(), 200);
+    await attendreNom("Étude avec sources, formulaire 2");
+    await saisir("Cadrage avec sources enregistré");
+    const miseAJourLiee = await action("PUT", cheminLiee, () => enregistrer.click());
+    assert.equal(miseAJourLiee.status(), 200);
+    assert.equal(miseAJourLiee.request().postDataJSON().expectedRevision, 2);
+    assert.deepEqual(miseAJourLiee.request().postDataJSON().sources, sourcesLiees);
+    await etat.filter({ hasText: /^Enregistré$/ }).waitFor();
+    const nomBrouillonExporte = "Formulaire pour l’aller-retour local";
+    await nom.fill(nomBrouillonExporte);
+
+    await navigation.getByRole("link", { name: /Livrer/ }).click();
+    await etudesPage.emulateMedia({ media: "print" });
+    assert.equal(await cadrer.locator(".as-paper").evaluate(el => getComputedStyle(el).visibility), "hidden");
+    await etudesPage.emulateMedia({ media: null });
+    const interdit = cheminLiee + "/versions/3/export";
+    const nbTelechargements = telechargements.length;
+    for (const bouton of [exporterRevision, imprimer]) {
+      const refusExport = await action("GET", interdit, () => bouton.click());
+      assert.equal(refusExport.status(), 422);
+      await cadrer.getByRole("alert").filter({ hasText: /^Export impossible\.$/ }).waitFor();
+    }
+    assert.equal(telechargements.length, nbTelechargements);
+    assert.deepEqual(await etudesPage.evaluate(() => window.impressionsStudio05), impressions);
+    const nbExportations = exportations.length;
+    const [fichierBrouillon] = await Promise.all([etudesPage.waitForEvent("download"), exporterBrouillon.click()]);
+    assert.equal(fichierBrouillon.suggestedFilename(), "studio-05-brouillon.json");
+    const documentBrouillon = await lireTelechargement(fichierBrouillon);
+    assert.equal(documentBrouillon.statut, "Brouillon, non exporté");
+    assert.equal(documentBrouillon.cadre.nom, "Cadrage avec sources enregistré");
+    assert.equal(documentBrouillon.formulaire.nom, nomBrouillonExporte);
+    assert.deepEqual(documentBrouillon.references, []);
+    assert.equal(exportations.length, nbExportations);
+
+    await navigation.getByRole("link", { name: /Cadrer/ }).click();
+    await choisir.selectOption(idLiee);
+    retrait = true;
+    await saisir("Cadrage local après retrait");
+    await nom.fill("Formulaire local après retrait");
+    const lieeRetiree = await action("PUT", cheminLiee, () => enregistrer.click());
+    assert.equal(lieeRetiree.status(), 422);
+    assert.equal(lieeRetiree.request().postDataJSON().expectedRevision, 3);
+    await etat.filter({ hasText: /^Enregistrement refusé\. Le brouillon reste non enregistré\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire local après retrait");
+    assert.equal((await action("GET", cheminLiee, () => rouvrir.click())).status(), 422);
+    await etat.filter({ hasText: /^Étude indisponible\.$/ }).waitFor();
+    assert.equal(await nom.inputValue(), "Formulaire local après retrait");
+    assert.equal(await cadrer.locator("header").getByRole("link", { name: "Cadrage local après retrait" }).count(), 1);
+
+    await cadrer.getByLabel("Importer une configuration").setInputFiles({
+      name: "studio-05-brouillon.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(documentBrouillon)),
+    });
+    await cadrer.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
+    await attendreNom(nomBrouillonExporte);
+    assert.equal(await cadrer.locator("header").getByRole("link", { name: "Cadrage avec sources enregistré" }).count(), 1);
+    assert.equal(await panneau.evaluate(el => el.open), false);
+
     assert.deepEqual(appelsInattendus, []);
     assert.deepEqual(projetsEtudes, []);
     console.log("Studio 05 L03A : sauvegarde, réouverture, historique et conservation de la saisie après conflit vérifiés.");
