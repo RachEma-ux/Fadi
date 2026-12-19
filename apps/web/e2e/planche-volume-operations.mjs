@@ -85,11 +85,17 @@ try{
   const j=await pas();
   const menu=liste.getByRole("combobox");
   const avant=await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele()));
-  let liberer;
-  const suspension=new Promise(r=>{liberer=r;});
-  const motif=/reduction-maillage\.worker(?:[^/]*)(?:\?.*)?$/;
-  const retenir=async route=>{await suspension;await route.continue().catch(()=>{});};
-  await c.route(motif,retenir);
+  // E-16 (rouge de main dd70cbcc) : retenir le script du travailleur par c.route ne tenait pas toujours (la requête d'un
+  // Worker dédié peut passer avant l'interception), le calcul aboutissait et la ligne disparaissait sous le clic. Les
+  // messages envoyés au travailleur « fadi-planche-volume » sont donc gardés dans la page jusqu'à la libération : le
+  // calcul ne peut pas aboutir avant l'annulation, quel que soit le cache du script.
+  await p.evaluate(()=>{
+    const Origine=window.Worker, attente=[];
+    window.__libererVolume=()=>{window.Worker=Origine;for(const envoyer of attente.splice(0))envoyer();};
+    window.Worker=class extends Origine{constructor(url,options){super(url,options);
+      if(options?.name==="fadi-planche-volume"){const envoyer=this.postMessage.bind(this);this.postMessage=(...a)=>{attente.push(()=>envoyer(...a));};}}};
+  });
+  const liberer=()=>p.evaluate(()=>window.__libererVolume?.()).catch(()=>{});
   try {
     await menu.selectOption("intersection");
     await p.locator("[data-planche-volume-apercu-provisoire]").waitFor();
@@ -97,7 +103,7 @@ try{
     await p.locator("[data-planche-volume-apercu-provisoire]").waitFor({state:"hidden"});
     assert.equal(await pas(),j);
     assert.equal(await p.evaluate(()=>JSON.stringify(window.fadiPlanche.modele())),avant);
-  }finally{liberer();await c.unroute(motif,retenir);}
+  }finally{await liberer();}
   await menu.selectOption("intersection");
   await p.waitForFunction(i=>window.fadiPlanche.pas()===i+1,j);
   assert.equal(await menu.inputValue(),"intersection");
