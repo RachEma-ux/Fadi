@@ -34,6 +34,8 @@ import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
+import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
+import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
 import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
@@ -45,7 +47,7 @@ import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, traiterUneExecution } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
-import { expirerExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -156,7 +158,8 @@ async function principal(): Promise<void> {
     console.log(`Déposé : depot/${d.fichier.nom} (${r.taille} octets, SHA-256 ${r.empreinte}).`);
     return;
   }
-  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  // Pool réglé et surveillé (B0e) : une coupure de la base n'arrête plus le processus sur un « error » non écouté.
+  const pool = surveillerPool(new Pool(optionsPoolTravailleur(process.env["DATABASE_URL"], "fadi-terrain")), "fadi-terrain");
   try {
     if (process.argv.includes("--acquisitions")) {
       // Travailleur des plans d'acquisition (SU-5) : la porte est réévaluée sur les conditions en base avant chaque exécution.
@@ -172,16 +175,14 @@ async function principal(): Promise<void> {
           importerDistant: (c, d, o) => importerTerrainDistant(c, d, o),
         })] : []),
       ];
-      const client = await pool.connect();
-      try {
-        do {
+      // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
+      await boucleTravailleur({
+        continu: pause > 0, pauseMs: Math.max(5, pause) * 1000,
+        tour: () => avecConnexion(pool, async (client) => {
           let issue;
           while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche, renouvellement: pool })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
-          if (pause > 0) await new Promise((r) => setTimeout(r, Math.max(5, pause) * 1000));
-        } while (pause > 0);
-      } finally {
-        client.release();
-      }
+        }),
+      });
       return;
     }
     if (argument("importer")) {
@@ -267,21 +268,34 @@ async function principal(): Promise<void> {
     if (process.argv.includes("--exports") || process.argv.includes("--continu")) {
       const pause = Number(argument("continu") ?? 30);
       const continu = process.argv.includes("--continu");
-      const client = await pool.connect();
-      try {
-        do {
+      // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
+      await boucleTravailleur({
+        continu, pauseMs: Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000,
+        tour: () => avecConnexion(pool, async (client) => {
           let n = 0;
           if (continu) for (const id of await versionsATraiter(client)) {
-            try { await traiterVersion(client, stockage(), id, null); console.log(`Traitée : ${id}`); } catch (e) { console.error(`Échec du traitement ${id} : ${(e as Error).message}`); }
+            try { await traiterVersion(client, stockage(), id, null); console.log(`Traitée : ${id}`); } catch (e) {
+              // La perte de la base interrompt le tour (repris) au lieu d'être comptée comme un échec du traitement.
+              if (connexionPerdue(e)) throw e;
+              console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
+            }
           }
-          while (await traiterUnExport(client, stockage())) n++;
+          // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
+          // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
+          // exports du tour (revue de Codex A sur #753).
+          try {
+            const orphelins = await reconcilierExports(client, stockage());
+            if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
+          } catch (e) {
+            if (connexionPerdue(e)) throw e;
+            console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
+          }
+          // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
+          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
-          if (continu) await new Promise((r) => setTimeout(r, Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000));
-        } while (continu);
-      } finally {
-        client.release();
-      }
+        }),
+      });
       return;
     }
     if (argument("decider")) {

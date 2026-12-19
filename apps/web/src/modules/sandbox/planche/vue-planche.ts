@@ -466,6 +466,7 @@ export class VuePlanche {
   private facesApercuEscalier: FacesApercuEscalier | null = null;
   private readonly groupeBaieMontree = new THREE.Group();
   private marqueBaie: Etiquette[] = [];
+  private marquesContourC24: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -1161,6 +1162,11 @@ export class VuePlanche {
     return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
   }
 
+  /** Altitude (z le plus bas, m) de chaque face rendue : identité de la face par niveau (recette, revue #760). */
+  altitudesFacesRendues(): number[] {
+    return this.geometrie.faces.map((f) => Math.min(...f.exterieur.map((p) => p.z)));
+  }
+
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
   facesRendues(): number {
     return this.geometrie.faces.length;
@@ -1555,6 +1561,16 @@ export class VuePlanche {
    * poignées (glisser une poignée règle la boîte, le coin opposé reste fixe). `null` efface. Rien n'est visé par les
    * outils : l'accrochage aux points mesurés passe par le contexte des outils.
    */
+  /** Recette (#771) : identifiants des références dessinées dans la vue. */
+  referencesDessinees(): string[] {
+    return this.groupeReferences.children.flatMap((e) => (typeof e.userData["reference"] === "string" ? [e.userData["reference"] as string] : []));
+  }
+
+  /** Recette (#771) : un nuage de points est-il posé dans la vue ? */
+  nuageDessine(): boolean {
+    return this.nuage !== null;
+  }
+
   poserNuage(n: NuageVue | null): void {
     this.nuage = n;
     this.dessinerNuage(n?.boite ?? null);
@@ -2523,6 +2539,21 @@ export class VuePlanche {
     this.rendre();
   }
 
+  poserMarquesContourC24(points: readonly { readonly point: Vec3; readonly titre: string }[]): void {
+    for (const x of this.marquesContourC24) x.el.remove();
+    this.marquesContourC24 = points.map(({point,titre}) => {
+      const el=document.createElement("div");
+      el.className="planche-marque-baie";
+      el.dataset["plancheContourOuvert"]=titre;
+      el.textContent=titre;
+      el.setAttribute("aria-hidden","true");
+      el.style.pointerEvents="none";
+      this.etiquettesDom.append(el);
+      return {el,point};
+    });
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -2539,7 +2570,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
@@ -3313,6 +3344,16 @@ export class VuePlanche {
 
   /** Hauteur d'œil (m) : altitude de la caméra. */
   /** Position de la caméra et champ de vision (instrumentation de la recette). */
+  /** Plan de découpe avant de la caméra de la vue (mètres) : l'export vectoriel de la vue courante coupe au même endroit. */
+  distanceProche(): number {
+    return this.camera.near;
+  }
+
+  /** Vecteur haut de la caméra de la vue (+Z, ou +Y après Dessus / Dessous) : l'export vectoriel garde la même orientation. */
+  hautCamera(): Vec3 {
+    return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
+  }
+
   etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.

@@ -1,27 +1,12 @@
 /// <reference lib="webworker" />
 /**
  * Travailleur « Réduire le maillage » (cas 4, lot C1, suite point 4 : D3-F15b-001) : calcule l'aperçu de la réduction
- * d'un contenu hors du fil principal. Rien n'est posé ici : le fil principal pose l'aperçu rendu, en un seul pas.
+ * d'un contenu hors du fil principal. Protocole commun des Workers (`lib/calcul`, ADR-COMPUTE-01, pilote B3) : demande
+ * `{ id, nature, charge }`, une réponse valeur ou erreur. Rien n'est posé ici. Le même travailleur recalcule aussi un
+ * volume composé lourd hors du fil principal (F04.4, `volume-traitements.ts`).
  */
-import { apercuReductionContenu, type Contexte, type OptionsReduction, type ResultatApercuReduction } from "@parcours/sandbox-planche-model";
+import { brancher, type PorteeWorker } from "../../../lib/calcul/protocole-worker";
+import { TRAITEMENTS_REDUCTION } from "./reduction-traitements";
+import { TRAITEMENTS_VOLUME } from "./volume-traitements";
 
-export interface DemandeReduction {
-  readonly contenu: Contexte;
-  readonly nom: string;
-  readonly options: OptionsReduction;
-  readonly occurrences: number;
-  /** Plus grand agrandissement de la définition dans le dessin (écart comparé dans le dessin). */
-  readonly echelle: number;
-}
-
-export interface ReponseReduction {
-  readonly resultat: ResultatApercuReduction;
-  readonly ms: number;
-}
-
-self.onmessage = (e: MessageEvent<DemandeReduction>) => {
-  const t0 = performance.now();
-  const d = e.data;
-  const resultat = apercuReductionContenu(d.contenu, d.nom, d.options, d.occurrences, d.echelle);
-  (self as unknown as Worker).postMessage({ resultat, ms: Math.round(performance.now() - t0) } satisfies ReponseReduction);
-};
+brancher(self as unknown as PorteeWorker, { ...TRAITEMENTS_REDUCTION, ...TRAITEMENTS_VOLUME });

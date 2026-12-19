@@ -67,6 +67,18 @@ const MESSAGES = {
   "boucle": "Un volume composé ne peut pas se contenir lui-même.",
 } as const;
 export type CleVolume = keyof typeof MESSAGES;
+/**
+ * Clé et paramètres d'un motif noté (texte français du modèle), pour l'afficher dans la langue de l'interface ;
+ * `null` si le motif ne vient pas de ce module (le motif brut est alors seul disponible).
+ */
+export function lireMotifVolume(motif: string): { readonly cle: CleVolume; readonly args: Readonly<Record<string, string>> } | null {
+  for (const [cle, gabarit] of Object.entries(MESSAGES) as [CleVolume, string][]) {
+    const motifRe = new RegExp(`^${gabarit.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\w+)\}/g, "(?<$1>.*)")}$`, "su");
+    const r = motifRe.exec(motif);
+    if (r) return { cle, args: { ...(r.groups ?? {}) } };
+  }
+  return null;
+}
 export class ErreurVolume extends Error {
   constructor(
     readonly cle: CleVolume,
@@ -134,34 +146,117 @@ function motifDe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Références et identifiants sont figés avant l’envoi au travailleur. */
+export interface TravailRecalculVolume {
+  readonly modele:Modele;
+  readonly sources:readonly SourceVolume[];
+  readonly nom:string;
+}
+export interface RecalculVolumePrepare {
+  readonly base:Modele;
+  readonly modele:Modele;
+  readonly definition:Id;
+  readonly sources:readonly SourceVolume[];
+  readonly travail:TravailRecalculVolume;
+  readonly fermeture?:{readonly resultat?:Id; readonly dernier:Contexte};
+}
+export type IssueRecalculVolume =
+  | {readonly ok:true;readonly contenu:Contexte;readonly prochainId:number}
+  | {readonly ok:false;readonly motif:string};
+
 /**
- * Recalcule un volume composé fermé (après un changement de sa liste d'opérations). Échec : le dernier résultat reste et
- * le motif est noté ; `ok` le dit.
+ * Préparation sans calcul booléen : le travailleur ne reçoit que les définitions utiles au résultat.
+ * Les historiques de volumes imbriqués ne font pas partie des entrées : seule leur géométrie de résultat compte.
  */
-export function recalculerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id, sources?: readonly SourceVolume[]): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
-  const m = volumePrive(m0, occ);
-  const definition = volumeDe(m, occ)?.definition.id;
-  const d = definition ? m.definitions[definition] : undefined;
-  if (!d?.volumeCompose) throw new ErreurVolume("pas-volume");
-  if (d.volumeCompose.ouvert) throw new ErreurVolume("deja-ouvert");
-  // Volume rendu privé : les sources données (lues sur l'ancienne définition partagée) suivent leurs copies, par rang.
-  const avant = volumeDe(m0, occ)?.volume.sources ?? [];
-  const copies = new Map(avant.map((s, i) => [s.id, d.volumeCompose!.sources[i]] as const));
-  const liste = (sources ?? d.volumeCompose.sources).map((s) => {
-    const c = m !== m0 ? copies.get(s.id) : undefined;
-    return c ? { ...s, id: c.id, definition: c.definition } : s;
+export function preparerRecalculVolume(m0:Modele,occ:Id,sources?:readonly SourceVolume[],
+  options:{readonly composantPartage?:boolean}={}):RecalculVolumePrepare{
+  const avant=volumeDe(m0,occ);
+  if(!avant)throw new ErreurVolume("pas-volume");
+  if(avant.volume.ouvert)throw new ErreurVolume("deja-ouvert");
+  const verrou=(o:Occurrence)=>o.verrouille===true||!!(o.balise&&m0.annotations?.balises?.[o.balise]?.verrouillee);
+  const choisie=trouver(m0,occ)?.occurrence;
+  if(!choisie)throw new ErreurVolume("inconnu");
+  if(verrou(choisie))throw new ErreurVolume("verrouille");
+  const partage=options.composantPartage&&avant.definition.genre==="composant";
+  if(partage&&[m0.racine,...Object.values(m0.definitions).map(d=>d.contenu)]
+    .some(c=>Object.values(c.occurrences).some(o=>o.definition===avant.definition.id&&verrou(o))))
+    throw new ErreurVolume("verrouille");
+  const m=partage?m0:volumePrive(m0,occ);
+  const v=volumeDe(m,occ)!;
+  const d=v.definition;
+  const copies=new Map(avant.volume.sources.map((s,i)=>[s.id,v.volume.sources[i]] as const));
+  const liste=(sources??v.volume.sources).map(s=>{
+    const c=m!==m0?copies.get(s.id):undefined;
+    return c?{...s,id:c.id,definition:c.definition}:s;
   });
-  verifierSansBoucle(m, d.id, liste);
-  try {
-    const r = calculer(m, moteur, liste, d.nom);
-    const { motif: _m, ...vc } = d.volumeCompose;
-    void _m;
-    return { modele: avecDefinition(m, { ...d, contenu: r.contenu, volumeCompose: { ...vc, sources: liste } }, r.prochainId), ok: true };
-  } catch (e) {
-    if (e instanceof ErreurVolume && e.cle === "boucle") throw e;
-    const motif = motifDe(e);
-    return { modele: avecDefinition(m, { ...d, volumeCompose: { ...d.volumeCompose, sources: liste, motif } }), ok: false, motif };
+  verifierSansBoucle(m,d.id,liste);
+  return {base:m0,modele:m,definition:d.id,sources:liste,travail:travailPourVolume(m,liste,d.nom)};
+}
+
+function travailPourVolume(m:Modele,sources:readonly SourceVolume[],nom:string):TravailRecalculVolume{
+  const definitions:Record<Id,Definition>={};
+  const aVisiter=sources.filter(s=>s.active).map(s=>s.definition);
+  const vus=new Set<Id>();
+  for(let i=0;i<aVisiter.length;i++){
+    const k=aVisiter[i]!;
+    if(vus.has(k))continue;
+    vus.add(k);
+    const definition=m.definitions[k];
+    if(!definition)continue;
+    const {volumeCompose:historique,...resultat}=definition;
+    const contenu=historique?.ouvert&&historique.resultat
+      ?m.definitions[historique.resultat]?.contenu??CTX_VIDE
+      :definition.contenu;
+    definitions[k]={...resultat,contenu};
+    for(const o of Object.values(contenu.occurrences))aVisiter.push(o.definition);
   }
+  return {modele:{racine:CTX_VIDE,definitions,prochainId:m.prochainId},sources,nom};
+}
+
+/** Effectif des faces à évaluer, occurrences imbriquées comprises ; sature tôt pour rester peu coûteux. */
+export function facesRecalculVolume(t:TravailRecalculVolume,plafond:number):number{
+  let total=0;
+  const pile=t.sources.filter(s=>s.active).map(s=>s.definition);
+  let visites=0;
+  while(pile.length){
+    if(++visites>=plafond)return plafond; // Beaucoup de références, y compris un cycle imputable à un modèle invalide.
+    const d=t.modele.definitions[pile.pop()!];
+    if(!d)continue;
+    for(const _f in d.contenu.faces){void _f;if(++total>=plafond)return plafond;}
+    for(const o of Object.values(d.contenu.occurrences))pile.push(o.definition);
+  }
+  return total;
+}
+
+export function calculerRecalculVolume(t:TravailRecalculVolume,moteur:AdaptateurBooleens):IssueRecalculVolume{
+  try{return {ok:true,...calculer(t.modele,moteur,t.sources,t.nom)};}
+  catch(e){if(e instanceof ErreurVolume&&e.cle==="boucle")throw e;return {ok:false,motif:motifDe(e)};}
+}
+
+/** Installe le résultat sur la base qui a été préparée. Sur refus, le contenu géométrique ne change pas. */
+export function poserRecalculVolume(p:RecalculVolumePrepare,r:IssueRecalculVolume):{readonly modele:Modele;readonly ok:boolean;readonly motif?:string}{
+  const d=p.modele.definitions[p.definition]!;
+  const {motif:_m,...vc}=d.volumeCompose!;
+  void _m;
+  let m=p.modele;
+  let volume:VolumeCompose={...vc,sources:p.sources};
+  if(p.fermeture){
+    volume={sources:p.sources,ouvert:false};
+    if(p.fermeture.resultat){
+      const definitions={...m.definitions};
+      delete definitions[p.fermeture.resultat];
+      m={...m,definitions};
+    }
+  }
+  if(r.ok)return {modele:avecDefinition(m,{...d,contenu:r.contenu,volumeCompose:volume},r.prochainId),ok:true};
+  return {modele:avecDefinition(m,{...d,contenu:p.fermeture?.dernier??d.contenu,volumeCompose:{...volume,motif:r.motif}}),ok:false,motif:r.motif};
+}
+
+/** Même calcul pour les petits volumes et pour le travailleur. Les autres appelants gardent la règle historique. */
+export function recalculerVolume(m:Modele,moteur:AdaptateurBooleens,occ:Id,sources?:readonly SourceVolume[],
+  options:{readonly composantPartage?:boolean}={}):{readonly modele:Modele;readonly ok:boolean;readonly motif?:string}{
+  const p=preparerRecalculVolume(m,occ,sources,options);
+  return poserRecalculVolume(p,calculerRecalculVolume(p.travail,moteur));
 }
 
 function verifierSansBoucle(m: Modele, definition: Id, sources: readonly SourceVolume[]): void {
@@ -372,7 +467,7 @@ export function ouvrirVolume(m0: Modele, occ: Id): Modele {
  * source à unir, un groupe effacé n'est plus une source), recalcule et remet le résultat. Refus si de la géométrie libre
  * est restée dans le volume. Échec du calcul : le dernier résultat revient et le motif est noté.
  */
-export function fermerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
+export function preparerFermetureVolume(m0:Modele,occ:Id):RecalculVolumePrepare {
   const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
@@ -388,23 +483,16 @@ export function fermerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id): {
   }
   for (const o of Object.values(c.occurrences)) if (!connues.has(o.id)) sources.push({ id: o.id, definition: o.definition, transformation: o.transformation, operation: "union", active: true });
   verifierSansBoucle(m, d.id, sources);
-  const resultat = v.volume.resultat ? m.definitions[v.volume.resultat] : undefined;
-  const sansResultat = (x: Modele): Modele => {
-    if (!v.volume.resultat) return x;
-    const defs = { ...x.definitions };
-    delete defs[v.volume.resultat];
-    return { ...x, definitions: defs };
+  const dernier=v.volume.resultat?m.definitions[v.volume.resultat]?.contenu:undefined;
+  return {
+    base:m0,modele:m,definition:d.id,sources,travail:travailPourVolume(m,sources,d.nom),
+    fermeture:{dernier:dernier??CTX_VIDE,...(v.volume.resultat?{resultat:v.volume.resultat}:{})},
   };
-  const { resultat: _r, motif: _m, ...base } = v.volume;
-  void _r;
-  void _m;
-  try {
-    const r = calculer(m, moteur, sources, d.nom);
-    return { modele: sansResultat(avecDefinition(m, { ...d, contenu: r.contenu, volumeCompose: { ...base, sources, ouvert: false } }, r.prochainId)), ok: true };
-  } catch (e) {
-    const motif = motifDe(e);
-    return { modele: sansResultat(avecDefinition(m, { ...d, contenu: resultat?.contenu ?? CTX_VIDE, volumeCompose: { ...base, sources, ouvert: false, motif } })), ok: false, motif };
-  }
+}
+
+export function fermerVolume(m:Modele,moteur:AdaptateurBooleens,occ:Id):{readonly modele:Modele;readonly ok:boolean;readonly motif?:string}{
+  const p=preparerFermetureVolume(m,occ);
+  return poserRecalculVolume(p,calculerRecalculVolume(p.travail,moteur));
 }
 
 /** Finalise un volume composé fermé : il devient un groupe ordinaire (son résultat) ; les sources sont retirées. */
@@ -464,4 +552,51 @@ export function sourcesAffichees(m: Modele, occ: Id): { readonly id: Id; readonl
   if (!v) return [];
   const base = v.volume.sources.find((s) => s.active)?.id;
   return v.volume.sources.map((s) => ({ id: s.id, nom: m.definitions[s.definition]?.nom ?? s.id, role: s.id === base ? "base" : s.operation, active: s.active }));
+}
+
+/** F04.2 : gestes bornés de la liste dans Info entité. Aucun maillage n’est fabriqué ici. */
+export type EditionSourceVolume =
+  | {readonly type:"deplacer"; readonly id:Id; readonly sens:-1|1}
+  | {readonly type:"activer"; readonly id:Id; readonly actif:boolean}
+  | {readonly type:"operation"; readonly id:Id; readonly operation:OperationVolume};
+
+export type EditionSourcePreparee =
+  | {readonly ok:true; readonly sources:readonly SourceVolume[]}
+  | {readonly ok:false; readonly motif:"base"|"source"|"bord"|"identique"|"operation"};
+
+/** La première source active est la base : on ne la déplace ni ne la désactive depuis la liste. */
+export function preparerEditionSourceVolume(sources:readonly SourceVolume[], action:EditionSourceVolume):EditionSourcePreparee {
+  const i=sources.findIndex(s=>s.id===action.id), base=sources.findIndex(s=>s.active);
+  const s=sources[i];
+  if(!s)return {ok:false,motif:"source"};
+  if(i===base)return {ok:false,motif:"base"};
+  const liste=[...sources];
+  if(action.type==="deplacer"){
+    if(action.sens!==-1&&action.sens!==1)return {ok:false,motif:"bord"};
+    const j=i+action.sens, cible=liste[j];
+    if(j===base||!cible)return {ok:false,motif:"bord"};
+    liste[i]=cible;liste[j]=s;
+  }else if(action.type==="activer"){
+    if(s.active===action.actif)return {ok:false,motif:"identique"};
+    if(action.actif&&i<base)return {ok:false,motif:"base"};
+    liste[i]={...s,active:action.actif};
+  }else{
+    if(action.operation!=="union"&&action.operation!=="soustraction"&&action.operation!=="intersection")return {ok:false,motif:"operation"};
+    if(s.operation===action.operation)return {ok:false,motif:"identique"};
+    liste[i]={...s,operation:action.operation};
+  }
+  return {ok:true,sources:liste};
+}
+
+export function lireListeOperationsVolume(m:Modele,occ:Id){
+  const v=volumeDe(m,occ);
+  if(!v)return null;
+  const base=v.volume.sources.findIndex(x=>x.active);
+  const sources=v.volume.sources.map((s,i)=>({
+    id:s.id,nom:m.definitions[s.definition]?.nom??s.id,base:i===base,operation:s.operation,
+    active:s.active,compose:!!m.definitions[s.definition]?.volumeCompose,
+    monter:i>0&&i!==base&&i-1!==base,descendre:i+1<v.volume.sources.length&&i!==base&&i+1!==base,
+    basculer:i>base || (base<0 && v.volume.sources.length>0),
+  }));
+  return {sources,ouvert:v.volume.ouvert,motif:v.volume.motif};
 }

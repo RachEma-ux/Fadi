@@ -64,6 +64,7 @@ import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../l
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
 import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
+import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
@@ -383,6 +384,13 @@ async function registreSources(pool: Pool) {
     console.log(ligneBilanRegistreSources(await chargerRegistreSources(pool, dossierFiches())));
   } catch (e) {
     console.error(`Registre universel des sources non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+  // Regroupements Source V4.2 (SRC-0d) : les références du lot citent le registre déjà chargé.
+  try {
+    const bilan = await chargerRegroupements(pool, dossierFiches());
+    if (bilan) console.log(ligneBilanRegroupements(bilan));
+  } catch (e) {
+    console.error(`Regroupements Source non chargés : ${e instanceof Error ? e.message : e}`);
   }
   // Correspondances de la matrice de disponibilité (SU-4) : après le registre, dont elles citent les sous-familles.
   try {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ENTREE_DEUX_TEMPS, normaliserRaccourci, secondTemps } from "./catalogue-outils.js";
 import { lireModelePlanche } from "./delta.js";
 import { type Id, ajouterSegments, grouperVide, modeleVide } from "./geometrie-libre.js";
-import { afficherReference, ajouterReference, controlerRecolement, deplacerReference, distancePointTriangle, estReference, planchesReferencees, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
+import { afficherReference, ajouterReference, formatReferencePrisEnCharge, controlerRecolement, deplacerReference, distancePointTriangle, estReference, planchesReferencees, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
 
 const F = { id: "sbxref_123e4567-e89b-12d3-a456-426614174000", empreinte: "a".repeat(64), taille: 1234 };
 const ajout = () => {
@@ -12,6 +12,36 @@ const ajout = () => {
 };
 
 describe("Références verrouillées", () => {
+  it("lecteur de compatibilité : une fiche d'un format plus récent (FBX, LAZ) garde la Planche lisible, intacte et non dessinée", () => {
+    const { modele, id } = ajout();
+    const r = modele.annotations!.references![id]!;
+    // Fiches écrites par une version qui lit FBX et LAZ (F15.5, F15.7), relues par celle-ci (retour d'image).
+    const fbx = { ...r, id: "u90", format: "fbx" };
+    const laz = { ...r, id: "u91", format: "laz", nuage: { points: 1200 } };
+    const doc = JSON.parse(JSON.stringify({ ...modele, annotations: { ...modele.annotations, references: { ...modele.annotations!.references, u90: fbx, u91: laz } } }));
+    const lu = lireModelePlanche(doc);
+    expect(lu).not.toBeNull();
+    expect(lu!.annotations!.references!["u90"]).toEqual(fbx);
+    expect(lu!.annotations!.references!["u91"]).toEqual(laz);
+    expect(formatReferencePrisEnCharge(lu!.annotations!.references!["u90"]!)).toBe(false);
+    expect(formatReferencePrisEnCharge(r)).toBe(true);
+    // Forme toujours contrôlée : format vide ou étranger à la forme d'un format, nuage mal formé.
+    expect(estReference("u90", { ...fbx, format: "" })).toBe(false);
+    expect(estReference("u90", { ...fbx, format: "FBX!" })).toBe(false);
+    expect(estReference("u91", { ...laz, nuage: { points: 0 } })).toBe(false);
+    // Recharger une fiche de format inconnu exige un fichier d'un format lu ici.
+    const m2 = lireModelePlanche(doc)!;
+    expect(rechargerReference(m2, "u90" as Id, { nom: "x", fichier: { ...F, empreinte: "b".repeat(64) }, echelle: 1, triangles: 3, date: "2026-12-07" })).toEqual({ ok: false, erreur: "fichier" });
+    // Revue #771 (Codex B) : la paire format/nuage est contrôlée AVANT d'écrire. Un LAZ rechargé en LAS reste lisible ;
+    // en OBJ marqué nuage, refus typé (sinon la réouverture refuserait la Planche).
+    const nouveau = { ...F, empreinte: "c".repeat(64) };
+    const las = rechargerReference(m2, "u91" as Id, { nom: "releve.las", format: "las", fichier: nouveau, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 900 } });
+    if (!las.ok) throw new Error(las.erreur);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(las.modele)))).not.toBeNull();
+    expect(rechargerReference(m2, "u91" as Id, { nom: "releve.obj", format: "obj", fichier: nouveau, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 900 } })).toEqual({ ok: false, erreur: "fichier" });
+    expect(ajouterReference(modeleVide(), { nom: "x.obj", format: "obj", fichier: F, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 5 } })).toEqual({ ok: false, erreur: "fichier" });
+  });
+
   it("ajoutée verrouillée, visible, à l'origine, v1 ; relue par le document ; forme fautive refusée", () => {
     const { modele, id } = ajout();
     const r = modele.annotations!.references![id]!;
