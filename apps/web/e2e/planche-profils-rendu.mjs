@@ -106,7 +106,7 @@ async function verifierC2(page, mots, mobile) {
 
   await commande(page, "Shift+J");
   const enEdition = page.locator("[data-planche-profils]").getByRole("dialog", { name: mots.titre });
-  await enEdition.getByRole("radio", { name: mots.cinematique }).check();
+  await enEdition.getByRole("radio", { name: mots.cinematique }).click(); // le choix ouvre le lecteur : le sélecteur d’édition disparaît, pas d’état coché à attendre
   const lecteur = page.locator('[data-planche-lecteur="pret"]');
   await lecteur.waitFor();
   const profil = lecteur.locator("[data-planche-profils]");
@@ -182,7 +182,8 @@ try {
         await page.locator("[data-planche-extensions-fermer]").click();
         assert.deepEqual(await pngCao(page), pngAvant, "Le profil initial conserve les pixels de la CAO");
 
-        const outils = page.locator(mobile ? "[data-planche-loupe-bouton]" : "[data-planche-outils-bouton]");
+        // Liste Outils : bouton « Outils » de la barre du haut, ou loupe quand la Planche n’a pas de barre du haut.
+        const outils = page.locator("[data-planche-outils-bouton], [data-planche-loupe-bouton]").first();
         await outils.click();
         await page.getByRole("menuitem", { name: mots.groupe, exact: true }).click();
         const lanceur = page.locator('[data-outils-commande="' + ID + '"]');

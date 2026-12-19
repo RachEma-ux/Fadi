@@ -9659,7 +9659,7 @@
   touch-action: pan-y;
 }
 @media (min-width: 761px) {
-  .sandbox-planche .planche:has(> .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
+  .sandbox-planche .planche:has(> .planche-panneau, > .planche-volet > .planche-panneau) .planche-vue-cadre > .planche-profils-rendu {
     inset-inline-end: calc(var(--colonne-l) + 23rem + 32px);
     max-width: calc(100% - var(--colonne-l) - 23rem - 48px);
   }
