@@ -167,3 +167,26 @@ export async function lireFichierArchive(id: string): Promise<string | null> {
     return null;
   }
 }
+
+export const ADRESSE_PROFILS_IMPRESSION = "/sandbox/preferences/profils-impression";
+
+/** Transport du compte, distinct des préférences d'outils réécrites en bloc. */
+export async function appelerProfilsImpression(
+  compte: string, methode: "GET" | "PUT" | "DELETE", donnees?: unknown, signal?: AbortSignal,
+): Promise<unknown> {
+  const requete = methode === "DELETE" ? "?" + new URLSearchParams({ nom: String(donnees) }) : "";
+  let r: Response;
+  try {
+    r = await fetch(`${ADRESSE_PROFILS_IMPRESSION}${requete}`, {
+      method: methode,
+      credentials: "include", cache: "no-store",
+      headers: { Accept: "application/json", "X-Fadi-Compte": encodeURIComponent(compte), ...(methode === "PUT" ? { "Content-Type": "application/json" } : {}) },
+      ...(methode === "PUT" ? { body: JSON.stringify(donnees) } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  } catch {
+    throw new ErreurPreferences(0);
+  }
+  if (!r.ok) throw new ErreurPreferences(r.status);
+  return r.json();
+}
