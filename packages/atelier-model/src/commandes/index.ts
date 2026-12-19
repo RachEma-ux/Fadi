@@ -4,6 +4,7 @@
  * est un instantané différentiel (`interne.restaurer`), appliqué par annuler / rétablir comme une nouvelle
  * microversion.
  */
+import { reconcilierPreuvesTremies } from "../preuves-tremie.js";
 import { creerAxesCentre } from "./hachures-associees.js";
 import { creerEscalierBalance } from "./escalier-balance.js";
 import { dissocierReseau, modifierReseau } from "./reseau-associatif.js";
@@ -396,7 +397,15 @@ export function appliquerCommande(etat: ModeleAtelier, commande: Commande, ctx: 
   // Contraintes verticales (D-155) : avant le contrôle des verrous, pour qu'un porté verrouillé refuse le lot.
   const c0 = commande.type === "interne.restaurer" ? c00 : suivrePoses(c00.etat, c00.effets);
   controlerVerrous(etat, c0.etat, commande.type);
-  return commande.type === "interne.restaurer" ? c0 : suivreHachures(c0.etat, c0.effets);
+  if (commande.type === TYPE_RESTAURER) return c0;
+  const h = suivreHachures(c0.etat, c0.effets);
+  const p = reconcilierPreuvesTremies(etat, h.etat, commande.type, commande.params);
+  for (const id of p.modifiees) {
+    if (!h.effets.modifies.includes(id)) h.effets.modifies.push(id);
+    const niveau = p.etat.objets[id]?.niveauId;
+    if (niveau && !h.effets.niveauxTouches.includes(niveau)) h.effets.niveauxTouches.push(niveau);
+  }
+  return { etat: p.etat, effets: h.effets };
 }
 
 export interface ResultatLot {

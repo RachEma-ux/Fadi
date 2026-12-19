@@ -88,7 +88,20 @@ export interface Contour {
   trous: Point2[][];
 }
 
+export interface PreuveTremieEscalier {
+  version: 1;
+  origine: "escalier.tremie";
+  dalleId: string;
+  escalierId: string;
+  empreinteContour: string;
+  contour: Point2[];
+  /** Reste mémorisé si l’identifiant de l’ancien escalier est réutilisé. */
+  escalierRetire?: true;
+}
+
 export interface ParamsDalle extends Contour {
+  /** Métadonnée interne, pas un paramètre que les commandes génériques peuvent écrire. */
+  preuvesTremies?: PreuveTremieEscalier[];
   epaisseur: Longueur;
   decalageBase: Longueur;
   nom: string | null;

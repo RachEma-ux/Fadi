@@ -7,6 +7,7 @@
  * retiré et nommé dans les remarques ; un mur ou un espace montant à un niveau haut garde sa hauteur effective.
  * Pur (ni React ni DOM).
  */
+import { sansPreuvesTremie } from "./preuves-tremie.js";
 import type { Commande } from "./commandes/index.js";
 import { transformerOccurrence } from "./commandes/transformer.js";
 import type { Definition, ModeleAtelier, OccurrenceQuelconque } from "./modele.js";
@@ -48,7 +49,7 @@ export function copierSelection(etat: ModeleAtelier, ids: readonly string[], pro
     retenus.set(id, o);
     if (o.classe === "mur") for (const ouv of ouverturesDuMur(etat, id)) retenus.set(ouv.id, ouv);
   }
-  const objets = [...retenus.values()].sort((a, b) => (ORDRE[a.classe] ?? 2) - (ORDRE[b.classe] ?? 2) || (a.id < b.id ? -1 : 1));
+  const objets = [...retenus.values()].map(sansPreuvesTremie).sort((a, b) => (ORDRE[a.classe] ?? 2) - (ORDRE[b.classe] ?? 2) || (a.id < b.id ? -1 : 1));
   // Définitions utilisées, blocs imbriqués compris.
   const defs = new Map<string, Definition>();
   const ajouterDef = (id: string | null | undefined) => {
