@@ -7,7 +7,7 @@ import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 import { ProfilTerrain } from "./ProfilTerrain";
 import "./terrain-contexte.css";
 
-type Lecture<T> = { etat: "chargement" | "erreur" } | { etat: "prete"; valeur: T };
+type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
 type ZoneLue = NonNullable<ReturnType<typeof lireZone>>;
 
 const titresZone = {

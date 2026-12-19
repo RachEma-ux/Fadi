@@ -97,7 +97,7 @@ try {
   await sortieParcelle.getByText("Repère non qualifié.", { exact: true }).waitFor();
 
   for (const role of ["Zone d’étude", "Contexte", "Zone de comparaison"]) {
-    const sortie = studio.locator("article").filter({ has: studio.getByRole("combobox", { name: role, exact: true }) });
+    const sortie = studio.locator(`article[aria-label="${role}"]`);
     await studio.getByRole("combobox", { name: role, exact: true }).selectOption({ label: "Zone à deux polygones / 8" });
     assert.equal(await valeur(sortie, "Surface ellipsoïdale \\(m²\\)").textContent(), "123");
     await sortie.locator("summary").click();

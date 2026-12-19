@@ -56,6 +56,9 @@ try {
       return r.fulfill({ json: { studies: [] } });
     });
     await p.route("**/notifications", (r) => r.fulfill({ json: { seenAt: null, items: [] } }));
+    // Familles 01 à 04 (L04a) : lectures Sites et Zones servies vides, sinon le 401 du vrai serveur ferme la session.
+    await p.route((url) => url.pathname === "/sites/api/sites", (r) => r.fulfill({ json: { sites: [] } }));
+    await p.route((url) => url.pathname === "/geodata/api/zones", (r) => r.fulfill({ json: { zones: [] } }));
   };
   await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
