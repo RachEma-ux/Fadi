@@ -47,11 +47,13 @@ assert.deepEqual(nombres(natures.references.flatMap((ligne) => [ligne.nature, ..
 
 const blobRegistre = createHash("sha1").update(`blob ${registreBrut.length}\0`).update(registreBrut).digest("hex");
 assert.equal(metier.blob_registre, blobRegistre, "version du registre citée par la matrice");
-assert.equal(metier.statut, "proposition_soumise_validation");
+assert.equal(metier.statut, "validee");
+assert.equal(metier.validation.blob_proposition, "97e170dc2eacead7b70de075c13dbb47471d9a1b");
+assert.equal(metier.domaines.length, 15);
 const domaines = ensembleUnique(metier.domaines.map((ligne) => ligne.id), "domaines métier");
 assert.deepEqual(ensembleUnique(metier.rattachements.map((ligne) => ligne.code), "une ligne métier par sous-famille"), sousFamilles);
 for (const ligne of metier.rattachements) {
-  assert.ok(["héritage famille à valider", "exception explicite à valider"].includes(ligne.regle), `règle de ${ligne.code}`);
+  assert.ok(["héritage famille", "exception explicite"].includes(ligne.regle), `règle de ${ligne.code}`);
   const cibles = ensembleUnique(ligne.domaines_metier, `domaines métier de ${ligne.code}`);
   assert.ok(cibles.size > 0 && [...cibles].every((domaine) => domaines.has(domaine)), `lien métier inconnu pour ${ligne.code}`);
 }

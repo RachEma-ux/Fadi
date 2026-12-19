@@ -1,0 +1,45 @@
+.gd-source-guide-entete {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.gd-source-guide-entete h2 {
+  margin: 0;
+}
+.gd-source-guide-support {
+  position: relative;
+}
+.gd-source-guide {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: 2;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  margin: 0 0 0 auto;
+  width: min(100%, 28rem);
+  max-width: 100%;
+  max-height: min(65dvh, 38rem);
+  padding: 1.5rem;
+  border: 1px solid #b7c9c0;
+  background: #fff;
+  color: #183d32;
+}
+@media (max-width: 700px) {
+  .gd-source-guide { width: 100%; max-height: 40dvh; padding: .75rem; }
+}
+.gd-source-guide-sommaire {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+.gd-source-guide-sommaire button {
+  text-align: start;
+}
+.gd-source-guide-sommaire [aria-current="true"] {
+  background: #e9f1ea;
+  color: #183d32;
+  font-weight: 700;
+}

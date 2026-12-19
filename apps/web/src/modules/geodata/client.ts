@@ -52,6 +52,8 @@ export interface VersionRecue {
   source: { id: string; titre: string; producteur: string; theme: string; couverture: string; description: string };
 }
 export interface CoucheRecue {
+  /** Rattachements natifs de la fiche, fournis par le catalogue même sans territoire sélectionné. */
+  familles?: string[];
   id: string; titre: string; description: string; typeGeometrie: "polygone" | "ligne" | "point" | "mixte" | "raster"; niveau: string | null; proprietesExposees: string[];
   styleDefaut: StyleCouche; nombreObjets: number; emprise: { type: "Polygon"; coordinates: number[][][] } | null; indicateurs: IndicateurRecu[]; version: VersionRecue;
   /** Couche raster (D-GD-13) : grandeur, unité et symbologie ; null pour une couche d'objets. */
@@ -227,6 +229,23 @@ export interface RegistreSourcesRecu {
   sousFamilles: { code: string; famille: string; nom: string }[];
   total: number; sources: SourceRegistreRecue[];
 }
+export interface FournisseursRecus {
+  modifiable: boolean;
+  categories: { id: string; libelle: string; fournisseurs: {
+    id: string; libelle: string; actif: boolean; revision: number;
+    types: { id: string; libelle: string; selectionne: boolean; references: { id: string; producteur: string; titre: string }[]; jeux: { source: string; type: string; fiche: string; motifs: string[] }[] }[];
+  }[] }[];
+}
+export interface ProjectionsSourceRecues {
+  regroupements: { registreRevision: string } | null;
+  references?: { id: string; natures: { code: string | null; provenance: string }[] }[];
+  metier?: {
+    statut: string | null;
+    domaines: { code: string; nom: string; rattachements: { sousFamille: string; famille: string; regle: string; etat: string }[] }[];
+  };
+  natures?: { code: string | null; libelle: string | null }[];
+  referentiels?: { nom: string; referentiel: string; sousFamilles: string[] }[];
+}
 export interface FiltresRegistreEnvoyes { domaine?: string; famille?: string; sousFamille?: string; niveauPreuve?: string; texte?: string }
 export interface DiagnosticSourceRecu {
   source: string; execution: false; planEvalue: false;
@@ -240,6 +259,8 @@ export interface PlanAcquisitionRecu {
   etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
 }
 export interface DemandePlanEnvoyee {
+  pays?: string;
+  unite?: { code: string; rang: number | null };
   source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
   budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
 }
@@ -262,6 +283,16 @@ const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
 };
 export const api = {
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
+  fournisseurs: (pays: string | null, code: string | null, rang: number | null) => {
+    const params = new URLSearchParams();
+    if (pays) params.set("pays", pays);
+    if (code) params.set("code", code);
+    if (rang !== null) params.set("rang", String(rang));
+    return appeler<FournisseursRecus>(`/fournisseurs${params.size ? "?" + params.toString() : ""}`);
+  },
+  reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
+    envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
+  projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
@@ -277,6 +308,8 @@ export const api = {
     return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
+  contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[]; centre: [number, number] }[] }>("/territoires/contours-pays"),
+  paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
   decoupage: (pays: string) => appeler<DecoupageRecu>(`/territoires/${encodeURIComponent(pays)}/decoupage`),
@@ -289,7 +322,21 @@ export const api = {
   espace: () => appeler<EspaceRecu>("/espace"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
-  catalogue: (q = "") => appeler<{ couches: CoucheRecue[] }>(`/catalogue${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  catalogue: async (q = "", version?: string) => {
+    const parametres = new URLSearchParams();
+    if (q) parametres.set("q", q);
+    if (version) parametres.set("version", version);
+    const couches = new Map<string, CoucheRecue>();
+    let suivant: number | null = 0;
+    do {
+      if (suivant) parametres.set("debut", String(suivant));
+      const page: { couches: CoucheRecue[]; suivant?: number | null } =
+        await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
+      for (const couche of page.couches) couches.set(couche.id, couche);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return { couches: [...couches.values()] };
+  },
   couche: (id: string) => appeler<CoucheRecue>(`/couches/${encodeURIComponent(id)}`),
   rechercher: (q: string) => appeler<{ resultats: ResultatRecherche[]; avertissement?: { code: string; message: string } }>(`/recherche?q=${encodeURIComponent(q)}`),
   table: (id: string, p: { page: number; taille: number; tri: "nom" | "code"; ordre: "asc" | "desc"; propriete?: string; operateur?: "egal" | "contient"; valeur?: string; zone?: string | null }) => {

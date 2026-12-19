@@ -12,6 +12,7 @@ import {
   conditionsActivees, conditionsDeSource, droitsComplets, evaluerPlan, lireDroits, motifsActivation, transitionPlan,
   type ActionPlan, type ConditionsSource, type DemandePlan, type EtatPlan, type MotifPlan, type SaisieActivation, type TypeCible, type Usage, type VerdictPlan,
 } from "@parcours/geodata-model";
+import { lireEligibiliteFournisseur, verifierCouvertureFournisseur } from "../fournisseurs.js";
 import { newId } from "../../ids.js";
 import type { Executeur } from "../archive-fichiers.js";
 import type { Resolveur } from "./fiches.js";
@@ -22,7 +23,7 @@ export class ErreurPlan extends Error {
 }
 
 export interface LignePlan {
-  id: string; source_id: string; activation_id: string | null; espace_id: string | null;
+  id: string; source_id: string; activation_id: string | null; espace_id: string | null; espace_fournisseur_id?: string | null; pays_fournisseur?: string | null; unite_fournisseur?: string | null; rang_fournisseur?: number | null;
   cible_type: TypeCible; cible_fiche: string; version_visee: string | null;
   modalite: DemandePlan["modalite"]; a_la_demande: boolean; portee: DemandePlan["portee"]; usage: Usage;
   budget_octets: number; budget_requetes: number; duree_cache_s: number | null;
@@ -30,20 +31,26 @@ export interface LignePlan {
   cree_par: string | null; cree_le: string; autorise_par: string | null; autorise_le: string | null; annule_par: string | null; annule_le: string | null; maj_le: string;
 }
 
+function visibleDansEspace(plan: LignePlan, espaceId: string): boolean {
+  return (plan.espace_id === null || plan.espace_id === espaceId)
+    && (plan.espace_fournisseur_id == null || plan.espace_fournisseur_id === espaceId);
+}
+
 // Requêtes écrites en entier, sans fragment interpolé (garde BD-2.5).
-export const SQL_PLAN = `SELECT id, source_id, activation_id, espace_id, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+export const SQL_PLAN = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
   FROM geodata_acquisitions_plans WHERE id = $1`;
-export const SQL_PLAN_VERROU = `SELECT id, source_id, activation_id, espace_id, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+export const SQL_PLAN_VERROU = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
   FROM geodata_acquisitions_plans WHERE id = $1 FOR UPDATE`;
-/** Plans visibles d'une source : communs, et privés de l'espace du demandeur seulement. */
-export const SQL_PLANS_SOURCE = `SELECT id, source_id, activation_id, espace_id, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
+/** La portée du stockage et celle des préférences fournisseur doivent toutes deux permettre la consultation. */
+export const SQL_PLANS_SOURCE = `SELECT id, source_id, activation_id, espace_id, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
   budget_octets::float8 AS budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, cree_le, autorise_par, autorise_le,
   annule_par, annule_le, maj_le
-  FROM geodata_acquisitions_plans WHERE source_id = $1 AND (espace_id IS NULL OR espace_id = $2) ORDER BY cree_le DESC, id LIMIT 50`;
+  FROM geodata_acquisitions_plans WHERE source_id = $1 AND (espace_id IS NULL OR espace_id = $2)
+    AND (espace_fournisseur_id IS NULL OR espace_fournisseur_id = $2) ORDER BY cree_le DESC, id LIMIT 50`;
 
 export const SQL_CONDITIONS = `SELECT s.id, s.autorisation_exploitation, s.verification_connecteur, s.couverture_effective, s.droits,
     a.id AS activation_id, a.version_ref, a.droits AS activation_droits, (a.qualite_preuve IS NOT NULL) AS qualite_evaluee,
@@ -76,17 +83,28 @@ export async function conditionsEnBase(ex: Executeur, sourceId: string): Promise
 }
 
 export const demandeDe = (p: LignePlan): DemandePlan => ({
-  sourceId: p.source_id, cible: { type: p.cible_type, fiche: p.cible_fiche }, modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
+  sourceId: p.source_id, ...(p.pays_fournisseur ? { pays: p.pays_fournisseur } : {}),
+  ...(p.unite_fournisseur ? { unite: { code: p.unite_fournisseur, rang: p.rang_fournisseur ?? null } } : {}), cible: { type: p.cible_type, fiche: p.cible_fiche }, modalite: p.modalite, aLaDemande: p.a_la_demande, portee: p.portee, usage: p.usage,
   budget: { octets: Number(p.budget_octets), requetes: p.budget_requetes }, dureeCacheSecondes: p.duree_cache_s, versionVisee: p.version_visee,
 });
 
 const SOURCE_RETIREE: ConditionsSource = { sourceActive: false, versionId: null, connecteurVerifie: false, couvertureVerifiee: false, qualiteVerifiee: false, droits: {} };
 
 /** Porte du plan sur les conditions réelles et la fiche relue maintenant. */
-export async function evaluerEnBase(ex: Executeur, d: DemandePlan, resoudre: Resolveur): Promise<VerdictPlan & { activationId: string | null }> {
+export async function evaluerEnBase(ex: Executeur, d: DemandePlan, resoudre: Resolveur,
+  espaceFournisseur?: { id: string; exige: boolean },
+): Promise<VerdictPlan & { activationId: string | null; espaceFournisseurId: string | null }> {
   const cb = await conditionsEnBase(ex, d.sourceId);
   const verdict = evaluerPlan(cb?.conditions ?? SOURCE_RETIREE, d, resoudre(d.cible));
-  return { ...verdict, activationId: cb?.activation?.id ?? null };
+  const offre = espaceFournisseur ? await lireEligibiliteFournisseur(ex, d, espaceFournisseur.id) : null;
+  const controle = !!(offre?.liee || espaceFournisseur?.exige);
+  const motifs: MotifPlan[] = [...verdict.motifs];
+  if (controle && !offre?.autorisee) motifs.push("preference-fournisseur");
+  if (controle && !(await verifierCouvertureFournisseur(ex, d))) motifs.push("couverture-fournisseur");
+  return {
+    ...verdict, activationId: cb?.activation?.id ?? null, espaceFournisseurId: controle ? espaceFournisseur?.id ?? null : null,
+    admissible: motifs.length === 0, motifs,
+  };
 }
 
 /** Provenance (ajout seul) : qui, quoi, fiche, adresse construite depuis la fiche approuvée, empreinte. */
@@ -157,15 +175,16 @@ export async function revoquerActivation(ex: Executeur, sourceId: string, motif:
 export async function creerPlan(ex: Executeur, d: DemandePlan, acteur: string, espaceId: string, resoudre: Resolveur): Promise<{ plan: LignePlan; verdict: VerdictPlan }> {
   if (!(await ex.query(SQL_SOURCE_EXISTE, [d.sourceId])).rows.length) throw new ErreurPlan(404, "source_absente", "Source inconnue.");
   const id = newId("gdacq");
-  const verdict = await evaluerEnBase(ex, d, resoudre);
+  const verdict = await evaluerEnBase(ex, d, resoudre, { id: espaceId, exige: false });
   const etat = transitionPlan("brouillon", "evaluer", verdict.admissible);
   if (!etat.ok) throw new ErreurPlan(409, "transition_refusee", etat.motif);
   await ex.query(
     `INSERT INTO geodata_acquisitions_plans (id, source_id, activation_id, espace_id, cible_type, cible_fiche, version_visee, modalite, a_la_demande, portee, usage,
-       budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), $17)`,
+       budget_octets, budget_requetes, duree_cache_s, etat, motifs, evalue_le, cree_par, espace_fournisseur_id, pays_fournisseur, unite_fournisseur, rang_fournisseur)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now(), $17, $18, $19, $20, $21)`,
     [id, d.sourceId, verdict.activationId, d.portee === "privee" ? espaceId : null, d.cible.type, d.cible.fiche, d.versionVisee, d.modalite, d.aLaDemande, d.portee, d.usage,
-      d.budget.octets, d.budget.requetes, d.dureeCacheSecondes, etat.etat, verdict.motifs, acteur],
+      d.budget.octets, d.budget.requetes, d.dureeCacheSecondes, etat.etat, verdict.motifs, acteur, verdict.espaceFournisseurId, verdict.espaceFournisseurId ? d.pays ?? null : null,
+      verdict.espaceFournisseurId ? d.unite?.code ?? null : null, verdict.espaceFournisseurId ? d.unite?.rang ?? null : null],
   );
   await provenance(ex, id, "plan.cree", acteur, { fiche: d.cible.fiche, details: { modalite: d.modalite, aLaDemande: d.aLaDemande, portee: d.portee, usage: d.usage, budget: d.budget, dureeCacheSecondes: d.dureeCacheSecondes } });
   await provenance(ex, id, "plan.evalue", acteur, { details: { admissible: verdict.admissible, motifs: verdict.motifs } });
@@ -184,9 +203,9 @@ export type ActionApi = Extract<ActionPlan, "evaluer" | "autoriser" | "lancer" |
  */
 export async function agirSurPlan(ex: Executeur, planId: string, action: ActionApi, acteur: string, espaceId: string, resoudre: Resolveur, motif: string | null = null): Promise<{ plan: LignePlan; verdict: VerdictPlan | null; executionId: string | null }> {
   const [p] = (await ex.query<LignePlan>(SQL_PLAN_VERROU, [planId])).rows;
-  if (!p || (p.espace_id !== null && p.espace_id !== espaceId)) throw new ErreurPlan(404, "not_found", "Plan introuvable.");
+  if (!p || !visibleDansEspace(p, espaceId)) throw new ErreurPlan(404, "not_found", "Plan introuvable.");
   const reevalue = action !== "annuler";
-  const verdict = reevalue ? await evaluerEnBase(ex, demandeDe(p), resoudre) : null;
+  const verdict = reevalue ? await evaluerEnBase(ex, demandeDe(p), resoudre, p.espace_fournisseur_id ? { id: p.espace_fournisseur_id, exige: true } : undefined) : null;
   const t = transitionPlan(p.etat, action, verdict?.admissible ?? true);
   if (!t.ok) throw new ErreurPlan(409, "transition_refusee", t.motif, { etat: p.etat });
   const motifs: readonly MotifPlan[] | null = verdict ? verdict.motifs : null;
@@ -226,7 +245,7 @@ export const SQL_PROVENANCE_PLAN = `SELECT id::text AS id, execution_id, acteur_
 /** Plan visible du demandeur (commun, ou privé de son espace), avec ses exécutions et sa provenance ; sinon null. */
 export async function lirePlan(ex: Executeur, planId: string, espaceId: string) {
   const [p] = (await ex.query<LignePlan>(SQL_PLAN, [planId])).rows;
-  if (!p || (p.espace_id !== null && p.espace_id !== espaceId)) return null;
+  if (!p || !visibleDansEspace(p, espaceId)) return null;
   const executions = (await ex.query(SQL_EXECUTIONS_PLAN, [p.id])).rows;
   const journal = (await ex.query(SQL_PROVENANCE_PLAN, [p.id])).rows;
   return { plan: p, executions, provenance: journal };

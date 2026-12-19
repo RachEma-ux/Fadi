@@ -58,6 +58,7 @@ import { empreinteAttendue, suiteAnnexes } from "../lib/geodata/empreinte-fiche.
 import { lireConcepts } from "../lib/geodata/annexes.js";
 import { codesDesObjets, ecrireVersion, type IndicateurDeclare, type LigneDouar } from "../lib/geodata/versions.js";
 import { chargerTerritoires, NiveauAbsent } from "../lib/geodata/territoires.js";
+import { chargerFournisseurs } from "../lib/geodata/fournisseurs.js";
 import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fichiers.js";
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
@@ -319,6 +320,7 @@ async function archiver() {
     await catalogueColorgram(pool);
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
+    await chargerFournisseurs(pool);
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;
@@ -497,6 +499,7 @@ async function executer() {
     try {
       console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
       await registreSources(pool);
+      await chargerFournisseurs(pool);
     } finally {
       await pool.end();
     }
