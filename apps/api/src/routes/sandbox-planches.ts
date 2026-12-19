@@ -30,6 +30,7 @@
  *                  contenu dont l'empreinte n'est pas celle du jalon, ou dessin illisible → 400 ; jamais réécrit ;
  *   GET    /:id/jalons/:jalon → { contenu } ; absent → 404.
  */
+import { pontAgents } from "../lib/sandbox-agents-pont.js";
 import express, { Router, type Response } from "express";
 import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
@@ -52,10 +53,11 @@ interface LignePlanche {
   nom: string;
   version: number;
   modifie_le: Date;
+  incarnation: string;
   taille: number;
 }
-const fiche = (l: LignePlanche) => ({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString(), taille: l.taille });
-const COLONNES = "id, nom, version, modifie_le, taille";
+const fiche = (l: LignePlanche) => ({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString(), incarnation: l.incarnation, taille: l.taille });
+const COLONNES = "id, nom, version, modifie_le, incarnation, taille";
 
 export const sandboxPlanchesRouter = Router();
 sandboxPlanchesRouter.use(requireAuth);
@@ -128,7 +130,7 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
     );
     await client.query("COMMIT");
     const l = r.rows[0]!;
-    res.json({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString() });
+    res.json({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString(), incarnation: l.incarnation });
   } catch (err) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw err;
@@ -142,8 +144,24 @@ sandboxPlanchesRouter.delete("/:id", async (req, res) => {
   if (!IDENTIFIANT_PLANCHE.test(id)) return introuvable(res);
   const v = Number(req.query["version"]);
   if (!Number.isInteger(v) || v < 1) return void res.status(400).json({ error: "invalid_input", message: "Version attendue.", champs: ["version"] });
-  const r = await pool.query<LignePlanche>(`DELETE FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 AND version = $3 RETURNING ${COLONNES}`, [req.user!.id, id, v]);
-  if (r.rows[0]) return void res.status(204).end();
+  const compte = req.user!.id;
+  const client = await pool.connect();
+  let retire: LignePlanche | undefined;
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [compte]);
+    retire = (await client.query<LignePlanche>(`DELETE FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 AND version = $3 RETURNING ${COLONNES}`, [compte, id, v])).rows[0];
+    if (retire) await client.query(
+      "UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL", [compte, id]);
+    await client.query("COMMIT");
+  } catch(e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally { client.release(); }
+  if (retire) {
+    pontAgents.retirerIncarnation(compte, id, retire.incarnation);
+    return void res.status(204).end();
+  }
   const l = (await pool.query<LignePlanche>(`SELECT ${COLONNES} FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [req.user!.id, id])).rows[0];
   if (!l) return introuvable(res);
   res.status(409).json({ error: "conflit", message: "La Planche a changé sur le serveur.", serveur: fiche(l) });

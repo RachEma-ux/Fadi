@@ -703,6 +703,7 @@ const commandes: EntreeSandbox[] = [
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
   c("propositions", "agent", "fadi:propositions", "Ctrl+Maj+Espace, Maj+L, P", "outils", true),
+  c("blender", "agent", "photo-down", "Ctrl+Maj+Espace, Maj+L, B", "outils", true),
   // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
   // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
   c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),
