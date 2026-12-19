@@ -7,8 +7,8 @@ Contrats d'étude autonome et écriture serveur des révisions, sur Studio 05. [
 ## Fichiers et ordre
 
 - Les contrats versionnés et leurs tests dans `packages/domain-model` et `packages/geodata-model`, leurs exports, manifestes et déclarations de dépendances. Le codec du brouillon existant reste distinct du numéro de révision serveur.
-- Le routeur `apps/api/src/routes/studio05.ts`, les révisions et liaisons de source en base, le montage dans `app.ts` et les garde-fous des préfixes API. La migration additive `0052_studio05_etudes.sql` est provisoire selon la règle de la veille. Les liaisons versionnées référencent les versions GeoData existantes.
-- Le job DB-3 de validation exécute `studio05.test.ts` et le contrôle de schéma SQL. Rejouer les suites de contrats, le contrôle des préfixes, la recette #800 et le cycle du projet. Donner la preuve sur une base jetable attestée.
+- Le routeur `apps/api/src/routes/analyse-sites-etudes.ts`, les révisions et liaisons de source en base, le montage dans `app.ts` et les garde-fous des préfixes API. La migration additive `0052_studio05_etudes.sql` est provisoire selon la règle de la veille. Les liaisons versionnées référencent les versions GeoData existantes.
+- Le job DB-3 de validation exécute `analyse-sites-etudes.test.ts` et le contrôle de schéma SQL. Rejouer les suites de contrats, le contrôle des préfixes, la recette #800 et le cycle du projet. Donner la preuve sur une base jetable attestée.
 
 ## Hypothèses à vérifier
 

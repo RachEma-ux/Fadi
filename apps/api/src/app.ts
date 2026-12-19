@@ -19,7 +19,7 @@ import { preferencesRouter } from "./routes/preferences.js";
 import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
-import { studio05Router } from "./routes/studio05.js";
+import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { consultationPubliqueRouter, sandboxConsultationsRouter } from "./routes/sandbox-consultations.js";
 import { presentationLectureRouter, sandboxPresentationsRouter } from "./routes/sandbox-presentations.js";
 import { sandboxPlanchesRouter } from "./routes/sandbox-planches.js";
