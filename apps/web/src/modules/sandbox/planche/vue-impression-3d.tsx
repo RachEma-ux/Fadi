@@ -167,7 +167,7 @@ export function VueImpression({ modele, selection, compte, montrer, surligner, e
       {phase && <p role="status" data-impression-phase={phase}>{t(CLE_PHASE[phase])}</p>}
       {omis && (omis.aretesLibres > 0 || omis.annotations > 0) &&
         <p role="status" data-impression-omis data-impression-omis-aretes={omis.aretesLibres} data-impression-omis-annotations={omis.annotations}>
-          {t("planche.export.omis", { aretes: String(omis.aretesLibres), annotations: String(omis.annotations) })}
+          {t("planche.impression.omis", { aretes: String(omis.aretesLibres), annotations: String(omis.annotations) })}
         </p>}
       {bilan?.ok === false && <p role="status">{t(bilan.raison === "vide" ? "planche.impression.vide" : "planche.impression.erreur")}</p>}
       {bilan?.ok && <>

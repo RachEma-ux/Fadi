@@ -4,7 +4,7 @@
  * géométrie libre de la racine. Les solides (lot 6) sont maillés orientés vers l'extérieur avec leur volume ; les
  * objets non solides et les faces libres sont triangulés face par face, sans volume (« non évalué »).
  */
-import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Arete, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { appliquer, composer, contexte, estSolide, matriceMonde, positionsFace, transformerNormale, type Arete, type Contexte, type Face, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { maillageDuSolide, motifNonSolide, translaterMaillage, triangulerFace, volumeDuMaillage } from "./maillage.js";
 import { normalize, v3, type Vec3 } from "./vecteur.js";
 
@@ -85,16 +85,17 @@ export type CibleImpression =
 
 /** Entités hors maillage, comptées pour prévenir avant un export. */
 export interface OmisExport {
+  /** Arêtes sans face dans le périmètre du format ; pour l'impression, seules les faces maillées les couvrent. */
   readonly aretesLibres: number;
   readonly annotations: number;
 }
 
-export function aretesLibresDe(c: Contexte, retenir: (arete: Arete) => boolean = () => true): number {
+export function aretesLibresDe(c: Contexte, retenir: (arete: Arete) => boolean = () => true, facesBordantes: readonly Face[] = Object.values(c.faces)): number {
   const candidates = Object.values(c.aretes).filter(retenir);
   if (!candidates.length) return 0;
   const bordees = new Set<string>();
   const cle = (a: Id, b: Id) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  for (const f of Object.values(c.faces)) for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) bordees.add(cle(b[i]!, b[(i + 1) % b.length]!));
+  for (const f of facesBordantes) for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) bordees.add(cle(b[i]!, b[(i + 1) % b.length]!));
   return candidates.filter((a) => !bordees.has(cle(a.a, a.b))).length;
 }
 
@@ -154,36 +155,39 @@ export function donneesPourImpression(m: Modele, cibles: "tout" | readonly Cible
     const cle = cleChemin(chemin);
     const tout = branche || objets.has(cle);
     const prises = entites.get(cle);
-    if (tout || prises?.arete.size) {
-      aretesLibres += aretesLibresDe(c, (a) => !a.masquee && (tout || prises?.arete.has(a.id) === true));
-    }
     if (tout || prises?.annotation.size) {
       for (const id of annotationsParChemin.get(cle) ?? []) if (tout || prises?.annotation.has(id)) annotations++;
     }
     const explicites = prises?.face;
-    if (tout || explicites?.size) {
+    const retenues = tout || explicites?.size ? Object.values(c.faces).filter((f) => !f.masquee && (tout || explicites?.has(f.id))) : [];
+    let maillage: MaillageImpression | undefined;
+    if (retenues.length) {
       const id = chemin.at(-1) ?? "racine";
-      const retenues = Object.values(c.faces).filter((f) => !f.masquee && (tout || explicites?.has(f.id)));
-      if (retenues.length) {
-        const solide = chemin.length > 0 && retenues.length === Object.keys(c.faces).length && !motifNonSolide(m, id) && estSolide(m, id);
-        if (solide) {
-          const mesh = maillageDuSolide(m, id, M);
-          // maillageDuSolide numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
-          const nomsFaces = Object.values(c.faces).map((f) => f.id);
-          const facesParTriangle = (mesh.facesParTriangle ?? []).map((index) => nomsFaces[index]!);
-          const calcule = volumePourImpression(mesh);
-          const volume = Number.isFinite(calcule) ? calcule : null;
-          resultat.push({
-            id, chemin, nom, genre, solide: volume !== null && volume > 0, volume,
-            ...(volume === 0 ? { volumeNul: true as const } : {}),
-            positions: mesh.positions, triangles: mesh.triangles, facesParTriangle,
-          });
-        } else {
-          const positions: number[] = [], triangles: number[] = [], facesParTriangle: Id[] = [];
-          triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);
-          if (triangles.length) resultat.push({ id, chemin, nom, genre, solide, volume: null, positions, triangles, facesParTriangle });
-        }
+      const solide = chemin.length > 0 && retenues.length === Object.keys(c.faces).length && !motifNonSolide(m, id) && estSolide(m, id);
+      if (solide) {
+        const mesh = maillageDuSolide(m, id, M);
+        // maillageDuSolide numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
+        const nomsFaces = Object.values(c.faces).map((f) => f.id);
+        const facesParTriangle = (mesh.facesParTriangle ?? []).map((index) => nomsFaces[index]!);
+        const calcule = volumePourImpression(mesh);
+        const volume = Number.isFinite(calcule) ? calcule : null;
+        maillage = {
+          id, chemin, nom, genre, solide: volume !== null && volume > 0, volume,
+          ...(volume === 0 ? { volumeNul: true as const } : {}),
+          positions: mesh.positions, triangles: mesh.triangles, facesParTriangle,
+        };
+      } else {
+        const positions: number[] = [], triangles: number[] = [], facesParTriangle: Id[] = [];
+        triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);
+        if (triangles.length) maillage = { id, chemin, nom, genre, solide: false, volume: null, positions, triangles, facesParTriangle };
       }
+    }
+    if (maillage) resultat.push(maillage);
+    if (tout || prises?.arete.size) {
+      // Une face dont la triangulation ne produit rien ne couvre aucune de ses arêtes dans le STL.
+      const facesMaillees = new Set(maillage?.facesParTriangle);
+      const bordantes = retenues.filter((f) => facesMaillees.has(f.id));
+      aretesLibres += aretesLibresDe(c, (a) => !a.masquee && (tout || prises?.arete.has(a.id) === true), bordantes);
     }
     for (const o of Object.values(c.occurrences).sort(ordreId)) {
       if (o.masquee) continue;

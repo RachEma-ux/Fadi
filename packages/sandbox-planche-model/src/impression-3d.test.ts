@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ANNOTATIONS_VIDES } from "./annotations.js";
-import { ajouterRectangle, ajouterSegment, creerGroupeDepuisFaces, grouper, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
+import { ajouterRectangle, ajouterSegment, aretesDeFace, creerGroupeDepuisFaces, grouper, masquerEntites, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
 import { exporterStl, exporterStlImpression } from "./echanges.js";
 import { donneesPourImpression, maillagesPourImpression } from "./representation.js";
 import { BUDGET_IMPRESSION, budgetEpaisseurs, encombrementImpression, epaisseursImpression } from "./impression-3d.js";
@@ -88,6 +88,59 @@ describe("Contrôle Impression 3D", () => {
     expect(explicite.omis).toEqual(tout.omis);
     expect(explicite.maillages).toEqual(seul.maillages);
     expect(exporterStlImpression(explicite, 20)).toMatchObject({ ok: true, export: { triangles: 12, omis: explicite.omis } });
+  });
+  it("annonce 4, 3 ou 0 arêtes visibles quand leur seule face est masquée", () => {
+    const { m } = temoin();
+    const face = Object.keys(m.racine.faces)[0]!;
+    const aretes = aretesDeFace(m, face);
+    expect(aretes).toHaveLength(4);
+    for (const masquees of [[], aretes.slice(0, 1), aretes]) {
+      const modele = masquerEntites(m, [face, ...masquees]).modele;
+      const tout = donneesPourImpression(modele, "tout");
+      expect(tout.omis).toEqual({ aretesLibres: 4 - masquees.length, annotations: 0 });
+      expect(exporterStlImpression(tout, 20)).toMatchObject({ ok: true, export: { triangles: 12, omis: tout.omis } });
+      expect(exporterStl(modele)).toMatchObject({ triangles: 12, omis: { aretesLibres: 0, annotations: 0 } });
+    }
+  });
+  it("annonce l'arête choisie sans sa face et garde couverte celle qui borde une face exportée", () => {
+    const { m, id } = temoin();
+    const objet = { genre: "objet" as const, chemin: [id] };
+    const face = Object.keys(m.racine.faces)[0]!;
+    const arete = aretesDeFace(m, face)[0]!;
+    const sansFace = donneesPourImpression(m, [objet, { genre: "arete", chemin: [], id: arete }]);
+    expect(sansFace.omis.aretesLibres).toBe(1);
+    const plaque = exporterStlImpression(donneesPourImpression(m, [objet]), 20);
+    const avecOmission = exporterStlImpression(sansFace, 20);
+    expect(plaque.ok).toBe(true);
+    expect(avecOmission).toMatchObject({ ok: true, export: { triangles: 12, omis: sansFace.omis } });
+    if (plaque.ok && avecOmission.ok) expect(avecOmission.export.contenu).toBe(plaque.export.contenu);
+
+    const p = (x: number, y: number) => v3(x, y, 0);
+    const groupe = creerGroupeDepuisFaces(m, [
+      [[p(0, 0), p(1, 0), p(1, 1), p(0, 1)]],
+      [[p(1, 0), p(2, 0), p(2, 1), p(1, 1)]],
+    ]);
+    const chemin = [groupe.occurrence];
+    const [a, b] = Object.keys(contexte(groupe.modele, groupe.occurrence).faces);
+    const options = { dans: groupe.occurrence };
+    const bordA = aretesDeFace(groupe.modele, a!, options);
+    const commune = aretesDeFace(groupe.modele, b!, options).find((id) => bordA.includes(id))!;
+    expect(commune).toBeDefined();
+    const masque = masquerEntites(groupe.modele, [b!], options).modele;
+    const avecFace = donneesPourImpression(masque, [objet, { genre: "face", chemin, id: a! }, { genre: "arete", chemin, id: commune }]);
+    expect(avecFace.maillages.flatMap((x) => x.facesParTriangle)).toContain(a);
+    expect(avecFace.omis.aretesLibres).toBe(0);
+  });
+  it("annonce les arêtes d'une face retenue qui ne produit aucun triangle", () => {
+    const { m, id } = temoin();
+    const face = Object.values(m.racine.faces)[0]!;
+    // Témoin d'un ancien contour incomplet encore présent dans le dessin.
+    const incomplet = { ...face, exterieur: face.exterieur.slice(0, 2) };
+    const modele = { ...m, racine: { ...m.racine, faces: { [face.id]: incomplet } } };
+    const rapport = donneesPourImpression(modele, "tout");
+    expect(rapport.maillages.map((x) => x.id)).toEqual([id]);
+    expect(rapport.omis.aretesLibres).toBe(4);
+    expect(exporterStlImpression(rapport, 20)).toMatchObject({ ok: true, export: { triangles: 12, omis: rapport.omis } });
   });
   it("compte les arêtes libres des occurrences visibles par chemin et les annotations du contexte choisi", () => {
     const trace = ajouterSegment(modeleVide(), v3(0, 0, 0), v3(1, 0, 0)).modele;

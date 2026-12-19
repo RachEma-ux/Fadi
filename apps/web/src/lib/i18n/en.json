@@ -12,6 +12,7 @@
 "Réunir les arêtes": "Join edges",
 "Languette de collage": "Glue tab",
 "Éditer la languette": "Edit tab",
+"Le STL laisse de côté {aretes} arête(s) visible(s) sans face exportée et {annotations} annotation(s) (guides, cotes et textes).": "The STL omits {aretes} visible edge(s) with no exported face and {annotations} annotation(s) (guides, dimensions and texts).",
 "Sélectionnez un seul patron de collage modifiable.": "Select one editable assembly pattern.",
 "Choisissez une paire compatible avec cette commande.": "Select a pair compatible with this command.",
 "Triangle": "Triangle",

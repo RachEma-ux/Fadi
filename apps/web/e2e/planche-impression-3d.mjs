@@ -12,12 +12,13 @@ mkdirSync(OUT, { recursive: true });
 const f = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d.json", import.meta.url), "utf8"));
 const fP2 = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d-p2.json", import.meta.url), "utf8"));
 const nomPlanche = "recette-impression-3d";
+const nomPlancheAretes = "recette-impression-3d-aretes";
 const nomPlancheP2 = "recette-impression-3d-p2";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1300 }, locale: "fr-CH", acceptDownloads: true });
   const page = await ctx.newPage();
-  const routesPlanches = new Set([nomPlanche, nomPlancheP2].map((nom) => `/sandbox/planches/${nom}`));
+  const routesPlanches = new Set([nomPlanche, nomPlancheAretes, nomPlancheP2].map((nom) => `/sandbox/planches/${nom}`));
   const sauvegardes = new Set();
   let derniereSauvegarde = Date.now();
   page.on("request", (requete) => {
@@ -90,12 +91,12 @@ try {
     await bouton("lancer").click();
     await page.waitForFunction((v) => document.querySelector("[data-impression-dimensions]")?.textContent.includes(v), x);
   };
-  const verifierOmissions = async () => {
+  const verifierOmissions = async (aretes = 1, annotations = 1) => {
     const avertissement = bouton("omis");
-    await avertissement.waitFor();
-    assert.equal(await avertissement.getAttribute("data-impression-omis-aretes"), "1");
-    assert.equal(await avertissement.getAttribute("data-impression-omis-annotations"), "1");
-    assert.match(await avertissement.innerText(), /Non exportés par ce format/);
+    assert.equal(await avertissement.count(), 1, `Le rapport doit annoncer ${aretes} arête(s) et ${annotations} annotation(s) omises.`);
+    assert.equal(await avertissement.getAttribute("data-impression-omis-aretes"), String(aretes));
+    assert.equal(await avertissement.getAttribute("data-impression-omis-annotations"), String(annotations));
+    assert.match(await avertissement.innerText(), /Le STL laisse de côté \d+ arête\(s\) visible\(s\) sans face exportée/);
   };
   const octets = async (act) => {
     const [dl] = await Promise.all([page.waitForEvent("download"), act()]);
@@ -181,6 +182,64 @@ try {
   assert.deepEqual((await sansProfil.json()).profils, []);
   assert.equal(await bouton("profils").count(), 0);
   console.log("Impression 3D : plateau, parois, interruptions, profils, STL et omissions annoncées avant export.");
+
+  // Isoler la plaque et le rectangle pour que seules ses arêtes devenues sans face exportée soient comptées.
+  const modeleAretes = structuredClone(f.modele);
+  delete modeleAretes.racine.aretes[f.areteLibre];
+  delete modeleAretes.annotations.guides[f.guide];
+  const aretesRectangle = Object.keys(modeleAretes.racine.aretes);
+  assert.equal(aretesRectangle.length, 4);
+  assert(aretesRectangle.includes(f.areteFace));
+  const rAretes = await ctx.request.put(`${BASE}/sandbox/planches/${nomPlancheAretes}`, {
+    data: { nom: "Recette des arêtes non exportées", modele: modeleAretes, versionBase: 0, operations: [] },
+  });
+  assert(rAretes.ok(), `fixture des arêtes non exportées : ${rAretes.status()} ${await rAretes.text()}`);
+  await reouvrir(nomPlancheAretes, f.plaque);
+  // Les deux dessins partagent l'identifiant de la plaque. Attendre le rectangle de la nouvelle Planche.
+  await page.waitForFunction(({ face, areteLibre }) => {
+    const c = window.fadiPlanche?.modele().racine;
+    return Boolean(c?.faces[face] && !c.aretes[areteLibre]);
+  }, { face: f.face, areteLibre: f.areteLibre });
+  const choisir = (ids) => page.evaluate((selection) => window.fadiPlanche.choisir(selection), ids);
+  await ouvrirControle();
+  await choisir([f.plaque, f.areteFace]);
+  assert.deepEqual(await page.evaluate(() => window.fadiPlanche.selection()), [f.plaque, f.areteFace]);
+  assert.equal(await bouton("portee").inputValue(), "selection");
+  for (const [champ, valeur] of Object.entries({ x: "200", y: "120", z: "20", echelle: "20", seuil: "10.1" })) await choix(champ).fill(valeur);
+  const verifierPlaque = async () => {
+    const stl = await octets(() => bouton("exporter").click());
+    assert.equal((stl.match(/facet normal/g) ?? []).length, 12);
+    assert.equal(stl, seul, "Le STL doit avoir les mêmes octets que la plaque seule.");
+  };
+  await rapport("200 x 100 x 10");
+  await verifierOmissions(1, 0);
+  await verifierPlaque();
+
+  const masquer = async (ids) => {
+    await choisir(ids);
+    await page.locator('[data-planche-menu-bandeau="edition"]').click();
+    await page.locator('[data-planche-menu-bandeau-entree="masquer"]').click();
+    await page.waitForFunction((entites) => {
+      const c = window.fadiPlanche.modele().racine;
+      return entites.every((id) => (c.faces[id] ?? c.aretes[id])?.masquee);
+    }, ids);
+  };
+  await masquer([f.face]);
+  await bouton("portee").selectOption("tout");
+  await rapport("200 x 100 x 10");
+  await verifierOmissions(4, 0);
+  await verifierPlaque();
+
+  await masquer([f.areteFace]);
+  await rapport("200 x 100 x 10");
+  await verifierOmissions(3, 0);
+  await verifierPlaque();
+
+  await masquer(aretesRectangle.filter((id) => id !== f.areteFace));
+  await rapport("200 x 100 x 10");
+  assert.equal(await bouton("omis").count(), 0, "Un rectangle entièrement masqué ne produit aucun avis.");
+  await verifierPlaque();
+  console.log("Impression 3D : une arête sélectionnée sans sa face, puis 4, 3 et 0 arêtes visibles ; STL de la plaque identique.");
 
   // Des faces coïncidentes opposées ont un volume nul malgré leurs arêtes jointives. Un cube de 0,1 mm à 1:1 000 000
   // est volumique, mais ses sommets coïncident après l'arrondi d'écriture du STL.
