@@ -22,6 +22,8 @@ import { t } from "../messages";
 import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
 import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
+import { vider as viderRessources } from "../../../lib/moteur-3d/ressources-gpu";
+import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
@@ -454,14 +456,8 @@ function palir(m: THREE.Material): THREE.Material {
 }
 
 function vider(groupe: THREE.Group): void {
-  for (const enfant of [...groupe.children]) {
-    groupe.remove(enfant);
-    const o = enfant as THREE.Mesh;
-    o.geometry?.dispose();
-    const m = o.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(m)) m.forEach((x) => x.dispose());
-    else m?.dispose();
-  }
+  // Les matériaux de la vue empruntent leurs textures aux caches de la Planche.
+  viderRessources(groupe, { descendants: false, textures: false });
 }
 
 /** Le segment [a, b] (écran) touche-t-il le rectangle ? (sélection croisée) */
@@ -734,7 +730,7 @@ export class VuePlanche {
     // Posée dans la surcouche seulement pendant qu'elle sert (un seul canevas dans la vue le reste du temps).
     this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
-    this.moteur = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+    this.moteur = creerMoteurWebGl2(this.canvas, { antialias: true });
     hote.append(this.canvas, this.surcouche, this.boutonNiveaux);
     this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
