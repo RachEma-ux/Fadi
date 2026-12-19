@@ -43,7 +43,7 @@ try {
   await page.screenshot({ path: join(OUT, "geodata-source-bureau.png") });
   await page.locator('[data-gd-onglet-page="cartes"]').click();
   await page.waitForURL(/\/geodata(?:#.*)?$/);
-  assert.equal(await panneau.count(), 0);
+  await panneau.waitFor({ state: "detached" });
   await carte.waitFor({ state: "visible" });
   await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
   await page.goto(`${BASE}/geodata/source`);
