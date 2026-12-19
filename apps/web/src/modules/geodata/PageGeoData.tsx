@@ -1296,7 +1296,6 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useLayoutEffect(() => {
     const carte = moteur.current;
     if (!globeSourceActif || !carte) return;
-    const camera = compositionCourante.current.camera;
     sourceActive.current = true;
     carte.definirGlobe(true);
     return () => {
@@ -1307,8 +1306,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       try {
         carte.definirGlobe(false);
         carte.redimensionner();
-        carte.allerA(camera);
-        setComposition((c) => c.camera === camera ? c : { ...c, camera });
+        // Caméra de la composition courante, pas celle relevée à l'entrée : une autre carte a pu être ouverte depuis
+        // Source, et le globe ne modifie jamais la composition (revue Codex de #799).
+        carte.allerA(compositionCourante.current.camera);
       } finally {
         restitutionCamera.current = false;
       }
