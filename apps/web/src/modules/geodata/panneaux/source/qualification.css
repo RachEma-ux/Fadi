@@ -1,0 +1,136 @@
+.geodata-page .gd-qualification-etat,
+.geodata-page .gd-qualification-natures {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.geodata-page .gd-qualification-etat .gd-dispo-pastille[data-etat="aucun"]::after {
+  content: none;
+}
+
+.geodata-page .gd-qualification-natures small,
+.geodata-page .gd-qualification-retenir small {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+
+.geodata-page .gd-qualification-retenir button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #173f35;
+  background: #173f35;
+  color: white;
+  font-weight: 600;
+}
+
+.geodata-page .gd-qualification-retenir button:disabled {
+  background: #f4f6f2;
+  border-color: transparent;
+  color: #435e53;
+  opacity: 1;
+}
+
+.geodata-page .gd-qualification-retenir button[aria-pressed="true"] {
+  color: #165640;
+  background: #e5f0e8;
+}
+
+.geodata-page .gd-qualification ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.geodata-page .gd-qualification li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content);
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid #dce5df;
+  padding: 7px 0;
+  font: 13px/1.35 Arial, sans-serif;
+  color: #183d32;
+}
+
+.geodata-page .gd-qualification .gd-qualification-retenir {
+  max-width: 140px;
+}
+
+.geodata-page .gd-qualification button.gd-qualification-produit,
+.geodata-page .gd-qualification-details button,
+.geodata-page .gd-qualification button.gd-qualification-suite {
+  padding: 0;
+  border: 0;
+  min-height: 36px;
+  min-width: 36px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.geodata-page .gd-qualification-details {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  color: #486658;
+  font-size: 12px;
+}
+
+.geodata-page .gd-qualification-details button,
+.geodata-page .gd-qualification button.gd-qualification-suite,
+.geodata-page .gd-qualification-produit:hover {
+  text-decoration: underline;
+}
+
+.geodata-page .gd-qualification-fiches {
+  min-height: 38px;
+  padding: 6px 10px;
+  background: white;
+  border: 1px solid #b7c9c0;
+  border-radius: 6px;
+  color: #183d32;
+}
+
+.geodata-page .gd-qualification button:focus-visible,
+.geodata-page .gd-qualification-retenir button:focus-visible {
+  outline: 3px solid #895f24;
+  outline-offset: 2px;
+}
+
+.geodata-page .gd-qualification-suite {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .geodata-page .gd-qualification ul[data-deplie="false"] li:not(:first-child) {
+    display: none;
+  }
+
+  .geodata-page .gd-qualification li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .geodata-page .gd-qualification-identite {
+    grid-column: 1 / -1;
+  }
+
+  .geodata-page .gd-qualification button.gd-qualification-suite {
+    display: block;
+  }
+
+  .geodata-page .gd-qualification button,
+  .geodata-page .gd-qualification button.gd-qualification-suite,
+  .geodata-page .gd-qualification button.gd-qualification-produit,
+  .geodata-page .gd-qualification-retenir button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

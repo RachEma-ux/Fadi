@@ -1,0 +1,16 @@
+export const qualification = {
+  titre: "Qualification des fournisseurs et des données",
+  chargement: "Chargement des résultats",
+  erreur: "Impossible de charger les résultats.",
+  reessayer: "Réessayer",
+  vide: "Aucun résultat pour cette sélection.",
+  fiches: "Fiches",
+  retenir: "Retenir",
+  retenue: "Retenue",
+  indisponible: "La sélection de données est indisponible.",
+  natureInconnue: "Nature inconnue",
+  nonEvalue: "Non évalué",
+  preuve: "Preuve",
+  suivants: "Voir les autres résultats",
+  reduire: "Afficher seulement le premier résultat",
+} as const;
