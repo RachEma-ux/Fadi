@@ -688,7 +688,10 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      Les chevauchements sont conservés et chaque appartenance multiple porte son attestation. Les agrégats dédupliquent
      par identité et révision. Les révisions incompatibles ou les identités ambiguës rendent l’agrégat non évalué, avec
      motif. Une surface exige un repère projeté qualifié. La structure est livrée sans donnée réelle et Source affiche
-     « Blocs non définis » en l’absence de découpage qualifié. [Décision D-GD-60](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480903236) · [Arbitrage sur la preuve](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481611748)
+     « Blocs non définis » en l’absence de découpage qualifié. Motif d’un quartier parent retiré (revue croisée du 7 décembre) :
+     le modèle de chargement rend `quartier_parent_non_qualifie` ; la route de lecture évalue d’abord la consultation et
+     rend `quartier_parent_absent` avec `quartier: null` pour tout parent hors du périmètre consultable, réponse commune qui
+     ne révèle pas l’existence d’une source privée ou interdite. [Décision D-GD-60](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480903236) · [Arbitrage sur la preuve](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481611748)
 
 ## Conséquences
 
