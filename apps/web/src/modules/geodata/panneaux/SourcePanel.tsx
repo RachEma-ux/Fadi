@@ -25,6 +25,9 @@ const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e
 
 type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
 
+/** Bloc 4, grille 3 × 2 de la maquette V4.2 (écran 1). Aucun mode actif tant qu’aucune donnée n’est retenue (SRC-4). */
+const MODES_PRESENTATION = ["Carte", "Tableau", "Diagramme", "Série temporelle", "Profil / Coupe", "3D"] as const;
+
 export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer }: {
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
@@ -157,17 +160,18 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   }, [preuve, texte, etat, registre, natif, axesActifs, courant, modeNatif, filtresAxes]);
   // Choix des axes : taxonomie et libellés producteurs du registre natif, natures de la génération courante.
   const choixFamilles: ChoixAxe[] = (natif?.domaines ?? []).flatMap((d) => [
-    { code: d.code, libelle: d.code + " — " + d.nom, externe: true, profondeur: 0 },
+    { code: d.code, libelle: d.code + " — " + d.nom, pastille: d.code + " " + d.nom, externe: true, profondeur: 0 },
     ...(natif?.familles ?? []).filter((f) => f.domaine === d.code).flatMap((f) => {
       const enfants = (natif?.sousFamilles ?? []).filter((x) => x.famille === f.code);
       return [
-        { code: f.code, libelle: f.code + " — " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>sous-familles</span></> },
-        ...enfants.map((x) => ({ code: x.code, libelle: x.code + " — " + x.nom, externe: true, profondeur: 2 })),
+        { code: f.code, libelle: f.code + " — " + f.nom, pastille: f.code + " " + f.nom, externe: true, profondeur: 1, detail: <>{enfants.length} <span>sous-familles</span></> },
+        ...enfants.map((x) => ({ code: x.code, libelle: x.code + " — " + x.nom, pastille: x.code + " " + x.nom, externe: true, profondeur: 2 })),
       ];
     }),
   ]);
   const choixNatures: ChoixAxe[] = axesLus?.natures.regroupements ? axesLus.natures.natures.map((n) => ({
     code: n.code ?? "inconnue", libelle: n.libelle ?? "Nature inconnue",
+    pastille: n.code && n.libelle ? n.code + " " + n.libelle : undefined,
     detail: <>{n.references} <span>références, dont</span> {n.principales} <span>au premier rang</span></>,
     externe: !!n.libelle,
   })) : [];
@@ -237,37 +241,38 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <div><dt>Couverture vérifiée</dt><dd>{couverture}</dd></div>
     </dl>
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-1" data-gd-source-bloc="source">
-      <h3 id="gd-source-bloc-1">1 · Source</h3>
+      <h3 id="gd-source-bloc-1" className="gd-source-bloc-titre"><span>1 · Source — sélection croisée</span><span>OU dans un axe, ET entre les axes</span></h3>
       <BlocSource choix={{ familles: choixFamilles, natures: choixNatures, fournisseurs: choixFournisseurs }}
-        filtres={filtresAxes} modifier={modifierAxes} pret={!!axesLus?.natures.regroupements} />
+        filtres={filtresAxes} modifier={modifierAxes} pret={!!axesLus?.natures.regroupements}
+        lecturesFamilles={<>
+        {courant?.axes.metier.regroupements && courant.axes.metier.domaines.length > 0 && <details>
+          <summary>Rattachements métier</summary>
+          <ul>{courant.axes.metier.domaines.map((d) => <li key={d.code}>
+            <span translate="no">{d.code} — {d.nom}</span>
+            <ul>{d.rattachements.map((r) => <li key={[r.sousFamille, r.famille, r.regle].join(":")} translate="no">{r.sousFamille} · {r.famille} · {r.regle} · {r.etat}</li>)}</ul>
+          </li>)}</ul>
+        </details>}
+        {courant?.axes.referentiels.regroupements && courant.axes.referentiels.referentiels.length > 0 && <details>
+          <summary>Référentiels logiques</summary>
+          <ul>{courant.axes.referentiels.referentiels.map((ref) => <li key={ref.referentiel}>
+            <span translate="no">{ref.nom} · {ref.sousFamilles.join(", ")}</span>
+            <ul>{ref.pistes.map((piste) => <li key={piste.sourceId + ":" + piste.rang} translate="no">{piste.rang} · {piste.libelle}</li>)}</ul>
+          </li>)}</ul>
+        </details>}
+        </>} />
       {instantane.etat === "chargement" && <p role="status">Chargement de la sélection…</p>}
       {instantane.etat === "non-charge" && <p role="status">Regroupements non chargés. Seul le registre natif est consultable.</p>}
       {(registreDivergent || instantane.etat === "revisions-divergentes") && <p role="alert">Les révisions de la sélection divergent. Le registre natif reste consultable. <button type="button" onClick={recharger}>Réessayer</button></p>}
       {instantane.etat === "erreur" && <p role="alert">Impossible de lire la sélection. <button type="button" onClick={recharger}>Réessayer</button></p>}
       {!courant && modeNatif && filtresAxes.natures.length > 0 && <p>Effacez le filtre de nature pour consulter le registre natif.</p>}
-      {compteurs && <p role="status" data-gd-source-selection-compteurs>
-        {compteurs.references} <span>références</span> · {compteurs.sousFamilles} <span>sous-familles</span> · {compteurs.libellesProducteursDeclares} <span>libellés producteurs déclarés</span>.
-        {" "}<span>Fournisseurs non qualifiés.</span>{" "}{compteurs.produits === null ? <span>Nombre de produits non évalué.</span> : <>{compteurs.produits} <span>produits</span>.</>}
+      {compteurs && <p role="status" className="gd-source-synthese-selection" data-gd-source-selection-compteurs>
+        {compteurs.references} <span>références</span> · {compteurs.libellesProducteursDeclares} <span>fournisseurs</span> · {compteurs.sousFamilles} <span>sous-familles</span> — <span>résultats non qualifiés</span>
       </p>}
       {courant?.selection.motifs.includes("opposabilite_non_attestee") && <p>Opposabilité non attestée.</p>}
       {courant?.selection.metier.statut === null && <p>Matrice métier non disponible. La taxonomie du registre reste consultable.</p>}
-      {courant?.axes.metier.regroupements && courant.axes.metier.domaines.length > 0 && <details>
-        <summary>Rattachements métier</summary>
-        <ul>{courant.axes.metier.domaines.map((d) => <li key={d.code}>
-          <span translate="no">{d.code} — {d.nom}</span>
-          <ul>{d.rattachements.map((r) => <li key={[r.sousFamille, r.famille, r.regle].join(":")} translate="no">{r.sousFamille} · {r.famille} · {r.regle} · {r.etat}</li>)}</ul>
-        </li>)}</ul>
-      </details>}
-      {courant?.axes.referentiels.regroupements && courant.axes.referentiels.referentiels.length > 0 && <details>
-        <summary>Référentiels logiques</summary>
-        <ul>{courant.axes.referentiels.referentiels.map((ref) => <li key={ref.referentiel}>
-          <span translate="no">{ref.nom} · {ref.sousFamilles.join(", ")}</span>
-          <ul>{ref.pistes.map((piste) => <li key={piste.sourceId + ":" + piste.rang} translate="no">{piste.rang} · {piste.libelle}</li>)}</ul>
-        </li>)}</ul>
-      </details>}
     </section>
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-2" data-gd-source-bloc="qualification">
-    <h3 id="gd-source-bloc-2">2 · Qualification</h3>
+    <h3 id="gd-source-bloc-2" className="gd-source-bloc-titre"><span>2 · Qualification des fournisseurs et des données</span></h3>
     <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
     <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
       <button ref={boutonDonnees} type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Données</button>
@@ -403,12 +408,16 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     </>}
     </section>
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-3" data-gd-source-bloc="retenues">
-      <h3 id="gd-source-bloc-3">3 · Données retenues</h3>
-      <p>Aucune donnée retenue.</p>
+      <h3 id="gd-source-bloc-3" className="gd-source-bloc-titre"><span>3 · Données retenues</span></h3>
+      <p className="gd-source-bloc-vide">Aucune donnée retenue.</p>
     </section>
     <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-4" data-gd-source-bloc="presentation">
-      <h3 id="gd-source-bloc-4">4 · Présentation</h3>
-      <p>Aucune donnée retenue consultable.</p>
+      <h3 id="gd-source-bloc-4" className="gd-source-bloc-titre"><span>4 · Présentation</span><span>données retenues consultables</span></h3>
+      <div className="gd-source-modes-presentation" role="group" aria-label="Modes de présentation">
+        {MODES_PRESENTATION.map((nom) => <button key={nom} type="button" disabled data-gd-source-presentation={nom}>
+          {nom}<span>aucune donnée retenue consultable</span>
+        </button>)}
+      </div>
     </section>
   </aside>;
 }

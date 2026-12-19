@@ -97,7 +97,11 @@ export async function verifierSourceAxes(page, etat) {
   assert.equal(etat.requetes.length, appels, "La preuve ne relance pas le contrat de sélection");
   await preuve.selectOption("");
   await attendreCompte(1);
-  assert.match(await panneau.locator("[data-gd-source-selection-compteurs]").innerText(), /Fournisseurs non qualifiés.+Nombre de produits non évalué/);
+  assert.match(await panneau.locator("[data-gd-source-selection-compteurs]").innerText(), /^\d+ références · \d+ fournisseurs · \d+ sous-familles — résultats non qualifiés$/);
+  // Maquette V4.2, écran 1 : axe filtré cerclé, axe sans sélection « tous », bloc 4 en grille 3 × 2 sans mode actif.
+  assert.equal(await axe("familles").getAttribute("data-gd-source-axe-filtre"), "true");
+  assert.match(await axe("fournisseurs").innerText(), /Fournisseurs\s+1/);
+  assert.equal(await panneau.locator("[data-gd-source-presentation]:disabled").count(), 6);
   await panneau.locator("[data-gd-source-pastille='natures']").click();
   assert.equal(await axe("natures").evaluate((el) => document.activeElement === el), true);
   await panneau.locator("[data-gd-source-id='test-a'] summary").click();

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { AxeSource } from "./filtres-source";
 
-export type ChoixAxe = { code: string; libelle: string; detail?: ReactNode; profondeur?: number; externe?: boolean };
+export type ChoixAxe = { code: string; libelle: string; pastille?: string; detail?: ReactNode; profondeur?: number; externe?: boolean };
 type Props = {
   axe: AxeSource;
   choix: readonly ChoixAxe[];

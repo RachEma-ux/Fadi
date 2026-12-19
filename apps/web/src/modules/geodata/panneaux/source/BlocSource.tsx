@@ -1,15 +1,17 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AXES_SOURCE, basculerFiltreSource, effacerAxeSource, normaliserRechercheSource, type AxeSource, type FiltresAxesSource } from "./filtres-source";
 
 import { ListeAxes, type ChoixAxe } from "./ListeAxes";
 export type { ChoixAxe } from "./ListeAxes";
 const AXES_LIBELLES: Record<AxeSource, string> = { familles: "Familles", natures: "Nature", fournisseurs: "Fournisseurs" };
 
-export function BlocSource({ choix, filtres, modifier, pret }: {
+export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }: {
   choix: Record<AxeSource, readonly ChoixAxe[]>;
   filtres: FiltresAxesSource;
   modifier: (prochain: FiltresAxesSource) => void;
   pret: boolean;
+  /** Lectures complémentaires de l'axe Familles (métier, référentiels logiques), montrées dans l'axe ouvert. */
+  lecturesFamilles?: ReactNode;
 }) {
   const [actif, setActif] = useState<AxeSource | null>(null);
   const [recherches, setRecherches] = useState<Record<AxeSource, string>>({ familles: "", natures: "", fournisseurs: "" });
@@ -25,20 +27,24 @@ export function BlocSource({ choix, filtres, modifier, pret }: {
     }
   }
   const trouve = options.filter(({ code }) => codes.has(code));
-  const etiquette = (axe: AxeSource, code: string) => choix[axe].find((option) => option.code === code)?.libelle ?? code;
+  const etiquette = (axe: AxeSource, code: string) => {
+    const option = choix[axe].find((o) => o.code === code);
+    return option?.pastille ?? option?.libelle ?? code;
+  };
 
   return <>
     <div className="gd-source-axes" role="group" aria-label="Axes de sélection">
       {AXES_SOURCE.map((axe) => <button key={axe} ref={(el) => { boutons.current[axe] = el; }} type="button"
         aria-expanded={axe === actif} aria-controls={axe === actif ? "gd-source-choix" : undefined}
-        data-gd-source-axe={axe} onClick={() => setActif(axe === actif ? null : axe)}>
-        <span>{AXES_LIBELLES[axe]}</span>{" "}{filtres[axe].length > 0 && <span>{filtres[axe].length}</span>}
+        data-gd-source-axe={axe} data-gd-source-axe-filtre={filtres[axe].length > 0 || undefined}
+        onClick={() => setActif(axe === actif ? null : axe)}>
+        <span>{AXES_LIBELLES[axe]}</span>{" "}
+        {filtres[axe].length > 0 ? <span>{filtres[axe].length}</span> : <span className="gd-source-axe-tous">tous</span>}
       </button>)}
     </div>
-    <p>Au moins un choix par axe filtré ; tous les axes filtrés doivent correspondre.</p>
     {AXES_SOURCE.some((axe) => filtres[axe].length > 0) && <ul className="gd-source-pastilles" aria-label="Filtres actifs">
       {AXES_SOURCE.flatMap((axe) => filtres[axe].map((code) => <li key={axe + ":" + code}>
-        <button type="button" data-gd-source-pastille={axe} onClick={() => {
+        <button type="button" data-gd-source-pastille={axe} className={"gd-source-pastille-" + axe} onClick={() => {
           modifier(basculerFiltreSource(filtres, axe, code));
           boutons.current[axe]?.focus();
         }}><span translate="no">{etiquette(axe, code)}</span>{" "}
@@ -58,6 +64,7 @@ export function BlocSource({ choix, filtres, modifier, pret }: {
       {!trouve.length && <p>Aucun choix à afficher.</p>}
       {trouve.length > 0 && <ListeAxes axe={actif} choix={trouve} valeurs={filtres[actif]}
         indisponible={!pret && actif === "natures"} basculer={(code) => modifier(basculerFiltreSource(filtres, actif, code))} />}
+      {actif === "familles" && lecturesFamilles}
     </div>}
   </>;
 }
