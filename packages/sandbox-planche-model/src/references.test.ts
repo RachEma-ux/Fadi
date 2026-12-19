@@ -12,12 +12,12 @@ const ajout = () => {
 };
 
 describe("Références verrouillées", () => {
-  it("lecteur de compatibilité : une fiche d'un format plus récent (FBX, LAZ) garde la Planche lisible, intacte et non dessinée", () => {
+  it("lecteur de compatibilité : une fiche d'un format plus récent (ici USDZ, E57 : FBX et LAZ sont lus depuis F15.5 et F15.7) garde la Planche lisible, intacte et non dessinée", () => {
     const { modele, id } = ajout();
     const r = modele.annotations!.references![id]!;
-    // Fiches écrites par une version qui lit FBX et LAZ (F15.5, F15.7), relues par celle-ci (retour d'image).
-    const fbx = { ...r, id: "u90", format: "fbx" };
-    const laz = { ...r, id: "u91", format: "laz", nuage: { points: 1200 } };
+    // Fiches écrites par une version plus récente, relues par celle-ci (retour d'image).
+    const fbx = { ...r, id: "u90", format: "usdz" };
+    const laz = { ...r, id: "u91", format: "e57", nuage: { points: 1200 } };
     const doc = JSON.parse(JSON.stringify({ ...modele, annotations: { ...modele.annotations, references: { ...modele.annotations!.references, u90: fbx, u91: laz } } }));
     const lu = lireModelePlanche(doc);
     expect(lu).not.toBeNull();
@@ -27,12 +27,12 @@ describe("Références verrouillées", () => {
     expect(formatReferencePrisEnCharge(r)).toBe(true);
     // Forme toujours contrôlée : format vide ou étranger à la forme d'un format, nuage mal formé.
     expect(estReference("u90", { ...fbx, format: "" })).toBe(false);
-    expect(estReference("u90", { ...fbx, format: "FBX!" })).toBe(false);
+    expect(estReference("u90", { ...fbx, format: "USDZ!" })).toBe(false);
     expect(estReference("u91", { ...laz, nuage: { points: 0 } })).toBe(false);
     // Recharger une fiche de format inconnu exige un fichier d'un format lu ici.
     const m2 = lireModelePlanche(doc)!;
     expect(rechargerReference(m2, "u90" as Id, { nom: "x", fichier: { ...F, empreinte: "b".repeat(64) }, echelle: 1, triangles: 3, date: "2026-12-07" })).toEqual({ ok: false, erreur: "fichier" });
-    // Revue #771 (Codex B) : la paire format/nuage est contrôlée AVANT d'écrire. Un LAZ rechargé en LAS reste lisible ;
+    // Revue #771 (Codex B) : la paire format/nuage est contrôlée AVANT d'écrire. Un nuage E57 rechargé en LAS reste lisible ;
     // en OBJ marqué nuage, refus typé (sinon la réouverture refuserait la Planche).
     const nouveau = { ...F, empreinte: "c".repeat(64) };
     const las = rechargerReference(m2, "u91" as Id, { nom: "releve.las", format: "las", fichier: nouveau, echelle: 1, triangles: 0, date: "2026-12-07", nuage: { points: 900 } });
