@@ -1,0 +1,63 @@
+import { useRef, useState } from "react";
+import { AXES_SOURCE, basculerFiltreSource, effacerAxeSource, normaliserRechercheSource, type AxeSource, type FiltresAxesSource } from "./filtres-source";
+
+import { ListeAxes, type ChoixAxe } from "./ListeAxes";
+export type { ChoixAxe } from "./ListeAxes";
+const AXES_LIBELLES: Record<AxeSource, string> = { familles: "Familles", natures: "Nature", fournisseurs: "Fournisseurs" };
+
+export function BlocSource({ choix, filtres, modifier, pret }: {
+  choix: Record<AxeSource, readonly ChoixAxe[]>;
+  filtres: FiltresAxesSource;
+  modifier: (prochain: FiltresAxesSource) => void;
+  pret: boolean;
+}) {
+  const [actif, setActif] = useState<AxeSource | null>(null);
+  const [recherches, setRecherches] = useState<Record<AxeSource, string>>({ familles: "", natures: "", fournisseurs: "" });
+  const boutons = useRef<Partial<Record<AxeSource, HTMLButtonElement | null>>>({});
+  const options = actif ? choix[actif] : [];
+  const recherche = actif ? normaliserRechercheSource(recherches[actif]) : "";
+  const correspondances = options.filter(({ code, libelle }) => normaliserRechercheSource(code + " " + libelle).includes(recherche));
+  const codes = new Set(correspondances.map(({ code }) => code));
+  if (actif === "familles" && recherche) {
+    for (const code of codes) {
+      codes.add(code.slice(0, 1));
+      if (code.length > 3) codes.add(code.slice(0, 3));
+    }
+  }
+  const trouve = options.filter(({ code }) => codes.has(code));
+  const etiquette = (axe: AxeSource, code: string) => choix[axe].find((option) => option.code === code)?.libelle ?? code;
+
+  return <>
+    <div className="gd-source-axes" role="group" aria-label="Axes de sélection">
+      {AXES_SOURCE.map((axe) => <button key={axe} ref={(el) => { boutons.current[axe] = el; }} type="button"
+        aria-expanded={axe === actif} aria-controls={axe === actif ? "gd-source-choix" : undefined}
+        data-gd-source-axe={axe} onClick={() => setActif(axe === actif ? null : axe)}>
+        <span>{AXES_LIBELLES[axe]}</span>{" "}{filtres[axe].length > 0 && <span>{filtres[axe].length}</span>}
+      </button>)}
+    </div>
+    <p>Au moins un choix par axe filtré ; tous les axes filtrés doivent correspondre.</p>
+    {AXES_SOURCE.some((axe) => filtres[axe].length > 0) && <ul className="gd-source-pastilles" aria-label="Filtres actifs">
+      {AXES_SOURCE.flatMap((axe) => filtres[axe].map((code) => <li key={axe + ":" + code}>
+        <button type="button" data-gd-source-pastille={axe} onClick={() => {
+          modifier(basculerFiltreSource(filtres, axe, code));
+          boutons.current[axe]?.focus();
+        }}><span translate="no">{etiquette(axe, code)}</span>{" "}
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="m3 3 6 6m0-6-6 6" /></svg>
+          <span className="gd-source-visuel-seul">Retirer le filtre</span>
+        </button>
+      </li>))}
+    </ul>}
+    {actif && <div id="gd-source-choix" className="gd-source-choix">
+      <label>Rechercher dans cet axe<input type="search" value={recherches[actif]} maxLength={120}
+        onChange={(e) => setRecherches({ ...recherches, [actif]: e.currentTarget.value })} /></label>
+      <button type="button" disabled={!filtres[actif].length} onClick={() => {
+        modifier(effacerAxeSource(filtres, actif));
+        boutons.current[actif]?.focus();
+      }}>Tous</button>
+      {actif === "fournisseurs" && <p>Libellés producteurs déclarés, identités des fournisseurs non qualifiées.</p>}
+      {!trouve.length && <p>Aucun choix à afficher.</p>}
+      {trouve.length > 0 && <ListeAxes axe={actif} choix={trouve} valeurs={filtres[actif]}
+        indisponible={!pret && actif === "natures"} basculer={(code) => modifier(basculerFiltreSource(filtres, actif, code))} />}
+    </div>}
+  </>;
+}
