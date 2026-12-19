@@ -40,7 +40,8 @@ jobs:
   daily_snapshot:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: verify
-    runs-on: ubuntu-latest
+    # Relevé quotidien, ni prioritaire ni bloquant (planifié ou à la demande, hors PR) : runner choisi par CI_RUNNER.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: write

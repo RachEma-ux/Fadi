@@ -2246,7 +2246,9 @@ jobs:
   corpus-lourd:
     name: Corpus Studio lourd (10 000 / 100 000 primitives)
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.repository == 'RachEma-ux/Fadi' }}
-    runs-on: ubuntu-latest
+    # Job lourd, ni prioritaire ni bloquant (hors contrôles requis des PR) : runner auto-hébergé lourd quand CI_RUNNER
+    # est posée (la retirer remet le job chez GitHub).
+    runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read
