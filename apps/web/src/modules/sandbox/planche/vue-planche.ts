@@ -630,12 +630,11 @@ export class VuePlanche {
    */
   capture(): Promise<Blob | null> {
     const { prefs } = this.triade;
-    if (!prefs.visible || !prefs.export) {
-      this.rendre();
-      return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
-    }
+    // Rendu synchrone juste avant la lecture : le tampon WebGL (sans preserveDrawingBuffer) est vidé après chaque image
+    // présentée ; un rendu différé à l'image suivante donnait une image entièrement transparente.
     this.camera.updateMatrixWorld();
     this.moteur.render(this.scene, this.cameraRendue());
+    if (!prefs.visible || !prefs.export) return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
     c.height = this.canvas.height;
