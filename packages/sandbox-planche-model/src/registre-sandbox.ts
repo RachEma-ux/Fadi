@@ -363,6 +363,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F04, lot 1 (maquette f04-lot1c, lettre F de la porte Modification) : Finaliser le volume composé. Sa barre est la
   // barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi dans « Outils ▾ » (groupe Objets).
   c("finaliser-volume", "volume-compose", "layers-selected", "Ctrl+Maj+Espace, Maj+Q, F", "outils", true),
+  // F04.2 (revue #761) : les gestes de la liste « Opérations du volume » sont des commandes, sur la ligne courante.
+  c("changer-operation-volume", "volume-compose", "switch-horizontal", "Ctrl+Maj+Espace, Maj+Q, Maj+O", "outils", true),
+  c("activer-operation-volume", "volume-compose", "toggle-right", "Ctrl+Maj+Espace, Maj+Q, Maj+A", "outils", true),
+  c("monter-operation-volume", "volume-compose", "arrow-bar-up", "Ctrl+Maj+Espace, Maj+Q, Maj+H", "outils", true),
+  c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
+  c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
@@ -506,6 +512,7 @@ const commandes: EntreeSandbox[] = [
   c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
   c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
   c("exporter-facades-communes", "plan", "panorama-horizontal", "Ctrl+Maj+Espace, Maj+S, F", "panneau-plan-vectoriel", true),
+  c("poser-facades-feuille", "plan", "fadi:facades-feuille", "Ctrl+Maj+Espace, Maj+S, Maj+F", "panneau-plan-vectoriel", true),
   c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
   c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
   c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
@@ -513,6 +520,8 @@ const commandes: EntreeSandbox[] = [
   c("supprimer-motif", "plan", "row-remove", "Ctrl+F12", "panneau-plan-vectoriel", true),
   // Feuilles (cas 4, étape 6) : feuilles ISO, fenêtres de vue, PDF vectoriel ; ouvert depuis le panneau Plan vectoriel.
   c("feuilles", "feuille", "files", "Ctrl+Alt+Maj+1", "panneau-plan-vectoriel", true),
+  c("fiche-objet", "feuille", "fadi:fiche-objet", "Ctrl+Maj+Espace, Maj+S, I", "panneau-feuilles", true),
+  c("habiller-feuille", "feuille", "fadi:habiller-feuille", "Ctrl+Maj+Espace, Maj+S, H", "panneau-feuilles", true),
   c("nouvelle-feuille", "feuille", "file-plus", "Ctrl+Alt+Maj+2", "panneau-feuilles", true),
   c("supprimer-feuille", "feuille", "file-minus", "Ctrl+Alt+Maj+3", "panneau-feuilles", true),
   c("ajouter-fenetre", "feuille", "browser-plus", "Ctrl+Alt+Maj+4", "panneau-feuilles", true),
@@ -629,6 +638,9 @@ const commandes: EntreeSandbox[] = [
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
+  // F15.5 (revue Codex de #775, règle d'or D-202) : poser le plan ajusté, lettres accordées par le coordinateur (7.12).
+  c("plan-travail-nuage", "nuage", "border-horizontal", "Ctrl+Maj+Espace, Maj+I, A", "panneau-nuage", true),
+  c("poser-face-nuage", "nuage", "square-dot", "Ctrl+Maj+Espace, Maj+I, Maj+A", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
   // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
@@ -705,6 +717,7 @@ const commandes: EntreeSandbox[] = [
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
   c("propositions", "agent", "fadi:propositions", "Ctrl+Maj+Espace, Maj+L, P", "outils", true),
+  c("blender", "agent", "photo-down", "Ctrl+Maj+Espace, Maj+L, B", "outils", true),
   // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
   // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
   c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),

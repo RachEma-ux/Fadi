@@ -108,7 +108,12 @@ export * from "./plan-vectoriel.js";
 export * from "./facades-communes.js";
 export * from "./feuilles.js";
 export * from "./feuille-trio.js";
+export * from "./fiche-objet-geometrie.js";
+export * from "./fiche-objet.js";
+export * from "./habillage-feuille.js";
+export * from "./edition-habillage-feuille.js";
 export * from "./vues-derivees.js";
+export * from "./perspective-vectorielle.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
 export * from "./lisibilite.js";
@@ -189,9 +194,14 @@ export * from "./zones-thermiques.js";
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
 
+export * from "./gltf-lot.js";
+export * from "./recadrer-nuage.js";
+export * from "./pose-plan-nuage.js";
 export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
 
+export * from "./agents-propositions.js";
+export * from "./agents-propositions-pont.js";
 export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";
 export * from "./chantier-feuille-rendu.js";
@@ -205,3 +215,8 @@ export * from "./quincaillerie-percages-bois.js";
 export * from "./quincaillerie-percages-natif.js";
 export * from "./commande-bois.js";
 export type { ParametresOutilPercagesBois } from "./outils/percages-bois.js";
+
+export * from "./agents-script-propose.js";
+export * from "./agents-actions-natives.js";
+export { preparerFacadesC24 } from "./poser-facades-c24.js";
+export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";

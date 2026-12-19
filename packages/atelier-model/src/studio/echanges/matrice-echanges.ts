@@ -36,9 +36,9 @@ import { STUDIO_CAPACITES_EXPORT, STUDIO_RAISONS_FIDELITE, type StudioFormatEcha
 
 export const STUDIO_MATRICE_ECHANGES_SCHEMA = "studio-matrice-echanges/1" as const;
 /** Révision de la matrice : à incrémenter avec toute modification d'une entrée (empreinte épinglée par test). */
-export const STUDIO_MATRICE_ECHANGES_REVISION = 13 as const;
+export const STUDIO_MATRICE_ECHANGES_REVISION = 14 as const;
 /** Date de l'audit qui a établi la révision courante. */
-export const STUDIO_MATRICE_ECHANGES_DATE = "2026-11-26" as const;
+export const STUDIO_MATRICE_ECHANGES_DATE = "2026-12-19" as const;
 
 /**
  * Décisions **Studio** admises pour un statut « renoncé » : vide aujourd'hui (aucune décision du maître d'ouvrage ne
@@ -332,6 +332,32 @@ const LIVREES: readonly StudioEntreeEchange[] = [
       routes: [p(`${API}routes/studio-preferences.ts`, "/outils/export")],
     },
     sources: [S_LISTE("E.6-02")],
+  },
+  {
+    id: "natif-studio05-brouillon", format: "Brouillon Analyse de sites de projets (JSON)", versionFormat: "studio05-brouillon/1", sens: "export", famille: "natif",
+    objet: "Configuration locale de Studio 05 : cadre, références versionnées, poids, mode, vue, couleurs et récit", taches: ["E.6-02"], statut: "livre",
+    limite: "Brouillon du navigateur seulement : aucune donnée du projet ni du serveur ; relu par l’import de Studio 05, qui refuse tout champ invalide.",
+    entites: [{ entite: "Brouillon Studio 05", couverture: "portee", detail: "Cadre, références (identifiant, titre, empreinte), poids, contraintes, mode, vue, couleurs et récit." }],
+    controle: "Tests de la configuration Studio 05 (relecture et refus).",
+    preuves: {
+      code: [p(`${WEB}analyse-sites/configuration.ts`, "lireConfiguration")],
+      tests: [p(`${WEB}analyse-sites/configuration.test.ts`, "relit la configuration exportée")],
+      interfaces: [p(`${WEB}analyse-sites/AnalyseSites.tsx`, "a.download = nom")],
+    },
+    sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
+  },
+  {
+    id: "natif-studio05-brouillon-import", format: "Brouillon Analyse de sites de projets (JSON)", versionFormat: "studio05-brouillon/1", sens: "import", famille: "natif",
+    objet: "Reprise d’un brouillon Studio 05 exporté", taches: ["E.6-02"], statut: "livre",
+    limite: "Seul le schéma studio05-brouillon/1 est relu ; tout champ invalide refuse le fichier entier, rien n’est fusionné.",
+    entites: [{ entite: "Brouillon Studio 05", couverture: "portee", detail: "Cadre, références, poids, contraintes, mode, vue, couleurs et récit, contrôlés avant reprise." }],
+    controle: "Tests de la configuration Studio 05 (relecture et refus).",
+    preuves: {
+      code: [p(`${WEB}analyse-sites/configuration.ts`, "lireConfiguration")],
+      tests: [p(`${WEB}analyse-sites/configuration.test.ts`, "refuse un champ invalide")],
+      interfaces: [p(`${WEB}analyse-sites/AnalyseSites.tsx`, "lireConfiguration(JSON.parse(await file.text()))")],
+    },
+    sources: [src("Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01", "Plan d’implémentation Studio 05"), S_LISTE("E.6-02")],
   },
   {
     id: "natif-profil-outils-import", format: "Profil d’outils Studio (JSON)", versionFormat: "fadi-studio-profil/1", sens: "import", famille: "natif",
@@ -970,6 +996,16 @@ export const STUDIO_CAPACITES_PAR_SENS: readonly StudioCapacitesFormat[] = geler
     },
   },
   exportSeul("file-locale", "File locale hors ligne (fadi-studio-file-locale/1)", ["natif-file-locale"], "Copie de secours d’une file locale non synchronisée."),
+  {
+    id: "studio05-brouillon", format: "Brouillon Analyse de sites de projets (studio05-brouillon/1)", entrees: ["natif-studio05-brouillon", "natif-studio05-brouillon-import"],
+    sens: {
+      lecture: livre("Brouillon relu et contrôlé champ par champ ; refusé en entier au premier champ invalide."),
+      consultation: nonLivre("Le brouillon reçu est contrôlé puis repris : aucun aperçu de son contenu avant la reprise."),
+      edition: nonLivre("Le brouillon repris devient le brouillon courant, mais aucun test ne prouve encore son édition après reprise : non évaluée."),
+      export: livre("Brouillon du navigateur, sans donnée du projet ni du serveur."),
+      "aller-retour": livre("Brouillon exporté puis relu à l’identique.", p(`${WEB}analyse-sites/configuration.test.ts`, "relit la configuration exportée avec ses références versionnées")),
+    },
+  },
   {
     id: "profil-outils", format: "Profil d’outils Studio (fadi-studio-profil/1)", entrees: ["natif-profil-outils-export", "natif-profil-outils-import"],
     sens: {

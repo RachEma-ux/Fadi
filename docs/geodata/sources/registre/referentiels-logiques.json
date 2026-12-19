@@ -1,0 +1,680 @@
+{
+ "origine": "Maquette « GeoData — Onglet Source (proposition) », écran 7 ; concept V4.2 §4.2 (15 référentiels validés le 7.12.2026)",
+ "referentiels": [
+  {
+   "nom": "Altitude (MNT, MNS)",
+   "referentiel": "Référentiel topographique",
+   "sous_familles": [
+    "C01.01",
+    "C01.02",
+    "C01.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "GL-GEDTM",
+     "libelle": "GEDTM30",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "PRIVATE-SURVEY",
+     "libelle": "Géomètre",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-CARTO",
+     "libelle": "ANCFCC carto",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-COPDEM",
+     "libelle": "Copernicus DEM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-SRTM",
+     "libelle": "NASADEM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "GL-FR-IGN",
+     "libelle": "IGN (FR)",
+     "present_au_registre": true
+    },
+    {
+     "rang": 7,
+     "source_id": "GL-CH-SWISSTOPO",
+     "libelle": "swisstopo (CH)",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Imagerie satellitaire",
+   "referentiel": "Référentiel d’observation",
+   "sous_familles": [
+    "A04.01",
+    "A04.02",
+    "A04.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-CARTO",
+     "libelle": "ANCFCC carto",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "PRIVATE-SURVEY",
+     "libelle": "Géomètre",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-S2",
+     "libelle": "Sentinel-2",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-LANDSAT",
+     "libelle": "Landsat",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-S1",
+     "libelle": "Sentinel-1",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Découpage administratif",
+   "referentiel": "Référentiel territorial",
+   "sous_familles": [
+    "A03.01",
+    "A03.02",
+    "A03.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-HCP-RGPH",
+     "libelle": "HCP RGPH",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-INTER",
+     "libelle": "Intérieur",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-CARTO",
+     "libelle": "ANCFCC carto",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-GEOB",
+     "libelle": "geoBoundaries",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-OSM",
+     "libelle": "OSM",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Bâtiments",
+   "referentiel": "Référentiel du bâti",
+   "sous_familles": [
+    "B03.01",
+    "B03.08"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "PRIVATE-SURVEY",
+     "libelle": "Géomètre",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-GHSL",
+     "libelle": "GHSL",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-COPDEM",
+     "libelle": "Copernicus DEM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-OSM",
+     "libelle": "OSM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-OVERTURE",
+     "libelle": "Overture",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "GL-FR-IGN",
+     "libelle": "IGN (FR)",
+     "present_au_registre": true
+    },
+    {
+     "rang": 7,
+     "source_id": "DER-COMPUTE",
+     "libelle": "Compute Engine",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Population",
+   "referentiel": "Référentiel démographique",
+   "sous_familles": [
+    "E01.01",
+    "E01.02",
+    "E01.07"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-HCP-RGPH",
+     "libelle": "HCP RGPH",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-HCP-PROJ",
+     "libelle": "HCP projections",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-WPOP",
+     "libelle": "WorldPop",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-GHSL",
+     "libelle": "GHSL",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-WPP",
+     "libelle": "ONU DESA",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "DER-COMPUTE",
+     "libelle": "Compute Engine",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Climat historique",
+   "referentiel": "Référentiel climatologique",
+   "sous_familles": [
+    "D01.01",
+    "D01.02",
+    "D01.07"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-DGM",
+     "libelle": "DGM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-ERA5",
+     "libelle": "ERA5",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-ERA5L",
+     "libelle": "ERA5-Land",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-ECMWF",
+     "libelle": "ECMWF",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-CHIRPS",
+     "libelle": "CHIRPS",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Prévisions météorologiques",
+   "referentiel": "Référentiel météorologique",
+   "sous_familles": [
+    "D01.03",
+    "D01.09"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-DGM",
+     "libelle": "DGM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-ECMWF",
+     "libelle": "ECMWF",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-GFS",
+     "libelle": "NOAA GFS",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-ICON",
+     "libelle": "DWD ICON",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-ERA5",
+     "libelle": "ERA5",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Végétation",
+   "referentiel": "Référentiel végétal",
+   "sous_familles": [
+    "D04.02",
+    "D04.03",
+    "D04.05",
+    "D04.06"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-ANEF",
+     "libelle": "ANEF",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "PRIVATE-SURVEY",
+     "libelle": "Géomètre",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-WC",
+     "libelle": "WorldCover",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-CANOPY",
+     "libelle": "Meta/WRI",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-GEDI",
+     "libelle": "GEDI",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "GL-GFW",
+     "libelle": "Hansen",
+     "present_au_registre": true
+    },
+    {
+     "rang": 7,
+     "source_id": "GL-S2",
+     "libelle": "Sentinel-2",
+     "present_au_registre": true
+    },
+    {
+     "rang": 8,
+     "source_id": "DER-COMPUTE",
+     "libelle": "Compute Engine",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Hydrographie",
+   "referentiel": "Référentiel hydrographique",
+   "sous_familles": [
+    "C04.01",
+    "C04.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-WATER",
+     "libelle": "ABH",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-HYDRO",
+     "libelle": "HydroSHEDS",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-OSM",
+     "libelle": "OSM",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Séismicité",
+   "referentiel": "Référentiel sismique",
+   "sous_familles": [
+    "D05.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-SEISM",
+     "libelle": "ING",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-SEISM",
+     "libelle": "USGS",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-GEM",
+     "libelle": "GEM",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Prix immobiliers",
+   "referentiel": "Référentiel immobilier",
+   "sous_familles": [
+    "F03.01",
+    "F03.02",
+    "F03.03",
+    "F03.04",
+    "F03.05"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-DGI",
+     "libelle": "DGI",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-IPAI",
+     "libelle": "BAM-ANCFCC",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-CAD",
+     "libelle": "ANCFCC cadastre",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "PRIVATE-STUDY",
+     "libelle": "Bureau d’études",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "MA-FEEN",
+     "libelle": "FeenWay",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "MA-MUB",
+     "libelle": "Mubawab",
+     "present_au_registre": true
+    },
+    {
+     "rang": 7,
+     "source_id": "MA-AVITO",
+     "libelle": "Avito",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Équipements",
+   "referentiel": "Référentiel des équipements",
+   "sous_familles": [
+    "E04.01",
+    "E04.02",
+    "E04.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-EDU",
+     "libelle": "Éducation",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-SANTE",
+     "libelle": "Santé",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-SERVICES",
+     "libelle": "MTNRA",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-OSM",
+     "libelle": "OSM",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Transport",
+   "referentiel": "Référentiel de mobilité",
+   "sous_familles": [
+    "G01.01",
+    "G01.04",
+    "G02.01"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-ROAD",
+     "libelle": "Direction des routes",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-RAIL",
+     "libelle": "ONCF",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-TRANSIT",
+     "libelle": "Autorités transport",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-OSM",
+     "libelle": "OSM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-OVERTURE",
+     "libelle": "Overture",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "GL-MOBILITY",
+     "libelle": "Flux GTFS",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Économie",
+   "referentiel": "Référentiel économique",
+   "sous_familles": [
+    "F01.02",
+    "F02.01",
+    "F02.03"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-HCP-CEE",
+     "libelle": "HCP CEE",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "MA-HCP-BDS",
+     "libelle": "HCP BDS",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "MA-HCP-RGPH",
+     "libelle": "HCP RGPH",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "MA-OMPIC",
+     "libelle": "OMPIC",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "GL-WDI",
+     "libelle": "Banque mondiale",
+     "present_au_registre": true
+    },
+    {
+     "rang": 6,
+     "source_id": "GL-ILO",
+     "libelle": "OIT",
+     "present_au_registre": true
+    },
+    {
+     "rang": 7,
+     "source_id": "GL-OVERTURE",
+     "libelle": "Overture",
+     "present_au_registre": true
+    }
+   ]
+  },
+  {
+   "nom": "Potentiel énergétique",
+   "referentiel": "Référentiel énergétique",
+   "sous_familles": [
+    "G04.04",
+    "G04.05"
+   ],
+   "sous_familles_absentes_de_la_taxonomie": [],
+   "pistes": [
+    {
+     "rang": 1,
+     "source_id": "MA-DGM",
+     "libelle": "DGM",
+     "present_au_registre": true
+    },
+    {
+     "rang": 2,
+     "source_id": "GL-GSA",
+     "libelle": "Solar Atlas",
+     "present_au_registre": true
+    },
+    {
+     "rang": 3,
+     "source_id": "GL-GWA",
+     "libelle": "Wind Atlas",
+     "present_au_registre": true
+    },
+    {
+     "rang": 4,
+     "source_id": "GL-ERA5",
+     "libelle": "ERA5",
+     "present_au_registre": true
+    },
+    {
+     "rang": 5,
+     "source_id": "DER-COMPUTE",
+     "libelle": "Compute Engine",
+     "present_au_registre": true
+    }
+   ]
+  }
+ ]
+}

@@ -66,6 +66,7 @@ const lireLocal = (k: string) => { try { return window.localStorage.getItem(k); 
 const ecrireLocal = (k: string, v: string | null) => { try { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch { /* stockage indisponible : simple confort perdu */ } };
 /** Rayon de lecture des équipements de l'analyse de site (P13), le défaut de la proximité (D-GD-49). */
 const RAYON_SITE_M = 500;
+const AVIS_EXPORT_SOURCE = "Revenez à l’onglet Cartes pour exporter ou imprimer : la vue Source n’est pas la vue enregistrée de la carte.";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const estTelephone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
 const empriseDe = (coords: number[][][] | undefined): [number, number, number, number] | null => {
@@ -254,9 +255,16 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, []);
 
   const connaitre = useCallback((cs: CoucheRecue[]) => setCouchesConnues((m) => { const n = new Map(m); for (const c of cs) n.set(c.id, c); return n; }), []);
+  const revisionCatalogue = useRef(0);
   const chargerCatalogue = useCallback(() => {
+    const revision = ++revisionCatalogue.current;
     setErreurCatalogue(null);
-    api.catalogue().then((r) => { setCatalogue(r.couches); connaitre(r.couches); }).catch((e) => setErreurCatalogue(message(e)));
+    setCatalogue(null);
+    api.catalogue().then((r) => {
+      if (revision !== revisionCatalogue.current) return;
+      setCatalogue(r.couches);
+      connaitre(r.couches);
+    }).catch((e) => { if (revision === revisionCatalogue.current) setErreurCatalogue(message(e)); });
   }, [connaitre]);
   const chargerRangement = useCallback(async () => {
     try { setRangement(await api.rangement()); setErreurRangement(null); } catch (e) { setErreurRangement(message(e)); }
@@ -562,7 +570,29 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (estTelephone()) ficheDifferee.current = window.setTimeout(() => { ficheDifferee.current = null; if (serie.current === s) void ouvrirFiche(u.coucheId, u.code); }, DELAI_CLICS_MS + 50);
     else void ouvrirFiche(u.coucheId, u.code);
   };
+  const globeSourceActif = ongletPage === "source" && !sitePriveActif;
+  const sourceActive = useRef(false);
+  const navigationTerritoriale = useRef(0);
+  const commandeRotation = useRef<HTMLButtonElement>(null);
+  const repriseExplicite = useRef(false);
+  const [mouvementReduit, setMouvementReduit] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [rotationSource, setRotationSource] = useState(true);
+  const [cameraGlobe, setCameraGlobe] = useState<Composition["camera"] | null>(null);
+  const restitutionCamera = useRef(false);
+  const cliquerGlobe = (lon: number, lat: number) => {
+    const jeton = ++navigationTerritoriale.current;
+    const paysInitial = contexteClic.current.paysCourant;
+    void api.paysAuPoint(((lon + 180) % 360 + 360) % 360 - 180, lat).then(({ pays }) => {
+      if (sourceActive.current && jeton === navigationTerritoriale.current && contexteClic.current.paysCourant === paysInitial && pays) changerPays(pays);
+    }).catch(() => {
+      if (sourceActive.current && jeton === navigationTerritoriale.current) setAnnonce("Impossible de sélectionner le pays sur le globe.");
+    });
+  };
   const clicCarte = (objets: readonly ObjetDesigne[], p: { lon: number; lat: number }, nbClics: number) => {
+    if (sourceActive.current) {
+      if (nbClics === 1) cliquerGlobe(p.lon, p.lat);
+      return;
+    }
     const { rangs: rangsConnus, paysListe: pays, paysCourant: paysClic } = contexteClic.current;
     const composition = compositionCourante.current;
     const { rasters: rs, couches } = rastersCourants.current;
@@ -646,7 +676,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           surEtatsCouches: (e, n) => { setEtatsCouches(new Map(e)); setNombresVus(new Map(n)); },
           // Terrain (TER-09) : tuiles en chargement ou indisponibles, dites dans le panneau Terrain.
           surEtatTerrain: (e) => terrainRef.current.setTuiles(e),
-          surDeplacement: (camera) => setComposition((c) => (c.camera.lon === camera.lon && c.camera.lat === camera.lat && c.camera.zoom === camera.zoom && c.camera.cap === camera.cap ? c : { ...c, camera })),
+          surDeplacement: (camera) => {
+            if (restitutionCamera.current) return;
+            if (sourceActive.current) {
+              setCameraGlobe(camera);
+              return;
+            }
+            setComposition((c) => (c.camera.lon === camera.lon && c.camera.lat === camera.lat && c.camera.zoom === camera.zoom && c.camera.cap === camera.cap ? c : { ...c, camera }));
+          },
           surClic: (objets, p, nbClics) => clicRef.current(objets, p, nbClics),
           surTrace: (o, s) => setTrace({ outil: o, sommets: [...s] }),
           surTraceTermine: (o, s) => finirTraceRef.current(o, s, "dessin"),
@@ -797,9 +834,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   async function allerUnite(code: string, rang?: number, versionId?: string): Promise<boolean> {
     if (!versionId && !paysCourant) return false;
+    const navigation = ++navigationTerritoriale.current;
     try {
       // Depuis une fiche, l'unité est retrouvée par la version de sa couche : son pays peut différer du pays affiché.
       const u = versionId ? await api.uniteTerritorialeDeVersion(versionId, code, rang) : await api.uniteTerritoriale(paysCourant!, code, rang);
+      if (navigation !== navigationTerritoriale.current) return true;
       if (u.pays !== paysCourant) { setPaysCourant(u.pays); ecrireLocal("geodata.pays", u.pays); }
       setChemin([...u.ancetres, u].map((e) => ({ coucheId: "", rang: e.rang, code: e.code, nom: e.nom })));
       setContourTerritoire({ contour: u.contour, attribution: u.attribution });
@@ -807,12 +846,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       setAnnonce(`Niveau : ${u.nom}`);
       return true;
     } catch (e) {
+      if (navigation !== navigationTerritoriale.current) return true;
       setAnnonce(message(e));
       return false;
     }
   }
   /** Retour au pays entier : chemin vide, contour retiré, carte cadrée sur l'ensemble du premier niveau. */
   async function allerAuPays() {
+    const navigation = ++navigationTerritoriale.current;
     setChemin([]);
     setContourTerritoire(null);
     const p = paysListe?.find((x) => x.code === paysCourant);
@@ -820,7 +861,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     if (!paysCourant) return;
     try {
       const { unites } = await api.unitesTerritoriales(paysCourant, null);
-      if (!unites.length) return;
+      if (navigation !== navigationTerritoriale.current || !unites.length) return;
       const e = unites.reduce<[number, number, number, number]>((m, u) => [Math.min(m[0], u.emprise[0]), Math.min(m[1], u.emprise[1]), Math.max(m[2], u.emprise[2]), Math.max(m[3], u.emprise[3])], [...unites[0]!.emprise] as [number, number, number, number]);
       moteur.current?.allerA({ emprise: e });
     } catch { /* cadrage seulement */ }
@@ -847,6 +888,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     void remonterA(index);
   }
   function changerPays(code: string) {
+    navigationTerritoriale.current++;
+    if (sourceActive.current) effacerSelection();
     setPaysCourant(code);
     ecrireLocal("geodata.pays", code);
     setChemin([]);
@@ -1141,6 +1184,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 
   /** Image autorisée de la carte (export et impression : même verdict du serveur, D-GD-07). */
   const imageAutorisee = async (analyseIds: string[]) => {
+    // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
+    if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
     const r = await api.exporter(carte!.id, carte!.revision, analyseIds);
     if (r.etat !== "autorise") return { r, png: null };
     // Moteur absent, ou présent mais sans rendu (contexte perdu, P2) : aucune image tentée.
@@ -1186,6 +1231,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
    */
   const imprimerCarte = () => {
     if (!carte || etat.etat !== "enregistree") { setAnnonce("Enregistrez la carte pour l'imprimer : l'impression suit les mêmes droits que l'export."); return; }
+    if (globeSourceActif) { setAnnonce(AVIS_EXPORT_SOURCE); return; }
     const fenetre = ouvrirFenetreImpression(carte.nom);
     if (!fenetre) { setAnnonce(AVIS_IMPRESSION_BLOQUEE); return; }
     setAnnonce("Impression de la carte en préparation.");
@@ -1236,6 +1282,64 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [compositionAffichee, rasters, rangs]);
   useEffect(() => { moteur.current?.afficherTerritoire(contourTerritoire?.contour ?? null); }, [contourTerritoire, generation]);
   // Emprises des versions publiées de la sous-famille ouverte dans la matrice de disponibilité (SU-4) : onglet Source seulement.
+  const [contoursSource, setContoursSource] = useState<Awaited<ReturnType<typeof api.contoursPays>>["pays"]>([]);
+  useEffect(() => {
+    if (!globeSourceActif) return;
+    let vivant = true;
+    api.contoursPays().then(({ pays }) => { if (vivant) setContoursSource(pays); })
+      .catch(() => { if (vivant) setContoursSource([]); });
+    return () => { vivant = false; };
+  }, [globeSourceActif]);
+  useEffect(() => {
+    moteur.current?.afficherPays(globeSourceActif ? contoursSource : [], paysCourant);
+  }, [contoursSource, generation, globeSourceActif, paysCourant]);
+  useLayoutEffect(() => {
+    const carte = moteur.current;
+    if (!globeSourceActif || !carte) return;
+    sourceActive.current = true;
+    carte.definirGlobe(true);
+    return () => {
+      sourceActive.current = false;
+      navigationTerritoriale.current++;
+      if (moteur.current !== carte) return;
+      restitutionCamera.current = true;
+      try {
+        carte.definirGlobe(false);
+        carte.redimensionner();
+        // Caméra de la composition courante, pas celle relevée à l'entrée : une autre carte a pu être ouverte depuis
+        // Source, et le globe ne modifie jamais la composition (revue Codex de #799).
+        carte.allerA(compositionCourante.current.camera);
+      } finally {
+        restitutionCamera.current = false;
+      }
+    };
+  }, [globeSourceActif, generation]);
+  const centrePaysSource = contoursSource.find((p) => p.code === paysCourant)?.centre;
+  const recentrerGlobe = useCallback(() => {
+    if (centrePaysSource) moteur.current?.allerA({ lon: centrePaysSource[0], lat: centrePaysSource[1], zoom: 1.5, cap: 0 });
+  }, [centrePaysSource]);
+  useEffect(() => {
+    if (globeSourceActif) recentrerGlobe();
+  }, [globeSourceActif, recentrerGlobe, generation]);
+  useEffect(() => {
+    if (!globeSourceActif) return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const synchroniser = () => setMouvementReduit(media.matches);
+    synchroniser();
+    media.addEventListener("change", synchroniser);
+    return () => media.removeEventListener("change", synchroniser);
+  }, [globeSourceActif]);
+  useEffect(() => {
+    if (!globeSourceActif || !rotationSource || mouvementReduit || etatMoteur.cas !== "pret") return;
+    const rotation = window.setInterval(() => {
+      const carte = conteneurCarte.current;
+      const focus = document.activeElement;
+      const focusSource = carte?.parentElement?.contains(focus) || focus?.closest("[data-gd-source-panel]");
+      const repriseAuClavier = focus === commandeRotation.current && repriseExplicite.current;
+      if (!document.hidden && carte && (!focusSource || repriseAuClavier)) moteur.current?.tournerGlobe();
+    }, 1000);
+    return () => window.clearInterval(rotation);
+  }, [globeSourceActif, rotationSource, mouvementReduit, etatMoteur.cas]);
   const [empriseSource, setEmpriseSource] = useState<readonly unknown[] | null>(null);
   useEffect(() => { moteur.current?.afficherEmprises(ongletPage === "source" ? empriseSource : null); }, [empriseSource, ongletPage, generation]);
   useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
@@ -1284,6 +1388,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   // Zone des onglets du tableau de bord : l'entité sélectionnée sur la carte, sinon le niveau courant de la barre
   // territoriale, sinon rien (zone nationale de la définition en base).
   const dernierNiveau = chemin[chemin.length - 1];
+  const zoomCarte = (globeSourceActif ? cameraGlobe?.zoom : null) ?? composition.camera.zoom;
   const zoneCarte = useMemo<ZoneCarte | null>(() => (entite ? { pays: paysCourant, rang: entite.rang, code: entite.code, nom: entite.nom, coucheId: entite.coucheId ?? null }
     : dernierNiveau ? { pays: paysCourant, rang: dernierNiveau.rang, code: dernierNiveau.code, nom: dernierNiveau.nom, coucheId: dernierNiveau.coucheId || null } : null), [entite, dernierNiveau, paysCourant]);
 
@@ -1367,8 +1472,21 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               {onglet === "legende" && <PanneauLegende composition={composition} couches={couchesConnues} categories={categories} colorations={legendesLues} />}
           </div>
         </aside>}
-        <main className="gd-carte" aria-label="Carte" data-gd-zoom={composition.camera.zoom.toFixed(2)}>
-          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas} />
+        <main className="gd-carte" aria-label="Carte" data-gd-zoom={zoomCarte.toFixed(2)}>
+          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas}
+            onPointerDown={globeSourceActif ? () => setRotationSource(false) : undefined}
+            onWheel={globeSourceActif ? () => setRotationSource(false) : undefined} />
+          {globeSourceActif && etatMoteur.cas === "pret" && !!contoursSource.length && <p className="gd-attribution-source" translate="no">
+            {[...new Set(contoursSource.flatMap((p) => p.attributions))].filter(Boolean).join(" · ")}
+          </p>}
+          {globeSourceActif && etatMoteur.cas === "pret" && <div className="gd-commandes-globe">
+            <button type="button" className="gd-rotation-source"
+              ref={commandeRotation} disabled={mouvementReduit} onBlur={() => { repriseExplicite.current = false; }}
+              onClick={() => { repriseExplicite.current = !rotationSource; setRotationSource(!rotationSource); }}>
+              {mouvementReduit ? "Rotation désactivée (mouvement réduit)" : rotationSource ? "Mettre le globe en pause" : "Reprendre la rotation du globe"}
+            </button>
+            <button type="button" disabled={!centrePaysSource} onClick={() => { setRotationSource(false); recentrerGlobe(); }}>Recentrer sur le pays</button>
+          </div>}
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
             <span>Données</span>
@@ -1411,7 +1529,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
           {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}
-          {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${composition.camera.zoom.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{composition.camera.zoom.toFixed(1).replace(".", ",")}</span></p>}
+          {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${zoomCarte.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{zoomCarte.toFixed(1).replace(".", ",")}</span></p>}
           {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
             decalee={panneauOuvert} onFermer={() => setConsigneEcartee(true)}
             onCatalogue={() => { setConsigneEcartee(true); ouvrirOnglet("catalogue"); }} onChercher={() => { setConsigneEcartee(true); basculerRecherche(true); }} />}
@@ -1428,7 +1546,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         </main>
         {colorgram && colorgramOuvert && !erreurCarte && <ColorgramPanel {...colorgramAffiche!} id={ID_COLORGRAM} onClose={fermerColorgram} />}
         {/* Onglet Source (SU-1) : carte conservée à gauche, registre lu en base à droite. */}
-        {ongletPage === "source" && <SourcePanel couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+        {ongletPage === "source" && <SourcePanel couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />

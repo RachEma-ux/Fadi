@@ -9,7 +9,7 @@ import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, cameraALaProgression, planDeVolDe, proposerPlanDeVol } from "./plan-de-vol.js";
-import { chiffresLecteur, cameraLecteur, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
+import { chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
 import { preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
@@ -47,6 +47,17 @@ describe("lecteur de présentation", () => {
     expect(s.plans[4]!.coupe).toBe(6);
     const vol = planDeVolDe(m)!;
     for (const t of [0, 0.13, 0.5, 0.77, 1]) expect(cameraLecteur(s, t)).toEqual(cameraALaProgression(vol, t));
+  });
+
+  it("mouvement réduit : stations fixes, saut de cadrage, aucun plan fantôme", () => {
+    const t4 = progressionDuPlan(s, 4);
+    expect(cameraLecteurSansTransition(s, t4)).toEqual({ position: s.plans[4]!.position, cible: s.plans[4]!.cible, plan: 4 });
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48;
+      const plan = planCourantLecteur(s, t);
+      expect(cameraLecteurSansTransition(s, t)).toEqual({ position: s.plans[plan]!.position, cible: s.plans[plan]!.cible, plan });
+    }
+    expect(cameraLecteurSansTransition({ ...s, plans: [] }, 0.5)).toBeNull();
   });
 
   it("pas une scène de présentation : null", () => {

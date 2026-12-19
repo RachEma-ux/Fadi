@@ -106,6 +106,25 @@ describe("SU-5 — acquisition contrôlée", () => {
     expect((await g.client.get(`${API}/acquisitions?source=${source}`)).body).toMatchObject({ capacites: { preparer: true, autoriser: false } });
   });
 
+  it("limite un plan piloté par fournisseur à son espace même avec un stockage commun", async () => {
+    const g = await compte("gest@example.test", "gestionnaire-donnees");
+    const r = await compte("resp@example.test", "responsable-publication");
+    const historique = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    const pilote = (await g.client.post(`${API}/acquisitions`).send(plan())).body.plan;
+    // La fixture ne modifie que le rattachement du deuxième plan. Les deux stockages restent communs.
+    const { id: espace } = (await pool.query("SELECT id FROM geodata_espaces WHERE proprietaire_id = $1", [g.id])).rows[0]!;
+    await pool.query("UPDATE geodata_acquisitions_plans SET espace_fournisseur_id = $2 WHERE id = $1", [pilote.id, espace]);
+    const chemin = `${API}/acquisitions?source=${encodeURIComponent(source)}`;
+    expect((await g.client.get(chemin)).body.plans.map((p: { id: string }) => p.id)).toContain(pilote.id);
+    const autres = (await r.client.get(chemin)).body.plans.map((p: { id: string }) => p.id);
+    expect(autres).toContain(historique.id);
+    expect(autres).not.toContain(pilote.id);
+    expect((await r.client.get(`${API}/acquisitions/${historique.id}`)).status).toBe(200);
+    expect((await r.client.get(`${API}/acquisitions/${pilote.id}`)).status).toBe(404);
+    expect((await r.client.post(`${API}/acquisitions/${pilote.id}/annuler`)).status).toBe(404);
+    expect((await g.client.post(`${API}/acquisitions/${pilote.id}/annuler`)).body.plan.etat).toBe("annule");
+  });
+
   it("révocation : le lancement est refusé à la réévaluation ; annulation ; plan privé refusé et invisible des autres espaces", async () => {
     const g = await compte("gest@example.test", "gestionnaire-donnees");
     const r = await compte("resp@example.test", "responsable-publication");

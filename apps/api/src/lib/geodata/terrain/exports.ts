@@ -12,9 +12,11 @@
  */
 import { execFile } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { dxfCourbes, geojsonCourbes, verifierEquidistance, type MetadonneesCourbes } from "@parcours/geodata-model";
+import { connexionPerdue } from "../../../db/pool-options.js";
 import { newId } from "../../ids.js";
 import { empreinteFichier, type StockageTerrain } from "./stockage.js";
 import { equidistanceExigeeVersion } from "./traitement.js";
@@ -98,54 +100,196 @@ async function courbesExport(ex: Executeur, s: SourceTerrain, e: readonly [numbe
   });
 }
 
-/** Prépare un export en attente (travailleur) ; renvoie false s'il n'y en a plus. Échec consigné, jamais silencieux. */
-export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain): Promise<boolean> {
+/** Prises d'un export au-delà desquelles il est abandonné (comme les courriels, C22) : un export qui fait tomber le
+ *  travailleur n'est plus repris sans fin (constat B0e X2). */
+export const TENTATIVES_EXPORT_MAX = 3;
+/** Bail d'une prise (comme les acquisitions, C43) ; renouvelé au tiers tant que l'instance travaille. */
+export const BAIL_EXPORT_MS = 30 * 60 * 1000;
+
+export interface OptionsExport {
+  readonly bailMs?: number;
+  /** Connexion distincte qui renouvelle le bail pendant le travail ; absente : bail non renouvelé (tests). */
+  readonly renouvellement?: Pick<Pool, "query">;
+}
+
+type ExportPris = { id: string; terrain_version_id: string; format: FormatExport; emprise: [number, number, number, number]; equidistance: number | null; tentatives: number };
+
+export const SQL_PRENDRE_EXPORT = `SELECT id, terrain_version_id, format, emprise, equidistance, tentatives FROM geodata_terrain_exports
+  WHERE etat = 'en_attente' AND (bail_expire_le IS NULL OR bail_expire_le < now()) ORDER BY cree_le, id LIMIT 1 FOR UPDATE SKIP LOCKED`;
+
+async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> {
   await c.query("BEGIN");
-  const [t] = (await c.query<{ id: string; terrain_version_id: string; format: FormatExport; emprise: [number, number, number, number]; equidistance: number | null }>(
-    "SELECT id, terrain_version_id, format, emprise, equidistance FROM geodata_terrain_exports WHERE etat = 'en_attente' ORDER BY cree_le LIMIT 1 FOR UPDATE SKIP LOCKED")).rows;
-  if (!t) { await c.query("COMMIT"); return false; }
-  const dossier = `exports/${t.id}`;
   try {
-    const s = await sourcePubliee(c, t.terrain_version_id);
-    await mkdir(stockage.chemin(dossier), { recursive: true });
-    let nom: string;
-    if (t.format === "geotiff") {
-      const [x0, y0, x1, y1] = await empriseNative(c, s, t.emprise);
-      const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
-      nom = `${s.cle}-${s.produit.toLowerCase()}.tif`;
-      const r = s.referenceVerticale;
-      const vertical = r.statut === "declaree" && r.code ? Number(r.code.replace(/^EPSG:/, "")) : null;
-      const mo = {
-        FADI_SOURCE: s.titre, FADI_VERSION: s.id, FADI_PRODUIT: s.produit, FADI_REFERENCE_VERTICALE: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} ; origine ${r.origine} ; source ${r.source}` : "non déclarée",
-        FADI_UNITE_VERTICALE: "m", FADI_PAS: `${s.pasDeclare.valeur} ${s.pasDeclare.unite}`, FADI_QUALITE: s.qualite.n ? `${s.qualite.etat} ; RMSEz ${s.qualite.rmsez} m ; P95 ${s.qualite.p95} m ; n ${s.qualite.n}` : "non évaluée",
-        FADI_LICENCE: s.licence.nom, FADI_ATTRIBUTION: s.attribution, FADI_ETIQUETTE: s.etiquette ?? "",
-      };
-      await executer("gdal_translate", [
-        "-q", "-of", "GTiff", "-co", "COMPRESS=DEFLATE", "-projwin", String(x0), String(y1), String(x1), String(y0),
-        ...(vertical ? ["-a_srs", `EPSG:${s.srid}+${vertical}`] : []),
-        ...Object.entries(mo).flatMap(([k, v]) => ["-mo", `${k}=${v}`]),
-        stockage.chemin(original), stockage.chemin(`${dossier}/${nom}`),
-      ], { maxBuffer: 16 * 1024 * 1024 });
-    } else {
-      const eq = t.equidistance!;
-      if (t.format === "courbes-geojson") {
-        nom = `${s.cle}-courbes-${eq}m.geojson`;
-        await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(await courbesExport(c, s, t.emprise, eq, 4326), metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
-      } else {
-        nom = `${s.cle}-courbes-${eq}m.dxf`;
-        await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(await courbesExport(c, s, t.emprise, eq, s.srid), metaCourbes(s, eq, `EPSG:${s.srid}`)));
-      }
-    }
-    const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
-    await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $2, nom_fichier = $3, taille = $4, empreinte = $5, pret_le = now(), expire_le = now() + interval '24 hours' WHERE id = $1",
-      [t.id, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
+    const r = await f();
     await c.query("COMMIT");
+    return r;
   } catch (e) {
     await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  }
+}
+
+/** Fabrique le fichier d'un export pris, hors transaction, dans `dossier` ; renvoie son nom. */
+async function fabriquer(c: PoolClient, stockage: StockageTerrain, t: ExportPris, dossier: string): Promise<string> {
+  const s = await sourcePubliee(c, t.terrain_version_id);
+  if (t.format === "geotiff") {
+    const [x0, y0, x1, y1] = await empriseNative(c, s, t.emprise);
+    const [{ cle_stockage: original }] = (await c.query<{ cle_stockage: string }>("SELECT cle_stockage FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'original'", [s.id])).rows as [{ cle_stockage: string }];
+    const nom = `${s.cle}-${s.produit.toLowerCase()}.tif`;
+    const r = s.referenceVerticale;
+    const vertical = r.statut === "declaree" && r.code ? Number(r.code.replace(/^EPSG:/, "")) : null;
+    const mo = {
+      FADI_SOURCE: s.titre, FADI_VERSION: s.id, FADI_PRODUIT: s.produit, FADI_REFERENCE_VERTICALE: r.statut === "declaree" ? `${r.libelle}${r.code ? ` (${r.code})` : ""} ; origine ${r.origine} ; source ${r.source}` : "non déclarée",
+      FADI_UNITE_VERTICALE: "m", FADI_PAS: `${s.pasDeclare.valeur} ${s.pasDeclare.unite}`, FADI_QUALITE: s.qualite.n ? `${s.qualite.etat} ; RMSEz ${s.qualite.rmsez} m ; P95 ${s.qualite.p95} m ; n ${s.qualite.n}` : "non évaluée",
+      FADI_LICENCE: s.licence.nom, FADI_ATTRIBUTION: s.attribution, FADI_ETIQUETTE: s.etiquette ?? "",
+    };
+    await executer("gdal_translate", [
+      "-q", "-of", "GTiff", "-co", "COMPRESS=DEFLATE", "-projwin", String(x0), String(y1), String(x1), String(y0),
+      ...(vertical ? ["-a_srs", `EPSG:${s.srid}+${vertical}`] : []),
+      ...Object.entries(mo).flatMap(([k, v]) => ["-mo", `${k}=${v}`]),
+      stockage.chemin(original), stockage.chemin(`${dossier}/${nom}`),
+    ], { maxBuffer: 16 * 1024 * 1024 });
+    return nom;
+  }
+  const eq = t.equidistance!;
+  if (t.format === "courbes-geojson") {
+    const nom = `${s.cle}-courbes-${eq}m.geojson`;
+    await writeFile(stockage.chemin(`${dossier}/${nom}`), geojsonCourbes(await courbesExport(c, s, t.emprise, eq, 4326), metaCourbes(s, eq, "EPSG:4326 (WGS 84, longitude puis latitude)")));
+    return nom;
+  }
+  const nom = `${s.cle}-courbes-${eq}m.dxf`;
+  await writeFile(stockage.chemin(`${dossier}/${nom}`), dxfCourbes(await courbesExport(c, s, t.emprise, eq, s.srid), metaCourbes(s, eq, `EPSG:${s.srid}`)));
+  return nom;
+}
+
+/**
+ * Prépare un export en attente (travailleur) ; renvoie false s'il n'y en a plus. Échec consigné, jamais silencieux.
+ * Lot B5 (convergence des files serveur, constats B0e X2 et X3) : la prise est une **transaction courte** qui pose un bail
+ * et un jeton ; le fichier est fabriqué **hors transaction** (aucun verrou de ligne pendant `gdal_translate`) dans un
+ * répertoire propre à la prise (`exports/<id>/<tentative>`) ; seule l'instance qui détient le jeton écrit l'issue. Un
+ * export pris {@link TENTATIVES_EXPORT_MAX} fois sans issue (travailleur tombé) est abandonné, motif consigné.
+ */
+export async function traiterUnExport(c: PoolClient, stockage: StockageTerrain, o: OptionsExport = {}): Promise<boolean> {
+  const bailMs = o.bailMs ?? BAIL_EXPORT_MS;
+  const jeton = randomUUID();
+  const prise = await enTransaction(c, async () => {
+    const [t] = (await c.query<ExportPris>(SQL_PRENDRE_EXPORT)).rows;
+    if (!t) return null;
+    if (t.tentatives >= TENTATIVES_EXPORT_MAX) {
+      await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', bail_expire_le = NULL, bail_jeton = NULL, motif_echec = $2 WHERE id = $1",
+        [t.id, `Abandonné après ${t.tentatives} prises interrompues sans issue (travailleur arrêté pendant la préparation).`]);
+      return { t, abandon: true };
+    }
+    await c.query("UPDATE geodata_terrain_exports SET tentatives = tentatives + 1, bail_expire_le = now() + make_interval(secs => $2::float8 / 1000), bail_jeton = $3 WHERE id = $1",
+      [t.id, bailMs, jeton]);
+    return { t: { ...t, tentatives: t.tentatives + 1 }, abandon: false };
+  });
+  if (!prise) return false;
+  const { t } = prise;
+  if (prise.abandon) {
+    await rm(stockage.chemin(`exports/${t.id}`), { recursive: true, force: true }).catch(() => undefined);
+    return true;
+  }
+  const dossier = `exports/${t.id}/${t.tentatives}`;
+  // Bail renouvelé tant que cette instance travaille, sur une connexion distincte (comme les acquisitions).
+  const renouveler = o.renouvellement;
+  const minuterie = renouveler ? setInterval(() => {
+    void renouveler.query("UPDATE geodata_terrain_exports SET bail_expire_le = now() + make_interval(secs => $3::float8 / 1000) WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
+      [t.id, jeton, bailMs]).catch(() => undefined);
+  }, Math.max(1000, Math.floor(bailMs / 3))) : null;
+  try {
+    // Répertoire de la prise repris à neuf : une prise précédente au même rang (bail perdu) n'y laisse rien.
+    await rm(stockage.chemin(dossier), { recursive: true, force: true });
+    await mkdir(stockage.chemin(dossier), { recursive: true });
+    const nom = await fabriquer(c, stockage, t, dossier);
+    const f = await empreinteFichier(stockage.chemin(`${dossier}/${nom}`));
+    const maj = await c.query("UPDATE geodata_terrain_exports SET etat = 'pret', cle_stockage = $3, nom_fichier = $4, taille = $5, empreinte = $6, pret_le = now(), expire_le = now() + interval '24 hours', bail_expire_le = NULL, bail_jeton = NULL WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
+      [t.id, jeton, `${dossier}/${nom}`, nom, f.taille, f.empreinte]);
+    // Bail repris par une autre instance (celle-ci jugée arrêtée) : elle seule écrit l'issue ; ces octets-là partent.
+    if (!maj.rowCount) await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
+  } catch (e) {
+    // Connexion perdue (pendant le travail ou sur l'accusé de l'écriture finale) : l'issue est inconnue. Les octets sont
+    // gardés et le tour remonte ; `reconcilierExports`, sur une connexion neuve, relit l'état avant d'effacer quoi que ce
+    // soit (sinon une écriture réussie dont l'accusé se perd laisserait un export « prêt » sans fichier, constat X1).
+    if (connexionPerdue(e)) throw e;
+    // Course entre deux travailleurs (revue de Dot sur #753) : sans objet ici. Un autre travailleur ne prend cet export
+    // qu'après expiration du bail et travaille dans son propre répertoire (`exports/<id>/<tentative suivante>`) ; seuls
+    // les octets de cette prise partent, et l'échec n'est écrit que si le jeton est encore le nôtre. L'écriture finale
+    // est une seule instruction hors transaction : une erreur qui n'est pas une perte de connexion ne l'a pas appliquée.
     await rm(stockage.chemin(dossier), { recursive: true, force: true }).catch(() => undefined);
-    await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', motif_echec = $2 WHERE id = $1 AND etat = 'en_attente'", [t.id, ((e as Error).message || String(e)).slice(0, 2000)]);
+    await c.query("UPDATE geodata_terrain_exports SET etat = 'echec', bail_expire_le = NULL, bail_jeton = NULL, motif_echec = $3 WHERE id = $1 AND etat = 'en_attente' AND bail_jeton = $2",
+      [t.id, jeton, ((e as Error).message || String(e)).slice(0, 2000)]);
+  } finally {
+    if (minuterie) clearInterval(minuterie);
   }
   return true;
+}
+
+/** Bail court que la relecture pose sur un export dont elle efface les octets (voir `reconcilierExports`). */
+export const BAIL_RECONCILIATION_MS = 60 * 1000;
+
+/**
+ * Répertoires d'exports laissés par un tour interrompu (connexion perdue, travailleur tombé) : l'état est relu sur la
+ * connexion courante. Un export « prêt » garde ses octets ; un export « en attente » dont une prise est en cours (bail
+ * actif) est laissé à son détenteur ; un répertoire sans export, ou d'un export en échec ou expiré, est effacé.
+ *
+ * Un export « en attente » sans prise en cours (bail échu ou jamais pris) perd les octets de ses prises révolues et sera
+ * refait. Revues de #753 :
+ * - Dot (8f8d165c) : un travailleur au bail expiré peut être encore vivant et finaliser avec son jeton après
+ *   l'effacement. La relecture **prend donc l'export à son tour**, sous verrou de ligne sans attente : son jeton
+ *   remplace celui de l'ancien détenteur (sa finalisation est refusée) et un bail court ({@link BAIL_RECONCILIATION_MS})
+ *   est validé (COMMIT) avant l'effacement, puis rendu.
+ * - Codex A (ccfddf88) : si ce bail court expire pendant l'effacement, une prise suivante peut déjà écrire. La génération
+ *   est donc **figée à la reprise** : seules les prises révolues (`exports/<id>/<k>`, k au plus égal au nombre de prises
+ *   lu sous verrou) et les fichiers d'avant B5 (à la racine de `exports/<id>`) partent ; une prise plus récente n'est
+ *   jamais touchée. Un effacement qui échoue (droits, volume) est journalisé et isolé à cet export : les autres sont
+ *   traités, le bail de reprise est rendu quand même, le travailleur continue.
+ * Renvoie le nombre de répertoires d'export nettoyés.
+ */
+export async function reconcilierExports(c: PoolClient, stockage: StockageTerrain, journal: (ligne: string) => void = (l) => console.error(l)): Promise<number> {
+  const noms = await stockage.repertoiresExports();
+  if (!noms.length) return 0;
+  const jeton = `reconciliation:${randomUUID()}`;
+  const { garder, repris } = await enTransaction(c, async () => {
+    const repris = new Map((await c.query<{ id: string; tentatives: number }>(
+      `UPDATE geodata_terrain_exports SET bail_jeton = $2, bail_expire_le = now() + make_interval(secs => $3::float8 / 1000)
+        WHERE id IN (SELECT id FROM geodata_terrain_exports WHERE id = ANY($1) AND etat = 'en_attente'
+                       AND (bail_expire_le IS NULL OR bail_expire_le < now()) FOR UPDATE SKIP LOCKED)
+        RETURNING id, tentatives`, [noms, jeton, BAIL_RECONCILIATION_MS])).rows.map((l) => [l.id, l.tentatives] as const));
+    const lignes = (await c.query<{ id: string; etat: string }>("SELECT id, etat FROM geodata_terrain_exports WHERE id = ANY($1)", [noms])).rows;
+    const garder = new Set(lignes.filter((l) => l.etat === "pret" || (l.etat === "en_attente" && !repris.has(l.id))).map((l) => l.id));
+    return { garder, repris };
+  });
+  let n = 0;
+  try {
+    for (const nom of noms) {
+      if (garder.has(nom)) continue;
+      try {
+        const generation = repris.get(nom);
+        if (generation === undefined) {
+          // Plus aucune prise possible (échec, expiré, sans export) : tout le répertoire part.
+          await rm(stockage.chemin(`exports/${nom}`), { recursive: true, force: true });
+        } else {
+          for (const entree of await stockage.entreesExport(nom)) {
+            const k = /^\d+$/.test(entree) ? Number(entree) : null;
+            if (k !== null && k > generation) continue; // prise plus récente que la reprise : jamais touchée
+            await rm(stockage.chemin(`exports/${nom}/${entree}`), { recursive: true, force: true });
+          }
+          await stockage.retirerRepertoireExportVide(nom);
+        }
+        n++;
+      } catch (e) {
+        journal(`Nettoyage de l'export ${nom} impossible (${(e as NodeJS.ErrnoException).code ?? (e as Error).message}) : laissé tel quel, les autres exports continuent.`);
+      }
+    }
+  } finally {
+    // Bail de relecture rendu, même après un échec d'effacement : l'export est aussitôt prenable (si la relecture le
+    // détient encore). Une perte de connexion ici remonte ; le bail court expire alors seul.
+    if (repris.size) {
+      await c.query("UPDATE geodata_terrain_exports SET bail_jeton = NULL, bail_expire_le = NULL WHERE id = ANY($1) AND bail_jeton = $2", [[...repris.keys()], jeton]);
+    }
+  }
+  return n;
 }
 
 /** Exports expirés : fichiers effacés du volume, état « expiré » (la demande reste tracée). */

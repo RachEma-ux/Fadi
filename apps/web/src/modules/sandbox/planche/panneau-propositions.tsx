@@ -25,11 +25,11 @@ const EXECUTION = {
   syntaxe: "refusee", execution: "refusee", import: "refusee", base: "base",
   point: "parametreInvalide", nombre: "parametreInvalide", positif: "parametreInvalide", entier: "parametreInvalide",
   identifiants: "reference", vide: "sansElements", introuvable: "introuvable", parametre: "parametreProjet",
-  face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference",
+  face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference", natif: "natif",
   "selection-vide": "sansElements", "selection-perimee": "introuvable", "peinture-selection": "refusee",
   "matiere-script": "reference", "balise-script": "reference", "selection-verrouillee": "verrouille",
   "arguments-selection": "parametreInvalide", "echelle-script": "parametreInvalide",
-} as const satisfies Record<CleErreurScript | "reference", string>;
+} as const satisfies Record<CleErreurScript | "reference" | "natif", string>;
 
 function messageErreur(retour: EchecPropositionLocale): string {
   const titre = t(LIBELLE_ERREUR[retour.raison]);
@@ -45,7 +45,8 @@ function messageErreur(retour: EchecPropositionLocale): string {
     action = retour.refus.action;
     detail = t(`planche.propositions.erreur.${EXECUTION[retour.refus.cle]}`);
   } else {
-    detail = t(retour.refus.genre === "hors_portee" ? "planche.propositions.erreur.horsPortee" : "planche.propositions.erreur.porteeInvalide");
+    if (retour.refus.genre === "budget") action = retour.refus.action;
+    detail = t(retour.refus.genre === "hors_portee" ? "planche.propositions.erreur.horsPortee" : retour.refus.genre === "budget" ? "planche.propositions.erreur.budget" : "planche.propositions.erreur.porteeInvalide");
   }
   return `${titre} ${action === undefined ? detail : t("planche.propositions.erreur.rang", { numero: String(action + 1), detail })}`;
 }

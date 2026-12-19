@@ -21,6 +21,12 @@ import {
   ouvrirVolume,
   pousserTirer,
   recalculerVolume,
+  preparerEditionSourceVolume,
+  preparerRecalculVolume,
+  facesRecalculVolume,
+  maillagesPlanche,
+  volumeDuMaillage,
+  IDENTITE,
   volume,
   volumeDe,
   verrouillerOccurrences,
@@ -291,5 +297,51 @@ describe("F04 lot 1 — volumes modifiables (case dans la vue, ouverture, sortie
     expect(fantome.length).toBeGreaterThanOrEqual(12);
     // Le résultat (2 × 2 × 1,5 privé du recouvrement) tient dans la boîte de la base, x ∈ [2 ; 3].
     for (const [a, b] of fantome) for (const p of [a, b]) expect(p.x).toBeGreaterThan(2 - 1e-6);
+  });
+});
+
+describe("F04.2–4 — liste et travail préparé",()=>{
+  it("applique l’ordre natif (soustraction puis union ≠ union puis soustraction) ; l’export lit le résultat",async()=>{
+    const {moteur,r}=await soustraction();
+    const c=boite(r.modele,.5);
+    const volume0=volumeDe(r.modele,r.occurrence)!.volume;
+    const { [c.occurrence]:_reserve, ...visibles }=c.modele.racine.occurrences;
+    void _reserve;
+    const m={...c.modele,racine:{...c.modele.racine,occurrences:visibles}};
+    const liste=[...volume0.sources,{id:c.occurrence,definition:c.definition,transformation:IDENTITE,operation:"union",active:true} as const];
+    const a=recalculerVolume(m,moteur,r.occurrence,liste);
+    const geste=preparerEditionSourceVolume(liste,{type:"deplacer",id:c.occurrence,sens:-1});
+    if(!geste.ok)throw Error(geste.motif);
+    const b=recalculerVolume(m,moteur,r.occurrence,geste.sources);
+    expect(a.ok&&b.ok).toBe(true);
+    expect(volume(a.modele,r.occurrence)).toBeCloseTo(7.5,8);
+    expect(volume(b.modele,r.occurrence)).toBeCloseTo(3,8);
+    for(const x of [a,b]){
+      const geometrie=maillagesPlanche(x.modele);
+      expect(geometrie).toHaveLength(1);
+      expect(Math.abs(volumeDuMaillage(geometrie[0]!))).toBeCloseTo(volume(x.modele,r.occurrence)!,8);
+    }
+  });
+
+  it("un composant partagé est recalculé une seule fois ; un verrou sur une autre pose bloque",async()=>{
+    const {moteur,r}=await soustraction();
+    const v=volumeDe(r.modele,r.occurrence)!;
+    const orig=r.modele.racine.occurrences[r.occurrence]!;
+    const clone={...orig,id:"o-temoin-copie"};
+    const m:Modele={...r.modele,definitions:{...r.modele.definitions,[v.definition.id]:{...v.definition,genre:"composant"}},
+      racine:{...r.modele.racine,occurrences:{...r.modele.racine.occurrences,[clone.id]:clone}}};
+    const sources=v.volume.sources.map((s,i)=>i===0?s:{...s,active:false});
+    const p=preparerRecalculVolume(m,r.occurrence,sources,{composantPartage:true});
+    expect(p.modele).toBe(m);
+    expect(facesRecalculVolume(p.travail,1024)).toBe(6);
+    expect(p.travail.modele.definitions[v.definition.id]).toBeUndefined();
+    const pose=recalculerVolume(m,moteur,r.occurrence,sources,{composantPartage:true});
+    expect(pose.ok).toBe(true);
+    expect(pose.modele.racine.occurrences[r.occurrence]?.definition).toBe(clone.definition);
+    expect(pose.modele.racine.occurrences[clone.id]?.definition).toBe(clone.definition);
+    expect(volume(pose.modele,r.occurrence)).toBeCloseTo(6,8);
+    expect(volume(pose.modele,clone.id)).toBeCloseTo(6,8);
+    const verrou=verrouillerOccurrences(m,[clone.id],true).modele;
+    expect(()=>preparerRecalculVolume(verrou,r.occurrence,sources,{composantPartage:true})).toThrow(/verrouillé/);
   });
 });

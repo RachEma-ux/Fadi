@@ -54,7 +54,7 @@ describe("coupure de la base : connexions surveillées (B0e)", () => {
   });
 
   it("perte de connexion reconnue par code ou message ; une erreur de requête n'en est pas une", () => {
-    for (const code of ["57P01", "57P03", "08006", "ECONNREFUSED", "ECONNRESET"]) expect(connexionPerdue({ code, message: "" })).toBe(true);
+    for (const code of ["57P01", "57P03", "08006", "08007", "ECONNREFUSED", "ECONNRESET"]) expect(connexionPerdue({ code, message: "" })).toBe(true);
     expect(connexionPerdue(new Error("Connection terminated unexpectedly"))).toBe(true);
     expect(connexionPerdue(new Error("timeout exceeded when trying to connect"))).toBe(true);
     expect(connexionPerdue({ code: "23505", message: "duplicate key" })).toBe(false);

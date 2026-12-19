@@ -13,11 +13,12 @@
  *   l'initialise, chaque tâche le garde actif, et sa libération (moteur inactif) arrête les Workers du groupe, recréés
  *   à la demande suivante — jamais un noyau par outil. La composition de la feuille est relevée en PERF-08.
  */
-import { ErreurHote, HoteWorker } from "../workers/hote-worker";
+import { HoteWorker } from "../workers/hote-worker";
+import { executeurGroupe } from "../../../lib/calcul/pool";
 import { executerDirectement } from "../workers/protocole";
 import { validerValeurStudio } from "../workers/validation-messages";
 import { TRAITEMENTS_STUDIO } from "../workers/traitements";
-import { CONCURRENCE_DEFAUT, CONCURRENCE_FOND_DEFAUT, ErreurTache, Ordonnanceur, type CodeEchec, type EvenementTache, type Executeur } from "./ordonnanceur";
+import { CONCURRENCE_DEFAUT, CONCURRENCE_FOND_DEFAUT, Ordonnanceur, type EvenementTache, type Executeur } from "./ordonnanceur";
 import { enregistrerLiberationCalcul, ressourcesStudio } from "../chargement/ressources-studio";
 import { perfStudio } from "../chargement/perf";
 import { journalStudio } from "./journal-correlation";
@@ -28,30 +29,18 @@ export const DELAI_TACHE_MS = 30_000;
 export const DELAI_LECTURE_DXF_MS = 60_000;
 const TAILLE_JOURNAL = 200;
 
-export function versErreurTache(e: unknown): ErreurTache {
-  if (e instanceof ErreurTache) return e;
-  if (e instanceof ErreurHote) {
-    const code: CodeEchec = e.code === "interrompu" || e.code === "illisible" || e.code === "invalide" ? "plantage"
-      : e.code === "annulee" || e.code === "remplacee" ? "annulee"
-        : e.code;
-    return new ErreurTache(code, e.message);
-  }
-  return new ErreurTache("calcul", e instanceof Error ? e.message : String(e));
-}
+// Cœur neutre (ADR-COMPUTE-01, lot B2) : `lib/calcul/pool.ts`. Studio y injecte son accompagnement : le moteur `calcul`
+// du gestionnaire des ressources reste actif pendant chaque tâche, et la composition de la feuille est mesurée (PERF-08).
+export { versErreurTache } from "../../../lib/calcul/pool";
 
 /** Exécuteur sur un groupe d'hôtes : l'emplacement désigne toujours le même hôte, donc le même Worker. */
 export function executeurHotes(hotes: readonly HoteWorker[]): Executeur {
   let n = 0;
-  return ({ nature, charge, emplacement, signal, delaiMs, reprise, surProgression }) => {
-    const h = hotes[emplacement % hotes.length]!;
+  return executeurGroupe(hotes, (nature) => {
     const fin = ressourcesStudio.utiliser("calcul", `tache:${nature}:${++n}`);
     const mesure = nature === "feuille.composer" ? perfStudio.debut("PERF-08", { nature }) : null;
-    // Une reprise après plantage ne compte pas un second échec : une soumission coûte au plus un échec à l'hôte.
-    return h.demander(nature, charge, { signal, delaiMs, surProgression, compterEchec: !reprise })
-      .then((v) => { mesure?.fin({ issue: "aboutie" }); return v; })
-      .catch((e: unknown) => { const err = versErreurTache(e); mesure?.fin({ issue: err.code }); throw err; })
-      .finally(fin);
-  };
+    return (issue) => { mesure?.fin({ issue }); fin(); };
+  });
 }
 
 let hotes: HoteWorker[] | null = null;

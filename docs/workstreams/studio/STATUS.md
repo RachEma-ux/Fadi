@@ -1,5 +1,29 @@
 # État — Studio
 
+## Checkpoint 2026-12-19 (heure suisse 09:30) — Studio 05 : entrée autonome et coque ASP-L00–L01
+
+PR [#800](https://github.com/RachEma-ux/Fadi/pull/800) (remplace le brouillon #789), branche `claude/project-thread-1sgn9b-studio05`, base `main` 3dee0f1d1ebd843d16029bacb1c53a88eed757cc.
+
+- Studio 05 « Analyse de sites de projets » : entrée autonome depuis la console, sept onglets (00 Globe-Map puis 01–06) portés par l'adresse, aucune requête de projet, configuration de brouillon exportée et relue (`apps/web/src/modules/studio/analyse-sites/`).
+- Matrice des échanges révision 14 : `natif-studio05-brouillon` (export) et `natif-studio05-brouillon-import`, capacité `studio05-brouillon` (édition « non évaluée ») ; documents générés `MATRICE-ECHANGES.md` et `REVUE-G1-03.md` régénérés ; traductions anglaises ajoutées.
+- Couleurs et points de rupture de `analyse-sites.css` ramenés sur les valeurs normalisées du plafond de design (validé par le coordinateur, aucune exception).
+- Recette `apps/web/e2e/studio05-analyse-sites.mjs` branchée dans la CI (tranche `complements`) et donc dans E2E_DEFAUT.
+- Contrôles locaux : typecheck, vitest web (2113), atelier-model (1413), revue-g1, echanges-ui, plafonds, check-continuity. Non joués localement : tests API sur base, e2e complet (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés. Suite : ASP-L02/L03 (données et persistance), lot séparé.
+
+## Checkpoint 2026-12-08 — Studio 05 approved-interface implementation plan
+
+Bounded documentation unit [#786](https://github.com/RachEma-ux/Fadi/issues/786), branch `docs/786-studio05-faithful-implementation-plan`, base revalidated at `8903e1296a538d17cfeadc2229ecba6b8803696d`. [PR #787](https://github.com/RachEma-ux/Fadi/pull/787).
+
+- Added the [complete implementation plan](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Plan-Implementation.md), [reference manifest](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Reference-Manifest.json) and [directory index](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Index.md) in the owner-requested folder.
+- The approved HTML version 1 is frozen by SHA-256 `d958710fc9c2dd3197726e19ea38be4f4dcba026cc507aed3248e8072cd8e9d8`. Its seven tabs start with **00 Globe-Map**, followed by the unchanged 01–06 workflow.
+- The plan specifies exact colours/fonts/layouts, all screens and interactions, current-code integration, database-backed catalogue history, contracts/persistence, 16 ASP lots, 34 QA scenarios and complete 34-board/36-GDE-family traceability.
+- Verified documentary evidence: JSON parsing and inventory counts; exact 45 image, five font, three stylesheet and ten script-block fingerprints; source/reference links; independent UI, globe and repository reviews. Plan SHA-256 `5617f47a3eeb44f71859d2a455512680a25c369130bc2c17dbc1ba425eb40366`; manifest SHA-256 `34f0e8763de6f8d083d9d126de4e98ff5576869859ff115c57e8cdbd27eff177`.
+- Repository check adjustment: the directory index uses the unique name `Fadi-05-Index.md`; this resolves the SUIVI-02 basename collision without changing any check. At the first documentation commit, mission coverage passed (31 missions, 630/630 tasks), but its report upload failed because GitHub artifact storage was full. No artifact deletion or infrastructure change is performed.
+- This is a plan and reference package. No application code, database migration, deployment, main merge, scientific acceptance or programme counter promotion is performed. Existing application checks at the inspected base include failures; no new application test pass is claimed.
+
+Next: review the documented implementation baseline; execute ASP-L00/L01 and the L02/L03 data/persistence work as the next separately scoped implementation unit.
+
 ## Checkpoint 2026-11-26 (heure suisse 16:10) — Planche 3D : pousser / tirer à la SketchUp et export direct vers Blender
 
 - Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu.

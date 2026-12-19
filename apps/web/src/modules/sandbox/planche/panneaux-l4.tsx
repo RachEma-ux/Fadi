@@ -374,6 +374,7 @@ export function SectionPlanCoupe({
   pasGrille,
   onPasGrille,
   grillePosee,
+  diagnosticContour,
   echelle,
   onEchelle,
   onPlacer,
@@ -391,6 +392,7 @@ export function SectionPlanCoupe({
   pasGrille: number;
   onPasGrille: (pas: number) => void;
   grillePosee: number;
+  diagnosticContour?: React.ReactNode;
   echelle: number | null;
   onEchelle: (e: number | null) => void;
   onPlacer: (distance: number) => boolean;
@@ -407,6 +409,7 @@ export function SectionPlanCoupe({
   return (
     <div className="planche-info-large planche-accrochage" data-planche-coupe-l4>
       <h4>{t("planche.coupe.titre", { nom: plan.nom })}</h4>
+      {diagnosticContour}
       <label className="planche-accrochage-champ">
         {t("planche.coupe.distance")}
         <ChampValide valeur={`${nb(distancePlan(plan), separateur)} m`} desactive={lecture} etiquette={t("planche.coupe.distance")} attribut="data-planche-coupe-distance" onValider={(x) => { const v = lireNombre(x); return v !== null && onPlacer(v); }} />

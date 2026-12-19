@@ -72,7 +72,7 @@ function confirmer(e:EtatAgencement, ctx:ContexteOutil):Transition<EtatAgencemen
      :p.mode==="tiroir"?e.tiroir&&convertirBoiteEnTiroir(ctx.modele,e.tiroir.id,e.tiroir.axes,p.valeurs,ctx.dans)
      :e.a&&b&&poserLineaireNatif(ctx.modele,{a:enLocal(ctx).point(e.a),b:enLocal(ctx).point(b)},p.valeurs,ctx.dans);
   if(!r?.ok)return {etat:{...e,message:REFUS}};
-  return {etat:initial(),modele:r.modele,selection:[r.occurrence],operation:p.mode==="facades"?"Poser les façades":p.mode==="tiroir"?"Convertir en tiroir":"Poser le linéaire"};
+  return {etat:initial(),modele:r.modele,selection:[r.occurrence],operation:p.mode==="facades"?"Poser les façades du caisson":p.mode==="tiroir"?"Convertir en tiroir":"Poser le linéaire"};
 }
 function machine(lineaire:boolean):MachineOutil<EtatAgencement>{
   return {id:lineaire?"lineaire-niche":"facades-tiroirs",initial,

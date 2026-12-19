@@ -18,6 +18,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { cliquerApercu } from "./lib-apercu-feuille.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-coupes-details";
@@ -294,18 +295,18 @@ await porte("extraire-detail", "c");
 const img = panneau.locator("[data-planche-feuille-apercu]");
 await page.waitForFunction(() => document.querySelector("[data-planche-feuille-apercu]")?.getAttribute("data-planche-apercu-detail") === "premier");
 check("Maj+M, C : l'aperçu attend le premier coin du détail, note dite", (await panneau.locator("[data-planche-cadrage-detail]").count()) === 1);
-const ib = await img.boundingBox();
 const f0 = await feuille();
 const largeur = f0.sens === "paysage" ? 420 : 297;
 const hauteur = f0.sens === "paysage" ? 297 : 420;
-const versImage = (x, y) => ({ x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height });
+// (E-16) Boîte de l'aperçu mesurée juste avant chaque clic (lib-apercu-feuille.mjs).
+const cliquerFeuille = (x, y) => cliquerApercu(page, img, x, y, largeur, hauteur);
 const [lw, hw] = ((await panneau.locator("[data-planche-fenetre-taille]").getAttribute("data-planche-fenetre-taille")) ?? "0x0").split("x").map(Number);
 w = await fenetre();
 // Cadre d'environ 0,6 × 0,6 m sur l'angle gauche de la boîte coupée (120 × 120 mm au 1:5).
 const coin = { x: w.x + lw * 0.3, y: w.y + hw * 0.4 };
-await img.click({ position: versImage(coin.x, coin.y) });
+await cliquerFeuille(coin.x, coin.y);
 await page.waitForFunction(() => document.querySelector("[data-planche-feuille-apercu]")?.getAttribute("data-planche-apercu-detail") === "second");
-await img.click({ position: versImage(coin.x + 12, coin.y + 12) });
+await cliquerFeuille(coin.x + 12, coin.y + 12);
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 2);
 const d = await fenetre(1);
 const avantDetail = svg;
@@ -321,13 +322,13 @@ await porte("poser-symbole", "Shift+S");
 const ancrage = panneau.locator("[data-planche-reperage-ancrage]");
 await ancrage.waitFor();
 check("D5a : ancrage papier par défaut", await ancrage.inputValue() === "papier");
-await img.click({ position: versImage(d.x + 15, d.y + 15) });
+await cliquerFeuille(d.x + 15, d.y + 15);
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].symboles?.length === 1);
 await ancrage.selectOption("detail");
-await img.click({ position: versImage(2, 2) });
+await cliquerFeuille(2, 2);
 check("D5a : clic hors détail refusé avec explication", (await feuille()).symboles.length === 1 &&
   (await panneau.locator("[data-planche-reperage] [role='status']").textContent()).includes("Aucun symbole placé"));
-await img.click({ position: versImage(d.x + 20, d.y + 10) });
+await cliquerFeuille(d.x + 20, d.y + 10);
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].symboles?.length === 2);
 const [papier, lie] = (await feuille()).symboles;
 check("D5a : seul le second symbole est ancré au détail", !papier.ancrageDetail && lie.ancrageDetail?.fenetre === d.id &&

@@ -20,7 +20,7 @@ import { connexionDuPort, portsDe } from "../ontologies/mep/connectivite.js";
 import type { ModeleAtelier, Occurrence } from "../modele.js";
 import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur } from "../modele.js";
 import { CLASSES } from "../ontologie.js";
-import { quantites } from "../quantites.js";
+import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
 import { echapperXml } from "./rendu-svg.js";
 import { empreinteDe } from "./empreinte.js";
 
@@ -47,10 +47,15 @@ export const TABLEAUX: Record<TypeTableau, string> = {
 };
 
 export const NON_EVALUEE = "non évaluée";
+const ANOMALIES_TROUS_DALLE: Record<AnomalieTrouDalle, string> = {
+  "hote-invalide": "Contour de dalle non fiable",
+  "contour-invalide": "Contour de trou non fiable",
+  "hors-dalle": "Trou hors dalle ou en contact avec son bord",
+  recouvrement: "Trous en contact ou en recouvrement",
+};
 type Cellule = string | number | null;
 
-export interface Tableau {
-  type: TypeTableau;
+export interface SectionTableau {
   titre: string;
   colonnes: string[];
   /** Unité de chaque colonne (null : texte). */
@@ -58,6 +63,12 @@ export interface Tableau {
   lignes: Cellule[][];
   /** Ligne de total (même longueur que les colonnes), null si sans objet. */
   total: Cellule[] | null;
+}
+
+export interface Tableau extends SectionTableau {
+  type: TypeTableau;
+  /** Détails du tableau, présentés après le total historique et exclus de son CSV. */
+  sousSections?: SectionTableau[];
   empreinte: string;
 }
 
@@ -95,6 +106,7 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
   let unites: (string | null)[];
   let lignes: Cellule[][] = [];
   let total: Cellule[] | null = null;
+  let sousSections: SectionTableau[] | undefined;
   switch (type) {
     case "pieces": {
       // Hauteur propre et volume (D-059) : « non évaluée » tant que la hauteur n'est pas déclarée.
@@ -362,10 +374,26 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
       for (const n of q.niveaux) lignes.push([n.nom, r3(n.elevation), n.pieces.length, r2(n.airePieces), n.murs.nombre, r2(n.murs.longueurAxe), n.murs.sansHauteur, n.ouvertures.portes, n.ouvertures.fenetres, r2(n.dalles.aireNette), n.poteaux, n.escaliers]);
       const t = q.totaux;
       total = ["Total", null, t.pieces, r2(t.airePieces), t.murs, r2(t.longueurMurs), q.niveaux.reduce((s, n) => s + n.murs.sansHauteur, 0), t.portes, t.fenetres, r2(t.aireDalles), t.poteaux, t.escaliers];
+      const details = detailsTrousDalles(etat);
+      if (details.length) sousSections = [{
+        titre: "Trous de dalle",
+        colonnes: ["Niveau", "Dalle", "Contour à cette révision", "Aire brute", "Aire des vides", "Aire nette", "Aire du trou", "Fonction", "Signalement"],
+        unites: [null, null, null, "m²", "m²", "m²", "m²", null, null],
+        lignes: details.flatMap((d): Cellule[][] => {
+          const dalle = d.dalleNom === d.dalleId ? d.dalleId : `${d.dalleNom} (${d.dalleId})`;
+          return [
+            [d.niveauNom, dalle, "", d.aireBrute, d.aireVides, d.aireNette, "", "", ""],
+            ...d.trous.map((t): Cellule[] => [d.niveauNom, dalle, `${t.rang} · ${t.empreinteContour}`, "", "", "", t.aireProjetee, t.fonction, t.anomalies.map((a) => ANOMALIES_TROUS_DALLE[a]).join(" ; ")]),
+          ];
+        }),
+        total: null,
+      }];
       break;
     }
   }
-  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
+  const details = sousSections ? { sousSections } : {};
+  // Les feuilles et leurs sorties figent cette empreinte historique : elles ne rendent pas les sous-sections (LOD-4c).
+  return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
 }
 
 const cellCsv = (v: Cellule) => (v === null ? `"${NON_EVALUEE}"` : typeof v === "number" ? String(v) : `"${v.replace(/"/g, '""')}"`);
@@ -384,16 +412,18 @@ const fmt = (v: Cellule) => (v === null ? `<span class="ne">${NON_EVALUEE}</span
 export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string; code: string }, revision: number): string {
   const types: TypeTableau[] = ["synthese", "pieces", "murs", "portes", "fenetres", "composants"];
   const tableaux = types.map((t) => genererTableau(etat, t));
-  const empreinte = empreinteDe(tableaux.map((t) => t.empreinte));
-  const table = (t: Tableau) =>
-    `<section><h2>${echapperXml(t.titre)}</h2>${t.lignes.length ? `<table><thead><tr>${t.colonnes.map((c, i) => `<th>${echapperXml(c)}${t.unites[i] ? ` <small>(${t.unites[i]})</small>` : ""}</th>`).join("")}</tr></thead><tbody>${t.lignes.map((l) => `<tr>${l.map((v) => `<td>${fmt(v)}</td>`).join("")}</tr>`).join("")}</tbody>${t.total ? `<tfoot><tr>${t.total.map((v) => `<td>${v === null ? "" : fmt(v)}</td>`).join("")}</tr></tfoot>` : ""}</table>` : "<p>Aucun élément.</p>"}</section>`;
+  // Seul le rapport rend les sous-sections ; seules ses preuves reflètent leurs contours et signalements.
+  const empreinte = empreinteDe(tableaux.map((t) => t.sousSections
+    ? empreinteDe({ tableau: t.empreinte, sousSections: t.sousSections }) : t.empreinte));
+  const table = (t: SectionTableau, format = fmt) =>
+    `${t.lignes.length ? `<table><thead><tr>${t.colonnes.map((c, i) => `<th>${echapperXml(c)}${t.unites[i] ? ` <small>(${t.unites[i]})</small>` : ""}</th>`).join("")}</tr></thead><tbody>${t.lignes.map((l) => `<tr>${l.map((v) => `<td>${format(v)}</td>`).join("")}</tr>`).join("")}</tbody>${t.total ? `<tfoot><tr>${t.total.map((v) => `<td>${v === null ? "" : fmt(v)}</td>`).join("")}</tr></tfoot>` : ""}</table>` : "<p>Aucun élément.</p>"}`;
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Quantités · ${echapperXml(projet.code)}</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#1a1a1a}h1{font-size:22px}h2{font-size:16px;margin-top:28px}table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border:1px solid #c9d3cf;padding:4px 6px;text-align:left}th{background:#eef3f1}tfoot td{font-weight:600}.ne{color:#8a5a00;font-style:italic}.meta{color:#4a5a55}</style>
 </head><body>
 <h1>Quantités du modèle — ${echapperXml(projet.code)} · ${echapperXml(projet.nom)}</h1>
 <p class="meta">Révision du modèle ${revision} · empreinte ${empreinte}. Quantités calculées depuis le modèle dessiné ; une valeur absente est « ${NON_EVALUEE} ». Les aires déclarées viennent de la source et ne sont jamais corrigées.</p>
-${tableaux.map(table).join("\n")}
+${tableaux.map((t) => `<section><h2>${echapperXml(t.titre)}</h2>${table(t)}${(t.sousSections ?? []).map((d) => `<section><h3>${echapperXml(d.titre)}</h3>${table(d, (v) => fmt(typeof v === "number" ? r3(v) : v))}</section>`).join("")}</section>`).join("\n")}
 </body></html>
 `;
 }
