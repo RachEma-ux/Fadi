@@ -1,0 +1,63 @@
+.geodata-page .gd-source-panel .gd-contexte {
+  margin: 0 0 8px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--gd-ligne);
+  border-radius: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.geodata-page .gd-contexte h3 { font-size: 1em; margin: 0; }
+.geodata-page .gd-contexte-titre,
+.geodata-page .gd-source-panel .gd-contexte dl,
+.geodata-page .gd-source-panel .gd-contexte dl > div,
+.geodata-page .gd-contexte-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.geodata-page .gd-contexte-titre { justify-content: space-between; }
+.geodata-page .gd-contexte-titre button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.geodata-page .gd-source-panel .gd-contexte dl { margin: 0 0 8px; gap: 6px 16px; }
+.geodata-page .gd-source-panel .gd-contexte dt { font-weight: 400; }
+.geodata-page .gd-source-panel .gd-contexte dd { font-weight: 600; margin: 0; min-width: 0; }
+.geodata-page .gd-contexte-actions button { max-width: 100%; padding-inline: 8px; overflow-wrap: anywhere; white-space: normal; }
+.geodata-page .gd-contexte p { margin: 6px 0 0; }
+.geodata-page .gd-contexte [data-gd-contexte-vide] { font-size: 0.9em; }
+.geodata-page .gd-contexte dialog {
+  box-sizing: border-box;
+  width: min(30rem, 100% - 32px);
+  max-height: calc(100% - 32px);
+  padding: 16px;
+  border: 1px solid var(--gd-ligne);
+  border-radius: 12px;
+  color: var(--gd-encre);
+  background: white;
+  box-shadow: 0 8px 28px rgba(23,59,67,.18);
+}
+.geodata-page .gd-contexte dialog::backdrop { background: #102b2480; }
+.geodata-page .gd-contexte dialog h3 { font-size: 1.25em; }
+.geodata-page .gd-contexte dialog p { line-height: 1.4; margin-bottom: 16px; }
+.geodata-page .gd-contexte dialog .gd-contexte-actions { justify-content: flex-end; gap: 10px; }
+.geodata-page .gd-contexte dialog [data-gd-contexte-accepter]:not(:disabled) { background: var(--gd-encre); color: white; font-weight: 600; }
+@media (max-width: 540px) {
+  .geodata-page .gd-contexte dialog button { flex: 1 1 100%; }
+  .geodata-page .gd-source-panel .gd-contexte dl { font-size: 0.94em; }
+}
+/* La mini-barre à droite reste accessible, y compris avec l'avertissement du fond externe. */
+@media (max-width: 700px) {
+  .geodata-page[data-gd-onglet-actif="source"] .gd-carte .gd-puce-site-prive {
+    left: 10px;
+    max-width: calc(100% - 126px);
+    transform: none;
+    white-space: normal;
+    border-radius: 10px;
+  }
+}
