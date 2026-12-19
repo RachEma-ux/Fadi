@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-07 (UTC).
+Mis à jour : 2026-12-19 (UTC).
 
 ## Point de reprise
 
@@ -8,6 +8,7 @@ Mis à jour : 2026-12-07 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+- Voie B, Q B7. [Fiche données et appareils](ce-07/B7-QUALIFICATION-Q.md) rédigée sur `main@b1c09375`, puis soumise au coordinateur après le bilan B2–B6. [Visa du plan Q](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875175400)
 
 ## Checkpoint CE-04, Voie B (7.12.2026)
 

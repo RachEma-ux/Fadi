@@ -51,3 +51,4 @@ P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme
 - [x] Voie B, B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox) : PR #756 fusionnée.
 - [ ] Voie B, B4 (gestionnaire de ressources C05 neutre, Manifold partagé) : PR seule, en cours.
 - [ ] Voie B, suite (en local, une PR après l'autre) : B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox), B4 (gestionnaire de ressources C05, Manifold partagé), correctif X1 des exports (après #751), B5 (exports sous bail, plafond, hors transaction), puis OCCT option B en deux PR (Worker commun, client commun) ; option C à rouvrir après B0d.
+- [ ] Voie B, [Q B7 données et appareils](ce-07/B7-QUALIFICATION-Q.md). Profil Cloud de référence et portée CI Playwright documentés. Visa final du coordinateur à relever. [Visa du plan Q](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875175400)
