@@ -11,7 +11,8 @@ import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type Plan
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
-import { Lecteur3D } from "../../../lib/moteur-3d/lecteur";
+import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
+import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
@@ -111,7 +112,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     let id = 0;
     const canvas = document.createElement("canvas");
     canvas.className = "planche-lecteur-rendu";
-    const lecteur = new Lecteur3D<THREE.WebGLRenderer>(canvas, { champDeVisionDeg: 50, proche: 0.05, lointain: 2000 });
+    const lecteur = new LecteurScene3D<THREE.WebGLRenderer>(canvas, { champDeVisionDeg: 50, proche: 0.05, lointain: 2000 });
     const scene3 = lecteur.scene;
     const camera = lecteur.perspective;
     let composer: { render(): void; setSize(w: number, h: number): void; dispose(): void } | null = null;
@@ -143,11 +144,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     };
     void (async () => {
       try {
-        const { rendu: renderer } = await lecteur.demarrer("webgl2", { antialias: true, preserveDrawingBuffer: true });
-        if (fini) {
-          lecteur.liberer();
-          return;
-        }
+        const renderer = creerMoteurWebGl2(canvas, { antialias: true, preserveDrawingBuffer: true });
+        lecteur.installerMoteur(renderer, "webgl2");
         el.prepend(canvas);
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
