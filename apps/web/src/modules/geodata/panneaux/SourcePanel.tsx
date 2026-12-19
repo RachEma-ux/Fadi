@@ -152,12 +152,16 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const codesFamilles = new Set(familles.map((f) => f.code));
   const sousFamilles = (registre?.sousFamilles ?? []).filter((s) => codesFamilles.has(s.famille) && (!famille || s.famille === famille));
   const codesCatalogue = useMemo(() => [...new Set(couches?.flatMap((c) => c.familles ?? []))].sort(), [couches]);
-  const sourcesFiltrees = useMemo(() => {
-    if (axesActifs) return new Set((natif?.sources ?? []).filter(retenuParAxes)
-      .filter((s) => !(preuve || texte) || etat !== "pret" || registre?.sources.some((r) => r.id === s.id)).map((s) => s.id));
-    return (preuve || texte) && etat === "pret" ? new Set(registre?.sources.map((s) => s.id) ?? []) : null;
+  // Axes croisés : restriction obligatoire, distincte de l'ensemble issu de la recherche (que la recherche de
+  // taxonomie peut élargir dans Disponibilité).
+  const restrictionAxes = useMemo(() => axesActifs ? new Set((natif?.sources ?? []).filter(retenuParAxes).map((s) => s.id)) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- retenuParAxes dépend des valeurs listées.
-  }, [preuve, texte, etat, registre, natif, axesActifs, courant, modeNatif, filtresAxes]);
+    [natif, axesActifs, courant, modeNatif, filtresAxes]);
+  const sourcesFiltrees = useMemo(() => {
+    if (restrictionAxes) return new Set([...restrictionAxes]
+      .filter((id) => !(preuve || texte) || etat !== "pret" || registre?.sources.some((r) => r.id === id)));
+    return (preuve || texte) && etat === "pret" ? new Set(registre?.sources.map((s) => s.id) ?? []) : null;
+  }, [preuve, texte, etat, registre, restrictionAxes]);
   // Choix des axes : taxonomie et libellés producteurs du registre natif, natures de la génération courante.
   const choixFamilles: ChoixAxe[] = (natif?.domaines ?? []).flatMap((d) => [
     { code: d.code, libelle: d.code + " — " + d.nom, pastille: d.code + " " + d.nom, externe: true, profondeur: 0 },
@@ -305,7 +309,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     </div>}
     <div hidden={mode !== "disponibilite"}>
       <Disponibilite lecture={lecture} onEmprises={onEmprises} visible={mode === "disponibilite"}
-        domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
+        domaine={domaine} famille={famille} sous="" sources={sourcesFiltrees} restriction={restrictionAxes} rechercheTaxonomie={preuve ? "" : texte} projections={projections}
         relancerProjections={() => setTentativeProjections((n) => n + 1)}
         erreurProjections={projectionsRecues === "erreur"} regroupement={regroupement} nature={nature} onOuvrir={ouvrir} />
     </div>
