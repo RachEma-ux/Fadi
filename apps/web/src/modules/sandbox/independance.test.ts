@@ -57,6 +57,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau.
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu")) continue;
+        // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
+        if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
+          .some((nom) => f === join(RACINE, "planche", nom))) continue;
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau ; Mission #682 lot 03 : le picking pur et le registre des
         // ressources GPU du noyau (sans module, route ni client d'API) s'y ajoutent.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).

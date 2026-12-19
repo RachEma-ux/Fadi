@@ -128,6 +128,15 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     activeParDefaut: false,
     entrees: ["commande:visite-virtuelle"],
   },
+  {
+    id: "profils-rendu",
+    version: "1.0.0",
+    libelle: "Profils de rendu",
+    description: "Choisir le profil de rendu de la vue.",
+    pictogramme: "commande:profils-rendu",
+    activeParDefaut: false,
+    entrees: ["commande:profils-rendu"],
+  },
 ]);
 
 /** Extension par identifiant, ou `undefined`. */

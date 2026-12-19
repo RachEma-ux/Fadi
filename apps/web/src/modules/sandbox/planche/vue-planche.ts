@@ -1,5 +1,6 @@
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
+import { apparenceProfilPlanche, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -502,6 +503,7 @@ export class VuePlanche {
   private readonly sol: THREE.Mesh;
   private readonly soleil: THREE.DirectionalLight;
   private options: OptionsAffichage = OPTIONS_AFFICHAGE_DEFAUT;
+  private apparenceProfil: ReturnType<typeof apparenceProfilPlanche> = null;
   /** (Cas 2, lot 1) Précision d'affichage (préférence de l'appareil) et séparateur décimal des cotes. */
   private precisionCotes = 2;
   private separateurCotes: "." | "," = ",";
@@ -1244,13 +1246,13 @@ export class VuePlanche {
   }
 
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
-  majModele(modele: Modele): void {
+  majModele(modele: Modele, avecProfil = true): void {
     vider(this.groupeModele);
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
     const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
-    const o = this.options;
+    const o = avecProfil && this.apparenceProfil ? { ...this.options, ...this.apparenceProfil } : this.options;
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: this.metreClasse.size > 0, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     const materiaux = modele.annotations?.materiaux ?? {};
@@ -3517,14 +3519,22 @@ export class VuePlanche {
     return { position: { x: p.x, y: p.y, z: p.z }, cible: { x: this.cible.x, y: this.cible.y, z: this.cible.z }, champDeVision: this.projectionParallele ? this.fovPerspective : this.champDeVision, projection: this.projectionParallele ? "parallele" : "perspective" };
   }
 
-  /** Options d'affichage (Styles, Affichage, Ombres) : état de vue, jamais une donnée. */
-  majOptions(options: Partial<OptionsAffichage>): void {
+  /** Applique un profil de présentation sans changer les options CAO ni l'état de la caméra. */
+  poserProfilRendu(profil: ProfilRendu, analyseQualifiee: boolean): void {
+    const apparence = apparenceProfilPlanche(profil, analyseQualifiee);
+    if (this.apparenceProfil === apparence) return;
+    this.apparenceProfil = apparence;
+    if (this.modele) this.majModele(this.modele);
+  }
+
+  /** Options CAO. Une passe documentaire peut imposer son style jusqu'à la lecture des pixels. */
+  majOptions(options: Partial<OptionsAffichage>, avecProfil = true): void {
     this.options = { ...this.options, ...options };
     this.moteur.shadowMap.enabled = this.options.ombres;
     this.soleil.castShadow = this.options.ombres;
     this.majSoleil();
     this.majFlecheNord();
-    if (this.modele) this.majModele(this.modele);
+    if (this.modele) this.majModele(this.modele, avecProfil);
     else this.rendre();
   }
 

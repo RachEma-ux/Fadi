@@ -1,4 +1,11 @@
 {
+"Profils de rendu": "Rendering profiles",
+"Choisir le profil de rendu de la vue.": "Choose the rendering profile for the view.",
+"Analytique": "Analytical",
+"Cinématique": "Cinematic",
+"Plan de vol indisponible": "Flight path unavailable",
+"Revenir à Technique": "Return to Technical",
+"Profil de rendu {profil}": "Rendering profile {profil}",
 "travailleur indisponible": "Worker unavailable",
 "travailleur en panne": "Worker failed",
 "Message du travailleur incomplet": "Incomplete worker message",
