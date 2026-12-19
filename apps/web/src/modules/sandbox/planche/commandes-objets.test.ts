@@ -356,5 +356,11 @@ describe("nuage de points (lot C4, étape 7f) : disponibilité des commandes", (
     expect(disponibiliteNuage("ajuster-plan-nuage", { nuage: false, choisis: 6 }).motif).toBe("planche.nuage.motif.aucun");
     expect(disponibiliteNuage("ajuster-plan-nuage", { nuage: true, choisis: 2 }).motif).toBe("planche.nuage.motif.choisis");
     expect(disponibiliteNuage("ajuster-plan-nuage", { nuage: true, choisis: 3 }).disponible).toBe(true);
+    // Revue Codex de #775 (D-202) : poser le plan ajusté est une commande, disponible avec un plan, hors lecture seule.
+    for (const id of ["plan-travail-nuage", "poser-face-nuage"] as const) {
+      expect(disponibiliteNuage(id, { nuage: true, choisis: 3 }).motif).toBe("planche.nuage.motif.plan");
+      expect(disponibiliteNuage(id, { nuage: true, choisis: 3, plan: true, lecture: true }).motif).toBe("planche.nuage.motif.lecture");
+      expect(disponibiliteNuage(id, { nuage: true, choisis: 3, plan: true }).disponible).toBe(true);
+    }
   });
 });

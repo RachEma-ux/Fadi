@@ -3,6 +3,7 @@ import { CATALOGUE_AGENT, CONTRAT_ACTIONS_AGENT, MAX_ACTIONS_PROPOSITION, bilanE
 import { ajouterRectangle, contexte, estSolide, modeleVide } from "./geometrie-libre.js";
 import { lireModelePlanche } from "./delta.js";
 import { FONCTIONS_SCRIPT, executerScript } from "./scripts.js";
+import { ACTIONS_NATIVES, estActionNative } from "./agents-actions-natives.js";
 import { v3 } from "./vecteur.js";
 
 const proposition = (actions: unknown[], extra: Record<string, unknown> = {}) => ({ contrat: CONTRAT_ACTIONS_AGENT, nom: "Essai", actions, ...extra });
@@ -13,11 +14,11 @@ const valide = (v: unknown): PropositionAgent => {
 };
 
 describe("Agents de la Planche — catalogue fermé", () => {
-  it("ne contient que des fonctions de dessin des scripts, sans doublon, chacune avec son schéma", () => {
+  it("ne contient que des fonctions natives attestées, sans doublon, chacune avec son schéma", () => {
     const ids = CATALOGUE_AGENT.map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ids) expect(FONCTIONS_SCRIPT).toContain(id);
-    expect(ids).toEqual(["ligne", "rectangle", "boite", "pousser", "deplacer", "copier", "tourner", "grouper", "composant", "effacer"]);
+    for (const id of ids) expect(estActionNative(id) || (FONCTIONS_SCRIPT as readonly string[]).includes(id)).toBe(true);
+    expect(ids).toEqual(["ligne", "rectangle", "boite", "pousser", "deplacer", "copier", "tourner", "grouper", "composant", "effacer", ...ACTIONS_NATIVES]);
     for (const a of CATALOGUE_AGENT) {
       const s = schemaAction(a);
       expect(s.type).toBe("object");

@@ -36,7 +36,7 @@ class LimiteErreurSandbox extends Component<{ children: ReactNode }, { erreur: b
 /** Libellé de la page, tel que demandé (carte « 00 Sandbox »). */
 export const LIBELLE_SANDBOX = "Sandbox";
 
-export function PageSandbox() {
+export function PageSandbox({ compteImagesBlender = null }: { readonly compteImagesBlender?: string | null } = {}) {
   // Nom de la Planche ouverte, signalé par la Planche tant qu'elle est rattachée à la page (maquette du 26 novembre 2026).
   const [nomPlanche, setNomPlanche] = useState<string | null>(null);
   return (
@@ -50,7 +50,7 @@ export function PageSandbox() {
         <LimiteErreurSandbox>
           <FilArianePlanche.Provider value={setNomPlanche}>
             <Suspense fallback={<p role="status" data-sandbox-chargement>Chargement de la Planche de Sandbox…</p>}>
-              <SandboxPlanche />
+              <SandboxPlanche compteImagesBlender={compteImagesBlender} />
             </Suspense>
           </FilArianePlanche.Provider>
         </LimiteErreurSandbox>

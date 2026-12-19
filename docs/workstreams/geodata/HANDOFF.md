@@ -301,3 +301,10 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
   `registre/disponibilite-correspondances.json` et tenir `comptages` à jour (test du fichier livré). SU-2 : toute
   nouvelle valeur de `territoire_declare` reste « indéterminée » (candidat) tant qu'elle n'est pas lue dans ce fichier ;
   `couverture_effective = "verifiee"` fait passer une source nationale à « couverture vérifiée ».
+
+## Design Source · Reprise SRC-6ab (7 décembre 2026, UTC)
+
+- Reprendre la branche `codex/src-6ab-qualification-essais` et relire [le backlog](../../../analyses/missions/SRC-6ab-backlog.md) et [l'instruction dans #692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177). La revue croisée Codex A porte sur la tête publiée `34ce8caa`. Son P2 est documenté dans le dossier de qualification et le scénario 10.2.
+- Pour SRC-6a, ouvrir les pièces primaires GLO-90 et relever l'identité de la version, les droits et la couverture sur un banc autorisé après PR-S1. Soumettre les preuves à la porte Q. Les valeurs HCP « indisponible » se lisent à la source et sont mappées `non-publiee` dans la version livrée. Consigner le constat sans modifier le mappage dans PR-S7.
+- Pour SRC-6b, vérifier PR-S5 et les fonctions SRC-4 du banc, puis jouer les quatre parcours du [cahier](source-v4/ESSAIS.md) avec des sources qualifiées. Laisser chaque scénario non joué tant que son prérequis manque. Réserver le P.118 réel à l'original privé autorisé.
+- Avant l'annonce de remise, rebaser sur `origin/main` en conservant les points de reprise PR-S0 et PR-S7, vérifier la continuité et les tests, puis demander la revue de la tête. Les contrôles DB-3 passent par la CI. Le push de suivi et la création d'une PR passent par #692.

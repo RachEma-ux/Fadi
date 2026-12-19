@@ -8,11 +8,13 @@
  */
 import { Planche } from "./planche/Planche";
 
-export default function SandboxPlanche() {
+/** `compteImagesBlender` : compte connecté, fourni par la route (le Sandbox n'importe pas le contexte d'authentification). */
+export default function SandboxPlanche({ compteImagesBlender = null }: { readonly compteImagesBlender?: string | null }) {
+  const compte = compteImagesBlender;
   return (
     <div className="sandbox-planche" data-sandbox-planche>
       <div className="sandbox-planche-travail">
-        <Planche />
+        <Planche compteImagesBlender={compte} />
       </div>
     </div>
   );

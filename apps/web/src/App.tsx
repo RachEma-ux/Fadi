@@ -49,6 +49,15 @@ function AdminRoute({ children }: { children: ReactNode }) {
   return user?.adminEnabled ? <>{children}</> : <Navigate to="/accueil" replace />;
 }
 
+/**
+ * Sandbox : le compte est lu ici, hors du module (frontière d'indépendance du Sandbox, `independance.test.ts`), et
+ * transmis seulement pour ranger localement les images Blender par compte (F23.R).
+ */
+function RouteSandbox() {
+  const { user } = useAuth();
+  return <PageSandbox compteImagesBlender={user?.id ?? null} />;
+}
+
 export function App() {
   const { loading } = useAuth();
 
@@ -120,7 +129,7 @@ export function App() {
             path="/sandbox"
             element={
               <Suspense fallback={<Loading />}>
-                <PageSandbox />
+                <RouteSandbox />
               </Suspense>
             }
           />
