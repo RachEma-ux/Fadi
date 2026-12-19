@@ -3155,3 +3155,53 @@
 .inspecteur-noyau-ascenseur .noyau-bilan dd {
   margin: 0;
 }
+
+/* LOD-4c : données de consultation, distinctes de la feuille et des tableaux imprimés. */
+.docs-trous-dalles {
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  margin-top: .8rem;
+  min-width: 0;
+}
+.docs-trous-dalles h3, .docs-trous-dalles h4 { margin: 0; }
+.docs-trous-dalles h3 button {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: .4rem .65rem;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+.docs-trous-dalles h3 button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.docs-trous-dalles h3 svg { flex: none; }
+.docs-trous-contenu { padding: 0 .65rem .65rem; }
+.docs-trous-revision { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.docs-trous-revision select { max-width: 100%; min-height: 44px; }
+.docs-trous-dalle h4 { margin-top: .7rem; overflow-wrap: anywhere; }
+.docs-trous-dalle small { font-weight: normal; margin-inline-start: .35rem; }
+.docs-trous-lignes { margin: .2rem 0; }
+.docs-trous-ligne {
+  display: grid;
+  margin: 0;
+  grid-template-columns: .75fr 1fr 1.25fr 1.4fr;
+  gap: .3rem .55rem;
+  border-top: 1px solid var(--atelier-ligne);
+  padding: .45rem .15rem;
+  font-size: .82rem;
+}
+.docs-trous-ligne dt { font-weight: 600; }
+.docs-trous-ligne dd { margin: .16rem 0 0; overflow-wrap: anywhere; }
+.docs-trous-ligne ul { margin: 0; padding-inline-start: 1.05em; }
+@media (max-width: 560px) {
+  .docs-trous-ligne { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: .65rem; }
+}
+@media print {
+  .docs-trous-dalles { display: none !important; }
+}

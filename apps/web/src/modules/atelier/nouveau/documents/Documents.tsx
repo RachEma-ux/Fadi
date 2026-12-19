@@ -43,6 +43,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
+import { TrousDalles } from "./TrousDalles";
 import { composerFeuilleHorsFil, genererVueHorsFil } from "./generation-client";
 
 export interface PropsDocuments {
@@ -51,6 +52,7 @@ export interface PropsDocuments {
   nomProjet: string;
   etat: ModeleAtelier;
   revision: number;
+  revisionTrous: number | null;
   readOnly: boolean;
   niveauId: string | null;
   /** Choix du niveau actif (plans, détails et gabarits du niveau) : la barre de l'Atelier ne l'affiche plus ici. */
@@ -129,7 +131,7 @@ function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | 
   return { valeur: etat?.valeur ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
 }
 
-export function Documents({ projectId, code, nomProjet, etat, revision, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
+export function Documents({ projectId, code, nomProjet, etat, revision, revisionTrous, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
   const queryClient = useQueryClient();
   const catalogue = useQuery({ queryKey: ["documents", projectId], queryFn: () => api.getDocuments(projectId), staleTime: 5000 });
   const [choix, setChoix] = useState<Choix>(null);
@@ -300,9 +302,9 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <VueDetail key={choix.id} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
         )}
         {choix?.type === "feuille" && etat.definitions[choix.id] && (
-          <FeuilleDetail key={choix.id} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
+          <FeuilleDetail key={choix.id} def={etat.definitions[choix.id]!} etat={etat} revision={revision} revisionTrous={revisionTrous} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
         )}
-        {choix?.type === "tableau" && <TableauDetail type={choix.id} etat={etat} base={base} onProduit={produit} />}
+        {choix?.type === "tableau" && <TableauDetail type={choix.id} etat={etat} revisionTrous={revisionTrous} base={base} onProduit={produit} />}
       </div>
     </div>
   );
@@ -524,7 +526,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
 
 // --- Feuille -------------------------------------------------------------------------------------------------------
 
-function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
+function FeuilleDetail({ def, etat, revision, revisionTrous, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; revisionTrous: number | null; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
   const { valeur: feuille, enCours } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${externes ? "x" : "-"}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
@@ -534,6 +536,12 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
   const [local, setLocal] = useState<string | null>(null);
   // Les places libres se calculent sur la composition de la feuille telle qu'elle est enregistrée, jamais sur une composition en retard.
   const compositionAJour = !enCours && feuille !== null;
+  const archivages = useMemo(() => {
+    const formats = new Set(["pdf", "dxf", "svg"].map((fo) => `atelier-feuille-${def.id}-${fo}`));
+    return [...new Set((catalogue ?? []).flatMap((d) =>
+      formats.has(d.kind) && d.produced && d.produced.modelRevision < revision ? [d.produced.modelRevision] : []))]
+      .sort((a, b) => b - a);
+  }, [catalogue, def.id, revision]);
   const placees = new Set(p.vues.map((v) => v.vueId));
   const disponibles = vues.filter((v) => !placees.has(v.id));
   const [aPlacer, setAPlacer] = useState("");
@@ -591,6 +599,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
           />
         )}
       </div>
+      <TrousDalles etat={etat} revision={compositionAJour ? revisionTrous : null} archivages={archivages} contexte="feuille" />
       {feuille && feuille.avertissements.length > 0 && (
         <ul className="docs-avertissements">
           {feuille.avertissements.map((a) => <li key={a}>{a}</li>)}
@@ -906,7 +915,7 @@ function CentreVue({ x, y, vueId, libelle, onValider }: { x: number; y: number; 
 
 // --- Tableau -------------------------------------------------------------------------------------------------------
 
-function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; base: string; onProduit: () => void }) {
+function TableauDetail({ type, etat, revisionTrous, base, onProduit }: { type: TypeTableau; etat: ModeleAtelier; revisionTrous: number | null; base: string; onProduit: () => void }) {
   const t = useMemo(() => genererTableau(etat, type), [etat, type]);
   const lignes = csvTableau(t).split("\r\n").length - 2;
   return (
@@ -938,6 +947,7 @@ function TableauDetail({ type, etat, base, onProduit }: { type: TypeTableau; eta
         </table>
         {lignes > 500 && <p className="docs-note">Aperçu limité aux 500 premières lignes ; le CSV les contient toutes.</p>}
       </div>
+      {type === "synthese" && <TrousDalles etat={etat} revision={revisionTrous} contexte="tableau" />}
     </div>
   );
 }

@@ -707,6 +707,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-documents.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-4c des trous de dalle — Documents FR/EN à 390 px et invariance des exports
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-trous-dalles.mjs 2>&1 | tee -a e2e.log
       - name: Recette des échanges du lot 6 (apps/web/e2e/atelier-echanges.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
