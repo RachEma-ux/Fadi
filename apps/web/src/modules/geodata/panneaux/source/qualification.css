@@ -22,8 +22,8 @@
   min-height: 38px;
   padding: 6px 10px;
   border-radius: 6px;
-  border: 1px solid #173f35;
-  background: #173f35;
+  border: 1px solid var(--forest-900, #173f35);
+  background: var(--forest-900, #173f35);
   color: white;
   font-weight: 600;
 }
@@ -31,13 +31,13 @@
 .geodata-page .gd-qualification-retenir button:disabled {
   background: #f4f6f2;
   border-color: transparent;
-  color: #435e53;
+  color: #40585e;
   opacity: 1;
 }
 
 .geodata-page .gd-qualification-retenir button[aria-pressed="true"] {
-  color: #165640;
-  background: #e5f0e8;
+  color: var(--gd-succes);
+  background: #e3eeea;
 }
 
 .geodata-page .gd-qualification ul {
@@ -54,7 +54,7 @@
   border-top: 1px solid #dce5df;
   padding: 7px 0;
   font: 13px/1.35 Arial, sans-serif;
-  color: #183d32;
+  color: var(--ink, #183d32);
 }
 
 .geodata-page .gd-qualification .gd-qualification-retenir {
@@ -80,7 +80,7 @@
   align-items: center;
   gap: 4px 8px;
   flex-wrap: wrap;
-  color: #486658;
+  color: #4b6469;
   font-size: 12px;
 }
 
@@ -96,12 +96,12 @@
   background: white;
   border: 1px solid #b7c9c0;
   border-radius: 6px;
-  color: #183d32;
+  color: var(--ink, #183d32);
 }
 
 .geodata-page .gd-qualification button:focus-visible,
 .geodata-page .gd-qualification-retenir button:focus-visible {
-  outline: 3px solid #895f24;
+  outline: 3px solid #6b4f2a;
   outline-offset: 2px;
 }
 

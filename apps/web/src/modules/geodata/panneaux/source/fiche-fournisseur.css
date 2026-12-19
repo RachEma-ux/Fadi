@@ -1,12 +1,12 @@
 .geodata-page .gd-ff {
   font: 13px/1.45 Arial, sans-serif;
-  color: #183d32;
+  color: var(--ink, #183d32);
   overflow-wrap: anywhere;
 }
 .geodata-page .gd-ff article {
   padding: 14px;
   background: #fff;
-  border: 1px solid #173f35;
+  border: 1px solid var(--forest-900, #173f35);
   border-radius: 8px;
 }
 .geodata-page .gd-ff h3 {
@@ -30,7 +30,7 @@
 .geodata-page .gd-ff dl.gd-ff-infos dt {
   font-size: 12px;
   font-weight: normal;
-  color: #526c61;
+  color: #4b6469;
 }
 .geodata-page .gd-ff .gd-ff-reference { margin: 8px 0 12px; }
 .geodata-page .gd-ff dl.gd-ff-infos {
@@ -49,19 +49,19 @@
 .geodata-page .gd-ff .gd-ff-droits li {
   font-size: 12px;
   border-radius: 12px;
-  background: #eef1ef;
-  color: #435c51;
+  background: #eef2f0;
+  color: #40585e;
   padding: 2px 8px;
 }
-.geodata-page .gd-ff .gd-ff-droits [data-droit="autorise"] { background: #e7f0ea; color: #17583e; }
-.geodata-page .gd-ff .gd-ff-droits [data-droit="refuse"] { background: #fbf1df; color: #79521a; }
+.geodata-page .gd-ff .gd-ff-droits [data-droit="autorise"] { background: #e3eeea; color: var(--gd-succes); }
+.geodata-page .gd-ff .gd-ff-droits [data-droit="refuse"] { background: #fff7ed; color: #6b4423; }
 .geodata-page .gd-ff .gd-ff-domaines li {
   display: grid;
   grid-template-columns: minmax(20px, max-content) minmax(0, 1fr);
   gap: 6px;
   align-items: baseline;
 }
-.geodata-page .gd-ff .gd-ff-domaines strong { color: #895f24; }
+.geodata-page .gd-ff .gd-ff-domaines strong { color: #6b4f2a; }
 .geodata-page .gd-ff .gd-ff-domaines div { gap: 0 10px; }
 .geodata-page .gd-ff .gd-ff-domaines button,
 .geodata-page .gd-ff .gd-ff-retour {
@@ -69,14 +69,14 @@
   border: 0;
   text-decoration: underline;
   background: transparent;
-  color: #173f35;
+  color: var(--forest-900, #173f35);
   text-align: left;
 }
 .geodata-page .gd-ff .gd-ff-actions { margin-top: 12px; }
 .geodata-page .gd-ff .gd-ff-actions > button,
 .geodata-page .gd-ff .gd-ff-actions > a {
   min-height: 44px;
-  color: #173f35;
+  color: var(--forest-900, #173f35);
   border-color: #b7c9c0;
   font-weight: 600;
   border-radius: 6px;
@@ -84,13 +84,13 @@
 .geodata-page .gd-ff .gd-ff-actions > a { display: inline-flex; align-items: center; }
 .geodata-page .gd-ff .gd-ff-actions > button[data-gd-source-diagnostic] {
   color: #fff;
-  background: #173f35;
-  border-color: #173f35;
+  background: var(--forest-900, #173f35);
+  border-color: var(--forest-900, #173f35);
 }
-.geodata-page .gd-ff .gd-ff-actions > button[data-gd-source-diagnostic]:hover { background: #245849; }
+.geodata-page .gd-ff .gd-ff-actions > button[data-gd-source-diagnostic]:hover { background: var(--forest-800, #11302a); }
 .geodata-page .gd-ff .gd-ff-actions > [data-gd-plans] { flex-basis: 100%; min-width: 0; }
 .geodata-page .gd-ff button { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
-.geodata-page .gd-ff :focus-visible { outline: 3px solid #895f24; outline-offset: 2px; }
+.geodata-page .gd-ff :focus-visible { outline: 3px solid #6b4f2a; outline-offset: 2px; }
 .geodata-page .gd-ff summary { min-height: 36px; cursor: pointer; }
 @media (max-width: 700px) {
   .geodata-page .gd-ff button,
