@@ -57,6 +57,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A7 : la vue Planche réutilise la fabrique WebGL2 et la libération GPU du noyau.
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/webgl2" || c === "lib/moteur-3d/ressources-gpu")) continue;
+        // A13 : les trois hôtes de la Planche et le sélecteur n'importent que le contrat pur des profils.
+        if (c === "lib/moteur-3d/profils" && ["Planche.tsx", "vue-planche.ts", "lecteur-presentation.tsx", "selecteur-profils-rendu.tsx"]
+          .some((nom) => f === join(RACINE, "planche", nom))) continue;
         // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
         if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);

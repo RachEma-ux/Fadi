@@ -667,6 +667,8 @@ const commandes: EntreeSandbox[] = [
   c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),
   // Étape 3 du volet P (point 59) : lire la présentation, lecteur plein écran sur la scène préparée.
   c("lire-presentation", "lecteur", "device-tv", "Ctrl+Maj+Espace, Maj+M, A", "outils", true),
+  // A13 : sélecteur de profils de rendu dans la vue, lettre réservée dans la porte Matières et rendu.
+  c("profils-rendu", "matiere", "adjustments-alt", "Ctrl+Maj+Espace, Maj+M, Maj+J", "outils", true),
   // Étape 5 du volet P (point 61) : publier la présentation (lien réservé aux organisations du propriétaire, ou fichier
   // hors ligne), copier le lien, révoquer.
   c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),

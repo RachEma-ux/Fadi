@@ -934,6 +934,8 @@ import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./pan
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
+import { COMMANDE_PROFILS_RENDU, SelecteurProfilsRendu } from "./selecteur-profils-rendu";
+import type { ProfilRendu } from "../../../lib/moteur-3d/profils";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
@@ -1756,6 +1758,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Extensions (25 novembre 2026) : les entrées d'une extension désactivée quittent barres, listes, colonne et clavier ;
   // le dessin n'est jamais touché.
   const masquees = useMemo(() => clesMasquees(extensionsEffectives), [extensionsEffectives]);
+  const profilsDisponibles = !masquees.has("commande:profils-rendu");
+  const [profilRendu, setProfilRendu] = useState<ProfilRendu>("technique");
+  const [profilsOuverts, setProfilsOuverts] = useState(false);
+  const origineProfils = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (profilsDisponibles) return;
+    setProfilRendu("technique");
+    setProfilsOuverts(false);
+  }, [profilsDisponibles]);
   const masqueesRef = useRef(masquees);
   masqueesRef.current = masquees;
   const outilsOfferts = useMemo(() => (masquees.size === 0 ? OUTILS : OUTILS.filter((o) => !masquees.has(`outil:${o.id}`))), [masquees]);
@@ -1787,6 +1798,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Planches nommées de ce navigateur (menu de la Planche) : l'index dit laquelle est ouverte ; l'enregistrement
   // automatique écrit toujours dans la Planche courante et met sa date à jour.
   const [indexPlanches, setIndexPlanches] = useState<IndexPlanches>(() => indexInitial());
+  useEffect(() => {
+    setProfilRendu("technique");
+    setProfilsOuverts(false);
+  }, [indexPlanches.courante]);
   useEffect(()=>{
     const c=fermetureVolumeEnCours.current;
     if(c&&(c.modele!==hist.present.modele||c.planche!==indexPlanches.courante||readOnly))annulerFermetureVolume();
@@ -6658,6 +6673,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     designationVoisins,
     projetVoisins,
   ]);
+  const analyseQualifiee = Boolean(
+    (resultatIrr && classesIrr) || (resultatCumul && classesCumul) ||
+    (resultatHeures && classesHeures && surcoucheHeures) ||
+    (resultatVoisins && periodeVoisinsAffichee && carteVoisinsCalc),
+  );
+  useEffect(() => {
+    vueRef.current?.poserProfilRendu(profilsDisponibles ? profilRendu : "technique", analyseQualifiee);
+  }, [profilRendu, profilsDisponibles, analyseQualifiee, envoyer, rafraichir, setTexte]);
+
   const derniereCarteRef = useRef<unknown>(null);
   const carteHeuresPosee = useRef<typeof surcoucheHeures>(null);
   useLayoutEffect(() => {
@@ -7631,7 +7655,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const avant = vue.lireOptions();
           try {
             vue.majOptions({ modeFace, ombres: modeFace === "ombre" ? opts.ombres : false, aretes: true,
-              aretesArriere: false, rayonsX: false, objetsMasques: false, geometrieMasquee: false });
+              aretesArriere: false, rayonsX: false, objetsMasques: false, geometrieMasquee: false }, false);
             capture = r.facades.vues.map((p) => vue.capturerFacadeOrthographique(p.axeVue, p.cadre, boite));
           } finally { vue.majOptions(avant); }
           const pngs = await Promise.all(capture);
@@ -12976,7 +13000,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
-  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur; profilInitial: ProfilRendu } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
   const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
@@ -12986,7 +13010,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const d = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     return d ? { x: d.x, y: d.y, z: d.z } : null;
   };
-  const executerLecteur = () => {
+  const executerLecteur = (profilInitial: ProfilRendu = "technique") => {
     if (!disponibiliteCommandeLecteur().disponible) return;
     const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
     const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
@@ -13005,7 +13029,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       soleil: soleilVue,
       sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
     };
-    setLecteurPres({ charger, version, telephone, ambiance });
+    setLecteurPres({ charger, version, telephone, ambiance, profilInitial });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
@@ -16501,9 +16525,28 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setVisite(hote);
   };
 
+  const ouvrirProfilsRendu = () => {
+    const actif = hoteRef.current?.ownerDocument.activeElement as HTMLElement | null | undefined;
+    const menu = actif?.closest("[data-planche-outils-menu]");
+    origineProfils.current = menu?.querySelector<HTMLElement>("[data-planche-outils-bouton], [data-planche-loupe-bouton]") ?? actif ?? null;
+    setProfilsOuverts(true);
+  };
+
+  const choisirProfilRendu = (profil: ProfilRendu) => {
+    if (profil !== "cinematique") {
+      setProfilRendu(profil);
+      return;
+    }
+    if (!disponibiliteCommandeLecteur().disponible) return;
+    setProfilsOuverts(false);
+    executerLecteur("cinematique");
+  };
+
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
+        { id: COMMANDE_PROFILS_RENDU.id, picto: COMMANDE_PROFILS_RENDU.pictogramme,
+          nom: t("commande.profils-rendu"), raccourci: COMMANDE_PROFILS_RENDU.raccourci!, motif: null, executer: ouvrirProfilsRendu },
         ...COMMANDES_OBJETS.map((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
@@ -17177,6 +17220,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const planche = (
     <div ref={racineRef} className={`planche${tactile ? " planche-tactile" : ""}${volet ? " volet-ouvert" : ""}${outilsReplies ? " outils-replies" : ""}${colonneRepliee ? " colonne-repliee" : ""}${colonneTouchee ? " colonne-touchee" : ""}${detache !== "non" ? " est-detache" : ""}${dans !== undefined ? " dans-contexte" : ""}${isolement ? " est-isole" : ""}`} data-planche data-outil-actif={outilId} data-planche-detache={detache}>
       <div className="planche-vue-cadre" data-planche-cadre>
+        {profilsDisponibles && !lecteurPres && (
+          <SelecteurProfilsRendu ouvert={profilsOuverts} profil={profilRendu} planDeVol={disponibiliteCommandeLecteur().disponible}
+            onOuvrir={ouvrirProfilsRendu} onFermer={() => setProfilsOuverts(false)} onChoisir={choisirProfilRendu}
+            origineFocus={() => origineProfils.current?.isConnected ? origineProfils.current : hoteRef.current} />
+        )}
         <div
           ref={hoteRef}
           className="planche-vue"
@@ -17295,7 +17343,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           );
         })()}
         {resultatIrr && classesIrr ? (
-          <LegendeAnalyse classes={classesIrr} titre={t(resultatIrr.resultat.annee ? "planche.f17.irradiation.legende-an" : "planche.f17.irradiation.legende-periode")} decimales={0} />
+          <LegendeAnalyse classes={classesIrr} titre={
+            t(resultatIrr.resultat.annee ? "planche.f17.irradiation.legende-an" : "planche.f17.irradiation.legende-periode")
+            + (profilsDisponibles && profilRendu === "analytique" ? ` - ${t("planche.f17.irradiation.source")} ${resultatIrr.resultat.meteo.source}` : "")
+          } decimales={0} />
         ) : resultatCumul && classesCumul ? (
           <LegendeAnalyse classes={classesCumul} titre={t("planche.f17.cumul.legende")} classe={(de, a) => t("planche.f17.cumul.legende-classe", { de: nombreF17(de, 0), a: nombreF17(a, 0) })} />
         ) : resultatHeures && classesHeures ? (
@@ -20706,7 +20757,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       )}
       {sitesProjet.fenetres}
       {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
-      {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
+      {lecteurPres && (
+        <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger}
+          versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} profilInitial={lecteurPres.profilInitial}
+          afficherProfils={profilsDisponibles ? (props) => <SelecteurProfilsRendu {...props} /> : undefined}
+          onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />
+      )}
     </div>
   );
 
