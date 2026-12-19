@@ -8,11 +8,24 @@ export interface FacePatron { readonly id: string; readonly boucles: readonly (r
 type PoseFace = { readonly id: string; readonly boucles: readonly (readonly PointPatron[])[]; readonly triangles: readonly TrianglePatron[]; readonly sommets: ReadonlyMap<string, PointPatron> };
 type FaceControlee = { readonly face: FacePatron; readonly n: Vec3; readonly indices: readonly number[] };
 type Incidence = { readonly idFace: string; readonly a: Sommet; readonly b: Sommet; readonly interieur: 1 | -1 };
-type Pli = { readonly a: PointPatron; readonly b: PointPatron };
+type Pli = { readonly cle: string; readonly a: PointPatron; readonly b: PointPatron };
+export interface BordPatron {
+  readonly face: string;
+  readonly a: PointPatron;
+  readonly b: PointPatron;
+  /** Côté extérieur au matériau dans le repère (a,b), également pour un trou. */
+  readonly exterieur: -1 | 1;
+}
+export interface PairePatron {
+  readonly cle: string;
+  readonly numero: number;
+  readonly bords: readonly [BordPatron, BordPatron];
+  readonly reunie: boolean;
+}
 type Ilot = { readonly faces: PoseFace[]; readonly plis: Pli[] };
 type Borne = readonly [number, number, number, number];
 const EPS_PATRON = 1e-7;
-const paire = (a: string, b: string) => a < b ? JSON.stringify([a,b]) : JSON.stringify([b,a]);
+export const clePairePatron = (a: string, b: string) => a < b ? JSON.stringify([a,b]) : JSON.stringify([b,a]);
 
 function borner(b: readonly PointPatron[]): Borne {
   let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity;
@@ -40,10 +53,11 @@ function placer(f: FaceControlee, depart: Sommet, second: Sommet, A:PointPatron,
   return {id:f.face.id,boucles,sommets,triangles};
 }
 
-export type CalculPatron = { readonly ok:false; readonly raison:"selection"|"degeneree"|"non-manifold"|"plafond" } | { readonly ok:true; readonly ilots:readonly Ilot[] };
+export type CalculPatron = { readonly ok:false; readonly raison:"selection"|"degeneree"|"non-manifold"|"plafond"|"liaison"|"recouvrement" } |
+  { readonly ok:true; readonly ilots:readonly Ilot[]; readonly paires:readonly PairePatron[]; readonly liaisons: readonly string[] };
 
 /** Développement rigide par arête. Si une face recouvre l'îlot, elle attend un autre voisin ou devient un autre îlot. */
-export function calculerPatron(faces:readonly FacePatron[], depart:string, ecart:number):CalculPatron {
+export function calculerPatron(faces:readonly FacePatron[], depart:string, ecart:number, liaisons?: ReadonlySet<string>):CalculPatron {
   const erreur=(raison:Extract<CalculPatron,{ok:false}>["raison"])=>({ok:false,raison} as const);
   if(!faces.some(f=>f.id===depart)||!Number.isFinite(ecart)||ecart<=EPS_PATRON)return erreur("selection");
   if(faces.length>500||faces.reduce((n,f)=>n+f.boucles.reduce((n,b)=>n+b.length,0),0)>12000)return erreur("plafond");
@@ -70,14 +84,19 @@ export function calculerPatron(faces:readonly FacePatron[], depart:string, ecart
         if((precedent&&len(sub(precedent,a.point))>EPS_PATRON)||len(sub(a.point,d.point))<=EPS_PATRON)return erreur("degeneree");
         coords.set(a.id,a.point);
         const inc:Incidence={idFace:f.id,a,b:d,interieur};
-        const k=paire(a.id,d.id), liste=incidences.get(k)??[];
+        const k=clePairePatron(a.id,d.id), liste=incidences.get(k)??[];
         if(liste.length>=2||liste.some(item=>item.idFace===f.id))return erreur("non-manifold");
         liste.push(inc);incidences.set(k,liste);bords.push(inc);
       }
     }
     voisines.set(f.id,bords);
   }
+  if (liaisons && [...liaisons].some(cle => incidences.get(cle)?.length !== 2)) return erreur("liaison");
+  // Au départ le placement est automatique. Lors d'une édition les plis forment un arbre par îlot :
+  // une réunion cyclique ou un recouvrement ne rétablit jamais des plis qui avaient été coupés.
+  const posesSigne = new Map<string, 1|-1>();
   const restant=new Set(parId.keys()), ilots:Ilot[]=[];
+  const realises=new Set<string>();
   const ordre=[depart,...[...restant].filter(id=>id!==depart).sort(comparer)];
   for(const id of ordre) {
     if(!restant.delete(id))continue;
@@ -85,10 +104,13 @@ export function calculerPatron(faces:readonly FacePatron[], depart:string, ecart
     const racine=placer(f,premier.a,premier.b,{x:0,y:0},{x:len(sub(premier.b.point,premier.a.point)),y:0},1);
     const poses=[{p:racine,signe:1 as 1|-1}], plis:Pli[]=[];
     const boites=[borner(racine.boucles.flat())];
+    posesSigne.set(id,1);
     for(let i=0;i<poses.length;i++){
       const {p,signe}=poses[i]!;
       for(const inc of voisines.get(p.id)!) {
-        const partage=incidences.get(paire(inc.a.id,inc.b.id))!.find(x=>x.idFace!==p.id);
+        const cle=clePairePatron(inc.a.id,inc.b.id);
+        if(liaisons&&!liaisons.has(cle))continue;
+        const partage=incidences.get(cle)!.find(x=>x.idFace!==p.id);
         if(!partage||!restant.has(partage.idFace))continue;
         const A=p.sommets.get(inc.a.id)!, B=p.sommets.get(inc.b.id)!;
         const direction=partage.a.id===inc.a.id?1:-1;
@@ -96,20 +118,34 @@ export function calculerPatron(faces:readonly FacePatron[], depart:string, ecart
         const voisin=placer(parId.get(partage.idFace)!,inc.a,inc.b,A,B,signeEnfant);
         const boite=borner(voisin.boucles.flat());
         const bloque=poses.some(({p:ancien},j)=>memeBoite(boites[j]!,boite)&&ancien.triangles.some(a=>voisin.triangles.some(b=>trianglesSeRecouvrent(a,b,EPS_PATRON))));
-        if(bloque)continue;
-        poses.push({p:voisin,signe:signeEnfant});boites.push(boite);plis.push({a:A,b:B});restant.delete(partage.idFace);
+        if(bloque){if(liaisons)return erreur("recouvrement");continue;}
+        poses.push({p:voisin,signe:signeEnfant});boites.push(boite);plis.push({cle,a:A,b:B});
+        posesSigne.set(partage.idFace,signeEnfant);realises.add(cle);restant.delete(partage.idFace);
       }
     }
     ilots.push({faces:poses.map(x=>x.p),plis});
   }
+  if(liaisons&&realises.size!==liaisons.size)return erreur("liaison");
   let curseur=0;
   const espaces=ilots.map(ilot=>{
     const [xmin,ymin,xmax]=borner(ilot.faces.flatMap(f=>f.boucles.flat()));
     const p=(s:PointPatron)=>({x:s.x-xmin+curseur,y:s.y-ymin});
     const deja=ilot.faces.map(f=>({...f,boucles:f.boucles.map(b=>b.map(p)),triangles:f.triangles.map(([a,b,c]):TrianglePatron=>[p(a),p(b),p(c)]),sommets:new Map([...f.sommets].map(([id,v])=>[id,p(v)]))}));
-    const plis=ilot.plis.map(({a,b})=>({a:p(a),b:p(b)}));
+    const plis=ilot.plis.map(({cle,a,b})=>({cle,a:p(a),b:p(b)}));
     curseur+=xmax-xmin+ecart;
     return {faces:deja,plis};
   });
-  return {ok:true,ilots:espaces};
+  const poses=new Map(espaces.flatMap(i=>i.faces.map(f=>[f.id,f] as const)));
+  const paires: PairePatron[]=[];
+  const pairesIncidentes=[...incidences].filter(([,v])=>v.length===2).sort(([a],[b])=>comparer(a,b));
+  const bord=(inc:Incidence):BordPatron=>{
+    const pose=poses.get(inc.idFace)!;
+    const exterieur=(-inc.interieur * posesSigne.get(inc.idFace)!) as -1|1;
+    return {face:inc.idFace,a:pose.sommets.get(inc.a.id)!,b:pose.sommets.get(inc.b.id)!,exterieur};
+  };
+  for(const [i,[cle,v]] of pairesIncidentes.entries()){
+    const [a,b]=[...v].sort((x,y)=>comparer(x.idFace,y.idFace));
+    paires.push({cle,numero:i+1,bords:[bord(a!),bord(b!)],reunie:realises.has(cle)});
+  }
+  return {ok:true,ilots:espaces,paires,liaisons:[...realises].sort(comparer)};
 }

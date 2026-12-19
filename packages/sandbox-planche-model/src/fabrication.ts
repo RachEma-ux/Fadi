@@ -207,19 +207,26 @@ const cleBoucle = (b: readonly Id[]): string => [...b].sort().join(",");
 type BordPatron = { readonly a:Id;readonly b:Id;readonly id:Id;readonly face:Id };
 type SegmentPatron = readonly [Vec3,Vec3];
 const cleCote = (a:Id,b:Id) => a<b ? `${a}|${b}` : `${b}|${a}`;
-const aireBouclePatron=(c:Contexte,b:readonly Id[])=>{
-  const o=c.sommets[b[0]!]!.position;
-  return b.reduce((aire,id,i)=>{
-    const a=c.sommets[id]!.position,d=c.sommets[b[(i+1)%b.length]!]!.position;
-    return aire+(a.x-o.x)*(d.y-o.y)-(a.y-o.y)*(d.x-o.x);
-  },0);
-};
+function aireBouclePatron(c: Contexte, boucle: readonly Id[], projeter: (p: Vec3) => Point2D = p => p): number {
+  const origine = projeter(c.sommets[boucle[0]!]!.position);
+  return boucle.reduce((aire, id, i) => {
+    const a = projeter(c.sommets[id]!.position);
+    const b = projeter(c.sommets[boucle[(i + 1) % boucle.length]!]!.position);
+    return aire + (a.x - origine.x) * (b.y - origine.y) - (a.y - origine.y) * (b.x - origine.x);
+  }, 0);
+}
 function bordsPatron(m:Modele,definition:Id) {
   const d=m.definitions[definition], data=donneesFab(m,definition);
   if(!d||data?.["patron"]!==true)return null;
   const c=d.contenu;
   const pliBrut=data["plis"];
   const identifiantsPli=new Set(Array.isArray(pliBrut)?pliBrut.filter(x=>typeof x==="string"):[]);
+  const reperes = data["reperes"];
+  const bordsARecoller = new Set<Id>();
+  if (Array.isArray(reperes)) for (const repere of reperes) {
+    if (repere && typeof repere.arete === "string") bordsARecoller.add(repere.arete);
+  }
+  const facesBordLanguettes = new Set<Id>();
   const aretes=new Map(Object.values(c.aretes).map(a=>[cleCote(a.a,a.b),a.id]));
   const incidences=new Map<Id,BordPatron[]>();
   for(const f of Object.values(c.faces))for(const [i,origin] of [f.exterieur,...f.trous].entries()){
@@ -241,6 +248,10 @@ function bordsPatron(m:Modele,definition:Id) {
     if(x.length===2){
       const segment:SegmentPatron=[c.sommets[e.a]!.position,c.sommets[e.b]!.position];
       (identifiantsPli.has(id)?plis:fentes).push(segment);
+      // Un pli qui porte aussi un repère de collage est la base d'une languette.
+      if (identifiantsPli.has(id) && bordsARecoller.has(id)) {
+        for (const cote of x) facesBordLanguettes.add(cote.face);
+      }
       continue;
     }
     bords.set(id,e);
@@ -269,7 +280,7 @@ function bordsPatron(m:Modele,definition:Id) {
     const classe=choisies[cle]?.classe??(aireBouclePatron(c,boucle)>0?"exterieure":"interieure");
     contours.push({cle,points:boucle.map(id=>c.sommets[id]!.position),classe,profondeur:classe==="poche"?choisies[cle]?.profondeur??null:null,aretes:parcours.map(e=>e.id),faces:[...new Set(parcours.map(e=>e.face))]});
   }
-  return {contours,plis,fentes,reliees:new Set(incidences.keys())};
+  return {contours,plis,fentes,facesBordLanguettes,reliees:new Set(incidences.keys())};
 }
 
 /** Traits de pli natifs, recalculés depuis les sommets si le patron a été modifié. */
@@ -372,13 +383,14 @@ export interface OptionsExportGabarit {
   readonly defonceuse?: boolean;
 }
 
-type Segment2D = readonly [{ readonly x:number;readonly y:number },{ readonly x:number;readonly y:number }];
+type Point2D = { readonly x: number; readonly y: number };
+type Segment2D = readonly [Point2D, Point2D];
 
 interface Contour2D {
   readonly classe: ClasseDecoupe;
   readonly profondeur: number | null;
   /** Points en mm, y vers le haut, origine au coin bas-gauche du gabarit. */
-  readonly points: readonly { readonly x: number; readonly y: number }[];
+  readonly points: readonly Point2D[];
 }
 
 /**
@@ -402,8 +414,157 @@ function verifierPlacementGabarit(m: Modele, definition: Id, chemin: readonly Id
   if (!M.every(Number.isFinite) || !(ecart <= 1e-8)) throw new ErreurFabrication("transformation");
 }
 
+export interface RepereCollage {
+  readonly numero: number;
+  readonly point: Vec3;
+  /** Hauteur de lecture, indépendante de la largeur de la languette. */
+  readonly hauteur: number;
+}
+
+/** Une boîte de texte qui touche un bord n'est pas entièrement dans la matière. */
+function bordTraverseBoite(a: Vec3, b: Vec3, centre: Vec3, demiLargeur: number, demiHauteur: number): boolean {
+  if (Math.max(a.x, b.x) < centre.x - demiLargeur || Math.min(a.x, b.x) > centre.x + demiLargeur
+    || Math.max(a.y, b.y) < centre.y - demiHauteur || Math.min(a.y, b.y) > centre.y + demiHauteur) return false;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return Math.abs(dx * (centre.y - a.y) - dy * (centre.x - a.x))
+    <= Math.abs(dx) * demiHauteur + Math.abs(dy) * demiLargeur;
+}
+
+function boiteDansFace(boucles: readonly (readonly Vec3[])[], centre: Vec3, largeur: number, hauteur: number): boolean {
+  return boucles.every((boucle, i) => {
+    let dedans = false;
+    for (const [j, a] of boucle.entries()) {
+      const b = boucle[(j + 1) % boucle.length]!;
+      if (bordTraverseBoite(a, b, centre, largeur, hauteur)) return false;
+      if ((a.y > centre.y) !== (b.y > centre.y) && centre.x < a.x + (b.x - a.x) * (centre.y - a.y) / (b.y - a.y)) dedans = !dedans;
+    }
+    return dedans === (i === 0);
+  });
+}
+
+function mesurerReperesCollage(m: Modele, definition: Id): { reperes: RepereCollage[]; omises: number } {
+  const c = m.definitions[definition]?.contenu, raw = donneesFab(m, definition)?.["reperes"];
+  if (!c || !Array.isArray(raw) || raw.length > 12000) return { reperes: [], omises: 0 };
+
+  const facesParArete = new Map<string, Face[]>();
+  for (const face of Object.values(c.faces)) {
+    for (const boucle of [face.exterieur, ...face.trous]) for (const [i, a] of boucle.entries()) {
+      const cle = cleCote(a, boucle[(i + 1) % boucle.length]!);
+      const voisines = facesParArete.get(cle) ?? [];
+      voisines.push(face);
+      facesParArete.set(cle, voisines);
+    }
+  }
+
+  const paires = new Map<number, (RepereCollage | null)[]>();
+  for (const r of raw) {
+    if (!r || typeof r !== "object" || typeof r.arete !== "string" || typeof r.debut !== "string"
+      || !Number.isInteger(r.numero) || r.numero < 1 || r.numero > 6000 || (r.exterieur !== 1 && r.exterieur !== -1)) continue;
+    const e = c.aretes[r.arete];
+    if (!e || (r.debut !== e.a && r.debut !== e.b)) continue;
+    const a = c.sommets[r.debut]?.position, b = c.sommets[e.a === r.debut ? e.b : e.a]?.position;
+    if (!a || !b) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, longueur = Math.hypot(dx, dy);
+    const faces = (facesParArete.get(cleCote(e.a, e.b)) ?? [])
+      .map(f => [f.exterieur, ...f.trous].map(boucle => boucle.map(id => c.sommets[id]!.position)));
+    const minimum = 0.0005;
+    let repere: RepereCollage | null = null;
+    for (let hauteur = Math.min(0.0025, longueur / 10); hauteur >= minimum; hauteur = Math.max(minimum, hauteur / 2)) {
+      const retrait = 1.5 * hauteur * r.exterieur;
+      const point = v3((a.x + b.x) / 2 + dy / longueur * retrait, (a.y + b.y) / 2 - dx / longueur * retrait, (a.z + b.z) / 2);
+      // Un chiffre tient dans un cadratin. Le contrôle couvre l'ancre SVG centrée et la ligne de base DXF.
+      if (faces.some(boucles => boiteDansFace(boucles, point, String(r.numero).length * hauteur / 2, hauteur))) {
+        repere = { numero: r.numero, hauteur, point };
+        break;
+      }
+      if (hauteur === minimum) break;
+    }
+    const paire = paires.get(r.numero) ?? [];
+    paire.push(repere);
+    paires.set(r.numero, paire);
+  }
+  const reperes: RepereCollage[] = [];
+  let omises = 0;
+  for (const paire of paires.values()) {
+    const [premier, second] = paire;
+    if (paire.length !== 2) continue;
+    if (premier && second) reperes.push(premier, second);
+    else omises++;
+  }
+  return { reperes, omises };
+}
+
+/** Repères calculés sur les arêtes natives, non un second contour de découpe. */
+export function reperesCollage(m: Modele, definition: Id): readonly RepereCollage[] {
+  return mesurerReperesCollage(m, definition).reperes;
+}
+
+/** Demi-pas d'export (m). Au contact, les points sont dédoublonnés avant l'arrondi en millimètres. */
+const TOL_CONTACT = 5e-7;
+
+function coupesExterieuresSansDoublon(contours: readonly ContourGabarit[]): Segment2D[] | undefined {
+  const exterieurs = contours.filter(c => c.classe === "exterieure");
+  if (exterieurs.length < 2) return undefined;
+
+  const bords = exterieurs.flatMap((contour, i) => contour.points.map((p, j) => {
+    const q = contour.points[(j + 1) % contour.points.length]!;
+    const [a, b] = p.x <= q.x ? [p, q] : [q, p];
+    return { a, b, i, ymin: Math.min(a.y, b.y), ymax: Math.max(a.y, b.y), retraits: [] as [number, number][] };
+  })).sort((a, b) => a.a.x - b.a.x);
+
+  let contact = false;
+  for (const [i, bord] of bords.entries()) {
+    const {a, b} = bord;
+    const longueur = Math.hypot(b.x - a.x, b.y - a.y);
+    if (longueur <= TOL_CONTACT) continue;
+    const dx = (b.x - a.x) / longueur, dy = (b.y - a.y) / longueur;
+    for (let j = i + 1; j < bords.length; j++) {
+      const autre = bords[j]!;
+      if (autre.a.x > b.x + TOL_CONTACT) break;
+      if (autre.i === bord.i || autre.ymin > bord.ymax + TOL_CONTACT || autre.ymax < bord.ymin - TOL_CONTACT) continue;
+      const {a: c, b: d} = autre;
+      if (Math.abs(dx * (c.y - a.y) - dy * (c.x - a.x)) > TOL_CONTACT
+        || Math.abs(dx * (d.y - a.y) - dy * (d.x - a.x)) > TOL_CONTACT) continue;
+      const debut = dx * (c.x - a.x) + dy * (c.y - a.y);
+      const fin = dx * (d.x - a.x) + dy * (d.y - a.y);
+      const bas = Math.max(0, Math.min(debut, fin)), haut = Math.min(longueur, Math.max(debut, fin));
+      if (haut - bas <= TOL_CONTACT) continue;
+      const t0 = (bas - debut) / (fin - debut), t1 = (haut - debut) / (fin - debut);
+      autre.retraits.push([Math.max(0, Math.min(t0, t1)), Math.min(1, Math.max(t0, t1))]);
+      contact = true;
+    }
+  }
+  if (!contact) return undefined;
+
+  function partie(a: Point2D, b: Point2D, debut: number, fin: number): Segment2D {
+    const p = (t: number): Point2D => ({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+    return [p(debut), p(fin)];
+  }
+  return bords.flatMap(({ a, b, retraits }) => {
+    let curseur = 0;
+    const gardes: Segment2D[] = [];
+    for (const [debut, fin] of retraits.sort(([a], [b]) => a - b)) {
+      if (debut > curseur) gardes.push(partie(a, b, curseur, debut));
+      curseur = Math.max(curseur, fin);
+    }
+    if (curseur < 1) gardes.push(partie(a, b, curseur, 1));
+    return gardes;
+  });
+}
+
+interface ContoursMillimetres {
+  readonly contours: readonly Contour2D[];
+  readonly largeur: number;
+  readonly hauteur: number;
+  readonly plis?: readonly Segment2D[];
+  readonly fentes?: readonly Segment2D[];
+  readonly coupesExterieures?: readonly Segment2D[];
+  readonly reperes?: readonly { readonly numero: number; readonly x: number; readonly y: number; readonly hauteur: number }[];
+  readonly reperesCollageNonPlaces?: number;
+}
+
 /** Contours du gabarit en millimètres, à 1:1, dans son plan ; refus motivé s'il n'est plus à plat ou s'il est ouvert. */
-export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly contours: readonly Contour2D[]; readonly largeur: number; readonly hauteur: number; readonly plis?:readonly Segment2D[]; readonly fentes?:readonly Segment2D[] } {
+export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readonly Id[]): ContoursMillimetres {
   if (!estGabarit(m, definition)) throw new ErreurFabrication("pas-gabarit");
   if (chemin !== undefined) verifierPlacementGabarit(m, definition, chemin);
   const c = m.definitions[definition]!.contenu;
@@ -417,22 +578,51 @@ export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readon
   for (const x of contours) for (const p of x.points) if (Math.abs(p.z - z0) > TOL_PLAT) throw new ErreurFabrication("hors-plan");
   let [xmin, ymin, xmax, ymax] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const x of contours) for (const p of x.points) [xmin, ymin, xmax, ymax] = [Math.min(xmin, p.x), Math.min(ymin, p.y), Math.max(xmax, p.x), Math.max(ymax, p.y)];
-  const mm = (v: number): number => Math.round(v * 1e6) / 1e3;
-  const plat = (p:Vec3) => ({x:mm(p.x-xmin),y:mm(p.y-ymin)});
-  const segments = (liste:readonly SegmentPatron[]):Segment2D[] => liste.map(([a,b])=>[plat(a),plat(b)]);
+  // Les deux formats partagent la même grille d'un micromètre et la même origine.
+  const quantifier = (v: number): number => Math.round(v * 1e6);
+  const grille = (p: Point2D): Point2D => ({ x: quantifier(p.x - xmin), y: quantifier(p.y - ymin) });
+  for (const id of patron?.facesBordLanguettes ?? []) {
+    const boucle = c.faces[id]!.exterieur;
+    if (Math.sign(aireBouclePatron(c, boucle, grille)) !== Math.sign(aireBouclePatron(c, boucle))) {
+      throw new ErreurFabrication("contour");
+    }
+  }
+  const mm = (v: number): number => quantifier(v) / 1e3;
+  const plat = (p: Point2D): Point2D => {
+    const q = grille(p);
+    return { x: q.x / 1e3, y: q.y / 1e3 };
+  };
+  const segments = (liste: readonly Segment2D[]): Segment2D[] => liste.map(([a,b])=>[plat(a),plat(b)]);
+  const coupes = patron ? coupesExterieuresSansDoublon(contours) : undefined;
+  const etiquettes = patron ? mesurerReperesCollage(m, definition) : null;
+  const reperes = etiquettes?.reperes.map(r => ({ numero: r.numero, ...plat(r.point), hauteur: mm(r.hauteur) }));
+  const coupesExterieures = coupes && segments(coupes).filter(([a, b]) => a.x !== b.x || a.y !== b.y);
   return {
-    contours: contours.map((x) => ({ classe: x.classe, profondeur: x.profondeur === null ? null : mm(x.profondeur), points: x.points.map((p) => ({ x: mm(p.x - xmin), y: mm(p.y - ymin) })) })),
+    ...(reperes?.length ? { reperes } : {}),
+    ...(etiquettes?.omises ? { reperesCollageNonPlaces: etiquettes.omises } : {}),
+    ...(coupesExterieures ? { coupesExterieures } : {}),
+    contours: contours.map((x) => ({ classe: x.classe, profondeur: x.profondeur === null ? null : mm(x.profondeur), points: x.points.map(plat) })),
     ...(patron ? { plis:segments(patron.plis), fentes:segments(patron.fentes) } : {}),
     largeur: mm(xmax - xmin),
     hauteur: mm(ymax - ymin),
   };
 }
 
-/** Taille du gabarit (mm), ou `null` s'il ne peut pas être exporté. */
-export function tailleGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly largeur: number; readonly hauteur: number } | null {
+/** Taille du gabarit (mm) et éventuels avertissements, ou `null` si l'export est impossible. */
+export function tailleGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): {
+  readonly largeur: number;
+  readonly hauteur: number;
+  readonly reperesCollageNonPlaces?: number;
+  readonly defonceuseIncompatible?: true;
+} | null {
   try {
     const r = contoursEnMillimetres(m, definition, chemin);
-    return { largeur: r.largeur, hauteur: r.hauteur };
+    return {
+      largeur: r.largeur,
+      hauteur: r.hauteur,
+      ...(r.reperesCollageNonPlaces ? { reperesCollageNonPlaces: r.reperesCollageNonPlaces } : {}),
+      ...(r.plis?.length || r.fentes?.length || r.coupesExterieures ? { defonceuseIncompatible: true } : {}),
+    };
   } catch {
     return null;
   }
@@ -449,8 +639,8 @@ const couleurSure = (c: string | undefined, defaut: string): string => (c && /^#
  * par classe. Avec l'option défonceuse : remplissages normalisés et profondeur de poche (`shaper:cutDepth`).
  */
 export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = {}, chemin?: readonly Id[]): string {
-  const { contours, largeur, hauteur, plis, fentes } = contoursEnMillimetres(m, definition, chemin);
-  if (o.defonceuse && (plis?.length || fentes?.length)) throw new ErreurFabrication("pli-defonceuse");
+  const { contours, largeur, hauteur, plis, fentes, reperes, coupesExterieures } = contoursEnMillimetres(m, definition, chemin);
+  if (o.defonceuse && (plis?.length || fentes?.length || coupesExterieures)) throw new ErreurFabrication("pli-defonceuse");
   const couleurs = CLASSES_DECOUPE.reduce((r, k) => ({ ...r, [k]: couleurSure(o.couleurs?.[k], COULEURS_DECOUPE_DEFAUT[k]) }), {} as Record<ClasseDecoupe, string>);
   const ep = o.epaisseur !== undefined && Number.isFinite(o.epaisseur) && o.epaisseur > 0 ? o.epaisseur : EPAISSEUR_TRAIT_DEFAUT;
   const traceSvg = (x: Contour2D): string => `M${x.points.map((p) => `${nombre(p.x)} ${nombre(hauteur - p.y)}`).join(" L")} Z`;
@@ -461,8 +651,9 @@ export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = 
   ];
   // Ordre de tracé : extérieur, poche, intérieur, gravure (les trous blancs recouvrent l'extérieur noir).
   for (const classe of ["exterieure", "poche", "interieure", "gravure"] as const) {
-    const liste = contours.filter((x) => x.classe === classe);
-    if (liste.length === 0 && !(classe === "exterieure" && fentes?.length)) continue;
+    const liste = classe === "exterieure" && coupesExterieures ? [] : contours.filter((x) => x.classe === classe);
+    const traits = classe === "exterieure" ? [...(fentes ?? []), ...(coupesExterieures ?? [])] : [];
+    if (liste.length === 0 && traits.length === 0) continue;
     L.push(`<g id="${classe}" data-classe="${classe}">`);
     for (const x of liste) {
       const prof = x.profondeur !== null ? ` data-profondeur-mm="${nombre(x.profondeur)}"` : "";
@@ -474,13 +665,18 @@ export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = 
       const shaper = x.profondeur !== null ? ` shaper:cutDepth="${nombre(x.profondeur)}mm"` : "";
       L.push(`<path d="${traceSvg(x)}" ${remplissage} stroke-width="${nombre(ep)}"${shaper}${prof}/>`);
     }
-    if (classe === "exterieure") for (const [a,b] of fentes??[]) L.push(`<path d="M${nombre(a.x)} ${nombre(hauteur-a.y)} L${nombre(b.x)} ${nombre(hauteur-b.y)}" fill="none" stroke="${couleurs.exterieure}" stroke-width="${nombre(ep)}"/>`);
+    for (const [a, b] of traits) L.push(`<path d="M${nombre(a.x)} ${nombre(hauteur-a.y)} L${nombre(b.x)} ${nombre(hauteur-b.y)}" fill="none" stroke="${couleurs.exterieure}" stroke-width="${nombre(ep)}"/>`);
     L.push(`</g>`);
   }
   if (plis?.length) {
     L.push(`<g id="pli" data-classe="pli" fill="none" stroke="#b45309" stroke-width="${nombre(ep)}" stroke-dasharray="3 2">`);
     for (const [a,b] of plis) L.push(`<path d="M${nombre(a.x)} ${nombre(hauteur-a.y)} L${nombre(b.x)} ${nombre(hauteur-b.y)}"/>`);
     L.push(`</g>`);
+  }
+  if(!o.defonceuse&&reperes?.length){
+    L.push('<g id="repere-collage" data-classe="repere-collage" text-anchor="middle" dominant-baseline="central">');
+    for(const r of reperes)L.push(`<text x="${nombre(r.x)}" y="${nombre(hauteur-r.y)}" font-size="${nombre(r.hauteur)}">${r.numero}</text>`);
+    L.push("</g>");
   }
   L.push(`</svg>`);
   return `${L.join("\n")}\n`;
@@ -494,19 +690,25 @@ export function calqueGabarit(classe: ClasseDecoupe, profondeur: number | null):
 
 /** DXF R2000 du gabarit : millimètres, 1:1, une polyligne fermée par contour, un calque par classe. */
 export function dxfGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): string {
-  const { contours, plis, fentes } = contoursEnMillimetres(m, definition, chemin);
+  const { contours, plis, fentes, reperes, coupesExterieures } = contoursEnMillimetres(m, definition, chemin);
   const dxf: Dxf = ecrivainDxf(4);
   for (const x of contours) {
+    if (x.classe === "exterieure" && coupesExterieures) continue;
     const calque = dxf.calqueLibre(calqueGabarit(x.classe, x.profondeur), ACI[x.classe], 13);
     dxf.polyligne(calque, x.points, true);
   }
-  if (fentes?.length) {
-    const calque=dxf.calqueLibre("DECOUPE_EXTERIEURE",ACI.exterieure,13);
-    for(const [a,b] of fentes)dxf.ligne(calque,a,b);
+  const traits = [...(fentes ?? []), ...(coupesExterieures ?? [])];
+  if (traits.length) {
+    const calque = dxf.calqueLibre("DECOUPE_EXTERIEURE", ACI.exterieure, 13);
+    for (const [a, b] of traits) dxf.ligne(calque, a, b);
   }
   if (plis?.length) {
     const calque=dxf.calqueLibre("PLI",30,13);
     for(const [a,b] of plis)dxf.ligne(calque,a,b,undefined,["6","FADI_TIRETS"]);
+  }
+  if(reperes?.length){
+    const calque=dxf.calqueLibre("REPERE_COLLAGE",7,13);
+    for(const r of reperes)dxf.texte(calque,r,r.hauteur,String(r.numero),"milieu");
   }
   return dxf.ecrire();
 }
