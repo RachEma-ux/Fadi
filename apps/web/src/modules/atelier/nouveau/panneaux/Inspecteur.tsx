@@ -28,6 +28,7 @@ export interface PropsInspecteur {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
+  demandeOutilsNoyau?: () => void;
   onCommandes: (commandes: Commande[], label: string) => void;
   /** Projet (historique d'un objet, DA-21-06) ; absent dans les tests. */
   projectId?: string;
@@ -87,7 +88,7 @@ export function Inspecteur(props: PropsInspecteur) {
   const sel = ui.selection.map((id) => etat.objets[id]).filter((o): o is OccurrenceQuelconque => !!o);
   const noyau = sel.length === 1 && sel[0]?.classe === "noyau:ascenseur" ? sel[0] : undefined;
   if (noyau) return <NoyauAscenseur key={noyau.id} etat={etat} selection={noyau} readOnly={props.readOnly} onCommandes={props.onCommandes} />;
-  const inspecteurNoyau = ui.outil === "selection" && <NoyauAscenseur etat={etat} readOnly={props.readOnly} onCommandes={props.onCommandes} />;
+  const inspecteurNoyau = ui.outil === "selection" && <NoyauAscenseur etat={etat} readOnly={props.readOnly} demandeOutils={props.demandeOutilsNoyau} onCommandes={props.onCommandes} />;
   if (sel.length === 0) return <><ParametresOutil etat={etat} ui={ui} readOnly={props.readOnly} onCommandes={props.onCommandes} projectId={props.projectId} onRelire={props.onRelire} />{inspecteurNoyau}</>;
   // Outil qui agit sur la sélection (répéter, décaler, réseau sur trajectoire…) avec des paramètres : ses champs
   // restent accessibles au-dessus de la sélection (D-058). Les outils de dessin gardent l'inspecteur de la sélection.

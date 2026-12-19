@@ -8,6 +8,10 @@ Une occurrence native d’Atelier conserve le lien explicite vers une gaine D-14
 
 Le rapport HTML peut décrire ces liens ; les quantités des objets restent celles du modèle. L’équipement, ses dimensions et sa conformité restent non évalués. La trémie éventuelle de la dalle d’arrivée est hors de ce périmètre (le niveau haut n’est pas traversé au sens D-142).
 
+## Accès natif
+
+[Arbitrage du coordinateur](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7873897057) : **Outils → Créer → Ouvrir le noyau d’ascenseur** dans l’Atelier, y compris dans les outils étendus du canevas. L’entrée, désactivée en lecture seule, ouvre le même formulaire que l’action de l’inspecteur et ne crée rien sans confirmation. Aucun raccourci, aucune passerelle avec le Sandbox.
+
 ## Échange IFC
 
 Un assemblage IFC contextualise les produits existants sans modifier leur rattachement spatial. Une ouverture qualifiée est reliée une seule fois à sa dalle ; déjà évidé dans l’hôte, le trou est représenté en `Reference` sans soustraction supplémentaire. L’export réemploie une réservation native équivalente quand le lien est attesté. Il ne crée pas de géométrie de cabine, de machine ou d’enveloppe fictive. Un cas non attesté reste explicite dans le rapport d’échange.

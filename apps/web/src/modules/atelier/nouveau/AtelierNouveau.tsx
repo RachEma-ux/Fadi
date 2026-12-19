@@ -21,6 +21,7 @@ import { actionImmediate, lotSuppression, OUTILS_IMMEDIATS } from "./actions";
 import { etatUi, useEtatUi, visibleSelonFiltres, type PanneauMobile } from "./etat-ui";
 import { FAMILLES, OUTILS_PAR_ID, outilsVisibles, type Famille, type Outil } from "./outils";
 import { Inspecteur } from "./panneaux/Inspecteur";
+import { EntreeOutilsNoyauAscenseur } from "./panneaux/NoyauAscenseur";
 import { Modifications } from "./panneaux/Modifications";
 import { Navigateur } from "./panneaux/Navigateur";
 import { brancherSyncEnsembles } from "./sync-ensembles";
@@ -151,6 +152,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
   // Grille des outils étendus (D-156) : fermée au clic extérieur et à Échap.
   const [etendus, setEtendus] = useState(false);
+  const [demandeOutilsNoyau, setDemandeOutilsNoyau] = useState(false);
   const etenduOuvert = useRef(false);
   etenduOuvert.current = etendus;
   const grilleEtendus = useRef<HTMLDivElement | null>(null);
@@ -466,6 +468,14 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
     return () => window.removeEventListener("keydown", surTouche);
   }, [client, etat, readOnly, projectId, executer, appliquerResultat, choisir, finir, cadrer, validerPrecision, setPrecision]);
 
+  const ouvrirNoyauDepuisOutils = () => {
+    if (readOnly) return;
+    setEtendus(false);
+    etatUi.choisirOutil("selection");
+    etatUi.set({ selection: [], panneauMobile: "inspecteur", panneauFlottant: "entite" });
+    setDemandeOutilsNoyau(true);
+  };
+
   const outilsBarre = useMemo(() => {
     // Une ontologie activée ajoute ses outils à la barre à leur famille (T01, maquette P2-0) ; désactivée, ils n'y sont pas.
     const actives = ontologiesActives(etat);
@@ -741,6 +751,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               <summary>{FAMILLES[f]}</summary>
               <div className="outils-famille-liste">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />)}
+                {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
               </div>
             </details>
           ))}
@@ -757,6 +768,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               <h4>{FAMILLES[f]}</h4>
               <div className="canevas-grille">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={(x) => { setEtendus(false); choisir(x); }} />)}
+                {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
               </div>
             </section>
           ))}
@@ -813,7 +825,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
       <aside className="atelier-n-droite" aria-label="Inspecteur et modifications">
         <div className="droite-inspecteur">
-          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
+          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
         </div>
         <div className="droite-modifications">
           <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />

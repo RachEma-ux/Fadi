@@ -1,5 +1,5 @@
 /**
- * Recette Chromium isolée de l'inspecteur LOD-6 : composant React et réducteur natif,
+ * Recette Chromium isolée de l’entrée Outils et de l’inspecteur LOD-6 : composant React et réducteur natif,
  * modèle fictif, aucun accès API, aucun P.118. FR/EN à 390 px, commandes et focus.
  * CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/atelier-noyau-ascenseur.mjs
  */
@@ -21,7 +21,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { appliquerLot, CONTRAT_COMMANDES, m, modeleVide, pt } from "@parcours/atelier-model";
 import { demarrerLangue } from "../src/lib/i18n/demarrer";
-import { NoyauAscenseur } from "../src/modules/atelier/nouveau/panneaux/NoyauAscenseur";
+import { EntreeOutilsNoyauAscenseur, NoyauAscenseur } from "../src/modules/atelier/nouveau/panneaux/NoyauAscenseur";
 import "../src/modules/atelier/nouveau/atelier-nouveau.css";
 
 const pol = (a,b,c,d) => [pt(a,b),pt(c,b),pt(c,d),pt(a,d)];
@@ -42,6 +42,7 @@ window.__lod6 = recette;
 function Temoin() {
   const [etat,setEtat] = useState(initial);
   const [readOnly,setReadOnly] = useState(false);
+  const [ouvrir,setOuvrir] = useState(false);
   recette.lecture = () => setReadOnly(true);
   recette.deplacerTrou = () => {
     const d = etat.objets["DALLE-INTER"];
@@ -52,7 +53,10 @@ function Temoin() {
     recette.state = r.etat;
     setEtat(r.etat);
   };
-  return <aside style={{ maxWidth:"min(100%, 340px)" }}><NoyauAscenseur etat={etat} readOnly={readOnly} onCommandes={(commands,label)=>{
+  return <><div role="toolbar" aria-label="Outils">
+    <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={() => setOuvrir(true)} />
+  </div><aside style={{ maxWidth:"min(100%, 340px)" }}>
+    <NoyauAscenseur etat={etat} readOnly={readOnly} demandeOutils={ouvrir ? () => setOuvrir(false) : undefined} onCommandes={(commands,label)=>{
     try {
       const result = appliquerLot(etat,{requestId:"instance-" + ++lot, baseRevision:lot, contract:CONTRAT_COMMANDES,label,commands});
       recette.state = result.etat;
@@ -62,7 +66,7 @@ function Temoin() {
     } catch (e) {
       recette.erreur = String(e);
     }
-  }} /></aside>;
+  }} /></aside></>;
 }
 await demarrerLangue();
 createRoot(document.getElementById("fixture")!).render(<Temoin />);
@@ -84,10 +88,19 @@ createRoot(document.getElementById("fixture")!).render(<Temoin />);
     await page.goto(new URL(`${basename(temporaire)}/index.html`, base).toString());
     const panneau = page.getByRole("region", { name: fr ? "Noyau d’ascenseur" : "Lift core" });
     const debut = panneau.getByRole("button", { name: fr ? "Définir un noyau d’ascenseur" : "Define a lift core" });
-    await debut.click();
+    await debut.waitFor();
+    const outil = page.getByRole("toolbar", {name: fr ? "Outils" : "Tools"}).getByRole("button", { name: fr ? "Ouvrir le noyau d’ascenseur" : "Open lift core" });
+    await outil.waitFor();
+    assert.equal(await outil.locator('svg[data-tabler-icon="elevator"]').count(), 1);
+    assert.equal(await outil.getAttribute("data-raccourci"), null);
+    await outil.press("Enter");
+    assert.equal(await page.evaluate(() => window.__lod6.writes), 0, "ouvrir depuis Outils ne crée rien");
     const gaine = panneau.getByRole("combobox", { name: fr ? "Gaine d’ascenseur" : "Lift shaft" });
     await gaine.waitFor();
     assert.equal(await gaine.evaluate(el=>el===document.activeElement),true,"focus sur le premier champ");
+    await gaine.press("Escape");
+    await debut.click();
+    await gaine.waitFor();
     const valider = panneau.getByRole("button", { name: fr ? "Confirmer les liens" : "Confirm links" });
     assert.equal(await valider.isDisabled(),true);
     await gaine.selectOption("gaine-a");
@@ -131,11 +144,12 @@ createRoot(document.getElementById("fixture")!).render(<Temoin />);
     await panneau.getByText(fr ? "Liens non évalués. Aucun rattachement automatique." : "Links not assessed. Nothing is linked automatically.").waitFor();
     await page.evaluate(() => window.__lod6.lecture());
     await editer.waitFor({state:"hidden"});
+    assert.equal(await outil.isDisabled(), true, "Outils ne lance pas une écriture en lecture seule");
     assert.equal(await retirer.count(),0,"aucune écriture en lecture seule");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 390),true,"aucun débordement horizontal");
     assert.equal(await page.evaluate(() => window.__lod6.erreur),null);
     assert.deepEqual(erreurs,[]);
-    console.log(`LOD-6 ${langue} · 390 px : choix filtré, confirmation, édition, focus, retrait, annulation, lien périmé et lecture seule OK`);
+    console.log(`LOD-6 ${langue} · 390 px : Outils et inspecteur, choix filtré, confirmation, édition, focus, retrait, annulation, lien périmé et lecture seule OK`);
     await context.close();
   }
 } finally {

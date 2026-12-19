@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   detailsTrousDalles,
   etendueEspace,
@@ -16,6 +16,7 @@ interface Props {
   etat: ModeleAtelier;
   selection?: Occurrence<"noyau:ascenseur">;
   readOnly: boolean;
+  demandeOutils?: () => void;
   onCommandes: (commandes: Commande[], label: string) => void;
 }
 
@@ -48,7 +49,20 @@ const TRACE_ELEVATOR = [
   "M10 14l2 2l2 -2",
 ];
 
-export function NoyauAscenseur({ etat, selection, readOnly, onCommandes }: Props) {
+function PictoElevator({ taille = 20 }: { taille?: number }) {
+  return <svg viewBox="0 0 24 24" width={taille} height={taille} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-tabler-icon="elevator">{TRACE_ELEVATOR.map((d) => <path key={d} d={d} />)}</svg>;
+}
+
+/** Entrée Outils → Créer de l'Atelier ; ouvre le formulaire natif, sans commande ni raccourci. */
+export function EntreeOutilsNoyauAscenseur({ readOnly, onOuvrir }: { readOnly: boolean; onOuvrir: () => void }) {
+  const libelle = t("noyau.ascenseur.outils");
+  return <button type="button" className="outil" aria-label={libelle} title={libelle} disabled={readOnly}
+    data-atelier-outil-noyau-ascenseur onClick={onOuvrir}>
+    <PictoElevator taille={18} /> <span className="outil-libelle">{libelle}</span>
+  </button>;
+}
+
+export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCommandes }: Props) {
   const [ouvert, setOuvert] = useState(!!selection);
   const [id, setId] = useState(selection?.id ?? "");
   const [edition, setEdition] = useState(false);
@@ -126,7 +140,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, onCommandes }: Props
     if (placerFocus.current === "ouvrir" && ouvrirBouton.current) { ouvrirBouton.current.focus(); placerFocus.current = null; }
   });
 
-  function choisir(idSuivant: string) {
+  const choisir = useCallback((idSuivant: string) => {
     const cible = noyaux.find((n) => n.id === idSuivant);
     setId(idSuivant);
     setLiens(cible?.params ?? liensVides());
@@ -134,7 +148,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, onCommandes }: Props
     setAttendu(null);
     setRetrait("");
     setMessage("");
-  }
+  }, [noyaux, readOnly]);
 
   function annulerEdition() {
     setAttendu(null);
@@ -142,17 +156,26 @@ export function NoyauAscenseur({ etat, selection, readOnly, onCommandes }: Props
     else { placerFocus.current = "ouvrir"; setOuvert(false); }
   }
 
-  function debut() {
+  const debut = useCallback(() => {
     if (readOnly) return;
     placerFocus.current = "gaine";
     setOuvert(true);
     choisir("");
-  }
+  }, [choisir, readOnly]);
+
+  useEffect(() => {
+    if (!demandeOutils) return;
+    demandeOutils();
+    if (!readOnly && !selection) {
+      if (selectionActive) gaineChamp.current?.focus();
+      else debut();
+    }
+  }, [debut, demandeOutils, readOnly, selection, selectionActive]);
 
   return (
     (!readOnly || noyaux.length > 0) && <section className="inspecteur inspecteur-noyau-ascenseur" aria-label={t("noyau.ascenseur.titre")} data-noyau-ascenseur>
       <header className="inspecteur-tete">
-        <h3><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TRACE_ELEVATOR.map((d) => <path key={d} d={d} />)}</svg> <span>{t("noyau.ascenseur.titre")}</span></h3>
+        <h3><PictoElevator /> <span>{t("noyau.ascenseur.titre")}</span></h3>
       </header>
       {!ouvert ? (
         <div className="noyau-actions">
