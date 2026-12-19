@@ -171,6 +171,15 @@ function objetsInstancies(liste: readonly Extract<EntreeRendu, { lot: string }>[
   return [surface, new THREE.LineSegments(ga, new THREE.LineBasicMaterial({ color: aspect.mode === "wireframe" && aspect.apparence ? aspect.couleur : 0x234f5b }))];
 }
 
+/**
+ * Compteurs de la recette (data-studio-rendu-*) : objets et lots reconstruits, groupes d'exemplaires reconstruits comptés
+ * à part et inclus dans le total, comme dans la comparaison d'optimisation.
+ */
+export function compterReconstruits(bilans: readonly BilanRendu[]): { reconstruits: number; instances: number } {
+  const instances = bilans.reduce((n, b) => n + b.instancesConstruites, 0);
+  return { reconstruits: bilans.reduce((n, b) => n + b.construits + b.lotsConstruits, 0) + instances, instances };
+}
+
 export class SceneRendu {
   private readonly seuls = new Map<string, Tenu>();
   private readonly lots = new Map<string, Tenu & { table: TablePicking }>();
