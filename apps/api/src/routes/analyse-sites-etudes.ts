@@ -6,7 +6,7 @@ import {
   type ConfigurationStudio05,
   type RevisionEtude,
 } from "@parcours/domain-model";
-import { lireDroits, verifierUsage, type Usage } from "@parcours/geodata-model";
+import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -53,9 +53,37 @@ interface ContenuRevision {
   sources: readonly RevisionEtude[];
 }
 
+/**
+ * Couples (version, empreinte) lus par la référence de site reprise dans la configuration :
+ * lectures du registre et, en /2, sources des périmètres. `null` si la structure est invalide.
+ */
+function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtude[] | null {
+  const brut = (configuration as ConfigurationStudio05 & { referenceSite?: unknown }).referenceSite;
+  if (brut === undefined) return [];
+  try {
+    const reference = lireReferenceSiteCompatible(brut);
+    const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
+    const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
+    if (reference.format === "geodata.reference-site/2") {
+      couples.push(...reference.perimetres.map(perimetre => RevisionEtudeSchema.parse(perimetre.source)));
+    }
+    return couples;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Chaque déclaration et chaque couple de la référence de site doivent figurer dans les sources
+ * de la révision avec la même empreinte : `verifierSources` les contrôle alors tous (stockage,
+ * consultation, export).
+ */
 function declarationsResolues(contenu: ContenuRevision): boolean {
   const empreintes = new Map(contenu.sources.map(source => [source.id, source.revision]));
-  return contenu.configuration.references.every(ref => empreintes.get(ref.id) === ref.empreinte);
+  const site = couplesReferenceSite(contenu.configuration);
+  return site !== null
+    && contenu.configuration.references.every(ref => empreintes.get(ref.id) === ref.empreinte)
+    && site.every(couple => empreintes.get(couple.id) === couple.revision);
 }
 
 /**

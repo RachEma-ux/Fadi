@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { ConfigurationStudio05 } from "@parcours/domain-model";
+import { assemblerLectureSite, constituerReferenceSite } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { espacePersonnel, transaction } from "../lib/geodata/acces.js";
@@ -187,6 +188,53 @@ describe("Studio 05 · persistance des études autonomes (DB-3)", () => {
     expect(retiree.body).not.toHaveProperty("configuration");
     expect((await client.get(chemin + "/versions/1/export")).status).toBe(422);
     expect((await client.get(chemin)).body).toMatchObject({ configuration: configV2, sources: [v2] });
+  });
+
+  it("contrôle les sources de la référence de site au stockage, à la consultation et à l’export", async () => {
+    const client = await compte("asp-l02-site");
+    const sourceId = await sourceDeRecette();
+    const exportable = await publierVersion(sourceId, sourceId + "-v1", "3".repeat(64), true);
+    const refusee = await publierVersion(sourceId, sourceId + "-v2", "4".repeat(64), false);
+    const date = new Date("2026-01-01T10:00:00Z");
+    const lecture = constituerReferenceSite(assemblerLectureSite({
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: 1, lat: 2 } },
+      maintenant: date, fiche: null, unites: null, prix: null, terrain: null, services: null,
+    }), [], date);
+    const site = (source: { id: string; revision: string }) => ({
+      format: "geodata.reference-site/2",
+      lecture,
+      perimetres: [{
+        id: "p1", revision: "r1", role: "zone-etude", qualification: "Recette", source,
+        geometrie: { repere: "geographic", type: "Polygon", coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]] },
+      }],
+    });
+    const avecSite = (source: { id: string; revision: string }) =>
+      ({ ...configuration("Site"), referenceSite: site(source) }) as ConfigurationStudio05;
+
+    for (const contenu of [
+      { configuration: avecSite(exportable), sources: [] },
+      { configuration: avecSite(exportable), sources: [{ id: exportable.id, revision: refusee.revision }] },
+      { configuration: { ...configuration("Site"), referenceSite: { format: "geodata.reference-site/2" } }, sources: [] },
+    ]) {
+      const refus = await client.post(etudes).send({ creationId: randomUUID(), ...contenu });
+      expect(refus.status).toBe(422);
+    }
+    expect((await client.get(etudes)).body.studies).toEqual([]);
+
+    const cree = await client.post(etudes).send({
+      creationId: randomUUID(), configuration: avecSite(exportable), sources: [exportable],
+    });
+    expect(cree.status).toBe(201);
+    const chemin = etudes + "/" + cree.body.id;
+    expect((await client.get(chemin + "/versions/1/export")).status).toBe(200);
+    expect((await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: avecSite(refusee), sources: [exportable],
+    })).status).toBe(422);
+    expect((await client.put(chemin).send({
+      requestId: randomUUID(), expectedRevision: 1, configuration: avecSite(refusee), sources: [refusee],
+    })).status).toBe(200);
+    expect((await client.get(chemin + "/versions/2")).status).toBe(200);
+    expect((await client.get(chemin + "/versions/2/export")).status).toBe(422);
   });
 
   it("réserve la lecture et la citation d’une version privée à son espace", async () => {
