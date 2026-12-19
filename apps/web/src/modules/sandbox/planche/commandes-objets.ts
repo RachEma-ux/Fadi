@@ -1644,6 +1644,9 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "decliner-coloris", ...depuisRegistre("decliner-coloris"), libelle: "planche.coloris.commande" },
 ];
 
+/** Lot A13 : Profils de rendu (porte M, Maj+J) ; libellé pour le registre unique des commandes. */
+export const COMMANDE_PROFILS_RENDU_REGISTRE = { id: "profils-rendu", ...depuisRegistre("profils-rendu"), libelle: "commande.profils-rendu" } as const;
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number; readonly plan?: boolean; readonly lecture?: boolean }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
