@@ -196,3 +196,29 @@ describe("LOD-3 : représentations IFC natives d'Atelier", () => {
     expect(psets(sansComptes)).toEqual([]);
   });
 });
+
+describe("LOD-3b : rapport IFC par représentation", () => {
+  it("sépare les deux représentations de dalle et cumule les dalles extrudées", () => {
+    if (dallePlate.type !== "dalle.creer") throw new Error("témoin dalle invalide");
+    const seconde: Commande = { type: "dalle.creer", params: {
+      ...dallePlate.params, id: "dalle-plate-b", nom: "Dalle plate B", contour: carre(16, 0, 4), trous: [],
+    } };
+    const { rapport } = exporter(dalleInclinee, dallePlate, seconde);
+    expect(rapport.classes.filter(l => l.classe === "dalle")).toEqual(expect.arrayContaining([
+      { classe: "dalle", ifc: "IfcSlab (FLOOR)", source: 2, cible: 2, representation: "SweptSolid", remarques: [] },
+      { classe: "dalle", ifc: "IfcSlab (FLOOR)", source: 1, cible: 1, representation: "Tessellation", remarques: [] },
+    ]));
+    expect(rapport.classes.filter(l => l.classe === "dalle")).toHaveLength(2);
+  });
+
+  it("sépare les deux corps de toiture et impute la remarque à la représentation de repli", () => {
+    const { rapport } = exporter(toiture("toit-pente", "bipente", true), toiture("toit-repli", "bipente", false));
+    const lignes = rapport.classes.filter(l => l.classe === "toiture");
+    expect(lignes).toHaveLength(2);
+    expect(lignes).toEqual(expect.arrayContaining([
+      { classe: "toiture", ifc: "IfcRoof + IfcSlab (ROOF)", source: 1, cible: 1, representation: "Tessellation", remarques: [] },
+      { classe: "toiture", ifc: "IfcRoof + IfcSlab (ROOF)", source: 1, cible: 1, representation: "SweptSolid",
+        remarques: ["pente non renseignée : écrite plate"] },
+    ]));
+  });
+});
