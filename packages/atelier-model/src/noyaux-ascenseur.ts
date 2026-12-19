@@ -1,7 +1,7 @@
 /** LOD-6 : lecture d'un noyau d'ascenseur. Aucun objet lié n'est modifié par cette lecture. */
 import { etendueDalle } from "./dalles.js";
 import { etendueEspace, niveauxTraverses } from "./espaces-volume.js";
-import { aire, intersectionSegments, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
+import { aire, facesMur, intersectionSegments, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
 import type { Contour, ModeleAtelier, Occurrence, ParamsNoyauAscenseur } from "./modele.js";
 import { releveDalle } from "./projection/maillage.js";
 import { detailsTrousDalles, type DetailTrousDalle } from "./quantites.js";
@@ -53,13 +53,16 @@ function dansGaine(contour: Point2[], volume: Contour): boolean {
  * l'épaisseur. Contrôle commun à la lecture et à l'inspecteur ; un mur lointain laisse le noyau non évalué.
  */
 export function murBordeGaine(mur: Pick<Occurrence<"mur">, "params">, gaine: Pick<Occurrence<"espace">, "params">): boolean {
-  const { a, b } = mur.params;
-  const marge = mur.params.epaisseur.value + TOLERANCE_REDUCTEUR;
-  const distance = ([c, d]: Segment) => intersectionSegments(a, b, c, d) !== null ? 0 : Math.min(
-    projectionSurSegment(a, c, d).distance, projectionSurSegment(b, c, d).distance,
-    projectionSurSegment(c, a, b).distance, projectionSurSegment(d, a, b).distance);
-  return gaine.params.polygones.some((v) => pointDansPolygone(a, v.contour) || pointDansPolygone(b, v.contour)
-    || cotes(v.contour).some((s) => distance(s) <= marge));
+  // Les faces réelles du mur (alignement gauche, axe ou droite) : un mur borde la gaine quand une face la touche ou la
+  // traverse, jamais par une marge de pleine épaisseur autour de l'axe (revue de Dot, #817).
+  const { a, b, epaisseur, alignement } = mur.params;
+  const faces = facesMur(a, b, epaisseur.value, alignement);
+  const segments: Segment[] = [[a, b], faces.gauche, faces.droite];
+  const distance = ([p, q]: Segment, [c, d]: Segment) => intersectionSegments(p, q, c, d) !== null ? 0 : Math.min(
+    projectionSurSegment(p, c, d).distance, projectionSurSegment(q, c, d).distance,
+    projectionSurSegment(c, p, q).distance, projectionSurSegment(d, p, q).distance);
+  return gaine.params.polygones.some((v) => segments.some(([p, q]) => pointDansPolygone(p, v.contour) || pointDansPolygone(q, v.contour))
+    || cotes(v.contour).some((s) => segments.some((m) => distance(m, s) <= TOLERANCE_REDUCTEUR)));
 }
 
 type Noyau = Pick<Occurrence<"noyau:ascenseur">, "id" | "niveauId" | "params">;

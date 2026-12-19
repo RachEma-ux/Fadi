@@ -96,6 +96,19 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     expect(lu.murs).toEqual([]);
   });
 
+  it("un mur borde la gaine par sa face réelle, pas par une marge de pleine épaisseur (revue de Dot sur #817)", () => {
+    const gaine = exemple().etat.objets["gaine"] as Occurrence<"espace">;
+    const mur = (y: number, alignement: "gauche" | "axe" | "droite") =>
+      ({ params: { a: pt(1, y), b: pt(5, y), epaisseur: m(.2), hauteur: m(3), niveauHautId: null, alignement, exterieur: false, nom: null } }) as Pick<Occurrence<"mur">, "params">;
+    // Témoin de Dot : bord y = 1, mur de 0,20 m centré sur y = 0,85 → face à 0,95, à 5 cm de la gaine : refusé.
+    expect(murBordeGaine(mur(.85, "axe"), gaine)).toBe(false);
+    // Contact réel face contre bord : axe à 0,90, face à 1,00.
+    expect(murBordeGaine(mur(.9, "axe"), gaine)).toBe(true);
+    // Mur non centré, axe à 0,80 : la face gauche (alignement droite) touche le bord, l'autre sens s'en éloigne.
+    expect(murBordeGaine(mur(.8, "droite"), gaine)).toBe(true);
+    expect(murBordeGaine(mur(.8, "gauche"), gaine)).toBe(false);
+  });
+
   it("retrouve le contour réordonné, mais ne remplace pas automatiquement un lien disparu", () => {
     const { etat, params } = exemple();
     const ajoute = enregistrer(etat, params).etat;
