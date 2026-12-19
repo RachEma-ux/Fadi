@@ -23,6 +23,18 @@ import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
 const PROFONDEUR_MAX = 32;
 
+/** F23.2 : garde de calcul des métrés demandés par un agent, en unités de parcours. */
+export const BUDGET_METRE_AGENT = 100_000;
+type MotifMetreBorne = "budget_metres_depasse" | "profondeur_metres_depassee";
+type BudgetMetre = { unites: number };
+const EPUISE = Symbol("budget des métrés");
+const PROFOND = Symbol("profondeur des métrés");
+function engager(budget: BudgetMetre, unites: number): void {
+  if (unites > BUDGET_METRE_AGENT - budget.unites) throw EPUISE;
+  budget.unites += unites;
+}
+
+
 export type GenreLigneMetre = "groupe" | "composant" | "geometrie";
 /** Motif d'un volume non évalué : faces qui ne ferment pas un solide. */
 export type MotifVolume = "non-solide";
@@ -166,18 +178,48 @@ function ajouterFace(a: Accumulateur, c: Contexte, f: Face, W: Matrice4): void {
   }
 }
 
+/** Une unité par arête, face et boucle, puis une par sommet de chaque boucle (trous inclus). */
+function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre): boolean {
+  let present = false;
+  let faces = false;
+  for (const id in c.aretes) {
+    if (!Object.hasOwn(c.aretes, id)) continue;
+    if (budget) engager(budget, 1);
+    ajouterArete(a, c, id, W);
+    present = true;
+  }
+  for (const id in c.faces) {
+    if (!Object.hasOwn(c.faces, id)) continue;
+    const f = c.faces[id]!;
+    if (budget) {
+      engager(budget, 2 + f.exterieur.length);
+      for (const trou of f.trous) engager(budget, 1 + trou.length);
+    }
+    ajouterFace(a, c, f, W);
+    present = true;
+    faces = true;
+  }
+  // Fermeture et volume ne repassent que sur les arêtes et les boucles déjà comptées, sans expansion.
+  if (a.volume !== null && faces) a.volume = facesFermees(c) ? a.volume + volumeFaces(c, W) : null;
+  return present;
+}
+
 /** Tout le contenu d'un contexte (imbrications comprises), dans le repère `W`. */
-function mesurerContexte(m: Modele, c: Contexte, W: Matrice4, a: Accumulateur, profondeur: number): void {
-  if (profondeur > PROFONDEUR_MAX) return;
-  for (const id of Object.keys(c.aretes)) ajouterArete(a, c, id, W);
-  for (const f of Object.values(c.faces)) ajouterFace(a, c, f, W);
-  const aFaces = Object.keys(c.faces).length > 0;
-  if (a.volume !== null && aFaces) a.volume = facesFermees(c) ? a.volume + volumeFaces(c, W) : null;
-  for (const occ of Object.values(c.occurrences)) {
+function mesurerContexte(m: Modele, c: Contexte, W: Matrice4, a: Accumulateur, profondeur: number, budget?: BudgetMetre): void {
+  if (profondeur > PROFONDEUR_MAX) {
+    if (budget) throw PROFOND;
+    return;
+  }
+  if (budget) engager(budget, 1);
+  mesurerGeometrie(c, W, a, budget);
+  for (const id in c.occurrences) {
+    if (!Object.hasOwn(c.occurrences, id)) continue;
+    if (budget) engager(budget, 1);
+    const occ = c.occurrences[id]!;
     const d = m.definitions[occ.definition];
     if (!d) continue;
     const sous = vide();
-    mesurerContexte(m, d.contenu, composer(W, occ.transformation), sous, profondeur + 1);
+    mesurerContexte(m, d.contenu, composer(W, occ.transformation), sous, profondeur + 1, budget);
     fusionner(a, sous);
   }
 }
@@ -194,20 +236,43 @@ function fusionner(a: Accumulateur, b: Accumulateur): void {
 
 /** Métré de la portée : une ligne par définition (nombre d'occurrences), la géométrie nue choisie à part, le total. */
 export function metre(m: Modele, portee: PorteeMetre): Metre {
+  return metreInterne(m, portee);
+}
+
+export type ResultatMetreAgent =
+  | { readonly ok: true; readonly mesures: Metre; readonly unites: number }
+  | { readonly ok: false; readonly motif: MotifMetreBorne; readonly unites: number };
+
+/** Même métré que l'interface, sans résultat partiel quand la garde s'arrête. */
+export function metrePourAgent(m: Modele): ResultatMetreAgent {
+  const budget: BudgetMetre = { unites: 0 };
+  try {
+    return { ok: true, mesures: metreInterne(m, { portee: "tout" }, budget), unites: budget.unites };
+  } catch (e) {
+    if (e !== EPUISE && e !== PROFOND) throw e;
+    return { ok: false, motif: e === EPUISE ? "budget_metres_depasse" : "profondeur_metres_depassee", unites: budget.unites };
+  }
+}
+
+function metreInterne(m: Modele, portee: PorteeMetre, budget?: BudgetMetre): Metre {
   const chemin = portee.portee === "selection" ? portee.chemin ?? [] : [];
   const contexte = contexteEtHeritage(m, chemin);
   const W0 = matriceChemin(m, chemin);
   if (!contexte || !W0) return { lignes: [], total: totalVide(), encombrement: null };
   const c = contexte.contenu;
+  if (budget) engager(budget, 1);
   const ids = portee.portee === "tout" ? null : new Set(portee.ids);
   const parDefinition = new Map<string, { genre: GenreLigneMetre; nom: string; occurrences: Id[]; acc: Accumulateur }>();
   const ordre: string[] = [];
-  for (const occ of Object.values(c.occurrences)) {
+  for (const id in c.occurrences) {
+    if (!Object.hasOwn(c.occurrences, id)) continue;
+    if (budget) engager(budget, 1);
+    const occ = c.occurrences[id]!;
     if (ids && !ids.has(occ.id)) continue;
     const d = m.definitions[occ.definition];
     if (!d) continue;
     const sous = vide();
-    mesurerContexte(m, d.contenu, composer(W0, occ.transformation), sous, 1);
+    mesurerContexte(m, d.contenu, composer(W0, occ.transformation), sous, 1, budget);
     let l = parDefinition.get(d.id);
     if (!l) {
       l = { genre: d.genre, nom: d.nom, occurrences: [], acc: vide() };
@@ -221,10 +286,7 @@ export function metre(m: Modele, portee: PorteeMetre): Metre {
   const nue = vide();
   let aNue = false;
   if (!ids) {
-    for (const id of Object.keys(c.aretes)) ajouterArete(nue, c, id, W0);
-    for (const f of Object.values(c.faces)) ajouterFace(nue, c, f, W0);
-    aNue = Object.keys(c.aretes).length + Object.keys(c.faces).length > 0;
-    if (Object.keys(c.faces).length > 0) nue.volume = facesFermees(c) ? volumeFaces(c, W0) : null;
+    aNue = mesurerGeometrie(c, W0, nue, budget);
   } else {
     const faces = Object.values(c.faces).filter((f) => ids.has(f.id));
     const aretesDesFaces = new Set<Id>();

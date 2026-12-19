@@ -74,10 +74,35 @@ export function instructions(sql: string): string[] {
     .filter(Boolean);
 }
 
-/** Nom de l'index créé par une instruction `CREATE [UNIQUE] INDEX CONCURRENTLY [IF NOT EXISTS] nom`, sinon null. */
-export function indexCree(instruction: string): string | null {
-  const m = /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+(?:IF\s+NOT\s+EXISTS\s+)?("?[\w.]+"?)/i.exec(instruction);
-  return m ? m[1]!.replaceAll('"', "") : null;
+const CREATION_INDEX_CONCURRENT = /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\b/i;
+const IDENTIFIANT_SQL = String.raw`(?:"(?:[^"]|"")*"|[\w$\u0080-\uFFFF]+)`;
+const CIBLE_INDEX = new RegExp(
+  String.raw`^\s+(?:IF\s+NOT\s+EXISTS\s+)?(${IDENTIFIANT_SQL})\s+ON\s+(?:ONLY\s+)?(${IDENTIFIANT_SQL}(?:\s*\.\s*${IDENTIFIANT_SQL})?)(?=\s|\()`,
+  "i",
+);
+
+/** Index nommé et table de l'instruction concurrente, avec leurs identifiants SQL d'origine. */
+export function indexCree(instruction: string): { nom: string; table: string } | null {
+  const creation = CREATION_INDEX_CONCURRENT.exec(instruction);
+  if (!creation) return null;
+  const cible = CIBLE_INDEX.exec(instruction.slice(creation[0].length));
+  if (!cible) throw new Error("Impossible d'identifier la cible de CREATE INDEX CONCURRENTLY.");
+  return { nom: cible[1]!, table: cible[2]! };
+}
+
+async function lireIndex(client: PoolClient, index: { nom: string; table: string }) {
+  const { rows } = await client.query<{ invalide: boolean; suppression: string }>(
+    // L'index est dans le schéma de la table, qui peut être absent du search_path (p. ex. auth.invitations).
+    `SELECT NOT i.indisvalid AS invalide,
+            pg_catalog.format('DROP INDEX CONCURRENTLY IF EXISTS %I.%I', n.nspname, c.relname) AS suppression
+       FROM pg_catalog.pg_index i
+       JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+       JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+      WHERE i.indrelid = pg_catalog.to_regclass($1)
+        AND c.relname = (pg_catalog.parse_ident($2)::pg_catalog.name[])[1]`,
+    [index.table, index.nom],
+  );
+  return rows[0];
 }
 
 export interface RapportMigration {
@@ -148,17 +173,22 @@ async function appliquerFichier(client: PoolClient, f: FichierMigration, proprie
   try {
     for (const instruction of instructions(f.sql)) {
       const index = indexCree(instruction);
-      if (index) {
-        const { rows } = await client.query<{ invalide: boolean }>(
-          "SELECT NOT i.indisvalid AS invalide FROM pg_index i WHERE i.indexrelid = to_regclass($1)",
-          [index],
-        );
-        if (rows[0]?.invalide) {
-          o.log?.({ level: "warn", message: `migration ${f.fichier} : index invalide ${index} supprimé avant recréation` });
-          await avecRelance(() => client.query(`DROP INDEX CONCURRENTLY IF EXISTS ${index}`), o, f.fichier);
-        }
+      if (!index) {
+        await avecRelance(() => client.query(instruction), o, f.fichier);
+        continue;
       }
-      await avecRelance(() => client.query(instruction), o, f.fichier);
+      await avecRelance(async () => {
+        // Un CREATE interrompu peut laisser un index invalide. La relance doit le retirer avant IF NOT EXISTS.
+        const avant = await lireIndex(client, index);
+        if (avant?.invalide) {
+          o.log?.({ level: "warn", message: `migration ${f.fichier} : suppression de l'index invalide ${index.nom} avant recréation` });
+          await client.query(avant.suppression);
+        }
+        await client.query(instruction);
+        if ((await lireIndex(client, index))?.invalide !== false) {
+          throw new Error(`Migration ${f.fichier} : index ${index.nom} absent ou invalide après création.`);
+        }
+      }, o, f.fichier);
     }
     await client.query("RESET ROLE");
     await enregistrer(client);

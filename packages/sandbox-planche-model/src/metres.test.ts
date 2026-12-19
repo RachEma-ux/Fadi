@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { type Id, type Modele, ajouterRectangle, appliquer, baliserOccurrences, copier, deplacer, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreOccurrences, pousserTirer, rotation, transformer, volume } from "./geometrie-libre.js";
-import { aireMetree, csvMetre, metre, texteCopieMetre } from "./metres.js";
+import { aireMetree, BUDGET_METRE_AGENT, csvMetre, metre, metrePourAgent, texteCopieMetre } from "./metres.js";
 import { add, v3 } from "./vecteur.js";
 
 const nouvelles = (avant: Modele, apres: Modele): Id[] => Object.keys(apres.racine.faces).filter((k) => !(k in avant.racine.faces));
@@ -240,5 +240,61 @@ describe("métrés", () => {
     m = transformer(m, [tab2], echelle(v3(9, 2, 0), v3(2, 2, 2))).modele;
     expect(aireMetree(m, "materiau", [faceChene], [tab])!.aire).toBeCloseTo(6.16 * 5, 9);
     expect(aireMetree(m, "materiau", [], [tab])).toBeNull();
+  });
+});
+
+
+describe("métré Agents borné", () => {
+  it("conserve à l'identique le métré natif géoréférencé sous la borne", () => {
+    const temoin = boite(modeleVide(), { x: 700_000, y: 400_000 }, 12, 5, 3, "Bâtiment", "composant").modele;
+    const r = metrePourAgent(temoin);
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error(r.motif);
+    expect(r.unites).toBeGreaterThan(0);
+    expect(r.mesures).toEqual(metre(temoin, { portee: "tout" }));
+    expect(r.mesures.total.volume).toBeCloseTo(180);
+  });
+
+  it("accepte la borne exacte et refuse la première unité de trop, sans résultat partiel", () => {
+    const r = ajouterRectangle(modeleVide(), v3(0,0,0), v3(1,0,0), v3(0,1,0)).modele;
+    const ar = Object.values(r.racine.aretes)[0]!;
+    const temoin = (n: number): Modele => ({ ...r, racine: { ...r.racine, faces: {},
+      aretes: Object.fromEntries(Array.from({ length: n }, (_, i) => {
+        const id = "a-" + i;
+        return [id, { ...ar, id }];
+      })),
+    } });
+    expect(metrePourAgent(temoin(BUDGET_METRE_AGENT - 1))).toMatchObject({ ok: true, unites: BUDGET_METRE_AGENT });
+    expect(metrePourAgent(temoin(BUDGET_METRE_AGENT))).toEqual({
+      ok: false, motif: "budget_metres_depasse", unites: BUDGET_METRE_AGENT,
+    });
+    expect(metrePourAgent(r)).toMatchObject({ ok: true });
+  });
+
+  it("compte les occurrences et les trous sans réinitialiser la garde entre les copies", () => {
+    const t = boite(modeleVide(), { x: 0, y: 0 }, 1, 1, 1, "Composant répété", "composant");
+    const occ = t.modele.racine.occurrences[t.occurrence]!;
+    const grand: Modele = { ...t.modele, racine: { ...t.modele.racine,
+      occurrences: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => {
+        const id = "o-" + i;
+        return [id, { ...occ, id }];
+      })),
+    } };
+    expect(metrePourAgent(grand)).toMatchObject({ ok: false, motif: "budget_metres_depasse" });
+    const f = ajouterRectangle(modeleVide(), v3(0,0,0), v3(1,0,0), v3(0,1,0)).modele;
+    const face = Object.values(f.racine.faces)[0]!;
+    const trou = Array.from({ length: BUDGET_METRE_AGENT }, () => face.exterieur[0]!);
+    const long: Modele = { ...f, racine: { ...f.racine, faces: { [face.id]: { ...face, trous: [trou] } } } };
+    expect(metrePourAgent(long)).toMatchObject({ ok: false, motif: "budget_metres_depasse" });
+  });
+
+  it("annonce les imbrications au-delà de la profondeur native au lieu d'un total tronqué", () => {
+    const t = boite(modeleVide(), { x: 0, y: 0 }, 1, 1, 1, "Composant", "composant");
+    const occ = t.modele.racine.occurrences[t.occurrence]!;
+    const def = t.modele.definitions[occ.definition]!;
+    const profond: Modele = { ...t.modele, definitions: { ...t.modele.definitions,
+      [def.id]: { ...def, contenu: { ...def.contenu, occurrences: { [occ.id]: occ } } },
+    } };
+    expect(metrePourAgent(profond)).toMatchObject({ ok: false, motif: "profondeur_metres_depassee" });
   });
 });

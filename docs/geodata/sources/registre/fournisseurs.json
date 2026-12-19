@@ -1,0 +1,288 @@
+[
+  {
+    "id": "cartographie",
+    "libelle": "Cartographie générale et adresses",
+    "fournisseurs": [
+      {
+        "id": "openstreetmap",
+        "libelle": "OpenStreetMap",
+        "types": [
+          {
+            "id": "routes",
+            "libelle": "Routes",
+            "references": [
+              "GL-OSM"
+            ]
+          },
+          {
+            "id": "batiments",
+            "libelle": "Bâtiments",
+            "references": [
+              "GL-OSM"
+            ]
+          },
+          {
+            "id": "infrastructures",
+            "libelle": "Infrastructures",
+            "references": [
+              "GL-OSM"
+            ]
+          },
+          {
+            "id": "points-dinteret",
+            "libelle": "Points d’intérêt",
+            "references": [
+              "GL-OSM"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "natural-earth",
+        "libelle": "Natural Earth",
+        "types": [
+          {
+            "id": "fonds-culturels-vectoriels",
+            "libelle": "Fonds culturels vectoriels",
+            "references": [
+              "GL-NE"
+            ]
+          },
+          {
+            "id": "fonds-physiques-vectoriels",
+            "libelle": "Fonds physiques vectoriels",
+            "references": [
+              "GL-NE"
+            ]
+          },
+          {
+            "id": "fonds-raster",
+            "libelle": "Fonds raster",
+            "references": [
+              "GL-NE"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "openaddresses",
+        "libelle": "OpenAddresses",
+        "types": [
+          {
+            "id": "adresses",
+            "libelle": "Adresses"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "imagerie",
+    "libelle": "Imagerie satellite, aérienne et relief",
+    "fournisseurs": [
+      {
+        "id": "usgs-earthexplorer",
+        "libelle": "USGS EarthExplorer",
+        "types": [
+          {
+            "id": "imagerie-landsat",
+            "libelle": "Imagerie Landsat",
+            "references": [
+              "GL-LANDSAT"
+            ]
+          },
+          {
+            "id": "imagerie-sentinel-2",
+            "libelle": "Imagerie Sentinel-2"
+          },
+          {
+            "id": "modeles-delevation",
+            "libelle": "Modèles d’élévation"
+          },
+          {
+            "id": "cartes-topographiques-historiques",
+            "libelle": "Cartes topographiques historiques"
+          }
+        ]
+      },
+      {
+        "id": "opentopography",
+        "libelle": "OpenTopography",
+        "types": [
+          {
+            "id": "nuages-de-points-lidar",
+            "libelle": "Nuages de points LiDAR"
+          },
+          {
+            "id": "modeles-delevation",
+            "libelle": "Modèles d’élévation"
+          }
+        ]
+      },
+      {
+        "id": "openaerialmap",
+        "libelle": "OpenAerialMap",
+        "types": [
+          {
+            "id": "imagerie-aerienne",
+            "libelle": "Imagerie aérienne"
+          },
+          {
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "imagerie-drone",
+            "libelle": "Imagerie drone"
+          }
+        ]
+      },
+      {
+        "id": "planetary-computer",
+        "libelle": "Microsoft Planetary Computer",
+        "types": [
+          {
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "occupation-des-sols",
+            "libelle": "Occupation des sols"
+          },
+          {
+            "id": "empreintes-de-batiments",
+            "libelle": "Empreintes de bâtiments"
+          }
+        ]
+      },
+      {
+        "id": "earth-engine",
+        "libelle": "Google Earth Engine",
+        "types": [
+          {
+            "id": "imagerie-satellite",
+            "libelle": "Imagerie satellite"
+          },
+          {
+            "id": "climat",
+            "libelle": "Climat"
+          },
+          {
+            "id": "occupation-des-sols",
+            "libelle": "Occupation des sols",
+            "references": [
+              "GL-GFW"
+            ]
+          },
+          {
+            "id": "relief",
+            "libelle": "Relief"
+          }
+        ]
+      },
+      {
+        "id": "aws-open-data",
+        "libelle": "AWS Open Data Registry",
+        "types": [
+          {
+            "id": "donnees-geospatiales",
+            "libelle": "Données géospatiales"
+          },
+          {
+            "id": "meteorologie",
+            "libelle": "Météorologie"
+          },
+          {
+            "id": "observation-de-la-terre",
+            "libelle": "Observation de la Terre",
+            "references": [
+              "GL-CANOPY"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thematique",
+    "libelle": "Données thématiques, environnementales et institutionnelles",
+    "fournisseurs": [
+      {
+        "id": "nasa-sedac",
+        "libelle": "NASA SEDAC",
+        "types": [
+          {
+            "id": "population",
+            "libelle": "Population"
+          },
+          {
+            "id": "donnees-socio-economiques",
+            "libelle": "Données socio-économiques"
+          },
+          {
+            "id": "risques-et-exposition",
+            "libelle": "Risques et exposition"
+          }
+        ]
+      },
+      {
+        "id": "nasa-neo",
+        "libelle": "NASA NEO",
+        "types": [
+          {
+            "id": "atmosphere",
+            "libelle": "Atmosphère"
+          },
+          {
+            "id": "oceans",
+            "libelle": "Océans"
+          },
+          {
+            "id": "surfaces-terrestres",
+            "libelle": "Surfaces terrestres"
+          },
+          {
+            "id": "climat",
+            "libelle": "Climat"
+          }
+        ]
+      },
+      {
+        "id": "inspire",
+        "libelle": "INSPIRE",
+        "types": [
+          {
+            "id": "referentiels-territoriaux",
+            "libelle": "Référentiels territoriaux"
+          },
+          {
+            "id": "donnees-environnementales",
+            "libelle": "Données environnementales"
+          },
+          {
+            "id": "services-geographiques",
+            "libelle": "Services géographiques"
+          }
+        ]
+      },
+      {
+        "id": "data-europa",
+        "libelle": "Portail européen des données ouvertes",
+        "types": [
+          {
+            "id": "sols-esdac",
+            "libelle": "Sols (ESDAC)"
+          },
+          {
+            "id": "environnement-aee",
+            "libelle": "Environnement (AEE)"
+          },
+          {
+            "id": "donnees-publiques-europeennes",
+            "libelle": "Données publiques européennes"
+          }
+        ]
+      }
+    ]
+  }
+]

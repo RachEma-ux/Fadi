@@ -2,6 +2,9 @@
 
 ## À faire
 
+- [ ] GEO-SOURCE-687 — PR #790 : vérifier la CI de la branche et traiter les écarts ouverts du [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md),
+  faire valider les rattachements fournisseurs et vérifier les deux scénarios réels L8-A/L8-B sur le SHA déployé.
+
 - [ ] GEO-REC-01 — Recette métier par le maître d'ouvrage sur appareils physiques (GEO 12) et validation d'usage.
 - [x] GEO-OPS-01 — Outils `geodata-role` / `geodata-reference` exécutables dans l'image de production, fiches embarquées, publication d'une version préparée à la relance ; dossier `RELEASE-V1.md`.
 - [ ] GEO-PROD-00 — Phase B du déploiement (`fadi-prod-auto`) ou procédure manuelle de l'exploitant : préalable à toute mise en production (hors délégation).
@@ -116,3 +119,6 @@ Rien de bloqué dans la délégation. La production et la recette sur appareils 
 ## Critères de sortie
 
 GEO 01–13 prouvés par tests et recette sur le HEAD ; CI verte ; fusion dans `main` ; production par Release du maître d'ouvrage.
+
+- [x] GEO-SOURCE-687-MATRICE — Approbation des rattachements M01–M15, import versionné, projection consultable et conservation de la taxonomie native (lot L3).
+- [ ] GEO-SOURCE-687-ACCEPTATION — Recette sur version déployée, couche C01 marocaine et deux refus serveur en espace autorisé. Voir le [rapport](../../geodata/RECETTE-SOURCE-790.md).

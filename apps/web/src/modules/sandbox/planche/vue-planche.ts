@@ -162,11 +162,23 @@ export interface RappelsVuePlanche {
   resoudreTexture?(empreinte: string, besoin: number): Promise<{ readonly cle: string; readonly url: string } | null>;
 }
 
+/** Les buffers du relevé sont en sRGB 16 bits ; les attributs de sommet de Three attendent du linéaire. */
+function couleursLineairesNuage(rgb:Uint16Array):Float32Array {
+  return Float32Array.from(rgb, v => {
+    const s=v/65535;
+    return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;
+  });
+}
+
 /** (Cas 4, lot C4, étape 7f) Nuage posé : points (m), tranche, points choisis, boîte et poignées. */
 export interface NuageVue {
   readonly cle: string;
   readonly points: Float32Array;
   readonly tranche: Float32Array;
+  readonly couleurs?: Uint16Array;
+  readonly couleursTranche?: Uint16Array;
+  readonly polygone?: readonly Vec3[];
+  readonly fermerPolygone?: boolean;
   readonly choisis: readonly Vec3[];
   readonly altitude: number;
   readonly boite: { readonly xmin: number; readonly ymin: number; readonly xmax: number; readonly ymax: number };
@@ -466,6 +478,7 @@ export class VuePlanche {
   private facesApercuEscalier: FacesApercuEscalier | null = null;
   private readonly groupeBaieMontree = new THREE.Group();
   private marqueBaie: Etiquette[] = [];
+  private marquesContourC24: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -1161,6 +1174,11 @@ export class VuePlanche {
     return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
   }
 
+  /** Altitude (z le plus bas, m) de chaque face rendue : identité de la face par niveau (recette, revue #760). */
+  altitudesFacesRendues(): number[] {
+    return this.geometrie.faces.map((f) => Math.min(...f.exterieur.map((p) => p.z)));
+  }
+
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
   facesRendues(): number {
     return this.geometrie.faces.length;
@@ -1555,6 +1573,16 @@ export class VuePlanche {
    * poignées (glisser une poignée règle la boîte, le coin opposé reste fixe). `null` efface. Rien n'est visé par les
    * outils : l'accrochage aux points mesurés passe par le contexte des outils.
    */
+  /** Recette (#771) : identifiants des références dessinées dans la vue. */
+  referencesDessinees(): string[] {
+    return this.groupeReferences.children.flatMap((e) => (typeof e.userData["reference"] === "string" ? [e.userData["reference"] as string] : []));
+  }
+
+  /** Recette (#771) : un nuage de points est-il posé dans la vue ? */
+  nuageDessine(): boolean {
+    return this.nuage !== null;
+  }
+
   poserNuage(n: NuageVue | null): void {
     this.nuage = n;
     this.dessinerNuage(n?.boite ?? null);
@@ -1578,17 +1606,21 @@ export class VuePlanche {
       this.geometrieNuage?.geometrie.dispose();
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(n.points, 3));
+      if(n.couleurs?.length===n.points.length)g.setAttribute("color",new THREE.BufferAttribute(couleursLineairesNuage(n.couleurs),3));
       g.computeBoundingSphere();
       this.geometrieNuage = { cle: n.cle, geometrie: g };
     }
-    const tous = new THREE.Points(this.geometrieNuage.geometrie, new THREE.PointsMaterial({ color: COULEUR_HORS_CONTEXTE, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
+    const avecCouleurs = this.geometrieNuage.geometrie.hasAttribute("color");
+    const tous = new THREE.Points(this.geometrieNuage.geometrie, new THREE.PointsMaterial({ color: avecCouleurs ? "#ffffff" : COULEUR_HORS_CONTEXTE, vertexColors: avecCouleurs, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
     tous.renderOrder = 1;
     tous.name = "nuage";
     this.groupeNuage.add(tous);
     if (n.tranche.length >= 3) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(n.tranche, 3));
-      const tranche = new THREE.Points(g, new THREE.PointsMaterial({ color: COULEUR_CONTEXTE, size: 3, sizeAttenuation: false, depthTest: false }));
+      const trancheEnCouleurs=n.couleursTranche?.length===n.tranche.length;
+      if(trancheEnCouleurs)g.setAttribute("color",new THREE.BufferAttribute(couleursLineairesNuage(n.couleursTranche!),3));
+      const tranche = new THREE.Points(g, new THREE.PointsMaterial({ color: trancheEnCouleurs ? "#ffffff" : COULEUR_CONTEXTE, vertexColors: trancheEnCouleurs, size: 3, sizeAttenuation: false, depthTest: false }));
       tranche.renderOrder = 3;
       tranche.name = "nuage-tranche";
       this.groupeNuage.add(tranche);
@@ -1612,7 +1644,20 @@ export class VuePlanche {
       poignees.name = "nuage-poignees";
       this.groupeNuage.add(poignees);
     }
+    if(n.polygone && n.polygone.length>=2){
+      const geo=new THREE.BufferGeometry().setFromPoints(n.polygone.map(v3));
+      const mat=new THREE.LineDashedMaterial({color:COULEUR_SELECTION,dashSize:.12,gapSize:.08,depthTest:false});
+      const ligne=n.fermerPolygone?new THREE.LineLoop(geo,mat):new THREE.Line(geo,mat);
+      ligne.computeLineDistances();ligne.name="nuage-polygone";ligne.renderOrder=4;
+      this.groupeNuage.add(ligne);
+    }
     this.rendre();
+  }
+
+  /** Recette : nombre d'attributs RGB effectivement utilisés dans la vue native. */
+  couleursNuageAffichees():{nuage:number;tranche:number}{
+    const compter=(nom:string)=>(this.groupeNuage.getObjectByName(nom) as THREE.Points|undefined)?.geometry.getAttribute("color")?.count??0;
+    return {nuage:compter("nuage"),tranche:compter("nuage-tranche")};
   }
 
   /** Recette : coins de la boîte du nuage à l'écran (px), ou `null` sans poignées. */
@@ -2523,6 +2568,21 @@ export class VuePlanche {
     this.rendre();
   }
 
+  poserMarquesContourC24(points: readonly { readonly point: Vec3; readonly titre: string }[]): void {
+    for (const x of this.marquesContourC24) x.el.remove();
+    this.marquesContourC24 = points.map(({point,titre}) => {
+      const el=document.createElement("div");
+      el.className="planche-marque-baie";
+      el.dataset["plancheContourOuvert"]=titre;
+      el.textContent=titre;
+      el.setAttribute("aria-hidden","true");
+      el.style.pointerEvents="none";
+      this.etiquettesDom.append(el);
+      return {el,point};
+    });
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -2539,7 +2599,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesContourC24, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
@@ -3313,6 +3373,16 @@ export class VuePlanche {
 
   /** Hauteur d'œil (m) : altitude de la caméra. */
   /** Position de la caméra et champ de vision (instrumentation de la recette). */
+  /** Plan de découpe avant de la caméra de la vue (mètres) : l'export vectoriel de la vue courante coupe au même endroit. */
+  distanceProche(): number {
+    return this.camera.near;
+  }
+
+  /** Vecteur haut de la caméra de la vue (+Z, ou +Y après Dessus / Dessous) : l'export vectoriel garde la même orientation. */
+  hautCamera(): Vec3 {
+    return { x: this.camera.up.x, y: this.camera.up.y, z: this.camera.up.z };
+  }
+
   etatCamera(): { position: Vec3; cible: Vec3; champDeVision: number; projection: "perspective" | "parallele" } {
     // En projection parallèle (émulée par une caméra éloignée à champ de 1°), la position rendue est celle de la caméra
     // en perspective équivalente : les scènes enregistrent des positions à l'échelle du modèle et se rappellent exactement.

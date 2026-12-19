@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { STUDIO_TOOLS } from "@parcours/atelier-model";
 import { ErreurMoteur, GestionnaireRessources, type OptionsGestionnaire } from "./gestionnaire-ressources";
+import { ErreurMoteur as ErreurMoteurNoyau } from "../../../lib/calcul/gestionnaire-ressources";
+import type { IdMoteur } from "./moteurs";
 
 function banc(o: Partial<OptionsGestionnaire> = {}) {
   let t = 0;
@@ -153,5 +155,20 @@ describe("Cycle d'activation des outils et des moteurs (B.3-01 à B.3-05, B.3-08
     expect(g.instantaneEtats()).not.toBe(avant);
     expect(vu).toHaveBeenCalled();
     expect(g.journal.map((e) => e.type)).toEqual(expect.arrayContaining(["chargement", "initialise", "outil-actif"]));
+  });
+});
+
+describe("ErreurMoteur de Studio (contrat public, revue de Codex D sur #770)", () => {
+  it("garde le type IdMoteur et la même classe que le noyau", () => {
+    const e: unknown = new ErreurMoteurNoyau("echec-chargement", "planche-2d", "x");
+    expect(e instanceof ErreurMoteur).toBe(true);
+    if (e instanceof ErreurMoteur) expectTypeOf(e.moteur).toEqualTypeOf<IdMoteur | null>();
+  });
+
+  it("garde les statiques d'Error et le prototype typé sur le constructeur exporté", () => {
+    expectTypeOf(ErreurMoteur.prototype.moteur).toEqualTypeOf<IdMoteur | null>();
+    expectTypeOf(ErreurMoteur.captureStackTrace).toEqualTypeOf(Error.captureStackTrace);
+    expect(ErreurMoteur).toBe(ErreurMoteurNoyau);
+    expect(typeof ErreurMoteur.captureStackTrace).toBe("function");
   });
 });

@@ -10,11 +10,14 @@
  *  2. ci-dessous, les fonctions de réseau, de stockage et de chargement de code sont retirées avant de lancer le script
  *     (seul moyen en développement, où le fichier est servi sans cette politique).
  */
-import { executerScript, type Modele, type ResultatScript } from "@parcours/sandbox-planche-model";
+import { executerScript,simulerPropositionAgent,type DemandePropositionAgent, type Modele, type ResultatScript } from "@parcours/sandbox-planche-model";
 import { RETIRES, fermerLecteurs, retirer } from "./isolement-worker";
 
 export interface DemandeScript {
   readonly code: string;
+  /** F23.4 : le script déclaré est relu en commandes natives, sans passage à Function. */
+  readonly scriptAgent?: {readonly demande:DemandePropositionAgent;readonly version:number};
+
   readonly modele: Modele;
   readonly selection: readonly string[];
   readonly dans?: string;
@@ -29,6 +32,18 @@ porte.onmessage = (e) => {
   porte.onmessage = null;
   const { code, modele, selection, dans } = e.data;
   for (const nom of RETIRES) retirer(nom);
+  const agent=e.data.scriptAgent;
+  if(agent){
+    fermerLecteurs();
+    const p=agent.demande?.script!==undefined?simulerPropositionAgent(modele,agent.version,agent.demande):null;
+    if(!p?.ok){
+      const motif=p&&!p.ok?p.raison:"invalide";
+      repondre({journal:[],crees:[],modele:null,erreur:{cle:"execution",args:{motif},message:motif,ligne:null}});
+      return;
+    }
+    repondre({journal:[],crees:p.bilan.crees,modele:p.modele,erreur:null});
+    return;
+  }
   const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), avantExecution: fermerLecteurs });
   repondre({ journal: r.journal, crees: r.crees, erreur: r.erreur, modele: r.modele === modele ? null : r.modele });
 };

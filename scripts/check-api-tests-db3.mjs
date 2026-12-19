@@ -25,6 +25,7 @@ export const GUARD_REFUSAL = 'Test database refused: TARGET_REQUIRED';
 /** Suites qui exigent une base attestée : non exécutées tant que DB-3 reste fermé. */
 export const DB3_PENDING_SUITES = Object.freeze([
   'src/app.test.ts',
+  'src/lib/retention-technique.db3.test.ts',
   'src/routes/atelier-automatisation-p2.test.ts',
   'src/routes/atelier-bois-tolerie.test.ts',
   'src/routes/atelier-commands.test.ts',
@@ -40,6 +41,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/geodata-colorgram.test.ts',
   'src/routes/geodata-emplacements.test.ts',
   'src/routes/geodata-prix.test.ts',
+  'src/routes/geodata-regroupements.test.ts',
   'src/routes/geodata-sites.test.ts',
   'src/routes/geodata-terrain-fond-mondial.test.ts',
   'src/routes/geodata-terrain-services.test.ts',

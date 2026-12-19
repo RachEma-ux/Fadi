@@ -1,0 +1,33 @@
+.sandbox-planche .planche-blender {
+  position: absolute;
+  z-index: 8;
+  inset-block-start: 3rem;
+  inset-inline-end: 3.75rem;
+  inline-size: min(24rem, calc(100% - 7rem));
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+}
+.sandbox-planche .planche-blender form input {
+  max-inline-size: 10rem;
+}
+@media (max-width: 640px) {
+  .sandbox-planche .planche-blender {
+    inset-inline: .5rem;
+    inline-size: auto;
+  }
+}
+
+/* F23.R : images locales, même contenu dans le panneau ancré et dans le portail. */
+.planche-blender-gardees {
+  margin-block: 12px 4px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+.planche-blender-gardees h3 { margin: 0; font-size: 1em; }
+.planche-blender-gardees article { padding: 7px; margin-block: 5px; border: 1px solid var(--line); border-radius: 6px; }
+.planche-blender-gardees figure { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 5px; }
+.planche-blender-gardees figure img { width: 84px; max-width: 100%; height: auto; object-fit: contain; }
+.planche-blender-gardees .planche-blender-garde-ouverte img { width: 100%; max-height: 40vh; }
+.planche-blender-garde-commandes { display: flex; flex-wrap: wrap; gap: 6px; }

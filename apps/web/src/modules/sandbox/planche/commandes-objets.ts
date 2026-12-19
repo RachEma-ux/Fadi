@@ -140,6 +140,28 @@ export interface CommandeVolume {
 }
 export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume", ...depuisRegistre("finaliser-volume"), libelle: "planche.volume.finaliser.operation", court: "planche.volume.finaliser" };
 
+/**
+ * F04.2 (revue #761) : gestes de la liste « Opérations du volume » (Info entité). Ce sont des actions, pas des réglages :
+ * chacune est une commande (icône propre, entrée Outils ▾, raccourci de la porte Modification) qui agit sur la ligne
+ * courante de la liste ; les contrôles de chaque ligne appellent la même commande.
+ */
+export type IdCommandeListeVolume = "changer-operation-volume" | "activer-operation-volume" | "monter-operation-volume" | "descendre-operation-volume" | "annuler-recalcul-volume";
+export interface CommandeListeVolume {
+  readonly id: IdCommandeListeVolume;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+const listeVolume = (id: IdCommandeListeVolume, libelle: CleMessage): CommandeListeVolume => ({ id, ...depuisRegistre(id), libelle });
+export const COMMANDES_LISTE_VOLUME: readonly CommandeListeVolume[] = [
+  listeVolume("changer-operation-volume", "planche.volume.commande.changer"),
+  listeVolume("activer-operation-volume", "planche.volume.commande.activer"),
+  listeVolume("monter-operation-volume", "planche.volume.commande.monter"),
+  listeVolume("descendre-operation-volume", "planche.volume.commande.descendre"),
+  listeVolume("annuler-recalcul-volume", "planche.volume.commande.annuler"),
+];
+export const commandeListeVolume = (id: IdCommandeListeVolume): CommandeListeVolume => COMMANDES_LISTE_VOLUME.find((c) => c.id === id)!;
+
 
 /**
  * Commandes du Navigateur (Objets O-4) : Nouveau groupe vide, Déplacer vers un groupe…, Renommer. Leur barre est celle du
@@ -569,7 +591,7 @@ export function disponibiliteMur(_id: IdCommandeMur, s: { readonly aretes: numbe
  * Plan vectoriel (cas 4 du catalogue, étape 5) : ouvrir le panneau, exporter le SVG, rafraîchir l'aperçu, aller aux
  * motifs de hachure, en créer, en importer d'un fichier .pat, en supprimer (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "exporter-facades-communes" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
+export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "exporter-facades-communes" | "poser-facades-feuille" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
 export interface CommandePlan {
   readonly id: IdCommandePlan;
   readonly picto: Pictogramme;
@@ -577,13 +599,14 @@ export interface CommandePlan {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "exporter-facades-communes", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
+export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "exporter-facades-communes", "poser-facades-feuille", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir, rafraîchir et aller aux motifs toujours ; exporter avec un dessin ; modifier les motifs hors lecture. */
 export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: boolean; readonly motifChoisi: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "plan-vectoriel" || id === "rafraichir-plan" || id === "motifs-hachure") return { disponible: true, motif: null };
   if (id === "exporter-plan-svg" || id === "exporter-facades-communes") return s.dessin ? { disponible: true, motif: null } : { disponible: false, motif: "planche.plan.motif.vide" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "poser-facades-feuille") return { disponible: true, motif: null };
   if (id === "supprimer-motif" && !s.motifChoisi) return { disponible: false, motif: "planche.plan.motif.choisi" };
   return { disponible: true, motif: null };
 }
@@ -592,7 +615,7 @@ export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: bool
  * Feuilles (cas 4 du catalogue, étape 6) : ouvrir le panneau, créer et supprimer une feuille, ajouter et supprimer une
  * fenêtre de vue, exporter la feuille ou le jeu coché en PDF vectoriel (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole" | "installer-trio" | "preparer-jeu-trio";
+export type IdCommandeFeuille = "feuilles" | "fiche-objet" | "habiller-feuille" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole" | "installer-trio" | "preparer-jeu-trio";
 export interface CommandeFeuille {
   readonly id: IdCommandeFeuille;
   readonly picto: Pictogramme;
@@ -600,7 +623,7 @@ export interface CommandeFeuille {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole", "installer-trio", "preparer-jeu-trio"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
+export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "fiche-objet", "habiller-feuille", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole", "installer-trio", "preparer-jeu-trio"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; exporter avec une feuille (ou des feuilles cochées) ; modifier hors lecture. */
 export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean; readonly planTrio?: boolean; readonly feuilleVide?: boolean }): Disponibilite {
@@ -608,7 +631,7 @@ export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuill
   if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite" || id === "imprimer-feuille" || id === "echelle-vraie") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if (id === "exporter-jeu-pdf") return s.cochees > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.cochees" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if ((id === "supprimer-feuille" || id === "ajouter-fenetre" || id === "profil-en-long") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if ((id === "supprimer-feuille" || id === "ajouter-fenetre" || id === "profil-en-long" || id === "habiller-feuille") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if ((id === "supprimer-fenetre" || id === "proposer-echelle-format" || id === "lier-fenetres") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
   if (id === "lier-fenetres" && !s.liable) return { disponible: false, motif: "planche.feuilles.motif.lier" };
   if (id === "extraire-detail" && !s.derivable) return { disponible: false, motif: "planche.feuilles.motif.detail" };
@@ -1265,7 +1288,7 @@ export function disponibiliteLot(id: IdCommandeLot, s: { readonly jeu: boolean; 
  * Nuage de points (cas 4, lot C4, étape 7f : D10-F23a-009) : un panneau ; ajuster un plan exige trois points mesurés
  * choisis au moins. Rien n'est écrit dans le dessin : permis en lecture seule.
  */
-export type IdCommandeNuage = "nuage" | "ajuster-plan-nuage";
+export type IdCommandeNuage = "nuage" | "ajuster-plan-nuage" | "plan-travail-nuage" | "poser-face-nuage";
 export interface CommandeNuage {
   readonly id: IdCommandeNuage;
   readonly picto: Pictogramme;
@@ -1273,7 +1296,7 @@ export interface CommandeNuage {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
+export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage", "plan-travail-nuage", "poser-face-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
 
 /**
  * Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) : une commande, toujours disponible ; elle associe l'appareil
@@ -1423,7 +1446,7 @@ export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-com
  * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
  */
 export interface CommandeAgents {
-  readonly id: "agents" | "propositions";
+  readonly id: "agents" | "propositions" | "blender";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1431,6 +1454,7 @@ export interface CommandeAgents {
 export const COMMANDES_AGENTS = [
   { id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" },
   { id: "propositions", ...depuisRegistre("propositions"), libelle: "panneau.propositions" },
+  { id: "blender", ...depuisRegistre("blender"), libelle: "planche.blender.titre" },
 ] as const satisfies readonly CommandeAgents[];
 
 /**
@@ -1553,9 +1577,14 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "decliner-coloris", ...depuisRegistre("decliner-coloris"), libelle: "planche.coloris.commande" },
 ];
 
-export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
+export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number; readonly plan?: boolean; readonly lecture?: boolean }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
+  // Poser le plan ajusté écrit dans le dessin (plan de travail ou face) : un plan ajusté courant, hors lecture seule.
+  if (id === "plan-travail-nuage" || id === "poser-face-nuage") {
+    if (s.lecture) return { disponible: false, motif: "planche.nuage.motif.lecture" };
+    return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.plan" };
+  }
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
 }
 

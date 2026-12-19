@@ -38,7 +38,7 @@ export const COLONNES_VERSION = `v.id AS version_id, v.libelle, v.empreinte, v.u
 
 /**
  * Catalogue et recherche présentent, pour chaque source, sa version publiée la plus récente ; les versions précédentes
- * restent servies (tuiles, table, fiches) aux cartes et analyses qui les référencent (INV-07).
+ * restent servies aux cartes et analyses ainsi qu’à la consultation explicite de leur identifiant (INV-07).
  */
 const DERNIERE_VERSION = (alias: string, parametreEspace: string) =>
   `NOT EXISTS (SELECT 1 FROM geodata_versions vr WHERE vr.source_id = ${alias}.source_id AND ${VERSION_CONSULTABLE("vr", parametreEspace)} AND vr.publiee_le > ${alias}.publiee_le)`;
@@ -103,17 +103,31 @@ export async function coucheConsultable(espaceId: string, coucheId: string) {
 consultationRouter.get("/catalogue", async (req, res) => {
   const espaceId = await espaceDe(req);
   const q = typeof req.query["q"] === "string" ? req.query["q"].trim().slice(0, 80).toLowerCase() : "";
+  const version = req.query["version"] ?? null;
+  const debut = Number(req.query["debut"] ?? 0);
+  if ((version !== null && (typeof version !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(version))) ||
+      !Number.isSafeInteger(debut) || debut < 0) return erreur(res, 400, "invalid_input", "Paramètres de catalogue invalides.");
   const lignes = await requete(
-    `SELECT ${COLONNES_COUCHE} FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
+    `SELECT ${COLONNES_COUCHE},
+            ARRAY(SELECT DISTINCT f.code FROM geodata_disponibilite_fiches lien
+                    JOIN geodata_registre_sous_familles sf ON sf.code = lien.sous_famille AND sf.retire_le IS NULL
+                    JOIN geodata_registre_familles f ON f.code = sf.famille AND f.retire_le IS NULL
+                   WHERE lien.fiche_cle = s.cle AND lien.retire_le IS NULL
+                     AND s.espace_id IS NULL AND v.espace_id IS NULL ORDER BY f.code) AS familles
+       FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
       WHERE ${VERSION_CONSULTABLE("v", "$1")}
-        AND ${DERNIERE_VERSION("v", "$1")}
+        AND (($3::text IS NULL AND ${DERNIERE_VERSION("v", "$1")}) OR v.id::text = $3)
         AND ($2 = '' OR lower(c.titre || ' ' || s.titre || ' ' || s.theme || ' ' || s.producteur) LIKE '%' || $2 || '%')
-      ORDER BY (v.espace_id IS NOT NULL), s.theme, c.titre LIMIT 200`,
-    [espaceId, q],
+      ORDER BY (v.espace_id IS NOT NULL), s.theme, c.titre, c.id LIMIT 201 OFFSET $4`,
+    [espaceId, q, version, debut],
   );
-  const ind = await indicateursDe(lignes.map((l) => l["couche_id"] as string));
+  const page = lignes.slice(0, 200);
+  const ind = await indicateursDe(page.map((l) => l["couche_id"] as string));
   // Versions plus récentes publiées pour une même source : signalées, jamais substituées (INV-07).
-  res.json({ couches: lignes.map((l) => lireCouche(l, ind.get(l["couche_id"] as string) ?? [])) });
+  res.json({
+    couches: page.map((l) => ({ ...lireCouche(l, ind.get(l["couche_id"] as string) ?? []), familles: l["familles"] })),
+    suivant: lignes.length > page.length ? debut + page.length : null,
+  });
 });
 
 consultationRouter.get("/couches/:id", async (req, res) => {

@@ -16,7 +16,7 @@ import type { IssueEnvoi, PlancheServeur } from "./planches-client";
 export type EtatServeur =
   | { readonly genre: "inconnu" }
   | { readonly genre: "envoi" }
-  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string }
+  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   | { readonly genre: "attente" }
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
   | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
@@ -64,7 +64,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
         d.envoye?.(id, demande.nom, demande.modele);
         await d.ecrireVersions(v).catch(() => undefined);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
-        if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe });
+        if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe, ...(issue.incarnation ? { incarnation: issue.incarnation } : {}) });
         break;
       case "conflit":
         bloquees.set(id, "conflit");
@@ -127,6 +127,23 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {
       return (await lesVersions())[id] ?? 0;
+    },
+    /**
+     * Adoption d'un résultat du serveur en une seule transition (contre-revue #767, cc55cc88) : dans la file des envois,
+     * sans attente entre les deux, `poser` (qui contrôle le dessin ouvert et y pose le résultat) puis l'avancement de la
+     * version connue. Un geste antérieur (envoi en attente, conflit, refus) ou un `poser` qui refuse : rien n'avance, la
+     * version reste l'ancienne et le prochain envoi tombe en conflit au lieu de remplacer le résultat en silence.
+     */
+    adopterSi(id: string, version: number, poser: () => boolean): Promise<boolean> {
+      const issue = file.then(async () => {
+        const v = await lesVersions();
+        if (enAttente.has(id) || bloquees.has(id) || !poser()) return false;
+        v[id] = version;
+        await d.ecrireVersions(v).catch(() => undefined);
+        return true;
+      });
+      file = issue.then(() => undefined, () => undefined);
+      return issue;
     },
     /**
      * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la

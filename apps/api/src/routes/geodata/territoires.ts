@@ -38,6 +38,34 @@ territoiresRouter.get("/territoires", async (_req, res) => {
   });
 });
 
+territoiresRouter.get("/territoires/contours-pays", async (_req, res) => {
+  const pays = await requete<{ code: string; geometrie: string; attributions: string[]; centre: [number, number] }>(
+    `WITH niveaux AS (
+       SELECT t.*, min(t.rang) OVER (PARTITION BY t.pays) AS premier_rang FROM ${T} t
+     ), contours AS (
+       SELECT t.pays AS code, ST_SimplifyPreserveTopology(ST_Union(t.geom), 0.02) AS geom,
+              array_agg(DISTINCT v.attribution) AS attributions
+         FROM niveaux t JOIN geodata_versions v ON v.id = t.version_id
+        WHERE t.rang = t.premier_rang GROUP BY t.pays
+     )
+     SELECT code, ST_AsGeoJSON(geom, 5) AS geometrie, attributions,
+            json_build_array(ST_X(centre), ST_Y(centre)) AS centre
+       FROM contours CROSS JOIN LATERAL (SELECT ST_PointOnSurface(geom) AS centre) p ORDER BY code`);
+  res.json({ pays: pays.map((p) => ({ ...p, geometrie: JSON.parse(p.geometrie) as unknown })) });
+});
+
+territoiresRouter.get("/territoires/point", async (req, res) => {
+  const lon = typeof req.query["lon"] === "string" ? Number(req.query["lon"]) : NaN;
+  const lat = typeof req.query["lat"] === "string" ? Number(req.query["lat"]) : NaN;
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+    return erreur(res, 400, "invalid_input", "Coordonnées lon / lat attendues (WGS 84).");
+  }
+  const pays = await requete<{ code: string }>(
+    `SELECT DISTINCT p.code FROM ${T} t JOIN geodata_pays p ON p.code = t.pays
+     WHERE ST_Intersects(t.geom, ST_SetSRID(ST_MakePoint($1, $2), 4326)) ORDER BY p.code LIMIT 2`, [lon, lat]);
+  res.json({ pays: pays.length === 1 ? pays[0]?.code : null });
+});
+
 const emprise = "json_build_array(ST_XMin(e), ST_YMin(e), ST_XMax(e), ST_YMax(e))";
 
 /**

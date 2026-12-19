@@ -163,7 +163,7 @@ async function traiterPrise(c: PoolClient, o: OptionsTravailleur, prise: { id: s
     return maj.rowCount ? "annulee" : "supplantee";
   }
   // Porte réévaluée côté serveur : une activation révoquée, une fiche modifiée ou un droit retiré arrête tout.
-  const verdict = await evaluerEnBase(c, demandeDe(plan), o.resoudre);
+  const verdict = await evaluerEnBase(c, demandeDe(plan), o.resoudre, plan.espace_fournisseur_id ? { id: plan.espace_fournisseur_id, exige: true } : undefined);
   if (!verdict.admissible) return echouer(c, prise.id, jeton, plan.id, acteur, `Conditions qui ne tiennent plus : ${verdict.motifs.join(", ")}.`, verdict.motifs);
   const fiche = o.resoudre({ type: plan.cible_type, fiche: plan.cible_fiche });
   const refus = (o.garde ?? gardePorteePrivee)(plan, fiche);

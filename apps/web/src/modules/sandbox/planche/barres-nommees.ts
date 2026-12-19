@@ -3,7 +3,8 @@
  * la revue des barres) : la liste « Outils » ne déplie plus la même barre sous chaque outil. Chaque barre est un objet
  * nommé, montré une seule fois dans la section « Barres d'outils » :
  * - les barres **livrées** : « Premiers pas » (jeu de départ) et une barre par objet de `barres-outils.ts` (Sélection,
- *   Arêtes, Surfaces, Volumes, Solides, Matière, Guides, Annotations, Caméra), avec leurs sections ① ② ③ ;
+ *   Arêtes, Surfaces, Volumes, Solides, Matière, Guides, Annotations, Caméra), avec leurs sections ① ② ③, puis « Agents »
+ *   (commandes de la boîte Agents : Agents, Propositions, Blender) ;
  * - les barres **personnelles** (« Mes barres ») : les regroupements nommés du compte (`PreferencesSandbox`), composés
  *   d'outils et de commandes dans l'ordre choisi.
  *
@@ -48,6 +49,10 @@ export const PREMIERS_PAS: readonly (readonly string[])[] = [
   ["metre", "cotation", "plan-de-coupe", "orbite"],
 ];
 
+/** Barre livrée « Agents » (F23, revue de #767 et D-202) : les commandes de la boîte Agents, dont Blender. */
+export const ID_BARRE_AGENTS = "agents";
+export const COMMANDES_BARRE_AGENTS: readonly string[] = ["agents", "propositions", "blender"];
+
 /** Section d'une barre nommée : clés d'entrées du registre (`outil:<id>`, `commande:<id>`), dans l'ordre affiché. */
 export interface SectionNommee {
   readonly cle: string;
@@ -87,7 +92,13 @@ export function barresLivrees(masquees: ReadonlySet<string> = new Set()): BarreN
   }))
     // Une barre dont aucun outil propre n'est offert (Solides sans l'extension « Volumes ») n'est pas proposée.
     .filter((b) => Object.entries(OBJET_DE).some(([outil, objet]) => idBarreObjet(objet) === b.id && offert(`outil:${outil}`, masquees)));
-  return [premiers, ...objets];
+  const agents: BarreNommee = {
+    id: ID_BARRE_AGENTS,
+    origine: "livree",
+    nomCle: "outils.barre.nom.agents",
+    sections: [{ cle: "agents", entrees: COMMANDES_BARRE_AGENTS.map((id) => `commande:${id}`).filter((c) => offert(c, masquees)) }],
+  };
+  return [premiers, ...objets, agents];
 }
 
 /** Barres personnelles : un regroupement du compte = une barre, dans l'ordre de ses entrées. */

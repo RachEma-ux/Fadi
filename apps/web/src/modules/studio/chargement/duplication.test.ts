@@ -47,6 +47,12 @@ describe("TR-EX-041 — détecteur de duplication en octets", () => {
     expect(detecterDuplications([studio, atelier]).duplications[0]!.admise).toBe(DUPLICATIONS_ADMISES[0]!.motif);
     expect(detecterDuplications([studio, { ...studio }]).duplications).toEqual([]);
     expect(detecterDuplications([studio, { fichier: "/assets/index-EF56.js", nature: "principal", modules: [occt] }]).violations).toHaveLength(1);
+    // Chargeur manifold de la Planche (fil principal) et du Worker de recalcul des volumes (F04.4) : admis ; ailleurs, refusé.
+    const manifold = { id: `${R}/node_modules/manifold-3d/manifold.js`, octets: 81_596 };
+    const planche = { fichier: "/assets/manifold-CdlE.js", nature: "principal" as const, modules: [manifold] };
+    const recalcul = { fichier: "/assets/manifold-boHD.js", nature: "worker" as const, modules: [manifold] };
+    expect(detecterDuplications([planche, recalcul]).duplications[0]!.admise).toBe(DUPLICATIONS_ADMISES[1]!.motif);
+    expect(detecterDuplications([planche, { ...recalcul, fichier: "/assets/index-EF56.js" }]).violations).toHaveLength(1);
     expect(moduleRelatif(`${R}/node_modules/three/x.js?worker`)).toBe("node_modules/three/x.js");
     expect(moduleRelatif("\0vite/preload-helper")).toBeNull();
   });

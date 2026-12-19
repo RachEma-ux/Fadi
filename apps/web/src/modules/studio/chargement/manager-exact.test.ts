@@ -56,10 +56,14 @@ describe("TR-EX-032 — le Manager ne calcule ni ne valide la géométrie (espio
   });
 
   it("le Manager n'importe ni le modèle, ni le noyau exact, ni un Worker : son seul import est la table des moteurs", () => {
+    // ADR-COMPUTE-01 (lot B4, C05) : le cycle neutre vit dans lib/calcul et n'importe rien ; le Manager de Studio n'y
+    // ajoute que sa table des moteurs (catalogue injecté).
+    const imports = (f: string) => [...f.matchAll(/^import[^"']*["']([^"']+)["']/gm)].map((m) => m[1]);
     const source = readFileSync(new URL("./gestionnaire-ressources.ts", import.meta.url), "utf8");
-    const imports = [...source.matchAll(/^import[^"']*["']([^"']+)["']/gm)].map((m) => m[1]);
-    expect(imports).toEqual(["./moteurs"]);
-    expect(source).not.toMatch(/new Worker|applyStudioCommands|validateStudioDocument|studioMesh3d|executer\(|tessell/);
+    const neutre = readFileSync(new URL("../../../lib/calcul/gestionnaire-ressources.ts", import.meta.url), "utf8");
+    expect(imports(source)).toEqual(["../../../lib/calcul/gestionnaire-ressources", "./moteurs"]);
+    expect(imports(neutre)).toEqual([]);
+    for (const s of [source, neutre]) expect(s).not.toMatch(/new Worker|applyStudioCommands|validateStudioDocument|studioMesh3d|executer\(|tessell/);
   });
 
   it("témoin : le modèle, lui, valide (refus d'un booléen mal formé) — la validation canonique reste au modèle et au serveur", () => {

@@ -271,7 +271,7 @@ export interface Scene {
  */
 export interface CorrespondanceImport {
   readonly id: Id;
-  readonly format: "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds";
+  readonly format: "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
   readonly fichier: string;
   readonly metresParUnite: number;
 }
@@ -542,6 +542,9 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
+  readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
+  readonly facade?: import("./facades-communes.js").FacadePlacee;
   readonly id: string;
   /** Scène de la Planche ; `null` = vue de dessus. */
   readonly scene: Id | null;
@@ -640,6 +643,8 @@ export interface ElevationVue {
  * vide reste vide), fenêtres de vue. Préfixe « k ».
  */
 export interface Feuille {
+  /** F10.C2.2 : dessins indépendants des vues, dans le repère papier de la feuille. */
+  readonly habillages?: readonly import("./habillage-feuille.js").HabillageFeuille[];
   readonly id: Id;
   readonly numero: string;
   readonly nom: string;

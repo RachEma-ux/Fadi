@@ -54,6 +54,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run db:migrate
       - run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - name: Start production application
         run: |
           nohup node apps/api/dist/server.js > api.log 2>&1 &

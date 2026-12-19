@@ -15,10 +15,11 @@ export interface PlancheServeur {
   readonly nom: string;
   readonly version: number;
   readonly modifieLe: string;
+  readonly incarnation?: string;
 }
 
 export type IssueEnvoi =
-  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string }
+  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   /** Enregistrée ailleurs entre-temps (`serveur`), ou retirée du serveur (`null`) : rien n'a été écrit. */
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null }
   /** Refus du serveur après relecture : champ fautif, ou opération d'extension refusée. */
@@ -31,8 +32,9 @@ const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 export function lireFichePlanche(v: unknown): PlancheServeur | null {
   if (!estObjet(v)) return null;
-  const { id, nom, version, modifieLe } = v;
-  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe } : null;
+  const { id, nom, version, modifieLe, incarnation } = v;
+  const edition = typeof incarnation === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(incarnation) ? { incarnation } : {};
+  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe, ...edition } : null;
 }
 
 async function appeler(adresse: string, init?: RequestInit): Promise<Response | null> {
@@ -73,7 +75,7 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   const b = estObjet(rep) ? rep : {};
   if (r.ok) {
     const f = lireFichePlanche(rep);
-    return f ? { genre: "enregistre", version: f.version, modifieLe: f.modifieLe } : { genre: "hors-ligne" };
+    return f ? { genre: "enregistre", version: f.version, modifieLe: f.modifieLe, ...(f.incarnation ? { incarnation: f.incarnation } : {}) } : { genre: "hors-ligne" };
   }
   if (r.status === 409 && b["error"] === "conflit") return { genre: "conflit", serveur: lireFichePlanche(b["serveur"]) };
   if (r.status === 409 && b["error"] === "limite") return { genre: "limite" };

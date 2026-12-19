@@ -156,3 +156,10 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
     expect(COMMANDES_TROIS_TEMPS.every((e) => routeeParLeRegistre(e))).toBe(true);
   });
 });
+
+it("route la commande Blender depuis le registre natif", () => {
+  const blender = REGISTRE_COMMANDES.find(c => c.id === "blender")!;
+  expect(blender.libelle).toBe("planche.blender.titre");
+  expect(COMMANDES_TROIS_TEMPS).toContain(blender);
+  expect(troisTemps(blender.raccourci)?.touche).toBe("B");
+});
