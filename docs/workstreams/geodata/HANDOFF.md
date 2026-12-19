@@ -15,6 +15,16 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Source #687, PR #790, branche `feat/687-geodata-source` (9 décembre 2026)** : reprise du guide au SHA `cc7553a3`.
+  Quatre vues, globe MapLibre alimenté par le découpage autorisé, guide FR/EN, lecture des regroupements importés
+  et liens de la matrice aux fiches avec conservation des filtres. Catalogue de 13
+  fournisseurs et préférences révisées par espace. Les offres livrées restent documentaires. La porte SU-5 des futurs
+  rattachements explicites exige préférence, couverture locale vérifiée et contrôles habituels à la préparation, à
+  l’autorisation, au lancement et dans le travailleur. Voir `STATUS.md`.
+- Prochaines preuves Source : revue coordonnée par Claude, CI du SHA courant, contrôle de la version déployée et
+  L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La maquette jointe a l’empreinte validée.
+  Le [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md) indique les écarts constatés et la portée des preuves locales.
+
 - Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
   `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
   Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.
@@ -302,6 +312,19 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
   nouvelle valeur de `territoire_declare` reste « indéterminée » (candidat) tant qu'elle n'est pas lue dans ce fichier ;
   `couverture_effective = "verifiee"` fait passer une source nationale à « couverture vérifiée ».
 
+### Suite de la PR #790
+
+Rejouer la recette GeoData avec le correctif de synchronisation P3-4 et contrôler le stockage des artefacts Actions. Le témoin local Chromium a réussi. L8-A et L8-B restent bloqués avant lecture du SHA servi en préproduction.
+
+Sur `7bc1c8f27`, les étapes GeoData, terrain et SU-7 du [job navigateur](https://github.com/RachEma-ux/Fadi/actions/runs/48374378254/job/148555021922) ont réussi. Le contrôle Codex, tentative 3, a encore rencontré le quota après nettoyage. Le correctif suivant permet de réessayer la lecture d’une référence ouverte depuis Données.
+
+Reprise après les deux échecs navigateur de 57e0954ff. Vérifier le retour de la caméra thématique et le triple clic dans la tranche complements. Le scénario de clic utilise le point testé avant les changements de taille de fenêtre.
+
+### Reprise après assemblage L0–L8 de la PR #790
+
+La décision du maître d’ouvrage valide la matrice métier de référence du plan. La chaîne `geodata:import-reference -- --registre-sources` installe la génération validée, la réimportation est idempotente. La projection métier est disponible dans Données → Domaine et famille → Classement des domaines. La consultation des références documentaires conserve les décisions SU-5.
+
+Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS. Après intégration par le circuit Fadi, vérifier /version avec une session autorisée, puis L8-A et L8-B en préproduction avec des jeux réels. Le test navigateur local L8-B utilise deux diagnostics synthétiques.
 ## Design Source · Reprise SRC-6ab (7 décembre 2026, UTC)
 
 - Reprendre la branche `codex/src-6ab-qualification-essais` et relire [le backlog](../../../analyses/missions/SRC-6ab-backlog.md) et [l'instruction dans #692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177). La revue croisée Codex A porte sur la tête publiée `34ce8caa`. Son P2 est documenté dans le dossier de qualification et le scénario 10.2.
