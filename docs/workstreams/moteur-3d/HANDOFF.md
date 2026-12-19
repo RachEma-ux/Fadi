@@ -35,6 +35,16 @@ Mis à jour : 2026-12-19 (UTC).
 - Dernière preuve : typecheck, tests web, build, `check-module-deps` et recettes `planche-reduire-maillage`, `planche-objets-lourds`, `planche-lots-4-6`, `planche-volume-compose` verts en local sur la pile.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B4 (gestionnaire de ressources C05, Manifold partagé), B5 après #753, OCCT option B en deux PR. Aucun gain de performance revendiqué avant B0d.
 
+## Checkpoint CE-06, Voie B — B6c (7.12.2026)
+
+- La catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) est inscrite au registre dans `codex/voie-b-lot-6c`. Rapprocher l'entrée du §2 de B6b à son intégration.
+- Prochaine action : valider la conservation des jobs protégés dans la CI DB-3 et respecter l'ordre de file après B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753). Le déploiement conserve la catégorie désactivée sans durée administrateur. [Visa et ordre de file](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+
+## Checkpoint CE-06, Voie B — B6e (7.12.2026)
+
+- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) est visée comme document et rejoint B6c sur `codex/voie-b-lot-6c` après l'intégration de B5 à `main@3b599ce1`. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
+- Prochaine action : qualifier B0e et la restauration conjointe PostgreSQL/S3, puis faire viser le choix de stockage et les règles de droits et de purge dans #692 avant toute réalisation B6e.
+
 ## Checkpoint revue Codex A de #754 (7.12.2026)
 
 - Repli silencieux de `WebGPURenderer` déclaré WebGL2 dans `initialisation.ts`, gardé sans libération (revue de Dot :
