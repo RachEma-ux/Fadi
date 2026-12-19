@@ -24,7 +24,7 @@ permissions:
 jobs:
   poc:
     name: POC G2 sur les corpus S1–S7 — rapport daté
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

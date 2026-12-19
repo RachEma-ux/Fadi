@@ -11,7 +11,7 @@ concurrency:
 jobs:
   cleanup:
     if: github.repository == 'RachEma-ux/Fadi' && github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
