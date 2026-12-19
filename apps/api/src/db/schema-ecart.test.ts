@@ -67,6 +67,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_planches_jalons",
   "public.sandbox_planches_versions",
   "public.sandbox_presentations",
+  "public.sandbox_profils_impression",
   "public.sandbox_references_fichiers",
   "public.sandbox_sessions_dessin",
   "public.sandbox_sessions_dessin_operations",

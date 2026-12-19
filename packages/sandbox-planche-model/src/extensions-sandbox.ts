@@ -77,7 +77,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Relevé des objets vides, matières et balises inutilisées, arêtes isolées, solides ouverts, défauts de dessin ; nettoyage et corrections sur commande ; fond DAO, volumes fusionnés, pièces du permis.",
     pictogramme: "commande:controler",
     activeParDefaut: false,
-    entrees: ["commande:controler", "commande:nettoyer", "commande:defaut-precedent", "commande:defaut-suivant", "commande:corriger-defaut", "commande:preparer-fond-dao", "commande:designer-cote-fond-dao", "commande:reparer-solide", "commande:objets-lourds", "commande:verifier-exigences-bim", "commande:fusionner-volumes", "commande:pieces-permis", "panneau:controle"],
+    entrees: ["commande:controler", "commande:nettoyer", "commande:defaut-precedent", "commande:defaut-suivant", "commande:corriger-defaut", "commande:preparer-fond-dao", "commande:designer-cote-fond-dao", "commande:reparer-solide", "commande:controle-impression-3d", "commande:objets-lourds", "commande:verifier-exigences-bim", "commande:fusionner-volumes", "commande:pieces-permis", "panneau:controle"],
   },
   {
     // D'après les Dynamic Components de SketchUp : paramètres, options et règles par formules, sans code.
@@ -112,12 +112,12 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
   {
     // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.
     id: "fabrication",
-    version: "1.0.0",
+    version: "1.1.0",
     libelle: "Fabrication",
     description: "Mise à plat et export de gabarits SVG et DXF pour la découpe (laser, CNC).",
     pictogramme: "commande:mettre-a-plat",
     activeParDefaut: false,
-    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit"],
+    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier", "commande:reunir-patron", "commande:separer-patron", "commande:editer-languette"],
   },
 ]);
 
