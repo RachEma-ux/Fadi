@@ -193,12 +193,20 @@ export * from "./zones-thermiques.js";
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
 
+export * from "./gltf-lot.js";
+export * from "./recadrer-nuage.js";
+export * from "./pose-plan-nuage.js";
 export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
 
+export * from "./agents-propositions.js";
+export * from "./agents-propositions-pont.js";
 export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";
 export * from "./chantier-feuille-rendu.js";
 export * from "./comparaison-documentaire.js";
+
+export * from "./agents-script-propose.js";
+export * from "./agents-actions-natives.js";
 export { preparerFacadesC24 } from "./poser-facades-c24.js";
 export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";

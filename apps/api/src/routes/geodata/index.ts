@@ -19,6 +19,7 @@ import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
+import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
@@ -57,6 +58,7 @@ geodataRouter.use(registreSourcesRouter);
 geodataRouter.use(acquisitionsRouter);
 // Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
 geodataRouter.use(disponibiliteRouter);
+geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
 geodataRouter.use(territoiresRouter);

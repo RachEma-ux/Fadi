@@ -18,7 +18,6 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ACCEPTE: Record<string, number> = {
   // #379 (BD-5) : délai de verrou validé par `delaiVerrou` (motif numérique + unité) avant interpolation.
   "db/appliquer-schema.ts": 1,
-  "db/schema-migrations.ts": 1,
   "db/valider-contraintes.ts": 1,
   "lib/fin-participation.ts": 1,
   "lib/geodata/prix/sauvegarde.ts": 1,
@@ -36,7 +35,9 @@ const ACCEPTE: Record<string, number> = {
   "routes/geodata/etudes.ts": 4,
   "routes/geodata/exports.ts": 1,
   "routes/geodata/prix.ts": 4,
-  "routes/geodata/territoires.ts": 8,
+  // Source (#687) : contour et sélection utilisent le même fragment fixe T des versions consultables.
+  // Le point WGS 84 reste un paramètre lié.
+  "routes/geodata/territoires.ts": 10,
   "testing/guarded-test-pool.ts": 1,
 };
 

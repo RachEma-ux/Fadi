@@ -10,6 +10,10 @@ import { chapeauxDeCoupe, englobant, maillageObjet, niveauxOrdonnes, raccordMur,
 import { CHAMP_DE_VISION_DEG } from "./camera";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
+import { Lecteur3D } from "../../../../lib/moteur-3d/lecteur";
+import { MoteurAbandonne } from "../../../../lib/moteur-3d/initialisation";
+import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
+import { lirePointDeVue, placerPointDeVue, projeterSurEcran, type PointDeVue } from "../../../../lib/moteur-3d/cameras";
 
 export type VueTechnique = "perspective" | "dessus" | "coupe-ns" | "coupe-eo" | "facade-sud" | "facade-nord" | "facade-est" | "facade-ouest";
 export type Presentation = "batiment" | "niveau" | "eclate" | "eclate-horizontal" | "eclate-classes" | "eclate-groupes";
@@ -127,11 +131,14 @@ export function captureVue3D(): Promise<Blob | null> {
 }
 
 export class Scene3D {
-  private moteur!: Moteur;
-  readonly scene = new THREE.Scene();
-  private perspective = new THREE.PerspectiveCamera(CHAMP_DE_VISION_DEG, 1, 0.1, 5000);
-  private ortho = new THREE.OrthographicCamera(-10, 10, 10, -10, -5000, 5000);
-  private camera: THREE.Camera = this.perspective;
+  /** Lecteur générique du noyau partagé (ADR-MOTEUR3D-01, étape 5) : scène, caméras, moteur, rendu à la demande, capture. */
+  private readonly lecteur: Lecteur3D<Moteur>;
+  get scene(): THREE.Scene { return this.lecteur.scene; }
+  private get moteur(): Moteur { return this.lecteur.moteur as Moteur; }
+  private get perspective(): THREE.PerspectiveCamera { return this.lecteur.perspective; }
+  private get ortho(): THREE.OrthographicCamera { return this.lecteur.parallele; }
+  private get camera(): THREE.Camera { return this.lecteur.camera; }
+  private set camera(c: THREE.Camera) { this.lecteur.camera = c; }
   private controles!: OrbitControls;
   private groupes = new Map<string, THREE.Group>();
   private lots: Lot[] = [];
@@ -162,11 +169,11 @@ export class Scene3D {
   private etat: ModeleAtelier | null = null;
   private options: OptionsScene | null = null;
   private boite = new THREE.Box3();
-  private demande = 0;
-  private largeur = 1;
-  private hauteur = 1;
+  private get largeur(): number { return this.lecteur.largeur; }
+  private get hauteur(): number { return this.lecteur.hauteur; }
   readonly mesures: MesuresRendu = { rendus: [], appels: 0, triangles: 0, moteur: "webgl2" };
-  onRendu: (() => void) | null = null;
+  get onRendu(): (() => void) | null { return this.lecteur.onRendu; }
+  set onRendu(f: (() => void) | null) { this.lecteur.onRendu = f; }
 
   /** Lumière d'affichage (direction fixe : ce n'est pas une étude d'ensoleillement). */
   private readonly soleil = new THREE.DirectionalLight("#ffffff", 1.4);
@@ -175,6 +182,7 @@ export class Scene3D {
   private ombres = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
+    this.lecteur = new Lecteur3D<Moteur>(canvas, { champDeVisionDeg: CHAMP_DE_VISION_DEG, mesures: this.mesures });
     this.scene.background = new THREE.Color("#eef2ee");
     this.scene.add(new THREE.HemisphereLight("#ffffff", "#b9c2bb", 1.6));
     this.soleil.position.set(-40, -60, 90);
@@ -188,25 +196,22 @@ export class Scene3D {
 
   /** Crée le moteur : WebGPU si demandé et disponible, sinon WebGL2. Renvoie le moteur effectif. */
   async initialiser(webgpu: boolean): Promise<"webgl2" | "webgpu"> {
-    let moteur: Moteur | null = null;
-    if (webgpu && typeof navigator !== "undefined" && "gpu" in navigator) {
-      try {
-        const module = await import("three/webgpu");
-        const r = new module.WebGPURenderer({ canvas: this.canvas, antialias: true });
-        await r.init();
-        moteur = r as unknown as Moteur;
-        this.mesures.moteur = "webgpu";
-      } catch {
-        moteur = null;
-      }
+    // Noyau partagé (ADR-MOTEUR3D-01, étape 4) : WebGPU si demandé et ouvert, sinon WebGL2 ; le repli est déclaré.
+    // Une scène libérée pendant la sonde de l'adaptateur ne touche jamais le canevas (`MoteurAbandonne`).
+    try {
+      await this.lecteur.demarrer(webgpu ? "webgpu" : "webgl2", { antialias: true, powerPreference: "high-performance", abandonne: () => this.liberee });
+    } catch (e) {
+      if (e instanceof MoteurAbandonne) return this.mesures.moteur;
+      throw e;
     }
-    if (!moteur) {
-      moteur = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: "high-performance" }) as unknown as Moteur;
-      this.mesures.moteur = "webgl2";
+    // Scène libérée pendant la création du moteur (démontage, double montage de StrictMode) : le moteur arrivé après est
+    // libéré aussitôt, sans contrôles ni écouteurs ni instrumentation. Il vit sur son propre canevas (`Vue3D` en crée un
+    // par génération) : sa libération ne peut pas faire perdre le contexte de la scène active.
+    if (this.liberee) {
+      this.lecteur.liberer();
+      return this.mesures.moteur;
     }
-    this.moteur = moteur;
     this.moteur.localClippingEnabled = true;
-    this.moteur.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.controles = new OrbitControls(this.perspective, this.canvas);
     this.controles.enableDamping = false;
     this.controles.addEventListener("change", () => {
@@ -227,13 +232,7 @@ export class Scene3D {
   }
 
   redimensionner(w: number, h: number): void {
-    this.largeur = Math.max(1, w);
-    this.hauteur = Math.max(1, h);
-    this.moteur.setSize(this.largeur, this.hauteur, false);
-    this.perspective.aspect = this.largeur / this.hauteur;
-    this.perspective.updateProjectionMatrix();
-    this.ajusterOrtho();
-    this.rendre();
+    this.lecteur.redimensionner(w, h);
   }
 
   /** Maillage d'un objet, recalculé seulement si l'objet (ou ce dont il dépend) a changé. */
@@ -289,8 +288,8 @@ export class Scene3D {
     this.groupes.clear();
     this.lots = [];
     const cleNiveaux = JSON.stringify(etat.niveaux);
-    const parLot = new Map<string, Maillage[]>();
     const tous: Maillage[] = [];
+    const cles = new Map<Maillage, string>();
     for (const o of Object.values(etat.objets) as OccurrenceQuelconque[]) {
       const brut = this.maillage(etat, o, cleNiveaux);
       if (!brut) continue;
@@ -298,12 +297,11 @@ export class Scene3D {
       const st = this.styles[o.classe];
       const m = st && (st.couleur || st.opacite !== null) ? { ...brut, couleur: st.couleur ?? brut.couleur, opacite: st.opacite ?? brut.opacite } : brut;
       tous.push(m);
-      const cle = `${m.niveauId ?? "-"}|${m.couleur}|${m.opacite}|${classeEclate(o.classe)}|${o.groupeId ?? ""}`;
-      const l = parLot.get(cle) ?? [];
-      l.push(m);
-      parLot.set(cle, l);
+      cles.set(m, `${m.niveauId ?? "-"}|${m.couleur}|${m.opacite}|${classeEclate(o.classe)}|${o.groupeId ?? ""}`);
     }
-    for (const [cle, liste] of parLot) {
+    // Lots groupés du noyau partagé (ADR-MOTEUR3D-01, étape 5) : un tampon par niveau, matière, classe et groupe.
+    for (const lot of regrouperEnLots(tous, (m) => cles.get(m)!)) {
+      const cle = lot.cle;
       const niveauId = cle.split("|")[0]!;
       let groupe = this.groupes.get(niveauId);
       if (!groupe) {
@@ -312,32 +310,8 @@ export class Scene3D {
         this.groupes.set(niveauId, groupe);
         this.scene.add(groupe);
       }
-      let nbSommets = 0;
-      let nbIndices = 0;
-      for (const m of liste) {
-        nbSommets += m.positions.length / 3;
-        nbIndices += m.indices.length;
-      }
-      const positions = new Float32Array(nbSommets * 3);
-      const indices = nbSommets > 65535 ? new Uint32Array(nbIndices) : new Uint16Array(nbIndices);
-      const debuts: number[] = [];
-      const ids: string[] = [];
-      let s = 0;
-      let i = 0;
-      for (const m of liste) {
-        debuts.push(i / 3);
-        ids.push(m.objetId);
-        positions.set(m.positions, s * 3);
-        for (let k = 0; k < m.indices.length; k++) indices[i + k] = m.indices[k]! + s;
-        s += m.positions.length / 3;
-        i += m.indices.length;
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      geo.setIndex(new THREE.BufferAttribute(indices, 1));
-      geo.computeBoundingSphere();
-      geo.computeBoundingBox();
-      const premier = liste[0]!;
+      const geo = geometrieDuLot(lot);
+      const premier = lot.maillages[0]!;
       const mesh = new THREE.Mesh(geo, this.materiau(premier.couleur, premier.opacite));
       if (premier.opacite < 1) mesh.renderOrder = 2;
       groupe.add(mesh);
@@ -353,7 +327,7 @@ export class Scene3D {
         cachees.renderOrder = 3;
         groupe.add(cachees);
       }
-      this.lots.push({ maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material, debuts, ids, classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" });
+      this.lots.push({ maillage: mesh, aretes, cachees, materiauFaces: mesh.material as THREE.Material, debuts: lot.debuts, ids: lot.ids, classe: cle.split("|")[3]!, groupe: cle.split("|")[4] ?? "" });
     }
     this.maillagesCourants = tous;
     this.cleChapeaux = "";
@@ -570,14 +544,12 @@ export class Scene3D {
     this.rendre();
   }
 
-  private echelleOrtho = 20;
+  private get echelleOrtho(): number { return this.lecteur.echelleParallele; }
+  private set echelleOrtho(e: number) { this.lecteur.echelleParallele = e; }
 
   /** Caméra courante (vue enregistrée, D-053) : position et point visé, repère local en mètres. */
-  pointDeVue(): { position: { x: number; y: number; z: number }; cible: { x: number; y: number; z: number } } {
-    const r = (v: number) => Math.round(v * 1000) / 1000;
-    const p = this.camera.position;
-    const c = this.controles.target;
-    return { position: { x: r(p.x), y: r(p.y), z: r(p.z) }, cible: { x: r(c.x), y: r(c.y), z: r(c.z) } };
+  pointDeVue(): PointDeVue {
+    return lirePointDeVue(this.camera, this.controles.target);
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -644,28 +616,19 @@ export class Scene3D {
 
   /** Position à l'écran (px) d'un point du modèle, ou null s'il est derrière la caméra (annotations 3D, D-090). */
   versEcran(p: { x: number; y: number; z: number }): { x: number; y: number } | null {
-    const v = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
-    if (v.z > 1 || v.z < -1) return null;
-    return { x: ((v.x + 1) / 2) * this.largeur, y: ((1 - v.y) / 2) * this.hauteur };
+    return projeterSurEcran(p, this.camera, this.largeur, this.hauteur);
   }
 
   /** Replace la caméra perspective sur un point de vue enregistré (après `appliquerOptions`). */
-  placerPointDeVue(v: { position: { x: number; y: number; z: number }; cible: { x: number; y: number; z: number } }): void {
+  placerPointDeVue(v: PointDeVue): void {
     if (this.camera !== this.perspective) return;
-    this.perspective.position.set(v.position.x, v.position.y, v.position.z);
-    this.controles.target.set(v.cible.x, v.cible.y, v.cible.z);
+    placerPointDeVue(this.perspective, this.controles.target, v);
     this.controles.update();
     this.rendre();
   }
 
   private ajusterOrtho(): void {
-    const a = this.largeur / this.hauteur;
-    const e = this.echelleOrtho;
-    this.ortho.left = -e;
-    this.ortho.right = e;
-    this.ortho.top = e / a;
-    this.ortho.bottom = -e / a;
-    this.ortho.updateProjectionMatrix();
+    this.lecteur.ajusterParallele();
   }
 
   /** Mise en évidence de la sélection (maillages superposés). */
@@ -1153,30 +1116,20 @@ export class Scene3D {
 
   /** Rendu groupé sur la prochaine trame. */
   rendre(): void {
-    if (this.demande || !this.moteur) return;
-    this.demande = requestAnimationFrame(() => {
-      this.demande = 0;
-      const t = performance.now();
-      this.moteur.render(this.scene, this.camera);
-      const ms = performance.now() - t;
-      this.mesures.rendus.push(ms);
-      if (this.mesures.rendus.length > 600) this.mesures.rendus.shift();
-      this.mesures.appels = this.moteur.info.render.calls;
-      this.mesures.triangles = this.moteur.info.render.triangles;
-      this.onRendu?.();
-    });
+    this.lecteur.rendre();
   }
 
   /** Rendu immédiat puis lecture du canevas dans la même tâche (le tampon WebGL n'est pas conservé au-delà). */
   capturer(): Promise<Blob | null> {
-    if (!this.moteur) return Promise.resolve(null);
-    this.moteur.render(this.scene, this.camera);
-    return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
+    return this.lecteur.capturer();
   }
 
+  /** Vraie après `liberer` (une création de moteur encore en cours n'installe alors plus rien). */
+  private liberee = false;
+
   liberer(): void {
+    this.liberee = true;
     if (sceneActive === this) sceneActive = null;
-    if (this.demande) cancelAnimationFrame(this.demande);
     this.canvas.removeEventListener("wheel", this.surMoletteTrackpad, { capture: true });
     this.controles?.dispose();
     for (const l of this.lots) {
@@ -1191,7 +1144,7 @@ export class Scene3D {
     this.matSelection.dispose();
     this.matApercu.dispose();
     this.matAretes.dispose();
-    this.moteur?.dispose();
+    this.lecteur.liberer();
     if (window.fadiMesures3D === this.mesures) delete window.fadiMesures3D;
   }
 }

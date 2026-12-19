@@ -1,5 +1,5 @@
 /**
- * Cartes de la Console : cinq cartes, dans l'ordre demandé, aux libellés exacts ; « 00 » mène au module Sandbox (`/sandbox`) ;
+ * Cartes de la Console : six cartes, dans l'ordre demandé, aux libellés exacts ; « 00 » mène au module Sandbox (`/sandbox`) ;
  * « 01 » à « 04 » ouvrent l'outil de leur domaine sans projet (aucun identifiant de projet, d'étude ni de variante).
  */
 import { describe, expect, it } from "vitest";
@@ -14,9 +14,9 @@ const lire = (chemin: string) => {
 };
 
 describe("cartes de la Console", () => {
-  it("cinq cartes : 00 Sandbox, puis les quatre domaines sous leur libellé exact", () => {
+  it("six cartes : 00 Sandbox, puis les quatre domaines sous leur libellé exact", () => {
     expect(CARTES_CONSOLE.map((c) => `${c.numero} ${c.libelleFR}`)).toEqual([
-      "00 Sandbox", "01 Dessin et modélisation", "02 BIM et coordination", "03 Visualisation, rendu et immersion", "04 Documentation, métrés et collaboration",
+      "00 Sandbox", "01 Dessin et modélisation", "02 BIM et coordination", "03 Visualisation, rendu et immersion", "04 Documentation, métrés et collaboration", "05 Analyse de sites de projets",
     ]);
   });
 
@@ -26,7 +26,7 @@ describe("cartes de la Console", () => {
   });
 
   it("chaque carte de domaine ouvre l'outil de son domaine, sans charger de projet", () => {
-    const domaines = CARTES_CONSOLE.slice(1);
+    const domaines = CARTES_CONSOLE.filter(c => c.id !== "sandbox" && c.id !== "analyse-sites");
     expect(domaines.map((c) => c.id)).toEqual(DOMAINES_STUDIO.map((d) => d.id));
     for (const c of domaines) {
       const r = lire(c.chemin);
@@ -40,5 +40,17 @@ describe("cartes de la Console", () => {
     expect(a.canWrite).toBe(true);
     expect(a.revision.document.objects).toEqual([]);
     expect(a.revision.document).not.toBe(b.revision.document);
+  });
+});
+
+describe("Studio 05 autonome", () => {
+  it("ouvre une étude sur Globe-Map sans identifiant de projet", () => {
+    expect(lire(CARTES_CONSOLE[5]!.chemin)).toEqual({ vue: "analyse-sites", onglet: "globe-map" });
+  });
+  it("respecte les liens profonds et refuse les adresses ambiguës", () => {
+    expect(lire("/studio/analyse-sites?onglet=presenter")).toEqual({ vue:"analyse-sites", onglet:"presenter" });
+    for (const suffixe of ["?onglet=autre","?onglet=cadrer&onglet=livrer","?projet=x","/autre"]) {
+      expect(lire("/studio/analyse-sites"+suffixe).vue).toBe("inconnue");
+    }
   });
 });

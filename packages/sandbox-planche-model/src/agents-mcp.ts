@@ -15,6 +15,9 @@
  *  - aucun appel par mouvement du pointeur : chaque appel est un acte explicite de l'agent.
  * Pur : ni réseau, ni base, ni horloge.
  */
+import { CATALOGUE_AGENT,schemaAction } from "./agents-planche.js";
+import { estActionNative,GROUPES_ACTIONS_NATIVES } from "./agents-actions-natives.js";
+import { lireDemandeProposition,lireDemandeScriptAgent } from "./agents-propositions.js";
 import { IDENTIFIANT_PLANCHE } from "./enregistrement-serveur.js";
 
 /** Préfixe des jetons d'agent de la Planche (maquette 1b) ; seule l'empreinte est gardée par le serveur. */
@@ -28,7 +31,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -56,6 +59,50 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
     inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
     annotations: lecture,
   },
+  {
+    name: "planche_quantites",
+    title: "Lire les quantités d’une Planche",
+    description: "Métrés natifs de la version enregistrée, dans la portée du jeton : longueurs, surfaces et volumes. Une quantité non évaluée est nulle au sens JSON, jamais remplacée par zéro.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
+    annotations: lecture,
+  },
+  ...(["selection", "capture"] as const).map((genre): OutilMcpPlanche => ({
+    name: genre === "selection" ? "planche_selection" : "planche_capture",
+    title: genre === "selection" ? "Demander la sélection courante" : "Demander une capture de la vue courante",
+    description: "Lecture ponctuelle soumise à l’accord de la personne dans la boîte Agents de cette Planche. Sans demandeId, demande la lecture ; avec l’identifiant rendu, lit le résultat une seule fois.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche,
+      demandeId: { type: "string", maxLength: 36, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" } }, required:["plancheId"] },
+    annotations: { ...lecture, idempotentHint:false },
+  })),
+  {
+    name:"planche_catalogue",title:"Consulter le catalogue fermé",description:"Actions autorisées dans une proposition, sans exécution.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{},required:[]},annotations:lecture,
+  },
+  {
+    name:"planche_proposer",title:"Proposer un lot d’actions",
+    description:"Prépare une proposition sur la version enregistrée. Rien n’est appliqué sans décision de la personne dans sa Planche.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{
+      plancheId:identifiantPlanche,lot:{type:"object",additionalProperties:false,required:["versionBase","portee","demande","proposition"],properties:{
+        versionBase:{type:"integer",minimum:1},portee:{type:"object"},demande:{type:"string",maxLength:1000},
+        proposition:{type:"object",description:"Contrat planche-actions/1 ; appeler planche_catalogue pour les signatures."},
+      }},
+    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,idempotentHint:false},
+  },
+  {
+    name:"planche_proposition_etat",title:"Lire l’état d’une proposition",description:"Statut de la proposition de ce jeton.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{plancheId:identifiantPlanche,propositionId:{type:"string",maxLength:36,
+      pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},required:["plancheId","propositionId"]},annotations:lecture,
+  },
+  {
+    name:"planche_proposer_script",title:"Proposer un script à lire",
+    description:"Dépose un script du catalogue fermé, une commande planche.* par ligne et arguments JSON. Aucun JavaScript libre, aucun calcul avant accord humain.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{
+      plancheId:identifiantPlanche,lot:{type:"object",additionalProperties:false,required:["versionBase","portee","demande","nom","script"],properties:{
+        versionBase:{type:"integer",minimum:1},portee:{type:"object"},demande:{type:"string",maxLength:1000},
+        nom:{type:"string",maxLength:80},script:{type:"string",maxLength:8000},hypotheses:{type:"array"},
+      }},
+    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,idempotentHint:false},
+  },
 ] as OutilMcpPlanche[]);
 
 /** Liste `tools/list` (champs MCP). */
@@ -68,17 +115,23 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
   if (!args || typeof args !== "object" || Array.isArray(args)) return "arguments : objet attendu";
   const s = outil.inputSchema as { properties: Record<string, { type?: string; pattern?: string; maxLength?: number }>; required: string[] };
   const a = args as Record<string, unknown>;
-  const inconnus = Object.keys(a).filter((k) => !(k in s.properties));
+  const inconnus = Object.keys(a).filter((k) => !Object.hasOwn(s.properties,k));
   if (inconnus.length) return `arguments inconnus : ${inconnus.join(", ")}`;
-  const manquants = s.required.filter((k) => !(k in a));
+  const manquants = s.required.filter((k) => !Object.hasOwn(a,k));
   if (manquants.length) return `arguments manquants : ${manquants.join(", ")}`;
   for (const [k, p] of Object.entries(s.properties)) {
-    if (!(k in a) || p.type !== "string") continue;
+    if (!Object.hasOwn(a,k) || p.type !== "string") continue;
     const v = a[k];
     if (typeof v !== "string" || v.length < 1 || v.length > (p.maxLength ?? 128) || !new RegExp(p.pattern ?? ".").test(v)) return `${k} : identifiant attendu`;
   }
-  return null;
+  if(outil.name==="planche_proposer"){
+    const v=lireDemandeProposition(a["lot"]);
+    return !v||v.script!==undefined?"lot : proposition invalide":null;
+  }
+  return outil.name==="planche_proposer_script"&&!lireDemandeScriptAgent(a["lot"])?"lot : script proposé invalide":null;
 }
+
+export const catalogueMcpProposition=()=>CATALOGUE_AGENT.map(a=>({action:a.id,titre:a.titre,description:a.description,params:schemaAction(a),rend:a.rend, groupe:estActionNative(a.id)?GROUPES_ACTIONS_NATIVES[a.id]:"dessin", approbationRequise:true}));
 
 /** Portée d'un jeton : une Planche (son identifiant) ou toutes les Planches du compte (`null`). */
 export type PorteeJetonAgent = string | null;
@@ -88,6 +141,7 @@ export const dansPorteeJeton = (portee: PorteeJetonAgent, plancheId: string): bo
 export interface ResultatOutilMcpPlanche {
   readonly contenu: unknown;
   readonly erreur: boolean;
+  readonly imagePng?: string;
 }
 export interface GestionnairesMcpPlanche {
   appelerOutil: (nom: NomOutilMcpPlanche, args: Readonly<Record<string, unknown>>) => Promise<ResultatOutilMcpPlanche>;
@@ -99,7 +153,7 @@ const erreur = (id: IdJsonRpc, code: number, message: string) => ({ jsonrpc: "2.
 export type ReponseMcpPlanche = ReturnType<typeof reponse> | ReturnType<typeof erreur>;
 
 const INSTRUCTIONS =
-  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. Vous lisez seulement : rien n’est écrit dans la Planche par ce serveur.";
+  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
 
 /** Un message JSON-RPC 2.0 ; `null` pour une notification (aucune réponse). */
 export async function traiterMessageMcpPlanche(message: unknown, g: GestionnairesMcpPlanche): Promise<ReponseMcpPlanche | null> {
@@ -128,7 +182,7 @@ export async function traiterMessageMcpPlanche(message: unknown, g: Gestionnaire
       const invalide = argumentsMcpPlancheInvalides(outil, args);
       if (invalide) return erreur(id, -32602, invalide);
       const r = await g.appelerOutil(outil.name, args as Record<string, unknown>);
-      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }], structuredContent: r.contenu, isError: r.erreur });
+      return reponse(id, { content: [{ type: "text", text: JSON.stringify(r.contenu) }, ...(r.imagePng===undefined?[]:[{type:"image",data:r.imagePng,mimeType:"image/png"}])], structuredContent: r.contenu, isError: r.erreur });
     }
     default:
       return erreur(id, -32601, `Méthode inconnue : ${m.method}`);

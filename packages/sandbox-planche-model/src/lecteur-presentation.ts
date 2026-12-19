@@ -44,6 +44,13 @@ export function cameraLecteur(s: SceneLecteur, t: number): { readonly position: 
   return cameraALaProgression(s.vol, t);
 }
 
+/** En mouvement réduit, chaque plan utilise sa station fixe, sans survol interpolé entre les stations. */
+export function cameraLecteurSansTransition(s: SceneLecteur, t: number): ReturnType<typeof cameraLecteur> {
+  const i = planCourantLecteur(s, t);
+  const p = s.plans[i];
+  return p ? { position: p.position, cible: p.cible, plan: i } : null;
+}
+
 export function planCourantLecteur(s: SceneLecteur, t: number): number {
   return s.plans.length === 0 ? -1 : planALaProgression(s.vol, Math.min(1, Math.max(0, t)));
 }

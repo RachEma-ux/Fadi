@@ -3,10 +3,11 @@
  * 29.11.2026, point 40) : case « Garder les volumes modifiables » dans la vue, encart du volume ouvert, recours d'une
  * retouche refusée. Affichage seulement : les opérations sont celles du modèle (`volume-compose.ts`).
  */
+import { lireMotifVolume, type lireListeOperationsVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
 import type { CleMessage } from "../messages";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDE_FINALISER_VOLUME } from "./commandes-objets";
+import { COMMANDE_FINALISER_VOLUME, commandeListeVolume, type IdCommandeListeVolume } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
 /** Maquette f04-lot1a : case dans la vue, pendant Union, Soustraction et Intersection ; décochée par défaut. */
@@ -68,4 +69,65 @@ export function RecoursRetoucheVolume({ lecture, onOuvrir, onFinaliser }: { read
       </button>
     </span>
   );
+}
+
+/** Motif d'un recalcul refusé, dans la langue de l'interface (revue #761) ; un motif hors du modèle reste tel quel en français. */
+export function motifVolumeAffiche(motif: string): string {
+  const m = lireMotifVolume(motif);
+  if (!m) return t("planche.volume.motif.inconnu", { motif });
+  return t(`planche.volume.motif.${m.cle === "inconnu" ? "inconnu-objet" : m.cle}` as CleMessage, m.args);
+}
+
+/**
+ * F04.2 : reste dans Info entité ; gestes explicites plutôt qu'un glisser-déposer inaccessible. Revue #761 : chaque geste
+ * est une commande (icône, « Outils ▾ », raccourci Maj+Q) qui agit sur la ligne courante ; les contrôles de la ligne
+ * appellent la même commande.
+ */
+export function ListeOperationsVolume({liste,lecture,provisoire,erreur,motifEdition,courante,choisir,executer,disponibilite,enAttente}:{readonly liste:NonNullable<ReturnType<typeof lireListeOperationsVolume>>;
+  readonly lecture:boolean; readonly motifEdition:string|null; readonly provisoire:boolean;readonly erreur:string|null;
+  readonly courante:string|null; readonly choisir:(id:string)=>void; readonly enAttente:number;
+  readonly executer:(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>void;
+  readonly disponibilite:(id:IdCommandeListeVolume)=>CleMessage|null}){
+  // Contre-revue #761 : pendant un recalcul, les gestes restent permis et attendent leur tour (rejoués dans l'ordre).
+  const bloquee=lecture||liste.ouvert;
+  const titre=(id:IdCommandeListeVolume)=>{const c=commandeListeVolume(id);return `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`;};
+  const annuler=commandeListeVolume("annuler-recalcul-volume");
+  const changer=commandeListeVolume("changer-operation-volume"), activer=commandeListeVolume("activer-operation-volume");
+  const monter=commandeListeVolume("monter-operation-volume"), descendre=commandeListeVolume("descendre-operation-volume");
+  return <section className="planche-volume-operations" aria-label={t("planche.volume.liste.titre")} data-planche-volume-operations>
+    <h4>{t("planche.volume.liste.titre")}</h4>
+    {provisoire&&<p><span role="status">{t("planche.volume.liste.calcul")}</span>{" "}
+      <button type="button" onClick={()=>executer(annuler.id)} disabled={disponibilite(annuler.id)!==null} title={titre(annuler.id)}
+        data-planche-volume-annuler data-planche-commande={annuler.id}><Pictogramme picto={annuler.picto}/> {t("planche.volume.liste.annuler")}</button></p>}
+    {enAttente>0&&<p role="status" data-planche-volume-en-attente={enAttente}>{t("planche.volume.liste.en-attente",{nombre:String(enAttente)})}</p>}
+    {erreur&&<p role="alert">{erreur}</p>}
+    {motifEdition&&<p className="inspecteur-aide">{motifEdition}</p>}
+    {liste.ouvert&&<p>{t("planche.volume.liste.fermer")}</p>}
+    {liste.motif&&<p role="status">{t("planche.volume.liste.dernier", {motif:motifVolumeAffiche(liste.motif)})}</p>}
+    <ol>{liste.sources.map(s=><li key={s.id} data-planche-volume-operation={s.id} data-planche-volume-active={String(s.active)}
+      data-planche-volume-courante={String(s.id===courante)} aria-current={s.id===courante?"true":undefined}
+      onClick={()=>{if(!s.base)choisir(s.id);}} onFocus={()=>{if(!s.base)choisir(s.id);}}>
+      <strong>{s.nom}</strong>{" "}{s.compose&&<small>{t("planche.volume.liste.compose")}</small>}
+      {s.id===courante&&<small> · {t("planche.volume.liste.courante")}</small>}
+      {s.base?<span> · {t("planche.volume.role.base")}</span>:<div>
+        <label title={titre(changer.id)}><Pictogramme picto={changer.picto}/>{" "}{t("planche.volume.liste.operation")}{" "}
+          <select aria-label={t("planche.volume.liste.operation-nom",{nom:s.nom})} value={s.operation} disabled={bloquee}
+            data-planche-commande={changer.id}
+            onKeyDown={e=>e.stopPropagation()} onChange={e=>executer(changer.id,s.id,e.target.value as OperationVolume)}>
+            {(["union","soustraction","intersection"] as const).map(op=>
+              <option key={op} value={op}>{t(`planche.volume.role.${op}`)}</option>)}
+          </select>
+        </label>{" "}
+        <label title={titre(activer.id)}><input type="checkbox" checked={s.active} disabled={bloquee||!s.basculer}
+          data-planche-commande={activer.id}
+          onKeyDown={e=>e.stopPropagation()} onChange={()=>executer(activer.id,s.id)}/>{" "}
+          <Pictogramme picto={activer.picto}/>{" "}{t("planche.volume.liste.active")}</label>
+        {!s.active&&<small>{t("planche.volume.liste.sans-effet")}</small>}
+        <button type="button" aria-label={t("planche.volume.liste.monter-nom",{nom:s.nom})} title={titre(monter.id)} disabled={bloquee||!s.monter}
+          data-planche-commande={monter.id} onClick={()=>executer(monter.id,s.id)}><Pictogramme picto={monter.picto}/> {t("planche.volume.liste.monter")}</button>
+        <button type="button" aria-label={t("planche.volume.liste.descendre-nom",{nom:s.nom})} title={titre(descendre.id)} disabled={bloquee||!s.descendre}
+          data-planche-commande={descendre.id} onClick={()=>executer(descendre.id,s.id)}><Pictogramme picto={descendre.picto}/> {t("planche.volume.liste.descendre")}</button>
+      </div>}
+    </li>)}</ol>
+  </section>;
 }

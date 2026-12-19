@@ -47,5 +47,7 @@ P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme
 
 - [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).
 - [x] Voie B, CE-00 : B0a [inventaire C01–C48](ce-00/B0A-INVENTAIRE.md), B0b [graphe](ce-00/B0B-GRAPHE-DEPENDANCES.md), B0c [algorithmes](ce-00/B0C-ALGORITHMES.md) (PR #748, fusionnée).
-- [ ] Voie B, B0e local ([rapport non qualifiant](ce-00/B0E-SERVEUR-LOCAL.md)) et B1 ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md) accepté, règle de frontière) : PR en cours ; restent B0d (mesures, Q), B0e qualifié (préprod) et B0f (couverture, Dot).
+- [x] Voie B, B0e local ([rapport non qualifiant](ce-00/B0E-SERVEUR-LOCAL.md)) et B1 ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md) accepté, règle de frontière) : PR #752 fusionnée ; restent B0d (mesures, Q), B0e qualifié (préprod) et B0f (couverture, Dot).
+- [x] Voie B, B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox) : PR #756 fusionnée.
+- [ ] Voie B, B4 (gestionnaire de ressources C05 neutre, Manifold partagé) : PR seule, en cours.
 - [ ] Voie B, suite (en local, une PR après l'autre) : B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox), B4 (gestionnaire de ressources C05, Manifold partagé), correctif X1 des exports (après #751), B5 (exports sous bail, plafond, hors transaction), puis OCCT option B en deux PR (Worker commun, client commun) ; option C à rouvrir après B0d.

@@ -9,6 +9,16 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
+- **Source #687, PR #790 (9 décembre 2026)** — **Implémenté** : navigation, guide contextuel, globe sur le moteur
+  existant, regroupements documentaires, liens vers le registre et les versions, catalogue fournisseurs et réglages
+  isolés. Import local de 13 entrées, 109 références, 15 référentiels et 141 correspondances de disponibilité.
+  **Vérifié localement** : écritures concurrentes HTTP 200/409, persistance, suspension, sélection vide, refus HTTP
+  403 et isolation d’espace sur PostGIS jetable. Chromium a vérifié les quatre états d’aide, Échap, le retour du
+  focus et l’accès aux fournisseurs sur téléphone 390 px sans WebGL. Tests ciblés réussis : Web GeoData 150,
+  modèle GeoData 445, API fournisseurs, SU-5 et garde SQL 22. La [comparaison à la maquette](../../geodata/RECETTE-SOURCE-790.md) est consignée. **Bloqué** en préproduction : HTTP 401 sur `/version`, aucun SHA
+  ni jeu réel vérifié, L8-A et L8-B ouverts. Aucun rattachement fournisseur → jeu qualifié n’est livré par le catalogue
+  documentaire. La projection métier à 15 domaines reste soumise à la matrice approuvée.
+
 - Améliorations équipe A, suite après P14 (grilles I3 / I6 dans la lecture de site) : **implémenté et vérifié** en
   local, non accepté, **non fusionné** (consigne du maître d'ouvrage du 27 novembre 2026 à 17 h 29 : aucune fusion avant
   le déploiement complet). Modèle pur testé (`site.test.ts`, `reference-site.test.ts`), recette `geodata.mjs` conforme
@@ -507,3 +517,20 @@ synthétique. SU-7b (passage réel P.118) attend le fichier du site du maître d
 adaptateurs 2D / 3D sur le même résolveur, présentation Studio figée) ; non accepté. Preuves :
 `colorgram/CG-E/HISTORIQUE.md`, tests `colorgram/rendu.test.ts` et `colorgram/adaptateur.test.ts` (7). Non branché :
 aucune scène 3D GeoData ni carte Studio « Analyse du Site de Projet » dans le dépôt (déclaré, rien d'inventé).
+
+### Reprise du 9 décembre — PR #790
+
+Sur `05130ff6`, le job validate a réussi. La recette GeoData a obtenu 6/6 objets sur la vue finale mais a rejeté deux réponses intermédiaires. Le témoin Chromium P3-4 vérifie maintenant que la mutation du zoom est horodatée avant la lecture différée du test. Le quota GitHub Actions a également bloqué le dépôt des artefacts. La sonde de préproduction /version retourne HTTP 401.
+
+La recette de zoom corrigée, le parcours GeoData, le terrain et SU-7 ont réussi dans le job 148555021922 sur `7bc1c8f27`. Le 9 décembre à 18 h 57 UTC, GitHub a de nouveau refusé l’envoi d’artefact pour dépassement du quota. Une erreur de lecture de la fiche ciblée dans Sources affiche désormais une alerte et permet une nouvelle lecture en conservant la sélection.
+
+Le passage Source → Cartes restaure la caméra du moteur et la composition dans le même effet de disposition. La recette relève les zooms avant et après et vérifie le triple clic depuis une province connue, après la réponse territoriale.
+
+### Assemblage des lots Source de la PR #790 — 9 décembre 2026
+
+Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les écrans. L1 et L7 conservent le contexte de navigation et le focus pendant la lecture d’une fiche ou du guide. L2 traite la sélection territoriale et les commandes accessibles du globe. L3 importe la matrice validée par le maître d’ouvrage, propose ses 15 domaines et conserve les 267 identifiants natifs et les 333 rattachements. L4 lit les familles et les versions consultables depuis le catalogue. L5 distingue les références documentaires des jeux qualifiés et L6 isole les plans soumis aux préférences de l’espace. L8 complète le contrôle navigateur des deux motifs fournisseur avec données de test. Les conditions et preuves de recette figurent dans le [rapport Source](../../geodata/RECETTE-SOURCE-790.md).
+## Design Source · Point SRC-6ab (7 décembre 2026, UTC)
+
+- **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)
+- **Porte Q · Bloqué.** La lecture des clauses GLO-90, PR-S1 et les preuves sur un banc autorisé restent attendues. Le visa M concerne la maquette de lecture. [Visa M](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7474088777)
+- **SRC-6b · Cahier préparé.** Les quatre scénarios restent non joués. PR-S5, les fonctions SRC-4 requises et le banc autorisé conditionnent la reprise. P.118 réel exige l'original privé autorisé. [Cahier d'essais](source-v4/ESSAIS.md) · [Arbitrage de continuité](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177)

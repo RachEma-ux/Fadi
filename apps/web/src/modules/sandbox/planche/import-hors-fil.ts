@@ -4,7 +4,7 @@
  * bougé). La borne de l'appareil vient d'un débit mesuré (étalonnage, puis chaque import réel), gardé dans ce navigateur ;
  * elle n'est jamais une valeur fixe du code.
  */
-import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
+import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, LectureScene, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
 import type { DemandeImport, MessageImport } from "./import-planche.worker";
 
 /** Durée de travail visée pour l'import le plus gros accepté, en secondes. */
@@ -68,7 +68,7 @@ export interface ImportEnCours {
 
 /** Lance un import ; `pose` (fil principal) est mesurée par l'appelant et rapportée par `noterPose` pour affiner le débit. */
 export function lancerImport(
-  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string } | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement },
+  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string } | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement },
   suivre: (e: EtatImport) => void,
   o: { readonly creer?: () => TravailleurImport } = {},
 ): ImportEnCours {
@@ -132,4 +132,36 @@ export function noterPose(msPose: number): void {
   if (!dernierImport) return;
   ecrireDebit((dernierImport.triangles / (dernierImport.ms + msPose)) * 1000);
   dernierImport = null;
+}
+
+export type IssueLectureFbx =
+  | { readonly genre:"fbx-lu"; readonly lecture:LectureScene }
+  | { readonly genre:"erreur"; readonly code:string }
+  | { readonly genre:"annule" };
+
+/** Lecture de la fiche avant confirmation : même travailleur, aucun effet sur le dessin et aucun stockage. */
+export function lireFbxHorsFil(donnees:Uint8Array, creer:()=>TravailleurImport=creerTravailleur) {
+  let w: TravailleurImport | null = null;
+  let regle = false;
+  let delai: ReturnType<typeof setTimeout> | undefined;
+  let finir: (x:IssueLectureFbx)=>void = () => {};
+  const issue = new Promise<IssueLectureFbx>(r=>{finir=r;});
+  const clore=(i:IssueLectureFbx)=>{
+    if(regle)return;
+    regle=true;
+    clearTimeout(delai);
+    w?.terminate();
+    finir(i);
+  };
+  try {
+    w=creer();
+    w.onmessage=({data:m})=>{
+      if (m.genre==="fbx-lu")clore(m);
+      else if (m.genre==="erreur")clore({genre:"erreur",code:m.code});
+    };
+    w.onerror=()=>clore({genre:"erreur",code:"illisible"});
+    delai=setTimeout(()=>clore({genre:"erreur",code:"trop-grand"}),BUDGET_IMPORT_S*1000);
+    w.postMessage({genre:"lire-fbx",donnees});
+  } catch { clore({genre:"erreur",code:"illisible"}); }
+  return {issue,annuler:()=>clore({genre:"annule"})};
 }

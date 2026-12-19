@@ -123,6 +123,8 @@ describe("Matrice d'échanges : donnée versionnée et cohérente", () => {
       // Rendu dans Blender (2026-11-26) : exports glTF 2.0 (maquette-gltf : maillage nommé, matériaux d'affichage, caméras
       // des scènes) et script Blender (maquette-blender) livrés ; lecture glTF non livrée (gltf-import).
       13: "0e519e4a7710b27012ebfdfe0c865009583658ed3dedcd9b38938365458ea519",
+      // Révision 14 (19.12.2026) : brouillon Studio 05 (studio05-brouillon/1) exporté et relu, aller-retour testé.
+      14: "953b82979b011d0430a39a97438339d5a2c8c7ad7f3084b28276039addb7fd6a",
     };
     // Depuis la révision 8, l'empreinte couvre aussi les capacités par sens d'échange (EX-079).
     const capacites = STUDIO_MATRICE_ECHANGES.revision >= 8 ? { capacites: STUDIO_CAPACITES_PAR_SENS } : {};

@@ -2,9 +2,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import { controlerMigration } from "./migrations-lint.js";
-import { empreinte, indexCree, instructions, lireMigrations } from "./schema-migrations.js";
+import { empreinte, indexCree, instructions, lireMigrations, migrer } from "./schema-migrations.js";
 
 const dossierMigrations = new URL("./migrations/", import.meta.url);
 const initSql = readFileSync(new URL("./init.sql", import.meta.url), "utf8");
@@ -59,9 +60,134 @@ describe("BD-2 — migrations versionnées", () => {
   it("découpage des instructions sans transaction et repérage de l'index créé", () => {
     const sql = "-- commentaire ; ignoré\nCREATE INDEX CONCURRENTLY IF NOT EXISTS a_idx ON a (x);\nCREATE UNIQUE INDEX CONCURRENTLY b_uq ON b (lower(e));\nANALYZE a;";
     expect(instructions(sql)).toEqual(["CREATE INDEX CONCURRENTLY IF NOT EXISTS a_idx ON a (x)", "CREATE UNIQUE INDEX CONCURRENTLY b_uq ON b (lower(e))", "ANALYZE a"]);
-    expect(indexCree("CREATE INDEX CONCURRENTLY IF NOT EXISTS a_idx ON a (x)")).toBe("a_idx");
-    expect(indexCree("CREATE UNIQUE INDEX CONCURRENTLY b_uq ON b (e)")).toBe("b_uq");
+    expect(indexCree("CREATE INDEX CONCURRENTLY IF NOT EXISTS a_idx ON a (x)")).toEqual({ nom: "a_idx", table: "a" });
+    expect(indexCree("CREATE UNIQUE INDEX CONCURRENTLY b_uq ON b (e)")).toEqual({ nom: "b_uq", table: "b" });
+    expect(indexCree('CREATE UNIQUE INDEX CONCURRENTLY "Invitation UQ" ON "Auth"."invitations" (id)')).toEqual({
+      nom: '"Invitation UQ"', table: '"Auth"."invitations"',
+    });
     expect(indexCree("ANALYZE a")).toBeNull();
+  });
+});
+
+describe("BD-2 — reprise de la création concurrente d'un index", () => {
+  const couche = {
+    migration: "geodata_couches_version_bloc", schema: "public", table: "geodata_couches",
+    index: "geodata_couches_id_version_uq", colonnes: "id, version_id",
+  };
+
+  function banc(scenario: "reprise" | "creation-invalide" | "suppression-refusee", cible = couche) {
+    const { migration, schema, table, index, colonnes } = cible;
+    const creation = `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ${index} ON ${table} (${colonnes})`;
+    const suppression = `DROP INDEX CONCURRENTLY IF EXISTS ${schema}.${index}`;
+    const sql = `${creation};\n`;
+    let etat: "absent" | "invalide" | "valide" = "absent";
+    let creations = 0;
+    const trace: string[] = [];
+    const inscriptions: unknown[][] = [];
+    const client = {
+      async query(instruction: string, valeurs: unknown[] = []) {
+        if (instruction.startsWith("SELECT to_regclass('public.schema_migrations')")) {
+          return { rows: [{ t: "schema_migrations" }] };
+        }
+        if (instruction.startsWith("SELECT version, checksum FROM schema_migrations")) {
+          return { rows: [{ version: "0000", checksum: empreinte(initSql) }] };
+        }
+        if (instruction.includes("pg_has_role")) return { rows: [{ ok: true }] };
+        if (/FROM\s+(?:pg_catalog\.)?pg_index\b/i.test(instruction)) {
+          expect(instruction).toMatch(/\.indrelid\s*=\s*pg_catalog\.to_regclass\(\$1\)/);
+          expect(valeurs).toEqual([table, index]);
+          trace.push(`inspection ${etat}`);
+          return { rows: etat === "absent" ? [] : [{ invalide: etat === "invalide", suppression }] };
+        }
+        if (instruction === creation) {
+          trace.push(`création ${etat}`);
+          creations++;
+          // IF NOT EXISTS ne rend pas valide un index déjà présent.
+          if (etat !== "absent") return { rows: [] };
+          if (creations === 1) {
+            etat = "invalide";
+            if (scenario !== "creation-invalide") {
+              throw Object.assign(new Error("expiration du verrou après création"), { code: "55P03" });
+            }
+          } else {
+            etat = "valide";
+          }
+          return { rows: [] };
+        }
+        if (instruction === suppression) {
+          trace.push(`suppression ${schema}.${index}`);
+          if (scenario === "suppression-refusee") {
+            throw Object.assign(new Error("suppression refusée"), { code: "42501" });
+          }
+          etat = "absent";
+          return { rows: [] };
+        }
+        if (instruction.startsWith("INSERT INTO schema_migrations")) {
+          trace.push(`inscription ${etat}`);
+          inscriptions.push(valeurs);
+          return { rows: [] };
+        }
+        if (/^(?:SET |RESET |SELECT pg_advisory_)/.test(instruction)) return { rows: [] };
+        throw new Error(`Requête inattendue : ${instruction}`);
+      },
+      release() {},
+    };
+    const pool = { connect: async () => client } as unknown as Pool;
+    const lancer = async () => {
+      const dossier = mkdtempSync(join(tmpdir(), "bd2-index-"));
+      try {
+        writeFileSync(join(dossier, `0052_${migration}.concurrent.sql`), sql);
+        return await migrer(pool, {
+          baseSql: initSql, dossier: pathToFileURL(dossier + "/"), essais: 2,
+          log: () => undefined, sleep: async () => undefined,
+        });
+      } finally {
+        rmSync(dossier, { recursive: true, force: true });
+      }
+    };
+    return { lancer, trace, inscriptions, sql };
+  }
+
+  it("réinspecte et retire l'index laissé invalide par 55P03 avant de reprendre 0052", async () => {
+    const { lancer, trace, inscriptions, sql } = banc("reprise");
+
+    await expect(lancer()).resolves.toMatchObject({ baseAppliquee: false, appliquees: [`0052_${couche.migration}.concurrent.sql`] });
+    expect(trace).toEqual([
+      "inspection absent", "création absent", "inspection invalide", `suppression public.${couche.index}`,
+      "création absent", "inspection valide", "inscription valide",
+    ]);
+    expect(inscriptions).toEqual([["0052", couche.migration, empreinte(sql), expect.any(Number)]]);
+  });
+
+  it("retrouve et supprime l'index dans le schéma de la table, même hors du search_path", async () => {
+    const cible = {
+      migration: "invitations_temoin", schema: "auth", table: "auth.invitations",
+      index: "invitations_temoin_idx", colonnes: "id",
+    };
+    const { lancer, trace, inscriptions } = banc("reprise", cible);
+
+    await expect(lancer()).resolves.toMatchObject({ appliquees: [`0052_${cible.migration}.concurrent.sql`] });
+    expect(trace).toContain(`suppression auth.${cible.index}`);
+    expect(trace.slice(-2)).toEqual(["inspection valide", "inscription valide"]);
+    expect(inscriptions).toHaveLength(1);
+  });
+
+  it("refuse d'inscrire 0052 si le CREATE a renvoyé sans erreur mais l'index est invalide", async () => {
+    const { lancer, trace, inscriptions } = banc("creation-invalide");
+
+    await expect(lancer()).rejects.toThrow(couche.index);
+    expect(trace).toEqual(["inspection absent", "création absent", "inspection invalide"]);
+    expect(inscriptions).toEqual([]);
+  });
+
+  it("propage l'échec de suppression de l'index invalide et laisse 0052 à reprendre", async () => {
+    const { lancer, trace, inscriptions } = banc("suppression-refusee");
+
+    await expect(lancer()).rejects.toMatchObject({ code: "42501" });
+    expect(trace).toEqual([
+      "inspection absent", "création absent", "inspection invalide", `suppression public.${couche.index}`,
+    ]);
+    expect(inscriptions).toEqual([]);
   });
 });
 
