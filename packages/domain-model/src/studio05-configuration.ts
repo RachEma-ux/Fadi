@@ -1,4 +1,5 @@
 import { familles, modes, vues } from "./studio05-choix.js";
+import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
 
 interface ReferenceBrouillonStudio05 {
   id: string;
@@ -26,7 +27,8 @@ interface EtatGlobeStudio05 {
 
 /** Présentation et saisie d'un brouillon historique. Les droits et la révision serveur relèvent du contrat d'étude. */
 export interface ConfigurationStudio05 {
-  schema: "studio05-brouillon/1";
+  schema: "studio05-brouillon/1" | "studio05-brouillon/2";
+  contexteSite?: ContexteSiteStudio05;
   cadre: CadreBrouillonStudio05;
   revision: number;
   references: ReferenceBrouillonStudio05[];
@@ -91,10 +93,17 @@ function verifierAbsenceProjet(document: object): void {
 }
 
 export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
-  if (!objet(raw) || raw.schema !== "studio05-brouillon/1") {
+  if (!objet(raw) || (raw.schema !== "studio05-brouillon/1" && raw.schema !== "studio05-brouillon/2")) {
     throw new Error("Format de configuration inconnu.");
   }
   verifierAbsenceProjet(raw);
+  if (raw.schema === "studio05-brouillon/2") {
+    const contexte = SiteContextSchema.safeParse(raw.contexteSite);
+    if (!contexte.success ||
+        new Set(contexte.data.perimetres.map(perimetre => perimetre.role)).size !== contexte.data.perimetres.length) {
+      throw new Error("Contexte de site invalide.");
+    }
+  }
   if (!estCadre(raw.cadre) || !Number.isSafeInteger(raw.revision) || Number(raw.revision) < 0) {
     throw new Error("Cadrage invalide.");
   }

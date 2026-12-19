@@ -44,6 +44,13 @@ Base `36e8a26effa561160e56eb77e2ae4606d7fe71d8`. Le visa couvre les familles 02 
 
 Vérifier les tests `contexte-terrain.test.ts`, `independance.test.ts` et la recette `apps/web/e2e/studio05-terrain.mjs` avec des données synthétiques. Éprouver un contour et une surface cadastrale différents, un site dont le CRS est inconnu, une lecture refusée ou révisée, une zone avec trou et deux polygones, une valeur nulle et un zéro dans le profil, une interpolation, une rupture de datum et une date d'observation absente. Les services natifs Sites, Zones et MNT sont vérifiés sur DB-3 lors de l'intégration. Toute inscription de la nouvelle recette à la CI s'accompagne de son entrée dans `E2E_DEFAUT`.
 
+## ASP-L04b · Contexte de site versionné
+
+- Les gestes Retenir la référence et Retirer modifient la sélection de travail. Enregistrer transmet facultativement les couples natifs. Le serveur construit `fadi.site-context/1` et le scelle dans `studio05-brouillon/2`. L’enveloppe `/1` conserve ses règles historiques.
+- Un Site réel est requis. La parcelle provient de Sites et les trois autres rôles utilisent les zones GeoData autorisées. Le contexte conserve les repères et les surfaces justifiées. La mesure plane reste non évaluée quand le CRS métrique est inconnu. Les transformations restent vides.
+- Les créations, mises à jour et rejeux contrôlent les couples exacts dans la transaction Studio. Une étude dont seul le contexte devient indisponible peut être rouverte avec ce contexte expurgé. Un retrait ou une nouvelle adoption doit être explicite. L’export Site exige la révision exacte du compte et l’autorisation de la révision Studio. Un contexte contenant une zone reste soumis au visa de son autorité d’export.
+- Vérifier la compatibilité des anciennes révisions, la concurrence native et Studio, la purge et l’immutabilité dans la suite DB-3. La recette Studio 05 couvre la consultation sans adoption, le retour de la sélection, la reprise expurgée, le brouillon local et les impressions autorisées ou refusées.
+
 ## Preuves requises
 
 | ID | Vérification |

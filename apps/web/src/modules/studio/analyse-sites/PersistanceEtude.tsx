@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   RevisionEtudeSchema,
+  selectionDuContexteStudio05,
   type RevisionEtude,
+  type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
-import { lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
+import { configurationTravailEtude, lireBrouillonEtude, siteCouvert, type BrouillonEtude } from "./references-etude";
 
 const API_ETUDES = "/studio05/api/studies";
 
@@ -24,6 +26,7 @@ interface EntreeListe extends Version {
 
 interface EtudeReprise extends VersionLiee {
   configuration: BrouillonEtude;
+  contexteIndisponible?: boolean;
 }
 
 interface EtudeOuverte extends EtudeReprise {
@@ -58,8 +61,15 @@ function lireEtude(valeur: unknown): EtudeReprise {
   if (!objet(valeur)) throw new Error(M.etudeIndisponible);
   const configuration = lireBrouillonEtude(valeur.configuration);
   const sources = RevisionEtudeSchema.array().parse(valeur.sources);
-  if (!siteCouvert(configuration.referenceSite, sources)) throw new Error(M.etudeIndisponible);
-  return { ...lireVersion(valeur), configuration, sources };
+  const contexteIndisponible = valeur.contexteIndisponible === true;
+  if (!siteCouvert(configuration.referenceSite, sources) ||
+      (contexteIndisponible && configuration.schema === "studio05-brouillon/2")) {
+    throw new Error(M.etudeIndisponible);
+  }
+  return {
+    ...lireVersion(valeur), configuration, sources,
+    ...(contexteIndisponible ? { contexteIndisponible: true } : {}),
+  };
 }
 
 function cheminEtude(id: string): string {
@@ -69,7 +79,7 @@ function cheminEtude(id: string): string {
 export async function lireRevisionExportable(cible: Version, signal: AbortSignal): Promise<EtudeReprise> {
   const chemin = cheminEtude(cible.id) + "/versions/" + cible.revision + "/export";
   const revision = lireEtude(await apiRequest<unknown>(chemin, { cache: "no-store", signal }));
-  if (revision.id !== cible.id || revision.revision !== cible.revision) {
+  if (revision.id !== cible.id || revision.revision !== cible.revision || revision.contexteIndisponible) {
     throw new Error(M.etudeIndisponible);
   }
   return revision;
@@ -95,11 +105,18 @@ function resumeCadrage(cadre: BrouillonEtude["cadre"]): string {
   return [cadre.nom, cadre.question, cadre.territoire, cadre.phase, cadre.scenario].filter(Boolean).join(" / ");
 }
 
-export function PersistanceEtude({ configuration, sources, lier, restaurer, visible }: {
+export function PersistanceEtude({
+  configuration, sources, selectionContexte, contexteModifie, contexteIndisponible,
+  lier, restaurer, confirmerContexte, visible,
+}: {
   configuration: BrouillonEtude;
   sources: RevisionEtude[];
+  selectionContexte: SelectionContexteStudio05 | null;
+  contexteModifie: boolean;
+  contexteIndisponible: boolean;
   lier: (version: VersionLiee) => void;
-  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[]) => void;
+  restaurer: (configuration: BrouillonEtude, sources: RevisionEtude[], contexteIndisponible: boolean) => void;
+  confirmerContexte: (selection: SelectionContexteStudio05 | null) => void;
   visible: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -117,7 +134,7 @@ export function PersistanceEtude({ configuration, sources, lier, restaurer, visi
   const panneau = useRef<HTMLDetailsElement>(null);
   const actionEnCours = useRef<ActionEnCours | null>(null);
   const demande = useRef<DemandeEcriture | null>(null);
-  const empreinteBrouillon = signature({ configuration, sources });
+  const empreinteBrouillon = signature({ configuration, sources, selectionContexte, contexteIndisponible });
   const courant = useRef({ empreinteBrouillon, visible });
 
   const annulerLecture = useCallback(() => {
@@ -182,11 +199,18 @@ export function PersistanceEtude({ configuration, sources, lier, restaurer, visi
       ...lecture.configuration,
       formulaire: lecture.configuration.formulaire ?? lecture.configuration.cadre,
     };
-    restaurer(reprise, lecture.sources);
+    const contexteIndisponible = lecture.contexteIndisponible === true;
+    const selectionContexte = reprise.schema === "studio05-brouillon/2" && reprise.contexteSite
+      ? selectionDuContexteStudio05(reprise.contexteSite)
+      : null;
+    restaurer(reprise, lecture.sources, contexteIndisponible);
     setEtude(lecture);
     lier({ id: lecture.id, revision: lecture.revision, sources: lecture.sources });
     setApercu(null);
-    setInstantane(signature({ configuration: reprise, sources: lecture.sources }));
+    setInstantane(signature({
+      configuration: configurationTravailEtude(reprise), sources: lecture.sources,
+      selectionContexte, contexteIndisponible,
+    }));
     setSelection(lecture.id);
     setConflit(false);
     setMessage(null);
@@ -229,8 +253,17 @@ export function PersistanceEtude({ configuration, sources, lier, restaurer, visi
       setMessage(M.referenceSiteAQualifier);
       return;
     }
+    if (copie && contexteIndisponible) {
+      setMessage(M.referenceIndisponible);
+      return;
+    }
     const cible = copie ? null : etude;
-    const contenu = { configuration: { ...etude?.configuration, ...configuration }, sources };
+    const precedente = etude ? configurationTravailEtude(etude.configuration) : null;
+    const contenu = {
+      configuration: { ...precedente, ...configuration },
+      sources,
+      selectionContexte: copie ? selectionContexte ?? undefined : contexteModifie ? selectionContexte : undefined,
+    };
     const cibleId = cible?.id;
     const chemin = cibleId === undefined ? API_ETUDES : cheminEtude(cibleId);
     const cle = signature({ chemin, revision: cible?.revision, contenu });
@@ -253,8 +286,9 @@ export function PersistanceEtude({ configuration, sources, lier, restaurer, visi
         throw new Error(M.erreurEnregistrement);
       }
       demande.current = null;
-      setEtude({ ...version, ...contenu, historique: false });
+      setEtude({ ...version, configuration: contenu.configuration, sources: contenu.sources, historique: false });
       lier({ ...version, sources: contenu.sources });
+      confirmerContexte(selectionContexte);
       setApercu(null);
       retenirTete(version);
       setInstantane(avant);

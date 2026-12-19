@@ -3,12 +3,17 @@ import { z } from "zod";
 import {
   lireConfigurationStudio05,
   RevisionEtudeSchema,
+  selectionDuContexteStudio05,
+  SelectionContexteStudio05Schema,
+  SiteContextSchema,
   type ConfigurationStudio05,
   type RevisionEtude,
+  type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { lireDroits, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
+import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio05Router = Router();
@@ -30,12 +35,14 @@ const sources = z.array(RevisionEtudeSchema)
   .refine(refs => new Set(refs.map(ref => ref.id)).size === refs.length)
   .default([]);
 const revisionPositive = z.int().positive().max(2147483647);
-const creation = z.strictObject({ creationId: z.uuid(), configuration, sources });
+const selectionContexte = SelectionContexteStudio05Schema.nullable().optional();
+const creation = z.strictObject({ creationId: z.uuid(), configuration, sources, selectionContexte });
 const modification = z.strictObject({
   requestId: z.uuid(),
   expectedRevision: revisionPositive,
   configuration,
   sources,
+  selectionContexte,
 });
 const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/)
   .transform(Number).pipe(revisionPositive);
@@ -51,6 +58,39 @@ interface RevisionStockee {
 interface ContenuRevision {
   configuration: ConfigurationStudio05;
   sources: readonly RevisionEtude[];
+}
+
+function configurationSansContexte(configuration: ConfigurationStudio05): ConfigurationStudio05 {
+  const { contexteSite: _contexte, ...reste } = configuration;
+  return { ...reste, schema: "studio05-brouillon/1" };
+}
+
+function selectionDeConfiguration(configuration: ConfigurationStudio05): SelectionContexteStudio05 | null {
+  if (configuration.schema === "studio05-brouillon/1") return null;
+  return selectionDuContexteStudio05(SiteContextSchema.parse(configuration.contexteSite));
+}
+
+async function contenuAvecContexte(
+  ex: Executeur,
+  utilisateur: string,
+  contenu: ContenuRevision,
+  selection: SelectionContexteStudio05 | null,
+  retrait: boolean,
+  usage: "consultation" | "stockage",
+): Promise<ContenuRevision | null> {
+  if (!selection) {
+    return retrait || contenu.configuration.schema === "studio05-brouillon/2"
+      ? { configuration: configurationSansContexte(contenu.configuration), sources: contenu.sources }
+      : contenu;
+  }
+
+  const contexteSite = await resoudreContexteStudio05(ex, utilisateur, selection, usage);
+  if (!contexteSite) return null;
+
+  return {
+    configuration: { ...contenu.configuration, schema: "studio05-brouillon/2", contexteSite },
+    sources: contenu.sources,
+  };
 }
 
 function declarationsResolues(contenu: ContenuRevision): boolean {
@@ -168,25 +208,30 @@ studio05Router.post("/", async (req, res) => {
   const entree = creation.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration d’étude invalide.");
   const utilisateur = req.user!.id;
-  const contenu = entree.data;
+  const saisie = entree.data;
   const resultat = await transaction<ResultatEcriture>(async ex => {
-    if (!declarationsResolues(contenu) || !await verifierSources(ex, utilisateur, contenu.sources, "stockage")) {
+    if (!declarationsResolues(saisie) || !await verifierSources(ex, utilisateur, saisie.sources, "stockage")) {
       return { statut: 422 };
     }
+    const contenu = await contenuAvecContexte(
+      ex, utilisateur, saisie, saisie.selectionContexte ?? null, saisie.selectionContexte === null, "stockage",
+    );
+    if (!contenu) return { statut: 422 };
+
     const [nouvelle] = await requete<{ id: string }>(`
       INSERT INTO studio05_etudes (utilisateur_id, revision, creation_id)
       VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
-    [utilisateur, contenu.creationId], ex);
+    [utilisateur, saisie.creationId], ex);
     if (nouvelle) {
-      await ecrireRevision(ex, nouvelle.id, 1, contenu.creationId, contenu);
+      await ecrireRevision(ex, nouvelle.id, 1, saisie.creationId, contenu);
       return { statut: 201, id: nouvelle.id, revision: 1 };
     }
     const [existante] = await requete<{ id: string }>(
       "SELECT id FROM studio05_etudes WHERE utilisateur_id = $1 AND creation_id = $2 AND NOT archivee",
-      [utilisateur, contenu.creationId], ex,
+      [utilisateur, saisie.creationId], ex,
     );
     if (!existante) return { statut: 409 };
-    const precedente = await relireRequete(ex, existante.id, contenu.creationId, contenu);
+    const precedente = await relireRequete(ex, existante.id, saisie.creationId, contenu);
     return precedente?.identique ? { statut: 200, id: existante.id, revision: precedente.revision } : { statut: 409 };
   });
   repondreEcriture(res, resultat);
@@ -223,6 +268,18 @@ async function lireEtude(
     if (!declarationsResolues(ligne) || !await verifierSources(ex, utilisateur, ligne.sources, usage)) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
+    const selection = selectionDeConfiguration(ligne.configuration);
+    if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, usage)) {
+      if (usage === "export") return { statut: 422 as const, code: "source_reference_unavailable" as const };
+      return {
+        statut: 200 as const,
+        ligne: {
+          ...ligne,
+          configuration: configurationSansContexte(ligne.configuration),
+          contexteIndisponible: true,
+        },
+      };
+    }
     return { statut: 200 as const, ligne };
   });
   if (lecture.statut === 404) return introuvable(res);
@@ -251,28 +308,53 @@ studio05Router.put("/:id", async (req, res) => {
   const entree = modification.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Configuration ou révision d’étude invalide.");
   const utilisateur = req.user!.id;
-  const contenu = entree.data;
+  const saisie = entree.data;
   const resultat = await transaction<ResultatEcriture>(async ex => {
     const [tete] = await requete<{ revision: number }>(
       "SELECT revision FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR UPDATE",
       [id, utilisateur], ex,
     );
     if (!tete) return { statut: 404 };
-    if (!declarationsResolues(contenu)) return { statut: 422 };
-    const precedente = await relireRequete(ex, id, contenu.requestId, contenu);
-    if (precedente) {
-      if (!precedente.identique || precedente.revision !== contenu.expectedRevision + 1) {
-        return { statut: 409, revision: tete.revision };
-      }
-      if (!await verifierSources(ex, utilisateur, contenu.sources, "consultation")) return { statut: 422 };
-      return { statut: 200, id, revision: precedente.revision };
-    }
-    if (tete.revision !== contenu.expectedRevision || tete.revision === 2147483647) {
+    if (!declarationsResolues(saisie)) return { statut: 422 };
+
+    const [rejeu] = await requete<{ revision: number }>(
+      "SELECT revision FROM studio05_etudes_versions WHERE etude_id = $1 AND requete_id = $2",
+      [id, saisie.requestId], ex,
+    );
+    if (rejeu ? rejeu.revision !== saisie.expectedRevision + 1
+      : tete.revision !== saisie.expectedRevision || tete.revision === 2147483647) {
       return { statut: 409, revision: tete.revision };
     }
-    if (!await verifierSources(ex, utilisateur, contenu.sources, "stockage")) return { statut: 422 };
+
+    let selection = saisie.selectionContexte;
+    if (selection === undefined) {
+      const [depart] = await requete<{ configuration: ConfigurationStudio05 }>(
+        "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2",
+        [id, saisie.expectedRevision], ex,
+      );
+      if (!depart) return { statut: 409, revision: tete.revision };
+      try {
+        selection = selectionDeConfiguration(lireConfigurationStudio05(depart.configuration));
+      } catch {
+        return { statut: 422 };
+      }
+    }
+
+    const usage = rejeu ? "consultation" : "stockage";
+    const contenu = await contenuAvecContexte(
+      ex, utilisateur, saisie, selection, saisie.selectionContexte === null, usage,
+    );
+    if (!contenu) return { statut: 422 };
+
+    if (rejeu) {
+      const precedente = await relireRequete(ex, id, saisie.requestId, contenu);
+      if (!precedente?.identique) return { statut: 409, revision: tete.revision };
+    }
+    if (!await verifierSources(ex, utilisateur, contenu.sources, usage)) return { statut: 422 };
+    if (rejeu) return { statut: 200, id, revision: rejeu.revision };
+
     const revision = tete.revision + 1;
-    await ecrireRevision(ex, id, revision, contenu.requestId, contenu);
+    await ecrireRevision(ex, id, revision, saisie.requestId, contenu);
     await ex.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [id, revision]);
     return { statut: 200, id, revision };
   });

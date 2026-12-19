@@ -1,14 +1,21 @@
-import { useEffect, useState } from "react";
-import { SITE_OBSERVATION_LABELS } from "@parcours/domain-model";
+import { useEffect, useId, useState } from "react";
+import { SITE_OBSERVATION_LABELS, type SelectionContexteStudio05 } from "@parcours/domain-model";
 import { apiRequest } from "../../../lib/api";
 import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";
 import { lireZone, rolesZones, surfacesParcelle, type RoleZone, type ZoneGeoData } from "./contexte-terrain";
+import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_TERRAIN as M } from "./messages-terrain";
 import { ProfilTerrain } from "./ProfilTerrain";
 import "./terrain-contexte.css";
 
 type Lecture<T> = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; valeur: T };
 type ZoneLue = NonNullable<ReturnType<typeof lireZone>>;
+
+interface ContexteTerrainProps {
+  selectionContexte: SelectionContexteStudio05 | null;
+  contexteIndisponible: boolean;
+  modifierContexte: (selection: SelectionContexteStudio05 | null) => void;
+}
 
 const titresZone = {
   "zone-etude": M.zoneEtude,
@@ -22,8 +29,43 @@ function aire(valeur: number | null): string {
   return valeur !== null && Number.isFinite(valeur) ? mesure.format(valeur) : M.nonEvalue;
 }
 
-function cle(identite: { id: string; revision: number }): string {
+function cle(identite: { id: string; revision: number | string }): string {
   return JSON.stringify([identite.id, identite.revision]);
+}
+
+function coupleContexte(identite: { id: string; revision: number }): SelectionContexteStudio05["site"] {
+  return { id: identite.id, revision: String(identite.revision) };
+}
+
+function ResumeContexte({ selectionContexte, contexteIndisponible, modifierContexte }: ContexteTerrainProps) {
+  const resumeId = useId();
+  if (!selectionContexte && !contexteIndisponible) return null;
+
+  return (
+    <section aria-label={M.contexte}>
+      <h3>{M.contexte}</h3>
+      {contexteIndisponible && <p role="status">{P.referenceIndisponible}</p>}
+      {selectionContexte && (
+        <ul>
+          <li>
+            <strong>{M.site}</strong>{" "}
+            <code translate="no">{selectionContexte.site.id} / {selectionContexte.site.revision}</code>
+          </li>
+          {selectionContexte.zones.map(({ role, zone }) => (
+            <li key={role}>
+              <strong id={resumeId + "-" + role}>{titresZone[role]}</strong>{" "}
+              <code translate="no">{zone.id} / {zone.revision}</code>{" "}
+              <button type="button" aria-describedby={resumeId + "-" + role} onClick={() => modifierContexte({
+                ...selectionContexte,
+                zones: selectionContexte.zones.filter(item => item.role !== role),
+              })}>{P.retirer}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => modifierContexte(null)}>{P.retirerContexte}</button>
+    </section>
+  );
 }
 
 function GeometrieZone({ geometrie }: { geometrie: ZoneLue["geometrie"] }) {
@@ -42,7 +84,7 @@ function GeometrieZone({ geometrie }: { geometrie: ZoneLue["geometrie"] }) {
   );
 }
 
-function ZonesLecture() {
+function ZonesLecture({ selectionContexte, modifierContexte }: ContexteTerrainProps) {
   const [lecture, definirLecture] = useState<Lecture<ZoneGeoData[]>>({ etat: "chargement" });
   const [selection, definirSelection] = useState<Partial<Record<RoleZone, string>>>({});
   const [essai, definirEssai] = useState(0);
@@ -77,6 +119,7 @@ function ZonesLecture() {
       {rolesZones.map(role => {
         const choisie = zones.find(zone => cle(zone) === selection[role]);
         const zone = choisie && lireZone(choisie, role);
+        const retenue = selectionContexte?.zones.find(item => item.role === role);
         return (
           <article key={role} aria-label={titresZone[role]}>
             <h3>{titresZone[role]}</h3>
@@ -101,6 +144,21 @@ function ZonesLecture() {
                 </dl>
                 <p>{zone.avertissement}</p>
                 <GeometrieZone key={cle(zone)} geometrie={zone.geometrie} />
+                {selectionContexte && (
+                  <button
+                    type="button"
+                    disabled={retenue !== undefined && cle(retenue.zone) === cle(coupleContexte(zone))}
+                    onClick={() => {
+                      const liaison = { role, zone: coupleContexte(zone) };
+                      const zones = retenue
+                        ? selectionContexte.zones.map(item => item.role === role ? liaison : item)
+                        : [...selectionContexte.zones, liaison];
+                      modifierContexte({ ...selectionContexte, zones });
+                    }}
+                  >
+                    {P.retenirReference}
+                  </button>
+                )}
               </>
             )}
             {choisie && !zone && <p role="alert">{M.zoneNonQualifiee}</p>}
@@ -170,7 +228,7 @@ function ObservationsLecture({ site, morphologie }: { site: SiteOuvert; morpholo
   );
 }
 
-function SiteLecture({ famille }: { famille: number }) {
+function SiteLecture({ famille, selectionContexte, modifierContexte }: ContexteTerrainProps & { famille: number }) {
   const [liste, definirListe] = useState<Lecture<readonly ResumeSite[]>>({ etat: "chargement" });
   const [selection, definirSelection] = useState<ResumeSite | null>(null);
   const [site, definirSite] = useState<Lecture<SiteOuvert>>({ etat: "chargement" });
@@ -239,21 +297,34 @@ function SiteLecture({ famille }: { famille: number }) {
       {selection && site.etat === "prete" && (
         <>
           <p><span translate="no">{selection.nom}</span> / {M.revision} {site.valeur.revision}</p>
-          {famille === 1
-            ? <ParcelleLecture site={site.valeur} />
-            : <ObservationsLecture site={site.valeur} morphologie={famille === 3} />}
+          {famille === 1 ? (
+            <>
+              <ParcelleLecture site={site.valeur} />
+              <button
+                type="button"
+                disabled={selectionContexte !== null && cle(selectionContexte.site) === cle(coupleContexte(site.valeur))}
+                onClick={() => modifierContexte({
+                  site: coupleContexte(site.valeur),
+                  zones: selectionContexte?.zones ?? [],
+                })}
+              >
+                {P.retenirReference}
+              </button>
+            </>
+          ) : <ObservationsLecture site={site.valeur} morphologie={famille === 3} />}
         </>
       )}
     </article>
   );
 }
 
-export function TerrainEtContexte({ famille }: { famille: number }) {
+export function TerrainEtContexte({ famille, ...contexte }: ContexteTerrainProps & { famille: number }) {
   if (famille === 2) return <ProfilTerrain />;
   return (
     <>
-      <SiteLecture famille={famille} />
-      {famille === 1 && <ZonesLecture />}
+      {famille === 1 && <ResumeContexte {...contexte} />}
+      <SiteLecture famille={famille} {...contexte} />
+      {famille === 1 && <ZonesLecture {...contexte} />}
     </>
   );
 }

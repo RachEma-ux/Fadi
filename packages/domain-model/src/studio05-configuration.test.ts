@@ -68,3 +68,31 @@ it.each([
 ])("réserve projectId dans tout le document (%j)", champs => {
   expect(() => lireConfigurationStudio05({ ...dossier, ...champs })).toThrow(/projectId/);
 });
+
+describe("Studio 05 · enveloppe du contexte typé", () => {
+  const site = { id: "site-recette", revision: "4" };
+  const geometrie = { id: "zone-recette", revision: "2" };
+  const zone = {
+    role: "zone-etude", geometrie,
+    repere: { type: "geographic", crs: "OGC:CRS84" },
+    surfaceDeclaree: null, surfaceMesuree: { m2: 200, source: geometrie },
+  };
+  const contexteSite = { format: "fadi.site-context/1", site, perimetres: [zone], transformations: [] };
+
+  it("relit le contexte canonique dans l’enveloppe /2 et préserve les extensions /1", () => {
+    const configuration = { ...dossier, schema: "studio05-brouillon/2", contexteSite };
+    expect(lireConfigurationStudio05(configuration)).toEqual(configuration);
+    const historique = { ...dossier, contexteSite: { extensionHistorique: true } };
+    expect(lireConfigurationStudio05(historique)).toEqual(historique);
+  });
+
+  it.each([
+    undefined,
+    { ...contexteSite, site: undefined },
+    { ...contexteSite, perimetres: [zone, zone] },
+    { ...contexteSite, projectId: null },
+  ])("refuse le contexte incomplet, répété ou hors contrat (%j)", contexte => {
+    expect(() => lireConfigurationStudio05({ ...dossier, schema: "studio05-brouillon/2", contexteSite: contexte }))
+      .toThrow(/Contexte de site invalide|projectId/);
+  });
+});

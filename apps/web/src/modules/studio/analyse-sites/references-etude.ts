@@ -44,6 +44,12 @@ export function lireBrouillonEtude(value: unknown): BrouillonEtude {
   return referenceSite === undefined ? configuration : { ...configuration, referenceSite: lireSite(referenceSite) };
 }
 
+export function configurationTravailEtude(configuration: BrouillonEtude): BrouillonEtude {
+  if (configuration.schema === "studio05-brouillon/1") return configuration;
+  const { contexteSite: _contexte, ...reste } = configuration;
+  return { ...reste, schema: "studio05-brouillon/1" };
+}
+
 export type ImportEtude =
   | { type: "brouillon"; configuration: BrouillonEtude }
   | { type: "site"; reference: ReferenceSiteEtude };
