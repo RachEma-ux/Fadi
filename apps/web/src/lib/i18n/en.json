@@ -16575,5 +16575,8 @@
 "Établir la qualification par attribut, territoire, période et usage.": "Assess each attribute, territory, period and use.",
 "Priorité contextuelle": "Contextual priority",
 "Provisoire": "Provisional",
-"3D": "3D"
+"3D": "3D",
+"Impossible de lire le registre natif. Les familles et les fournisseurs ne sont pas évalués.": "Unable to read the native register. Families and suppliers are not assessed.",
+"Le registre a changé entre deux lectures. Aucun résultat n’est rapproché.": "The register changed between two reads. No results are matched.",
+"références hors de la sélection croisée ne sont pas affichées.": "references outside the cross selection are not shown."
 }

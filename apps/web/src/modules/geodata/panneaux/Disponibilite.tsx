@@ -104,8 +104,11 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
   const references = new Set(entrees.filter((e) => e.type === "registre" && (!sources || sources.has(e.ref))
     && (!nature || natures.get(e.ref)?.some((n) => (n.code ?? "inconnue") === nature))).map((e) => e.ref));
   const publications = new Set(entrees.filter((e) => e.type === "publication" && e.etat === "publie").map((e) => e.ref));
-  const cellule = choisie && choisie.matrice === matrice && resultats.some((c) => c.code === choisie?.code)
+  const celluleComplete = choisie && choisie.matrice === matrice && resultats.some((c) => c.code === choisie?.code)
     ? cellules.get(choisie.code) ?? null : null;
+  // Axes croisés : la fiche d'une cellule mixte n'ouvre que les références retenues ; les autres restent comptées.
+  const cellule = celluleComplete && restreindreCellule(celluleComplete, restriction);
+  const horsSelection = celluleComplete && cellule ? celluleComplete.entrees.length - cellule.entrees.length : 0;
 
   // Les objets de la matrice changent avec le territoire. Un ancien aperçu ne peut donc
   // afficher une emprise du territoire précédent après une réponse asynchrone.
@@ -143,7 +146,7 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
         <option value="natif">Taxonomie native</option><option value="metier">Domaines métier</option>
       </select>
     </label>}
-    {cellule && <FicheSousFamille cellule={cellule} matrice={matrice} onFermer={() => setChoisie(null)} onOuvrir={onOuvrir} natures={natures} />}
+    {cellule && <FicheSousFamille cellule={cellule} horsSelection={horsSelection} matrice={matrice} onFermer={() => setChoisie(null)} onOuvrir={onOuvrir} natures={natures} />}
     <div className={regroupement === "domaine" ? "gd-dispo-arbre gd-dispo-domaines" : "gd-dispo-arbre"}>
       {regroupement === "domaine" && metier && projectionMetier ? metier.domaines.map((d) => {
         const liens = new Map(d.rattachements.map((lien) => [lien.sousFamille, lien]));
@@ -197,10 +200,16 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
 
 }
 
-function FicheSousFamille({ cellule, matrice, onFermer, onOuvrir, natures }: { cellule: CelluleDisponibilite; matrice: MatriceDisponibilite; onFermer: () => void; onOuvrir: (type: "registre" | "publication", id: string) => void; natures: ReadonlyMap<string, { code: string | null; provenance: string }[]> }) {
+/** Entrées d'une cellule ouvrables sous la restriction des axes croisés (les publications restent visibles). */
+export function restreindreCellule(cellule: CelluleDisponibilite, restriction: ReadonlySet<string> | null | undefined): CelluleDisponibilite {
+  return restriction ? { ...cellule, entrees: cellule.entrees.filter((e) => e.type !== "registre" || restriction.has(e.ref)) } : cellule;
+}
+
+function FicheSousFamille({ cellule, horsSelection, matrice, onFermer, onOuvrir, natures }: { cellule: CelluleDisponibilite; horsSelection: number; matrice: MatriceDisponibilite; onFermer: () => void; onOuvrir: (type: "registre" | "publication", id: string) => void; natures: ReadonlyMap<string, { code: string | null; provenance: string }[]> }) {
   return <section className="gd-dispo-fiche" aria-label="Fiche de la sous-famille" data-gd-dispo-fiche={cellule.code}>
     <h3><span translate="no">{cellule.code} — {cellule.nom}</span></h3>
     <p><Pastille etat={cellule.etat} /> <strong>{LIBELLES_ETATS_DISPONIBILITE[cellule.etat]}</strong></p>
+    {horsSelection > 0 && <p data-gd-source-hors-selection>{horsSelection} <span>références hors de la sélection croisée ne sont pas affichées.</span></p>}
     {!cellule.entrees.length && <p>Aucune source n’est répertoriée pour cette sous-famille : sa disponibilité est inconnue, pas absente.</p>}
     {cellule.etat === "aucun" && cellule.entrees.length > 0 && <p>Aucune source répertoriée ne couvre ce territoire : la disponibilité y est inconnue, pas absente.</p>}
     {cellule.entrees.some((e) => e.type === "publication" && e.etat !== "hors-territoire") && <p>Emprises des données publiées affichées sur la carte.</p>}

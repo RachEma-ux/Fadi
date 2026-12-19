@@ -82,7 +82,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       .catch(() => { if (vivant) setProjections("erreur"); });
     return () => { vivant = false; };
   }, [reessai, tentativeProjections]);
-  const projections = projectionsRecues && projectionsRecues !== "erreur" &&
+  const projectionsLues = projectionsRecues && projectionsRecues !== "erreur" &&
     projectionsRecues.regroupements?.registreRevision === registre?.empreinte ? projectionsRecues : null;
   const cibleRegistre = mode === "registre" ? source : null;
   const [referencesCible, setReferencesCible] = useState<{ id: string; source: RegistreSourcesRecu["sources"][number] | null; erreur: boolean } | null>(null);
@@ -116,6 +116,11 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
   const courant = instantane.etat === "pret" && !registreDivergent ? instantane : null;
   const axesLus = courant?.axes ?? (instantane.etat === "chargement" ? instantane.axes : undefined);
   const modeNatif = registreDivergent || instantane.etat === "non-charge" || instantane.etat === "erreur" || instantane.etat === "revisions-divergentes";
+  // Révisions croisées : le registre filtré (bloc 2) n'est joint aux choix des axes que s'il porte l'empreinte du
+  // registre natif ; les projections doivent aussi venir de la génération de la sélection lue.
+  const registreDecale = etat === "pret" && !!registre && !!natif && registre.empreinte !== natif.empreinte;
+  const projections = projectionsLues && !registreDecale && (!courant || !projectionsLues.regroupements?.revision ||
+    projectionsLues.regroupements.revision === courant.generation.revision) ? projectionsLues : null;
   const axesActifs = !!(filtresAxes.familles.length || filtresAxes.natures.length || filtresAxes.fournisseurs.length);
   const correspondances = useMemo(() => new Map((courant?.selection.references ?? []).map((ref) => [ref.id, ref])), [courant]);
   const retenuParAxes = (s: RegistreSourcesRecu["sources"][number]) => {
@@ -159,10 +164,11 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     // eslint-disable-next-line react-hooks/exhaustive-deps -- retenuParAxes dépend des valeurs listées.
     [natif, axesActifs, courant, modeNatif, filtresAxes]);
   const sourcesFiltrees = useMemo(() => {
+    if (registreDecale) return new Set<string>();
     if (restrictionAxes) return new Set([...restrictionAxes]
       .filter((id) => !(preuve || texte) || etat !== "pret" || registre?.sources.some((r) => r.id === id)));
     return (preuve || texte) && etat === "pret" ? new Set(registre?.sources.map((s) => s.id) ?? []) : null;
-  }, [preuve, texte, etat, registre, restrictionAxes]);
+  }, [preuve, texte, etat, registre, restrictionAxes, registreDecale]);
   // Choix des axes : taxonomie et libellés producteurs du registre natif, natures de la génération courante.
   const choixFamilles: ChoixAxe[] = (natif?.domaines ?? []).flatMap((d) => [
     { code: d.code, libelle: d.code + " — " + d.nom, pastille: d.code + " " + d.nom, externe: true, profondeur: 0 },
@@ -225,7 +231,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
     return familleConforme && normaliser(texte).includes(recherchePublication);
   });
   const filtresActifs = !!(domaine || famille || sous || preuve || texte || axesActifs);
-  const sourcesRegistre = (registre?.sources ?? []).filter(retenuParAxes);
+  const sourcesRegistre = registreDecale ? [] : (registre?.sources ?? []).filter(retenuParAxes);
   if (axesActifs && courant && filtresAxes.natures.length) {
     const rangs = new Map(sourcesRegistre.map(({ id }) => [id, rangNatureSelectionnee(correspondances.get(id)?.natures ?? [], filtresAxes.natures)]));
     sourcesRegistre.sort((a, b) => (rangs.get(a.id) ?? 0) - (rangs.get(b.id) ?? 0)); // Égalité : ordre natif conservé.
@@ -269,6 +275,8 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       {instantane.etat === "non-charge" && <p role="status">Regroupements non chargés. Seul le registre natif est consultable.</p>}
       {(registreDivergent || instantane.etat === "revisions-divergentes") && <p role="alert">Les révisions de la sélection divergent. Le registre natif reste consultable. <button type="button" onClick={recharger}>Réessayer</button></p>}
       {instantane.etat === "erreur" && <p role="alert">Impossible de lire la sélection. <button type="button" onClick={recharger}>Réessayer</button></p>}
+      {registreNatif === "erreur" && <p role="alert" data-gd-source-natif-erreur>Impossible de lire le registre natif. Les familles et les fournisseurs ne sont pas évalués. <button type="button" onClick={recharger}>Réessayer</button></p>}
+      {registreDecale && <p role="alert" data-gd-source-registre-decale>Le registre a changé entre deux lectures. Aucun résultat n’est rapproché. <button type="button" onClick={recharger}>Relire</button></p>}
       {!courant && modeNatif && filtresAxes.natures.length > 0 && <p>Effacez le filtre de nature pour consulter le registre natif.</p>}
       {compteurs && <p role="status" className="gd-source-synthese-selection" data-gd-source-selection-compteurs>
         {compteurs.references} <span>références</span> · {compteurs.libellesProducteursDeclares} <span>fournisseurs</span> · {compteurs.sousFamilles} <span>sous-familles</span> — <span>résultats non qualifiés</span>
@@ -312,7 +320,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       {(mode === "disponibilite" || (mode === "publie" && publication)) && <QualificationSource
         key={JSON.stringify([registre?.empreinte, filtresAxes, domaine, famille, sous, preuve, texte, nature, zone, reessai])}
         etat={attenteAxes ? "chargement" : etat} registre={registre} natif={registreNatif}
-        generation={courant?.generation} sources={sourcesRegistre} projections={projections} matrice={matrice} zone={zone}
+        generation={courant?.generation} sources={sourcesRegistre} projections={projectionsLues} matrice={matrice} zone={zone}
         familles={filtresAxes.familles} domaine={domaine} famille={famille} sous={sous} nature={nature}
         onReessayer={recharger} onOuvrirPublication={(version) => {
           const origine = document.activeElement;
