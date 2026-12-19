@@ -844,15 +844,24 @@ try {
     assert.equal(await referencesPage.evaluate(() => window.appelsImpressionStudio05), 0);
     for (const [onglet, contenu] of [
       [/Cadrer/, site],
-      [/Données/, studio.getByText(paireSite, { exact: true })],
+      [/Données/, studio.getByText(paireSite, { exact: true }).first()],
       [/Livrer/, studio.getByRole("list", { name: "Sources retenues", includeHidden: true })
         .getByText(paireSite, { exact: true })],
     ]) {
       await onglets.getByRole("link", { name: onglet }).click();
       await contenu.waitFor();
       await referencesPage.emulateMedia({ media: "print" });
-      assert.equal(await studio.locator(".as-page h1").evaluate(el => getComputedStyle(el).visibility), "hidden");
-      assert.equal(await contenu.evaluate(el => getComputedStyle(el).visibility), "hidden");
+      // Le passage en média d'impression peut remonter l'en-tête : relire tant que l'élément lu est détaché.
+      const visibilite = async (cible) => {
+        for (let essai = 0; essai < 20; essai++) {
+          const valeur = await cible.evaluate(el => el.isConnected ? getComputedStyle(el).visibility : "");
+          if (valeur) return valeur;
+          await referencesPage.waitForTimeout(100);
+        }
+        return "";
+      };
+      assert.equal(await visibilite(studio.locator(".as-page h1")), "hidden");
+      assert.equal(await visibilite(contenu), "hidden");
       await referencesPage.emulateMedia({ media: null });
     }
 
