@@ -34,6 +34,16 @@ Les parties visées couvrent la qualification explicite des références et la r
 
 Vérifier avec `references-etude.test.ts`, `independance.test.ts` et `apps/web/e2e/studio05-analyse-sites.mjs` les versions /1 et /2, l'ordre et l'identité des paires, un droit de stockage refusé par GeoData, le retrait et la non-substitution, la conservation de la saisie, les polygones avec trous, l'absence de lecture active pour un Globe épinglé et les formats d'export L02. Utiliser des fixtures synthétiques. Le témoin Globe v1/v2 relève du lot GeoData dédié. Le contrôle du champ de site est effectué dans le raccord Web et les droits des couples restent contrôlés par L02. Un document valide qui dépasse le plafond de 256 Kio de L02 reste dans le brouillon local après le refus d’enregistrement. Le seuil du serveur relève du contrat L02.
 
+## Suite L04a, J1 en lecture seule
+
+Base `36e8a26effa561160e56eb77e2ae4606d7fe71d8`. Le visa couvre les familles 02 à 05 d'Analyser. [Plan L04](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874862462) · [Visa L04a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874970679)
+
+- `TerrainEtContexte.tsx` consulte Sites via le client public et lit les zones actives de l'espace GeoData. La parcelle juridique est distincte des rôles zone d'étude, contexte et comparaison. L'aire cadastrale déclarée, la mesure plane du contour métrique qualifié et l'aire ellipsoïdale native sont distinctes. Le résultat de Sites atteste le repère du contour. Une lecture de site dont la tête diffère de la sélection donne un état indisponible.
+- `ProfilTerrain.tsx` renseigne le transect WGS 84 et le pas du MNT. La réponse native porte la version, le datum, l'attribution, les transitions, l'interpolation et les lacunes. La pente est calculée par `contexte-terrain.ts` entre deux points successifs valides et de datum déclaré compatible. Les observations du bâti et du paysage accompagnent leur source et leur date.
+- Les lectures vivent en mémoire. La persistance typée `fadi.site-context/1` relève de L04b avec son propre visa. La restitution des archives du Globe relève du lot GeoData dédié. Le relief et les surcouches 3D relèvent d'A10 et d'A11.
+
+Vérifier les tests `contexte-terrain.test.ts`, `independance.test.ts` et la recette `apps/web/e2e/studio05-terrain.mjs` avec des données synthétiques. Éprouver un contour et une surface cadastrale différents, un site dont le CRS est inconnu, une lecture refusée ou révisée, une zone avec trou et deux polygones, une valeur nulle et un zéro dans le profil, une interpolation, une rupture de datum et une date d'observation absente. Les services natifs Sites, Zones et MNT sont vérifiés sur DB-3 lors de l'intégration. Toute inscription de la nouvelle recette à la CI s'accompagne de son entrée dans `E2E_DEFAUT`.
+
 ## Preuves requises
 
 | ID | Vérification |

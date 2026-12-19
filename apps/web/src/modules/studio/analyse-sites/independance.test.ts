@@ -20,3 +20,14 @@ it("lit les versions natives et revalide le couple dans la mémoire de l’ongle
   expect(panneau).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(panneau).not.toMatch(/["'`]\/projects(?:\/|["'`])/);
 });
+
+it("limite L04a aux lectures Sites, Zones et au profil terrain en mémoire", () => {
+  const contexte = lire("./TerrainEtContexte.tsx");
+  const profil = lire("./ProfilTerrain.tsx");
+  expect(contexte).toContain('import { listerSites, lireSite, type ResumeSite, type SiteOuvert } from "../../../lib/sites/client";');
+  expect(contexte).toContain('"/geodata/api/zones"');
+  expect(profil).toContain('"/geodata/api/terrain/profil"');
+  expect(profil).toContain('method: "POST"');
+  expect(contexte + profil).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(contexte + profil).not.toMatch(/\/projects|\/studio05\/api|configuration\.references/);
+});

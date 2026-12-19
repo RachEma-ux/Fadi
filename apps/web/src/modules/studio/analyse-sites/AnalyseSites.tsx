@@ -8,6 +8,7 @@ import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
 import { SiteRepris } from "./SiteRepris";
+import { TerrainEtContexte } from "./TerrainEtContexte";
 import {
   declarationQualifiee,
   lireBrouillonEtude,
@@ -441,10 +442,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              <article>
-                <h3>Résultat indisponible</h3>
-                <p>Aucun calcul qualifié pour cette étude.</p>
-              </article>
+              {famille >= 1 && famille <= 4 ? <TerrainEtContexte famille={famille} /> : (
+                <article>
+                  <h3>Résultat indisponible</h3>
+                  <p>Aucun calcul qualifié pour cette étude.</p>
+                </article>
+              )}
             </section>
             <aside>
               <h2>Paramètres</h2>

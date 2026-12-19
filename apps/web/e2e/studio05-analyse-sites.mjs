@@ -842,26 +842,28 @@ try {
     assert.equal(refusImpression.status(), 422);
     await studio.getByRole("alert").filter({ hasText: /^Export impossible\.$/ }).waitFor();
     assert.equal(await referencesPage.evaluate(() => window.appelsImpressionStudio05), 0);
-    for (const [onglet, contenu] of [
-      [/Cadrer/, site],
-      [/Données/, studio.getByText(paireSite, { exact: true }).first()],
-      [/Livrer/, studio.getByRole("list", { name: "Sources retenues", includeHidden: true })
-        .getByText(paireSite, { exact: true })],
+    for (const [lien, idOnglet, selecteur, texte] of [
+      [/Cadrer/, "cadrer", ".as-site-reference", null],
+      [/Données/, "donnees", "fieldset ul li code", paireSite],
+      [/Livrer/, "livrer", 'ul[aria-label="Sources retenues"] code', paireSite],
     ]) {
-      await onglets.getByRole("link", { name: onglet }).click();
-      await contenu.waitFor();
+      await onglets.getByRole("link", { name: lien }).click();
+      const pageOnglet = studio.locator(`.as-page[data-onglet="${idOnglet}"]`);
+      await pageOnglet.getByRole("heading", { level: 1 }).waitFor();
+      const elements = pageOnglet.locator(selecteur);
+      const cible = texte === null ? elements : elements.filter({ hasText: texte });
+      await cible.waitFor();
+      assert.equal(await cible.count(), 1, idOnglet);
+
       await referencesPage.emulateMedia({ media: "print" });
-      // Le passage en média d'impression peut remonter l'en-tête : relire tant que l'élément lu est détaché.
-      const visibilite = async (cible) => {
-        for (let essai = 0; essai < 20; essai++) {
-          const valeur = await cible.evaluate(el => el.isConnected ? getComputedStyle(el).visibility : "");
-          if (valeur) return valeur;
-          await referencesPage.waitForTimeout(100);
-        }
-        return "";
-      };
-      assert.equal(await visibilite(studio.locator(".as-page h1")), "hidden");
-      assert.equal(await visibilite(contenu), "hidden");
+      await referencesPage.waitForFunction(({ idOnglet, selecteur, texte }) => {
+        const pageOnglet = document.querySelector(`.analyse-sites .as-page[data-onglet="${idOnglet}"]`);
+        const titre = pageOnglet?.querySelector("h1");
+        if (!titre || getComputedStyle(titre).visibility !== "hidden") return false;
+        const cibles = Array.from(pageOnglet.querySelectorAll(selecteur))
+          .filter(element => texte === null || element.textContent.trim() === texte);
+        return cibles.length === 1 && getComputedStyle(cibles[0]).visibility === "hidden";
+      }, { idOnglet, selecteur, texte });
       await referencesPage.emulateMedia({ media: null });
     }
 
