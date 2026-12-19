@@ -7,26 +7,37 @@
  */
 import * as THREE from "three";
 
-function libererMateriau(m: THREE.Material): void {
-  for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+interface OptionsLiberation {
+  /** Traiter aussi les descendants de chaque objet libéré. */
+  descendants?: boolean;
+  /** Libérer les textures lorsque les matériaux en sont propriétaires. */
+  textures?: boolean;
+}
+
+function libererMateriau(m: THREE.Material, textures: boolean): void {
+  if (textures)
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
   m.dispose();
 }
 
-/** Libère la géométrie, les matériaux et leurs textures de l'objet et de tous ses descendants. */
-export function libererObjet(racine: THREE.Object3D): void {
-  racine.traverse((o) => {
+/** Libère les ressources d'un objet. Par défaut, la libération inclut les descendants et leurs textures. */
+export function libererObjet(racine: THREE.Object3D, options: OptionsLiberation = {}): void {
+  const textures = options.textures !== false;
+  const liberer = (o: THREE.Object3D) => {
     const porteur = o as THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
     porteur.geometry?.dispose();
     const m = porteur.material;
-    if (Array.isArray(m)) m.forEach(libererMateriau); else if (m) libererMateriau(m);
-  });
+    if (Array.isArray(m)) m.forEach((x) => libererMateriau(x, textures)); else if (m) libererMateriau(m, textures);
+  };
+  if (options.descendants === false) liberer(racine);
+  else racine.traverse(liberer);
 }
 
 /** Retire et libère tous les enfants du groupe (le groupe lui-même reste dans la scène). */
-export function vider(groupe: THREE.Object3D): void {
+export function vider(groupe: THREE.Object3D, options: OptionsLiberation = {}): void {
   for (const enfant of [...groupe.children]) {
     groupe.remove(enfant);
-    libererObjet(enfant);
+    libererObjet(enfant, options);
   }
 }
 
