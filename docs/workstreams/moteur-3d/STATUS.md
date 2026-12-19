@@ -1,10 +1,14 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-07 (UTC).
+Mis à jour : 2026-12-19 (UTC).
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## CE-00 / CE-07 · Référence B0d pour B7a (19.12.2026)
+
+- **Première référence mesurée** sur le produit de `main@77c9e5a9` avec le banc `21e5496f`. Les cinq paires P.118 froid/chaud sont valides sur Chromium headless en Cloud. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) consigne le protocole, les chiffres et leurs limites. Claude a visé le relevé pour B0d le 19.12. [Visa B0d](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591)
 
 ## CE-04, Voie B : lot B4 (7.12.2026)
 

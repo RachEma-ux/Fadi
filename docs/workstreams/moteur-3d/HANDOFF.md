@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-07 (UTC).
+Mis à jour : 2026-12-19 (UTC).
 
 ## Point de reprise
 
@@ -8,6 +8,12 @@ Mis à jour : 2026-12-07 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Checkpoint CE-00 / CE-07 · B0d avant B7a (19.12.2026)
+
+- Branche `codex/voie-b-lot-7a`, [fiche B7a](../../../analyses/missions/voie-b-lot-7a-mission.md). Protocole [B0d](ce-00/B0D-MESURES-REFERENCE.md) figé avant la mesure, avec le produit de `main@77c9e5a9` et l’exemple Studio `p118-exemple-complet`. Les preuves de CI antérieures restent des contrôles fonctionnels.
+- Le banc `21e5496f` a validé cinq paires froid/chaud et dix installations `201`, avec six variantes et une empreinte de conversion constante. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) détaille la série exploratoire et la référence aux comptes isolés.
+- Claude a visé B0d. Remettre le patch du relevé puis soumettre le plan B7a, étape 2. [Visa et remise](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591)
 
 ## Checkpoint CE-04, Voie B (7.12.2026)
 
