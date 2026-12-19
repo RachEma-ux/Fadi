@@ -157,6 +157,22 @@ async function scenario(langue, mobile) {
   const etat = () => L("[data-gd-contexte-etat]").innerText();
   const actif = () => section.getAttribute("data-gd-contexte");
   const libelle = fr => langue === "fr" ? fr : anglais[fr];
+  // La carte passe du globe au site privé dès que la lecture du site aboutit.
+  const verifierAttribution = async () => {
+    const credit = moteur.locator(".maplibregl-ctrl-attrib-inner").filter({ hasText: attribution });
+    await credit.waitFor({ state: "visible" });
+    const texte = await credit.boundingBox();
+    const carte = await L(".gd-carte").boundingBox();
+    assert.ok(texte && carte && texte.x >= carte.x && texte.y >= carte.y &&
+      texte.x + texte.width <= carte.x + carte.width + 1 && texte.y + texte.height <= carte.y + carte.height + 1,
+      "Attribution intégralement dans la carte");
+    for (const selecteur of ["[data-gd-barre-outils]", "[data-gd-barre-recherche]"]) {
+      const b = await L(selecteur).boundingBox();
+      assert.ok(b && (b.x >= texte.x + texte.width || texte.x >= b.x + b.width ||
+        b.y >= texte.y + texte.height || texte.y >= b.y + b.height), "Attribution dégagée de " + selecteur);
+    }
+    return texte;
+  };
   const capture = async nom => {
     const fichier = cas + "-" + nom + ".png";
     await page.screenshot({ path: join(sortie, fichier), animations: "disabled" });
@@ -190,6 +206,7 @@ async function scenario(langue, mobile) {
     await section.waitFor();
     assert.ok(r.lectures.includes("/geodata/api/sites") && await bouton.isDisabled(), "Statut du site en attente, cadrage désactivé");
     assert.ok(!await moteur.getAttribute("data-gd-site-prive-carte"));
+    r.attributionEnAttente = await verifierAttribution();
     communiquerSite();
     await L("[data-gd-contexte-site]:enabled").waitFor();
     await L("[data-gd-puce-site-prive]").waitFor();
@@ -214,6 +231,9 @@ async function scenario(langue, mobile) {
     };
     await verifierAttente();
     await capture("contexte");
+    r.attribution = await verifierAttribution();
+    r.territoire = await L("[data-gd-source-panel] .gd-source-synthese dt").first().innerText();
+    assert.equal(r.territoire, langue === "en" ? "Territory" : "Territoire", "Territoire traduit dans la synthèse");
     assert.ok(r.externes.length > 0, "Le raster témoin a demandé des tuiles");
     const journal = await observerMoteur(page);
     // L'éditeur existant du site ne doit pas permettre un cadrage implicite sur le raster.

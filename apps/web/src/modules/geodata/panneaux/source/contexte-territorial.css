@@ -61,3 +61,13 @@
     border-radius: 10px;
   }
 }
+/* Sur fond externe, réserver le zoom à gauche et les deux barres à droite dès le chargement. */
+.geodata-page[data-gd-onglet-actif="source"] .maplibregl-ctrl-bottom-right:has(> .maplibregl-ctrl-attrib:not(.maplibregl-attrib-empty)) {
+  left: 88px;
+  right: 110px;
+}
+.geodata-page[data-gd-onglet-actif="source"] .maplibregl-ctrl-attrib {
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}

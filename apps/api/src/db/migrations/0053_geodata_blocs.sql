@@ -5,6 +5,7 @@
 CREATE TABLE IF NOT EXISTS geodata_blocs (
   source_id text NOT NULL REFERENCES geodata_sources(id),
   code text NOT NULL CHECK (code !~ '^[[:space:]]*$'),
+  CONSTRAINT geodata_blocs_source_ck CHECK (source_id !~ '^[[:space:]]*$'),
   CONSTRAINT geodata_blocs_pkey PRIMARY KEY (source_id, code)
 );
 
@@ -22,6 +23,14 @@ CREATE TABLE IF NOT EXISTS geodata_blocs_revisions (
   provenance text NOT NULL CHECK (provenance !~ '^[[:space:]]*$'),
   precision text CHECK (precision !~ '^[[:space:]]*$'),
   CONSTRAINT geodata_blocs_revisions_pkey PRIMARY KEY (source_id, code, version_id),
+  CONSTRAINT geodata_blocs_revisions_references_ck CHECK (
+    version_id !~ '^[[:space:]]*$'
+    AND objet_couche_id !~ '^[[:space:]]*$'
+    AND objet_code !~ '^[[:space:]]*$'
+    AND quartier_couche_id !~ '^[[:space:]]*$'
+    AND quartier_code !~ '^[[:space:]]*$'
+    AND quartier_version_id !~ '^[[:space:]]*$'
+  ),
   CONSTRAINT geodata_blocs_revisions_parent_distinct_ck CHECK (
     (objet_couche_id, objet_code, version_id) <> (quartier_couche_id, quartier_code, quartier_version_id)
   ),
