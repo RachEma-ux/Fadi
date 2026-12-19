@@ -14,7 +14,7 @@ import { pool } from "../../db/client.js";
 import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
@@ -207,6 +207,16 @@ terrainRouter.get("/terrain/exports/:id/fichier", service(async (req, res) => {
   const e = await exportDuDemandeur(pool, String(req.params["id"]), req.user!.id);
   if (e.etat === "expire") throw new ServiceRefuse(410, "expire", "Export expiré : le demander de nouveau.");
   if (e.etat !== "pret" || !e.cle_stockage) throw new ServiceRefuse(409, "pas_pret", `Export en état « ${e.etat} ».`);
+  // Droits revalidés à la restitution (fiche B6e, décision du coordinateur 7.12) : un droit « export » ou
+  // « telechargement » retiré, ou une source qui n'est plus servie, refuse le téléchargement d'un export déjà prêt.
+  try {
+    const s = await sourceRestituable(pool, e.terrain_version_id);
+    exigerUsage(s, "export");
+    exigerUsage(s, "telechargement");
+  } catch (err) {
+    if (err instanceof ServiceRefuse) await journal(req.user!.id, "terrain.export.telechargement", e.id, "refus", { versionId: e.terrain_version_id, motif: err.code });
+    throw err;
+  }
   await journal(req.user!.id, "terrain.export.telechargement", e.id, "succes", { versionId: e.terrain_version_id });
   res.setHeader("Cache-Control", "private, no-store");
   res.download(stockage().chemin(e.cle_stockage), e.nom_fichier ?? "export");

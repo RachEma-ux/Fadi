@@ -6,6 +6,7 @@
  *   altitudes 0,00 / 2,80 / 5,60, 4 murs chacun, 240 m² indicatifs ;
  * - réglage illisible : refusé, dit, « Créer » grisé ;
  * - « Créer » en un pas : 3 niveaux, 3 dalles, 12 murs rattachés, volume masqué ; Annuler revient ;
+ * - nouvelle création avec une hauteur de 4,20 m et des dalles de 0,31 m explicitement saisies, contrôlées dans le modèle ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-volume-batiment node apps/web/e2e/planche-volume-batiment.mjs
@@ -105,7 +106,52 @@ await vue.focus();
 await page.keyboard.press("Control+Z");
 await page.waitForFunction((p) => window.fadiPlanche.pas() === p, pas0);
 const m2 = await modele();
-check("Annuler : le volume revient seul, visible", compter(m2).niveaux === 0 && compter(m2).murs === 0 && !m2.racine.occurrences[occ]?.masquee);
+const sansBatiment = (m) => {
+  const n = compter(m);
+  return n.niveaux === 0 && n.dalles === 0 && n.murs === 0 &&
+    Object.keys(m.racine.occurrences).length === 1 && !!m.racine.occurrences[occ] &&
+    !m.racine.occurrences[occ].masquee;
+};
+check("Annuler : le volume revient seul, visible", sansBatiment(m2));
+
+// --- Paramètres saisis, différents des valeurs par défaut -----------------------------------------------------------
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), [occ]);
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+B");
+await page.locator("[data-planche-deux-temps-commande='volume-batiment']").waitFor();
+await page.keyboard.press("w");
+await page.waitForSelector("[data-planche-volume='pret']");
+await saisie("hauteur").fill("4,20");
+await saisie("dalles").fill("0,31");
+await page.waitForFunction(() => {
+  const l = document.querySelectorAll("[data-planche-volume-niveau]");
+  return l.length === 2 && Number(l[1].getAttribute("data-altitude")) === 4.2;
+});
+check("aperçu de deux niveaux à 0 et 4,20 m, aucune mutation",
+  (await pas()) === pas0 && sansBatiment(await modele()));
+await panneau.locator("[data-planche-volume-creer]").click();
+await page.waitForFunction((p) => window.fadiPlanche.pas() === p + 1, pas0);
+const specifique = await modele();
+const niv = Object.values(specifique.annotations.niveaux).sort((a, b) => a.altitude - b.altitude);
+const dalles = Object.values(specifique.annotations.dalles);
+const murs = Object.values(specifique.annotations.murs);
+const proche = (a, b) => Math.abs(a - b) < 1e-9;
+const attaches = (o, n) => specifique.racine.occurrences[o.occurrence]?.niveau === n.id;
+check("hauteur de 4,20 m saisie : deux niveaux de la bonne hauteur et à la bonne altitude",
+  niv.length === 2 && niv.every((n, i) => proche(n.hauteur, 4.2) && proche(n.altitude, i * 4.2)),
+  JSON.stringify(niv.map((n) => [n.nom, n.altitude, n.hauteur])));
+check("épaisseur de 0,31 m saisie : une dalle par niveau, altitudes et épaisseurs réelles",
+  dalles.length === 2 && niv.every((n) => dalles.filter((d) => attaches(d, n) &&
+    proche(d.epaisseur, 0.31) && d.contour.every((q) => proche(q.z, n.altitude + 0.31))).length === 1));
+check("quatre murs par niveau, sur chaque dalle et hauteur nette 3,89 m",
+  murs.length === 8 && niv.every((n) => murs.filter((w) => attaches(w, n) &&
+    proche(w.hauteur, 3.89) && w.axe.every((q) => proche(q.z, n.altitude + 0.31))).length === 4));
+await vue.focus();
+await page.keyboard.press("Control+Z");
+await page.waitForFunction((p) => window.fadiPlanche.pas() === p, pas0);
+check("un seul Annuler retire les deux niveaux, leurs dalles et murs (transaction bâtiment, pas une par niveau)",
+  sansBatiment(await modele()));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
