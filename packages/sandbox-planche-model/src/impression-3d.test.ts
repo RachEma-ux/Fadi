@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, grouper, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
+import { ajouterRectangle, creerGroupeDepuisFaces, grouper, modeleVide, pousserTirer, contexte } from "./geometrie-libre.js";
 import { exporterStl, exporterStlImpression } from "./echanges.js";
 import { maillagesPourImpression } from "./representation.js";
-import { BUDGET_IMPRESSION, encombrementImpression, epaisseursImpression } from "./impression-3d.js";
+import { BUDGET_IMPRESSION, budgetEpaisseurs, encombrementImpression, epaisseursImpression } from "./impression-3d.js";
 import { v3 } from "./vecteur.js";
 
 function temoin() {
@@ -11,6 +11,12 @@ function temoin() {
   const g = grouper(b, [...Object.keys(b.racine.faces), ...Object.keys(b.racine.aretes)], { nom: "Plaque", genre: "composant" }).modele;
   const id = Object.keys(g.racine.occurrences)[0]!;
   return { id, m: ajouterRectangle(g, v3(5, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele };
+}
+
+function cube(cote: number) {
+  const base = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(cote, 0, 0), v3(0, cote, 0)).modele;
+  const extrusion = pousserTirer(base, Object.keys(base.racine.faces)[0]!, cote).modele;
+  return grouper(extrusion, [...Object.keys(extrusion.racine.faces), ...Object.keys(extrusion.racine.aretes)], { nom: "Cube" }).modele;
 }
 
 describe("Contrôle Impression 3D", () => {
@@ -54,8 +60,59 @@ describe("Contrôle Impression 3D", () => {
       expect(r.export.contenu).not.toContain("vertex 300");
     }
     expect(exporterStlImpression(m, tout, 20, true)).toMatchObject({ ok: true, export: { triangles: 14 } });
+    // Une surface ouverte ne se transforme pas en "volume nul" si une mesure technique vaut zéro.
+    const surface = { ...tout.find(x => x.id === "racine")!, volume: 0 };
+    expect(encombrementImpression([surface], [200, 100, 10], 20)).toMatchObject({ ouverts: [surface], volumesNuls: [] });
+    expect(exporterStlImpression(m, [surface], 20, true)).toMatchObject({ ok: true, export: { triangles: 2 } });
     expect(exporterStl(m).contenu).toBe(ancien);
     expect(JSON.stringify(m)).toBe(avant);
+  });
+  it("signale l'enveloppe fermée de volume nul et refuse le STL même forcé", () => {
+    const contour = [v3(0, 0, 0), v3(4, 0, 0), v3(4, 2, 0), v3(0, 2, 0)];
+    const { modele, occurrence } = creerGroupeDepuisFaces(modeleVide(), [[contour], [[...contour].reverse()]], { nom: "Faces coïncidentes" });
+    const mesh = maillagesPourImpression(modele, [{ genre: "objet", chemin: [occurrence] }]);
+    expect(mesh).toHaveLength(1);
+    expect(mesh[0]).toMatchObject({ solide: false, volume: 0, volumeNul: true });
+    expect(mesh[0]?.triangles).toHaveLength(12);
+    expect(encombrementImpression(mesh, [200, 100, 10], 20)).toMatchObject({ ok: true, volumesNuls: mesh, ouverts: [] });
+    expect(budgetEpaisseurs(mesh)).toMatchObject({ rayons: 0, tests: 0 });
+    for (const forcer of [false, true]) {
+      expect(exporterStlImpression(modele, mesh, 20, forcer)).toEqual({ ok: false, raison: "volume-nul", objets: mesh });
+    }
+    expect(exporterStl(modele)).toMatchObject({ triangles: 4, nonEtanches: 0 });
+  });
+  it("refuse les facettes écrasées par l'échelle et conserve les petits volumes positifs", () => {
+    const modele = cube(0.0001);
+    const mesh = maillagesPourImpression(modele, "tout");
+    expect(mesh[0]?.triangles).toHaveLength(36);
+    const metre = exporterStl(modele);
+    expect(metre.contenu).toContain("vertex 0.0001");
+    const echelle = 1_000_000;
+    expect(encombrementImpression(mesh, [200, 100, 10], echelle)).toMatchObject({
+      ok: true, dimensionsMm: [1.0000000000000001e-7, 1.0000000000000001e-7, 1.0000000000000001e-7], ouverts: [], volumesNuls: [],
+    });
+    expect(exporterStlImpression(modele, mesh, 200_000)).toMatchObject({ ok: true, export: { triangles: 12 } });
+    for (const forcer of [false, true]) {
+      expect(exporterStlImpression(modele, mesh, echelle, forcer)).toEqual({ ok: false, raison: "degenerescence" });
+    }
+    expect(exporterStl(modele)).toEqual(metre);
+
+    const plusPetit = cube(0.00005);
+    const petitMesh = maillagesPourImpression(plusPetit, "tout");
+    expect(petitMesh[0]?.solide).toBe(true);
+    expect(petitMesh[0]?.volume).toBeGreaterThan(0);
+    expect(petitMesh[0]?.volume).toBeLessThan(1e-12);
+    expect(exporterStlImpression(plusPetit, petitMesh, 1)).toMatchObject({ ok: true, export: { triangles: 12 } });
+  });
+  it("refuse un triangle sérialisé aligné même si ses trois sommets restent distincts", () => {
+    const { modele } = creerGroupeDepuisFaces(
+      modeleVide(),
+      [[[v3(0, 0, 0), v3(1, 3, 0), v3(2, 6.0000002, 0)]]],
+      { nom: "Triangle presque aligné" },
+    );
+    const mesh = maillagesPourImpression(modele, "tout");
+    expect(mesh[0]?.positions).toContain(6.0000002);
+    expect(exporterStlImpression(modele, mesh, 1_000, true)).toEqual({ ok: false, raison: "degenerescence" });
   });
   it("différencie les chemins physiques de deux instances imbriquées et ignore les objets masqués", () => {
     const { m, id } = temoin();

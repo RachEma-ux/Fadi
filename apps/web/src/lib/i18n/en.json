@@ -1,4 +1,7 @@
 {
+"Objets de volume nul, non imprimables": "Zero-volume objects, unsuitable for printing",
+"STL refusé : le périmètre contient un objet de volume nul.": "STL refused: the scope contains a zero-volume object.",
+"STL refusé : après arrondi, au moins un triangle s’écrase. Réduisez le dénominateur de l’échelle 1:N.": "STL refused: rounding collapses at least one triangle. Lower the denominator of the 1:N scale.",
 "Paires de repères omises faute de place sur le patron : {nombre}.": "Marker pairs omitted for lack of room on the template: {nombre}.",
 "Patron de collage": "Glue pattern",
 "Aperçu du patron (coupes, plis et repères)": "Pattern preview (cuts, folds and marks)",

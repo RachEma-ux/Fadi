@@ -10,15 +10,18 @@ const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, ""
 const OUT = process.env.OUT ?? "atelier-captures/planche-impression-3d";
 mkdirSync(OUT, { recursive: true });
 const f = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d.json", import.meta.url), "utf8"));
+const fP2 = JSON.parse(readFileSync(new URL("./fixtures/planche-impression-3d-p2.json", import.meta.url), "utf8"));
 const nomPlanche = "recette-impression-3d";
+const nomPlancheP2 = "recette-impression-3d-p2";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1300 }, locale: "fr-CH", acceptDownloads: true });
   const page = await ctx.newPage();
+  const routesPlanches = new Set([nomPlanche, nomPlancheP2].map((nom) => `/sandbox/planches/${nom}`));
   const sauvegardes = new Set();
   let derniereSauvegarde = Date.now();
   page.on("request", (requete) => {
-    if (requete.method() === "PUT" && new URL(requete.url()).pathname === `/sandbox/planches/${nomPlanche}`) {
+    if (requete.method() === "PUT" && routesPlanches.has(new URL(requete.url()).pathname)) {
       sauvegardes.add(requete);
       derniereSauvegarde = Date.now();
     }
@@ -55,24 +58,24 @@ try {
   await page.waitForURL(/\/(accueil|projets)$/);
   const r = await ctx.request.put(`${BASE}/sandbox/planches/${nomPlanche}`, { data: { nom: "Recette impression 3D", modele: f.modele, versionBase: 0, operations: [] } });
   assert(r.ok(), `fixture : ${r.status()} ${await r.text()}`);
-  const ouvrir = async () => {
+  const ouvrir = async (nom = nomPlanche, occurrence = f.plaque) => {
     await page.goto(`${BASE}/sandbox`);
     await page.waitForFunction(() => Boolean(window.fadiPlanche));
     await page.locator("[data-planche-menu-ouvrir]").click();
     await page.locator("[data-planche-menu-item='ouvrir']").click();
     // Après un premier passage, la Planche de recette est aussi gardée dans ce navigateur : l'entrée locale la rouvre.
-    await page.locator(`[data-planche-ouvrir='${nomPlanche}']`).or(page.locator(`[data-planche-ouvrir-compte='${nomPlanche}']`)).first().click();
-    await page.waitForFunction((id) => Boolean(window.fadiPlanche?.modele().racine.occurrences[id]), f.plaque);
+    await page.locator(`[data-planche-ouvrir='${nom}']`).or(page.locator(`[data-planche-ouvrir-compte='${nom}']`)).first().click();
+    await page.waitForFunction((id) => Boolean(window.fadiPlanche?.modele().racine.occurrences[id]), occurrence);
   };
-  const reouvrir = async () => {
-    // Deux réouvertures prouvent que les profils viennent du serveur. Laisser finir les PUT du dessin avant de quitter.
+  const reouvrir = async (nom, occurrence) => {
+    // Laisser finir les PUT du dessin avant de quitter ou de rouvrir la Planche.
     await attendreSynchroAuRepos(page);
     const limite = Date.now() + 30_000;
     while (sauvegardes.size > 0 || Date.now() - derniereSauvegarde < 1_500) {
       assert(Date.now() < limite, "La synchronisation de la Planche ne revient pas au repos.");
       await page.waitForTimeout(100);
     }
-    await ouvrir();
+    await ouvrir(nom, occurrence);
   };
   const ouvrirControle = async () => {
     await page.locator("[data-planche-vue]").focus();
@@ -162,6 +165,41 @@ try {
   assert(sansProfil.ok());
   assert.deepEqual((await sansProfil.json()).profils, []);
   assert.equal(await bouton("profils").count(), 0);
-  assert.deepEqual(erreurs, []);
   console.log("Impression 3D : plateau, parois, interruptions, profils et deux exports contrôlés.");
+
+  // Des faces coïncidentes opposées ont un volume nul malgré leurs arêtes jointives. Un cube de 0,1 mm à 1:1 000 000
+  // est volumique, mais ses sommets coïncident après l'arrondi d'écriture du STL.
+  const rP2 = await ctx.request.put(`${BASE}/sandbox/planches/${nomPlancheP2}`, { data: { nom: "Recette des refus STL", modele: fP2.modele, versionBase: 0, operations: [] } });
+  assert(rP2.ok(), `fixture des refus STL : ${rP2.status()} ${await rP2.text()}`);
+  await reouvrir(nomPlancheP2, fP2.volumeNul);
+  await page.evaluate((id) => window.fadiPlanche.choisir([id]), fP2.volumeNul);
+  await ouvrirControle();
+  const telechargementsInterdits = [];
+  page.on("download", (dl) => telechargementsInterdits.push(dl.suggestedFilename()));
+  const verifierRefus = async (motif) => {
+    await bouton("exporter").click();
+    const refus = page.locator(`[data-impression-refus='${motif}']`);
+    await refus.waitFor();
+    assert((await refus.innerText()).trim(), `Le refus ${motif} doit indiquer son motif.`);
+    assert.equal(await bouton("forcer").count(), 0);
+    assert.deepEqual(telechargementsInterdits, []);
+  };
+
+  for (const [champ, valeur] of Object.entries({ x: "200", y: "120", z: "20", echelle: "20", seuil: "0.6" })) await choix(champ).fill(valeur);
+  await bouton("lancer").click();
+  await bouton("volume-nul").filter({ hasText: "Faux solide témoin" }).waitFor();
+  await verifierRefus("volume-nul");
+  await page.screenshot({ path: `${OUT}/impression-refus-volume-nul.png` });
+
+  await page.evaluate((id) => window.fadiPlanche.choisir([id]), fP2.petitCube);
+  await choix("echelle").fill("1000000");
+  await bouton("lancer").click();
+  await bouton("dimensions").waitFor();
+  assert.equal(await bouton("volume-nul").filter({ hasText: "Cube témoin" }).count(), 0);
+  await verifierRefus("degenerescence");
+  await page.screenshot({ path: `${OUT}/impression-refus-degenerescence.png` });
+
+  assert.equal(await page.evaluate(() => window.fadiPlanche.pas()), 0);
+  assert.deepEqual(erreurs, []);
+  console.log("Impression 3D : les deux refus STL sont motivés, sans forçage ni téléchargement.");
 } finally { await browser.close(); }

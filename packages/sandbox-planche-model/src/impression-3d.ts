@@ -1,4 +1,4 @@
-import { maillageFerme } from "./echanges.js";
+import { defautsMaillagesImpression } from "./echanges.js";
 import type { MaillageImpression } from "./representation.js";
 import { cross, dot, len, normalize, scale, sub, v3, type Vec3 } from "./vecteur.js";
 
@@ -31,7 +31,7 @@ export function encombrementImpression(maillages: readonly MaillageImpression[],
     dimensionsMm,
     depasse: compares.map((x) => x > 1),
     borneParAxe: compares.map((x) => Math.max(1, Math.ceil(x))),
-    ouverts: maillages.filter((m) => !m.solide && !maillageFerme(m.positions, m.triangles)),
+    ...defautsMaillagesImpression(maillages),
   } as const;
 }
 

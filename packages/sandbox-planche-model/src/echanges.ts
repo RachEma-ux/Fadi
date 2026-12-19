@@ -5,7 +5,7 @@
  * triangles. Les entités hors géométrie (cotes, textes, guides) ne sont pas exportées.
  */
 import type { Contexte, Id, Modele } from "./geometrie-libre.js";
-import { maillagesPlanche, type MaillageImpression, type MaillagePlanche } from "./representation.js";
+import { maillagesPlanche, volumePourImpression, type MaillageImpression, type MaillagePlanche } from "./representation.js";
 
 /** Ce que l'export de maillage laisse de côté : arêtes libres (sans face) à tous les niveaux, annotations. */
 export interface OmisExport {
@@ -139,16 +139,52 @@ function stlDesMaillages(m: Modele, nom: string, maillages: readonly MaillagePla
   return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
 }
 
+/** Même diagnostic des enveloppes pour le bilan et l'export orientés impression. */
+export function defautsMaillagesImpression(maillages: readonly MaillageImpression[]) {
+  const ouverts: MaillageImpression[] = [];
+  const volumesNuls: MaillageImpression[] = [];
+  for (const mesh of maillages) {
+    if (!mesh.triangles.length) continue;
+    if (mesh.volumeNul || (mesh.solide && mesh.volume === 0)) volumesNuls.push(mesh);
+    else if (!mesh.solide) {
+      if (!maillageFerme(mesh.positions, mesh.triangles)) ouverts.push(mesh);
+      else if ((mesh.volume ?? volumePourImpression(mesh)) === 0) volumesNuls.push(mesh);
+    }
+  }
+  return { ouverts, volumesNuls };
+}
+
+/** Vérifie les facettes sur la grille décimale réellement écrite, sans erreur de colinéarité binaire. */
+function trianglesStlDegeneres(mesh: MaillageImpression, facteur: number): boolean {
+  const positions = mesh.positions.map(p => {
+    const [entier, fraction = ""] = reel(p * facteur).split(".");
+    return BigInt(entier! + fraction.padEnd(6, "0"));
+  });
+  for (let k = 0; k < mesh.triangles.length; k += 3) {
+    const a = 3 * mesh.triangles[k]!, b = 3 * mesh.triangles[k + 1]!, c = 3 * mesh.triangles[k + 2]!;
+    const ux = positions[b]! - positions[a]!;
+    const uy = positions[b + 1]! - positions[a + 1]!;
+    const uz = positions[b + 2]! - positions[a + 2]!;
+    const vx = positions[c]! - positions[a]!;
+    const vy = positions[c + 1]! - positions[a + 1]!;
+    const vz = positions[c + 2]! - positions[a + 2]!;
+    if (uy * vz === uz * vy && uz * vx === ux * vz && ux * vy === uy * vx) return true;
+  }
+  return false;
+}
+
 /** STL ne porte pas d'unité normalisée ; le suffixe mm rappelle la convention des coordonnées. */
 export function exporterStlImpression(m: Modele, maillages: readonly MaillageImpression[], echelle: number, forcer = false):
   | { readonly ok: true; readonly export: ExportMaillage }
-  | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "coordonnees"; readonly objets?: readonly MaillageImpression[] } {
+  | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "coordonnees" | "volume-nul" | "degenerescence"; readonly objets?: readonly MaillageImpression[] } {
   const facteur = 1000 / echelle;
   if (!(facteur > 0) || !Number.isFinite(facteur)) return { ok: false, raison: "echelle" };
   const retenus = maillages.filter((x) => x.triangles.length);
   if (!retenus.length) return { ok: false, raison: "vide" };
   if (retenus.some((x) => x.positions.some((p) => !Number.isFinite(p * facteur) || Math.abs(p * facteur) >= 1e21))) return { ok: false, raison: "coordonnees" };
-  const ouverts = retenus.filter((x) => !x.solide && !maillageFerme(x.positions, x.triangles));
+  const { ouverts, volumesNuls } = defautsMaillagesImpression(retenus);
+  if (volumesNuls.length) return { ok: false, raison: "volume-nul", objets: volumesNuls };
+  if (retenus.some(mesh => trianglesStlDegeneres(mesh, facteur))) return { ok: false, raison: "degenerescence" };
   if (ouverts.length && !forcer) return { ok: false, raison: "ouvert", objets: ouverts };
   return { ok: true, export: stlDesMaillages(m, "Planche_mm", retenus, facteur) };
 }
