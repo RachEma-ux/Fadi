@@ -14,42 +14,46 @@ try {
     )
       projets.push(r.url());
   });
-  await page.route("**/auth/me", (r) =>
-    r.fulfill({
-      json: {
-        id: "recette-05",
-        email: "studio@example.invalid",
-        displayName: "Studio",
-        emailVerified: true,
-      },
-    }),
-  );
+  // Services de recette communs : toute requête d'API non servie ici recevrait un 401 du serveur réel,
+  // qui met fin à la session (retour à la connexion). Les notifications de la barre sont donc servies vides.
+  const servicesDeRecette = async (p) => {
+    await p.route("**/auth/me", (r) =>
+      r.fulfill({
+        json: {
+          id: "recette-05",
+          email: "studio@example.invalid",
+          displayName: "Studio",
+          emailVerified: true,
+        },
+      }),
+    );
+    await p.route("**/geodata/api/territoires", (r) =>
+      r.fulfill({
+        json: { pays: [{ code: "XX", nom: "Territoire de recette" }] },
+      }),
+    );
+    await p.route("**/geodata/api/territoires/XX/unites", (r) =>
+      r.fulfill({ json: { unites: [] } }),
+    );
+    await p.route("**/geodata/api/registre-sources", (r) =>
+      r.fulfill({ json: { registre: null } }),
+    );
+    await p.route("**/studio05/api/catalogues/actif", r => r.fulfill({
+      json: { catalogue: {
+        reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
+        pays: [{ id: "XX", nom: "Pays de recette" }],
+        fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
+        notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
+          anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
+      } },
+    }));
+    await p.route("**/notifications", (r) => r.fulfill({ json: { seenAt: null, items: [] } }));
+  };
+  await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
-  await page.route("**/geodata/api/territoires", (r) =>
-    r.fulfill({
-      json: { pays: [{ code: "XX", nom: "Territoire de recette" }] },
-    }),
-  );
-  await page.route("**/geodata/api/territoires/XX/unites", (r) =>
-    r.fulfill({ json: { unites: [] } }),
-  );
-  await page.route("**/geodata/api/registre-sources", (r) =>
-    r.fulfill({ json: { registre: null } }),
-  );
-  await page.route("**/studio05/api/catalogues/actif", r => r.fulfill({
-    json: { catalogue: {
-      reference: { catalogue: { id: "recette", revision: "1" }, attribution: "Attribution de recette" },
-      pays: [{ id: "XX", nom: "Pays de recette" }],
-      fournisseurs: [{ id: "f1", nom: "Producteur de recette" }],
-      notices: [{ id: "n1", paysId: "XX", fournisseurId: "f1", categories: ["bld", "geo"],
-        anneeDeclaree: 2024, derive: true, licenceDeclaree: null, lien: "https://example.invalid/recette" }],
-    } },
-  }));
   const direct = await browser.newPage();
   const lecturesProjet = [];
-  await direct.route("**/auth/me", (r) => r.fulfill({
-    json: { id: "recette-05", email: "studio@example.invalid", displayName: "Studio", emailVerified: true },
-  }));
+  await servicesDeRecette(direct);
   await direct.route(/\/projects(?:[/?]|$)/, (r) => {
     lecturesProjet.push(new URL(r.request().url()).pathname);
     return r.fulfill({ json: [] });
