@@ -11,7 +11,8 @@
  * Ni React ni module de l'application : three.js seulement (règle `lib/moteur-3d` de `scripts/frontieres.json`). L'accès au
  * GPU est injecté (`navigator.gpu` ou un double de test).
  */
-import * as THREE from "three";
+import type * as THREE from "three";
+import { creerMoteurWebGl2, parametresWebGl2, type OptionsWebGl2 } from "./webgl2";
 
 export type Moteur3d = "webgl2" | "webgpu";
 export type RaisonRepli = "webgpu-absent" | "adaptateur-absent" | "erreur-webgpu" | "regle" | "moteur-non-rendu";
@@ -88,10 +89,7 @@ export interface MoteurCree<R extends RenduMoteur = RenduMoteur> {
   repli: { raison: "webgpu-absent" | "adaptateur-absent" | "erreur-webgpu"; detail: string } | null;
 }
 
-export interface OptionsCreation {
-  antialias?: boolean;
-  powerPreference?: WebGLPowerPreference;
-  preserveDrawingBuffer?: boolean;
+export interface OptionsCreation extends OptionsWebGl2 {
   /** Accès au GPU (par défaut `navigator.gpu`) : sa présence conditionne l'essai de WebGPU. */
   gpu?: AccesGpu | null;
   /** Création de WebGPU injectable (tests) ; par défaut `three/webgpu`, chargé à la demande. */
@@ -153,10 +151,9 @@ export async function creerMoteur<R extends RenduMoteur = RenduMoteur>(canvas: H
       }
     }
   }
-  const parametres: THREE.WebGLRendererParameters = { canvas, antialias };
-  if (options.powerPreference) parametres.powerPreference = options.powerPreference;
-  if (options.preserveDrawingBuffer) parametres.preserveDrawingBuffer = true;
-  const rendu = options.ouvrirWebGl2 ? options.ouvrirWebGl2(canvas, parametres) : (new THREE.WebGLRenderer(parametres) as unknown as RenduMoteur);
+  const rendu = options.ouvrirWebGl2
+    ? options.ouvrirWebGl2(canvas, parametresWebGl2(canvas, options))
+    : creerMoteurWebGl2(canvas, options);
   return { moteur: "webgl2", rendu: rendu as R, repli };
 }
 
