@@ -116,6 +116,6 @@ try {
   console.log("F08 : aperçu sans écriture, import atomique et versionné, outils référencés, caisson natif posé en un seul pas.");
 } finally {
   if (navigateur) await navigateur.close();
-  // Versions de catalogue immuables (déclencheurs de 0041) : rien à retirer, l'identifiant de recette est unique.
+  // Versions de catalogue immuables (déclencheurs de 0061) : rien à retirer, l'identifiant de recette est unique.
   await sql.end();
 }
