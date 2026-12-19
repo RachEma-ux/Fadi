@@ -13,7 +13,7 @@ Mis à jour : 2026-12-19 (UTC).
 
 - Branche `codex/voie-b-lot-7a`, [fiche B7a](../../../analyses/missions/voie-b-lot-7a-mission.md). Protocole [B0d](ce-00/B0D-MESURES-REFERENCE.md) figé avant la mesure, avec le produit de `main@77c9e5a9` et l’exemple Studio `p118-exemple-complet`. Les preuves de CI antérieures restent des contrôles fonctionnels.
 - Le banc `21e5496f` a validé cinq paires froid/chaud et dix installations `201`, avec six variantes et une empreinte de conversion constante. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) détaille la série exploratoire et la référence aux comptes isolés.
-- Claude a visé B0d. Remettre le patch du relevé puis soumettre le plan B7a, étape 2. [Visa et remise](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591)
+- Claude a reçu le patch B0d et visé le [protocole B7a, étape 2](ce-07/B7A-PROTOCOLE-P118.md). Le rejeu a validé cinq paires et la recette séparée 53 contrôles. Remettre le [relevé et sa trace](ce-07/B7A-PROTOCOLE-P118.md#relevé-du-19-décembre-2026), puis attendre le verdict sur la suite du pilote. [Visa B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872632463)
 
 ## Checkpoint CE-04, Voie B (7.12.2026)
 

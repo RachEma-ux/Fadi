@@ -49,6 +49,7 @@ P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme
 - [x] Voie B, CE-00 : B0a [inventaire C01–C48](ce-00/B0A-INVENTAIRE.md), B0b [graphe](ce-00/B0B-GRAPHE-DEPENDANCES.md), B0c [algorithmes](ce-00/B0C-ALGORITHMES.md) (PR #748, fusionnée).
 - [x] Voie B, B0e local ([rapport non qualifiant](ce-00/B0E-SERVEUR-LOCAL.md)) et B1 ([ADR-COMPUTE-01](../../continuity/decisions/ADR-COMPUTE-01.md) accepté, règle de frontière) : PR #752 fusionnée ; restent B0e qualifié (préprod) et B0f (couverture, Dot).
 - [x] Voie B, B0d préalable à B7a. [Référence P.118 Studio](ce-00/B0D-MESURES-REFERENCE.md) établie le 19.12, cinq paires valides sur le banc Cloud, [relevé visé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591).
+- [ ] Voie B, B7a étape 2. [Rejeu P.118 Studio](ce-07/B7A-PROTOCOLE-P118.md) mesuré, cinq paires valides et recette 53/53. Relevé à remettre. [Visa B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872632463)
 - [x] Voie B, B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox) : PR #756 fusionnée.
 - [ ] Voie B, B4 (gestionnaire de ressources C05 neutre, Manifold partagé) : PR seule, en cours.
 - [ ] Voie B, suite (en local, une PR après l'autre) : B2 + B3 (primitives neutres dans `lib/calcul`, pilote Sandbox), B4 (gestionnaire de ressources C05, Manifold partagé), correctif X1 des exports (après #751), B5 (exports sous bail, plafond, hors transaction), puis OCCT option B en deux PR (Worker commun, client commun) ; option C à rouvrir après B0d.

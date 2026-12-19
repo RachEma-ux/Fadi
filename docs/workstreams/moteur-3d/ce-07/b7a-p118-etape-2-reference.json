@@ -1,0 +1,495 @@
+{
+  "corpus": "p118-exemple-complet",
+  "pairesPrevues": 5,
+  "fenetre": {
+    "width": 1280,
+    "height": 900
+  },
+  "modeNavigateur": "headless",
+  "cacheServeur": null,
+  "memoireGPU": null,
+  "essais": [
+    {
+      "paire": 1,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 19.699999999254942,
+        "reponseInstallationCompleteMs": 6630.9000000003725,
+        "lienEtudeCompleteMs": 6888.9000000003725,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 1,
+          "dureeTotaleMs": 215
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 19,
+          "terminees": 19,
+          "octetsTransferes": 5044418,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 2
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 25912572,
+            "octetsReserves": 37408768
+          },
+          "apresLien": {
+            "octetsUtilises": 10939908,
+            "octetsReserves": 23298048
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 6754.118591999999
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 1,
+      "profil": "chaud",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 14.900000000372529,
+        "reponseInstallationCompleteMs": 2703.2999999988824,
+        "lienEtudeCompleteMs": 3082.199999999255,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 1,
+          "dureeTotaleMs": 330
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 681980,
+          "reponsesDepuisCache": 7,
+          "reponsesServiceWorker": 9
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 40984876,
+            "octetsReserves": 47828992
+          },
+          "apresLien": {
+            "octetsUtilises": 35704932,
+            "octetsReserves": 50855936
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 3887.4422709999926
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 2,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 19.40000000037253,
+        "reponseInstallationCompleteMs": 6175,
+        "lienEtudeCompleteMs": 6836.200000001118,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 1,
+          "dureeTotaleMs": 558
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 5044418,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 0
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 14427076,
+            "octetsReserves": 28803072
+          },
+          "apresLien": {
+            "octetsUtilises": 29882336,
+            "octetsReserves": 42926080
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 5288.8501280000055
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 2,
+      "profil": "chaud",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 24.59999999962747,
+        "reponseInstallationCompleteMs": 5776.9000000003725,
+        "lienEtudeCompleteMs": 6002.5999999996275,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 2,
+          "dureeTotaleMs": 265
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 681979,
+          "reponsesDepuisCache": 7,
+          "reponsesServiceWorker": 9
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 34118660,
+            "octetsReserves": 44781568
+          },
+          "apresLien": {
+            "octetsUtilises": 41389408,
+            "octetsReserves": 56541184
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 4674.90211000001
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 3,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 21.09999999962747,
+        "reponseInstallationCompleteMs": 5709.0999999996275,
+        "lienEtudeCompleteMs": 5995.699999999255,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 2,
+          "dureeTotaleMs": 290
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 16,
+          "octetsTransferes": 5043253,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 0
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 14374932,
+            "octetsReserves": 29327360
+          },
+          "apresLien": {
+            "octetsUtilises": 29573912,
+            "octetsReserves": 42926080
+          }
+        },
+        "serviceWorkerActif": false,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 4778.28485299999
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 3,
+      "profil": "chaud",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 22.100000001490116,
+        "reponseInstallationCompleteMs": 3833,
+        "lienEtudeCompleteMs": 4361.700000001118,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 3,
+          "dureeTotaleMs": 588
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 16,
+          "octetsTransferes": 680814,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 9
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 34197132,
+            "octetsReserves": 48189440
+          },
+          "apresLien": {
+            "octetsUtilises": 41044432,
+            "octetsReserves": 59162624
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 5788.4900559999805
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 4,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 31.90000000037253,
+        "reponseInstallationCompleteMs": 8049.800000000745,
+        "lienEtudeCompleteMs": 8458.700000001118,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 3,
+          "dureeTotaleMs": 471
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 4880272,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 0
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 25897480,
+            "octetsReserves": 37408768
+          },
+          "apresLien": {
+            "octetsUtilises": 15737036,
+            "octetsReserves": 24907776
+          }
+        },
+        "serviceWorkerActif": false,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 5473.649914000009
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 4,
+      "profil": "chaud",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 18.40000000037253,
+        "reponseInstallationCompleteMs": 5025.199999999255,
+        "lienEtudeCompleteMs": 5428.5,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 3,
+          "dureeTotaleMs": 513
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 681981,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 9
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 33911340,
+            "octetsReserves": 44519424
+          },
+          "apresLien": {
+            "octetsUtilises": 41416956,
+            "octetsReserves": 56279040
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 6369.090759999992
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 5,
+      "profil": "froid",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 32.40000000037253,
+        "reponseInstallationCompleteMs": 7294.4000000003725,
+        "lienEtudeCompleteMs": 7506.299999998882,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 3,
+          "dureeTotaleMs": 264
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 16,
+          "octetsTransferes": 5043253,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 0
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 18137508,
+            "octetsReserves": 32366592
+          },
+          "apresLien": {
+            "octetsUtilises": 33327804,
+            "octetsReserves": 46489600
+          }
+        },
+        "serviceWorkerActif": false,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 6667.126553000009
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    },
+    {
+      "paire": 5,
+      "profil": "chaud",
+      "etape": "valide",
+      "mesures": {
+        "premierRetourMs": 21,
+        "reponseInstallationCompleteMs": 3140.5,
+        "lienEtudeCompleteMs": 3368.5999999996275,
+        "occupationObservee": true,
+        "tachesLongues": {
+          "nombre": 2,
+          "dureeTotaleMs": 447
+        },
+        "demandesInstallation": 1,
+        "statutInstallation": 201,
+        "reseauNavigationAuReleveApresLien": {
+          "requetes": 17,
+          "terminees": 17,
+          "octetsTransferes": 681983,
+          "reponsesDepuisCache": 0,
+          "reponsesServiceWorker": 9
+        },
+        "workersDediesPageAuReleveApresLien": {
+          "crees": 0,
+          "simultanesMaximum": 0,
+          "actifs": 0
+        },
+        "tasJavaScript": {
+          "avantClic": {
+            "octetsUtilises": 25308308,
+            "octetsReserves": 35696640
+          },
+          "apresLien": {
+            "octetsUtilises": 41530332,
+            "octetsReserves": 59510784
+          }
+        },
+        "serviceWorkerActif": true,
+        "navigationPendantInstallation": null,
+        "ouvertureRdcJusquAuPremierMurVisibleMs": 4309.642463000026
+      },
+      "resultat": {
+        "variantes": 6,
+        "versionConversion": 2,
+        "empreinteConversion": "e84e96bcfe7e"
+      },
+      "erreursPage": 0
+    }
+  ],
+  "shaDeclare": "8e51fabb246d26d98a08bd4a7931387c7fb2dfb3",
+  "versionNavigateur": "156.0.8078.79"
+}

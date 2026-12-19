@@ -10,6 +10,8 @@ Mis à jour : 2026-12-19 (UTC).
 
 - **Première référence mesurée** sur le produit de `main@77c9e5a9` avec le banc `21e5496f`. Les cinq paires P.118 froid/chaud sont valides sur Chromium headless en Cloud. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) consigne le protocole, les chiffres et leurs limites. Claude a visé le relevé pour B0d le 19.12. [Visa B0d](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591)
 
+- **Étape 2 B7a mesurée.** Le [relevé du rejeu](ce-07/B7A-PROTOCOLE-P118.md) consigne cinq paires valides, 53 contrôles de recette séparés et un écart de durées avec B0d. La cause de l’écart et les gains produit restent non évalués. [Visa B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872632463)
+
 ## CE-04, Voie B : lot B4 (7.12.2026)
 
 - B4a : `lib/calcul/gestionnaire-ressources.ts` (C05 neutre, générique sur l'identifiant de moteur, catalogue injecté) ; `modules/studio/chargement/gestionnaire-ressources.ts` garde l'API Studio et injecte `moteurs.ts`. TR-EX-032 (`manager-exact.test.ts`) contrôle les deux fichiers.
