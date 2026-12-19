@@ -5,7 +5,7 @@
  *   répété, unité et axe Y lus) ; Maj+N importe en un pas, hors du fil principal : le maillage posé deux fois devient un
  *   composant (deux occurrences), la matière lue est ajoutée et posée ; le fichier est archivé en base ; Annuler retire
  *   tout ;
- * - un FBX est refusé avec son motif ;
+ * - un FBX invalide (en-tête seul) est refusé avec son motif ; F15.7 lit désormais le FBX (recette planche-fabricant-fbx) ;
  * - Ctrl+Maj+Espace puis H ouvre le même panneau pour un relevé au capteur : un PLY sans unité ni axe (à déclarer) est
  *   posé par Maj+H en référence verrouillée, axe Y gardé sur la fiche ;
  * - chaque commande : icône et raccourci ; aucune erreur JavaScript.
@@ -93,7 +93,7 @@ check("Ctrl+Maj+Espace puis N ouvre « Formats des fabricants », hors de la col
 check("sans fichier : Importer grisé avec son motif", (await pan.locator("[data-planche-commande='importer-fabricant']").isDisabled()) && ((await pan.locator("[data-planche-commande='importer-fabricant']").getAttribute("title")) ?? "").includes("Choisissez d'abord un fichier glTF"));
 await page.locator("[data-planche-import-fabricant-entree]").setInputFiles(`${OUT}/meuble.fbx`);
 await pan.locator("[data-planche-fabricant-erreur]").waitFor();
-check("FBX refusé avec son motif (bibliothèque nécessaire)", ((await pan.locator("[data-planche-fabricant-erreur]").textContent()) ?? "").includes("FBX est un format propriétaire"));
+check("FBX invalide refusé avec son motif (F15.7 : lecteur ufbx)", ((await pan.locator("[data-planche-fabricant-erreur]").textContent()) ?? "").includes("FBX illisible"));
 await page.locator("[data-planche-import-fabricant-entree]").setInputFiles(`${OUT}/tabourets.gltf`);
 await page.waitForFunction(() => document.querySelector("[data-planche-fabricant]")?.getAttribute("data-planche-fabricant") === "2");
 const lu = (await pan.locator("[data-planche-fabricant-lu]").textContent()) ?? "";

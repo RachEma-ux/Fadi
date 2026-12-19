@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
-import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
+import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -418,7 +418,13 @@ const boitePanneau = await page.locator("[data-gd-panneau]").boundingBox();
 check("mini-carte : en bas de la carte, à droite du panneau ouvert (jamais dessous)", !!boiteMini && boiteMini.width >= 100 && (!boitePanneau || boiteMini.x >= boitePanneau.x + boitePanneau.width), JSON.stringify({ boiteMini, boitePanneau }));
 await page.waitForTimeout(1000);
 await page.screenshot({ path: join(OUT, "01d-mini-carte.png") });
+const cameraAvantMini = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("v");
 await page.locator("[data-gd-mini-carte]").click({ position: { x: 20, y: 20 } });
+const recentrageMini = await page.waitForFunction((avant) => {
+  const camera = new URLSearchParams(location.hash.slice(1)).get("v");
+  return camera && camera !== avant;
+}, cameraAvantMini);
+await recentrageMini.dispose();
 check("mini-carte : un clic ne provoque aucune erreur de carte", (await page.locator("[data-gd-erreur-carte]").count()) === 0);
 await (await outilBarre(page, "mini-carte")).click();
 check("mini-carte : le bouton la masque", (await page.locator("[data-gd-mini-carte]").count()) === 0 && (await boutonMini.getAttribute("aria-pressed")) === "false");
@@ -427,60 +433,71 @@ const zoomAffiche = ((await page.locator("[data-gd-zoom-affiche]").textContent()
 check("emprise : zoom courant affiché en permanence sur la carte", /^Zoom \d+,\d$/.test(zoomAffiche), zoomAffiche);
 const boutonSynthese = page.locator("[data-gd-barre-outil='synthese']");
 check("emprise : bouton « Synthèse de la vue (Alt+V) », sa propre icône et son raccourci", (await boutonSynthese.getAttribute("aria-label")) === "Synthèse de la vue (Alt+V)" && (await boutonSynthese.getAttribute("aria-keyshortcuts")) === "Alt+V" && (await boutonSynthese.getAttribute("aria-pressed")) === "false");
-const lectureVue = page.waitForResponse((r) => /\/geodata\/api\/couches\/[^/]+\/vue\?bbox=/.test(r.url()), { timeout: 15_000 }).catch(() => null);
-await page.locator("body").press("Alt+v");
-const repVue = await lectureVue;
-await page.locator("[data-gd-synthese-compte]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
-const compteVue = (await page.locator("[data-gd-synthese-compte]").first().getAttribute("data-gd-synthese-compte").catch(() => null)) ?? "";
+const compteurP34 = page.locator(`[data-gd-synthese-couche='${idCoucheSynthetique}'] [data-gd-synthese-compte]`);
+let zoomP34 = await page.locator("main.gd-carte").getAttribute("data-gd-zoom");
+const repVue = await observerRelectureVue(page, idCoucheSynthetique, null, async () => {
+  await page.locator("body").press("Alt+v");
+  return zoomP34;
+});
+await compteurP34.waitFor({ timeout: 15_000 }).catch(() => undefined);
+const compteVue = (await compteurP34.getAttribute("data-gd-synthese-compte").catch(() => null)) ?? "";
 const [dansVue, totalVue] = compteVue.split("/").map(Number);
-check("emprise : Alt+V ouvre la synthèse ; objets de la vue lus en base (/vue, 200) sur le total de la couche", repVue?.status() === 200 && (await boutonSynthese.getAttribute("aria-pressed")) === "true" && totalVue > 0 && dansVue >= 0 && dansVue <= totalVue, `${repVue?.status()} ${compteVue}`);
+const vueInitialeP34 = repVue?.status() === 200 ? await repVue.json() : null;
+check("emprise : Alt+V ouvre la synthèse ; objets de la vue lus en base (/vue, 200) sur le total de la couche", (await boutonSynthese.getAttribute("aria-pressed")) === "true" && totalVue > 0 && dansVue <= totalVue && vueInitialeP34?.total === totalVue && vueInitialeP34.codes?.length === dansVue, `${repVue?.status()} ${compteVue}`);
 // État par couche (P3-4) : aucune unité dans la vue → « vide » ; relevé par le moteur quand la carte est au repos.
-await page.waitForFunction(() => /:vide(\s|$)/.test(document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? ""), null, { timeout: 10_000 }).catch(() => undefined);
+await page.waitForFunction((id) => (document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? "")
+  .split(/\s+/).includes(`${id}:vide`), idCoucheSynthetique, { timeout: 10_000 }).catch(() => undefined);
 const etatsAvant = (await page.locator("[data-geodata-page]").getAttribute("data-gd-etats-couches")) ?? "";
-check("état par couche (P3-4) : sans objet dans la vue, la couche est « vide »", dansVue !== 0 || /:vide(\s|$)/.test(etatsAvant), etatsAvant);
+check("état par couche (P3-4) : sans objet dans la vue, la couche est « vide »", dansVue !== 0 || etatsAvant.split(/\s+/).includes(`${idCoucheSynthetique}:vide`), etatsAvant);
 // Vue élargie (zoom arrière) : toutes les unités du jeu synthétique sont dans la vue, relues en base.
 await onglet(page, "couches");
 const visibiliteP34 = page.locator(`[data-gd-couche-active='${idCoucheSynthetique}'] .gd-ligne-titre input[type=checkbox]`);
-let zoomP34 = await page.locator("main.gd-carte").getAttribute("data-gd-zoom");
 const dezoomerP34 = async () => {
+  const zoomAttendu = (Number(zoomP34) - 1).toFixed(2);
   await page.locator("[data-gd-barre-outil='zoom-moins']").click();
   // data-gd-zoom est renseigné à la fin du mouvement par le moteur.
-  const zoomAtteint = await page.waitForFunction((avant) => {
-    const courant = document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom");
-    return courant && Number(courant) < Number(avant) ? { zoom: courant, depuis: Date.now() } : false;
-  }, zoomP34, { timeout: 5_000 });
-  const camera = await zoomAtteint.jsonValue();
+  const zoomAtteint = await page.waitForFunction((attendu) =>
+    document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === attendu, zoomAttendu, { timeout: 5_000 });
   await zoomAtteint.dispose();
-  zoomP34 = camera.zoom;
-  return camera;
+  zoomP34 = zoomAttendu;
+  return zoomP34;
 };
-const empriseDeReponseP34 = (reponse) => reponse && new URL(reponse.url()).searchParams.get("bbox");
+const vueP34 = (reponse) => reponse?.ok() ? { emprise: empriseDemandeeVue(reponse.url()), zoom: zoomP34 } : null;
 const reponsesZoomP34 = [];
-let empriseP34 = empriseDeReponseP34(repVue);
+let derniereVueP34 = vueP34(repVue);
 for (let i = 0; i < 3; i++) {
-  const reponse = await observerRelectureVue(page, idCoucheSynthetique, empriseP34, dezoomerP34);
+  const reponse = await observerRelectureVue(page, idCoucheSynthetique, derniereVueP34, dezoomerP34);
   reponsesZoomP34.push(reponse?.status());
-  empriseP34 = empriseDeReponseP34(reponse);
+  derniereVueP34 = vueP34(reponse) ?? derniereVueP34;
 }
 // L’état et la caméra arrivent par deux callbacks distincts. Le dernier zoom part sans ancien état de la couche.
 await visibiliteP34.uncheck();
 await attendreRetraitEtatCouche(page, idCoucheSynthetique);
-const cameraFinaleP34 = await dezoomerP34();
-const reponseVueP34 = await observerRelectureVue(page, idCoucheSynthetique, empriseP34, async () => {
+await compteurP34.waitFor({ state: "detached", timeout: 10_000 });
+const zoomFinalP34 = await dezoomerP34();
+const reponseVueP34 = await observerRelectureVue(page, idCoucheSynthetique, derniereVueP34, async () => {
   await visibiliteP34.check();
-  return cameraFinaleP34;
+  return zoomFinalP34;
 });
 const vueFinaleP34 = reponseVueP34?.status() === 200 ? await reponseVueP34.json() : null;
-await page.waitForFunction(({ id, total }) => document.querySelector(`[data-gd-synthese-couche='${id}'] [data-gd-synthese-compte]`)
-  ?.getAttribute("data-gd-synthese-compte") === `${total}/${total}`, { id: idCoucheSynthetique, total: totalVue }, { timeout: 15_000 }).catch(() => undefined);
-const compteFinalP34 = await page.locator(`[data-gd-synthese-couche='${idCoucheSynthetique}'] [data-gd-synthese-compte]`)
-  .getAttribute("data-gd-synthese-compte", { timeout: 1_000 }).catch(() => null);
+// L’API borne l’emprise demandée (±180°, ±85,05°) avant de la renvoyer : comparer à l’emprise bornée.
+const empriseFinaleP34 = reponseVueP34 && empriseServieVue(empriseDemandeeVue(reponseVueP34.url()));
+const empriseConfirmeeP34 = empriseFinaleP34?.every((coordonnee, i) => coordonnee === vueFinaleP34?.emprise?.[i]);
+const compteObserveP34 = await page.waitForFunction(({ id, total }) => {
+  const compte = document.querySelector(`[data-gd-synthese-couche='${id}'] [data-gd-synthese-compte]`)?.getAttribute("data-gd-synthese-compte");
+  return compte === `${total}/${total}` && compte;
+}, { id: idCoucheSynthetique, total: totalVue }, { timeout: 15_000 }).catch((erreur) => {
+  if (erreur.name !== "TimeoutError") throw erreur;
+  return null;
+});
+const compteFinalP34 = await compteObserveP34?.jsonValue();
+await compteObserveP34?.dispose();
 check("emprise : la synthèse est relue quand la vue change (vue élargie : toutes les unités dans la vue)",
-  reponsesZoomP34.every((statut) => statut === 200) && vueFinaleP34?.total === totalVue && vueFinaleP34.codes?.length === totalVue && compteFinalP34 === `${totalVue}/${totalVue}`,
+  reponsesZoomP34.every((statut) => statut === 200) && empriseConfirmeeP34 && vueFinaleP34?.total === totalVue && vueFinaleP34.codes?.length === totalVue && compteFinalP34 === `${totalVue}/${totalVue}`,
   `${compteVue} → ${compteFinalP34}, réponses aux zooms ${reponsesZoomP34.map((statut) => statut ?? "absente").join("/")}, réponse finale ${reponseVueP34?.status() ?? "absente"}`);
 let observationP34;
 try {
-  observationP34 = await attendreEtatCoucheAuZoom(page, idCoucheSynthetique, cameraFinaleP34.zoom);
+  observationP34 = await attendreEtatCoucheAuZoom(page, idCoucheSynthetique, zoomFinalP34);
 } catch (erreur) {
   if (erreur.name !== "TimeoutError") throw erreur;
 }
@@ -489,7 +506,7 @@ const detailP34 = observationP34 ?? {
   etats: await page.locator("[data-geodata-page]").getAttribute("data-gd-etats-couches"),
 };
 check("état par couche (P3-4) : objets dans la vue → « ok », plus aucune couche « vide »", !!observationP34,
-  `zoom ${detailP34.zoom} (attendu ${cameraFinaleP34.zoom}), couche ${idCoucheSynthetique}, états ${detailP34.etats}`);
+  `zoom ${detailP34.zoom} (attendu ${zoomFinalP34}), couche ${idCoucheSynthetique}, états ${detailP34.etats}`);
 await onglet(page, "legende");
 await page.screenshot({ path: join(OUT, "01e-synthese-vue.png") });
 const boutonGrappes = page.locator("[data-gd-barre-outil='regrouper']");

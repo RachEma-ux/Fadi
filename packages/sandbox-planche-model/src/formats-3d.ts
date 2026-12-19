@@ -5,7 +5,7 @@
  * matière lue : nom et couleur), l'unité et l'axe vertical quand le fichier les porte. L'utilisateur confirme l'unité et
  * l'axe vertical (Y ou Z) avant la pose. Un maillage posé plusieurs fois par des poses rigides devient un composant
  * (une définition, plusieurs occurrences) ; sinon chaque pose est un groupe. Les textures, normales, couleurs par
- * sommet, animations et caméras ne sont pas lues (déclaré). FBX, 3DM et USD sont refusés avec leur motif : leur lecture
+ * sommet, animations et caméras ne sont pas lues (déclaré). FBX est lu dans le travailleur d’import grâce à ufbx. 3DM et USD sont refusés avec leur motif : leur lecture
  * demande une bibliothèque (ajout prévu plus tard, sur accord du maître d'ouvrage du 27 novembre 2026).
  * Pur : ni DOM, ni React.
  */
@@ -14,10 +14,10 @@ import { ErreurImport, lireMaillages, trianglesDuMaillage, type MaillageLu } fro
 import { lireZip } from "./zip.js";
 import { chemin, descendants, enfant, enfants, lireXml, nombresXml, type NoeudXml } from "./xml-mini.js";
 
-export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds";
-export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply"];
+export type FormatFabricant = "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx";
+export const FORMATS_FABRICANTS: readonly FormatFabricant[] = ["glb", "gltf", "3mf", "dae", "3ds", "ply", "fbx"];
 /** Formats reconnus mais refusés (motif dit à l'utilisateur). */
-export type FormatRefuse = "fbx" | "3dm" | "usd";
+export type FormatRefuse = "3dm" | "usd";
 export type AxeHaut = "z" | "y";
 
 /** Ce qu'un lecteur a laissé de côté (dit à l'utilisateur, jamais silencieux). */
@@ -136,25 +136,28 @@ const EXTENSIONS_REFUSEES: Readonly<Record<string, string>> = {
   KHR_mesh_quantization: "positions quantifiées",
 };
 
-export function lireGlb(octets: Uint8Array): LectureScene {
+export function lireConteneurGlb(octets: Uint8Array): { json: Json; bin: Uint8Array | null } {
   const v = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
   if (octets.length < 20 || v.getUint32(0, true) !== 0x46546c67) throw new ErreurImport("illisible", "Ce fichier n'est pas un GLB (signature glTF absente).");
   if (v.getUint32(4, true) !== 2) throw new ErreurImport("illisible", `GLB version ${v.getUint32(4, true)} : seule la version 2 est lue.`);
+  if (v.getUint32(8, true) !== octets.length) throw new ErreurImport("illisible", "Taille GLB incohérente.");
   let json: unknown = null;
   let bin: Uint8Array | null = null;
-  for (let p = 12; p + 8 <= octets.length; ) {
+  for (let p = 12; p < octets.length; ) {
+    if (p + 8 > octets.length) throw new ErreurImport("illisible", "En-tête de bloc GLB incomplet.");
     const lg = v.getUint32(p, true);
     const type = v.getUint32(p + 4, true);
+    if (lg % 4 !== 0 || p + 8 + lg > octets.length) throw new ErreurImport("illisible", "Bloc GLB tronqué ou non aligné.");
     const contenu = octets.subarray(p + 8, p + 8 + lg);
     if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(contenu));
     else if (type === 0x004e4942 && bin === null) bin = contenu;
     p += 8 + lg;
   }
   if (!estObj(json)) throw new ErreurImport("illisible", "GLB sans bloc JSON.");
-  return lireGltfJson(json, bin, "glb");
+  return { json, bin };
 }
 
-export function lireGltf(texte: string): LectureScene {
+export function lireConteneurGltf(texte: string): Json {
   let json: unknown;
   try {
     json = JSON.parse(texte);
@@ -162,17 +165,28 @@ export function lireGltf(texte: string): LectureScene {
     throw new ErreurImport("illisible", "glTF illisible : JSON invalide.");
   }
   if (!estObj(json)) throw new ErreurImport("illisible", "glTF illisible.");
-  return lireGltfJson(json, null, "gltf");
+  return json;
 }
 
-function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): LectureScene {
+
+export function lireGlb(octets: Uint8Array): LectureScene {
+  const { json, bin } = lireConteneurGlb(octets);
+  return lireGltfJson(json, bin, "glb");
+}
+
+export function lireGltf(texte: string): LectureScene {
+  return lireGltfJson(lireConteneurGltf(texte), null, "gltf");
+}
+
+/** Lit les primitives au moyen du lecteur natif, avec les octets du lot déjà résolus et éventuellement décodés. */
+export function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb", preparer?: { readonly tampons: readonly Uint8Array[]; readonly primitives?: ReadonlyMap<string, { readonly positions: readonly number[]; readonly indices: readonly number[] }> }): LectureScene {
   const version = estObj(g["asset"]) ? String(g["asset"]["version"] ?? "") : "";
   if (!version.startsWith("2")) throw new ErreurImport("illisible", `glTF version « ${version || "absente"} » : seule la version 2.0 est lue.`);
   for (const e of tableau(g["extensionsRequired"])) {
     const motif = EXTENSIONS_REFUSEES[String(e)];
     if (motif) throw new ErreurImport("illisible", `glTF à ${motif} (${String(e)}) : non lu sans bibliothèque. Exportez le fichier sans compression.`);
   }
-  const tampons = tableau(g["buffers"]).map((b, i): Uint8Array => {
+  const tampons = preparer?.tampons ?? tableau(g["buffers"]).map((b, i): Uint8Array => {
     const uri = estObj(b) ? b["uri"] : undefined;
     if (typeof uri !== "string") {
       if (bin) return bin;
@@ -190,6 +204,8 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
     if (a["sparse"] !== undefined) throw new ErreurImport("illisible", "Accesseur glTF clairsemé : non lu.");
     if (a["type"] !== attendu) throw new ErreurImport("illisible", `Accesseur glTF de type ${String(a["type"])} au lieu de ${attendu}.`);
     const n = nombre(a["count"], 0);
+    if (!Number.isSafeInteger(n) || n < 0 || n > 4_000_000) throw new ErreurImport("illisible", "Nombre de valeurs glTF hors limite.");
+    if (n === 0) return [];
     const comp = attendu === "VEC3" ? 3 : 1;
     const ct = nombre(a["componentType"], 0);
     const taille = ct === 5126 || ct === 5125 ? 4 : ct === 5123 || ct === 5122 ? 2 : ct === 5121 || ct === 5120 ? 1 : 0;
@@ -198,10 +214,13 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
     if (!estObj(vue)) return new Array<number>(n * comp).fill(0);
     const tampon = tampons[nombre(vue["buffer"], -1)];
     if (!tampon) throw new ErreurImport("illisible", "Tampon glTF absent.");
-    const debut = nombre(vue["byteOffset"], 0) + nombre(a["byteOffset"], 0);
+    const debutVue = nombre(vue["byteOffset"], 0), debutAccesseur = nombre(a["byteOffset"], 0);
+    const longueur = nombre(vue["byteLength"], -1);
+    const debut = debutVue + debutAccesseur;
     const pas = nombre(vue["byteStride"], 0) || taille * comp;
     const dv = new DataView(tampon.buffer, tampon.byteOffset, tampon.byteLength);
-    if (debut + pas * (n - 1) + taille * comp > tampon.byteLength) throw new ErreurImport("illisible", "Accesseur glTF hors de son tampon.");
+    if (![debutVue, debutAccesseur, longueur, pas].every((x) => Number.isSafeInteger(x) && x >= 0) || pas < taille * comp ||
+        debutVue + longueur > tampon.byteLength || debutAccesseur + pas * (n - 1) + taille * comp > longueur) throw new ErreurImport("illisible", "Accesseur glTF hors de sa vue.");
     const r = new Array<number>(n * comp);
     for (let k = 0; k < n; k++)
       for (let c = 0; c < comp; c++) {
@@ -251,9 +270,10 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
         const attr = estObj(p["attributes"]) ? p["attributes"] : {};
         if (attr["POSITION"] === undefined) return;
         if (attr["COLOR_0"] !== undefined) omis.add("couleurs-sommet");
-        const positions = lireAccesseur(attr["POSITION"], "VEC3");
+        const decodee = preparer?.primitives?.get(`m${im}p${ip}`);
+        const positions = decodee ? [...decodee.positions] : lireAccesseur(attr["POSITION"], "VEC3");
         const nb = positions.length / 3;
-        const brut = p["indices"] !== undefined ? lireAccesseur(p["indices"], "SCALAR") : Array.from({ length: nb }, (_, k) => k);
+        const brut = decodee ? decodee.indices : p["indices"] !== undefined ? lireAccesseur(p["indices"], "SCALAR") : Array.from({ length: nb }, (_, k) => k);
         const triangles: number[] = [];
         if (mode === 4) for (let k = 0; k + 2 < brut.length; k += 3) triangles.push(brut[k] as number, brut[k + 1] as number, brut[k + 2] as number);
         else if (mode === 5) for (let k = 0; k + 2 < brut.length; k++) triangles.push(...(k % 2 === 0 ? [brut[k], brut[k + 1], brut[k + 2]] : [brut[k + 1], brut[k], brut[k + 2]]) as number[]);
@@ -283,7 +303,7 @@ function lireGltfJson(g: Json, bin: Uint8Array | null, format: "gltf" | "glb"): 
 // ---------------------------------------------------------------- PLY
 
 /** (Étape 7f) Sommets et triangles d'un PLY, sans juger : un PLY sans faces est un nuage de points. */
-export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; readonly triangles: number[]; readonly couleurs: boolean } {
+export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; readonly triangles: number[]; readonly couleurs: boolean; readonly rgb16?: readonly number[] } {
   const tete = new TextDecoder("latin1").decode(octets.subarray(0, Math.min(octets.length, 65536)));
   const fin = /end_header\r?\n/.exec(tete);
   if (!tete.startsWith("ply") || !fin) throw new ErreurImport("illisible", "Ce fichier n'est pas un PLY (en-tête absent).");
@@ -303,13 +323,24 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
   }
   const TAILLES: Record<string, number> = { char: 1, int8: 1, uchar: 1, uint8: 1, short: 2, int16: 2, ushort: 2, uint16: 2, int: 4, int32: 4, uint: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
   const positions: number[] = [];
+  const couleursBrutes: number[] = [];
   const triangles: number[] = [];
-  const debut = new TextEncoder().encode(tete.slice(0, fin.index + fin[0].length)).length;
+  // latin1 décode chaque octet en un caractère ; ne pas réencoder les commentaires en UTF-8.
+  const debut = fin.index + fin[0].length;
   const corps = octets.subarray(debut);
   const ve = elements.find((e) => e.nom === "vertex");
   if (!ve) throw new ErreurImport("illisible", "PLY sans élément vertex.");
   const ix = ["x", "y", "z"].map((c) => ve.props.findIndex((p) => p.nom === c && !p.liste));
   if (ix.some((i) => i < 0)) throw new ErreurImport("illisible", "PLY sans coordonnées x, y, z.");
+  const ic = ["red", "green", "blue"].map(n=>ve.props.findIndex(p=>p.nom===n&&!p.liste));
+  const maxCanal=(type:string)=>["uchar","uint8"].includes(type)?255:["ushort","uint16"].includes(type)?65535:["float","float32","double","float64"].includes(type)?1:null;
+  const maxRgb=ic.map(i=>i<0?null:maxCanal(ve.props[i]!.type));
+  const rgbPresent=maxRgb.every(m=>m!==null);
+  const stockerCouleur=(p:Prop,v:number)=>{
+    if(!rgbPresent)return;
+    const i=ic.indexOf(ve.props.indexOf(p));
+    if(i>=0)couleursBrutes.push(v);
+  };
   const nomListe = (p: Prop) => p.liste && (p.nom === "vertex_indices" || p.nom === "vertex_index");
   const ajouterFace = (ids: number[]) => {
     for (let k = 1; k + 1 < ids.length; k++) triangles.push(ids[0] as number, ids[k] as number, ids[k + 1] as number);
@@ -330,6 +361,7 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
             if (e === ve) {
               const c = ix.indexOf(e.props.indexOf(p));
               if (c >= 0) positions.push(v);
+              stockerCouleur(p,v);
             }
           }
         }
@@ -359,6 +391,7 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
             if (e === ve) {
               const c = ix.indexOf(e.props.indexOf(p));
               if (c >= 0) positions.push(v);
+              stockerCouleur(p,v);
             }
           }
         }
@@ -369,7 +402,15 @@ export function lirePlyBrut(octets: Uint8Array): { readonly xyz: number[]; reado
   for (let k = 0; k < positions.length; k += 3) for (let c = 0; c < 3; c++) xyz[k + (ordre[c] as number)] = positions[k + c] as number;
   const nb = xyz.length / 3;
   if (triangles.some((x) => x < 0 || x >= nb)) throw new ErreurImport("illisible", "Indices PLY hors des sommets.");
-  return { xyz, triangles, couleurs: elements.some((e) => e.props.some((p) => p.nom === "red")) };
+  const ordreCouleurs=[...ic].sort((a,b)=>a-b).map(i=>ic.indexOf(i));
+  const rgb16:number[]=new Array(couleursBrutes.length);
+  let valides=rgbPresent&&couleursBrutes.length===xyz.length;
+  for(let k=0;valides&&k<couleursBrutes.length;k+=3)for(let c=0;c<3;c++){
+    const canal=ordreCouleurs[c]!,v=couleursBrutes[k+c]!,m=maxRgb[canal]!;
+    if(!Number.isFinite(v)||v<0||v>m||(m>1&&!Number.isInteger(v))){valides=false;break;}
+    rgb16[k+canal]=Math.round(v*65535/m);
+  }
+  return { xyz, triangles, couleurs: elements.some((e) => e.props.some((p) => p.nom === "red")), ...(valides?{rgb16}:{}) };
 }
 
 export function lirePly(octets: Uint8Array): LectureScene {
@@ -698,14 +739,14 @@ export function formatDuFichier(nom: string, octets: Uint8Array): FormatFabrican
 }
 
 export const MOTIFS_REFUS: Readonly<Record<FormatRefuse, string>> = {
-  fbx: "FBX est un format propriétaire non publié : sa lecture demande une bibliothèque. Exportez en glTF (.glb), COLLADA ou OBJ.",
   "3dm": "3DM se lit avec la bibliothèque OpenNURBS, non intégrée. Exportez en glTF (.glb), 3MF ou OBJ.",
   usd: "USD (et USDZ) demande la bibliothèque OpenUSD, non intégrée. Exportez en glTF (.glb) ou OBJ.",
 };
 
-export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "fbx" || f === "3dm" || f === "usd";
+export const estFormatRefuse = (f: FormatFabricant | FormatRefuse | null): f is FormatRefuse => f === "3dm" || f === "usd";
 
 export function lireScene(format: FormatFabricant, octets: Uint8Array): LectureScene {
+  if (format === "fbx") throw new ErreurImport("illisible", "FBX : lecture dans le travailleur d’import requise.");
   const texte = () => new TextDecoder().decode(octets);
   const l = format === "glb" ? lireGlb(octets) : format === "gltf" ? lireGltf(texte()) : format === "ply" ? lirePly(octets) : format === "3mf" ? lire3mf(octets) : format === "dae" ? lireDae(texte()) : lire3ds(octets);
   if (l.objets.length === 0 || l.objets.every((o) => o.triangles.length === 0)) throw new ErreurImport("vide", "Aucun maillage triangulé dans ce fichier.");
@@ -731,6 +772,22 @@ const appliquerPoint = (m: Matrice4, x: number, y: number, z: number): [number, 
   (m[8] as number) * x + (m[9] as number) * y + (m[10] as number) * z + (m[11] as number),
 ];
 
+/** Déterminant de la partie linéaire (3 × 3) d'une matrice de pose. */
+const determinantLineaire = (m: Matrice4): number => {
+  const a = (i: number) => m[i] as number;
+  return a(0) * (a(5) * a(10) - a(6) * a(9)) - a(1) * (a(4) * a(10) - a(6) * a(8)) + a(2) * (a(4) * a(9) - a(5) * a(8));
+};
+/**
+ * Revue Codex A de F15.7 (P2) : une pose en miroir (déterminant négatif) retourne les faces si l'ordre des sommets est
+ * gardé. L'ordre de chaque triangle est alors inversé, pour que l'extérieur reste l'extérieur (normales, volume signé).
+ */
+const trianglesPoses = (triangles: readonly number[], m: Matrice4): readonly number[] => {
+  if (determinantLineaire(m) >= 0) return triangles;
+  const t: number[] = new Array(triangles.length);
+  for (let k = 0; k + 2 < triangles.length; k += 3) { t[k] = triangles[k] as number; t[k + 1] = triangles[k + 2] as number; t[k + 2] = triangles[k + 1] as number; }
+  return t;
+};
+
 /** Pose d'un objet dans le repère du projet en mètres : axes, unité, puis pose du fichier. */
 const poseProjet = (o: ObjetScene, echelle: number, axe: AxeHaut): Matrice4 => multiplier(multiplier(echelleM(echelle, echelle, echelle), matriceAxe(axe)), o.pose);
 
@@ -740,7 +797,7 @@ export function maillagesDeScene(l: LectureScene, axe: AxeHaut): MaillageLu[] {
     const m = multiplier(matriceAxe(axe), o.pose);
     const positions: number[] = [];
     for (let k = 0; k < o.positions.length; k += 3) positions.push(...appliquerPoint(m, o.positions[k] as number, o.positions[k + 1] as number, o.positions[k + 2] as number));
-    return { nom: o.nom, positions, triangles: o.triangles };
+    return { nom: o.nom, positions, triangles: trianglesPoses(o.triangles, m) };
   });
 }
 
@@ -793,7 +850,7 @@ export function construireScene(l: LectureScene, echelle: number, axe: AxeHaut, 
   const contenuDe = (o: ObjetScene, pose: Matrice4): ContenuImporte | null => {
     const positions: number[] = [];
     for (let k = 0; k < o.positions.length; k += 3) positions.push(...appliquerPoint(pose, o.positions[k] as number, o.positions[k + 1] as number, o.positions[k + 2] as number));
-    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: o.triangles }, 1);
+    const lu = trianglesDuMaillage({ nom: o.nom, positions, triangles: trianglesPoses(o.triangles, pose) }, 1);
     ignores += lu.ignores;
     const n = o.triangles.length / 3;
     const avant = fait;

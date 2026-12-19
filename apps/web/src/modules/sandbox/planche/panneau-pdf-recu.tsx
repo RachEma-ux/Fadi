@@ -4,8 +4,8 @@
  * (mesure à l'échelle du fichier, barre d'échelle pointée), échelle proposée puis confirmée, niveau et origine ;
  * barre : ouvrir, mesurer, barre d'échelle, confirmer, insérer la page, poser une page scannée en fond.
  */
-import { accrocherPdf, cheminCourbesPdf, estCercleComplet, estPageVectorielle, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
-import { useRef } from "react";
+import { accrocherPdf, bilanFinitionsPdf, type RegroupementPdf, cheminCourbesPdf, estCercleComplet, estPageVectorielle, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
+import { useMemo, useRef } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -34,6 +34,10 @@ export interface EtatPdf {
 
 export function PanneauPdfRecu({
   pdf,
+  regrouper,
+  onRegrouper,
+  reprendreAplats,
+  onReprendreAplats,
   choisie,
   onChoisir,
   mode,
@@ -58,6 +62,10 @@ export function PanneauPdfRecu({
   note,
 }: {
   pdf: EtatPdf | null;
+  regrouper:RegroupementPdf;
+  onRegrouper:(v:RegroupementPdf)=>void;
+  reprendreAplats:boolean;
+  onReprendreAplats:(v:boolean)=>void;
   choisie: number;
   onChoisir: (i: number) => void;
   mode: "mesure" | "barre" | null;
@@ -83,6 +91,7 @@ export function PanneauPdfRecu({
 }) {
   const groupe = useRef<SVGGElement | null>(null);
   const page = pdf?.pages[choisie] ?? null;
+  const bilan = useMemo(()=>page ? bilanFinitionsPdf(page,{regrouper,reprendreAplats}) : null,[page,regrouper,reprendreAplats]);
   const bouton = (id: IdCommandePdf, classe = "") => {
     const c = COMMANDES_PDF.find((x) => x.id === id)!;
     const d = disponibilite(id);
@@ -119,7 +128,7 @@ export function PanneauPdfRecu({
           </p>
           <ul className="planche-fonds-liste">
             {pdf.pages.map((p, i) => {
-              const vect = estPageVectorielle(p);
+              const vect = estPageVectorielle(p) || !!p.facesAplats?.length;
               const img = p.images[0];
               return (
                 <li key={p.numero} className={i === choisie ? "est-choisi" : ""} data-planche-pdf-page={p.numero} data-traits={p.traits.length} data-arcs={p.arcs.length} data-images={p.images.length}>
@@ -144,6 +153,9 @@ export function PanneauPdfRecu({
           <svg className={`planche-pdf-apercu${mode ? " est-pointage" : ""}`} viewBox={`0 0 ${page.largeur} ${page.hauteur}`} preserveAspectRatio="xMidYMid meet" onClick={cliquer} role="img" aria-label={t("planche.pdf.apercu")} data-planche-pdf-apercu={page.numero}>
             <rect className="planche-pdf-feuille" x={0} y={0} width={page.largeur} height={page.hauteur} />
             <g ref={groupe} transform={`matrix(1 0 0 -1 0 ${page.hauteur})`}>
+              {reprendreAplats && page.facesAplats?.map((a,i)=><path key={i} fill={a.style.couleur??"none"} fillRule="evenodd"
+                data-planche-pdf-aplat={i}
+                d={a.regions.flatMap(r=>r.map(c=>c.map((p,i)=>`${i===0?"M":"L"}${p.x} ${p.y}`).join("")+"Z")).join("")} />)}
               <path className="planche-pdf-traits" d={d} />
               {page.courbes.length > 0 && <path className="planche-pdf-traits" d={cheminCourbesPdf(page, TRAITS_APERCU_MAX)} data-planche-pdf-courbes={page.courbes.length} />}
               {arcs.map((a, i) => {
@@ -214,6 +226,27 @@ export function PanneauPdfRecu({
           </div>
         </>
       )}
+      {bilan && <fieldset data-planche-pdf-finitions className="planche-fonds-recue">
+        <legend>{t("planche.pdf.f156.titre")}</legend>
+        <label>
+          <span>{t("planche.pdf.f156.regrouper")}</span>
+          <select value={regrouper} disabled={lecture} onKeyDown={arreter} onChange={e=>onRegrouper(e.target.value as RegroupementPdf)} data-planche-pdf-regrouper>
+            {(["aucun","couleur","calque"] as const).map(x=><option key={x} value={x}>{t(`planche.pdf.f156.mode.${x}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" checked={reprendreAplats} disabled={lecture} onChange={e=>onReprendreAplats(e.currentTarget.checked)} data-planche-pdf-aplats-option />
+          {t("planche.pdf.f156.reprendre")}
+        </label>
+        <p role="status" data-planche-pdf-bilan>
+          {t("planche.pdf.f156.bilan",{balises:String(bilan.balises),tirets:String(bilan.tirets),faces:String(bilan.faces),
+            possibles:String(bilan.aplatsReprenables),ecartes:String(bilan.aplatsNonRepris)})}
+        </p>
+        {Object.entries(bilan.refusAplats).map(([r,n])=><p key={r}>{t(`planche.pdf.f156.refus.${r}` as
+          "planche.pdf.f156.refus.contour"|"planche.pdf.f156.refus.transparence"|"planche.pdf.f156.refus.decoupe"|"planche.pdf.f156.refus.couleur"|"planche.pdf.f156.refus.limite",{n:String(n)})}</p>)}
+        {bilan.groupesMixtes>0 && <p>{t("planche.pdf.f156.neutre")}</p>}
+        {(bilan.calquesNonLus>0 || bilan.calquesMasques>0) && <p>{t("planche.pdf.f156.calques",{masques:String(bilan.calquesMasques),nonLus:String(bilan.calquesNonLus)})}</p>}
+      </fieldset>}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.pdf.barre")}>
         {bouton("ouvrir-pdf")}
         {bouton("mesurer-pdf")}
