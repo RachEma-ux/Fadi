@@ -112,12 +112,12 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
   {
     // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.
     id: "fabrication",
-    version: "1.0.0",
+    version: "1.1.0",
     libelle: "Fabrication",
     description: "Mise à plat et export de gabarits SVG et DXF pour la découpe (laser, CNC).",
     pictogramme: "commande:mettre-a-plat",
     activeParDefaut: false,
-    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit"],
+    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit", "commande:deplier"],
   },
 ]);
 
