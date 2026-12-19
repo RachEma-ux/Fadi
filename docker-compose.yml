@@ -107,6 +107,8 @@ services:
       FADI_RETENTION_SESSIONS_JOURS: ${FADI_RETENTION_SESSIONS_JOURS:-}
       FADI_RETENTION_JETONS_JOURS: ${FADI_RETENTION_JETONS_JOURS:-}
       FADI_RETENTION_COURRIELS_JOURS: ${FADI_RETENTION_COURRIELS_JOURS:-}
+      # B6c : sans durée configurée par l'administrateur, la catégorie studio-jobs reste inactive.
+      FADI_RETENTION_STUDIO_JOBS_JOURS: ${FADI_RETENTION_STUDIO_JOBS_JOURS:-}
       # Stockage des fichiers (BD-9.1, D-BD-8) : `base` par défaut (bytea) ; `s3` = stockage objet compatible S3, dont
       # l'hébergeur et les identifiants sont à fournir (docs/deploiement.md, « Stockage des fichiers »).
       FADI_STOCKAGE: ${FADI_STOCKAGE:-base}

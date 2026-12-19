@@ -55,7 +55,7 @@ export function useDisponibilite(zone: ZoneDisponibilite | null) {
   return { etat, relancer: () => setReessai((n) => n + 1) };
 }
 
-export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, sous, sources, rechercheTaxonomie, projections, erreurProjections, relancerProjections, regroupement, nature, onOuvrir }: {
+export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, sous, sources, restriction = null, rechercheTaxonomie, projections, erreurProjections, relancerProjections, regroupement, nature, onOuvrir }: {
   lecture: ReturnType<typeof useDisponibilite>;
   onEmprises: (emprises: readonly unknown[] | null) => void;
   visible: boolean;
@@ -63,6 +63,8 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
   famille: string;
   sous: string;
   sources: ReadonlySet<string> | null;
+  /** Restriction obligatoire (axes croisés de Source) : une recherche de taxonomie ne la lève jamais. */
+  restriction?: ReadonlySet<string> | null;
   rechercheTaxonomie: string;
   projections: ProjectionsSourceRecues | null;
   erreurProjections: boolean;
@@ -92,6 +94,7 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
       ...f,
       cellules: f.cellules.filter((c) => (!sous || c.code === sous) && (!filtre || c.etat === filtre)
         && (!nature || aPourNature(c, nature))
+        && (!restriction || c.entrees.some((e) => e.type === "registre" && restriction.has(e.ref)))
         && (!sources || c.entrees.some((e) => e.type === "registre" && sources.has(e.ref))
           || (terme && normaliser([d.code, d.nom, f.code, f.nom, c.code, c.nom].join(" ")).includes(terme)))),
     })).filter((f) => f.cellules.length),
