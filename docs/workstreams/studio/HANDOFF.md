@@ -1,5 +1,18 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-08 — Studio 05 approved-interface implementation plan
+
+Bounded documentation unit [#786](https://github.com/RachEma-ux/Fadi/issues/786), branch `docs/786-studio05-faithful-implementation-plan`, base revalidated at `8903e1296a538d17cfeadc2229ecba6b8803696d`. [PR #787](https://github.com/RachEma-ux/Fadi/pull/787).
+
+- Added the [complete implementation plan](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Plan-Implementation.md), [reference manifest](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Reference-Manifest.json) and [directory index](../../../Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Index.md) in the owner-requested folder.
+- The approved HTML version 1 is frozen by SHA-256 `d958710fc9c2dd3197726e19ea38be4f4dcba026cc507aed3248e8072cd8e9d8`. Its seven tabs start with **00 Globe-Map**, followed by the unchanged 01–06 workflow.
+- The plan specifies exact colours/fonts/layouts, all screens and interactions, current-code integration, database-backed catalogue history, contracts/persistence, 16 ASP lots, 34 QA scenarios and complete 34-board/36-GDE-family traceability.
+- Verified documentary evidence: JSON parsing and inventory counts; exact 45 image, five font, three stylesheet and ten script-block fingerprints; source/reference links; independent UI, globe and repository reviews. Plan SHA-256 `5617f47a3eeb44f71859d2a455512680a25c369130bc2c17dbc1ba425eb40366`; manifest SHA-256 `34f0e8763de6f8d083d9d126de4e98ff5576869859ff115c57e8cdbd27eff177`.
+- Repository check adjustment: the directory index uses the unique name `Fadi-05-Index.md`; this resolves the SUIVI-02 basename collision without changing any check. At the first documentation commit, mission coverage passed (31 missions, 630/630 tasks), but its report upload failed because GitHub artifact storage was full. No artifact deletion or infrastructure change is performed.
+- This is a plan and reference package. No application code, database migration, deployment, main merge, scientific acceptance or programme counter promotion is performed. Existing application checks at the inspected base include failures; no new application test pass is claimed.
+
+Resume by reading the plan and manifest, rechecking current main/CI and the linked review, and preserving the approved HTML identity. The next implementation slice is the autonomous 05 entry/shell and faithful Globe-Map, followed by canonical registry/API history and study persistence. Do not treat this documentary completion as acceptance of a method, a release, or the existing programme. Preserve the historical checkpoints below.
+
 ## Checkpoint 2026-11-26 (heure suisse 16:10) — Planche 3D : pousser / tirer à la SketchUp et export direct vers Blender
 
 - Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu.

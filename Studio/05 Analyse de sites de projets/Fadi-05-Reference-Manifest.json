@@ -1,0 +1,2099 @@
+{
+  "format": "fadi.studio05.design-reference/1",
+  "purpose": "Documentation and acceptance baseline only; never import this manifest as a production reference-data fallback.",
+  "date": "2026-12-08",
+  "timeZone": "Europe/Zurich",
+  "status": "Approved mockup; production implementation and scientific qualification are planned separately.",
+  "source": {
+    "name": "Fadi-05-Analyse-de-sites-Maquette-interactive.html",
+    "version": 1,
+    "bytes": 14622784,
+    "sha256": "d958710fc9c2dd3197726e19ea38be4f4dcba026cc507aed3248e8072cd8e9d8",
+    "libraryUrl": "https://chatgpt.com/library?file_id=libfile_fde3_f-6f931807d11c8191a42c4e7b8ee4143b_0067053bf98481918b67efead01e7feb&account_id=personal",
+    "externalReference": "https://archimap.masslabs-archi.com/#data"
+  },
+  "repositoryBaseline": {
+    "repository": "RachEma-ux/Fadi",
+    "branch": "main",
+    "commit": "8903e1296a538d17cfeadc2229ecba6b8803696d"
+  },
+  "navigation": [
+    {
+      "id": "globe-map",
+      "number": "00",
+      "label": "Globe-Map"
+    },
+    {
+      "id": "cadrer",
+      "number": "01",
+      "label": "Cadrer"
+    },
+    {
+      "id": "donnees",
+      "number": "02",
+      "label": "Données"
+    },
+    {
+      "id": "analyser",
+      "number": "03",
+      "label": "Analyser"
+    },
+    {
+      "id": "comparer",
+      "number": "04",
+      "label": "Comparer"
+    },
+    {
+      "id": "presenter",
+      "number": "05",
+      "label": "Présenter"
+    },
+    {
+      "id": "livrer",
+      "number": "06",
+      "label": "Livrer"
+    }
+  ],
+  "tokens": {
+    "--bg": "#0e0e0f",
+    "--bg2": "#131315",
+    "--card": "#17171a",
+    "--tx": "#eceae6",
+    "--mut": "#8a8a86",
+    "--dim": "#555552",
+    "--acc": "#e8802e",
+    "--accx": "#140f0a",
+    "--accw": "rgba(232,128,46,.09)",
+    "--line": "rgba(255,255,255,.1)",
+    "--line2": "rgba(255,255,255,.22)",
+    "--r": "2px",
+    "--font": "Inter,Arial,sans-serif",
+    "--mono": "'Geist Mono',monospace"
+  },
+  "semanticPalette": {
+    "batie": "#c8c0b4",
+    "vegetation": "#a1b59a",
+    "eau": "#b5d3d6",
+    "voirie": "#e5e2db"
+  },
+  "fonts": [
+    {
+      "family": "Inter",
+      "weight": 400,
+      "mimeType": "font/ttf",
+      "bytes": 324820,
+      "sha256": "1b08e7fc267a5c7e1d614100f604b83e7e8a0be241f0f288faa2b3ac93a683ba"
+    },
+    {
+      "family": "Inter",
+      "weight": 600,
+      "mimeType": "font/ttf",
+      "bytes": 326048,
+      "sha256": "e7a1aaf7eda9f2fad4131725fa556265ec75ca7b2d756260173a040363e8d4f7"
+    },
+    {
+      "family": "Inter",
+      "weight": 700,
+      "mimeType": "font/ttf",
+      "bytes": 326468,
+      "sha256": "b37284b5701b6b168dfc770aa1a4ac492106422fd3ba76bc7641e37434e8019c"
+    },
+    {
+      "family": "Inter",
+      "weight": 800,
+      "mimeType": "font/ttf",
+      "bytes": 327324,
+      "sha256": "eec66af7f2337bd34fe6e801cf92ededcb57a20c0d7bc40a61d4eefcbe3dd40c"
+    },
+    {
+      "family": "Geist Mono",
+      "weight": 400,
+      "mimeType": "font/ttf",
+      "bytes": 71160,
+      "sha256": "7022da390e9b401ea35b722f8ed2376948e70add10954bc798839b4bfe17ef3f"
+    }
+  ],
+  "stylesheets": [
+    {
+      "order": 0,
+      "bytes": 1835106,
+      "sha256": "845b49b13ca0dad5d9fde21a7a7f67c857abbfc69d6228ddd416241678e11714",
+      "mediaQueries": []
+    },
+    {
+      "order": 1,
+      "bytes": 31875,
+      "sha256": "3e1b6a3942d9c4386c91c3c658dabd6f87de9e6ed1be5e08b48cfddfabbe5edd",
+      "mediaQueries": [
+        "@media(min-width:1600px)",
+        "@media(max-width:1180px)",
+        "@media(max-width:820px)",
+        "@media(max-width:540px)",
+        "@media(max-width:540px)",
+        "@media(prefers-reduced-motion:reduce)",
+        "@media print"
+      ]
+    },
+    {
+      "order": 2,
+      "bytes": 10456,
+      "sha256": "a8d76f164a896e15853ac3e59c4a7d8336bf69d7aafe0742c3edea356e84d28f",
+      "mediaQueries": [
+        "@media(min-width:1500px)",
+        "@media(max-width:1100px)",
+        "@media(max-width:820px)",
+        "@media(max-width:520px)",
+        "@media(prefers-reduced-motion:reduce)"
+      ]
+    }
+  ],
+  "scriptBlocks": [
+    {
+      "order": 0,
+      "id": "fadi-data",
+      "type": "application/json",
+      "bytes": 31407,
+      "sha256": "90b5a8f2b9c4c076e148519194935e450fb401316b73c3e7964d67eaf432dad8"
+    },
+    {
+      "order": 1,
+      "id": "fadi-assets",
+      "type": "application/json",
+      "bytes": 10908397,
+      "sha256": "754e8a8484e1e891add98073a8433c052e0d4f26ba40c4f674d1b5c0d2c34aa5"
+    },
+    {
+      "order": 2,
+      "id": "globe-catalog",
+      "type": "application/json",
+      "bytes": 1066889,
+      "sha256": "0e0ac9d13c48fe847b06a807d5043fced13ddafa5cf2f027114bdc346519a5b6"
+    },
+    {
+      "order": 3,
+      "id": "globe-world",
+      "type": "application/json",
+      "bytes": 561125,
+      "sha256": "82142d5eb7ee709e1c5e0f6e9107e35113eb4dffde1b94b2050ac647f8bac4e0"
+    },
+    {
+      "order": 4,
+      "id": "globe-countries",
+      "type": "application/json",
+      "bytes": 10306,
+      "sha256": "8c8bdddf3c8c8d35ab7491b9233a430040ab37f090f43a4f1a0d254d3e79aed9"
+    },
+    {
+      "order": 5,
+      "id": null,
+      "type": "javascript",
+      "bytes": 17206,
+      "sha256": "df940f958ba46b9f69e51f191f2a63495b84eb0634a140cd9ab5c6f0c80426cf"
+    },
+    {
+      "order": 6,
+      "id": null,
+      "type": "javascript",
+      "bytes": 36331,
+      "sha256": "c0ee343ce0f56ce904989aa8ec5a8d72df1218e819cf0ebb26aeb1a35f721b84"
+    },
+    {
+      "order": 7,
+      "id": null,
+      "type": "javascript",
+      "bytes": 16125,
+      "sha256": "aedc53ba874c5ccdc993df3dfe7f4d496bbe674e48558953fc501d72fc52e445"
+    },
+    {
+      "order": 8,
+      "id": null,
+      "type": "javascript",
+      "bytes": 23108,
+      "sha256": "6a8c9f1822580b50775d5d68a05f75cc3a2e471be48f7441fc35745406e2c397"
+    },
+    {
+      "order": 9,
+      "id": null,
+      "type": "javascript",
+      "bytes": 67459,
+      "sha256": "3383ed52781803de9d98e195f32e5172dbb4d20a67fb40c9bd7de47cba4151e3"
+    }
+  ],
+  "analysisFamilies": [
+    {
+      "id": "01",
+      "title": "Référencement et qualité",
+      "short": "Sources et qualité",
+      "icon": "database",
+      "group": "Contexte",
+      "description": "Choisir les références GeoData et examiner leur couverture, leur actualité, leurs droits et leur aptitude à la méthode envisagée.",
+      "image": "population-density-building-use.webp",
+      "alternatives": [
+        {
+          "label": "Exemple de source topographique",
+          "image": "contour-map.webp"
+        },
+        {
+          "label": "Exemple de contexte bâti",
+          "image": "building-height-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Origine",
+          "value": "Références GeoData — non connectées"
+        },
+        {
+          "label": "Révision",
+          "value": "À sélectionner"
+        },
+        {
+          "label": "Aptitude et droits",
+          "value": "À vérifier pour chaque usage"
+        }
+      ],
+      "output": "Fiche de référence avec producteur, version, couverture, transformations, droits et manques explicites.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Les cartes sont des références visuelles externes ; elles ne constituent pas les données d’une étude Fadi. Disponibilité technique, qualité et droits restent distincts.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/walkability-map",
+      "boardIds": [
+        "P02",
+        "P03",
+        "P04"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "02",
+      "title": "Parcellaire et géoréférencement",
+      "short": "Parcelles et repères",
+      "icon": "map-pin",
+      "group": "Contexte",
+      "description": "Séparer parcelle juridique, zone d’étude et contexte ; contrôler l’alignement des couches et du modèle avant toute mesure.",
+      "image": "cad-plan-view.webp",
+      "alternatives": [
+        {
+          "label": "Dessin de contexte ouvert en CAO",
+          "image": "dxf-in-cad.webp"
+        },
+        {
+          "label": "Exemple de zonage — référence étrangère",
+          "image": "zoning-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Contour",
+          "value": "Aucune parcelle de projet liée"
+        },
+        {
+          "label": "Coordonnées",
+          "value": "CRS et unités à renseigner"
+        },
+        {
+          "label": "Repère local",
+          "value": "Transformation à documenter"
+        }
+      ],
+      "output": "Contours qualifiés, points de contrôle et rapport de transformation liés à une révision de l’étude.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Un fond de carte ne certifie ni une limite foncière ni une précision cadastrale. Aucun rattachement juridique n’est démontré.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/cad-site-plan",
+      "boardIds": [
+        "P02",
+        "P07"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "03",
+      "title": "Relief, terrain et coupes",
+      "short": "Terrain et coupes",
+      "icon": "mountain",
+      "group": "Contexte",
+      "description": "Lire relief, pentes et altitudes, puis relier une ligne de coupe à un profil mesuré dont la source et les limites restent visibles.",
+      "image": "contour-map.webp",
+      "alternatives": [
+        {
+          "label": "Profil de terrain — référence officielle",
+          "image": "site-section.webp"
+        },
+        {
+          "label": "Pentes — référence officielle",
+          "image": "slope-map.webp"
+        },
+        {
+          "label": "Propriétés des courbes de niveau",
+          "image": "contour-line-settings.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Source terrain",
+          "value": "Modèle de terrain à qualifier"
+        },
+        {
+          "label": "Référentiel vertical",
+          "value": "Datum et unités à renseigner"
+        },
+        {
+          "label": "Coupe",
+          "value": "Tracé à définir dans une étude"
+        }
+      ],
+      "output": "Profils, classes de pente et mesures accompagnés du référentiel vertical, de la résolution, de la méthode et des lacunes.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Réduire l’intervalle des courbes ne renforce pas la précision de la source. Un usage de chantier nécessite un levé approprié.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/contour-map",
+      "boardIds": [
+        "P08"
+      ],
+      "mode": "Topographique",
+      "view": "Coupe"
+    },
+    {
+      "id": "04",
+      "title": "Morphologie bâtie",
+      "short": "Morphologie bâtie",
+      "icon": "building-2",
+      "group": "Contexte",
+      "description": "Lire hauteurs, volumes, densités et pleins/vides, tout en distinguant attributs observés, estimations et hypothèses.",
+      "image": "building-height-map.webp",
+      "alternatives": [
+        {
+          "label": "Bâti et espaces verts en volume",
+          "image": "green-space-3d-diagram.webp"
+        },
+        {
+          "label": "Lecture du contexte en perspective",
+          "image": "site-diagram-3d-view.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Thème",
+          "value": "Hauteur et volume du contexte"
+        },
+        {
+          "label": "Attributs",
+          "value": "Provenance à qualifier"
+        },
+        {
+          "label": "État physique",
+          "value": "Conservé, démoli ou projeté — à définir"
+        }
+      ],
+      "output": "Lecture morphologique sourcée ; identifiants du bâti, révisions et incertitudes conservés.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Masquer un objet pour la présentation ne le retire pas des obstacles ou des quantités de l’analyse. Aucun modèle de projet n’est chargé.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-analysis",
+      "boardIds": [
+        "P05",
+        "P09"
+      ],
+      "mode": "Volumétrique",
+      "view": "Axonométrie"
+    },
+    {
+      "id": "05",
+      "title": "Occupation, usages et paysage",
+      "short": "Usages et paysage",
+      "icon": "trees",
+      "group": "Contexte",
+      "description": "Croiser usages, occupation du sol, végétation et observations paysagères sans transformer une couleur de carte en preuve de terrain.",
+      "image": "building-use-map.webp",
+      "alternatives": [
+        {
+          "label": "Végétation et arbres — référence officielle",
+          "image": "vegetation-index-trees.webp"
+        },
+        {
+          "label": "Paysage et volumes — référence officielle",
+          "image": "green-space-3d-diagram.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Lecture",
+          "value": "Usages / occupation du sol / végétation"
+        },
+        {
+          "label": "Classification",
+          "value": "Nomenclature à sélectionner"
+        },
+        {
+          "label": "Temporalité",
+          "value": "Dates des sources à renseigner"
+        }
+      ],
+      "output": "Carte thématique et répartition qualifiée, avec nomenclature, observations, dates et zones non documentées.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Une catégorie absente demeure inconnue. Les références de végétation ne prouvent pas un inventaire arboré du projet.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-analysis",
+      "boardIds": [
+        "P10"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "06",
+      "title": "Ratios spatiaux",
+      "short": "Ratios spatiaux",
+      "icon": "chart-pie",
+      "group": "Contexte",
+      "description": "Expliquer ce qui est compté, dans quel périmètre et selon quelle définition ; remonter d’une valeur à ses géométries et à sa méthode.",
+      "image": "ratios-panel.webp",
+      "alternatives": [
+        {
+          "label": "Emprises et contexte du calcul",
+          "image": "building-use-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Indicateur",
+          "value": "Couverture bâtie — exemple de méthode"
+        },
+        {
+          "label": "Numérateur",
+          "value": "Union des emprises à sélectionner"
+        },
+        {
+          "label": "Dénominateur",
+          "value": "Périmètre de référence à qualifier"
+        }
+      ],
+      "output": "Ratios accompagnés de leur formule, des exclusions, du numérateur, du dénominateur et de la couverture.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Les nombres visibles dans la capture appartiennent à l’exemple ArchiMap. Ils ne sont ni repris comme résultats Fadi ni transposés au projet.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-analysis",
+      "boardIds": [
+        "P11"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "07",
+      "title": "Mobilité et accessibilité",
+      "short": "Mobilité et accès",
+      "icon": "route",
+      "group": "Contexte",
+      "description": "Étudier les accès depuis une entrée réelle du site, selon le réseau retenu et des conventions de déplacement explicites.",
+      "image": "walkshed-map.webp",
+      "alternatives": [
+        {
+          "label": "Transports et services dans une aire accessible",
+          "image": "walk-transit-15min.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Départ",
+          "value": "Entrée du site à positionner"
+        },
+        {
+          "label": "Déplacement",
+          "value": "Mode, vitesse et franchissements à définir"
+        },
+        {
+          "label": "Durée",
+          "value": "À choisir — aucun résultat calculé"
+        }
+      ],
+      "output": "Aires accessibles et itinéraires liés au départ, au réseau, à la période et aux hypothèses de déplacement.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Une isochrone suit un réseau ; elle ne se déduit pas d’un cercle. Les franchissements et la couverture du réseau restent à qualifier.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/walkability-map",
+      "boardIds": [
+        "P12"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "08",
+      "title": "Équipements et services",
+      "short": "Équipements et services",
+      "icon": "landmark",
+      "group": "Contexte",
+      "description": "Relier transports, équipements et services à leur accessibilité réelle, à la date des informations et à la qualité du catalogue.",
+      "image": "walk-transit-15min.webp",
+      "alternatives": [
+        {
+          "label": "Aire d’accessibilité — référence externe",
+          "image": "walkshed-map.webp"
+        },
+        {
+          "label": "Contexte de population — référence externe",
+          "image": "population-density-building-use.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Catégories",
+          "value": "Éducation, santé, commerces — exemples"
+        },
+        {
+          "label": "Aire accessible",
+          "value": "À produire depuis une entrée qualifiée"
+        },
+        {
+          "label": "Catalogue",
+          "value": "Source et date à renseigner"
+        }
+      ],
+      "output": "Liste et carte des services, distances et catégories, avec référence de l’aire accessible et couverture du catalogue.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Aucun service n’est déclaré ouvert ni disponible sans donnée correspondante. Les analyses de marché et de demande appartiennent à 06.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/walkability-map",
+      "boardIds": [
+        "P13"
+      ],
+      "mode": "Territorial / SIG",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "09",
+      "title": "Trajectoires solaires",
+      "short": "Trajectoires solaires",
+      "icon": "sun",
+      "group": "Environnement",
+      "description": "Comprendre l’orientation du site et la position du soleil avec une localisation, une date et une convention temporelle explicites.",
+      "image": "sun-path-3d.webp",
+      "alternatives": [
+        {
+          "label": "Trajectoires en plan — référence officielle",
+          "image": "sun-path-diagram.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Localisation et nord",
+          "value": "À renseigner"
+        },
+        {
+          "label": "Date et heure",
+          "value": "À choisir pour l’étude"
+        },
+        {
+          "label": "Convention",
+          "value": "Heure civile et fuseau, ou temps solaire explicite"
+        }
+      ],
+      "output": "Positions et trajectoires astronomiques présentées en plan ou en dôme, avec les paramètres temporels conservés.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Une trajectoire solaire ne prouve ni durée d’exposition ni énergie reçue. La carte ArchiMap reste une illustration externe.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/sun-path-shadow",
+      "boardIds": [
+        "P14"
+      ],
+      "mode": "Environnemental",
+      "view": "Axonométrie"
+    },
+    {
+      "id": "10",
+      "title": "Ombres et exposition géométrique",
+      "short": "Ombres et exposition",
+      "icon": "sunrise",
+      "group": "Environnement",
+      "description": "Distinguer ombre instantanée et durée potentielle d’exposition, en identifiant les récepteurs et les obstacles de la révision étudiée.",
+      "image": "shadow-analysis.webp",
+      "alternatives": [
+        {
+          "label": "Durée d’ensoleillement — référence distincte",
+          "image": "sunlight-hours-map.webp"
+        },
+        {
+          "label": "Irradiation — énergie, famille des champs",
+          "image": "solar-radiation-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Sortie",
+          "value": "Ombre instantanée / durée d’exposition"
+        },
+        {
+          "label": "Récepteurs",
+          "value": "Sol, façades ou toitures à sélectionner"
+        },
+        {
+          "label": "Obstacles",
+          "value": "État physique et révisions à qualifier"
+        }
+      ],
+      "output": "Résultats géométriques indépendants, avec période, convention temporelle, récepteurs et obstacles explicités.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Une durée en heures n’est pas une énergie en kWh/m². Une image masquée à l’écran ne supprime pas un obstacle du calcul.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/sun-path-shadow",
+      "boardIds": [
+        "P15"
+      ],
+      "mode": "Environnemental",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "11",
+      "title": "Champs environnementaux",
+      "short": "Champs environnementaux",
+      "icon": "wind",
+      "group": "Environnement",
+      "description": "Explorer vent, climat, chaleur, confort, visibilité, bruit et irradiation avec une méthode, des entrées et un niveau de preuve propres à chaque phénomène.",
+      "image": "environmental-analysis-wind.webp",
+      "alternatives": [
+        {
+          "label": "Rose du vent — référence climatique",
+          "image": "wind-rose-chart.webp"
+        },
+        {
+          "label": "Température de surface satellitaire",
+          "image": "land-surface-temperature.webp"
+        },
+        {
+          "label": "Climat de référence",
+          "image": "climate-charts.webp"
+        },
+        {
+          "label": "Champ visible et façades",
+          "image": "isovist-view.webp"
+        },
+        {
+          "label": "Ouverture au ciel",
+          "image": "sky-view-factor.webp"
+        },
+        {
+          "label": "Bruit de trafic estimé",
+          "image": "traffic-noise-map.webp"
+        },
+        {
+          "label": "Irradiation solaire",
+          "image": "solar-radiation-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Phénomène",
+          "value": "À choisir dans la famille"
+        },
+        {
+          "label": "Méthode et entrées",
+          "value": "À qualifier pour l’usage"
+        },
+        {
+          "label": "Période et résolution",
+          "value": "À renseigner selon le phénomène"
+        }
+      ],
+      "output": "Champs ou graphiques distincts avec grandeur, unité, méthode, provenance, résolution, convergence éventuelle et limites.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Aucun solveur n’est exécuté ici. Température de surface, température de l’air et confort sont distincts ; une estimation de bruit n’est pas une mesure ; la rose du vent n’est pas un champ local.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/wind-rose",
+      "boardIds": [
+        "P15",
+        "P16",
+        "P17",
+        "P18",
+        "P19"
+      ],
+      "mode": "Environnemental",
+      "view": "Axonométrie"
+    },
+    {
+      "id": "12",
+      "title": "Eau et risques naturels",
+      "short": "Eau et risques",
+      "icon": "waves",
+      "group": "Environnement",
+      "description": "Mettre en relation hydrographie, relief et documents de risques qualifiés ; montrer les lacunes avant toute interprétation du site.",
+      "image": "contour-map.webp",
+      "alternatives": [
+        {
+          "label": "Relief et pente — contexte, pas aléa",
+          "image": "slope-map.webp"
+        },
+        {
+          "label": "Profil du terrain — contexte, pas simulation",
+          "image": "site-section.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Source d’aléa",
+          "value": "Non renseignée"
+        },
+        {
+          "label": "Méthode",
+          "value": "Croisement ou simulation à qualifier"
+        },
+        {
+          "label": "Périmètre et période",
+          "value": "À déterminer depuis la source"
+        }
+      ],
+      "output": "Carte des sources, croisements ou résultats admissibles, avec territoire, date, niveau d’usage et zones non documentées.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Ce fond topographique n’est pas une carte d’inondation. L’absence de donnée ne signifie pas absence de danger ni sécurité du site.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/contour-map",
+      "boardIds": [
+        "P20"
+      ],
+      "mode": "Topographique",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "13",
+      "title": "Réglementation et contraintes",
+      "short": "Règles et contraintes",
+      "icon": "ruler",
+      "group": "Projet",
+      "description": "Relier chaque contrainte à une clause et à une juridiction, puis décrire une enveloppe conditionnelle avec les règles encore non évaluées.",
+      "image": "zoning-map.webp",
+      "alternatives": [
+        {
+          "label": "Exemple de tableau réglementaire coréen",
+          "image": "report-regulations.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Juridiction",
+          "value": "À renseigner pour le site"
+        },
+        {
+          "label": "Texte et clause",
+          "value": "Aucune règle locale liée"
+        },
+        {
+          "label": "Paramètres",
+          "value": "Reculs, hauteur et emprise à définir"
+        }
+      ],
+      "output": "Contraintes sourcées et potentiel conditionnel avec règles appliquées, interprétations, statut et points non évalués.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Le zonage et le tableau illustrés sont des références étrangères. Ils ne sont pas transférables au projet et ne valent pas autorisation administrative.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-analysis",
+      "boardIds": [
+        "P21"
+      ],
+      "mode": "Réglementaire",
+      "view": "Plan 2D"
+    },
+    {
+      "id": "14",
+      "title": "Implantation et Harmonie",
+      "short": "Implantation et Harmonie",
+      "icon": "move-3d",
+      "group": "Projet",
+      "description": "Transformer les observations en orientations d’implantation, en conservant critères, compromis, incertitudes et responsabilité du modèle auteur.",
+      "image": "site-diagram-3d-view.webp",
+      "alternatives": [
+        {
+          "label": "Relation entre bâti et paysage",
+          "image": "green-space-3d-diagram.webp"
+        },
+        {
+          "label": "Contexte morphologique",
+          "image": "building-height-map.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Variante de projet",
+          "value": "Référence 00/01 non liée"
+        },
+        {
+          "label": "Critères",
+          "value": "À déclarer pour l’étude"
+        },
+        {
+          "label": "Décision",
+          "value": "Argumentation à construire"
+        }
+      ],
+      "output": "Recommandations et observations liées à une variante, avec hypothèses, contraintes, alternatives et demandes éventuelles au producteur.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Le contexte illustré n’est pas une implantation Fadi calculée. Une recommandation ne modifie pas directement la maquette de 00/01.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-diagram",
+      "boardIds": [
+        "P05",
+        "P22"
+      ],
+      "mode": "Volumétrique",
+      "view": "Perspective"
+    },
+    {
+      "id": "15",
+      "title": "Scénarios et comparaison",
+      "short": "Scénarios et comparaison",
+      "icon": "columns-3",
+      "group": "Projet",
+      "description": "Préparer une comparaison de variantes avec les mêmes conventions et montrer les écarts de méthode, de période et de couverture avant tout classement.",
+      "image": "site-diagram-3d-view.webp",
+      "alternatives": [
+        {
+          "label": "Exemple de lecture des hauteurs — autre référence",
+          "image": "building-height-map.webp"
+        },
+        {
+          "label": "Exemple de composition éclatée — autre référence",
+          "image": "exploded-site-diagram.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Référence",
+          "value": "Scénario de démonstration à définir"
+        },
+        {
+          "label": "Variantes",
+          "value": "Aucune variante calculée liée"
+        },
+        {
+          "label": "Conventions communes",
+          "value": "Caméra, période, échelle et classes à fixer"
+        }
+      ],
+      "output": "Comparaison traçable de résultats compatibles, critères, compromis et valeurs non évaluées ; aucune réécriture des résultats sources.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Les illustrations sont des exemples indépendants de représentation, pas des scénarios A/B calculés. Aucun score, delta ou classement n’est produit.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-diagram",
+      "boardIds": [
+        "P05",
+        "P23"
+      ],
+      "mode": "Comparatif",
+      "view": "Axonométrie"
+    },
+    {
+      "id": "16",
+      "title": "Synthèse et rapport",
+      "short": "Synthèse et rapport",
+      "icon": "file-text",
+      "group": "Projet",
+      "description": "Assembler les vues et les preuves de l’étude, puis préparer un rapport, un export ou une transmission identifiable vers les modules concernés.",
+      "image": "report-a4-pages.webp",
+      "alternatives": [
+        {
+          "label": "Exemple de pages de rapport",
+          "image": "site-analysis-report.webp"
+        },
+        {
+          "label": "Exemple de préparation de maquette physique",
+          "image": "laser-cutting-site-model.webp"
+        },
+        {
+          "label": "Exemple de dessin exportable",
+          "image": "cad-plan-view.webp"
+        }
+      ],
+      "inputs": [
+        {
+          "label": "Contenu",
+          "value": "Résultats et sources à sélectionner"
+        },
+        {
+          "label": "Sortie",
+          "value": "Rapport, dessin ou modèle à préciser"
+        },
+        {
+          "label": "Publication",
+          "value": "Brouillon de démonstration — aucune remise effectuée"
+        }
+      ],
+      "output": "Rapport autonome, représentations enregistrées et manifeste de remise, avec sources, limites, révisions et usages explicités.",
+      "limit": "Démonstration : aucun résultat de projet calculé. Les pages affichées sont celles d’un exemple ArchiMap. Aucun rapport de projet, fichier métier ou transfert externe n’a été généré par cette démonstration.",
+      "sourceUrl": "https://archimap.masslabs-archi.com/site-analysis-report",
+      "boardIds": [
+        "P28",
+        "P29",
+        "P30",
+        "P31"
+      ],
+      "mode": "Synthèse multicritère",
+      "view": "Plan 2D"
+    }
+  ],
+  "modes": [
+    "Volumétrique",
+    "Environnemental",
+    "BIM et coordination",
+    "Économique",
+    "Territorial / SIG",
+    "Réglementaire",
+    "Topographique",
+    "Comparatif",
+    "Réaliste / immersif",
+    "Synthèse multicritère"
+  ],
+  "views": [
+    "Plan 2D",
+    "Axonométrie",
+    "Perspective",
+    "Coupe",
+    "Éclaté",
+    "Empilement",
+    "Rayons X",
+    "Façade",
+    "Visite virtuelle"
+  ],
+  "boards": [
+    {
+      "id": "P01",
+      "title": "Le poste de travail commun",
+      "tab": "Analyser",
+      "family": "Transversal",
+      "goal": "Donner un accès stable au site, aux analyses et à leurs preuves. La scène occupe le centre ; les choix et les résultats se lisent dans deux panneaux repliables."
+    },
+    {
+      "id": "P02",
+      "title": "Cadrer une étude et ses périmètres",
+      "tab": "Cadrer",
+      "family": "01–02",
+      "goal": "Séparer la parcelle juridique, la zone d’étude, le contexte chargé et la zone de comparaison, tout en montrant leur relation dans la carte."
+    },
+    {
+      "id": "P03",
+      "title": "Choisir les références GeoData",
+      "tab": "Données",
+      "family": "01",
+      "goal": "Rendre visibles les jeux de données utilisables pour cette étude, leurs versions et leur couverture, sans recréer un outil d’acquisition dans 05."
+    },
+    {
+      "id": "P04",
+      "title": "Qualifier une source et ses droits",
+      "tab": "Données",
+      "family": "01",
+      "goal": "Expliquer pourquoi une source convient ou ne convient pas à une analyse. La disponibilité technique, la qualité et les autorisations restent séparées."
+    },
+    {
+      "id": "P05",
+      "title": "Distinguer état physique et visibilité",
+      "tab": "Données",
+      "family": "04, 14–15",
+      "goal": "Permettre une image lisible sans modifier silencieusement les obstacles, les quantités ou la situation physique étudiée."
+    },
+    {
+      "id": "P06",
+      "title": "Choisir parmi les seize familles",
+      "tab": "Analyser",
+      "family": "01–16",
+      "goal": "Présenter un catalogue stable de seize familles. Chaque carte explique sa question, ses entrées et son niveau de disponibilité."
+    },
+    {
+      "id": "P07",
+      "title": "Parcellaire et géoréférencement",
+      "tab": "Analyser",
+      "family": "02",
+      "goal": "Vérifier l’alignement des couches et du modèle avant de mesurer. La carte conserve des repères de contrôle et les écarts constatés."
+    },
+    {
+      "id": "P08",
+      "title": "Terrain, pentes et coupe mesurée",
+      "tab": "Analyser",
+      "family": "03",
+      "goal": "Relier une ligne de coupe sur la carte à un profil mesuré, avec la qualité du terrain visible au même endroit."
+    },
+    {
+      "id": "P09",
+      "title": "Lire la morphologie du bâti",
+      "tab": "Analyser",
+      "family": "04",
+      "goal": "Lire hauteurs, volumes, pleins et vides en conservant l’incertitude des attributs du contexte."
+    },
+    {
+      "id": "P10",
+      "title": "Usages, végétation et paysage",
+      "tab": "Analyser",
+      "family": "05",
+      "goal": "Associer usages, occupation du sol et observations paysagères sans transformer une couleur de carte en preuve de terrain."
+    },
+    {
+      "id": "P11",
+      "title": "Ratios et origine des valeurs",
+      "tab": "Analyser",
+      "family": "06",
+      "goal": "Faire comprendre ce qui est compté, à quelle échelle et selon quelle définition. Chaque ratio doit pouvoir être expliqué depuis sa valeur."
+    },
+    {
+      "id": "P12",
+      "title": "Mobilité et isochrones",
+      "tab": "Analyser",
+      "family": "07",
+      "goal": "Mesurer l’accès depuis une entrée réelle, selon un réseau et des conventions explicites, plutôt qu’à partir d’un cercle autour du terrain."
+    },
+    {
+      "id": "P13",
+      "title": "Équipements et services accessibles",
+      "tab": "Analyser",
+      "family": "08",
+      "goal": "Relier la localisation d’un service à son accessibilité réelle et à la qualité de sa description."
+    },
+    {
+      "id": "P14",
+      "title": "Trajectoires solaires",
+      "tab": "Analyser",
+      "family": "09",
+      "goal": "Comprendre l’orientation du site et la position du soleil, avec des conventions temporelles impossibles à confondre."
+    },
+    {
+      "id": "P15",
+      "title": "Ombres, durées et irradiation",
+      "tab": "Analyser",
+      "family": "10, 11",
+      "goal": "Présenter trois méthodes séparées : ombre instantanée, durée potentielle d’exposition et énergie solaire reçue."
+    },
+    {
+      "id": "P16",
+      "title": "Vent et écoulement local",
+      "tab": "Analyser",
+      "family": "11",
+      "goal": "Relier le climat de vent à une simulation locale en rendant leurs hypothèses et leurs niveaux de preuve distincts."
+    },
+    {
+      "id": "P17",
+      "title": "Climat, chaleur et confort",
+      "tab": "Analyser",
+      "family": "11",
+      "goal": "Éviter une lecture trompeuse de la chaleur en distinguant le climat de référence, la température de surface et le confort calculé."
+    },
+    {
+      "id": "P18",
+      "title": "Visibilité, façades et ciel",
+      "tab": "Analyser",
+      "family": "11",
+      "goal": "Lire ce qui est visible depuis un point et l’ouverture au ciel, tout en séparant perception immersive et résultat géométrique."
+    },
+    {
+      "id": "P19",
+      "title": "Bruit et trafic : lire une estimation",
+      "tab": "Analyser",
+      "family": "11",
+      "goal": "Situer les investigations à mener en montrant le niveau de preuve directement dans le titre et la légende."
+    },
+    {
+      "id": "P20",
+      "title": "Eau et risques naturels",
+      "tab": "Analyser",
+      "family": "12",
+      "goal": "Mettre en relation relief et documents de risque, sans inventer une carte d’aléa lorsque les données manquent. Le fond de terrain est la référence ArchiMap conservée."
+    },
+    {
+      "id": "P21",
+      "title": "Réglementation et enveloppe conditionnelle",
+      "tab": "Analyser",
+      "family": "13",
+      "goal": "Rendre une contrainte vérifiable et relier sa géométrie à une clause. L’illustration de zonage ArchiMap reste une référence étrangère, pas une règle locale."
+    },
+    {
+      "id": "P22",
+      "title": "Implantation et Harmonie",
+      "tab": "Analyser",
+      "family": "14",
+      "goal": "Transformer les observations en orientations d’implantation en conservant les compromis, les critères et le domaine auteur de la géométrie."
+    },
+    {
+      "id": "P23",
+      "title": "Comparer les scénarios A, B et C",
+      "tab": "Comparer",
+      "family": "15",
+      "goal": "Comparer des variantes avec la même lecture, en montrant les écarts de méthode, de période ou de couverture avant tout classement."
+    },
+    {
+      "id": "P24",
+      "title": "Choisir un mode de représentation",
+      "tab": "Présenter",
+      "family": "Transversal",
+      "goal": "Proposer dix lectures du même site. Un mode choisit les informations visibles ; il ne crée pas un nouveau jeu de données scientifiques."
+    },
+    {
+      "id": "P25",
+      "title": "Choisir parmi les neuf vues",
+      "tab": "Présenter",
+      "family": "Transversal",
+      "goal": "Montrer le même site en plan, axonométrie, perspective, coupe, éclaté, empilement, rayons X, façade et visite virtuelle."
+    },
+    {
+      "id": "P26",
+      "title": "Éclater les couches et empiler les diagrammes",
+      "tab": "Présenter",
+      "family": "Transversal",
+      "goal": "Séparer graphiquement les composantes d’un site ou juxtaposer des diagrammes complets en gardant leurs références et leurs légendes."
+    },
+    {
+      "id": "P27",
+      "title": "Colorgram : palettes et affectations",
+      "tab": "Présenter",
+      "family": "Transversal",
+      "goal": "Reprendre la logique de style d’ArchiMap avec des palettes, des verrous et un historique persistants adaptés aux contrats de Fadi."
+    },
+    {
+      "id": "P28",
+      "title": "Présenter une séquence et ses preuves",
+      "tab": "Présenter",
+      "family": "16, transversal",
+      "goal": "Assembler un récit spatial en réutilisant le lecteur commun C2 et des vues identifiées, sans perdre les preuves des analyses."
+    },
+    {
+      "id": "P29",
+      "title": "Composer le rapport de site",
+      "tab": "Livrer",
+      "family": "16",
+      "goal": "Construire un rapport autonome qui explique le site et les décisions, avec des cartes recomposées pour le format de sortie."
+    },
+    {
+      "id": "P30",
+      "title": "Exporter et préparer une maquette",
+      "tab": "Livrer",
+      "family": "16",
+      "goal": "Annoncer le contenu exact du fichier livré et orienter la fabrication vers les capacités communes, avec un contrôle d’échelle et de droits."
+    },
+    {
+      "id": "P31",
+      "title": "Publier et transmettre une révision",
+      "tab": "Livrer",
+      "family": "16, transversal",
+      "goal": "Créer une remise identifiable et contrôlée, tout en permettant de continuer à travailler sur une nouvelle révision de l’étude."
+    },
+    {
+      "id": "P32",
+      "title": "Suivre calculs, erreurs et révisions",
+      "tab": "Analyser",
+      "family": "Transversal",
+      "goal": "Donner des états lisibles sans les condenser en un feu vert unique. L’exécution, la couverture, l’actualité et la validation restent indépendantes."
+    },
+    {
+      "id": "P33",
+      "title": "Assistance IA et commandes contrôlées",
+      "tab": "Analyser",
+      "family": "Transversal",
+      "goal": "Faire de l’assistant un accès aux commandes et aux preuves du module, avec un aperçu des conséquences avant toute action qui les exige."
+    },
+    {
+      "id": "P34",
+      "title": "Écrans réduits et accessibilité",
+      "tab": "Présenter",
+      "family": "Transversal",
+      "goal": "Conserver les mêmes fonctions et la même étude sur une largeur réduite. Les outils complexes restent accessibles par tiroirs et tableaux."
+    }
+  ],
+  "sourceCardRoles": [
+    {
+      "label": "GeoData — références territoriales",
+      "prototypeStatus": "Non connectées"
+    },
+    {
+      "label": "Terrain — relief et levé",
+      "prototypeStatus": "À qualifier"
+    },
+    {
+      "label": "BIM — modèle du projet et contexte",
+      "prototypeStatus": "Non lié"
+    },
+    {
+      "label": "Climat — périodes et stations de référence",
+      "prototypeStatus": "Non chargé"
+    },
+    {
+      "label": "Mobilité — réseau et franchissements",
+      "prototypeStatus": "Non qualifié"
+    },
+    {
+      "label": "Règlements — textes applicables",
+      "prototypeStatus": "Non renseignés"
+    }
+  ],
+  "assets": [
+    {
+      "name": "3d-site-model-rhino.webp",
+      "mimeType": "image/webp",
+      "bytes": 114900,
+      "width": 1600,
+      "height": 692,
+      "sha256": "57c36abdcf24049889b37d531e61006c401dccf8b73a5c383d96bed70fd5af2e"
+    },
+    {
+      "name": "ai-render-result.webp",
+      "mimeType": "image/webp",
+      "bytes": 319866,
+      "width": 1600,
+      "height": 964,
+      "sha256": "698e373a12ba7ae4f0a004f504355fcedc53847a7039d406f8c4712ad5437e0c"
+    },
+    {
+      "name": "ai-render-site-view.webp",
+      "mimeType": "image/webp",
+      "bytes": 54072,
+      "width": 1600,
+      "height": 972,
+      "sha256": "d91e2dab71224a96327cdfe6716d6c6477e72d2de3e6b2559cb42cc65d350b92"
+    },
+    {
+      "name": "ai-render-six-views.webp",
+      "mimeType": "image/webp",
+      "bytes": 436214,
+      "width": 1600,
+      "height": 1180,
+      "sha256": "323a12ae6e63d51ef78659303209e1269f1d3407a514692bcf3602bd62ea1777"
+    },
+    {
+      "name": "building-height-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 171454,
+      "width": 1600,
+      "height": 792,
+      "sha256": "8680ded8ac40d8fffb864cf1f8f9273d10c779295fb6bf16ff6c941c81f2381e"
+    },
+    {
+      "name": "building-use-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 154974,
+      "width": 1600,
+      "height": 771,
+      "sha256": "9800c551f1990cfc0ae809f8676fcb1b33680bb6c29605025280bc6332615c55"
+    },
+    {
+      "name": "cad-plan-view.webp",
+      "mimeType": "image/webp",
+      "bytes": 361922,
+      "width": 1600,
+      "height": 1465,
+      "sha256": "9cb35428b340869e989046c60e96f26d5d496c1c3274701716fa0ac0c9bff1e8"
+    },
+    {
+      "name": "climate-charts.webp",
+      "mimeType": "image/webp",
+      "bytes": 40848,
+      "width": 1600,
+      "height": 1080,
+      "sha256": "f7f0aebd3063ecf29a8ebdc8c3896a6629b11d3351238929a6e2e42e16ea29ab"
+    },
+    {
+      "name": "contour-line-settings.webp",
+      "mimeType": "image/webp",
+      "bytes": 139770,
+      "width": 1600,
+      "height": 871,
+      "sha256": "564ead57b5a9853ca1ecf86f5cd96b3c2a6d714f500c6b03663f2405bb4ebf43"
+    },
+    {
+      "name": "contour-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 90910,
+      "width": 1600,
+      "height": 771,
+      "sha256": "0dddafdf9ae856022c1eda0f58d02b7a79f8924dca5a7eb7ae6af54e41181dcc"
+    },
+    {
+      "name": "dxf-in-cad.webp",
+      "mimeType": "image/webp",
+      "bytes": 602428,
+      "width": 1579,
+      "height": 1192,
+      "sha256": "927fb36936fb59607c97facbea710271e3ccedb048a027772f2d2cd322dbb81d"
+    },
+    {
+      "name": "environmental-analysis-wind.webp",
+      "mimeType": "image/webp",
+      "bytes": 120070,
+      "width": 1600,
+      "height": 809,
+      "sha256": "1cfa21e0efc48288a1b7ac6279ab7c7a0bf5b22206e69c8c0dd006282e98a69f"
+    },
+    {
+      "name": "exploded-site-diagram.webp",
+      "mimeType": "image/webp",
+      "bytes": 98086,
+      "width": 1600,
+      "height": 863,
+      "sha256": "b4d17e20341c943a88615e055a4e5279b3f5ac0f08e4d25c4c670cfe5ef36f5e"
+    },
+    {
+      "name": "figure-ground-style.webp",
+      "mimeType": "image/webp",
+      "bytes": 230926,
+      "width": 1600,
+      "height": 540,
+      "sha256": "df2a82d0a141981c7282de57ec74f8eebd048b6563ce057eb2e4f3e203ed8c19"
+    },
+    {
+      "name": "green-space-3d-diagram.webp",
+      "mimeType": "image/webp",
+      "bytes": 200562,
+      "width": 1600,
+      "height": 792,
+      "sha256": "3a81747934eb457fee60e890bef30b6ea9c110b5cfb0236d725aaaa0ccd56437"
+    },
+    {
+      "name": "isovist-view.webp",
+      "mimeType": "image/webp",
+      "bytes": 149632,
+      "width": 1600,
+      "height": 1091,
+      "sha256": "f1b109ad334cdb6dad3614f8d1239f6b2d86f4cb31629b6fdbe278e8cecef25d"
+    },
+    {
+      "name": "land-surface-temperature.webp",
+      "mimeType": "image/webp",
+      "bytes": 86816,
+      "width": 1600,
+      "height": 771,
+      "sha256": "fd55abfa88368271dd565a9ab718e9ac71b20718c4160ce753f67931cfdaea39"
+    },
+    {
+      "name": "laser-cutting-options.webp",
+      "mimeType": "image/webp",
+      "bytes": 36162,
+      "width": 1600,
+      "height": 876,
+      "sha256": "de4dde6ae1a8b2adfea47b36f24fb1af084395c62761d5bb0d052c1059781dad"
+    },
+    {
+      "name": "laser-cutting-site-model.webp",
+      "mimeType": "image/webp",
+      "bytes": 77402,
+      "width": 1600,
+      "height": 863,
+      "sha256": "d0e862197290c4e4e262e59f7b13d12455beff0c36f4100555712db53089a79a"
+    },
+    {
+      "name": "population-density-building-use.webp",
+      "mimeType": "image/webp",
+      "bytes": 164084,
+      "width": 1600,
+      "height": 771,
+      "sha256": "5846dd3f03c97648632ac57be25650107c3b4e0dee7947d4d2a692601c3c850e"
+    },
+    {
+      "name": "ratios-panel.webp",
+      "mimeType": "image/webp",
+      "bytes": 169042,
+      "width": 1600,
+      "height": 1056,
+      "sha256": "a0712a6dd760c50d44ca885a84f77b6f718e8eb767cd0b4a4239e1aa1729fb47"
+    },
+    {
+      "name": "report-a4-pages.webp",
+      "mimeType": "image/webp",
+      "bytes": 67164,
+      "width": 1600,
+      "height": 757,
+      "sha256": "0f6ab534f582c4dff18f8aaa2ba0b647f2293a1c67214f867efd9a4190909584"
+    },
+    {
+      "name": "report-regulations.webp",
+      "mimeType": "image/webp",
+      "bytes": 92372,
+      "width": 1600,
+      "height": 927,
+      "sha256": "16da074140f72fbb80ffe2349cb9cfebe758b5e533d34ff6a985e55d7e19f9d3"
+    },
+    {
+      "name": "report-vehicle-flows.webp",
+      "mimeType": "image/webp",
+      "bytes": 77528,
+      "width": 1600,
+      "height": 1318,
+      "sha256": "bcc8393ce9aa87162821c946ac49b9500d50ed10f39ad2f0bb4852f00ae2950a"
+    },
+    {
+      "name": "shadow-analysis.webp",
+      "mimeType": "image/webp",
+      "bytes": 107770,
+      "width": 1600,
+      "height": 757,
+      "sha256": "573fe553360734ebc63eaf1c44c53659ba258a39656e1babc874790a5bf171b0"
+    },
+    {
+      "name": "site-analysis-report.webp",
+      "mimeType": "image/webp",
+      "bytes": 85884,
+      "width": 1600,
+      "height": 929,
+      "sha256": "bf4ad25679f147b9953b32f3601299e5cc7d4fffea5446efac171027a03da276"
+    },
+    {
+      "name": "site-diagram-3d-view.webp",
+      "mimeType": "image/webp",
+      "bytes": 326486,
+      "width": 1600,
+      "height": 792,
+      "sha256": "bf804117a8bdbfa620904dd1628fb2bd2106d8f0e9a350199508b7ad21b62220"
+    },
+    {
+      "name": "site-section.webp",
+      "mimeType": "image/webp",
+      "bytes": 16116,
+      "width": 1600,
+      "height": 733,
+      "sha256": "a65e1074c1c3b0d6df895a083bfd9f4c15e4935573d2ef68e10536c9639ff506"
+    },
+    {
+      "name": "sky-view-factor.webp",
+      "mimeType": "image/webp",
+      "bytes": 75316,
+      "width": 1600,
+      "height": 771,
+      "sha256": "2bca1bdc875abb4d5698ee7b1f6f8c0ca01988589ea93e2547f34505f6844259"
+    },
+    {
+      "name": "slope-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 249416,
+      "width": 1600,
+      "height": 792,
+      "sha256": "2f32ddf95ba8d59be8b7d053e3af05c24e713b1ae1cb52492e7b9f0d8433fe8f"
+    },
+    {
+      "name": "solar-radiation-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 165210,
+      "width": 1600,
+      "height": 1091,
+      "sha256": "3e545efd40cf6ac2431b7b2ec54ceac70a8dd7b7c9f165a324a6a30d98833ff6"
+    },
+    {
+      "name": "style-gallery.webp",
+      "mimeType": "image/webp",
+      "bytes": 186786,
+      "width": 1300,
+      "height": 708,
+      "sha256": "10035c428bbc5e89d1367c2206701c6801ad3892670a47509e232303cef31f62"
+    },
+    {
+      "name": "sun-path-3d.webp",
+      "mimeType": "image/webp",
+      "bytes": 144776,
+      "width": 1600,
+      "height": 771,
+      "sha256": "03b38cd2b2141c7ce3fcaa37efaf8020ad8bd133e729bda7e0bb2e846ec7241e"
+    },
+    {
+      "name": "sun-path-diagram.webp",
+      "mimeType": "image/webp",
+      "bytes": 60952,
+      "width": 1600,
+      "height": 771,
+      "sha256": "009ea2d4a56711ffb4927f43bf32370e5b992e7af043ff185a26e46bc7b0c7be"
+    },
+    {
+      "name": "sunlight-hours-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 173120,
+      "width": 1600,
+      "height": 1091,
+      "sha256": "71860149016aa1ee1ae58002edf9753abd8cf268b9f7355da679cd5f6d811574"
+    },
+    {
+      "name": "traffic-noise-congestion.webp",
+      "mimeType": "image/webp",
+      "bytes": 105680,
+      "width": 1600,
+      "height": 1094,
+      "sha256": "81b492e685344c6dc2bfc933f9211da6986ebe89a00f0cec7be1337a9c2acdba"
+    },
+    {
+      "name": "traffic-noise-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 112124,
+      "width": 1600,
+      "height": 771,
+      "sha256": "1869d69fd7965512c8dbcc73ff1dae3810026a6bbe9809d3f24b6447b0ba68a5"
+    },
+    {
+      "name": "vegetation-index-trees.webp",
+      "mimeType": "image/webp",
+      "bytes": 150918,
+      "width": 1600,
+      "height": 1094,
+      "sha256": "f82a278af5df159cf96e739f9411d310003a2d7543cdee6c449c055dcdee3e9c"
+    },
+    {
+      "name": "walk-transit-15min.webp",
+      "mimeType": "image/webp",
+      "bytes": 142952,
+      "width": 1600,
+      "height": 883,
+      "sha256": "a630346b7089256b24ad69a94e3da82b5698cbfe52487abcc61cc56fc7ba47f9"
+    },
+    {
+      "name": "walkshed-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 156434,
+      "width": 1600,
+      "height": 1091,
+      "sha256": "9d89cf9f65e9ddacecb45f7333aeb9ef17ba7d4c688bf0d9b83e11c0135cd9cd"
+    },
+    {
+      "name": "wind-analysis.webp",
+      "mimeType": "image/webp",
+      "bytes": 92982,
+      "width": 1600,
+      "height": 771,
+      "sha256": "5c86f8964b73c39953e952c4867edb908b8756c99baec0eefa29e56e4c3479fc"
+    },
+    {
+      "name": "wind-rose-chart.webp",
+      "mimeType": "image/webp",
+      "bytes": 22616,
+      "width": 1600,
+      "height": 526,
+      "sha256": "35dfde8aa41634f3204a1f12fac38d9d5b0eda079ee2c16c5536c2dac7f8026f"
+    },
+    {
+      "name": "zoning-map.webp",
+      "mimeType": "image/webp",
+      "bytes": 181376,
+      "width": 1600,
+      "height": 1091,
+      "sha256": "0a874d0468833284b989748affa47a8c22608f7829727541ec3d72337ffb1999"
+    },
+    {
+      "name": "atlas_vues.png",
+      "mimeType": "image/png",
+      "bytes": 1055946,
+      "width": 3600,
+      "height": 3240,
+      "sha256": "1dd8008958a2597736bf1f07e2521bff29f02b7ec124ac063202b9ab60b5c7fe"
+    },
+    {
+      "name": "variantes_comparaison.png",
+      "mimeType": "image/png",
+      "bytes": 509401,
+      "width": 3600,
+      "height": 1680,
+      "sha256": "a5d4437c215b173d6b48ee1ad35d2efd03f51540740812fef813c13b34cfb430"
+    }
+  ],
+  "referenceLinks": [
+    "https://archimap.masslabs-archi.com/",
+    "https://archimap.masslabs-archi.com/ref/main.css",
+    "https://archimap.masslabs-archi.com/site-analysis",
+    "https://archimap.masslabs-archi.com/site-diagram",
+    "https://archimap.masslabs-archi.com/sun-path-shadow",
+    "https://archimap.masslabs-archi.com/wind-rose",
+    "https://archimap.masslabs-archi.com/climate-analysis",
+    "https://archimap.masslabs-archi.com/view-analysis",
+    "https://archimap.masslabs-archi.com/walkability-map",
+    "https://archimap.masslabs-archi.com/contour-map",
+    "https://archimap.masslabs-archi.com/traffic-noise-map",
+    "https://archimap.masslabs-archi.com/3d-site-model",
+    "https://archimap.masslabs-archi.com/cad-site-plan",
+    "https://archimap.masslabs-archi.com/laser-cut-site-model",
+    "https://archimap.masslabs-archi.com/site-analysis-report"
+  ],
+  "globe": {
+    "defaultView": {
+      "lon": -55,
+      "lat": 22,
+      "zoom": 1
+    },
+    "zoomRange": [
+      0.72,
+      5
+    ],
+    "latitudeRange": [
+      -85,
+      85
+    ],
+    "categories": [
+      {
+        "id": "bld",
+        "label": "Buildings"
+      },
+      {
+        "id": "geo",
+        "label": "Geography"
+      },
+      {
+        "id": "env",
+        "label": "Environment"
+      }
+    ],
+    "declaredReferenceMetrics": {
+      "countries": "+195",
+      "buildings": "+2.5B",
+      "sourceReferences": "+535",
+      "owner": "ArchiMap",
+      "snapshotDate": "2026-12-08",
+      "notFadiConnectedData": true
+    },
+    "snapshotCounts": {
+      "territorialNotices": 362,
+      "nationalNotices": 45,
+      "localNotices": 317,
+      "commonProviders": 17,
+      "deduplicatedRuntimeMarkers": 329,
+      "displayFeatures": 239
+    },
+    "detailTabs": [
+      "building",
+      "parcel",
+      "road"
+    ],
+    "drawColors": {
+      "background": "#0e0e0f",
+      "ocean": [
+        "#1d1d20",
+        "#171719",
+        "#101012"
+      ],
+      "land": "#303034",
+      "borders": "#4b4b50",
+      "selectedLand": "#62472f",
+      "selectedBorder": "#e8802e",
+      "markers": "#d7d6d2",
+      "activeMarker": "#efa15c",
+      "labels": "#aaa9a5",
+      "activeLabel": "#f3e7dc"
+    },
+    "geometryRole": "Generalised display geography only; not cadastral or analytical geometry."
+  },
+  "prototypePersistence": {
+    "localStorageKey": "fadi05-illustration-v1",
+    "schema": "fadi05-prototype",
+    "schemaVersion": 1,
+    "productionMigrationRequired": true,
+    "paletteUndoRedoHistoryPersisted": false
+  },
+  "acceptanceViewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "purpose": "large desktop"
+    },
+    {
+      "width": 1440,
+      "height": 1000,
+      "purpose": "desktop"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "purpose": "tablet landscape"
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "purpose": "tablet portrait"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "purpose": "phone baseline"
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "purpose": "narrow phone"
+    }
+  ],
+  "breakpointBoundaryWidths": [
+    519,
+    520,
+    521,
+    539,
+    540,
+    541,
+    819,
+    820,
+    821,
+    1099,
+    1100,
+    1101,
+    1179,
+    1180,
+    1181,
+    1499,
+    1500,
+    1501,
+    1599,
+    1600,
+    1601
+  ],
+  "sourceCards": [
+    {
+      "label": "GeoData — références territoriales",
+      "status": "Non connectées",
+      "detail": "Rôle prévu : acquisition et préparation des références. La démonstration ne charge aucun jeu de données de projet. Le lien ouvre une documentation externe de référence.",
+      "url": "https://archimap.masslabs-archi.com/site-analysis"
+    },
+    {
+      "label": "Terrain — relief et levé",
+      "status": "À qualifier",
+      "detail": "Rôle prévu : MNT ou levé adapté à l’usage, avec résolution, unités et datum vertical. Aucun terrain métrique du projet n’est lié.",
+      "url": "https://archimap.masslabs-archi.com/contour-map"
+    },
+    {
+      "label": "BIM — modèle du projet et contexte",
+      "status": "Non lié",
+      "detail": "Rôle prévu : géométrie et objets référencés depuis leur module auteur. Les images de contexte ne sont pas une maquette BIM Fadi ; aucune compatibilité IFC ou RVT native n’est démontrée.",
+      "url": "https://archimap.masslabs-archi.com/3d-site-model"
+    },
+    {
+      "label": "Climat — périodes et stations de référence",
+      "status": "Non chargé",
+      "detail": "Rôle prévu : climat de référence qualifié pour les méthodes choisies. Aucune station, série temporelle ou période réelle de projet n’est sélectionnée.",
+      "url": "https://archimap.masslabs-archi.com/climate-analysis"
+    },
+    {
+      "label": "Mobilité — réseau et franchissements",
+      "status": "Non qualifié",
+      "detail": "Rôle prévu : graphe de déplacement daté, accès du site et franchissements vérifiés. Les isochrones illustrées ne sont pas calculées pour un projet Fadi.",
+      "url": "https://archimap.masslabs-archi.com/walkability-map"
+    },
+    {
+      "label": "Règlements — textes applicables",
+      "status": "Non renseignés",
+      "detail": "Rôle prévu : documents, clauses, juridiction et interprétations métier. Aucune règle locale ni conclusion de conformité n’est chargée ; les exemples coréens restent des références externes.",
+      "url": "https://archimap.masslabs-archi.com/site-analysis-report"
+    }
+  ],
+  "modeImageBindings": [
+    {
+      "mode": "Volumétrique",
+      "image": "building-height-map.webp"
+    },
+    {
+      "mode": "Environnemental",
+      "image": "sun-path-3d.webp"
+    },
+    {
+      "mode": "BIM et coordination",
+      "image": "3d-site-model-rhino.webp"
+    },
+    {
+      "mode": "Économique",
+      "image": "population-density-building-use.webp"
+    },
+    {
+      "mode": "Territorial / SIG",
+      "image": "building-use-map.webp"
+    },
+    {
+      "mode": "Réglementaire",
+      "image": "zoning-map.webp"
+    },
+    {
+      "mode": "Topographique",
+      "image": "contour-map.webp"
+    },
+    {
+      "mode": "Comparatif",
+      "image": "variantes_comparaison.png"
+    },
+    {
+      "mode": "Réaliste / immersif",
+      "image": "ai-render-result.webp"
+    },
+    {
+      "mode": "Synthèse multicritère",
+      "image": "exploded-site-diagram.webp"
+    }
+  ],
+  "viewImageBindings": [
+    {
+      "view": "Plan 2D",
+      "image": "cad-plan-view.webp"
+    },
+    {
+      "view": "Axonométrie",
+      "image": "site-diagram-3d-view.webp"
+    },
+    {
+      "view": "Perspective",
+      "image": "sun-path-3d.webp"
+    },
+    {
+      "view": "Coupe",
+      "image": "site-section.webp"
+    },
+    {
+      "view": "Éclaté",
+      "image": "exploded-site-diagram.webp"
+    },
+    {
+      "view": "Empilement",
+      "image": "exploded-site-diagram.webp"
+    },
+    {
+      "view": "Rayons X",
+      "image": "atlas_vues.png"
+    },
+    {
+      "view": "Façade",
+      "image": "atlas_vues.png"
+    },
+    {
+      "view": "Visite virtuelle",
+      "image": "atlas_vues.png"
+    }
+  ],
+  "runtimeSelectionOverrides": {
+    "03": {
+      "view": "Plan 2D"
+    },
+    "09": {
+      "view": "Perspective"
+    },
+    "11": {
+      "illustration": "wind-analysis.webp"
+    }
+  },
+  "sharedActionBindings": {
+    "brand": {
+      "tab": "analyser",
+      "analysis": "09"
+    },
+    "studyTitle": {
+      "tab": "cadrer"
+    },
+    "newSession": {
+      "tab": "globe-map"
+    }
+  },
+  "prototypeLimits": {
+    "configurationImportBytes": 2000000,
+    "paletteHistoryEntries": 40,
+    "savedPalettes": 20,
+    "storyEntries": 24,
+    "studyNameCharacters": 150,
+    "studyQuestionCharacters": 1500,
+    "territoryCharacters": 150,
+    "paletteNameCharacters": 60,
+    "storyTitleCharacters": 180,
+    "storyCaptionCharacters": 1200
+  },
+  "reportProfiles": {
+    "preview": {
+      "font": "Inter",
+      "paper": "#ffffff",
+      "text": "#1a1a1a",
+      "padding": "35px 40px",
+      "topRule": "5px solid #e8802e",
+      "minHeight": "650px"
+    },
+    "standaloneHtml": {
+      "font": "Arial",
+      "maxWidth": "900px",
+      "distinctFromPreview": true
+    },
+    "print": {
+      "paper": "A4 portrait",
+      "margin": "16mm",
+      "delivery": "browser print dialog"
+    },
+    "limitsRequired": true
+  },
+  "gdeFamilyReference": {
+    "source": "../Fadi-Studio-V3-Matrice-GDE-et-Capacites.md",
+    "canonicalFamilyIdsAssigned": false,
+    "note": "These are audit row numbers and documentary evidence classifications, not implementation status or canonical product IDs.",
+    "families": [
+      {
+        "auditRow": "01",
+        "family": "Territoire — situation",
+        "observedStatus": "IC — contour seul; recette locale rapportée, non rejouée.",
+        "proposedConsumer": "05; repérage 00/01."
+      },
+      {
+        "auditRow": "02",
+        "family": "Territoire — localisation",
+        "observedStatus": "RP — réemploi cartographique.",
+        "proposedConsumer": "05; contexte 06."
+      },
+      {
+        "auditRow": "03",
+        "family": "Territoire — parcellaire",
+        "observedStatus": "SD — source cadastrale non attestée.",
+        "proposedConsumer": "05; références 01/06."
+      },
+      {
+        "auditRow": "04",
+        "family": "Territoire — plein/vide",
+        "observedStatus": "RP/ME — primitive native, méthode métier manquante.",
+        "proposedConsumer": "05; composition 01."
+      },
+      {
+        "auditRow": "05",
+        "family": "Territoire — morphologie",
+        "observedStatus": "ME — méthode morphologique non établie.",
+        "proposedConsumer": "05; variantes 01."
+      },
+      {
+        "auditRow": "06",
+        "family": "Territoire — hauteur",
+        "observedStatus": "ME — calcul de hauteur thématique non établi.",
+        "proposedConsumer": "05; références 01/02."
+      },
+      {
+        "auditRow": "07",
+        "family": "Territoire — usages des bâtiments",
+        "observedStatus": "RP — style existant; thème à qualifier.",
+        "proposedConsumer": "05; programmation 06."
+      },
+      {
+        "auditRow": "08",
+        "family": "Territoire — occupation du sol",
+        "observedStatus": "RP — mécanismes de représentation.",
+        "proposedConsumer": "05; scénarios 06."
+      },
+      {
+        "auditRow": "09",
+        "family": "Mobilité — voirie",
+        "observedStatus": "RP — représentation générique.",
+        "proposedConsumer": "05; desserte 06."
+      },
+      {
+        "auditRow": "10",
+        "family": "Mobilité — hiérarchie routière",
+        "observedStatus": "RP — représentation générique.",
+        "proposedConsumer": "05; desserte 06."
+      },
+      {
+        "auditRow": "11",
+        "family": "Mobilité — transports",
+        "observedStatus": "ME — sémantique opérationnelle manquante.",
+        "proposedConsumer": "05; accessibilité 06."
+      },
+      {
+        "auditRow": "12",
+        "family": "Mobilité — accessibilité",
+        "observedStatus": "ME — producteur d'accessibilité non établi.",
+        "proposedConsumer": "05; demande 06."
+      },
+      {
+        "auditRow": "13",
+        "family": "Mobilité — isochrones",
+        "observedStatus": "ME — méthode/producteur manquant selon Q.",
+        "proposedConsumer": "05; bassins 06."
+      },
+      {
+        "auditRow": "14",
+        "family": "Mobilité — équipements",
+        "observedStatus": "RP — réemploi générique.",
+        "proposedConsumer": "05; besoins 06."
+      },
+      {
+        "auditRow": "15",
+        "family": "Environnement — topographie",
+        "observedStatus": "RP — calculs et géométrie disponibles hors gabarit GDE complet.",
+        "proposedConsumer": "05; terrain 00/01."
+      },
+      {
+        "auditRow": "16",
+        "family": "Environnement — courbes de niveau",
+        "observedStatus": "RP — calcul natif observable.",
+        "proposedConsumer": "05; références 00/01."
+      },
+      {
+        "auditRow": "17",
+        "family": "Environnement — pentes",
+        "observedStatus": "RP — calcul natif observable.",
+        "proposedConsumer": "05; implantation 01."
+      },
+      {
+        "auditRow": "18",
+        "family": "Environnement — hydrographie",
+        "observedStatus": "SD — données et qualification à fournir.",
+        "proposedConsumer": "05; contraintes 01/06."
+      },
+      {
+        "auditRow": "19",
+        "family": "Environnement — végétation",
+        "observedStatus": "SD — thème à alimenter/qualifier.",
+        "proposedConsumer": "05; aménagement 01."
+      },
+      {
+        "auditRow": "20",
+        "family": "Environnement — ensoleillement",
+        "observedStatus": "RP — calculs F17 réutilisables, pas recette Studio.",
+        "proposedConsumer": "05; conception 00/01."
+      },
+      {
+        "auditRow": "21",
+        "family": "Environnement — ombres",
+        "observedStatus": "RP — calculs F17 réutilisables, pas recette Studio.",
+        "proposedConsumer": "05; conception 00/01."
+      },
+      {
+        "auditRow": "22",
+        "family": "Environnement — vent",
+        "observedStatus": "RP/ME — échantillonnage natif, simulation absente du périmètre.",
+        "proposedConsumer": "05; résultats externes 01."
+      },
+      {
+        "auditRow": "23",
+        "family": "Environnement — bruit",
+        "observedStatus": "ME — résultat/méthode acoustique non attesté.",
+        "proposedConsumer": "05; contraintes 01/06."
+      },
+      {
+        "auditRow": "24",
+        "family": "Environnement — risques naturels",
+        "observedStatus": "ME — portée et scénario à qualifier.",
+        "proposedConsumer": "05; sensibilité 06."
+      },
+      {
+        "auditRow": "25",
+        "family": "Environnement — visibilité",
+        "observedStatus": "RP/ME — socle, pas analyse qualifiée.",
+        "proposedConsumer": "05; implantation 01."
+      },
+      {
+        "auditRow": "26",
+        "family": "Environnement — confort thermique",
+        "observedStatus": "ME — producteur qualifié manquant.",
+        "proposedConsumer": "05; conception 01."
+      },
+      {
+        "auditRow": "27",
+        "family": "Économie — population",
+        "observedStatus": "RP — mécanismes statistiques observables.",
+        "proposedConsumer": "06; diagnostic 05."
+      },
+      {
+        "auditRow": "28",
+        "family": "Économie — densité",
+        "observedStatus": "RP/ME — composants, calcul métier à qualifier.",
+        "proposedConsumer": "06; intensité 05."
+      },
+      {
+        "auditRow": "29",
+        "family": "Économie — activités",
+        "observedStatus": "SD — thème à alimenter/qualifier.",
+        "proposedConsumer": "06; contexte 05."
+      },
+      {
+        "auditRow": "30",
+        "family": "Économie — prix immobiliers",
+        "observedStatus": "RP — socle de prix natif, qualification du cas à faire.",
+        "proposedConsumer": "06; contexte 05."
+      },
+      {
+        "auditRow": "31",
+        "family": "Économie — demande immobilière",
+        "observedStatus": "ME — producteur métier manquant selon Q.",
+        "proposedConsumer": "06; retour programme 05/01."
+      },
+      {
+        "auditRow": "32",
+        "family": "Projet — implantation",
+        "observedStatus": "RP — socle de conception, pas étude intégrée qualifiée.",
+        "proposedConsumer": "05; modèle 01."
+      },
+      {
+        "auditRow": "33",
+        "family": "Projet — contraintes",
+        "observedStatus": "ME — conclusions à qualifier séparément.",
+        "proposedConsumer": "05; contraintes 01/06."
+      },
+      {
+        "auditRow": "34",
+        "family": "Projet — opportunités",
+        "observedStatus": "ME — méthode décisionnelle non établie.",
+        "proposedConsumer": "05; variantes 06."
+      },
+      {
+        "auditRow": "35",
+        "family": "Projet — synthèse multicritère",
+        "observedStatus": "RP/ME — primitives, méthode complète manquante.",
+        "proposedConsumer": "05 et 06 selon propriétaire de l'étude."
+      },
+      {
+        "auditRow": "36",
+        "family": "Projet — superposition",
+        "observedStatus": "RP — composition réelle, intégration GDE/Studio à qualifier.",
+        "proposedConsumer": "05/06; restitution 03/04."
+      }
+    ]
+  }
+}
