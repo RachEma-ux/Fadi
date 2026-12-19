@@ -13,6 +13,13 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"
+  # Recette e2e complète de nuit (`recette-nuit.yml`) : seules les tranches e2e tournent, sur le runner auto-hébergé
+  # lourd, PostgreSQL sans fsync. Jamais un contrôle requis, aucune PR ni livraison n'en dépend.
+  workflow_call:
+    inputs:
+      recette_nuit:
+        type: boolean
+        default: false
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '-corpus-lourd' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -402,10 +409,12 @@ jobs:
   e2e-shard:
     name: e2e (${{ matrix.shard }})
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
-    if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # Recette de nuit (workflow_call) : toutes les tranches, quel que soit l'événement de l'appelant.
+    if: ${{ inputs.recette_nuit || ((github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard'))) }}
+    # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée. Recette de
+    # nuit : runner auto-hébergé lourd quand CI_RUNNER est posée (≈ 1,7 × plus lent, d'où le délai porté à 90 min).
+    runs-on: ${{ inputs.recette_nuit && vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ inputs.recette_nuit && 90 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -498,6 +507,16 @@ jobs:
           done
           exit 1
       - run: npm run db:migrate
+      # Recette de nuit seulement : base jetable sans fsync ni validation synchrone (fsync ≈ 17 ms sur le disque du
+      # runner lourd). ALTER SYSTEM survit au redémarrage de PostgreSQL de la recette de persistance Studio.
+      - name: PostgreSQL sans fsync (recette de nuit)
+        if: ${{ inputs.recette_nuit }}
+        run: |
+          pg=$(docker ps -q --filter "ancestor=postgis/postgis:16-3.4")
+          docker exec "$pg" psql -v ON_ERROR_STOP=1 -U fadi -d fadi_e2e \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
       - run: npm run build
         env:
           NODE_OPTIONS: --max-old-space-size=4096
@@ -2245,7 +2264,7 @@ jobs:
   # primitives (`STUDIO_CORPUS_LOURD=1`), hors du chemin des PR. À la demande (workflow_dispatch) et chaque semaine.
   corpus-lourd:
     name: Corpus Studio lourd (10 000 / 100 000 primitives)
-    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.repository == 'RachEma-ux/Fadi' }}
+    if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && !inputs.recette_nuit && github.repository == 'RachEma-ux/Fadi' }}
     # Job lourd, ni prioritaire ni bloquant (hors contrôles requis des PR) : runner auto-hébergé lourd quand CI_RUNNER
     # est posée (la retirer remet le job chez GitHub).
     runs-on: ${{ vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-latest' }}

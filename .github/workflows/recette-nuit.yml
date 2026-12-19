@@ -1,0 +1,36 @@
+name: Recette e2e de nuit
+# Recette e2e complète (les 7 tranches de ci.yml) chaque nuit sur le runner auto-hébergé lourd, PostgreSQL sans fsync.
+# Ni prioritaire ni bloquante : jamais un contrôle requis, aucune PR, fusion ni livraison préprod n'en dépend (la veille
+# ne lit que les workflows `push` de main). Le résultat reste consigné dans l'historique de ce workflow. Sans la
+# variable CI_RUNNER, les tranches retombent sur les runners GitHub.
+on:
+  schedule:
+    # 0 h 07 UTC = 1 h 07 (hiver) / 2 h 07 (été) à Zurich, hors des heures de travail et avant le corpus lourd du lundi.
+    - cron: "7 0 * * *"
+  workflow_dispatch:
+concurrency:
+  group: recette-nuit-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  recette:
+    if: ${{ github.repository == 'RachEma-ux/Fadi' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      recette_nuit: true
+  bilan:
+    needs: recette
+    if: ${{ always() && github.repository == 'RachEma-ux/Fadi' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Consigner le résultat (sans bloquer)
+        env:
+          RESULT: ${{ needs.recette.result }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "Recette e2e de nuit sur ${SHA:0:8} : $RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$RESULT" != "success" ]; then
+            echo "::warning::Recette e2e de nuit : $RESULT (détail par tranche dans le job « recette »)."
+          fi
