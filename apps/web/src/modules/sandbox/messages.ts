@@ -9,6 +9,18 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "commande.profils-rendu": "Profils de rendu",
+  "extension.profils-rendu": "Profils de rendu",
+  "extension.profils-rendu.description": "Choisir le profil de rendu de la vue.",
+  "outils.famille.matieres-rendu": "Matières et rendu",
+  "planche.profils.technique": "Technique",
+  "planche.profils.analytique": "Analytique",
+  "planche.profils.architectural": "Architectural",
+  "planche.profils.cinematique": "Cinématique",
+  "planche.profils.fermer": "Fermer",
+  "planche.profils.vol-indisponible": "Plan de vol indisponible",
+  "planche.profils.retour": "Revenir à Technique",
+  "planche.profils.etat": "Profil de rendu {profil}",
   "planche.catalogue-agents.resume": "Catalogue des propositions",
   "planche.catalogue-agents.intro": "Ce catalogue n’exécute rien. Toute modification exige une portée et votre accord.",
   "planche.catalogue-agents.rechercher": "Rechercher dans le catalogue",
@@ -8422,6 +8434,18 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "commande.profils-rendu": "Rendering profiles",
+  "extension.profils-rendu": "Rendering profiles",
+  "extension.profils-rendu.description": "Choose the rendering profile for the view.",
+  "outils.famille.matieres-rendu": "Materials and rendering",
+  "planche.profils.technique": "Technical",
+  "planche.profils.analytique": "Analytical",
+  "planche.profils.architectural": "Architectural",
+  "planche.profils.cinematique": "Cinematic",
+  "planche.profils.fermer": "Close",
+  "planche.profils.vol-indisponible": "Flight path unavailable",
+  "planche.profils.retour": "Return to Technical",
+  "planche.profils.etat": "Rendering profile {profil}",
   "planche.catalogue-agents.resume": "Proposal catalogue",
   "planche.catalogue-agents.intro": "The catalogue runs nothing. Any change requires a scope and your approval.",
   "planche.catalogue-agents.rechercher": "Search the catalogue",

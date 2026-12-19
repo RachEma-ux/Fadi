@@ -146,11 +146,12 @@ export function normaliserBarres(e: EtatBarresOutils): EtatBarresOutils {
  * Groupes de commandes de la liste « Outils » (anciennement « Objets et arêtes ») ; `camera` rejoint la famille Caméra ;
  * `extensions` (après « Bois ») réunit les commandes des extensions autres que « Bois et menuiserie ».
  */
-export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera";
+export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera" | "matieres-rendu";
 export const GROUPES_COMMANDES: readonly { id: Exclude<GroupeCommande, "camera" | "extensions">; cle: CleMessage }[] = [
   { id: "groupe", cle: "outils.famille.groupe" },
   { id: "reperes", cle: "outils.famille.reperes" },
   { id: "bois", cle: "outils.famille.bois" },
+  { id: "matieres-rendu", cle: "outils.famille.matieres-rendu" },
 ];
 /** Famille d'outils où s'affichent les commandes du groupe `camera`. */
 export const FAMILLE_DES_COMMANDES_CAMERA: FamilleOutil = "camera";
@@ -170,6 +171,7 @@ export function extensionDeLaCommande(id: string): string | null {
  */
 export function groupeDeCommande(id: string): GroupeCommande {
   if (id === "zoom-plus" || id === "zoom-moins") return "camera";
+  if (id === "profils-rendu") return "matieres-rendu";
   if (extensionDeLaCommande(id)) return "extensions";
   const famille = entreeSandbox("commande", id)?.famille;
   if (famille === "repere" || famille === "emplacement" || famille === "niveau" || famille === "local" || famille === "mur" || famille === "plan" || famille === "feuille" || famille === "reserve" || famille === "enveloppe" || famille === "consultation" || famille === "fond" || famille === "reference" || famille === "pdf" || famille === "dxf" || famille === "travaux" || famille === "ifc" || famille === "fabricant" || famille === "kml" || famille === "redressement" || famille === "visionneuse" || famille === "lot" || famille === "nuage" || famille === "telemetre" || famille === "bibliotheque" || famille === "elevation" || famille === "type-mur" || famille === "menuiserie" || famille === "edition-mur" || famille === "session" || famille === "plan-de-vol" || famille === "reduction-maillage" || famille === "volume-batiment" || famille === "murs-scan" || famille === "conge" || famille === "scene-presentation" || famille === "lecteur" || famille === "publication" || famille === "metre" || famille === "reseau" || famille === "productivite") return "reperes";

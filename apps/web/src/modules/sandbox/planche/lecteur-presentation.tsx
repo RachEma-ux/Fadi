@@ -8,7 +8,7 @@
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
 import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
 import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
@@ -16,6 +16,7 @@ import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { type ComposeurLiberable, libererComposeur } from "./liberer-effets";
+import { effetsAmbianceC2, profilRenduEffectif, type ProfilRendu } from "../../../lib/moteur-3d/profils";
 
 type Version = "complete" | "allegee";
 
@@ -75,7 +76,29 @@ const PASSE_ETALONNAGE = {
     "uniform sampler2D tDiffuse;uniform float t;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t)*43758.5453);}void main(){vec4 c=texture2D(tDiffuse,vUv);float v=smoothstep(0.95,0.25,length(vUv-.5));c.rgb*=mix(.72,1.,v);c.rgb*=vec3(1.04,.99,.93);c.rgb+=(h(vUv*1000.)-.5)*.05;gl_FragColor=c;}",
 };
 
-export function LecteurPresentation({ charger, versionInitiale, telephone, onQuitter, onVersion, ambiance = AMBIANCE_NEUTRE }: { charger: (v: Version) => Promise<Uint8Array>; versionInitiale: Version; telephone: boolean; onQuitter: () => void; onVersion?: (v: Version) => void; ambiance?: AmbianceLecteur }) {
+interface ProfilsLecteur {
+  readonly ouvert: boolean;
+  readonly profil: ProfilRendu;
+  readonly planDeVol: boolean;
+  readonly onOuvrir: () => void;
+  readonly onFermer: () => void;
+  readonly onChoisir: (profil: ProfilRendu) => void;
+}
+
+interface PropsLecteur {
+  readonly charger: (v: Version) => Promise<Uint8Array>;
+  readonly versionInitiale: Version;
+  readonly telephone: boolean;
+  readonly onQuitter: () => void;
+  readonly onVersion?: (v: Version) => void;
+  readonly ambiance?: AmbianceLecteur;
+  readonly afficherProfils?: (props: ProfilsLecteur) => ReactNode;
+  readonly profilInitial?: ProfilRendu;
+}
+
+export function LecteurPresentation({ charger, versionInitiale, telephone, onQuitter, onVersion,
+  ambiance = AMBIANCE_NEUTRE, afficherProfils, profilInitial = "technique" }: PropsLecteur) {
+  const profilsRendu = afficherProfils !== undefined;
   const amb = useRef(ambiance);
   amb.current = ambiance;
   const [sonActif, setSonActif] = useState(false);
@@ -99,6 +122,18 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
   }, []);
   const [version, setVersion] = useState<Version>(versionInitiale);
   const [scene, setScene] = useState<SceneLecteur | null>(null);
+  const [profil, setProfil] = useState<ProfilRendu>(profilInitial);
+  const [profilsOuverts, setProfilsOuverts] = useState(false);
+  const planDeVol = (scene?.plans.length ?? 0) > 0;
+  const profilRef = useRef<ProfilRendu>("technique");
+  profilRef.current = profilsRendu ? profilRenduEffectif(profil, { analyseQualifiee: false, planDeVol }) : "technique";
+  const profilsOuvertsRef = useRef(false);
+  profilsOuvertsRef.current = profilsRendu && profilsOuverts;
+  useEffect(() => {
+    if (profilsRendu) return;
+    setProfil("technique");
+    setProfilsOuverts(false);
+  }, [profilsRendu]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [plan, setPlan] = useState(0);
   const quitter = useRef(onQuitter);
@@ -217,7 +252,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         });
         scene3.add(gltf.scene);
         gltf.scene.updateMatrixWorld(true);
-        // Ambiance : ombres portées, baies éclairées (halo), lumières chaudes dans les locaux.
+        // Ambiance : les baies gardent leurs réglages GLB pour le profil Architectural.
+        const emissions = new Map<THREE.MeshStandardMaterial, { couleur: THREE.Color; intensite: number }>();
         gltf.scene.traverse((o) => {
           const m = o as THREE.Mesh;
           if (!m.isMesh) return;
@@ -229,6 +265,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
             for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
               const std = mat as THREE.MeshStandardMaterial;
               if (std.transparent && std.opacity < 1 && std.emissive) {
+                if (!emissions.has(std)) emissions.set(std, { couleur: std.emissive.clone(), intensite: std.emissiveIntensity });
                 std.emissive.set(0xffb966);
                 std.emissiveIntensity = 1.4;
               }
@@ -271,7 +308,11 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           });
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
-        setEffets([a.environnement && "ciel", soleil.castShadow && "ombres", composer && a.halo && "halo", composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+        const noterEffets = (postTraitement: boolean) => {
+          setEffets([a.environnement && "ciel", soleil.castShadow && "ombres", postTraitement && composer && a.halo && "halo", postTraitement && composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+        };
+        let postTraitement = true;
+        noterEffets(postTraitement);
         setScene(s);
         // Boucle : progression lissée vers la visée ; étiquettes et barre posées sans rendu React.
         let courante = -1;
@@ -280,7 +321,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         let temoinCamera = "";
         let derniereProgression = "";
         let images = 0;
-        const debut = performance.now();
+        let debut = performance.now();
         let mesure = version === "complete";
         const pas = (maintenant: number) => {
           if (fini) return;
@@ -310,7 +351,20 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
-          lecteur.rendreImage(composer ? dessinerAvecEffets : undefined);
+          const effetsVoulus = effetsAmbianceC2(profilRef.current);
+          if (postTraitement !== effetsVoulus) {
+            postTraitement = effetsVoulus;
+            for (const [mat, origine] of emissions) {
+              if (postTraitement) mat.emissive.set(0xffb966);
+              else mat.emissive.copy(origine.couleur);
+              mat.emissiveIntensity = postTraitement ? 1.4 : origine.intensite;
+            }
+            noterEffets(postTraitement);
+            images = 0;
+            debut = maintenant;
+            mesure = version === "complete";
+          }
+          lecteur.rendreImage(postTraitement && composer ? dessinerAvecEffets : undefined);
           const i = planCourantLecteur(s, courante);
           if (i !== planAffiche) {
             planAffiche = i;
@@ -357,12 +411,13 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     const el = hote.current;
     if (!el || !scene) return;
     const surMolette = (e: WheelEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("[data-planche-profils]")) return;
       e.preventDefault();
       visee.current = defilerLecteur(visee.current, e.deltaY, PAR_PIXEL_MOLETTE);
     };
     let doigt: number | null = null;
     const surAppui = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest("button")) return;
+      if ((e.target as HTMLElement).closest("button, [data-planche-profils]")) return;
       doigt = e.clientY;
     };
     const surGlisse = (e: PointerEvent) => {
@@ -372,6 +427,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     };
     const surLache = () => void (doigt = null);
     const surTouche = (e: KeyboardEvent) => {
+      if (profilsOuvertsRef.current && e.key === "Escape") return;
+      if ((e.target as HTMLElement | null)?.closest?.("[data-planche-profils]")) return;
       if (e.key === "Escape") quitter.current();
       else {
         const v = toucheLecteur(scene, visee.current, e.key);
@@ -461,6 +518,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           {!telephone && <> {t("planche.lecteur.quitter")} <kbd>{t("planche.lecteur.echap")}</kbd></>}
         </button>
       </div>
+      {scene && afficherProfils?.({
+        ouvert: profilsOuverts, profil, planDeVol,
+        onOuvrir: () => setProfilsOuverts(true), onFermer: () => setProfilsOuverts(false), onChoisir: setProfil,
+      })}
       {!scene && <p className="planche-lecteur-attente" role="status">{erreur ?? t("planche.lecteur.chargement")}</p>}
       {scene && n > 0 && (
         <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
