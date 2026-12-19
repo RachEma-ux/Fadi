@@ -690,6 +690,16 @@ l’évaluer, de créer un plan propre, puis « Exécute non stop de A à Z sans
      motif. Une surface exige un repère projeté qualifié. La structure est livrée sans donnée réelle et Source affiche
      « Blocs non définis » en l’absence de découpage qualifié. [Décision D-GD-60](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7480903236) · [Arbitrage sur la preuve](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481611748)
 
+     **Motifs de refus et confidentialité (GEO 08).** Au chargement, le modèle distingue un parent absent
+     (`quartier_parent_absent`) d’un candidat connu dont la version est retirée (`quartier_parent_non_qualifie`).
+     Le GET `/geodata/api/source/blocs` contrôle les droits avant de qualifier l’objet. Une référence absente,
+     retirée, privée ou interdite donne la même réponse pour préserver la confidentialité
+     (`quartier: null`, `blocs: []`, `motif: "quartier_parent_absent"`). Le GET réserve
+     `quartier_parent_non_qualifie` à un objet consultable dont le niveau ou la preuve de découpage manque
+     ou ne convient pas. Pour un quartier attesté sans Bloc publié consultable, `source_retiree` indique
+     qu’au moins une révision de Bloc satisfait les autres règles de consultation mais a été retirée.
+     À défaut, le motif est `blocs_non_definis`.
+
 ## Conséquences
 
 - `docs/architecture.md` et `module-registry.ts` déclarent GeoData une fois le code livré.
