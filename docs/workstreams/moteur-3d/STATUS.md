@@ -55,6 +55,10 @@ Mis à jour : 2026-12-19 (UTC).
 - `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
 - Essais B0e (local, non qualifiant) : l'API et le travailleur terrain s'arrêtaient à la coupure de la base ; correctif en PR séparée. Plafond de tentatives des exports et transaction ouverte pendant `gdal_translate` : constats séparés, préalables du B0e qualifié.
 
+## CE-07, Voie B · Fiche Q (19.12.2026)
+
+- La [fiche Q B7](ce-07/B7-QUALIFICATION-Q.md) propose le corpus pédagogique P.118 pour la recette et le profil Cloud comme référence reproductible. Elle consigne la portée des preuves Playwright en CI et les droits encore à établir. Visa final du coordinateur attendu. [Visa du plan Q](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875175400)
+
 ## Voie A, lot A0 — ADR-MOTEUR3D-02 proposée (6.12.2026)
 
 ## Voie A, lot A5c — lecteur générique composé par l'Atelier (étape 5, 6.12.2026)
