@@ -6,34 +6,12 @@
  * Résultat déclaré « booléen de maillage » : jamais exact au sens B-Rep.
  */
 import type { AdaptateurBooleens, AdaptateurPlans, Maillage, PointPlan, PolygonePlan } from "@parcours/sandbox-planche-model";
+import { memoriserSaufEchec } from "../../../lib/calcul/memoire";
+import type { ManifoldT, ModuleManifold, SectionT, versMesh as VersMesh } from "../../../lib/calcul/manifold";
 
-type Module = Awaited<ReturnType<typeof import("manifold-3d").default>>;
-type ManifoldT = InstanceType<Module["Manifold"]>;
-type SectionT = InstanceType<Module["CrossSection"]>;
+type Module = ModuleManifold;
 
 let chargement: Promise<AdaptateurBooleens> | null = null;
-
-function versMesh(M: Module, m: Maillage): ManifoldT {
-  const mesh = new M.Mesh({
-    numProp: 3,
-    vertProperties: new Float32Array(m.positions),
-    triVerts: new Uint32Array(m.triangles),
-    ...(m.facesParTriangle ? { faceID: new Uint32Array(m.facesParTriangle) } : {}),
-  });
-  mesh.merge();
-  return new M.Manifold(mesh);
-}
-
-function versMaillage(r: ManifoldT): Maillage {
-  const mesh = r.getMesh();
-  const positions: number[] = [];
-  const np = mesh.numProp;
-  for (let i = 0; i < mesh.vertProperties.length; i += np) positions.push(mesh.vertProperties[i] as number, mesh.vertProperties[i + 1] as number, mesh.vertProperties[i + 2] as number);
-  const triangles = Array.from(mesh.triVerts);
-  const faceID = mesh.faceID && mesh.faceID.length === triangles.length / 3 ? Array.from(mesh.faceID) : undefined;
-  r.delete();
-  return { positions, triangles, ...(faceID ? { facesParTriangle: faceID } : {}) };
-}
 
 /** Aire signée d'un contour (positive : sens trigonométrique). */
 function aireSignee(c: readonly PointPlan[]): number {
@@ -66,7 +44,7 @@ function versPolygones(cs: SectionT): PolygonePlan[] {
   return sortie;
 }
 
-function plansManifold(M: Module): AdaptateurPlans {
+function plansManifold(M: Module, versMesh: typeof VersMesh): AdaptateurPlans {
   const sections = (solides: readonly Maillage[], f: (s: ManifoldT) => SectionT): PolygonePlan[] => {
     const parts: SectionT[] = [];
     try {
@@ -97,43 +75,32 @@ function plansManifold(M: Module): AdaptateurPlans {
   };
 }
 
-/** Charge manifold-3d (une seule fois) et retourne l'adaptateur synchrone. */
+/**
+ * Charge manifold-3d (une seule fois pour la page, noyau partagé `lib/calcul/manifold.ts`, ADR-COMPUTE-01) et retourne
+ * l'adaptateur synchrone.
+ */
 export function chargerBooleens(): Promise<AdaptateurBooleens> {
-  if (!chargement) {
-    chargement = (async () => {
-      const { default: Module } = await import("manifold-3d");
-      const M = await Module();
-      M.setup();
-      const op = (f: (a: ManifoldT, b: ManifoldT) => ManifoldT) => (a: Maillage, b: Maillage): Maillage => {
-        const A = versMesh(M, a);
-        const B = versMesh(M, b);
+  // Après un échec de chargement, la demande suivante réessaie (noyau et adaptateur).
+  return memoriserSaufEchec(() => chargement, (p) => { chargement = p; }, async () => {
+    // Noyau importé à la demande : il ne doit jamais entrer dans le chemin d'ouverture de la Planche (#761 × #770).
+    const { chargerManifold, operationsBooleennes, versMesh } = await import("../../../lib/calcul/manifold");
+    const M = await chargerManifold();
+    return {
+      ...operationsBooleennes(M),
+      // Cas 2, lot 8 (n° 15) : union de contours plans (règle positive), recentrée pour la précision.
+      aireUnion: (contours) => {
+        const pts = contours.flat();
+        if (pts.length === 0) return 0;
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        const cs = new M.CrossSection(contours.map((c) => c.map((p) => [p[0] - cx, p[1] - cy] as [number, number])), "Positive");
         try {
-          return versMaillage(f(A, B));
+          return cs.area();
         } finally {
-          A.delete();
-          B.delete();
+          cs.delete();
         }
-      };
-      return {
-        union: op((a, b) => M.Manifold.union(a, b)),
-        difference: op((a, b) => M.Manifold.difference(a, b)),
-        intersection: op((a, b) => M.Manifold.intersection(a, b)),
-        // Cas 2, lot 8 (n° 15) : union de contours plans (règle positive), recentrée pour la précision.
-        aireUnion: (contours) => {
-          const pts = contours.flat();
-          if (pts.length === 0) return 0;
-          const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-          const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-          const cs = new M.CrossSection(contours.map((c) => c.map((p) => [p[0] - cx, p[1] - cy] as [number, number])), "Positive");
-          try {
-            return cs.area();
-          } finally {
-            cs.delete();
-          }
-        },
-        plans: plansManifold(M),
-      };
-    })();
-  }
-  return chargement;
+      },
+      plans: plansManifold(M, versMesh),
+    };
+  });
 }

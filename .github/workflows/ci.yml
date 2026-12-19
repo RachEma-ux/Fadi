@@ -18,6 +18,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
+# tsc --noEmit d'apps/web atteint la limite par défaut du tas de Node (2 Go sur les runners) : main rouge le 7.12
+# (8903e129, OOM dans validate et toutes les tranches e2e). Même plafond que la construction de l'image (Dockerfile).
+env:
+  NODE_OPTIONS: --max-old-space-size=4096
 jobs:
   # Recette Studio sur profil PostGIS neuf (#166, D-H) : sur chaque push dans `main` et sur toute PR qui touche Studio
   # (API, schéma init.sql, module web, modèle, recette, scripts de validation, ce fichier). Hors périmètre, le job
@@ -26,7 +30,7 @@ jobs:
     name: Studio V1 — API, navigateur et réouverture sur PostGIS neuf
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.repository == 'RachEma-ux/Fadi' }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -131,7 +135,7 @@ jobs:
   mission-docs-pure:
     name: Mission 004 — documentation sans base (intégration non exécutée)
     if: ${{ github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -192,7 +196,7 @@ jobs:
   db-guard-pure:
     name: DB1/2 — tests simulés sans base (DB3 non validée)
     if: ${{ github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     env:
       DATABASE_URL: ""
@@ -228,7 +232,7 @@ jobs:
   validate:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     services:
       postgres:
         image: postgis/postgis:16-3.4
@@ -394,7 +398,7 @@ jobs:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -685,6 +689,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-nouveau.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du repli WebGL2 sans adaptateur GPU — case WebGPU, contexte vivant, P.118 dessiné, retour WebGL2 (apps/web/e2e/moteur-3d-sans-gpu.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/moteur-3d-sans-gpu.mjs 2>&1 | tee -a e2e.log
       - name: Recette des documents dérivés et objets du lot 5 (apps/web/e2e/atelier-documents.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -1219,6 +1228,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la liste des opérations du volume (F04, lots 2 et 4) — liste en Info entité, désactiver une source en un pas et Annuler, aperçu provisoire puis abandon sans écriture, résultat du recalcul hors fil en un pas (apps/web/e2e/planche-volume-operations.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-operations node apps/web/e2e/planche-volume-operations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du recalcul des volumes hors fil (F04, lot 4) — vrai Worker Manifold, même résultat et même fermeture que le fil principal, abandon sans écriture (apps/web/e2e/planche-volume-worker.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-worker node apps/web/e2e/planche-volume-worker.mjs 2>&1 | tee -a e2e.log
       - name: Recette du panneau (F08, lot 0) — Maj+B, 1 et 2 ; panneau posé en trois clics, Info entité (chant, cote de débit, fil), repères dans la vue, refus de Déclarer en panneau (apps/web/e2e/planche-panneau.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1439,6 +1458,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-alleger-import node apps/web/e2e/planche-alleger-import.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot R, allègement — vrai Worker avec images pendant le calcul, deux occurrences, matières et poses conservées, refus motivé, Annuler, 412 px (apps/web/e2e/planche-f15r-allegement.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f15r node apps/web/e2e/planche-f15r-allegement.mjs 2>&1 | tee -a e2e.log
       - name: Recette du tableau des menuiseries (famille F07, lot 2) — Maj+B, Maj+M ; une ligne par baie (repère, niveau, genre, L × H, allège, vantaux, sens, mur hôte), tri, filtre, baie montrée hors historique, murs hôtes sélectionnés, export CSV (apps/web/e2e/planche-menuiseries.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1544,6 +1568,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-pdf-recu node apps/web/e2e/planche-pdf-recu.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des finitions du PDF reçu (F15, lot 6) — aplats, finitions et témoin de réception (apps/web/e2e/planche-pdf-recu-finitions.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-pdf-recu-finitions node apps/web/e2e/planche-pdf-recu-finitions.mjs 2>&1 | tee -a e2e.log
       - name: Recette des feuilles en DXF et du statut des travaux (cas 4, lot C4, étape 5) — statut existant / à démolir / projeté, filtre d'état, couleurs, un DXF R2000 par feuille ou par vue (apps/web/e2e/planche-dxf.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1579,6 +1608,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fabricants node apps/web/e2e/planche-fabricants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot 4, glTF séparés, Draco et meshopt — compagnons du lot, axes Y/Z, export relu, octets d'archive restitués, GLB tronqué refusé (apps/web/e2e/planche-fabricants-gltf-compresse.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabricants-gltf-compresse node apps/web/e2e/planche-fabricants-gltf-compresse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot 7, import FBX — lecteur ufbx en WASM dans un Worker, paramètres déclarés avant la pose, refus explicites, archive du fichier exact, Annuler (apps/web/e2e/planche-fabricant-fbx.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabricant-fbx node apps/web/e2e/planche-fabricant-fbx.mjs 2>&1 | tee -a e2e.log
       - name: Recette KML / KMZ (cas 4, lot C4, étape 7b) — projection par l'API (EPSG:2154 connu, LV95 par .prj), polygone troué en groupe, lignes et points en guides étiquetés, archivé (apps/web/e2e/planche-kml.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1604,11 +1643,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-scenes-liste node apps/web/e2e/planche-scenes-liste.mjs 2>&1 | tee -a e2e.log
-      - name: Recette du nuage de points (cas 4, lot C4, étape 7f) — trois temps Ctrl+Maj+Espace, Maj+I, N ; LAS archivé et posé en référence, LAZ et E57 refusés, tranche, poignées de la boîte, accrochage aux points mesurés, plan ajusté (apps/web/e2e/planche-nuage.mjs)
+      - name: Recette du nuage de points (cas 4 C4 7f, F15.5) — trois temps Ctrl+Maj+Espace, Maj+I, N ; LAS archivé et posé en référence, E57 refusé, recadrage polygonal, deux poses du plan, couleurs RGB, tranche, poignées, accrochage aux points mesurés (apps/web/e2e/planche-nuage.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-nuage node apps/web/e2e/planche-nuage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Nuages F15.5 — LAZ local et couleurs (apps/web/e2e/planche-nuage-laz.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-nuage-laz node apps/web/e2e/planche-nuage-laz.mjs 2>&1 | tee -a e2e.log
       - name: Recette du télémètre laser (cas 4, lot C1, étape 3) — trois temps Ctrl+Maj+Espace, Maj+I, T ; Bluetooth simulé, profil d'essai, tir dans Mesures, provenance mesurée, déconnexion (apps/web/e2e/planche-telemetre.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -2070,7 +2114,7 @@ jobs:
     needs: e2e-shard
     # Même condition que les tranches : sauté exactement quand elles le sont.
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Toutes les tranches e2e ont réussi
@@ -2083,7 +2127,7 @@ jobs:
   image:
     # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
     if: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && (!((github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'docs/156-codex-missions-completes' && github.base_ref == 'main') || (github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'fix/157-test-database-guard' && github.base_ref == 'main'))) && !(github.event_name == 'pull_request' && github.repository == 'RachEma-ux/Fadi' && github.event.pull_request.head.repo.full_name == 'RachEma-ux/Fadi' && github.head_ref == 'feat/156-studio-v1' && (github.base_ref == 'main' || github.base_ref == 'fix/157-test-database-guard')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     services:
       postgres:
@@ -2182,7 +2226,7 @@ jobs:
   corpus-lourd:
     name: Corpus Studio lourd (10 000 / 100 000 primitives)
     if: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.repository == 'RachEma-ux/Fadi' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 90
     permissions:
       contents: read

@@ -351,6 +351,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F04, lot 1 (maquette f04-lot1c, lettre F de la porte Modification) : Finaliser le volume composé. Sa barre est la
   // barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi dans « Outils ▾ » (groupe Objets).
   c("finaliser-volume", "volume-compose", "layers-selected", "Ctrl+Maj+Espace, Maj+Q, F", "outils", true),
+  // F04.2 (revue #761) : les gestes de la liste « Opérations du volume » sont des commandes, sur la ligne courante.
+  c("changer-operation-volume", "volume-compose", "switch-horizontal", "Ctrl+Maj+Espace, Maj+Q, Maj+O", "outils", true),
+  c("activer-operation-volume", "volume-compose", "toggle-right", "Ctrl+Maj+Espace, Maj+Q, Maj+A", "outils", true),
+  c("monter-operation-volume", "volume-compose", "arrow-bar-up", "Ctrl+Maj+Espace, Maj+Q, Maj+H", "outils", true),
+  c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
+  c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
@@ -618,6 +624,9 @@ const commandes: EntreeSandbox[] = [
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
+  // F15.5 (revue Codex de #775, règle d'or D-202) : poser le plan ajusté, lettres accordées par le coordinateur (7.12).
+  c("plan-travail-nuage", "nuage", "border-horizontal", "Ctrl+Maj+Espace, Maj+I, A", "panneau-nuage", true),
+  c("poser-face-nuage", "nuage", "square-dot", "Ctrl+Maj+Espace, Maj+I, Maj+A", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
   // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
