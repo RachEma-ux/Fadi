@@ -6,6 +6,10 @@ Mis à jour : 2026-12-19 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## CE-07, Voie B · Bilan B2–B6 (19.12.2026)
+
+- **Bilan vérifié** sur `main@f65913e9`. Le [bilan B2–B6 pour B7](ce-07/B7-BILAN-B2-B6.md) rattache les preuves au code de main, au produit mesuré `77c9e5a9` et au relevé B7a `bbd8cfd8`. Le pilote complet attend l’arbitrage des écarts applicables et la qualification Q. [Visa du bilan](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874755171)
+
 ## CE-00 / CE-07 · Référence B0d pour B7a (19.12.2026)
 
 - **Première référence mesurée** sur le produit de `main@77c9e5a9` avec le banc `21e5496f`. Les cinq paires P.118 froid/chaud sont valides sur Chromium headless en Cloud. Le [relevé B0d](ce-00/B0D-MESURES-REFERENCE.md) consigne le protocole, les chiffres et leurs limites. Claude a visé le relevé pour B0d le 19.12. [Visa B0d](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872516591)
@@ -33,7 +37,7 @@ Mis à jour : 2026-12-19 (UTC).
 
 ## CE-06, Voie B — B6c, rétention des jobs Studio (7.12.2026)
 
-- **En cours** — Catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) inscrite au registre CE-06, désactivée sans durée administrateur. Le code B6c et sa preuve de conservation sont visés. L'exécution sur base attestée relève de DB-3 en CI. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+- **Fusionné** dans [#805](https://github.com/RachEma-ux/Fadi/pull/805). Catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) inscrite au registre CE-06, désactivée sans durée administrateur. Le témoin de conservation B6c a réussi sur base attestée. [CI DB-3](https://github.com/RachEma-ux/Fadi/actions/runs/50520664918/job/155885089180) [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
 
 ## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
 

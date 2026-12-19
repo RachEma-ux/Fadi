@@ -9,6 +9,11 @@ Mis à jour : 2026-12-19 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-07, Voie B · Bilan B2–B6 (19.12.2026)
+
+- Bilan vérifié sur `main@f65913e9` dans [B7-BILAN-B2-B6](ce-07/B7-BILAN-B2-B6.md). Les preuves de l’option A et les manques B6a/b, B6d, B6e et B0e sont reliés à leurs révisions et aux porteurs identifiés.
+- Soumettre le bilan au coordinateur puis traiter la fiche Q pour les seules données P.118 et le profil d’appareil retenus. [Visa du bilan](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874755171)
+
 ## Checkpoint CE-00 / CE-07 · B0d avant B7a (19.12.2026)
 
 - Branche `codex/voie-b-lot-7a`, [fiche B7a](../../../analyses/missions/voie-b-lot-7a-mission.md). Protocole [B0d](ce-00/B0D-MESURES-REFERENCE.md) figé avant la mesure, avec le produit de `main@77c9e5a9` et l’exemple Studio `p118-exemple-complet`. Les preuves de CI antérieures restent des contrôles fonctionnels.
