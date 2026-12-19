@@ -296,8 +296,13 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
   try{r = await enTransaction(async (c) => {
     const s = await sessionDuProjet(c, projectId, sessionId, true);
     if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
-    const deja = (await c.query<{ seq: number; delta: DeltaPlanche }>("SELECT seq, delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3", [s.id, userId, corps.data.requestId])).rows[0];
-    if (deja) return { seq: deja.seq, delta: deja.delta, rejoue: true };
+    const deja = (await c.query<{ seq: number; delta: DeltaPlanche; proposition_agent_id: string | null }>("SELECT seq, delta, proposition_agent_id FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3", [s.id, userId, corps.data.requestId])).rows[0];
+    if (deja) {
+      // Nouvel essai d'une proposition déjà enregistrée (accusé de COMMIT perdu au premier essai) : l'opération et son
+      // journal sont durables, la proposition est donc appliquée, jamais laissée « en attente » (revue Codex de #798).
+      if (ref && deja.proposition_agent_id) reservationAgent = propositionsAgents.reserver(userId, ref.planche, ref.id, ref.empreinte);
+      return { seq: deja.seq, delta: deja.delta, rejoue: true };
+    }
     if (corps.data.baseSeq > s.seq) throw new Refus(422, "base_inconnue", "Numéro de base postérieur à la dernière opération enregistrée.");
     if (s.seq >= BORNES_DESSIN.operations) throw new Refus(409, "limite", `${BORNES_DESSIN.operations} opérations au plus par session : arrêtez-la et ouvrez-en une autre.`);
     if (corps.data.annule !== undefined) {
@@ -351,6 +356,15 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
   agent?.fermer("appliquee");
   }catch(e){
     const agent=reservationAgent as ReturnType<typeof propositionsAgents.reserver>;
+    if(agent&&!(e instanceof Refus)){
+      // Échec hors refus (accusé de COMMIT perdu, connexion coupée) : l'opération a pu être enregistrée avec son journal.
+      // Relire sur une connexion fraîche avant de rouvrir la proposition ; une relecture impossible laisse l'issue
+      // indéterminée, réconciliée au prochain essai (revue Codex de #798, comme l'acceptation seule).
+      const ecrite=await pool.query("SELECT 1 FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3",[sessionId,userId,corps.data.requestId])
+        .then((l)=>l.rowCount!==0,()=>undefined);
+      agent.fermer(ecrite===undefined?"indeterminee":ecrite?"appliquee":"attente");
+      throw e;
+    }
     agent?.fermer(e instanceof Refus?"refusee":"attente");
     throw e;
   }

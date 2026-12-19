@@ -69,6 +69,13 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect((await d.editeur.client.post(`${url}/operations`).send(donnees)).status).toBe(404);
     const a=await h.post(`${url}/operations`).send(donnees);
     expect(a.status).toBe(201);
+    // Nouvel essai du même envoi (accusé perdu côté client) : rejoué, la proposition reste appliquée (revue Codex de #798).
+    const rejeu=await h.post(`${url}/operations`).send(donnees);
+    expect(rejeu.status).toBe(200);
+    expect(rejeu.body).toMatchObject({seq:1,rejoue:true});
+    const etat=await request(app).post("/mcp/planche").set("Authorization",`Bearer ${jet.body.jeton}`)
+      .send({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"planche_proposition_etat",arguments:{plancheId:"brouillon",propositionId:id}}});
+    expect(etat.body.result.structuredContent.etat).toBe("appliquee");
     const ops=(await d.editeur.client.get(url)).body.operations;
     expect(ops).toHaveLength(1);
     expect(ops[0]).toMatchObject({seq:1,auteur:"Agent",auteurId:d.hote.id,libelle:"Opération agent témoin"});
