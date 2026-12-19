@@ -1,13 +1,15 @@
 /**
- * Registre universel des sources (SU-1) : chargement et requêtes, sans base (exécuteur simulé qui enregistre les requêtes).
+ * Registre universel des sources (SU-1) : chargement simulé et lecture sur données synthétiques en mémoire.
  * La recette sur base réelle est consignée dans `docs/workstreams/geodata/source-universelle/SU-1/HISTORIQUE.md`.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { calculerMatriceDisponibilite, lireDroits } from "@parcours/geodata-model";
 import { inventaireFichiers } from "./archive-fichiers.js";
-import { CHEMIN_REGISTRE_SOURCES, chargerRegistreDans, ligneBilanRegistreSources, requeteSources } from "./registre-sources.js";
+import { CHEMIN_REGISTRE_SOURCES, SQL_SOUS_FAMILLES, chargerRegistreDans, ligneBilanRegistreSources, requeteSources } from "./registre-sources.js";
 
 const DOSSIER = fileURLToPath(new URL("../../../../../docs/geodata/sources/", import.meta.url));
 const octets = readFileSync(`${DOSSIER}${CHEMIN_REGISTRE_SOURCES}`);
@@ -72,5 +74,72 @@ describe("registre universel des sources : requête filtrée", () => {
     expect(q.sql).toContain("strpos(s.texte_recherche, $2)");
     expect(q.sql).toContain("left(sf.famille, 1) = $5");
     expect(q.sql).not.toContain("hcp");
+  });
+});
+
+// Les deux fonctions JSON changent de nom sous SQLite. Jointures, filtres et ordre sont ceux de la requête livrée.
+function lireSousFamilles(modifications = "") {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE geodata_registre_chargements (empreinte, charge_le);
+      CREATE TABLE geodata_registre_sous_familles (code, famille, nom, ordre, exemples, limite_specifique,
+        qualification, disponibilite, action, empreinte_registre, retire_le);
+      CREATE TABLE geodata_registre_liens (sous_famille, source_id, ordre, empreinte_registre, retire_le);
+      CREATE TABLE geodata_registre_sources (id, empreinte_registre, retire_le);
+      INSERT INTO geodata_registre_chargements VALUES ('ancienne', 1), ('active', 2);
+      INSERT INTO geodata_registre_sous_familles VALUES
+        ('A01.01', 'A01', 'Test', 1, 'Attribut', 'Limite', 'Qualification', 'Disponibilité', 'Action', 'active', NULL),
+        ('A01.02', 'A01', 'Vide', 2, NULL, NULL, NULL, NULL, NULL, 'active', NULL);
+      INSERT INTO geodata_registre_sources VALUES ('A', 'active', NULL), ('B', 'active', NULL);
+      INSERT INTO geodata_registre_liens VALUES ('A01.01', 'A', 2, 'active', NULL), ('A01.01', 'B', 1, 'active', NULL);
+    `);
+    if (modifications) db.exec(modifications);
+    const sql = SQL_SOUS_FAMILLES.replace("jsonb_agg", "json_group_array").replace("jsonb_build_object", "json_object");
+    return db.prepare(sql).all().map((ligne) => ({ ...ligne, pistes: JSON.parse(String(ligne.pistes)) }));
+  } finally {
+    db.close();
+  }
+}
+
+describe("SRC-2b : pistes des sous-familles", () => {
+  it("conserve l’ordre du registre même lorsque SU-4 classe la seconde piste en premier", () => {
+    const matrice = calculerMatriceDisponibilite({
+      territoire: { pays: "MA", code: null, rang: null, nom: "Test" },
+      domaines: [{ code: "A", nom: "Test" }], familles: [{ code: "A01", domaine: "A", nom: "Test" }],
+      sousFamilles: [{ code: "A01.01", famille: "A01", nom: "Test" }],
+      liens: [{ sousFamille: "A01.01", source: "B", ordre: 1 }, { sousFamille: "A01.01", source: "A", ordre: 2 }],
+      sources: ["A", "B"].map((id) => ({
+        id, producteur: id, jeuOuService: id, territoireDeclare: id, licenceIndicative: "", niveauPreuve: "D",
+        couvertureEffective: "inconnue", urlDocumentaire: null, droits: lireDroits({}),
+      })),
+      territoiresDeclares: [{ valeur: "A", portee: "mondial", pays: [], justification: "Test" }],
+      liensFiches: [], publications: [],
+    });
+    expect(matrice.domaines[0]!.familles[0]!.cellules[0]!.entrees.map((e) => e.ref)).toEqual(["A", "B"]);
+    expect(lireSousFamilles()[0]?.pistes).toEqual([{ source_id: "B", ordre: 1 }, { source_id: "A", ordre: 2 }]);
+  });
+
+  it("écarte tout lien ou source retiré sans renuméroter les pistes restantes", () => {
+    const reste = [{ source_id: "A", ordre: 2 }];
+    expect(lireSousFamilles("UPDATE geodata_registre_liens SET retire_le = 1 WHERE source_id = 'B'")[0]?.pistes).toEqual(reste);
+    expect(lireSousFamilles("UPDATE geodata_registre_sources SET retire_le = 1 WHERE id = 'B'")[0]?.pistes).toEqual(reste);
+    expect(lireSousFamilles("UPDATE geodata_registre_sous_familles SET retire_le = 1 WHERE code = 'A01.01'")).toHaveLength(1);
+  });
+
+  it("restitue les champs documentaires et conserve les champs manquants à null", () => {
+    expect(lireSousFamilles()).toMatchObject([
+      { code: "A01.01", exemples: "Attribut", limite_specifique: "Limite", qualification: "Qualification", disponibilite: "Disponibilité", action: "Action" },
+      { code: "A01.02", exemples: null, limite_specifique: null, qualification: null, disponibilite: null, action: null, pistes: [] },
+    ]);
+  });
+
+  it("ne mélange pas les révisions de sous-famille, de lien et de source", () => {
+    const lignes = lireSousFamilles(`
+      UPDATE geodata_registre_sources SET empreinte_registre = 'ancienne';
+      UPDATE geodata_registre_liens SET empreinte_registre = 'ancienne' WHERE source_id = 'B';
+      UPDATE geodata_registre_sous_familles SET empreinte_registre = 'ancienne' WHERE code = 'A01.02';
+    `);
+    expect(lignes).toMatchObject([{ code: "A01.01", pistes: [] }]);
   });
 });
