@@ -8,10 +8,11 @@
  * l'issue : comme avant, chaque calcul a son propre travailleur, rendu à la fin. Contrat inchangé pour la Planche : sans
  * Worker (essais) le calcul est direct ; un Worker qui ne se construit pas rend une erreur, comme avant B3.
  */
-import type { Contexte, OptionsReduction, ResultatApercuReduction } from "@parcours/sandbox-planche-model";
+import { facesRecalculVolume, type Contexte, type IssueRecalculVolume, type OptionsReduction, type ResultatApercuReduction, type TravailRecalculVolume } from "@parcours/sandbox-planche-model";
 import { ErreurHote, HoteWorker } from "../../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../../lib/calcul/protocole-worker";
 import { NATURE_REDUCTION, TRAITEMENTS_REDUCTION, type DemandeReduction, type ReponseReduction } from "./reduction-traitements";
+import { NATURE_VOLUME, type ReponseVolume } from "./volume-traitements";
 
 /** Durée de calcul au plus (maquette : « au plus 5 s »). */
 export const DELAI_REDUCTION_MS = 5000;
@@ -69,6 +70,28 @@ export function calculerReduction(contenu: Contexte, nom: string, options: Optio
   const demande: DemandeReduction = { contenu, nom, options, occurrences, echelle };
   const issue = hote.demander<ReponseReduction>(NATURE_REDUCTION, demande, { signal: arret.signal })
     .then((r): IssueReduction => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), issueDepuisErreur)
+    .finally(() => hote.arreter());
+  return { issue, annuler: () => arret.abort() };
+}
+
+/** Première taille mesurée à p95 >= 50 ms en synchrone (voir docs/sandbox/volume-compose-f04.md). */
+export const SEUIL_VOLUME_HORS_FIL = 1024;
+export const recalculVolumeHorsFilRequis = (t: TravailRecalculVolume): boolean => facesRecalculVolume(t, SEUIL_VOLUME_HORS_FIL) >= SEUIL_VOLUME_HORS_FIL;
+
+export type IssueVolumeHorsFil = { readonly genre: "fini"; readonly resultat: IssueRecalculVolume; readonly ms: number } | Exclude<IssueReduction, { readonly genre: "fini" }>;
+
+/**
+ * Recalcul d'un volume composé lourd (F04.4) dans le travailleur, sur l'hôte commun (même délai, même annulation que la
+ * réduction). Sans `direct` : l'absence de Worker n'autorise pas de repli bloquant sur le fil principal (erreur).
+ */
+export function recalculerVolumeHorsFil(travail: TravailRecalculVolume): { readonly issue: Promise<IssueVolumeHorsFil | null>; annuler(): void } {
+  const hote = new HoteWorker({
+    creer: () => new Worker(new URL("./reduction-maillage.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-volume" }),
+    delaiMs: DELAI_REDUCTION_MS,
+  });
+  const arret = new AbortController();
+  const issue = hote.demander<ReponseVolume>(NATURE_VOLUME, travail, { signal: arret.signal })
+    .then((r): IssueVolumeHorsFil => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), (e): IssueVolumeHorsFil | null => issueDepuisErreur(e) as IssueVolumeHorsFil | null)
     .finally(() => hote.arreter());
   return { issue, annuler: () => arret.abort() };
 }

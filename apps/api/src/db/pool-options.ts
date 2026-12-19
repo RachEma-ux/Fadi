@@ -52,8 +52,11 @@ export function surveillerPool(pool: Pool, nom: string, journal: JournalPool = j
   return pool;
 }
 
-/** Codes d'une connexion perdue ou refusée (serveur arrêté, redémarré, injoignable) : la base reviendra. */
-const CODES_CONNEXION = new Set(["57P01", "57P02", "57P03", "08000", "08001", "08003", "08004", "08006", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN"]);
+/**
+ * Codes d'une connexion perdue ou refusée (serveur arrêté, redémarré, injoignable) : la base reviendra. 08007
+ * (`transaction_resolution_unknown`) : la connexion a cédé pendant un COMMIT, dont l'issue est inconnue (relu ensuite).
+ */
+const CODES_CONNEXION = new Set(["57P01", "57P02", "57P03", "08000", "08001", "08003", "08004", "08006", "08007", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN"]);
 
 /** Vrai si l'erreur vient de la perte de la connexion à la base, et non d'une requête ou d'un traitement en défaut. */
 export function connexionPerdue(err: unknown): boolean {

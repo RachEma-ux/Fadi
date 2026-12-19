@@ -872,7 +872,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -977,7 +977,7 @@ import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volu
 import { PanneauConge, type SaisieConge } from "./panneau-conge";
 import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
-import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
+import { calculerReduction, revisionContenu, recalculVolumeHorsFilRequis, recalculerVolumeHorsFil, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
 import { type DecoupeMatiere, optimiserDecoupe, pagesPlansDecoupe } from "@parcours/sandbox-planche-model";
@@ -1089,8 +1089,8 @@ import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
-import { cheminVolumeOuvert, fermerVolume, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe } from "@parcours/sandbox-planche-model";
-import { EncartVolumeOuvert, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
+import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
+import { EncartVolumeOuvert, ListeOperationsVolume, motifVolumeAffiche, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
 
 /** (F12, lot 5c) Un résolveur pour toute la page : l'état des dérivés d'une image est lu une fois (relu s'il manque). */
@@ -1132,6 +1132,7 @@ interface CrochetRecette {
       menu: () => readonly string[] | null;
       /** Objets O-5 : nombre de faces rendues par la vue (isolement, masquer le reste). */
       facesRendues: () => number;
+      altitudesFacesRendues: () => number[];
       /** Cas 4, lot C4, étape 5 : arêtes rendues par statut des travaux. */
       aretesParStatut: () => Readonly<Record<string, number>>;
       pressePapiers: () => number;
@@ -1631,6 +1632,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [volumesModifiables, setVolumesModifiables] = useState(false);
   // F04, lot 1 : changement de contexte qui entre dans un volume composé (l'ouvre) ou en sort (le recalcule), posé plus bas.
   const volumesContexteRef = useRef<(avant: readonly string[], apres: readonly string[], poser: () => void) => void>((_a, _b, poser) => poser());
+  const fermetureVolumeEnCours=useRef<{modele:Modele;planche:string;annuler:()=>void}|null>(null);
+  const [fermetureVolumeProvisoire,setFermetureVolumeProvisoire]=useState(false);
+  const annulerFermetureVolume=useCallback(()=>{
+    const c=fermetureVolumeEnCours.current;
+    fermetureVolumeEnCours.current=null;
+    c?.annuler();
+    setFermetureVolumeProvisoire(false);
+  },[]);
+  useEffect(()=>()=>{
+    const c=fermetureVolumeEnCours.current;
+    fermetureVolumeEnCours.current=null;
+    c?.annuler();
+  },[]);
   // Lot 4 : hauteur d'œil (Positionner la caméra, Regarder autour, Marcher), réglable au champ Mesures.
   const hauteurOeilRef = useRef(HAUTEUR_OEIL_DEFAUT);
   const [, setHauteurOeilEtat] = useState(HAUTEUR_OEIL_DEFAUT);
@@ -1719,6 +1733,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Planches nommées de ce navigateur (menu de la Planche) : l'index dit laquelle est ouverte ; l'enregistrement
   // automatique écrit toujours dans la Planche courante et met sa date à jour.
   const [indexPlanches, setIndexPlanches] = useState<IndexPlanches>(() => indexInitial());
+  useEffect(()=>{
+    const c=fermetureVolumeEnCours.current;
+    if(c&&(c.modele!==hist.present.modele||c.planche!==indexPlanches.courante||readOnly))annulerFermetureVolume();
+  },[hist.present.modele,readOnly,indexPlanches.courante,annulerFermetureVolume]);
   // Nom de la Planche ouverte (26 novembre 2026, maquette validée) : dans le fil d'Ariane de la page tant que la Planche
   // y est rattachée, le bandeau ne portant alors que « Planche » ; détachée (fenêtre ou plein écran), le nom revient
   // dans le bandeau. Sans fil d'Ariane fourni par la page, le nom reste dans le bandeau.
@@ -2547,60 +2565,79 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Le moteur booléen est chargé à l'entrée, à défaut à la sortie (le contexte change une fois le recalcul fait). Un refus
   // (géométrie libre restée dans le volume, boucle) laisse le volume ouvert et le contexte inchangé.
   volumesContexteRef.current = (avant, apres, poser) => {
+    // Contre-revue #761 : une navigation pendant une fermeture lourde l'annule puis s'applique (la dernière l'emporte).
+    if(fermetureVolumeEnCours.current)annulerFermetureVolume();
     const m0 = histRef.current.present.modele;
+    const planche=indexRef.current.courante;
     let k = 0;
     while (k < avant.length && k < apres.length && avant[k] === apres[k]) k++;
     const sorties = avant.slice(k).reverse().filter((x) => volumeDe(m0, x)?.volume.ouvert === true);
     const entrees = apres.slice(k).filter((x) => volumeDe(m0, x)?.volume.ouvert === false);
     if ((!sorties.length && !entrees.length) || readOnly || consultationRef.current) return poser();
-    const annoncer = (texte: string): void => {
-      // Après le `setMessage(null)` de l'appelant (ouvrir, fermer, aller au contexte) : le message de l'opération reste.
-      queueMicrotask(() => setMessage(texte));
+    const annoncer=(texte:string)=>queueMicrotask(()=>setMessage(texte));
+    const courant=()=>histRef.current.present.modele===m0&&indexRef.current.courante===planche&&!readOnlyRef.current&&
+      !consultationRef.current&&cheminRef.current.length===avant.length&&avant.every((x,j)=>x===cheminRef.current[j]);
+    const charger=async()=>{
+      if(booleensRef.current)return booleensRef.current;
+      setBooleens("chargement");
+      try{
+        const b=await chargerBooleens();
+        booleensRef.current=b;
+        setBooleens("ok");
+        return b;
+      }catch(e){setBooleens("echec");throw e;}
     };
-    const faire = (moteur: AdaptateurBooleens | null): void => {
-      let m = histRef.current.present.modele;
-      let echec: string | undefined;
-      try {
-        for (const x of sorties) {
-          if (!moteur) return;
-          const r = fermerVolume(m, moteur, x);
-          m = r.modele;
-          if (!r.ok) echec = r.motif;
-        }
-        for (const x of entrees) m = ouvrirVolume(m, x);
-      } catch (err) {
-        annoncer(err instanceof Error ? err.message : String(err));
-        rafraichir();
-        return;
-      }
+    const valider=(m:Modele,echec?:string)=>{
+      for(const id of entrees)m=ouvrirVolume(m,id);
       poser();
-      poserHistorique(enregistrer(histRef.current, m, t(sorties.length ? "planche.volume.fermer" : "planche.volume.ouvrir"), false));
-      // À l'entrée, la barre d'état dit en permanence « Volume composé ouvert… » (contexte) ; à la sortie, le recalcul.
-      if (echec || sorties.length) annoncer(echec ? t("planche.volume.echec", { motif: echec }) : t("planche.volume.recalcule"));
+      poserHistorique(enregistrer(histRef.current,m,t(sorties.length?"planche.volume.fermer":"planche.volume.ouvrir"),false));
+      if(echec||sorties.length)annoncer(echec?t("planche.volume.echec",{motif:echec}):t("planche.volume.recalcule"));
       rafraichir();
     };
-    const charger = (suite: ((b: AdaptateurBooleens) => void) | null): void => {
-      setBooleens("chargement");
-      void chargerBooleens().then(
-        (b) => {
-          booleensRef.current = b;
-          setBooleens("ok");
-          if (suite) suite(b);
-          else rafraichir();
-        },
-        (err: unknown) => {
-          setBooleens("echec");
-          setMessage(t("planche.solides.echec", { motif: err instanceof Error ? err.message : String(err) }));
-        },
-      );
-    };
-    if (!sorties.length) {
-      faire(booleensRef.current);
-      if (!booleensRef.current && booleensEtatRef.current !== "chargement") charger(null);
+    if(!sorties.length){
+      try{
+        valider(m0);
+        if(!booleensRef.current&&booleensEtatRef.current!=="chargement")
+          void charger().then(()=>rafraichir(),e=>annoncer(t("planche.solides.echec",{motif:e instanceof Error?e.message:String(e)})));
+      }catch(e){annoncer(e instanceof Error?e.message:String(e));rafraichir();}
       return;
     }
-    if (booleensRef.current) return faire(booleensRef.current);
-    charger(faire);
+    void (async()=>{
+      let m=m0,echec:string|undefined;
+      try{
+        for(const id of sorties){
+          const prep=preparerFermetureVolume(m,id);
+          let resultat:IssueRecalculVolume;
+          if(recalculVolumeHorsFilRequis(prep.travail)){
+            const calcul=recalculerVolumeHorsFil(prep.travail);
+            const cle={modele:m0,planche,annuler:calcul.annuler};
+            fermetureVolumeEnCours.current=cle;
+            setFermetureVolumeProvisoire(true);
+            const issue=await calcul.issue;
+            if(fermetureVolumeEnCours.current!==cle)return;
+            fermetureVolumeEnCours.current=null;
+            setFermetureVolumeProvisoire(false);
+            if(!courant()||!issue)return;
+            if(issue.genre!=="fini"){
+              annoncer(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));
+              return; // Le volume reste ouvert ; aucune édition n’est perdue.
+            }
+            resultat=issue.resultat;
+          }else{
+            const moteur=booleensRef.current??await charger();
+            if(!courant())return;
+            resultat=calculerRecalculVolume(prep.travail,moteur);
+          }
+          const r=poserRecalculVolume(prep,resultat);
+          m=r.modele;
+          if(!r.ok)echec=r.motif;
+        }
+        if(courant())valider(m,echec);
+      }catch(e){
+        if(courant())annoncer(e instanceof Error?e.message:String(e));
+        rafraichir();
+      }
+    })();
   };
   /** F04, lot 1 (maquette f04-lot1c) : volume composé fermé visé par une retouche refusée (sélection, sinon seul du contexte). */
   const volumeRefuse = (): string | null => {
@@ -3843,6 +3880,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       menu: () => menuRef.current?.entrees.map((e) => e.id) ?? null,
       pressePapiers: () => pressePapiers.current?.ids.length ?? 0,
       facesRendues: () => vueRef.current?.facesRendues() ?? 0,
+      altitudesFacesRendues: () => vueRef.current?.altitudesFacesRendues() ?? [],
       aretesParStatut: () => vueRef.current?.aretesParStatut() ?? {},
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
@@ -10355,7 +10393,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       echecL8(err);
     }
   };
-  const avecBooleens = (fn: (b: AdaptateurBooleens) => void) => {
+  const avecBooleens = (fn: (b: AdaptateurBooleens) => void, echec?: (err: unknown) => void) => {
     if (booleensRef.current) return fn(booleensRef.current);
     setBooleens("chargement");
     setNoteL8(t("planche.l8.chargement"));
@@ -10368,9 +10406,149 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       (err: unknown) => {
         setBooleens("echec");
         setNoteL8(t("planche.solides.echec", { motif: err instanceof Error ? err.message : String(err) }));
+        echec?.(err);
       },
     );
   };
+  const selectionVolumeCompose=vue.selection??selectionRef.current;
+  const occVolumeCompose=panneau==="info-entite"&&selectionVolumeCompose.length===1?selectionVolumeCompose[0]:undefined;
+  const listeVolumeCompose=occVolumeCompose?lireListeOperationsVolume(hist.present.modele,occVolumeCompose):null;
+  const verrouVolumeCompose=occVolumeCompose?contexteDe(hist.present.modele,dans).occurrences[occVolumeCompose]:undefined;
+  const lectureVolumeCompose=readOnly||!verrouVolumeCompose||verrouVolumeCompose.verrouille===true||
+    !!(verrouVolumeCompose.balise&&hist.present.modele.annotations?.balises?.[verrouVolumeCompose.balise]?.verrouillee);
+  const calculVolumeCompose=useRef<{occ:string; modele:Modele; planche:string; annuler:()=>void}|null>(null);
+  const [volumeProvisoire,setVolumeProvisoire]=useState(false);
+  const [erreurRecalculVolume,setErreurRecalculVolume]=useState<string|null>(null);
+  /** Contre-revue #761 : gestes faits pendant un recalcul, rejoués dans l'ordre à son issue (aucun n'est perdu). */
+  const fileGestesVolume=useRef<{occ:string;id:IdCommandeListeVolume;ligne?:string;operation?:OperationVolume}[]>([]);
+  const [gestesVolumeEnFile,setGestesVolumeEnFile]=useState(0);
+  const viderGestesVolume=useCallback(()=>{fileGestesVolume.current=[];setGestesVolumeEnFile(0);},[]);
+  const annulerRecalculVolume=useCallback(()=>{
+    fileGestesVolume.current=[];
+    setGestesVolumeEnFile(0);
+    const precedent=calculVolumeCompose.current;
+    calculVolumeCompose.current=null;
+    precedent?.annuler();
+    setVolumeProvisoire(false);
+  },[]);
+  useEffect(()=>{
+    const c=calculVolumeCompose.current;
+    if(c&&(c.occ!==occVolumeCompose||c.modele!==hist.present.modele||c.planche!==indexPlanches.courante||lectureVolumeCompose))
+      annulerRecalculVolume();
+    else if(fileGestesVolume.current.some(g=>g.occ!==occVolumeCompose)||lectureVolumeCompose)viderGestesVolume();
+    setErreurRecalculVolume(null);
+  },[occVolumeCompose,hist.present.modele,indexPlanches.courante,lectureVolumeCompose,annulerRecalculVolume,viderGestesVolume]);
+  useEffect(()=>()=>{const c=calculVolumeCompose.current;calculVolumeCompose.current=null;c?.annuler();},[]);
+  const editerListeVolumeCompose=(occ:string,action:EditionSourceVolume)=>{
+    if(lectureVolumeCompose||sessionUiRef.current!==null||calculVolumeCompose.current)return;
+    const m=histRef.current.present.modele;
+    const c=volumeDe(m,occ);
+    if(!c||c.volume.ouvert)return;
+    const choix=preparerEditionSourceVolume(c.volume.sources,action);
+    if(!choix.ok)return;
+    setErreurRecalculVolume(null);
+    const id=indexRef.current.courante, contexteActuel=dansRef.current;
+    const courant=()=>histRef.current.present.modele===m&&indexRef.current.courante===id&&dansRef.current===contexteActuel&&
+      panneauRef.current==="info-entite"&&selectionRef.current.length===1&&selectionRef.current[0]===occ&&
+      !readOnlyRef.current&&sessionUiRef.current===null;
+    try{
+      const p=preparerRecalculVolume(m,occ,choix.sources,{composantPartage:true});
+      const poser=(resultat:IssueRecalculVolume)=>{
+        if(!courant()){viderGestesVolume();return;}
+        // Contre-revue #761 (Codex E) : un refus géométrique (ou une pose impossible) clôt la file. Les gestes en attente
+        // partaient de la liste refusée ; les rejouer effacerait le motif affiché et poserait un état que l'utilisateur
+        // n'a pas vu.
+        let refus=true;
+        operer(t("planche.volume.liste.nom"),avant=>{
+          if(avant!==p.base)return null;
+          const r=poserRecalculVolume(p,resultat);
+          refus=!r.ok;
+          return {modele:r.modele,message:r.ok?null:t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(r.motif??"")})};
+        });
+        if(refus)viderGestesVolume();
+      };
+      if(!recalculVolumeHorsFilRequis(p.travail)){
+        if(booleensRef.current){poser(calculerRecalculVolume(p.travail,booleensRef.current));return;}
+        // Revue #761 : moteur pas encore chargé. Le calcul est provisoire (contrôles bloqués, annulable) jusqu'à son
+        // issue, pour qu'un second geste ne parte pas sur la même liste ; un échec du chargement s'affiche dans la liste.
+        let annule=false;
+        const cle={occ,modele:m,planche:id,annuler:()=>{annule=true;}};
+        calculVolumeCompose.current=cle;
+        setVolumeProvisoire(true);
+        const clore=()=>{
+          if(annule||calculVolumeCompose.current!==cle)return false;
+          calculVolumeCompose.current=null;
+          setVolumeProvisoire(false);
+          return courant();
+        };
+        avecBooleens(moteur=>{
+          if(!clore())return;
+          try{poser(calculerRecalculVolume(p.travail,moteur));}
+          catch(e){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
+        },err=>{
+          if(clore()){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));}
+        });
+        return;
+      }
+      const c=recalculerVolumeHorsFil(p.travail);
+      const cle={occ,modele:m,planche:id,annuler:c.annuler};
+      calculVolumeCompose.current=cle;
+      setVolumeProvisoire(true);
+      void c.issue.then(issue=>{
+        if(calculVolumeCompose.current!==cle)return;
+        calculVolumeCompose.current=null;
+        setVolumeProvisoire(false);
+        if(!courant()||!issue)return;
+        if(issue.genre==="fini")poser(issue.resultat);
+        else{viderGestesVolume();setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));}
+      });
+    }catch(e){
+      viderGestesVolume();
+      if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
+    }
+  };
+  /** Revue #761 : ligne courante de la liste « Opérations du volume », sur laquelle agissent ses commandes. */
+  const [ligneVolume,setLigneVolume]=useState<string|null>(null);
+  const ligneVolumeCourante=listeVolumeCompose?(listeVolumeCompose.sources.find(x=>x.id===ligneVolume&&!x.base)??listeVolumeCompose.sources.find(x=>!x.base)??null):null;
+  const disponibiliteListeVolume=(id:IdCommandeListeVolume):CleMessage|null=>{
+    if(id==="annuler-recalcul-volume")return volumeProvisoire?null:"planche.volume.commande.motif-calcul";
+    if(readOnly)return "planche.objets.motif.lecture";
+    if(!listeVolumeCompose||!ligneVolumeCourante||listeVolumeCompose.ouvert)return "planche.volume.commande.motif";
+    if(lectureVolumeCompose)return "planche.volume.liste.lecture";
+    if(sessionUi!==null)return "planche.volume.liste.session";
+    const x=ligneVolumeCourante;
+    if((id==="activer-operation-volume"&&!x.basculer)||(id==="monter-operation-volume"&&!x.monter)||(id==="descendre-operation-volume"&&!x.descendre))
+      return "planche.volume.commande.motif-geste";
+    return null;
+  };
+  const executerListeVolumeRef=useRef<(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>void>(()=>{});
+  useEffect(()=>{
+    if(calculVolumeCompose.current||volumeProvisoire||!fileGestesVolume.current.length)return;
+    const g=fileGestesVolume.current.shift()!;
+    setGestesVolumeEnFile(fileGestesVolume.current.length);
+    if(g.occ===occVolumeCompose)executerListeVolumeRef.current(g.id,g.ligne,g.operation);
+    else viderGestesVolume();
+  });
+  const executerListeVolume=(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>{
+    if(id==="annuler-recalcul-volume")return annulerRecalculVolume();
+    const x=ligne!==undefined?listeVolumeCompose?.sources.find(y=>y.id===ligne):ligneVolumeCourante;
+    if(!occVolumeCompose||!x||x.base)return;
+    setLigneVolume(x.id);
+    if(calculVolumeCompose.current){
+      // Recalcul en cours : le geste attend son tour, il sera rejoué sur la liste à jour.
+      fileGestesVolume.current.push({occ:occVolumeCompose,id,ligne:x.id,...(operation?{operation}:{})});
+      setGestesVolumeEnFile(fileGestesVolume.current.length);
+      return;
+    }
+    if(disponibiliteListeVolume(id)!==null&&ligne===undefined)return;
+    if(id==="changer-operation-volume"){
+      const ordre=["union","soustraction","intersection"] as const;
+      editerListeVolumeCompose(occVolumeCompose,{type:"operation",id:x.id,operation:operation??ordre[(ordre.indexOf(x.operation)+1)%ordre.length]!});
+    }else if(id==="activer-operation-volume")editerListeVolumeCompose(occVolumeCompose,{type:"activer",id:x.id,actif:!x.active});
+    else editerListeVolumeCompose(occVolumeCompose,{type:"deplacer",id:x.id,sens:id==="monter-operation-volume"?-1:1});
+  };
+  executerListeVolumeRef.current=executerListeVolume;
+
   const longueurL8 = (texte: string, cle: string): number => {
     const x = lireNombreSaisi(texte);
     if (x === null || !(x > 0)) throw new ErreurL8(cle as "hauteur-invalide");
@@ -15697,7 +15875,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "version") executerVersion(c.id as IdCommandeVersion);
     else if (c.famille === "modelisation") executerModelisation(c.id as IdCommandeModelisation);
     else if (c.famille === "lien") detacherLienSelection();
-    else if (c.famille === "volume-compose") finaliserVolumeSelection();
+    else if (c.famille === "volume-compose") { if (c.id === COMMANDE_FINALISER_VOLUME.id) finaliserVolumeSelection(); else executerListeVolume(c.id as IdCommandeListeVolume); }
     else if (dans !== undefined) fermerContexte(c.id as IdCommandeContexte);
   };
   etatVueRef.current = etatVue;
@@ -15716,6 +15894,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         { id: COMMANDE_DETACHER_LIEN.id, picto: COMMANDE_DETACHER_LIEN.picto, nom: t(COMMANDE_DETACHER_LIEN.libelle), raccourci: COMMANDE_DETACHER_LIEN.raccourci, motif: lienSelectionne() ? null : t("planche.lien.motif"), executer: detacherLienSelection },
         // F04, lot 1 : Finaliser le volume composé, grisé sans volume composé fermé (et non verrouillé) sélectionné.
         { id: COMMANDE_FINALISER_VOLUME.id, picto: COMMANDE_FINALISER_VOLUME.picto, nom: t(COMMANDE_FINALISER_VOLUME.libelle), raccourci: COMMANDE_FINALISER_VOLUME.raccourci, motif: readOnly ? t("planche.objets.motif.lecture") : volumeAFinaliser() ? null : t("planche.volume.finaliser.motif"), executer: finaliserVolumeSelection },
+        // F04.2 (revue #761) : gestes de la liste « Opérations du volume », sur sa ligne courante.
+        ...COMMANDES_LISTE_VOLUME.map((c) => {
+          const m = disponibiliteListeVolume(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: m ? t(m) : null, executer: () => executerListeVolume(c.id) };
+        }),
         // Objets O-4 : Nouveau groupe vide, Déplacer vers un groupe…, Renommer.
         ...commandesNavigateur(),
         // Objets O-5 : Isoler, Masquer le reste du modèle.
@@ -16412,7 +16595,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               }}
             />
           )}
-          {dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
+          {(volumeProvisoire||fermetureVolumeProvisoire) && <aside className="planche-volume-encart" data-planche-volume-apercu-provisoire>
+            <span role="status">{t("planche.volume.liste.provisoire")}</span>
+            {fermetureVolumeProvisoire && <button type="button" onClick={annulerFermetureVolume} data-planche-volume-annuler-fermeture>
+              {t("planche.volume.liste.annuler")}
+            </button>}
+          </aside>}
+          {!fermetureVolumeProvisoire && dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
           {outilId === "rampe" && <ProfilRampe modele={hist.present.modele} calcul={vue.rampe?.calcul ?? null} pente={vue.rampe?.pente ?? 0} arrivee={arriveeRampe} ecrire={ecrireMetres} />}
           {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
           {comparatifVariantes && (
@@ -18747,6 +18936,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 ) : null;
               }}
               echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
+            {panneau === "info-entite" && listeVolumeCompose && occVolumeCompose && (
+              <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
+                provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
+                motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
+                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
+                executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
+            )}
             {panneau === "info-entite" && calepinageChoisi && (
               <SectionCalepinage
                 meta={calepinageChoisi.meta}

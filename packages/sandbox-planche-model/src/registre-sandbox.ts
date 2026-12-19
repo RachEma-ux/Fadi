@@ -351,6 +351,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F04, lot 1 (maquette f04-lot1c, lettre F de la porte Modification) : Finaliser le volume composé. Sa barre est la
   // barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi dans « Outils ▾ » (groupe Objets).
   c("finaliser-volume", "volume-compose", "layers-selected", "Ctrl+Maj+Espace, Maj+Q, F", "outils", true),
+  // F04.2 (revue #761) : les gestes de la liste « Opérations du volume » sont des commandes, sur la ligne courante.
+  c("changer-operation-volume", "volume-compose", "switch-horizontal", "Ctrl+Maj+Espace, Maj+Q, Maj+O", "outils", true),
+  c("activer-operation-volume", "volume-compose", "toggle-right", "Ctrl+Maj+Espace, Maj+Q, Maj+A", "outils", true),
+  c("monter-operation-volume", "volume-compose", "arrow-bar-up", "Ctrl+Maj+Espace, Maj+Q, Maj+H", "outils", true),
+  c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
+  c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
