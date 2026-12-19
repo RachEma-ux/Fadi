@@ -47,7 +47,7 @@ export async function verifierRefusSource(page, base, sortie) {
     assert.equal(reponse.status(), 200);
     revision = (await reponse.json()).preference.revision;
   };
-  const ouvrir = () => page.locator("[data-gd-source-panel]").getByRole("button", { name: "Fournisseurs", exact: true }).click();
+  const ouvrir = () => page.locator("[data-gd-source-panel] [data-gd-source-mode=\"fournisseurs\"]").click();
 
   await page.route(routesCatalogue, fournirJeux);
   page.on("request", observer);
