@@ -76,15 +76,15 @@ export class Lecteur3D<R extends RenduLecteur = RenduLecteur> {
     return cree;
   }
 
-  /** Nouvelle taille du canevas (px) : moteur, rapport de la perspective et cadre parallèle ; puis une image. */
-  redimensionner(w: number, h: number): void {
+  /** Redimensionne le canevas et les caméras. Un hôte qui cadence ses images peut éviter la demande de rendu. */
+  redimensionner(w: number, h: number, options: { styles?: boolean; rendre?: boolean } = {}): void {
     this.largeur = Math.max(1, w);
     this.hauteur = Math.max(1, h);
-    this.moteur?.setSize(this.largeur, this.hauteur, false);
+    this.moteur?.setSize(this.largeur, this.hauteur, options.styles ?? false);
     this.perspective.aspect = this.largeur / this.hauteur;
     this.perspective.updateProjectionMatrix();
     this.ajusterParallele();
-    this.rendre();
+    if (options.rendre !== false) this.rendre();
   }
 
   ajusterParallele(): void {
@@ -96,17 +96,23 @@ export class Lecteur3D<R extends RenduLecteur = RenduLecteur> {
     if (this.demande || !this.moteur) return;
     this.demande = this.planifier(() => {
       this.demande = 0;
-      const moteur = this.moteur;
-      if (!moteur) return;
-      const t = this.maintenant();
-      moteur.render(this.scene, this.camera);
-      const ms = this.maintenant() - t;
-      this.mesures.rendus.push(ms);
-      if (this.mesures.rendus.length > RENDUS_GARDES) this.mesures.rendus.shift();
-      this.mesures.appels = moteur.info.render.calls;
-      this.mesures.triangles = moteur.info.render.triangles;
-      this.onRendu?.();
+      this.rendreImage();
     });
+  }
+
+  /** Dessine et mesure l'image courante. L'hôte peut fournir une passe composée sur sa scène et sa caméra. */
+  rendreImage(dessiner?: () => void): void {
+    const moteur = this.moteur;
+    if (!moteur) return;
+    const t = this.maintenant();
+    if (dessiner) dessiner();
+    else moteur.render(this.scene, this.camera);
+    const ms = this.maintenant() - t;
+    this.mesures.rendus.push(ms);
+    if (this.mesures.rendus.length > RENDUS_GARDES) this.mesures.rendus.shift();
+    this.mesures.appels = moteur.info.render.calls;
+    this.mesures.triangles = moteur.info.render.triangles;
+    this.onRendu?.();
   }
 
   /** Rendu immédiat puis lecture du canevas dans la même tâche (le tampon WebGL n'est pas conservé au-delà). */
@@ -120,6 +126,8 @@ export class Lecteur3D<R extends RenduLecteur = RenduLecteur> {
   liberer(): void {
     if (this.demande) this.annulerPlan(this.demande);
     this.demande = 0;
-    this.moteur?.dispose();
+    const moteur = this.moteur;
+    this.moteur = null;
+    moteur?.dispose();
   }
 }

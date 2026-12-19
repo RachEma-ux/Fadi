@@ -11,6 +11,7 @@ import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type Plan
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
+import { Lecteur3D } from "../../../lib/moteur-3d/lecteur";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 
@@ -108,83 +109,92 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
     if (!el) return;
     let fini = false;
     let id = 0;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.localClippingEnabled = true;
-    renderer.domElement.className = "planche-lecteur-rendu";
-    el.prepend(renderer.domElement);
-    const scene3 = new THREE.Scene();
-    scene3.background = new THREE.Color(0x2c2c2c);
-    const a = amb.current;
-    const avecEffets = version === "complete";
-    const soleilDir = a.environnement && a.soleil && a.soleil.z > 0 ? versRepereGltf(a.soleil) : null;
-    if (a.environnement) {
-      // Ciel du soir et brume (maquettes p3a à p3c) ; lumière du soleil de la scène, ombres douces hors téléphone.
-      const ciel = document.createElement("canvas");
-      ciel.width = 4;
-      ciel.height = 256;
-      const cg = ciel.getContext("2d");
-      if (cg) {
-        const gr = cg.createLinearGradient(0, 0, 0, 256);
-        gr.addColorStop(0, "#1b2336");
-        gr.addColorStop(0.55, "#5a5470");
-        gr.addColorStop(0.8, "#c98a68");
-        gr.addColorStop(1, "#e8b588");
-        cg.fillStyle = gr;
-        cg.fillRect(0, 0, 4, 256);
-        const tex = new THREE.CanvasTexture(ciel);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        scene3.background = tex;
-      }
-      scene3.fog = new THREE.Fog(0x6a5f72, 30, 160);
-      scene3.add(new THREE.HemisphereLight(0x8a90b8, 0x3a3028, 0.9));
-      renderer.toneMappingExposure = 1.05;
-      if (!telephone) {
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      }
-    } else scene3.add(new THREE.HemisphereLight(0xffffff, 0x55524c, 1.5));
-    const soleil = new THREE.DirectionalLight(a.environnement ? 0xffb27a : 0xffffff, a.environnement ? (soleilDir ? 2.0 : 0.6) : 1.6);
-    if (soleilDir) soleil.position.set(soleilDir[0] * 60, soleilDir[1] * 60, soleilDir[2] * 60);
-    else soleil.position.set(-20, 30, 26);
-    if (renderer.shadowMap.enabled && soleilDir) {
-      soleil.castShadow = true;
-      soleil.shadow.bias = -0.0005;
-      soleil.shadow.normalBias = 0.03;
-      soleil.shadow.mapSize.set(2048, 2048);
-      Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
-    }
-    scene3.add(soleil);
-    let composer: { render(): void; setSize(w: number, h: number): void } | null = null;
+    const canvas = document.createElement("canvas");
+    canvas.className = "planche-lecteur-rendu";
+    const lecteur = new Lecteur3D<THREE.WebGLRenderer>(canvas, { champDeVisionDeg: 50, proche: 0.05, lointain: 2000 });
+    const scene3 = lecteur.scene;
+    const camera = lecteur.perspective;
+    let composer: { render(): void; setSize(w: number, h: number): void; dispose(): void } | null = null;
     let passeGrain: { uniforms: { t: { value: number } } } | null = null;
-    const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 2000);
+    const dessinerAvecEffets = () => composer?.render();
     const coupe = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
     const taille = () => {
       const r = el.getBoundingClientRect();
-      renderer.setSize(r.width, r.height);
+      lecteur.redimensionner(r.width, r.height, { styles: true, rendre: false });
       composer?.setSize(r.width, r.height);
-      camera.aspect = r.width / Math.max(1, r.height);
-      camera.updateProjectionMatrix();
     };
-    taille();
-    window.addEventListener("resize", taille);
-    const nettoyer = () => {
-      fini = true;
-      cancelAnimationFrame(id);
-      window.removeEventListener("resize", taille);
-      renderer.dispose();
-      scene3.traverse((o) => {
+    const libererMaillages = (racine: THREE.Object3D) => {
+      racine.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
         const mat = m.material as THREE.Material | THREE.Material[] | undefined;
         (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
       });
-      renderer.domElement.remove();
+    };
+    const nettoyer = () => {
+      fini = true;
+      cancelAnimationFrame(id);
+      window.removeEventListener("resize", taille);
+      composer?.dispose();
+      lecteur.liberer();
+      libererMaillages(scene3);
+      if (scene3.background instanceof THREE.Texture) scene3.background.dispose();
+      canvas.remove();
     };
     void (async () => {
       try {
+        const { rendu: renderer } = await lecteur.demarrer("webgl2", { antialias: true, preserveDrawingBuffer: true });
+        if (fini) {
+          lecteur.liberer();
+          return;
+        }
+        el.prepend(canvas);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.localClippingEnabled = true;
+        scene3.background = new THREE.Color(0x2c2c2c);
+        const a = amb.current;
+        const avecEffets = version === "complete";
+        const soleilDir = a.environnement && a.soleil && a.soleil.z > 0 ? versRepereGltf(a.soleil) : null;
+        if (a.environnement) {
+          // Ciel du soir et brume (maquettes p3a à p3c) ; lumière du soleil de la scène, ombres douces hors téléphone.
+          const ciel = document.createElement("canvas");
+          ciel.width = 4;
+          ciel.height = 256;
+          const cg = ciel.getContext("2d");
+          if (cg) {
+            const gr = cg.createLinearGradient(0, 0, 0, 256);
+            gr.addColorStop(0, "#1b2336");
+            gr.addColorStop(0.55, "#5a5470");
+            gr.addColorStop(0.8, "#c98a68");
+            gr.addColorStop(1, "#e8b588");
+            cg.fillStyle = gr;
+            cg.fillRect(0, 0, 4, 256);
+            const tex = new THREE.CanvasTexture(ciel);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            scene3.background = tex;
+          }
+          scene3.fog = new THREE.Fog(0x6a5f72, 30, 160);
+          scene3.add(new THREE.HemisphereLight(0x8a90b8, 0x3a3028, 0.9));
+          renderer.toneMappingExposure = 1.05;
+          if (!telephone) {
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          }
+        } else scene3.add(new THREE.HemisphereLight(0xffffff, 0x55524c, 1.5));
+        const soleil = new THREE.DirectionalLight(a.environnement ? 0xffb27a : 0xffffff, a.environnement ? (soleilDir ? 2.0 : 0.6) : 1.6);
+        if (soleilDir) soleil.position.set(soleilDir[0] * 60, soleilDir[1] * 60, soleilDir[2] * 60);
+        else soleil.position.set(-20, 30, 26);
+        if (renderer.shadowMap.enabled && soleilDir) {
+          soleil.castShadow = true;
+          soleil.shadow.bias = -0.0005;
+          soleil.shadow.normalBias = 0.03;
+          soleil.shadow.mapSize.set(2048, 2048);
+          Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
+        }
+        scene3.add(soleil);
+        taille();
+        window.addEventListener("resize", taille);
         const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
         const octets = await charger(version);
         if (fini) return;
@@ -193,7 +203,10 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const loader = new GLTFLoader();
         loader.setMeshoptDecoder(MeshoptDecoder);
         const gltf = await loader.parseAsync(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) as ArrayBuffer, "");
-        if (fini) return;
+        if (fini) {
+          libererMaillages(gltf.scene);
+          return;
+        }
         gltf.scene.traverse((o) => {
           const m = o as THREE.Mesh;
           if (!m.isMesh) return;
@@ -297,8 +310,7 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           const c = coupeLecteur(s, courante);
           coupe.constant = c ?? 1e9;
           if (passeGrain) passeGrain.uniforms.t.value = reduit ? 0 : (maintenant / 1000) % 100;
-          if (composer) composer.render();
-          else renderer.render(scene3, camera);
+          lecteur.rendreImage(composer ? dessinerAvecEffets : undefined);
           const i = planCourantLecteur(s, courante);
           if (i !== planAffiche) {
             planAffiche = i;

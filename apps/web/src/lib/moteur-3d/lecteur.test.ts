@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Lecteur3D, type RenduLecteur } from "./lecteur";
 
 function fauxMoteur() {
-  const m = { rendus: 0, taille: [0, 0], libere: false, localClippingEnabled: false, info: { render: { calls: 7, triangles: 99 } },
-    setPixelRatio() {}, setSize(w: number, h: number) { m.taille = [w, h]; }, render() { m.rendus++; }, dispose() { m.libere = true; } };
+  const m = { rendus: 0, taille: [0, 0], styles: false, libere: false, localClippingEnabled: false, info: { render: { calls: 7, triangles: 99 } },
+    setPixelRatio() {}, setSize(w: number, h: number, styles = false) { m.taille = [w, h]; m.styles = styles; }, render() { m.rendus++; }, dispose() { m.libere = true; } };
   return m;
 }
 
@@ -44,6 +44,35 @@ describe("Lecteur3D", () => {
     expect(file.length).toBe(1);
   });
 
+  it("rend immédiatement une image directe ou composée sans programmer une nouvelle image", async () => {
+    const { l, file, mesures } = lecteurDeTest();
+    const m = fauxMoteur();
+    await l.demarrer("webgl2", { ouvrirWebGl2: () => m });
+    l.rendreImage();
+    expect(m.rendus).toBe(1);
+    let compositions = 0;
+    l.rendreImage(() => {
+      compositions++;
+      m.info.render.calls = 9;
+      m.info.render.triangles = 123;
+    });
+    expect(compositions).toBe(1);
+    expect(m.rendus).toBe(1);
+    expect(file).toHaveLength(0);
+    expect(mesures).toMatchObject({ appels: 9, triangles: 123, rendus: [2, 2] });
+  });
+
+  it("redimensionne le canevas de présentation sans ajouter d'image à la cadence de l'hôte", async () => {
+    const { l, file } = lecteurDeTest();
+    const m = fauxMoteur();
+    await l.demarrer("webgl2", { ouvrirWebGl2: () => m });
+    l.redimensionner(640, 320, { styles: true, rendre: false });
+    expect(m.taille).toEqual([640, 320]);
+    expect(m.styles).toBe(true);
+    expect(l.perspective.aspect).toBe(2);
+    expect(file).toHaveLength(0);
+  });
+
   it("redimensionner : taille bornée à 1 px, rapport de la perspective, cadre parallèle", async () => {
     const { l } = lecteurDeTest();
     const m = fauxMoteur();
@@ -68,5 +97,8 @@ describe("Lecteur3D", () => {
     l.liberer();
     expect(file.length).toBe(0);
     expect(m.libere).toBe(true);
+    expect(l.moteur).toBeNull();
+    l.rendreImage();
+    expect(m.rendus).toBe(1);
   });
 });
