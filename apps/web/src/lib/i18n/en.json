@@ -16374,5 +16374,22 @@
 "{0} (est {1}, nord {2})": "{0} (east {1}, north {2})",
 "Lecture des champs": "Reading fields",
 "Instant de l'étape entre deux pas de la couche ({0}) : aucune grille affichée ; la lecture au point l'interpole.": "The step's instant falls between two time steps of the layer ({0}): no grid shown; the point reading interpolates it.",
-"Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision."
+"Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision.",
+"Brouillon Analyse de sites de projets (studio05-brouillon/1)": "Project site analysis draft (studio05-brouillon/1)",
+"Brouillon relu et contrôlé champ par champ ; refusé en entier au premier champ invalide.": "Draft read and checked field by field; refused entirely at the first invalid field.",
+"Le brouillon reçu est contrôlé puis repris : aucun aperçu de son contenu avant la reprise.": "The received draft is checked then restored: no preview of its content before restoring.",
+"Le brouillon repris devient le brouillon courant, mais aucun test ne prouve encore son édition après reprise : non évaluée.": "The restored draft becomes the current draft, but no test yet proves editing after restoring: not assessed.",
+"Brouillon du navigateur, sans donnée du projet ni du serveur.": "Browser draft, with no project or server data.",
+"Brouillon exporté puis relu à l’identique.": "Draft exported then read back identically.",
+"Brouillon Analyse de sites de projets (JSON)": "Project site analysis draft (JSON)",
+"studio05-brouillon/1": "studio05-brouillon/1",
+"Configuration locale de Studio 05 : cadre, références versionnées, poids, mode, vue, couleurs et récit": "Studio 05 local configuration: framing, versioned references, weights, mode, view, colours and story",
+"Brouillon du navigateur seulement : aucune donnée du projet ni du serveur ; relu par l’import de Studio 05, qui refuse tout champ invalide.": "Browser draft only: no project or server data; read back by the Studio 05 import, which refuses any invalid field.",
+"Tests de la configuration Studio 05 (relecture et refus).": "Studio 05 configuration tests (read-back and refusal).",
+"Brouillon Studio 05": "Studio 05 draft",
+"Cadre, références (identifiant, titre, empreinte), poids, contraintes, mode, vue, couleurs et récit.": "Framing, references (identifier, title, fingerprint), weights, constraints, mode, view, colours and story.",
+"Plan d’implémentation Studio 05": "Studio 05 implementation plan",
+"Reprise d’un brouillon Studio 05 exporté": "Restoring an exported Studio 05 draft",
+"Seul le schéma studio05-brouillon/1 est relu ; tout champ invalide refuse le fichier entier, rien n’est fusionné.": "Only the studio05-brouillon/1 schema is read; any invalid field refuses the whole file, nothing is merged.",
+"Cadre, références, poids, contraintes, mode, vue, couleurs et récit, contrôlés avant reprise.": "Framing, references, weights, constraints, mode, view, colours and story, checked before restoring."
 }
