@@ -62,6 +62,7 @@ import { compteGpu, libererObjet, libererTexturesPartagees, texturesPartagees, v
 import { impactDe, SceneRendu } from "./scene-rendu";
 import { entreesArchitecture, entreesContenu, entreesLibres, type Lecture } from "./entrees-scene";
 import { designer } from "../../../lib/moteur-3d/picking";
+import { creerMoteurWebGl2 } from "../../../lib/moteur-3d/webgl2";
 import { basculerMembre, commandeDeplacerGroupe, commandeEchelleGroupe, commandePivoterGroupe, commandeSupprimerGroupe, membresGroupe } from "./groupe-3d";
 import {
   descriptionReduction, ETAT_QUALITE_INITIAL, observerTrame, paliersApplicables, PALIERS_QUALITE, rapportPixels, reglageEffectif, reglageQualite,
@@ -708,8 +709,11 @@ export function Vue3DStudio({ doc, outil, modifiable = false, navigation = "orbi
   useEffect(() => {
     const el = hote.current; if (!el) return;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); }
-    catch { setIndisponible(true); return; }
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.style.display = "block";
+      renderer = creerMoteurWebGl2(canvas, { antialias: true, preserveDrawingBuffer: true });
+    } catch { setIndisponible(true); return; }
     renderer.setPixelRatio(rapportPixels(window.devicePixelRatio || 1, PALIERS_QUALITE[0]!));
     renderer.domElement.setAttribute("data-studio-vue3d-canvas", "");
     renderer.domElement.setAttribute("aria-label", "Vue 3D du dessin");
