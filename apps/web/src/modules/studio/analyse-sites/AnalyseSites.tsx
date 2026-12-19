@@ -155,7 +155,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
       {titre}
       <select value={valeur} onChange={(e) => setter(e.target.value)}>
         {liste.map((v) => (
-          <option key={v}>{v}</option>
+          <option key={v} value={v}>
+            {v}
+          </option>
         ))}
       </select>
     </label>
@@ -530,7 +532,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                 Imprimer le dossier
               </button>
             </div>
-            <article className="as-paper">
+            <article className="as-paper" translate="no">
               <small>STUDIO 05</small>
               <h2>{cadre.nom || "Étude sans titre"}</h2>
               <p>{cadre.question}</p>
