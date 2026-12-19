@@ -67,12 +67,17 @@ export const cliquerApercu = async (page, img, x, y, largeur, hauteur) => {
     window.__releveMiseEnPage = new Function(`return (${releve})`)();
     window.__miseEnPageAvant = window.__releveMiseEnPage(el);
     window.__boiteAuClic = null;
-    el.addEventListener("click", () => { const r = el.getBoundingClientRect(); window.__boiteAuClic = { x: r.left, y: r.top, width: r.width, height: r.height, miseEnPage: window.__releveMiseEnPage(el) }; }, { capture: true, once: true });
+    el.addEventListener("click", (e) => { const r = el.getBoundingClientRect(); window.__boiteAuClic = { x: r.left, y: r.top, width: r.width, height: r.height, pointX: e.clientX - r.left, pointY: e.clientY - r.top, miseEnPage: window.__releveMiseEnPage(el) }; }, { capture: true, once: true });
   }, releveMiseEnPage.toString());
-  await img.click({ position: { x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height } });
+  const vise = { x: (x / largeur) * ib.width, y: (y / hauteur) * ib.height };
+  await img.click({ position: vise });
   const auClic = await page.evaluate(() => window.__boiteAuClic);
-  if (auClic && (Math.abs(auClic.y - ib.y) > 0.5 || Math.abs(auClic.x - ib.x) > 0.5 || Math.abs(auClic.height - ib.height) > 0.5)) {
+  // Ce qui compte est le point reçu DANS l'image : Playwright relit la boîte de l'élément au moment du geste, donc un
+  // aperçu seulement déplacé (même taille) reçoit quand même le bon point. Une translation seule ne fait plus échouer
+  // la recette (main, #770 : décalage de 21,6 px sans changement de taille ni de point reçu).
+  if (auClic && (Math.abs(auClic.width - ib.width) > 0.5 || Math.abs(auClic.height - ib.height) > 0.5
+    || Math.abs(auClic.pointX - vise.x) > 1 || Math.abs(auClic.pointY - vise.y) > 1)) {
     const avant = await page.evaluate(() => window.__miseEnPageAvant);
-    throw new Error(`aperçu de feuille déplacé entre la mesure et le clic : ${JSON.stringify(ib)} → ${JSON.stringify({ x: auClic.x, y: auClic.y, width: auClic.width, height: auClic.height })} ; changements de mise en page : ${JSON.stringify(differencesMiseEnPage(avant, auClic.miseEnPage))}`);
+    throw new Error(`aperçu de feuille : clic reçu ailleurs que visé (${JSON.stringify(vise)} → ${JSON.stringify({ x: auClic.pointX, y: auClic.pointY })}) ; boîte ${JSON.stringify(ib)} → ${JSON.stringify({ x: auClic.x, y: auClic.y, width: auClic.width, height: auClic.height })} ; changements de mise en page : ${JSON.stringify(differencesMiseEnPage(avant, auClic.miseEnPage))}`);
   }
 };
