@@ -6,8 +6,8 @@ import { svgVue } from "./documents/rendu-svg.js";
 import { genererVue, lireParamsVue } from "./documents/vues.js";
 import { csvTableau, genererTableau, rapportQuantitesHtml } from "./documents/tableaux.js";
 import { csvQuantites, dxfNiveau } from "./echanges/plan.js";
-import { modeleVide, objetsDeClasse, type ModeleAtelier } from "./modele.js";
-import { lireNoyauAscenseur } from "./noyaux-ascenseur.js";
+import { modeleVide, objetsDeClasse, type ModeleAtelier, type Occurrence } from "./modele.js";
+import { lireNoyauAscenseur, murBordeGaine } from "./noyaux-ascenseur.js";
 import { copierSelection } from "./presse-papiers.js";
 import { detailsTrousDalles, quantites } from "./quantites.js";
 import { m, pt } from "./unites.js";
@@ -78,6 +78,22 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     const duplique = lot(ajoute, "duplique", { type: "niveau.dupliquer", params: { source: "n0", id: "n0bis", nom: "Copie", elevation: 9 } });
     expect(objetsDeClasse(duplique.etat, "noyau:ascenseur")).toEqual([noyau(ajoute)]);
     expect(lireNoyauAscenseur(duplique.etat, noyau(duplique.etat))).toMatchObject({ evalue: true });
+  });
+
+  it("un mur hors de la gaine laisse le noyau non évalué, comme dans l’inspecteur (P2 de Dot sur #817)", () => {
+    const { etat, params } = exemple();
+    const loin = lot(etat, "mur-loin", { type: "mur.tracer", params: { id: "loin", niveauId: "n0", a: pt(100, 100), b: pt(104, 100), epaisseur: m(.2), hauteur: m(3) } }).etat;
+    const gaine = loin.objets["gaine"] as Occurrence<"espace">;
+    expect(murBordeGaine(loin.objets["mur"] as Occurrence<"mur">, gaine)).toBe(true);
+    expect(murBordeGaine(loin.objets["loin"] as Occurrence<"mur">, gaine)).toBe(false);
+    expect(() => enregistrer(loin, { ...params, murIds: ["mur", "loin"] })).toThrow(/attestés/);
+    // Un noyau déjà enregistré dont le mur s'éloigne de la gaine redevient non évalué.
+    const ajoute = enregistrer(loin, params).etat;
+    const n = noyau(ajoute);
+    const deplace = lot(ajoute, "eloigner", { type: "objet.modifier", params: { id: "mur", params: { a: pt(100, 100), b: pt(104, 100) } } }).etat;
+    const lu = lireNoyauAscenseur(deplace, n);
+    expect(lu.evalue).toBe(false);
+    expect(lu.murs).toEqual([]);
   });
 
   it("retrouve le contour réordonné, mais ne remplace pas automatiquement un lien disparu", () => {

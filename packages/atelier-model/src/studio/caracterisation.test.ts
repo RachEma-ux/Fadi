@@ -446,7 +446,7 @@ const AJOUTS = {
     // LOD-4 : details de contours du rapport HTML Atelier.
     "detailsTrousDalles",
     // LOD-6 : lecture des références attestées d’un noyau d’ascenseur.
-    "lireNoyauAscenseur",
+    "lireNoyauAscenseur", "murBordeGaine",
   ]),
 };
 function sansAjouts(value: unknown): unknown {

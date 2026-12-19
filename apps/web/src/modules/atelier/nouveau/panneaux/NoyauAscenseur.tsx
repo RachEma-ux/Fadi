@@ -3,6 +3,7 @@ import {
   detailsTrousDalles,
   etendueEspace,
   lireNoyauAscenseur,
+  murBordeGaine,
   objetsDeClasse,
   niveauxTraverses,
   raisonVerrou,
@@ -87,7 +88,7 @@ export function NoyauAscenseur({ etat, selection, readOnly, demandeOutils, onCom
   const protections = useMemo(() => noyaux.filter((n) => n.id !== id), [noyaux, id]);
   const gainesLibres = gaines.filter((g) => g.id === liens.gaineId || !protections.some((n) => n.params.gaineId === g.id));
   const mursPossibles = murs.filter((m) => !!gaine && !!m.niveauId
-    && (m.niveauId === gaine.niveauId || traverses.has(m.niveauId))
+    && (m.niveauId === gaine.niveauId || traverses.has(m.niveauId)) && murBordeGaine(m, gaine)
     && !protections.some((n) => n.params.murIds.includes(m.id)));
   const trierTremies = details.filter((d) => traverses.has(d.niveauId));
   const candidats = trierTremies.flatMap((d) => d.trous

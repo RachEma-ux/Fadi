@@ -47,6 +47,21 @@ function dansGaine(contour: Point2[], volume: Contour): boolean {
       || vide.some((p) => pointDansPolygone(p, contour)) || touche(contour, vide));
 }
 
+/**
+ * Un mur ne borde la gaine que si son axe la touche, à l'épaisseur du mur près (l'alignement peut décaler l'axe
+ * d'une face) : un sommet de l'axe dans un polygone de la gaine, ou une distance axe–contour au plus égale à
+ * l'épaisseur. Contrôle commun à la lecture et à l'inspecteur ; un mur lointain laisse le noyau non évalué.
+ */
+export function murBordeGaine(mur: Pick<Occurrence<"mur">, "params">, gaine: Pick<Occurrence<"espace">, "params">): boolean {
+  const { a, b } = mur.params;
+  const marge = mur.params.epaisseur.value + TOLERANCE_REDUCTEUR;
+  const distance = ([c, d]: Segment) => intersectionSegments(a, b, c, d) !== null ? 0 : Math.min(
+    projectionSurSegment(a, c, d).distance, projectionSurSegment(b, c, d).distance,
+    projectionSurSegment(c, a, b).distance, projectionSurSegment(d, a, b).distance);
+  return gaine.params.polygones.some((v) => pointDansPolygone(a, v.contour) || pointDansPolygone(b, v.contour)
+    || cotes(v.contour).some((s) => distance(s) <= marge));
+}
+
 type Noyau = Pick<Occurrence<"noyau:ascenseur">, "id" | "niveauId" | "params">;
 
 /** Une lecture moderne vérifie chaque référence à nouveau : supprimée, déplacée ou ambiguë ⇒ non évalué. */
@@ -58,7 +73,7 @@ export function lireNoyauAscenseur(etat: ModeleAtelier, noyau: Noyau) {
   const niveauxMurs = new Set([...traverses, gaine?.niveauId]);
   const murs = murIds.flatMap((id) => {
     const mur = etat.objets[id];
-    return mur?.classe === "mur" && mur.niveauId && niveauxMurs.has(mur.niveauId) ? [mur] : [];
+    return mur?.classe === "mur" && mur.niveauId && niveauxMurs.has(mur.niveauId) && gaine && murBordeGaine(mur, gaine) ? [mur] : [];
   });
   const details = refs.length ? new Map(detailsTrousDalles(etat).map((d) => [d.dalleId, d])) : new Map<string, DetailTrousDalle>();
   const tremies: { dalle: Occurrence<"dalle">; contour: Point2[]; empreinteContour: string }[] = [];
