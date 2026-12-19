@@ -7,7 +7,7 @@
  * 2 Qualification (vues Données, registre, couches publiées et fournisseurs de #799, guide, retour de fiche),
  * 3 Données retenues et 4 Présentation. La sélection par axes restreint les références lues sans remplacer les filtres.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
@@ -29,7 +29,8 @@ type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pre
 /** Bloc 4, grille 3 × 2 de la maquette V4.2 (écran 1). Aucun mode actif tant qu’aucune donnée n’est retenue (SRC-4). */
 const MODES_PRESENTATION = ["Carte", "Tableau", "Diagramme", "Série temporelle", "Profil / Coupe", "3D"] as const;
 
-export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer }: {
+export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer }: {
+  contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
   zone: ZoneDisponibilite | null; onEmprises: (emprises: readonly unknown[] | null) => void;
@@ -246,6 +247,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmpr
       <button type="button" ref={boutonGuide} aria-haspopup="dialog" aria-expanded={guideOuvert}
         onClick={() => guideOuvert ? fermerGuide() : setGuideOuvert(true)}>Guide utilisateur</button>
     </div>
+    {contexte}
     <dl className="gd-source-synthese">
       <div><dt>Territoire</dt><dd translate={territoire ? "no" : undefined}>{territoire ?? "Aucun territoire sélectionné"}</dd></div>
       <div><dt>Source</dt><dd>{etat === "erreur" ? "Erreur de chargement" : etat === "chargement" ? "Chargement…" : registre?.total ?? "Inconnue"}</dd></div>

@@ -7,7 +7,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "./client";
 
 const RACINE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(RACINE, "../..");
@@ -49,6 +50,23 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(client).toContain('export const RACINE_API = "/geodata/api";');
     expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${RACINE_API}${chemin}`"]);
     expect(client).not.toMatch(/https?:\/\//);
+  });
+
+  it("D-GD-60 : lit les Blocs en GET avec la seule référence exacte du quartier", async () => {
+    const quartier = { coucheId: "couche/1", code: "001 & A", versionId: "v+1" };
+    const selection = { ...quartier, nom: "Libellé local" };
+    const reponse = { quartier, blocs: [], motif: "blocs_non_definis" };
+    const appel = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(reponse));
+    try {
+      await expect(api.blocs(selection)).resolves.toEqual(reponse);
+      expect(appel).toHaveBeenCalledTimes(1);
+      const [url, options] = appel.mock.calls[0]!;
+      expect(url).toBe("/geodata/api/source/blocs?coucheId=couche%2F1&code=001+%26+A&versionId=v%2B1");
+      expect(options?.method ?? "GET").toBe("GET");
+      expect(options?.body).toBeUndefined();
+    } finally {
+      appel.mockRestore();
+    }
   });
 
   it("le moteur cartographique n'est importé que par son adaptateur, lui-même chargé à la demande", () => {
