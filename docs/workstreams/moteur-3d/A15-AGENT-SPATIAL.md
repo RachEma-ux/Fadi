@@ -18,13 +18,13 @@ F23.2 à F23.5 (lecture, propositions, scripts, Blender, catalogue) sont fusionn
 
 ## Cartographie
 
-La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 9 pour la Planche (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 5 pour Studio (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
+La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 10 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 5 pour Studio (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
 
 Niveaux (liste fermée, d'après MISSION-DOT-FADI ligne 12) : `consultation`, `consultation-sur-accord`, `proposition`, `simulation`, `validation`, `ecriture`.
 
 | Niveau | Planche | Studio |
 |---|---|---|
-| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_outils`, `studio_etat_proposition` |
+| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_outils`, `studio_etat_proposition` |
 | consultation-sur-accord | `planche_selection`, `planche_capture` | — |
 | proposition | `planche_proposer`, `planche_proposer_script` | `studio_proposer_commandes` |
 | simulation | aucun outil propre : l'exécution à blanc (`simulerPropositionAgent`) se fait dans `planche_proposer`, avant dépôt | aucun outil propre |
@@ -47,10 +47,10 @@ Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePi
 
 | ID | Manque | Constat |
 |---|---|---|
-| M1 | Aucune consultation spatiale pour l'agent | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
+| M1 | Aucune consultation spatiale pour l'agent (**levé en partie par A15.1** : emprises) | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
 | M2 | Pas d'outil de simulation séparé | La simulation n'existe que dans le dépôt d'une proposition Planche. Studio n'a pas d'exécution à blanc côté agent. |
 | M3 | Aperçu visuel de la proposition | L'aperçu est un bilan chiffré. Une image n'est possible que par `planche_capture`, avec l'accord de la personne, et montre la vue courante, pas la proposition. |
-| M4 | Annotation `destructiveHint` incohérente | `planche_proposer` et `planche_proposer_script` : `false` ; `studio_proposer_commandes` : `true`. Aucune des deux n'écrit sans accord. |
+| M4 | Annotation `destructiveHint` incohérente (**levé par A15.1** : `true` partout) | `planche_proposer` et `planche_proposer_script` : `false` ; `studio_proposer_commandes` : `true`. Aucune des deux n'écrit sans accord. |
 | M5 | Accès du serveur au noyau 3D | Le noyau est côté navigateur. Un outil spatial serveur demanderait soit un calcul pur partagé, soit le pont navigateur déjà utilisé par la sélection et la capture (`sandbox-agents-pont.ts`). |
 
 ## Décisions à prendre avant A15.1 (porte D)
@@ -59,6 +59,16 @@ Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePi
 2. Calcul côté serveur sur la version enregistrée, ou lecture par le pont navigateur avec accord de la personne (M5) ?
 3. Faut-il un outil de simulation séparé (M2) ou garder la simulation dans la proposition ?
 4. Harmoniser `destructiveHint` des propositions (M4), et dans quel sens.
+
+## A15.1 — décisions et réalisation (20 décembre 2026)
+
+Décisions du coordinateur, conformes aux recommandations : **D1** un outil Planche en lecture seule, `planche_emprises` ; **D2** calcul serveur sur la version enregistrée, pas le pont navigateur ; **D3** pas d'outil de simulation séparé ; **D4** `destructiveHint: true` sur `planche_proposer` et `planche_proposer_script`.
+
+- `packages/sandbox-planche-model/src/agents-emprises.ts` : `emprisesPourAgent` (pur), sur les fonctions existantes `boiteDuDessin` et `boiteOccurrence` ; au plus 200 objets, le reste compté ; même budget que `metrePourAgent`.
+- `agents-mcp.ts` : outil `planche_emprises` (`plancheId`, `objets` facultatif, 1 à 200 identifiants), contrôlé avant le gestionnaire ; D4 sur les deux propositions.
+- `apps/api/src/lib/sandbox-agents.ts` : `lireEmprises`, même requête et même portée que `planche_lire` ; réponse avec version, empreinte, unité `m`, coordonnées `locales_planche` ; journal `outil.appeler` avec la Planche nommée.
+- Boîte Agents : ligne de journal « a lu les emprises de … » (FR, EN).
+- Exigences du concept V3 (ext. 12) pour ce nouvel outil : **exécution traçable** (journal, version, empreinte), **prévisualisation** sans objet (lecture seule), **refus** (hors portée, liste invalide, budget).
 
 ## Garde
 
@@ -69,6 +79,7 @@ Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePi
 - Vitest `sandbox-planche-model` : `agents-mcp`, `agents-planche`, `agents-propositions`, `agents-script-propose`, `protocole-extensions`, 5 fichiers, 65 tests verts.
 - Vitest `atelier-model` : `studio/agents/agents.test.ts`, 15 tests verts.
 - Vitest `apps/web` : `moteur-3d` `picking`, `cameras`, `navigation-immersive`, `terrain-multiechelle`, 4 fichiers, 23 tests verts.
+- A15.1 : Vitest `agents-emprises` et `agents-mcp` (16 verts), API à base simulée `sandbox-agents-emprises` et `sandbox-agents-quantites` (7 verts).
 - `node --test scripts/validation/a15-cartographie.test.mjs` : 4 verts. Trois mutations (niveau faux, ligne retirée, intitulé de test altéré) rendent chacune 1 échec.
 - **Non joués** : `apps/api/src/routes/sandbox-agents.test.ts` et `studio-agents.test.ts` (PostGIS requis), recettes Chromium `planche-agents-*.mjs` et `studio-lot-f.mjs`. Les lignes qui les citent le disent dans leur constat.
 

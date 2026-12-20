@@ -19,6 +19,7 @@ import { CATALOGUE_AGENT,schemaAction } from "./agents-planche.js";
 import { estActionNative,GROUPES_ACTIONS_NATIVES } from "./agents-actions-natives.js";
 import { lireDemandeProposition,lireDemandeScriptAgent } from "./agents-propositions.js";
 import { IDENTIFIANT_PLANCHE } from "./enregistrement-serveur.js";
+import { MAX_OBJETS_EMPRISES } from "./agents-emprises.js";
 
 /** Préfixe des jetons d'agent de la Planche (maquette 1b) ; seule l'empreinte est gardée par le serveur. */
 export const PREFIXE_JETON_AGENT_PLANCHE = "fadi_pl_";
@@ -31,7 +32,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_emprises" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -66,6 +67,16 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
     inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche }, required: ["plancheId"] },
     annotations: lecture,
   },
+  {
+    // A15.1 (agent spatial IA, extension 12 ; décisions D1 et D2 du 20 décembre 2026) : calcul serveur sur la version
+    // enregistrée, en lecture seule ; plancheId, version et empreinte rendus pour la traçabilité.
+    name: "planche_emprises",
+    title: "Lire les emprises d’une Planche",
+    description: "Boîtes englobantes de la version enregistrée, dans la portée du jeton : le dessin entier et les objets de la racine (tous, au plus 200, ou ceux demandés), en mètres, coordonnées locales de la Planche. Rend version et empreinte. Un objet inconnu est « introuvable », un objet sans géométrie « vide », jamais une boîte nulle.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche,
+      objets: { type: "array", minItems: 1, maxItems: MAX_OBJETS_EMPRISES, items: { type: "string", minLength: 1, maxLength: 64 } } }, required: ["plancheId"] },
+    annotations: lecture,
+  },
   ...(["selection", "capture"] as const).map((genre): OutilMcpPlanche => ({
     name: genre === "selection" ? "planche_selection" : "planche_capture",
     title: genre === "selection" ? "Demander la sélection courante" : "Demander une capture de la vue courante",
@@ -86,7 +97,7 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
         versionBase:{type:"integer",minimum:1},portee:{type:"object"},demande:{type:"string",maxLength:1000},
         proposition:{type:"object",description:"Contrat planche-actions/1 ; appeler planche_catalogue pour les signatures."},
       }},
-    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,idempotentHint:false},
+    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,destructiveHint:true,idempotentHint:false},
   },
   {
     name:"planche_proposition_etat",title:"Lire l’état d’une proposition",description:"Statut de la proposition de ce jeton.",
@@ -101,7 +112,7 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
         versionBase:{type:"integer",minimum:1},portee:{type:"object"},demande:{type:"string",maxLength:1000},
         nom:{type:"string",maxLength:80},script:{type:"string",maxLength:8000},hypotheses:{type:"array"},
       }},
-    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,idempotentHint:false},
+    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,destructiveHint:true,idempotentHint:false},
   },
 ] as OutilMcpPlanche[]);
 
@@ -123,6 +134,11 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
     if (!Object.hasOwn(a,k) || p.type !== "string") continue;
     const v = a[k];
     if (typeof v !== "string" || v.length < 1 || v.length > (p.maxLength ?? 128) || !new RegExp(p.pattern ?? ".").test(v)) return `${k} : identifiant attendu`;
+  }
+  if (outil.name === "planche_emprises" && Object.hasOwn(a, "objets")) {
+    const o = a["objets"];
+    if (!Array.isArray(o) || o.length < 1 || o.length > MAX_OBJETS_EMPRISES || !o.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 64))
+      return `objets : liste de 1 à ${MAX_OBJETS_EMPRISES} identifiants attendue`;
   }
   if(outil.name==="planche_proposer"){
     const v=lireDemandeProposition(a["lot"]);
@@ -153,7 +169,7 @@ const erreur = (id: IdJsonRpc, code: number, message: string) => ({ jsonrpc: "2.
 export type ReponseMcpPlanche = ReturnType<typeof reponse> | ReturnType<typeof erreur>;
 
 const INSTRUCTIONS =
-  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
+  "Planche Fadi : planche_lister donne les Planches de votre portée, planche_lire la version enregistrée sur le serveur d’une Planche. planche_quantites donne ses métrés, planche_emprises ses boîtes englobantes. Vous pouvez proposer un lot ; seul le propriétaire peut confirmer l’application dans sa Planche.";
 
 /** Un message JSON-RPC 2.0 ; `null` pour une notification (aucune réponse). */
 export async function traiterMessageMcpPlanche(message: unknown, g: GestionnairesMcpPlanche): Promise<ReponseMcpPlanche | null> {

@@ -15,9 +15,9 @@ const req = (method: string, params?: unknown, id: string | number = 1) => ({ js
 
 describe("Agents de la Planche — serveur MCP (partie pure)", () => {
   it("n'expose que des outils de lecture et la proposition sans écriture, avec schémas stricts", () => {
-    expect(OUTILS_MCP_PLANCHE.map((o) => o.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
+    expect(OUTILS_MCP_PLANCHE.map((o) => o.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_emprises", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
     for (const o of OUTILS_MCP_PLANCHE) {
-      expect(o.annotations).toEqual({ readOnlyHint: !["planche_proposer","planche_proposer_script"].includes(o.name), destructiveHint: false, idempotentHint: !["planche_selection", "planche_capture", "planche_proposer", "planche_proposer_script"].includes(o.name), openWorldHint: false });
+      expect(o.annotations).toEqual({ readOnlyHint: !["planche_proposer","planche_proposer_script"].includes(o.name), destructiveHint: ["planche_proposer","planche_proposer_script"].includes(o.name), idempotentHint: !["planche_selection", "planche_capture", "planche_proposer", "planche_proposer_script"].includes(o.name), openWorldHint: false });
       expect(o.inputSchema["additionalProperties"]).toBe(false);
     }
     expect(PREFIXE_JETON_AGENT_PLANCHE).toBe("fadi_pl_");
@@ -34,11 +34,25 @@ describe("Agents de la Planche — serveur MCP (partie pure)", () => {
 
   it("tools/list puis tools/call : l'appel valide passe au gestionnaire, le résultat est rendu en texte et structuré", async () => {
     const l = await traiterMessageMcpPlanche(req("tools/list"), g);
-    expect(l && "result" in l && (l.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
+    expect(l && "result" in l && (l.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_emprises", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
     appels.length = 0;
     const r = await traiterMessageMcpPlanche(req("tools/call", { name: "planche_lire", arguments: { plancheId: "brouillon" } }, "a"), g);
     expect(appels).toEqual([{ nom: "planche_lire", args: { plancheId: "brouillon" } }]);
     expect(r).toEqual({ jsonrpc: "2.0", id: "a", result: { content: [{ type: "text", text: JSON.stringify({ ok: "planche_lire" }) }], structuredContent: { ok: "planche_lire" }, isError: false } });
+  });
+
+  it("A15.1 emprises : lecture seule, liste d'objets bornée et contrôlée avant le gestionnaire", async () => {
+    const o = OUTILS_MCP_PLANCHE.find((x) => x.name === "planche_emprises")!;
+    expect(o.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4" })).toBeNull();
+    expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", objets: ["o1", "o2"] })).toBeNull();
+    for (const objets of [[], "o1", [1], [""], ["x".repeat(65)], Array.from({ length: 201 }, (_, i) => "o" + i)])
+      expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", objets })).toMatch(/^objets : /);
+    expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", rayon: 2 })).toBe("arguments inconnus : rayon");
+    appels.length = 0;
+    const r = await traiterMessageMcpPlanche(req("tools/call", { name: "planche_emprises", arguments: { plancheId: "a4", objets: [3] } }), g);
+    expect(r).toMatchObject({ error: { code: -32602 } });
+    expect(appels).toEqual([]);
   });
 
   it("quantités : outil en lecture seule, arguments stricts et résultat structuré du même gestionnaire", async () => {

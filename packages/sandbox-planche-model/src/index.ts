@@ -186,6 +186,7 @@ export * from "./planche-c3-urbanisme.js";
 export * from "./planche-c3-logement.js";
 export * from "./planche-c3-programme.js";
 export * from "./agents-mcp.js";
+export * from "./agents-emprises.js";
 export * from "./volume-compose.js";
 export * from "./vues-profils-toiture.js";
 export * from "./cotes-feuille.js";
