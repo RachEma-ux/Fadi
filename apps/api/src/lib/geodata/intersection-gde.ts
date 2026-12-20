@@ -4,7 +4,8 @@ import { exiger } from "./perimetre-gde.js";
 export const BUDGET_GDE = { dureeMs: 30000, objets: 20000, sommets: 500000, octets: 8000000 } as const;
 
 /** PostGIS, repère local LAEA en mètres. Aucun clipping dans le renderer, aucune simplification.
- * La présélection porte sur les géométries de référence. Un dépassement rejette le lot entier.
+ * Une enveloppe en degrés peut exclure un segment rectiligne en LAEA.
+ * On borne le stock complet puis on intersecte uniquement en LAEA. Un dépassement rejette le lot entier.
  * Les intersections mixtes et contacts sont conservés, sans les compter comme surfaces. */
 export async function intersecter(db: Executeur, geom: string, projection: string, couches: string[]) {
   const { rows: [zone] } = await db.query(`WITH z AS (SELECT $1::geometry g)
@@ -16,27 +17,28 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
   const params = [couches, zone.emprise];
   // Domaine borné de la projection. Inclure une marge autour de l'enveloppe inverse segmentée.
   const { rows: [stock] } = await db.query(`SELECT count(*)::int AS nombre,
+    count(DISTINCT couche_id)::int AS couches, bool_or(ST_Dimension(geom)=2) AS surface,
     coalesce(sum(ST_NPoints(geom)),0) AS sommets,
     bool_and(NOT geometrie_reparee AND ST_IsValid(geom) AND NOT ST_IsEmpty(geom)
       AND ST_NDims(geom)=2 AND ST_SRID(geom)=4326
       AND GeometryType(geom) IN ('POINT','MULTIPOINT','LINESTRING','MULTILINESTRING','POLYGON','MULTIPOLYGON')
       AND ST_CoveredBy(ST_Envelope(geom),ST_Expand($2::geometry,5))
       AND ST_XMin(geom)>=-180 AND ST_XMax(geom)<=180 AND ST_YMin(geom)>=-85 AND ST_YMax(geom)<=85) AS valides
-    FROM (SELECT o.geom, o.geometrie_reparee FROM geodata_objets o
-      WHERE o.couche_id = ANY($1::text[]) AND o.geom && ST_Expand($2::geometry, 0.001) LIMIT $3) objets`,
+    FROM (SELECT o.couche_id, o.geom, o.geometrie_reparee FROM geodata_objets o
+      WHERE o.couche_id = ANY($1::text[]) LIMIT $3) objets`,
     [...params, BUDGET_GDE.objets + 1]);
   exiger(stock.nombre <= BUDGET_GDE.objets && Number(stock.sommets) <= BUDGET_GDE.sommets, "budget");
-  exiger(stock.nombre === 0 || stock.valides, "geometrie");
+  exiger(stock.couches === couches.length && stock.valides, "geometrie");
 
   const { rows: [r] } = await db.query(`WITH entrees AS MATERIALIZED (
-      SELECT o.couche_id, o.code, ST_Transform(o.geom,$3::text) AS g FROM geodata_objets o
-      WHERE o.couche_id = ANY($1::text[]) AND o.geom && ST_Expand($2::geometry, 0.001)
+      SELECT o.couche_id, o.code, ST_Transform(o.geom,$2::text) AS g FROM geodata_objets o
+      WHERE o.couche_id = ANY($1::text[])
     ), controle AS (
       SELECT count(*)::int AS nombre, bool_and(ST_IsValid(g)) AS ok FROM entrees
     ), coupes AS MATERIALIZED (
       SELECT couche_id, code, ST_Dimension(g) AS dimension,
-        ST_Normalize(ST_Intersection(g,$4::geometry)) AS partie
-      FROM entrees WHERE (SELECT ok FROM controle) AND ST_Intersects(g,$4::geometry)
+        ST_Normalize(ST_Intersection(g,$3::geometry)) AS partie
+      FROM entrees WHERE (SELECT ok FROM controle) AND ST_Intersects(g,$3::geometry)
     ), bilan AS (
       SELECT bool_and(ST_IsValid(partie)) AS valide, sum(ST_NPoints(partie)) AS sommets,
         sum(ST_MemSize(partie) + octet_length(code) + octet_length(couche_id) + 160) AS taille FROM coupes
@@ -51,14 +53,16 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
         'longueurM', CASE WHEN dimension=1 THEN ST_Length(ST_CollectionExtract(partie,2)) END,
         'wkbLocal',encode(ST_AsBinary(partie,'NDR'),'hex'))
         ORDER BY couche_id COLLATE "C",code COLLATE "C") AS objets
-    FROM controle CROSS JOIN bilan LEFT JOIN coupes ON bilan.valide AND bilan.sommets <= $5 AND bilan.taille <= $6
+    FROM controle CROSS JOIN bilan LEFT JOIN coupes ON bilan.valide AND bilan.sommets <= $4 AND bilan.taille <= $5
     GROUP BY controle.nombre, controle.ok, bilan.valide, bilan.sommets, bilan.taille`,
-    [...params, projection, geom, BUDGET_GDE.sommets, BUDGET_GDE.octets / 2]);
+    [couches, projection, geom, BUDGET_GDE.sommets, BUDGET_GDE.octets / 2]);
   exiger(r.nombre === stock.nombre && (!r.nombre || r.ok), "geometrie");
   exiger(r.valide !== false, "geometrie");
   const vide = r.sommets === null;
   exiger(vide || (Number(r.sommets) <= BUDGET_GDE.sommets && Number(r.taille) <= BUDGET_GDE.octets / 2), "budget");
   exiger(vide || Number.isFinite(r.couverture), "geometrie");
   return { moteur: zone.moteur as string, aireZoneM2: zone.aire as number,
-    aireCouverteM2: vide ? 0 : r.couverture as number, objets: vide ? [] : r.objets as unknown[] };
+    aireCouverteM2: stock.surface ? (vide ? 0 : r.couverture as number) : null,
+    ...(stock.surface ? {} : { motifAire: "non évaluée", raison: "Aucune géométrie surfacique." }),
+    objets: vide ? [] : r.objets as unknown[] };
 }
