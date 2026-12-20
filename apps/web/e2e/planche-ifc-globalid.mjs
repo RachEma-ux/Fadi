@@ -1,8 +1,12 @@
-/** IFC 3/4-d · BASE_URL=… node --import tsx apps/web/e2e/planche-ifc-globalid.mjs */
+/** IFC 3/4-d · BASE_URL=… node apps/web/e2e/planche-ifc-globalid.mjs */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { ajouterNiveau, guidIfc, modeleVide, modifierSolFini, poserEscalier, v3 } from "@parcours/sandbox-planche-model";
+import { mkdir, readFile } from "node:fs/promises";
+import { cycleDeclare, M } from "./planche-escaliers-documents.mjs";
+import { relire } from "./planche-escaliers-persistance.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+const { ajouterNiveau, guidIfc, modeleVide, modifierSolFini, poserEscalier, v3 } = M;
+
 
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 function ok(r) {
@@ -17,27 +21,43 @@ const pose = ok(poserEscalier(m, v3(0,0,0), v3(4,0,0), {
 }));
 const occurrence = pose.modele.annotations.escaliers[pose.id].occurrence;
 const globalId = guidIfc("niveau|" + bas.id);
+const out = process.env.OUT;
+if (out) await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 try {
-  for (const langue of ["fr","en"]) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
-    const erreurs = [], fichiers = [];
-    page.on("pageerror", e => erreurs.push(e.message));
-    page.on("download", d => fichiers.push(d.suggestedFilename()));
-    await inscrireDansLaPage(page, `ifc-doublon-${langue}-${Date.now()}@example.com`, "planche-ifc-temoin-123", base);
-    await page.waitForURL(/\/(accueil|projets)$/);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const erreurs = [], fichiers = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  page.on("download", d => fichiers.push(d.suggestedFilename()));
+  await inscrireDansLaPage(page, `ifc-doublon-${Date.now()}@example.com`, "planche-ifc-temoin-123", base);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  const document = await cycleDeclare(page, base, pose);
+  await page.goto(base+"/sandbox");
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.locator("[data-planche-vue] canvas").waitFor();
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='ouvrir']").click();
+  await page.locator("[data-planche-ouvrir-compte='lod-escaliers']").click();
+  const verifierRevision = async () => {
+    await page.waitForFunction(id => !!window.fadiPlanche?.modele().annotations?.escaliers?.[id], pose.id);
+    const modele = await page.evaluate(() => JSON.parse(JSON.stringify(window.fadiPlanche.modele())));
+    assert.deepEqual(modele, document.modele);
+    assert.deepEqual(await relire(page, base + "/sandbox/planches/lod-escaliers"), document);
+  };
+  await verifierRevision();
+  for (const langue of ["fr","en"]) for (const width of [1280, 390]) {
     await page.evaluate(l => localStorage.setItem("fadi.langue",l), langue);
-    await page.goto(base+"/sandbox");
-    await page.waitForFunction(() => !!window.fadiPlanche);
-    await page.locator("[data-planche-vue] canvas").waitFor();
-    // Document synthétique du compte jetable, chargé par le crochet de recette.
-    await page.evaluate(doc => Object.assign(window.fadiPlanche.modele(),doc), pose.modele);
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await page.locator("[data-planche-vue] canvas").first().waitFor();
+    await verifierRevision();
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Shift+Space");
     await page.locator("[data-planche-deux-temps]").waitFor();
     await page.keyboard.press("u");
     const panneau = page.locator("[data-planche-ifc]");
-    const lancer = () => panneau.locator("[data-planche-commande='exporter-ifc']").click();
+    const nom = langue === "fr" ? "Exporter en IFC structuré" : "Export as structured IFC";
+    const lancer = () => panneau.getByRole("button", { name: nom }).click();
     for (const [schema, format] of [["IFC4","ifc"],["IFC2X3","ifczip"]]) {
       await panneau.locator(`[data-planche-ifc-schema="${schema}"]`).check();
       await panneau.locator(`[data-planche-ifc-format="${format}"]`).check();
@@ -45,6 +65,25 @@ try {
       assert.ok(fichier.suggestedFilename().endsWith("."+format));
       await panneau.locator("[data-planche-ifc-note]").waitFor();
       assert.equal(await panneau.locator("[data-planche-ifc-erreur]").count(),0);
+      const octets = await readFile(await fichier.path());
+      const brut = format === "ifc" ? octets : M.lireZip(await M.deplierZip(octets))[0].donnees;
+      const lu = M.lireIfcStructure(brut);
+      assert.equal(lu.schema, schema);
+      // Le panneau global exporte les occurrences. Ne pas le confondre avec l’export décomposé.
+      const [angle] = Object.values(document.modele.annotations.escaliersV2);
+      for (const id of [occurrence, angle.occurrence]) {
+        const objets = lu.objets.filter(o => o.globalId === guidIfc("objet|" + id));
+        assert.equal(objets.length, 1);
+        const [objet] = objets;
+        const boite = M.boiteOccurrence(document.modele, id);
+        for (const [i, axe] of ["x","y","z"].entries()) {
+          const valeurs = objet.positions.filter((_, k) => k % 3 === i);
+          assert.ok(Math.abs(Math.min(...valeurs) - boite.min[axe]) < 1e-6);
+          assert.ok(Math.abs(Math.max(...valeurs) - boite.max[axe]) < 1e-6);
+        }
+        if (id === occurrence) assert.equal(objet.classe, "IfcStair");
+        else console.log("Panneau IFC · L", objet.globalId, objet.classe, "volées", lu.objets.filter(o => o.classe === "IfcStairFlight").length);
+      }
       const avant = fichiers.length;
       await page.evaluate(({ occurrence, globalId }) => {
         window.fadiPlanche.modele().racine.occurrences[occurrence].ifc = { classe: "IfcStair", globalId };
@@ -54,11 +93,13 @@ try {
         : `IFC export refused. GlobalId ${globalId} is used more than once.`;
       await panneau.getByText(attendu,{ exact: true }).waitFor({ timeout: 5000 });
       assert.equal(await panneau.locator("[data-planche-ifc-note]").count(),0);
+      if (out && schema === "IFC4") await page.screenshot({ path: `${out}/refus-${langue}-${width}.png` });
       assert.deepEqual(erreurs,[]);
       assert.equal(fichiers.length,avant);
       await page.evaluate(id => { delete window.fadiPlanche.modele().racine.occurrences[id].ifc; }, occurrence);
-      console.log("✓",langue,schema,format,attendu);
+      await verifierRevision();
+      console.log("✓",langue,width,schema,format,attendu);
     }
-    await page.close();
   }
+  await page.close();
 } finally { await browser.close(); }
