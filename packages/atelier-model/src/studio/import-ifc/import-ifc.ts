@@ -7,8 +7,10 @@ import { validateStudioDocument } from "../composition/document.js";
 import type { StudioOpening, StudioOpeningKind, StudioWall } from "../architecture/types.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
 import type { StudioProfilePrism } from "../objets-3d/solides.js";
+import { studioIdsOperandes } from "../objets-3d/exacts.js";
 import { validerSolide } from "../objets-3d/solides.js";
 import { validerNonNatif, type StudioNonNatif, type StudioRaisonNonNatif } from "../non-natifs/non-natifs.js";
+import { lirePreuvesIfcStudio } from "./preuves-studio.js";
 import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./step.js";
 
 /**
@@ -41,8 +43,8 @@ import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./
  * Les informations sans équivalent (jeux de propriétés, matériaux, types, styles, classifications, géoréférencement,
  * structure site / bâtiment) sont **comptées par type** dans le rapport de pertes, jamais écartées en silence.
  *
- * Identifiants : `ifc-<GlobalId>` (stables d'une version à l'autre d'un même modèle, ce qui rend la comparaison
- * possible), suffixés `-2`, `-3`… seulement si l'identifiant est déjà pris dans le document.
+ * Identifiants tiers : `ifc-<GlobalId>`, suffixé en cas de collision. Pour les murs et baies attestés par un export
+ * natif Studio, identité Studio déclarée et unique ; une preuve ou une relation contradictoire donne un non-natif.
  */
 
 export const STUDIO_IFC_SCHEMAS_LUS: readonly string[] = Object.freeze(["IFC2X3", "IFC4", "IFC4X1", "IFC4X2", "IFC4X3", "IFC4X3_ADD1", "IFC4X3_ADD2", "IFC4X3_TC1"]);
@@ -486,6 +488,14 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     ...(doc?.annotations ?? []).map((a) => a.id), ...(doc?.architecture ?? []).map((a) => a.id), ...(doc?.nonNatifs ?? []).map((n) => n.id),
     ...(doc?.layers ?? []).map((l) => l.id),
   ]);
+  const prisNatifs = new Set(pris);
+  for (const collection of [doc?.exacts, doc?.surfaces, doc?.subdivisions, doc?.niveaux, doc?.composants, doc?.occurrences,
+    doc?.graphismes, doc?.cotesFaces, doc?.blocs, doc?.insertions]) {
+    for (const o of collection ?? []) prisNatifs.add(o.id);
+  }
+  for (const exact of doc?.exacts ?? []) for (const id of studioIdsOperandes(exact)) prisNatifs.add(id);
+  const preuves = lirePreuvesIfcStudio(f, prisNatifs, unite.facteur);
+  for (const id of preuves.reserves) pris.add(id);
   const ids = new Map<number, string>();
   const idPour = (e: Ent): string => {
     const deja = ids.get(e.n);
@@ -525,10 +535,13 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   // 1. Murs.
   for (const e of produits.filter((x) => x.type === "IFCWALL" || x.type === "IFCWALLSTANDARDCASE")) {
     try {
+      const preuve = preuves.lire(e);
+      if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
       const pl = L.placement(attr(e, 5));
       const c = L.corps(e, pl);
       const r = rectangleAxe(c.anneau);
       if (!r) {
+        if (preuve.etat === "native") throw new Refus("representation-non-interpretable", "Le corps du mur ne prouve pas une géométrie native Studio.");
         prismes.push({ s: prisme(idPour(e), c), niveau: niveau(e.n) });
         perte(nomIfc(e.type), "prisme-libre");
         consommes.add(e.n);
@@ -553,7 +566,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
           } else perte(nomIfc(e.type), "axe-decale");
         }
       }
-      const mur = validerMur({ id: idPour(e), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
+      const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
       murs.push({ e, mur });
       murDe.set(e.n, mur);
       consommes.add(e.n);
@@ -577,8 +590,14 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       if (rempl && estProduit(f, rempl)) conserver(rempl, new Refus("hote-introuvable"), empreinteDe(e));
       continue;
     }
-    const kind: StudioOpeningKind | undefined = rempl?.type === "IFCDOOR" || rempl?.type === "IFCDOORSTANDARDCASE" ? "porte" : rempl?.type === "IFCWINDOW" || rempl?.type === "IFCWINDOWSTANDARDCASE" ? "fenetre" : undefined;
+    const preuve = preuves.lire(e);
+    const kind: StudioOpeningKind | undefined = rempl?.type === "IFCDOOR" || rempl?.type === "IFCDOORSTANDARDCASE" ? "porte" : rempl?.type === "IFCWINDOW" || rempl?.type === "IFCWINDOWSTANDARDCASE" ? "fenetre" : preuve.etat === "native" && preuve.etiquettes.get("DeclaredKind") === "baie" ? "baie" : undefined;
     try {
+      if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);
+      if (preuve.etat === "native") {
+        const motif = preuves.verifierBaie(e, hote === undefined ? undefined : f.entites.get(hote), preuve, rempl);
+        if (motif) throw new Refus("hote-introuvable", motif);
+      }
       const c = L.corps(e, L.placement(attr(e, 5)));
       const a = mur.axis[0]!, b = mur.axis[1]!;
       const l = Math.hypot(b.x - a.x, b.y - a.y), t = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
@@ -588,7 +607,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       const sill = c.base - mur.base;
       if (debut < -tol || sill < -tol) throw new Refus("dimensions-non-interpretables", "IfcRelVoidsElement");
       const o = validerOuverture({
-        id: idPour(e), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
+        id: preuve.etat === "native" ? preuve.id : idPour(e), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
         height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}),
       }, "ifc.ouverture");
       const deja = parMur.get(mur.id) ?? [];
