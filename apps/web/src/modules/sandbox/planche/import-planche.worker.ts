@@ -8,7 +8,7 @@
  * Borne de l'appareil : avant le premier import, un étalonnage construit et pose une gaufre de `TRIANGLES_ETALON`
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
-import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, modeleVide, poserImport, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
+import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport, poserScene, positionsReference, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
 
 export const TRIANGLES_ETALON = 2000;
 
@@ -17,7 +17,8 @@ export type DemandeImport =
   | { readonly genre: "lire-fbx"; readonly donnees: Uint8Array }
   | { readonly genre: "importer"; readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string; readonly borne: number }
   /** (Étape 7) Scène d'un format de fabricant : unité et axe vertical confirmés par l'utilisateur. */
-  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement };
+  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement }
+  | { readonly genre: "reference"; readonly lecture: LectureScene; readonly borne: number };
 
 export type MessageImport =
   | { readonly genre: "etalon"; readonly trianglesParSeconde: number }
@@ -27,6 +28,7 @@ export type MessageImport =
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
   | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly ms: number }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number; readonly bilan?: BilanAllegement }
+  | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "erreur"; readonly code: string; readonly message: string };
 
 /** Gaufre de n × n cases, deux triangles par case (aucune fusion : cas le plus lent). */
@@ -50,7 +52,7 @@ export function etalonner(): number {
   return Math.round((g.triangles.length / 3 / ms) * 1000);
 }
 
-const porte = self as unknown as { onmessage: ((e: MessageEvent<DemandeImport>) => void) | null; postMessage(m: MessageImport): void };
+const porte = self as unknown as { onmessage: ((e: MessageEvent<DemandeImport>) => void) | null; postMessage(m: MessageImport, transfer?: Transferable[]): void };
 const envoyer = (m: MessageImport): void => porte.postMessage(m);
 
 async function lireFbx(donnees: Uint8Array) {
@@ -72,8 +74,12 @@ porte.onmessage = async (e) => {
       envoyer({genre:"fbx-lu",lecture:await lireFbx(d.donnees)});
       return;
     }
-    if (d.genre === "scene") {
-      const l = d.lecture ?? (d.format === "fbx" ? await lireFbx(d.donnees) : lireScene(d.format, await deplierSiZip(d.donnees)));
+    if (d.genre === "scene" || d.genre === "reference") {
+      const l = d.genre === "reference" ? d.lecture
+        : d.lecture ?? (d.format === "fbx" ? await lireFbx(d.donnees) : lireScene(d.format, await deplierSiZip(d.donnees)));
+      // Le serveur a déjà converti les sommets et les poses du STEP en mètres dans le repère Z haut.
+      const echelle = d.genre === "reference" ? 1 : d.echelle;
+      const axe = d.genre === "reference" ? "z" : d.axe;
       const total = l.objets.reduce((n, o) => n + o.triangles.length / 3, 0);
       envoyer({ genre: "lu", triangles: total, echelleFichier: l.uniteFichier });
       if (total > d.borne) {
@@ -82,7 +88,7 @@ porte.onmessage = async (e) => {
       }
       const t0 = performance.now();
       let dernier = 0;
-      const scene = construireScene(l, d.echelle, d.axe, (fait, tot) => {
+      const construite = construireScene(l, echelle, axe, (fait, tot) => {
         const maintenant = performance.now();
         if (maintenant - dernier > 80 || fait === tot) {
           dernier = maintenant;
@@ -90,12 +96,19 @@ porte.onmessage = async (e) => {
         }
       });
       // F15, lot 2 : alléger à l'import (réduction de chaque objet sous l'écart admis), dans le même travailleur.
-      if (d.alleger) {
-        const a = allegerScene(scene, d.alleger);
-        envoyer({ genre: "fini-scene", scene: a.scene, echelle: d.echelle, ms: performance.now() - t0, bilan: a.bilan });
+      if (d.genre === "reference") {
+        // Cette Planche de calcul ne sort jamais du travailleur. La pose réelle ne crée qu'une référence verrouillée.
+        const temporaire = poserScene(modeleVide(), construite, 1);
+        const { positions, triangles } = positionsReference(maillagesPlanche(temporaire.modele));
+        porte.postMessage({ genre: "fini-reference", positions, triangles, objets: temporaire.objets, ignores: temporaire.ignores }, positions.buffer instanceof ArrayBuffer ? [positions.buffer] : []);
         return;
       }
-      envoyer({ genre: "fini-scene", scene, echelle: d.echelle, ms: performance.now() - t0 });
+      if (d.alleger) {
+        const allegement = allegerScene(construite, d.alleger);
+        envoyer({ genre: "fini-scene", scene: allegement.scene, echelle, ms: performance.now() - t0, bilan: allegement.bilan });
+        return;
+      }
+      envoyer({ genre: "fini-scene", scene: construite, echelle, ms: performance.now() - t0 });
       return;
     }
     const lu = lireMaillages(d.format, typeof d.donnees === "string" ? d.donnees : await deplierSiZip(d.donnees));

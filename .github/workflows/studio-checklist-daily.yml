@@ -30,6 +30,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # test-fadi-dashboard.py contrôle la syntaxe JS avec `node` : absent des runners auto-hébergés (seules les images
+      # GitHub l'ont d'office), d'où son installation explicite.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Tests sans réseau
         run: |
           python3 scripts/test-update-studio-daily.py -v
@@ -40,7 +45,8 @@ jobs:
   daily_snapshot:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: verify
-    runs-on: ubuntu-latest
+    # Relevé quotidien, ni prioritaire ni bloquant (planifié ou à la demande, hors PR) : runner choisi par CI_RUNNER.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: write
