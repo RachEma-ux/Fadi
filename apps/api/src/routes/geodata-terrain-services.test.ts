@@ -151,6 +151,7 @@ describe("services numériques du terrain (TER-04)", () => {
     const r = await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 1 });
     expect(r.status).toBe(200);
     const p = r.body;
+    expect(p.recu).toBeUndefined();
     expect(p.transitions.map((t: { de: string | null; vers: string | null }) => [t.de, t.vers])).toEqual([[a, b], [b, null]]);
     expect(p.transitions[0].chainage).toBeGreaterThan(14);
     expect(p.transitions[0].chainage).toBeLessThan(16);
@@ -161,6 +162,31 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(pa.altitude).toBeCloseTo(zA(2662507), 2);
     expect(p.sources.map((s: { versionId: string }) => s.versionId)).toEqual([a, b]);
     expect((await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 0.0001 })).status).toBe(400);
+  });
+
+  it("profil imposé : le reçu ne cite que les lectures du dérivé demandé, y compris zéro", async () => {
+    const u = await compte("profil-recu@example.test");
+    await jeu("test-recu-fine", A);
+    const versionId = await jeu("test-recu-grossiere", { ...B, valeur: () => 0 });
+    const { empreinte } = (await pool.query<{ empreinte: string }>(
+      "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
+      [versionId])).rows[0]!;
+    const ligne = await Promise.all([lonLat(2662505, 1210492), lonLat(2662518, 1210492)]);
+    const envoyer = (options: object) => u.post(`${API}/profil`).send({ ligne, pas: 0.5, ...options });
+    const { body } = await envoyer({ versionId, empreinte }).expect(200);
+    expect(body.sources.map((s: { versionId: string }) => s.versionId)).toEqual([versionId]);
+    expect(body.points[0]).toMatchObject({ altitude: null, source: null });
+    expect(body.lacunes).toHaveLength(1);
+    expect(body.recu).toMatchObject({ versionId, empreinte, droits: { calcul: "autorise", consultation: "autorise" } });
+    expect(body.recu.echantillons).toEqual(body.points.filter((p: { altitude: number | null }) => p.altitude !== null));
+    expect(body.recu.echantillons[0]).toMatchObject({ altitude: 0, source: versionId, interpolee: true });
+    await envoyer({ versionId }).expect(400);
+    await envoyer({ empreinte }).expect(400);
+    await envoyer({ versionId, empreinte: "incorrecte" }).expect(400);
+    await envoyer({ versionId: "absente", empreinte }).expect(404);
+    await envoyer({ versionId, empreinte: "0".repeat(64) }).expect(409);
+    await envoyer({ versionId, empreinte, produit: "MNS" }).expect(409);
+    await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(422);
   });
 
   it("statistiques dans le polygone réel : le trou est exclu ; couverture partielle mesurée", async () => {
