@@ -790,10 +790,26 @@ try {
         pied: dedans("[data-planche-pied]"), mesures: dedans("[data-planche-pied] input"), colonneDedans: dedans(".planche-colonne"),
         // Barre de gauche et colonne entières, sans défilement : aucun outil ni panneau caché.
         entieres: [".planche-outils", ".planche-colonne"].every((sel) => { const e = r.querySelector(sel); return e && e.scrollHeight <= e.clientHeight + 1; }),
+        outilsEntiers: (() => { const e = r.querySelector(".planche-outils"); return !!e && e.scrollHeight <= e.clientHeight + 1; })(),
+        // Décision du coordinateur (#821, 20.12) : au-delà de 19 icônes, la colonne défile en téléphone couché (cases de
+        // 44 px, minimum tactile). On vérifie alors qu'elle défile et que sa dernière icône est atteignable.
+        colonneDefileJusquauBout: (() => {
+          const c = r.querySelector(".planche-colonne");
+          const icones = c ? [...c.querySelectorAll("[data-planche-panneau-icone]")] : [];
+          const derniere = icones[icones.length - 1];
+          if (!c || !derniere || c.scrollHeight <= c.clientHeight + 1 || getComputedStyle(c).overflowY === "hidden") return false;
+          const avant = c.scrollTop;
+          c.scrollTop = c.scrollHeight;
+          const bc = c.getBoundingClientRect(), bd = derniere.getBoundingClientRect();
+          const atteinte = bd.top >= bc.top - 1 && bd.bottom <= bc.bottom + 1;
+          c.scrollTop = avant;
+          return atteinte;
+        })(),
       };
     });
+    const couche = mesure.vue[0] > mesure.vue[1];
     check(`${nom} : la Planche remplit exactement l'écran, rien ne déborde`, Math.abs(mesure.planche[0] - mesure.vue[0]) <= 1 && Math.abs(mesure.planche[1] - mesure.vue[1]) <= 1 && !mesure.deborde, JSON.stringify(mesure));
-    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne avec libellés, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.libelles && mesure.pied && mesure.mesures && mesure.colonneDedans && mesure.entieres, JSON.stringify(mesure));
+    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne avec libellés, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.libelles && mesure.pied && mesure.mesures && mesure.colonneDedans && (couche ? mesure.outilsEntiers && (mesure.entieres || mesure.colonneDefileJusquauBout) : mesure.entieres), JSON.stringify(mesure));
     await d.page.screenshot({ path: join(OUT, `sandbox-${nom.replaceAll(" ", "-").normalize("NFD").replace(/[^\w-]/g, "")}.png`) });
     // Le chevron de la colonne se comporte comme dans la page : caché, puis paru au toucher de la colonne.
     const vuChevron = () => rd.locator("[data-planche-colonne-bascule]").evaluate((k) => getComputedStyle(k).visibility === "visible");
