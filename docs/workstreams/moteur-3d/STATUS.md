@@ -1,10 +1,14 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-07 (UTC).
+Mis à jour : 2026-12-19 (UTC).
 
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## CE-04, Voie B · Worker OCCT commun (19.12.2026)
+
+- **Tranche 1 vérifiée sur son périmètre.** [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md). Build et typecheck verts, recettes Atelier 14/14 et Studio 27/27 sur `660412f2`. Le cycle global reste ouvert après les échecs de durée. Le client commun attend le cadrage suivant. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875592251)
 
 ## CE-04, Voie B : lot B4 (7.12.2026)
 
