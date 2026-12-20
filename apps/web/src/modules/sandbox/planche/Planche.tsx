@@ -869,7 +869,7 @@ import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
 import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
-import { COMMANDES_DEUX_TEMPS, OUTILS_TROIS_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { REGISTRE_COMMANDES, COMMANDES_DEUX_TEMPS, OUTILS_TROIS_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { useNavigationBarre } from "../navigation-barre";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
@@ -896,6 +896,7 @@ import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParois, type MotifRefusAffiche, SectionConstructions, SectionParois, SectionZonesThermiques, couleurZone, nomParoi } from "./panneau-zones-thermiques";
 import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
+import { PanneauChiffrage } from "./panneau-chiffrage";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauChantierFeuille } from "./panneau-chantier-feuille";
@@ -1255,7 +1256,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "chiffrage" | "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1807,6 +1808,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // conflit, bandeau de refus).
   const [etatsServeur, setEtatsServeur] = useState<Readonly<Record<string, EtatServeur>>>({});
   const etatServeur: EtatServeur = etatsServeur[indexPlanches.courante] ?? { genre: "inconnu" };
+  // Une synchronisation temporaire ne doit pas effacer les affectations en cours.
+  // Le serveur relit la version et l’incarnation exactes, donc l’ancienne preuve ne vaut jamais pour un dessin avancé.
+  const sourceChiffrageRef = useRef<{ planche: string; version: number; incarnation: string } | null>(null);
+  if (etatServeur.genre === "enregistre" && etatServeur.incarnation) {
+    sourceChiffrageRef.current = { planche: indexPlanches.courante, version: etatServeur.version, incarnation: etatServeur.incarnation };
+  } else if (sourceChiffrageRef.current?.planche !== indexPlanches.courante ||
+    (etatServeur.genre !== "envoi" && etatServeur.genre !== "attente")) {
+    sourceChiffrageRef.current = null;
+  }
   const editionAgentsRef = useRef<EtatServeur>(etatServeur);
   editionAgentsRef.current = etatServeur;
   const suiviRef = useRef<{ suivi: SuiviServeur | null; ecriture: Promise<void> }>({ suivi: null, ecriture: Promise.resolve() });
@@ -1821,6 +1831,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
   const synchroRef = useRef<ReturnType<typeof creerSynchroServeur> | null>(null);
+  const empreinteEnCoursRef = useRef(new Map<string, Promise<void>>());
   /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
   const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
   const [synchro] = useState(() => {
@@ -1836,7 +1847,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
       envoye: (id, nom, modele) => {
-        void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        const preuve = empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        empreinteEnCoursRef.current.set(id, preuve);
+        const fini = () => { if (empreinteEnCoursRef.current.get(id) === preuve) empreinteEnCoursRef.current.delete(id); };
+        void preuve.then(fini, fini);
         // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
         versionsCompteRef.current?.signaler(id);
       },
@@ -6974,7 +6988,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const varianteCourante = variantes.find((v) => v.active) ?? null;
   const [erreurVariante, setErreurVariante] = useState<string | null>(null);
   const [apercuVariante, setApercuVariante] = useState<ApercuRetenir | null>(null);
+  const modeleCompareRef = useRef<Modele | null>(null);
   const [comparatifVariantes, setComparatifVariantes] = useState<readonly ColonneComparatif[] | null>(null);
+  const [sourceComparaisonVerifiee, setSourceComparaisonVerifiee] = useState<{ planche: string; version: number; incarnation: string } | null>(null);
+  const modeleCompare = modeleCompareRef.current;
+  const versionCompare = etatServeur.genre === "enregistre" ? etatServeur.version : null;
+  const incarnationCompare = etatServeur.genre === "enregistre" ? etatServeur.incarnation : null;
+  useEffect(() => {
+    setSourceComparaisonVerifiee(null);
+    if (!comparatifVariantes || !modeleCompare || !versionCompare || !incarnationCompare || readOnly || sessionUi !== null) return;
+    const planche = indexPlanches.courante, nom = nomAffiche(plancheDe(indexRef.current, planche)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
+    let annule = false;
+    void (async () => {
+      const [empreinte] = await Promise.all([empreinteDessin(modeleCompare, nom), empreinteEnCoursRef.current.get(planche)]);
+      const suivi = await lireSuivi();
+      if (suivi.versions[planche] === versionCompare && suivi.empreintes?.[planche] === empreinte &&
+        !annule && histRef.current.present.modele === modeleCompare && indexRef.current.courante === planche) {
+        setSourceComparaisonVerifiee({ planche, version: versionCompare, incarnation: incarnationCompare });
+      }
+    })().catch(() => undefined);
+    return () => { annule = true; };
+  // lireSuivi s'appuie sur une ref stable ; la preuve est revérifiée sur tout changement de version/l'état d'enregistrement.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparatifVariantes, modeleCompare, versionCompare, incarnationCompare, indexPlanches.courante, readOnly, sessionUi]);
+
   const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id]).length])), [variantes, hist.present.modele]);
   const operationVariante = (nom: string, r: { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: string }) => {
     if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}` as "planche.variantes.erreur.nom"));
@@ -9390,7 +9427,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setPanneau("variantes");
       return operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)));
     }
-    if (id === "comparer-variantes") return setComparatifVariantes(comparerVariantes(histRef.current.present.modele));
+    if (id === "comparer-variantes") {
+      modeleCompareRef.current = histRef.current.present.modele;
+      return setComparatifVariantes(comparerVariantes(modeleCompareRef.current));
+    }
     if (id === "supprimer-variante" || id === "retenir-variante") {
       const v = varianteActive(histRef.current.present.modele);
       if (!v) return setErreurVariante(t("planche.variantes.erreur.base"));
@@ -16286,11 +16326,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   executerObjetRef.current = executerObjet;
 
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
+  const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
         ...COMMANDES_OBJETS.map((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
         }),
+        { id: commandeChiffrage.id, picto: commandeChiffrage.picto, nom: t(commandeChiffrage.libelle),
+          raccourci: commandeChiffrage.raccourci, motif: null, executer: () => setPanneau(panneau === "chiffrage" ? null : "chiffrage") },
         // Objets O-2 : Fermer / Fermer tout, grisés hors d'un groupe ou d'un composant.
         ...COMMANDES_CONTEXTE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: dans === undefined ? t("planche.contexte.motif") : null, executer: () => fermerContexte(c.id) })),
         // Objets O-2 : Détacher le lien (EX-UI-06), grisé sans surface liée sélectionnée.
@@ -17006,10 +17049,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </aside>}
           {!fermetureVolumeProvisoire && dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
           {outilId === "rampe" && <ProfilRampe modele={hist.present.modele} calcul={vue.rampe?.calcul ?? null} pente={vue.rampe?.pente ?? 0} arrivee={arriveeRampe} ecrire={ecrireMetres} />}
-          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
+          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} onComparer={() => executerNiveau("comparer-variantes")} />}
           {comparatifVariantes && (
             <ComparerVariantes
               colonnes={comparatifVariantes}
+              sourceChiffrage={!readOnly && sessionUi === null && modeleCompare === hist.present.modele &&
+                sourceComparaisonVerifiee?.planche === indexPlanches.courante && sourceComparaisonVerifiee.version === versionCompare &&
+                sourceComparaisonVerifiee.incarnation === incarnationCompare ? sourceComparaisonVerifiee : null}
               visuel={<ComparaisonDocumentaireUi modele={hist.present.modele} variantes={variantes}/>}
               picto={COMMANDE_VARIANTES.picto}
               onExporter={() => telechargerFichier(new Blob([csvComparatif(comparatifVariantes)], { type: "text/csv;charset=utf-8" }), t("planche.variantes.comparer.fichier"))}
@@ -19082,6 +19128,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   })()}
                 />
               </>
+            )}
+            {panneau === "chiffrage" && (
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
+                source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metres" && metreCourant && (
               <PanneauMetres
