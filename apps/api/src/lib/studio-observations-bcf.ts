@@ -128,10 +128,12 @@ export async function importerObservationsBcf(scope: StudioScope, actorId: strin
     // première observation qui le porte, les suivantes sortent sous leur GUID dérivé (deux contextes tiers au même H/V).
     let natives: { issueId: string; guid: string; contexte: string }[] = [];
     if (contexte === notreContexte && lignes.length) {
-      const dates = new Map((await tx.select({ id: studioComments.id, createdAt: studioComments.createdAt }).from(studioComments)
-        .where(inArray(studioComments.id, lignes.map((o) => o.commentId)))).map((c) => [c.id, c.createdAt]));
-      const instant = (id: string) => { const d = dates.get(id); return d ? new Date(d).getTime() : Number.POSITIVE_INFINITY; };
-      const ordre = [...lignes].sort((a, b) => instant(a.commentId) - instant(b.commentId) || (a.commentId < b.commentId ? -1 : a.commentId > b.commentId ? 1 : 0));
+      // Même tri SQL que l'export (date en microsecondes puis identifiant, collation de la base), jamais de retri JS :
+      // Date.getTime() perd les microsecondes (revue Codex C #825 7884679523).
+      const rang = new Map((await tx.select({ id: studioComments.id }).from(studioComments)
+        .where(inArray(studioComments.id, lignes.map((o) => o.commentId))).orderBy(asc(studioComments.createdAt), asc(studioComments.id))).map((c, i) => [c.id, i]));
+      const position = (id: string) => rang.get(id) ?? Number.POSITIVE_INFINITY;
+      const ordre = [...lignes].sort((a, b) => position(a.commentId) - position(b.commentId));
       const reserves = new Set(lignes.map((o) => studioGuidBcf(o.issueId)));
       natives = ordre.flatMap((o) => {
         const origine = (o.refs ?? []).find((r) => r.liaison?.version === 1);

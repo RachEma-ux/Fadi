@@ -20,7 +20,8 @@ import express from "express";
 import request from "supertest";
 import { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioIfcGuid, studioLireBcf, studioSujetsBcf } from "@parcours/atelier-model";
 import { studioRouter } from "./studio.js";
-import { initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
+import { banc, initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
+import { studioComments } from "../db/schema.js";
 import { bcfCompresse } from "../testing/bcf-compresse.js";
 
 const app = express();
@@ -52,6 +53,44 @@ async function commande(commands: unknown[]): Promise<string> {
 const BOITE = { toolId: "studio.solide.boite", params: { id: "b1", type: "box", placement: { origin: { x: 0, y: 0, z: 0 }, rotation: 0 }, width: 2, depth: 1, height: 3 } };
 const VUE_COUPE = { nom: "Coupe AA", niveau: { repere: "local-3d", z: 1 }, cadrage: { xMin: -1, yMin: -1, xMax: 5, yMax: 5 }, echelle: 50, styles: { trait: "fort", hachure: "diagonale" }, annotations: [{ id: "a1", type: "texte", position: { x: 0.5, y: 0.5 }, texte: "Local" }] };
 const FEUILLE = { number: "D-01", title: "Détail", format: "A4", orientation: "portrait", scale: 20 };
+
+const deuxTiers = async (datesInversees: boolean) => {
+    const h = studioGuidBcf("tiers-partage-h");
+    const vue = { guid: studioGuidBcf("tiers-partage-vue"), composants: [studioIfcGuid("tiers|partage")], camera: {
+      type: "perspective" as const, position: { x: 7, y: 8, z: 9 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 45,
+    } };
+    const archive = (projet: string, titre: string) => Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: "tiers-" + projet, guidOrigine: h, titre, description: "Projet " + projet, statut: "Open",
+      categorie: "coordination", gravite: null, creeLe: "2026-10-27T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
+    }]), { id: projet, nom: projet })).toString("base64");
+    const a = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-a", "Tiers A") }))["crees"];
+    const b = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-b", "Tiers B") }))["crees"];
+    expect([a, b].map((c) => c.length)).toEqual([1, 1]);
+    if (datesInversees) {
+      // Ordre de la base (celui de l'export) différent d'un retri JS par Date : l'import ne doit pas retrier
+      // (revue Codex C #825 7884679523, microsecondes perdues par Date.getTime()).
+      const notes = banc.lignes.get(studioComments)!;
+      const [na, nb] = notes.slice(-2);
+      na!["createdAt"] = new Date("2026-12-20T10:00:00.124Z");
+      nb!["createdAt"] = new Date("2026-12-20T10:00:00.123Z");
+    }
+    const zip = async () => {
+      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+      return exp.body as Buffer;
+    };
+    const relu = await studioLireBcf(new Uint8Array(await zip()));
+    const guidA = relu.sujets.find((x) => x.titre === "Tiers A")?.guid;
+    const guidB = relu.sujets.find((x) => x.titre === "Tiers B")?.guid;
+    expect([guidA, guidB]).toEqual([h, studioGuidBcf(b[0]["issueId"])]);
+    const avant = relu.sujets.length;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: (await zip()).toString("base64") });
+      expect(r["crees"]).toEqual([]);
+      const reconnus = new Map((r["reconnus"] as { guid: string; issueId: string }[]).map((x) => [x.guid, x.issueId]));
+      expect([reconnus.get(guidA!), reconnus.get(guidB!)]).toEqual([a[0]["issueId"], b[0]["issueId"]]);
+      expect((await studioLireBcf(new Uint8Array(await zip()))).sujets).toHaveLength(avant);
+    }
+  };
 
 describe("EX-075 — vues de coupe enregistrées (API)", () => {
   it("EX-075 [+] API : la vue enregistrée garde révision, niveau, cadrage, échelle, styles et annotations ; périmée après une nouvelle révision, rebasée explicitement", async () => {
@@ -232,35 +271,9 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     }
   });
 
-  it("LOD-5 Studio : deux projets tiers au même H/V, chaque observation est reconnue sous le GUID qu'elle a réellement exporté", async () => {
-    const h = studioGuidBcf("tiers-partage-h");
-    const vue = { guid: studioGuidBcf("tiers-partage-vue"), composants: [studioIfcGuid("tiers|partage")], camera: {
-      type: "perspective" as const, position: { x: 7, y: 8, z: 9 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 45,
-    } };
-    const archive = (projet: string, titre: string) => Buffer.from(studioExporterBcf(studioSujetsBcf([{
-      issueId: "tiers-" + projet, guidOrigine: h, titre, description: "Projet " + projet, statut: "Open",
-      categorie: "coordination", gravite: null, creeLe: "2026-10-27T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
-    }]), { id: projet, nom: projet })).toString("base64");
-    const a = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-a", "Tiers A") }))["crees"];
-    const b = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-b", "Tiers B") }))["crees"];
-    expect([a, b].map((c) => c.length)).toEqual([1, 1]);
-    const zip = async () => {
-      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
-      return exp.body as Buffer;
-    };
-    const relu = await studioLireBcf(new Uint8Array(await zip()));
-    const guidA = relu.sujets.find((x) => x.titre === "Tiers A")?.guid;
-    const guidB = relu.sujets.find((x) => x.titre === "Tiers B")?.guid;
-    expect([guidA, guidB]).toEqual([h, studioGuidBcf(b[0]["issueId"])]);
-    const avant = relu.sujets.length;
-    for (let cycle = 0; cycle < 3; cycle++) {
-      const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: (await zip()).toString("base64") });
-      expect(r["crees"]).toEqual([]);
-      const reconnus = new Map((r["reconnus"] as { guid: string; issueId: string }[]).map((x) => [x.guid, x.issueId]));
-      expect([reconnus.get(guidA!), reconnus.get(guidB!)]).toEqual([a[0]["issueId"], b[0]["issueId"]]);
-      expect((await studioLireBcf(new Uint8Array(await zip()))).sujets).toHaveLength(avant);
-    }
-  });
+  it("LOD-5 Studio : deux projets tiers au même H/V, chaque observation est reconnue sous le GUID qu'elle a réellement exporté", () => deuxTiers(false));
+
+  it("LOD-5 Studio : deux projets tiers au même H/V, l'import suit l'ordre de la base (même tri SQL que l'export), jamais un retri par Date", () => deuxTiers(true));
 
   it("LOD-5 Studio : collision avec une preuve de révision valide, le sujet réexporté sous GUID dérivé garde sa provenance", async () => {
     const revision = await commande([BOITE]);
