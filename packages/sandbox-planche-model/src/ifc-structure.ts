@@ -33,7 +33,8 @@ import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, rel
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { traceBaie } from "./baies.js";
 import { dallesDuModele } from "./dalles.js";
-import { toituresDuModele } from "./toitures.js";
+import { toitureIntacte, toituresDuModele } from "./toitures.js";
+import { JEU_TOITURE_Q14 } from "./q14-toit.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
 import { donneesZones, limitesEspacesIfc, paroisDesLocaux } from "./zones-thermiques.js";
@@ -1097,6 +1098,22 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
       e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-extension|${id}|${x.extension}`)}',${hist},$,$,(#${p}),#${jeu})`);
       jeuxProprietes++;
     }
+  }
+  // Q14 : chaque toiture native intacte déclare son identité et ses paramètres (Fadi_Toiture) ; une toiture retouchée à la main
+  // n'en déclare aucun (ses paramètres ne décrivent plus sa géométrie).
+  for (const t of toituresDuModele(m)) {
+    const p = produits.get(t.occurrence);
+    if (p === undefined || !toitureIntacte(m, t)) continue;
+    const vs = [
+      e(`IFCPROPERTYSINGLEVALUE('Identifiant',$,IFCIDENTIFIER(${chaineIfc(t.id)}),$)`),
+      e(`IFCPROPERTYSINGLEVALUE('Occurrence',$,IFCIDENTIFIER(${chaineIfc(t.occurrence)}),$)`),
+      e(`IFCPROPERTYSINGLEVALUE('Type',$,IFCLABEL(${chaineIfc(t.type)}),$)`),
+      ...(t.pente === null ? [] : [e(`IFCPROPERTYSINGLEVALUE('PenteDegres',$,IFCREAL(${reel(t.pente)}),$)`)]),
+      e(`IFCPROPERTYSINGLEVALUE('Epaisseur',$,IFCPOSITIVELENGTHMEASURE(${reel(t.epaisseur)}),$)`),
+    ];
+    const jeu = e(`IFCPROPERTYSET('${guidIfc(`toiture|${t.id}`)}',${hist},'${JEU_TOITURE_Q14}',$,(${vs.map((v) => `#${v}`).join(",")}))`);
+    e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-toiture|${t.id}`)}',${hist},$,$,(#${p}),#${jeu})`);
+    jeuxProprietes++;
   }
   // Classification (F16, lot 4) : une IfcClassification par table (nom + édition), une IfcClassificationReference par
   // code et par définition, rattachée à ses occurrences ; tout vient de la Planche (aucun appel au serveur).
