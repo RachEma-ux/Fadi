@@ -610,7 +610,9 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   const estMur = (o: Contexte["occurrences"][Id]) => murs.has(o.id) || definitionsMurs.has(o.definition) || m.definitions[o.definition]?.provenanceMetre === "mur";
   // Copie d'un mur entier (revues Codex #835) : le genre « mur » ne se déduit que pour une occurrence dont la définition
   // est celle d'un mur posé encore présent, où qu'il soit rangé (parent entier attesté). Il ne s'infère jamais d'un
-  // enfant de provenance mur : une couche détachée, même rangée dans une autre, n'est pas un mur entier.
+  // enfant de provenance mur : une couche détachée, même rangée dans une autre, n'est pas un mur entier. Cette preuve
+  // est indépendante de `dansMur` (provenance héritée, qui protège les surfaces) : une copie entière rangée sous une
+  // couche détachée reste un mur ; les affectations concurrentes parent/enfant relèvent de la garde du classement.
   const definitionsMursEntiers = new Set<Id>();
   const estMurEntier = (definition: Id): boolean => definitionsMursEntiers.has(definition);
   function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
@@ -649,7 +651,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
     // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur
     // (hors couches d'un mur déjà traversé) porte le genre « mur » (revue Codex #835).
-    const g = genres.get(o.id) ?? (!dansMur && estMur(o) && estMurEntier(o.definition) ? "mur" : undefined);
+    const g = genres.get(o.id) ?? (estMurEntier(o.definition) ? "mur" : undefined);
     objets.push({
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
@@ -668,13 +670,12 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
       murs.add(mur.occurrence);
       annotes.add(mur.occurrence);
     }
-    // Murs posés rangés dans des groupes : leurs occurrences sont cherchées dans tous les contextes.
+    // Murs posés rangés dans des groupes : un seul passage sur les occurrences de tous les contextes (budget débité
+    // par occurrence), sans croiser contextes et murs annotés (revue Codex C #835, coût).
     if (annotes.size) for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
-      engager(budget, 1);
-      for (const id of annotes) {
-        const o = c.occurrences[id];
-        if (o) definitionsMursEntiers.add(o.definition);
-      }
+      const occurrences = Object.values(c.occurrences);
+      engager(budget, 1 + occurrences.length);
+      for (const o of occurrences) if (annotes.has(o.id)) definitionsMursEntiers.add(o.definition);
     }
     for (const id of definitionsNativesMurs(m, n => engager(budget, n))) definitionsMurs.add(id);
     let parent = m.racine;

@@ -406,3 +406,29 @@ it("F11.4 : la copie d'un mur dont l'original est rangé dans un groupe garde le
   expect(murs).toHaveLength(2);
   expect(murs.map(o => o.chemin.at(-1)).sort()).toEqual([original, copie].sort());
 });
+
+it.each([false, true])("F11.4 : une copie entière rangée sous une couche détachée garde le genre « mur » (revue Codex C #835, témoin combiné, couches=%s)", couches => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    ...(couches ? { couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }] } : {}),
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const a = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const avecB = copier(r.modele, [a], v3(8, 0, 0)).modele;
+  const b = Object.keys(avecB.racine.occurrences).find(x => x !== a)!;
+  const autre = poserMurs(avecB, [[v3(0, 8, 0), v3(4, 8, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }],
+  });
+  if (!autre.ok) throw Error(autre.erreur);
+  const occAutre = autre.modele.annotations!.murs![autre.ids[0]!]!.occurrence;
+  const avant = new Set(Object.keys(autre.modele.racine.occurrences));
+  const e = eclater(autre.modele, occAutre).modele;
+  const [g, d] = Object.keys(e.racine.occurrences).filter(x => !avant.has(x));
+  const base = effacerEntites(e, [d!]).modele;
+  const murs = (m: Modele) => {
+    const inv = inventorierOccurrencesMetrees(m, { portee: "tout" });
+    if (!inv.ok) throw Error("inventaire");
+    return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.at(-1)).sort();
+  };
+  expect(murs(base)).toEqual([a, b].sort());
+  expect(murs(deplacerVersContexte(base, [b], g!).modele)).toEqual([a, b].sort());
+});
