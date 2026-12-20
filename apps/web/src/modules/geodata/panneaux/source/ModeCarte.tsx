@@ -10,13 +10,14 @@ type CouchePourCarte = CoucheReluePourPresentation & Pick<CoucheRecue, "styleDef
  * version, est préservée telle quelle (choix de l'utilisateur), donc la version retenue n'y serait pas affichée.
  */
 export function couchesRetenuesRenduesCarte<Couche extends CoucheReluePourPresentation>(
-  natives: readonly Pick<CoucheComposee, "coucheId" | "versionId" | "visible">[],
+  natives: readonly (Pick<CoucheComposee, "coucheId" | "versionId" | "visible"> & { readonly opacite?: number })[],
   retenues: readonly ReferenceCoucheRetenue[],
   couchesRelues: readonly Couche[],
 ): Couche[] {
   return couchesRetenuesPourPresentation(retenues, couchesRelues, "carte").filter((couche) => {
     const native = natives.find((k) => k.coucheId === couche.id);
-    return !native || (native.versionId === couche.version.id && native.visible);
+    // Une entrée native à 0 % d'opacité n'affiche rien : elle compte comme masquée (revue Codex C #832).
+    return !native || (native.versionId === couche.version.id && native.visible && (native.opacite ?? 1) > 0);
   });
 }
 

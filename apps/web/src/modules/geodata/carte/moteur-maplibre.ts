@@ -12,6 +12,7 @@ import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { sourceARecreer } from "./source-couche";
 import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
 
 setWorkerUrl(urlWorker);
@@ -256,6 +257,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       const id = `${PREFIXE}${k.coucheId}`;
       if (d.rasters.has(k.coucheId)) {
         // Couche raster : tuiles d'image rendues par le serveur, seule l'opacité est réglable (symbologie de la couche).
+        // Type connu après coup (couche d'une ancienne édition relue hors du catalogue courant) : une source vectorielle
+        // déjà installée sous ce nom est recréée en raster (revue Codex C #832).
+        if (sourceARecreer(carte.getSource(id)?.type, true, sourcesRegroupees.get(id), false)) retirerRendus(id);
         if (!carte.getSource(id)) {
           carte.addSource(id, { type: "raster", tiles: [adresseRaster(k.coucheId)], tileSize: 256, minzoom: 0, maxzoom: 14 });
           carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest" } });
@@ -268,7 +272,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       // Points regroupés ou non (D-GD-40) : un changement de mode recrée la source et ses rendus. Une couche filtrée n'est
       // jamais regroupée : une grappe n'a pas de code et compterait des points écartés par le filtre.
       const regrouper = !!k.regrouper && !d.filtres.has(k.coucheId);
-      if (carte.getSource(id) && sourcesRegroupees.get(id) !== regrouper) retirerRendus(id);
+      if (sourceARecreer(carte.getSource(id)?.type, false, sourcesRegroupees.get(id), regrouper)) retirerRendus(id);
       if (!carte.getSource(id)) {
         sourcesRegroupees.set(id, regrouper);
         carte.addSource(id, { type: "vector", tiles: [adresseTuiles(k.coucheId, regrouper)], minzoom: 0, maxzoom: 14, promoteId: "code" });

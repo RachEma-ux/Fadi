@@ -64,7 +64,9 @@ try {
 
   // Retenir une couche publiée depuis « Couches publiées ».
   await panneau.locator("[data-gd-source-mode='publie']").click();
-  const couche = panneau.locator("[data-gd-couche-publiee]").first();
+  // Cas amorcé : viser le témoin publié ci-dessus, pas la première couche venue (revue Codex C #832).
+  const toutes = panneau.locator("[data-gd-couche-publiee]");
+  const couche = (amorcage ? toutes.filter({ has: page.locator("summary", { hasText: "Unités synthétiques (test)" }) }) : toutes).first();
   await couche.or(panneau.getByText("Aucune couche publiée accessible.", { exact: true })).first().waitFor();
   if (!(await couche.count())) {
     assert.ok(!amorcage, "Le jeu synthétique publié doit apparaître dans « Couches publiées »");
@@ -96,6 +98,8 @@ try {
   await page.screenshot({ path: join(OUT, "source-retenues-tableau.png") });
   // Cas amorcé : la version retenue est publiée et rendable, la Carte doit être exercée (pas de réussite annoncée sans elle).
   const amorce = process.env.GEODATA_AMORCAGE === "1";
+  // Attendre le moteur prêt (bouton Carte activé) avant de sonder : MapLibre démarre après le Tableau.
+  if (amorce) await page.waitForFunction(() => !document.querySelector("[data-gd-presentation-mode='carte']")?.hasAttribute("disabled"), null, { timeout: 30000 });
   if (amorce) assert.equal(await mode("carte").isDisabled(), false, "Carte disponible pour la version amorcée");
   let carteExercee = false;
   if (!(await mode("carte").isDisabled())) {
