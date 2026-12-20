@@ -120,12 +120,18 @@ try {
     const geometrie = await form.evaluate(el => {
       const axes = [...el.querySelectorAll("input")];
       return {
+        lisible: axes.every(a => {
+          const ctx=document.createElement("canvas").getContext("2d");
+          const style=getComputedStyle(a);ctx.font=style.font;
+          const largeur=a.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+          return a.scrollWidth<=a.clientWidth && ctx.measureText(a.value).width+2<=largeur;
+        }),
         ligne: new Set(axes.map(a => a.offsetTop)).size === 1,
         dessus: axes.every(a => a.closest("label").getBoundingClientRect().top < a.getBoundingClientRect().top),
         hauteur: Math.min(...[...el.querySelectorAll("button, input, select")].map(a => a.offsetHeight)),
       };
     });
-    if (!geometrie.ligne || !geometrie.dessus || geometrie.hauteur < 44) ecarts.push({width,geometrie});
+    if (!geometrie.lisible || !geometrie.ligne || !geometrie.dessus || geometrie.hauteur < 44) ecarts.push({width,geometrie});
     const rotation = await page.locator("[data-planche-transformation-rotation]").innerText();
     if (rotation.split("°").length !== 4) ecarts.push({width,rotation});
     await axe("x").fill("abc");

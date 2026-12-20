@@ -1,6 +1,6 @@
 import {describe,expect,it} from "vitest";
 import {arrondirPasObjet, epaisseurPasObjet, lireTransformationObjet, poserPositionObjet, reinitialiserTransformationObjet} from "./transformations-objet.js";
-import {lireModelePlanche, matriceChemin} from "./index.js";
+import {lireModelePlanche, matriceChemin, mettreAEchelle} from "./index.js";
 import {v3} from "./vecteur.js";
 const ident=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
 const parent=[0,-2,0,5,3,0,0,-1,0,0,4,2,0,0,0,1];
@@ -99,4 +99,21 @@ describe("F05.4 : mêmes gardes pour la lecture, XYZ et les deux réinitialisati
       });
     }
   }
+});
+
+it("F05.4 conserve un objet réduit deux fois et distingue son échelle de la singularité",()=>{
+  const origine=v3(1,2,3);
+  let m=fixture();
+  for(let i=0;i<2;i++)m=mettreAEchelle(m,["o5"],origine,.01).modele;
+  const lu=lireModelePlanche(JSON.parse(JSON.stringify(m)))!;
+  expect(lu).toBeTruthy();
+  for(const repere of ["parent","modele"] as const){
+    expect(lireTransformationObjet(lu,"o5",[],repere)).toMatchObject({editable:true,motif:null,reinitialiserEchelle:true});
+    const r=poserPositionObjet(lu,"o5",[],repere,v3(2,2,3));
+    if(!r.ok)throw Error(r.motif);
+    expect(lireTransformationObjet(r.modele,"o5",[],repere)?.position.x).toBeCloseTo(2,12);
+  }
+  const r=reinitialiserTransformationObjet(lu,"o5",[],"echelle");
+  if(!r.ok)throw Error(r.motif);
+  expect(lireTransformationObjet(r.modele,"o5",[],"parent")?.reinitialiserEchelle).toBe(false);
 });
