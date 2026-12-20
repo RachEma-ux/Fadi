@@ -8,8 +8,11 @@
  * - la scène ajoutée devient le plan 3, badge « Scène » ; rouverte, la liste la dit « déjà dans le parcours (plan 3) » ;
  * - Monter la remonte au plan 2 ; Retirer enlève « Vue d'ensemble » ; rien n'est écrit dans la Planche avant
  *   « Accepter » ; Accepter écrit arrivée, scène, local en un pas ;
+ * - « Recalculer » avec une scène ajoutée ouvre une confirmation en ligne « Recalculer retire 1 scène ajoutée »
+ *   (Confirmer, Annuler) ; Annuler garde le parcours ;
  * - après rechargement, le parcours est relu ; le lecteur (Maj+M, A) montre le plan 2 sous le nom de la scène ;
- * - en anglais sur téléphone (390 × 844) : badge et liste traduits, liste tenue dans l'écran ;
+ * - en anglais sur téléphone (390 × 844) : badge, liste et confirmation de « Recalculer » traduits, liste tenue dans
+ *   l'écran ;
  * - aucune erreur JavaScript ; le compte jetable est supprimé à la fin. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-designer-presentation node apps/web/e2e/planche-designer-presentation.mjs
@@ -155,6 +158,23 @@ try {
   await liste.waitFor({ state: "detached" });
   check("Échap ferme la liste", true);
 
+  // --- Recalculer avec une scène ajoutée : confirmation en ligne, Annuler garde le parcours ---------------------------
+  const recalculer = panneau.locator(".planche-plan-de-vol-barre [data-planche-commande='recalculer-plan-de-vol']");
+  await recalculer.click();
+  const confirmation = panneau.locator("[data-planche-vol-recalcul-confirmation]");
+  await confirmation.waitFor();
+  check(
+    "Recalculer : confirmation en ligne « Recalculer retire 1 scène ajoutée », Confirmer et Annuler",
+    ((await confirmation.locator("p").textContent()) ?? "") === "Recalculer retire 1 scène ajoutée" &&
+      ((await confirmation.locator("[data-planche-vol-recalcul-confirmer]").textContent()) ?? "").trim() === "Confirmer" &&
+      ((await confirmation.locator("[data-planche-vol-recalcul-annuler]").textContent()) ?? "").trim() === "Annuler",
+    (await confirmation.textContent()) ?? "",
+  );
+  check("la confirmation ouverte ne change pas le parcours", (await panneau.locator("[data-planche-vol-plan]").count()) === 4);
+  await confirmation.locator("[data-planche-vol-recalcul-annuler]").click();
+  await confirmation.waitFor({ state: "detached" });
+  check("Annuler : la scène ajoutée reste le plan 3", (await panneau.locator("[data-planche-vol-plan]").count()) === 4 && ((await ligne3.textContent()) ?? "").includes("Vue jardin"), (await ligne3.textContent()) ?? "");
+
   // --- Monter, puis Retirer « Vue d'ensemble » -------------------------------------------------------------------------
   await ligne3.locator("[data-planche-commande='monter-plan-vol']").click();
   await page.waitForFunction(() => document.querySelector("[data-planche-vol-plan='2']")?.textContent?.includes("Vue jardin"));
@@ -229,6 +249,18 @@ try {
   await tel.screenshot({ path: `${OUT}/4-telephone-en.png` });
   await tel.keyboard.press("Escape");
   await listeEn.waitFor({ state: "detached" });
+  await panneauEn.locator(".planche-plan-de-vol-barre [data-planche-commande='recalculer-plan-de-vol']").click();
+  const confirmationEn = panneauEn.locator("[data-planche-vol-recalcul-confirmation]");
+  await confirmationEn.waitFor();
+  check(
+    "anglais : confirmation « Recalculating removes 1 added scene », Confirm et Cancel",
+    ((await confirmationEn.locator("p").textContent()) ?? "") === "Recalculating removes 1 added scene" &&
+      ((await confirmationEn.locator("[data-planche-vol-recalcul-confirmer]").textContent()) ?? "").trim() === "Confirm" &&
+      ((await confirmationEn.locator("[data-planche-vol-recalcul-annuler]").textContent()) ?? "").trim() === "Cancel",
+    (await confirmationEn.textContent()) ?? "",
+  );
+  await confirmationEn.locator("[data-planche-vol-recalcul-annuler]").click();
+  await confirmationEn.waitFor({ state: "detached" });
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
   check("compte jetable supprimé", await supprimerCompte(tel));
 } catch (e) {
