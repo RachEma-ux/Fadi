@@ -172,7 +172,7 @@ reproduisent (graine comprise) [A14, « Pose et refus »].
 
 | N° | Écart | Où | Traitement |
 |---|---|---|---|
-| E1 | Un contrôle peut déclarer `unite: "degres"` alors que le nœud `sinus` / `cosinus` passe sa valeur à `Math.sin` / `Math.cos`, qui lisent des radians | [SCH l. 14 et 138] | D5 : résultat faux ; correctif préalable à la fusion de F18.6, témoin rouge puis vert |
+| E1 | Un contrôle peut déclarer `unite: "degres"` alors que le nœud `sinus` / `cosinus` passe sa valeur à `Math.sin` / `Math.cos`, qui lisent des radians | [SCH l. 14 et 138] | D5 : résultat faux ; **corrigé** sur `claude/project-thread-6oy8qh-f18-angles` (témoin rouge `f2ba4c65`, vert `c2fa3e3c`), à fusionner avec F18.6 |
 | E2 | Aucun schéma ne porte de version d'algorithme distincte de sa version de format (`1` ou `2`) | [SCH l. 15-21] | D3 |
 | E3 | Deux producteurs de graphes coexistent : F18 (Planche) et les graphes de génération de l'Atelier P2-8 (`packages/atelier-model/src/automatisation/graphes.ts`) | — | D2 |
 | E4 | Les sources F18.6 et la fiche A14 ne sont pas sur `main` | branche `1sgn9b` | D6 |

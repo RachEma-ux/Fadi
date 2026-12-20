@@ -10,7 +10,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 - [`CONTRATS-GEOMETRIQUES.md`](CONTRATS-GEOMETRIQUES.md) : repère et unités, tolérances, entrées qualifiées, sortie éditable, reproductibilité, révision et engagement, refus, frontière du noyau 3D, appel par paquet ; chaque règle cite sa source. Adopté par le coordinateur (20.12, 22 h 34). Document seul (D1).
 - Preuves : relecture de `main@465f026c` et de la branche F18 `@bd087866` ; `node scripts/check-continuity.mjs`. Aucun code modifié.
-- Écart E1 ouvert (préalable à la fusion de F18.6).
+- Écart E1 corrigé sur la sous-branche F18 ; A14.1 et A14.2 livrés sur la même sous-branche (`74ea3d1e`) ; A14 clos à sa fusion ; A14.3 au backlog.
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 

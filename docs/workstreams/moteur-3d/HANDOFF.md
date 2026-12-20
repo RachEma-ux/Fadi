@@ -13,7 +13,8 @@ Mis à jour : 2026-12-20 (UTC).
 
 - Branche `claude/project-thread-6oy8qh` sur `main@465f026c` : [`CONTRATS-GEOMETRIQUES.md`](CONTRATS-GEOMETRIQUES.md) v1.0 (CG-1 à CG-9), adopté par le coordinateur le 20.12 (22 h 34, heure suisse), décisions D1-D6 ; bloquant d'A14 levé dans le plan V1 (§2).
 - Écart E1 (contrôle en degrés lu en radians par sinus / cosinus) : résultat faux, code seulement sur la branche F18 `claude/project-thread-1sgn9b-f18r-f236` ; correctif avec témoin rouge puis vert = préalable à la fusion de F18.6.
-- Prochaine action : PR documentaire au signal du fil « Relancer les travaux de Fadi ».
+- Suite le 20.12 : correctif E1, A14.1 (conformité, 9 témoins) et A14.2 (graine et version d'algorithme de la dispersion, paquet Site 1.9.2) sur la sous-branche `claude/project-thread-6oy8qh-f18-angles` (tête `74ea3d1e`, empilée sur la branche F18) ; A14.3 inscrit dans `TASKS.md`, décision à prendre.
+- Prochaine action : PR documentaire au signal du fil « Relancer les travaux de Fadi » ; la PR F18 part de la sous-branche.
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
