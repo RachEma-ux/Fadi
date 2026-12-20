@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, type Project } from "../../../lib/api";
 import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
-import { assistantClient as client, type DemandeAssistant } from "./assistant-client";
+import { assistantClient as client, ErreurAssistant, type DemandeAssistant, type ProjetAssistant } from "./assistant-client";
 import "./assistant-integre.css";
 
 type CleAssistant = Extract<CleMessage, `planche.agents.assistant.${string}`> extends `planche.agents.assistant.${infer Nom}` ? Nom : never;
@@ -23,7 +22,7 @@ function Chevron({ ouvert }: { ouvert: boolean }) {
 }
 const cout = (centimes: number) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centimes / 100);
 const message = (err: unknown) => {
-  const code = err instanceof ApiError ? err.code : "";
+  const code = err instanceof ErreurAssistant ? err.code : "";
   return tr(Object.hasOwn(erreursConnues, code) ? erreursConnues[code] ?? "erreur" : "erreur");
 };
 
@@ -42,7 +41,7 @@ export function SectionAssistantIntegre(props: Entree) {
 
 function Assistant({ planche, version, incarnation, lecture, rafraichirPropositions }: Entree) {
   const [etat, setEtat] = useState<Etat | null>(null);
-  const [projets, setProjets] = useState<Project[]>([]);
+  const [projets, setProjets] = useState<ProjetAssistant[]>([]);
   const [projet, setProjet] = useState("");
   const [texte, setTexte] = useState("");
   const [classe, setClasse] = useState<DemandeAssistant["classification"] | "">("");
