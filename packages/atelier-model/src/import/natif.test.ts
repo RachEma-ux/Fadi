@@ -188,3 +188,15 @@ it("Q08 · aucun des 120 poteaux indicatifs de P.118 n'est une section attestée
   expect(JSON.stringify(modele)).toBe(avant);
   expect(JSON.stringify(JEU)).toBe(source);
 });
+
+it("Q09 · conserve les deux populations de P.118, sans volume suppléé", () => {
+  const { modele } = importerModeleNatif(JEU);
+  const { rapport } = exporterIfc(modele, {
+    projet: { id: "temoin", code: "Q09", nom: "Témoin" }, revision: 1, horodatage: "2026-12-20T00:00:00Z",
+  });
+  const qualification = rapport.espacesPiecesQualifies;
+  expect(qualification).toMatchObject({ espacesDeclares: 45, piecesDessinees: 74 });
+  expect(qualification?.rapprochements.flatMap((r) => r.espacesIds)).toHaveLength(45);
+  expect(qualification?.rapprochements.flatMap((r) => r.piecesIds)).toHaveLength(74);
+  expect(qualification?.rapprochements.every((r) => r.volumeM3 === null)).toBe(true);
+});
