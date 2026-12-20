@@ -5,34 +5,44 @@ export const BUDGET_GDE = { dureeMs: 30000, objets: 20000, sommets: 500000, octe
 
 /** PostGIS, repère local LAEA en mètres. Aucun clipping dans le renderer, aucune simplification.
  * Une enveloppe en degrés peut exclure un segment rectiligne en LAEA.
- * On borne le stock complet puis on intersecte uniquement en LAEA. Un dépassement rejette le lot entier.
+ * Le budget porte sur les candidats en LAEA. Un dépassement rejette le lot entier.
  * Les intersections mixtes et contacts sont conservés, sans les compter comme surfaces. */
 export async function intersecter(db: Executeur, geom: string, projection: string, couches: string[]) {
   const { rows: [zone] } = await db.query(`WITH z AS (SELECT $1::geometry g)
     SELECT ST_Area(g) AS aire, ST_IsValid(g) AND NOT ST_IsEmpty(g) AND ST_SRID(g)=0
       AND ST_Dimension(g)=2 AND ST_MaxDistance(g, ST_Point(0,0)) <= 160000 AS valide,
       ST_Envelope(ST_Transform(ST_Segmentize(ST_Envelope(g),1000), $2::text,4326)) AS emprise,
+      ST_Envelope(ST_Transform(ST_Segmentize(ST_Expand(g,100),50), $2::text,4326)) AS recherche,
       PostGIS_Full_Version() AS moteur FROM z`, [geom, projection]);
   exiger(zone?.valide && Number.isFinite(zone.aire) && zone.aire > 0, "geometrie");
-  const params = [couches, zone.emprise];
-  // Domaine borné de la projection. Inclure une marge autour de l'enveloppe inverse segmentée.
+  // Enveloppe élargie de 100 m dans le plan de calcul et échantillonnée tous les 50 m.
+  // Le préfiltre inverse ne peut écarter que des points, hors franchissement de l’antiméridien.
+  // Pour les segments et les surfaces, tester directement la boîte projetée : un segment
+  // rectiligne dans le plan LAEA peut traverser la zone malgré une boîte 4326 disjointe.
+  // La dimension et la présence de chaque source se vérifient sur la version entière.
   const { rows: [stock] } = await db.query(`SELECT count(*)::int AS nombre,
-    count(DISTINCT couche_id)::int AS couches, bool_or(ST_Dimension(geom)=2) AS surface,
+    array_agg(id) AS ids,
+    (SELECT count(DISTINCT couche_id)::int FROM geodata_objets WHERE couche_id=ANY($1::text[])) AS couches,
+    EXISTS (SELECT 1 FROM geodata_objets WHERE couche_id=ANY($1::text[]) AND ST_Dimension(geom)=2) AS surface,
     coalesce(sum(ST_NPoints(geom)),0) AS sommets,
     bool_and(NOT geometrie_reparee AND ST_IsValid(geom) AND NOT ST_IsEmpty(geom)
       AND ST_NDims(geom)=2 AND ST_SRID(geom)=4326
       AND GeometryType(geom) IN ('POINT','MULTIPOINT','LINESTRING','MULTILINESTRING','POLYGON','MULTIPOLYGON')
       AND ST_CoveredBy(ST_Envelope(geom),ST_Expand($2::geometry,5))
       AND ST_XMin(geom)>=-180 AND ST_XMax(geom)<=180 AND ST_YMin(geom)>=-85 AND ST_YMax(geom)<=85) AS valides
-    FROM (SELECT o.couche_id, o.geom, o.geometrie_reparee FROM geodata_objets o
-      WHERE o.couche_id = ANY($1::text[]) LIMIT $3) objets`,
-    [...params, BUDGET_GDE.objets + 1]);
+    FROM (SELECT o.id, o.geom, o.geometrie_reparee FROM geodata_objets o
+      WHERE o.couche_id = ANY($1::text[])
+        AND CASE WHEN ST_Dimension(o.geom)=0 AND ST_XMax($4::geometry)-ST_XMin($4::geometry) <= 180
+          THEN o.geom && $4::geometry
+          ELSE ST_Transform(o.geom,$5::text) && $6::geometry END
+      LIMIT $3) objets`,
+    [couches, zone.emprise, BUDGET_GDE.objets + 1, zone.recherche, projection, geom]);
   exiger(stock.nombre <= BUDGET_GDE.objets && Number(stock.sommets) <= BUDGET_GDE.sommets, "budget");
-  exiger(stock.couches === couches.length && stock.valides, "geometrie");
+  exiger(stock.couches === couches.length && (!stock.nombre || stock.valides), "geometrie");
 
   const { rows: [r] } = await db.query(`WITH entrees AS MATERIALIZED (
       SELECT o.couche_id, o.code, ST_Transform(o.geom,$2::text) AS g FROM geodata_objets o
-      WHERE o.couche_id = ANY($1::text[])
+      WHERE o.id = ANY($1::bigint[]) AND o.couche_id = ANY($6::text[])
     ), controle AS (
       SELECT count(*)::int AS nombre, bool_and(ST_IsValid(g)) AS ok FROM entrees
     ), coupes AS MATERIALIZED (
@@ -55,7 +65,7 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
         ORDER BY couche_id COLLATE "C",code COLLATE "C") AS objets
     FROM controle CROSS JOIN bilan LEFT JOIN coupes ON bilan.valide AND bilan.sommets <= $4 AND bilan.taille <= $5
     GROUP BY controle.nombre, controle.ok, bilan.valide, bilan.sommets, bilan.taille`,
-    [couches, projection, geom, BUDGET_GDE.sommets, BUDGET_GDE.octets / 2]);
+    [stock.ids ?? [], projection, geom, BUDGET_GDE.sommets, BUDGET_GDE.octets / 2, couches]);
   exiger(r.nombre === stock.nombre && (!r.nombre || r.ok), "geometrie");
   exiger(r.valide !== false, "geometrie");
   const vide = r.sommets === null;

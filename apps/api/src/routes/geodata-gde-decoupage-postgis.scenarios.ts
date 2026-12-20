@@ -62,7 +62,7 @@ function temoin(nom: string, verifier: (db: PoolClient, calcul: Calcul) => Promi
 async function charger(db: PoolClient, wkts: string[]) {
   await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
     SELECT 't02sol',n::text,ST_GeomFromText(wkt,4326) FROM unnest($1::text[]) WITH ORDINALITY f(wkt,n)`,[wkts]);
-  await db.query("UPDATE geodata_couches SET nombre_objets=$1 WHERE id='t02sol'",[wkts.length]);
+  await db.query("UPDATE geodata_couches SET nombre_objets=(SELECT count(*) FROM geodata_objets WHERE couche_id='t02sol') WHERE id='t02sol'");
   await db.query("UPDATE geodata_versions SET etat='publiee', publiee_le=now() WHERE id='t02version'");
 }
 
@@ -140,4 +140,24 @@ for (const relire of [false,true]) temoin("registre prix même actif exclu en " 
   await db.query(`INSERT INTO geodata_prix_sources(cle,titre,couche,produit,statut,editeur,licence,fiche_geodata,revue_le,revue_avant,empreinte_registre)
     VALUES ('t02prix','T02','officielle','agregat-publie','active','T02','T02','t02source',current_date-1,current_date+2,repeat('f',64))`);
   await assert.rejects(calcul(precedent?.reference),/indisponible/);
+});
+
+temoin("petite zone sur une couche dépassant le budget national", async (db,calcul) => {
+  // Les points éloignés ne doivent ni épuiser le budget local ni sortir la zone du domaine LAEA.
+  await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+    SELECT 't02sol','loin-' || n, ST_SetSRID(ST_Point(10 + n/100000.0,45),4326)
+    FROM generate_series(1,20000) n`);
+  await charger(db,["POINT(0 45)"]);
+  const { resultat } = await calcul();
+  assert.equal(resultat.objets.length,1);
+  assert.equal(resultat.objets[0].code,"1");
+  assert.equal(resultat.aireCouverteM2,null);
+});
+
+temoin("plus de 20 000 candidats locaux, refus sans troncature", async (db,calcul) => {
+  await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+    SELECT 't02sol','proche-' || n, ST_SetSRID(ST_Point(n/100000000.0,45),4326)
+    FROM generate_series(1,20000) n`);
+  await charger(db,["POINT(0 45)"]);
+  await assert.rejects(calcul(), { message: "budget" });
 });
