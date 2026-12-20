@@ -188,7 +188,8 @@ export interface PreuveAtelierBcf {
 const libelleRefusObjet = (motif?: RefusObjetIfcBcf["motif"]): string =>
   motif === "proxy" ? "objet IFC non sémantique (proxy)"
     : motif === "mur-importe-non-qualifie" ? "mur importé non qualifié"
-      : motif === "ambigu" ? "objet IFC ambigu, porté par plusieurs produits" : "objet IFC inconnu";
+      : motif === "revision-non-prouvee" ? "révision non prouvée"
+        : motif === "ambigu" ? "objet IFC ambigu, porté par plusieurs produits" : "objet IFC inconnu";
 
 const memeRevisionBcf = (a: Extract<BcfProvenance["source"], { flux: "atelier" }>, b: SourceBcfAtelier) =>
   a.projet === b.projet && a.modele === b.modele && a.revision === b.revision;

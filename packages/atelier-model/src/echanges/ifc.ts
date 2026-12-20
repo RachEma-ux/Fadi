@@ -1337,15 +1337,15 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
 export interface RefusObjetIfcBcf {
   readonly objet: string;
   readonly guid: string;
-  readonly motif: "proxy" | "mur-importe-non-qualifie" | "ambigu";
+  readonly motif: "proxy" | "mur-importe-non-qualifie" | "revision-non-prouvee" | "ambigu";
 }
 
 /** Un mur importé ne reçoit pas la qualification d'un mur dessiné : l'alignement de repli n'est pas une preuve. */
-function murImporteQualifiePourBcf(o: OccurrenceQuelconque, etat: ModeleAtelier): boolean {
-  if (o.classe !== "mur") return true;
+function refusMurBcf(o: OccurrenceQuelconque, etat: ModeleAtelier): RefusObjetIfcBcf["motif"] | null {
+  if (o.classe !== "mur") return null;
   const importe = o.proprietes[RANG_NATIF]?.provenance === "import"
     || Object.entries(o.proprietes).some(([k, p]) => k.startsWith("natif:") && p.provenance === "import");
-  if (!importe) return true;
+  if (!importe) return null;
   const declare = (cle: string, valeur: string) => {
     const p = o.proprietes[cle];
     return p?.provenance === "import" && p.statut === "declaree" && p.valeur === valeur;
@@ -1353,15 +1353,17 @@ function murImporteQualifiePourBcf(o: OccurrenceQuelconque, etat: ModeleAtelier)
   const { a, b, alignement, epaisseur, hauteur } = o.params;
   const niveau = o.niveauId ? etat.niveaux[o.niveauId] : undefined;
   const definition = o.definitionId ? etat.definitions[o.definitionId] : undefined;
-  return declare(PREUVE_MUR_Q02, signatureMurQ02(o, etat))
-    && !!niveau && Number.isFinite(niveau.elevation)
+  const preuve = o.proprietes[PREUVE_MUR_Q02];
+  if (preuve?.provenance !== "import" || preuve.statut !== "declaree") return "mur-importe-non-qualifie";
+  if (preuve.valeur !== signatureMurQ02(o, etat)) return "revision-non-prouvee";
+  return !!niveau && Number.isFinite(niveau.elevation)
     && definition?.classe === "mur" && (definition.id === "mur" || definition.id === "cloison")
     && declare("natif:kind", "wall") && declare("natif:lineRef", "axe") && alignement === "axe"
     && a.frame === "local" && b.frame === "local" && a.unit === "m" && b.unit === "m"
     && [a.x, a.y, b.x, b.y].every(Number.isFinite)
     && Math.hypot(b.x - a.x, b.y - a.y) > TOLERANCE_REDUCTEUR
     && epaisseur.unit === "m" && Number.isFinite(epaisseur.value) && epaisseur.value > 0
-    && hauteur?.unit === "m" && Number.isFinite(hauteur.value) && hauteur.value > 0;
+    && hauteur?.unit === "m" && Number.isFinite(hauteur.value) && hauteur.value > 0 ? null : "mur-importe-non-qualifie";
 }
 
 /** Index et motifs, issus de l'IFC effectivement écrit et de la révision fournie ; aucune mutation du modèle. */
@@ -1380,7 +1382,7 @@ export function atelierIfcAncragesBcf(etat: ModeleAtelier, options: OptionsExpor
     const guid = guidIfc(`${options.projet.id}|${o.id}`);
     const classe = emises.get(guid);
     const motif = classe === null ? "ambigu" : classe === "IFCBUILDINGELEMENTPROXY" ? "proxy"
-      : classe === "IFCWALL" && !murImporteQualifiePourBcf(o, etat) ? "mur-importe-non-qualifie" : null;
+      : classe === "IFCWALL" ? refusMurBcf(o, etat) : null;
     if (motif) refus.push({ objet: o.id, guid, motif });
     else if (classe && !classe.startsWith("IFCREL") && !classe.startsWith("IFCPROPERTY")
       && !classe.endsWith("TYPE") && !["IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCGROUP", "IFCZONE", "IFCELEMENTQUANTITY"].includes(classe)) produits.set(o.id, guid);

@@ -50,7 +50,12 @@ try {
   assert.equal(originale.exampleMode, "reference");
   const copie = await page.request.post(`${base}/projects/${originale.id}/copies`, { data: { name: "Q07-b copie de travail autorisée" }, timeout: 120000 });
   assert.equal(copie.status(), 201);
-  const projet = await copie.json();
+  const creation = await copie.json();
+  assert.ok(creation.id);
+  const lecture = await page.request.get(`${base}/projects/${creation.id}`);
+  assert.equal(lecture.status(), 200);
+  const projet = await lecture.json();
+  assert.equal(projet.id, creation.id);
   assert.notEqual(projet.id, originale.id);
   assert.equal(projet.exampleMode, "editable");
   const api = `${base}/projects/${projet.id}/atelier`;

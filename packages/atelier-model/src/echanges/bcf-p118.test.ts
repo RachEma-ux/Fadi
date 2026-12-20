@@ -5,7 +5,7 @@ import { appliquerLot } from "../commandes/index.js";
 import { importerModeleNatif, type JeuNatif } from "../import/natif.js";
 import { evaluerMursNatifs, lireLignesMursEtBaies, PREUVE_MUR_Q02 } from "../import/qualification-murs.js";
 import { lireStep, type StepValeur } from "../studio/import-ifc/step.js";
-import { BCF_PROVENANCE, bcfEcrireVue, bcfLireVue, bcfProvenances } from "./bcf-provenance.js";
+import { BCF_PROVENANCE, bcfEcrireProvenances, bcfEcrireVue, bcfLireVue, bcfProvenances } from "./bcf-provenance.js";
 import { exporterBcf, guidStable, importerBcf, lireZip, zipStocke, type PreuveAtelierBcf } from "./bcf.js";
 import { atelierIfcAncragesBcf, exporterIfc } from "./ifc.js";
 
@@ -159,6 +159,41 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     expect(r.avertissements[0]).toContain("mur importé non qualifié");
   });
 
+  it.each([
+    { cas: "niveau haut r1", params: { niveauHautId: "r1" }, hauteur: 6.4, points: 2 },
+    { cas: "renflement 0,20 m", params: { renflement: 0.2 }, hauteur: 3.2, points: 11 },
+  ])("Q07-b-R2 · révision non prouvée après objet.modifier : $cas", ({ params, hauteur, points }) => {
+    const modifie = appliquerLot(modele, { requestId: "q07-retouche", baseRevision: 1, contract: "atelier-commands/3",
+      label: "Retouche du mur", commands: [{ type: "objet.modifier", params: { id: mur, params } }],
+    }).etat;
+    const relu: typeof modele = JSON.parse(JSON.stringify(modifie));
+    const source2 = { ...source, revision: 2 };
+    const options2 = { ...options, revision: 2 };
+    const guid = preuve.produits.get(mur)!;
+    const geometrie = (contenu: string) => {
+      const { entites } = lireStep(contenu);
+      const produit = [...entites.values()].find(e => e.type === "IFCWALL" && str(e.attrs[0]) === guid)!;
+      const forme = entites.get(ref(produit.attrs[6]))!;
+      const representations = refs(forme.attrs[2]).map(n => entites.get(n)!);
+      const item = (nom: string) => entites.get(refs(representations.find(r => str(r.attrs[1]) === nom)!.attrs[3])[0]!)!;
+      return { hauteur: item("Body").attrs[3], points: refs(item("Axis").attrs[0]).length };
+    };
+    expect(geometrie(contenuIfc)).toEqual({ hauteur: { t: "num", v: 3.2 }, points: 2 });
+    expect(geometrie(exporterIfc(relu, options2).contenu)).toEqual({ hauteur: { t: "num", v: hauteur }, points });
+    const preuve2 = { source: source2, ...atelierIfcAncragesBcf(relu, options2) };
+    expect(preuve2.produits.has(mur)).toBe(false);
+    const entree = fichiers.map(f => f.nom === BCF_PROVENANCE ? { ...f, octets: new TextEncoder().encode(
+      bcfEcrireProvenances([{ sujet, vue: pointDeVue, source: source2, cible: camera.cible }]),
+    ) } : f);
+    const retour = importerBcf(entree, 10, [preuve2]);
+    expect(retour.avertissements[0]).toContain("révision non prouvée");
+    expect(retour.vues[0]?.camera).toEqual(camera);
+    expect(retour.vues[0]?.liaisonBcf?.objets).toEqual([]);
+    expect(retour.vues[0]?.liaisonBcf?.importee?.vue.composants).toEqual([guid]);
+    expect(exporterIfc(modele, options).contenu).toBe(contenuIfc);
+    expect(atelierIfcAncragesBcf(modele, options).produits.get(mur)).toBe(guid);
+  }, 30_000);
+
   it("Q07-b-R refuse un mur historique sans attestation et une attestation périmée après édition", () => {
     const ancien: typeof modele = JSON.parse(JSON.stringify(modele));
     delete ancien.objets[mur]!.proprietes[PREUVE_MUR_Q02];
@@ -167,7 +202,7 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     const o = modifie.objets[mur];
     if (!o || o.classe !== "mur") throw new Error("mur témoin absent");
     o.params.a = { ...o.params.a, x: o.params.a.x + 0.01 };
-    expect(atelierIfcAncragesBcf(modifie, options).refus.find(x => x.objet === mur)).toMatchObject({ motif: "mur-importe-non-qualifie" });
+    expect(atelierIfcAncragesBcf(modifie, options).refus.find(x => x.objet === mur)).toMatchObject({ motif: "revision-non-prouvee" });
     expect(preuve.produits.has(mur)).toBe(true);
   });
 

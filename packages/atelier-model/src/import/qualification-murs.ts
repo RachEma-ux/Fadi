@@ -1,4 +1,5 @@
 import type { ModeleAtelier, Occurrence } from "../modele.js";
+import { polygoneMurRaccorde } from "../raccords.js";
 import { TOLERANCE_REDUCTEUR } from "../unites.js";
 import { lireIdentifiantNatif, lireNombreNatif, lireObjetNatif, lignesObjetNatif, type LigneObjetNatif } from "./qualification-champs.js";
 
@@ -66,10 +67,13 @@ export const PREUVE_MUR_Q02 = "preuve-import:mur-q02/1";
 
 /** Valeurs exactes que la preuve d'import rattache à l'occurrence. Une retouche ne la reconduit pas. */
 export function signatureMurQ02(mur: Occurrence<"mur">, modele: ModeleAtelier): string {
-  const { a, b, alignement, epaisseur, hauteur } = mur.params;
+  const { a, b, alignement, epaisseur, hauteur, niveauHautId, renflement } = mur.params;
   return JSON.stringify([
     mur.id, mur.niveauId, mur.niveauId ? modele.niveaux[mur.niveauId]?.elevation : null, mur.definitionId,
     a.x, a.y, a.frame, a.unit, b.x, b.y, b.frame, b.unit, alignement,
     epaisseur.value, epaisseur.unit, hauteur?.value, hauteur?.unit,
+    // Le niveau haut prime sur la hauteur saisie. Un raccord peut changer le corps sans modifier l’axe.
+    niveauHautId, niveauHautId ? modele.niveaux[niveauHautId]?.elevation : null, renflement,
+    polygoneMurRaccorde(modele, mur).map(p => [p.x, p.y]),
   ]);
 }
