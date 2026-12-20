@@ -45,11 +45,12 @@ const {outputFiles}=await build({
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
-    for(const [cas,dessin,version] of [["successives","initial",1],["successives-local","brouillon",3],["combine-avant","initial",1],["combine-apres","initial",1],["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
+    for(const [cas,dessin,version] of [["successives-direct","brouillon",1],["successives","initial",1],["successives-local","brouillon",3],["combine-avant","initial",1],["combine-apres","initial",1],["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
     const erreurs=[],ordres=[],lectures=[],chemins=[];
     const successives=cas.startsWith("successives");
-    const conserve=cas==="successives-local";
+    const direct=cas==="successives-direct";
+    const conserve=direct||cas==="successives-local";
     const combine=cas.startsWith("combine-");
     const avecJournal=combine||cas.startsWith("rejeu-");
     let rendreRejeu;
@@ -71,7 +72,7 @@ try{
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
           lectures.push(d);
-          if(conserve&&d.choix==="accepter"){
+          if(cas==="successives-local"&&d.choix==="accepter"){
             await page.evaluate(([m,v])=>window.editer(m,v),[dessin,version]);
             return route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,verdict:"partielle",verdictSeul:true}});
           }
@@ -84,7 +85,9 @@ try{
         }
         ordres.push({path,d});
         if(cas!=="409"||d.choix==="refuser")restants=restants.filter(i=>!d.indices.includes(i));
-        if(successives)return conserve||d.choix==="refuser"?route.abort():route.fulfill({json:{
+        // Le serveur a reçu la demande. Une édition locale précède son HTTP 200.
+        if(direct&&d.choix==="accepter")await page.evaluate(([m,v])=>window.editer(m,v),[dessin,version]);
+        if(successives)return cas==="successives-local"||d.choix==="refuser"?route.abort():route.fulfill({json:{
           ok:true,id:"p",incarnation:"a",version:2,verdict:"partielle",restants:[],modele:"applique",nom:"Essai"}});
         return d.choix==="accepter"?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:1}});
       }
@@ -121,8 +124,10 @@ try{
       assert.deepEqual(await choix.locator("option").evaluateAll(os=>os.map(o=>o.value).filter(Boolean)),["0"]);
       await choix.selectOption("0");await boutons.nth(1).click();
       await page.locator('[data-planche-agent-proposition="essai"]').waitFor({state:"detached"});
+      assert.equal(await page.locator('[data-planche-agent-proposition-avis="perimee"]').count(),0,"Un accord confirmé ne demande pas une nouvelle proposition");
       await page.locator('[data-planche-agent-proposition="autre"]').click();
       const final=page.locator('[data-planche-verdict="essai"]');
+      assert.equal(await final.count(),1,"Le verdict confirmé de A reste visible après sélection de B");
       assert.match(await final.innerText(),langue==="fr"?/partiellement appliquée/:/partially applied/);
       assert.equal(await page.locator('[data-planche-agent-proposition-avis="refusee"],[data-avis-ensemble]').count(),0);
       assert.deepEqual(ordres.map(x=>[x.d.choix,x.d.indices]),[["refuser",[1]],["accepter",[0]]]);
@@ -131,7 +136,7 @@ try{
       if(conserve)assert.match(await final.innerText(),langue==="fr"?/Votre dessin.*conservé/:/Your drawing.*is kept/);
       assert.equal(await page.locator('[data-planche-agent-proposition-avis="partielle"]').count(),1);
       assert.equal(await final.locator('[data-planche-agent-proposition-avis="conservee"]').count(),conserve?1:0);
-      assert.deepEqual(lectures,[ordres[0].d,ordres[0].d,...(conserve?[ordres[1].d]:[])]);
+      assert.deepEqual(lectures,[ordres[0].d,ordres[0].d,...(cas==="successives-local"?[ordres[1].d]:[])]);
       assert.deepEqual(await page.evaluate(()=>[window.pas,window.dessin()]),conserve?[0,dessin]:[1,"applique"]);
       assert.deepEqual(erreurs,[]);
       console.log(width,langue,cas,"Refus relu puis acceptation, seul verdict partiel conservé");

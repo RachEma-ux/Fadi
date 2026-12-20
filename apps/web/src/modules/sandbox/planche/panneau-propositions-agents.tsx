@@ -105,7 +105,11 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   },[id,empreinte,restant,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
   const appliquerEnsemble=async(proposition:PropositionAgentLue,action:ChoixC5)=>{
     let verdict:VerdictC5|undefined;
-    const r=await appliquer(proposition,{...action,surVerdict:v=>{verdict=v;}});
+    const adoption=await appliquer(proposition,{...action,surVerdict:v=>{verdict=v;}});
+    // Le client ne transmet le verdict que pour le même dessin et la même
+    // incarnation. Après confirmation, seule l’adoption locale peut être périmée.
+    const confirme=action.choix==="accepter"&&(verdict==="partielle"||verdict==="appliquee");
+    const r=adoption==="perimee"&&confirme?"conservee":adoption;
     if(r&&r!=="conservee"){setAvis(r,proposition.id);return r;}
     // Le résultat du serveur et la conservation locale peuvent coexister.
     const accepte=action.choix==="accepter";
