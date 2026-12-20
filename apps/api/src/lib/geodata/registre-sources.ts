@@ -174,6 +174,20 @@ export const SQL_DERNIER_CHARGEMENT = `SELECT c.empreinte, c.schema, c.date_regi
 export const SQL_NIVEAUX_PREUVE = "SELECT code, libelle FROM geodata_registre_niveaux_preuve WHERE retire_le IS NULL ORDER BY ordre, code";
 export const SQL_DOMAINES = "SELECT code, nom FROM geodata_registre_domaines WHERE retire_le IS NULL ORDER BY ordre, code";
 export const SQL_FAMILLES = "SELECT code, domaine, nom FROM geodata_registre_familles WHERE retire_le IS NULL ORDER BY ordre, code";
-export const SQL_SOUS_FAMILLES = "SELECT code, famille, nom FROM geodata_registre_sous_familles WHERE retire_le IS NULL ORDER BY ordre, code";
+// Le rang documentaire est propre à chaque sous-famille. La matrice SU-4 classe d'abord par disponibilité.
+export const SQL_SOUS_FAMILLES = `SELECT sf.code, sf.famille, sf.nom, sf.exemples, sf.limite_specifique,
+    sf.qualification, sf.disponibilite, sf.action,
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('source_id', l.source_id, 'ordre', l.ordre) ORDER BY l.ordre, l.source_id)
+      FROM geodata_registre_liens l
+      JOIN geodata_registre_sources s ON s.id = l.source_id AND s.retire_le IS NULL
+        AND s.empreinte_registre = l.empreinte_registre
+      WHERE l.sous_famille = sf.code AND l.retire_le IS NULL AND l.empreinte_registre = sf.empreinte_registre
+    ), '[]') AS pistes
+  FROM geodata_registre_sous_familles sf
+  WHERE sf.retire_le IS NULL AND sf.empreinte_registre = (
+    SELECT empreinte FROM geodata_registre_chargements ORDER BY charge_le DESC, empreinte LIMIT 1
+  )
+  ORDER BY sf.ordre, sf.code`;
 export const SQL_SOURCE = `SELECT id, autorisation_exploitation, verification_connecteur, couverture_effective, stockage_effectif, droits, politique_candidate
   FROM geodata_registre_sources WHERE id = $1 AND retire_le IS NULL`;

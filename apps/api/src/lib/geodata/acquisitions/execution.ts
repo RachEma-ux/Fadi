@@ -14,6 +14,7 @@
  * Reprise idempotente : un bail expiré (processus arrêté) rend l'exécution à la file ; chaque adaptateur reprend sans
  * refaire ce qui est déjà en base (original déjà importé, version déjà préparée : même empreinte).
  */
+import { acquerir, type Archive, type Reprise, type Transport } from "./connecteurs.js";
 import { sortieRefusee } from "../confidentialite.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -43,7 +44,7 @@ export interface ResultatAdaptateur {
 export interface ContexteAdaptateur {
   readonly client: PoolClient;
   readonly plan: LignePlan;
-  readonly execution: { readonly id: string; readonly tentative: number };
+  readonly execution: { readonly id: string; readonly tentative: number; readonly jeton?: string };
   readonly fiche: FicheResolue;
   readonly lanceur: { readonly id: string | null; readonly courriel: string | null };
 }
@@ -175,7 +176,7 @@ async function traiterPrise(c: PoolClient, o: OptionsTravailleur, prise: { id: s
 
   let r: ResultatAdaptateur;
   try {
-    r = await adaptateur.executer({ client: c, plan, execution: { id: prise.id, tentative: prise.tentative }, fiche, lanceur: { id: acteur, courriel: l?.email ?? null } });
+    r = await adaptateur.executer({ client: c, plan, execution: { id: prise.id, tentative: prise.tentative, jeton }, fiche, lanceur: { id: acteur, courriel: l?.email ?? null } });
   } catch (e) {
     return echouer(c, prise.id, jeton, plan.id, acteur, (e as Error).message || String(e));
   }
@@ -288,11 +289,71 @@ export function versionDeLaSortie(sortie: string): { versionId: string; deja: bo
   return d ? { versionId: d[1]!, deja: true } : null;
 }
 
-export function adaptateurFicheQualifiee(dep: { readonly lancer: LancerChaine }): Adaptateur {
+export interface ServiceConnecteurs {
+  readonly transport: Transport;
+  readonly resoudre: Resolveur;
+  /** Prépare la version depuis les seules archives, de façon idempotente. */
+  readonly preparer: (ctx: ContexteAdaptateur, chemins: readonly string[]) => Promise<string>;
+}
+
+async function executerConnecteur(ctx: ContexteAdaptateur, service: ServiceConnecteurs): Promise<ResultatAdaptateur> {
+  const { client, fiche, execution, plan, lanceur } = ctx;
+  const version = fiche.versionRef;
+  const connecteur = fiche.connecteur;
+  if (!version || !connecteur || !execution.jeton || plan.portee !== "commune" || !lanceur.courriel)
+    throw new ExecutionRefusee("Connecteur sans mandat complet.");
+  const verifier = async () => {
+    const d = demandeDe(plan);
+    const v = await evaluerEnBase(client, d, service.resoudre,
+      plan.espace_fournisseur_id ? { id: plan.espace_fournisseur_id, exige: true } : undefined);
+    const actuelle = service.resoudre(d.cible);
+    if (!v.admissible || actuelle.versionRef !== version || gardePorteePrivee(plan, actuelle))
+      throw new ExecutionRefusee("Conditions du connecteur modifiées.");
+  };
+  const [dernier] = (await client.query<{ details: Reprise }>(
+    "SELECT details FROM geodata_acquisitions_provenance WHERE plan_id = $1 AND action = 'connecteur.reprise' ORDER BY id DESC LIMIT 1",
+    [plan.id])).rows;
+  const sauver = (etat: Reprise, archive?: Archive) => enTransaction(client, async () => {
+    const [p] = (await client.query<LignePlan>(SQL_PLAN_VERROU, [plan.id])).rows;
+    const bail = await client.query(
+      "SELECT id FROM geodata_acquisitions_executions WHERE id = $1 AND plan_id = $2 AND bail_jeton = $3 AND etat = 'en-cours' AND bail_expire_le > now() FOR UPDATE",
+      [execution.id, plan.id, execution.jeton]);
+    if (p?.etat !== "en-cours" || !bail.rowCount) throw new ExecutionRefusee("Bail perdu ou plan annulé.");
+    if (archive) {
+      await client.query(
+        `INSERT INTO geodata_fichiers (chemin, role, type_media, taille, empreinte, contenu)
+         VALUES ($1, 'donnees', 'application/octet-stream', $2, $3, $4) ON CONFLICT (chemin) DO NOTHING`,
+        [archive.chemin, archive.contenu.length, archive.empreinte, archive.contenu]);
+      const present = await client.query(
+        "SELECT chemin FROM geodata_fichiers WHERE chemin = $1 AND empreinte = $2 AND encode(sha256(contenu), 'hex') = $2 AND retire_le IS NULL",
+        [archive.chemin, archive.empreinte]);
+      if (!present.rowCount) throw new ExecutionRefusee("Archive indisponible ou altérée.");
+    }
+    await provenance(client, plan.id, "connecteur.reprise", lanceur.id, {
+      executionId: execution.id, fiche: plan.cible_fiche, empreinte: archive?.empreinte ?? null, details: { ...etat },
+    });
+  });
+  const etat = await acquerir(connecteur, version, demandeDe(plan).budget,
+    { verifier, sauver, maintenant: Date.now, lire: service.transport }, dernier?.details);
+  await verifier();
+  await sauver(etat);
+  const chemins = etat.archives.map(i => "acquisitions/" + connecteur.ressources[i < 0 ? -i - 1 : i]!.empreinte);
+  const ressource = await service.preparer(ctx, chemins);
+  return { stockage: "versions-publiees", empreinte: fiche.empreinteFiche, ressource,
+    requetes: etat.requetes, octets: etat.reserve ? null : etat.octets,
+    details: { protocole: connecteur.protocole, chemins, octetsMesures: etat.octets, reserve: etat.reserve } };
+}
+
+export function adaptateurFicheQualifiee(dep: { readonly lancer: LancerChaine; readonly service?: ServiceConnecteurs }): Adaptateur {
   return {
     type: "fiche-qualifiee",
-    async executer({ plan, fiche, lanceur }) {
+    async executer(ctx) {
+      const { plan, fiche, lanceur } = ctx;
       if (plan.modalite !== "permanent") throw new ExecutionRefusee("Fiche qualifiée : modalité permanente seulement.");
+      if (fiche.methode === "connecteur") {
+        if (!dep.service) throw new ExecutionRefusee("Aucun transport qualifié pour ce connecteur.");
+        return executerConnecteur(ctx, dep.service);
+      }
       if (fiche.methode !== "livree" || !fiche.fichiersLivres.length) throw new ExecutionRefusee("Fiche qualifiée sans fichier de données livré : la chaîne téléchargerait sans borne d'octets, rien n'est lancé.");
       if (!lanceur.courriel) throw new ExecutionRefusee("Compte du lanceur introuvable : la chaîne d'import exige un préparateur.");
       let octets = 0;
