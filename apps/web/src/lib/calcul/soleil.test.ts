@@ -81,6 +81,18 @@ describe("B9 · calcul solaire fourni par l’hôte", () => {
     expect(r.indisponibles).toHaveLength(4);
   });
 
+  it("course vide avec un seul jour indisponible différent du jour demandé : état non évalué daté", () => {
+    const courseVide: typeof courseSolaire = (args) => {
+      args.decalage?.(3, 21, 24);
+      return { ...courseSolaire({ ...args, decalage: () => 60 }), courses: [] };
+    };
+    const lire: InstantsSolaires = (...args) => args[2] === 3 && args[3] === 21 ? [] : decalageFixe(60)(...args);
+    const r = creerCalculSoleil({ ...noyau, courseSolaire: courseVide }, lire).course(jour);
+    expect(r).toMatchObject({ etat: "non-evaluee", motif: "heure-sautee",
+      instant: { annee: 2003, mois: 3, jour: 21, heure: 24 } });
+    expect(r.indisponibles).toHaveLength(1);
+  });
+
   it.each([[0, 1, 2], [0, 1, 1]])("refuse les triangles dégénérés %i %i %i sans perdre la position", (a, b, c) => {
     const calcul = creerCalculSoleil(noyau, null);
     const d = { ...jour, annee: 2026, mois: 12, jour: 21, latitude: 40, longitude: 0,
