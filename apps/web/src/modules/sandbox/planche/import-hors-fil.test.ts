@@ -141,6 +141,7 @@ it("STEP transmet la source au visa via un vrai MessageChannel à chaque lecture
 it("STEP refuse les messages incomplets et incohérents sans repli sur le rendu",async()=>{
   const positions=new Float32Array([0,0,0,1,0,0,0,1,0]);
   const message={genre:"fini-reference",triangles:1,objets:1,ignores:0,positions};
+  memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({trianglesParSeconde:100, mesure:"test"}));
   const invalide=new Float64Array(positions);
   invalide[0]=NaN;
   for (const erreur of [
@@ -161,4 +162,77 @@ it("STEP refuse les messages incomplets et incohérents sans repli sur le rendu"
     expect(await travail.issue).toMatchObject({genre:"erreur"});
     expect(w.arrete).toBe(true);
   }
+});
+
+const face = {
+  genre: "fini-reference", precision: "exacte", source: null, triangles: 1, objets: 1, ignores: 0,
+  positions: new Float32Array([0,0,0, 1,0,0, 0,1,0]),
+};
+
+// La sentinelle suit la réponse sur le même port. Elle détecte une issue pendante sans délai arbitraire.
+async function echanger(reponse: unknown, etalonnage = false) {
+  if (!etalonnage) memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({trianglesParSeconde:100, mesure:"test"}));
+  const {port1,port2} = new MessageChannel();
+  const arreter = vi.fn();
+  const demandes: DemandeImport[] = [];
+  const client: TravailleurImport = {
+    onmessage:null, onerror:null, onmessageerror:null, terminate:arreter,
+    postMessage(m) { demandes.push(m); port1.postMessage(m); },
+  };
+  const reception = new Promise<void>(resolve => {
+    port1.onmessageerror = e => client.onmessageerror?.(e);
+    port1.onmessage = e => {
+      if (e.data === "fin-du-test") resolve();
+      else if (e.data === "messageerror") port1.dispatchEvent(new MessageEvent("messageerror"));
+      else client.onmessage?.(e);
+    };
+    port2.onmessage = () => {
+      port2.postMessage(reponse);
+      port2.postMessage("fin-du-test");
+    };
+  });
+  const travail = lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{}, {creer:()=>client});
+  try {
+    await reception;
+    expect(arreter).toHaveBeenCalledTimes(1);
+    expect(demandes.map(m=>m.genre)).toEqual([etalonnage ? "etalonner" : "reference"]);
+    return await travail.issue;
+  } finally {
+    travail.annuler();
+    port1.close();
+    port2.close();
+  }
+}
+
+describe("protocole STEP sur MessageChannel", () => {
+  it.each(["fini-referenc", "", "fbx-lu", "fini", "fini-scene", "etalon"])("ferme sur le genre inattendu %s", async genre => {
+    expect(await echanger({genre, trianglesParSeconde:100})).toMatchObject({genre:"erreur",message:/inattendue/});
+  });
+  it("ferme sur un événement messageerror injecté sur le port", async () => {
+    expect(await echanger("messageerror")).toMatchObject({genre:"erreur",message:/illisible/});
+  });
+  it.each([undefined, "50", NaN, Infinity, -Infinity, 0, -1])("refuse le débit %s avant lecture et stockage", async trianglesParSeconde => {
+    expect(await echanger({genre:"etalon", trianglesParSeconde},true)).toMatchObject({genre:"erreur",message:/Débit/});
+    expect(memoire.size).toBe(0);
+  });
+  it("refuse les triangles sans objet", async () => {
+    expect(await echanger({...face,objets:0})).toMatchObject({genre:"erreur",message:/objet/});
+  });
+  it("refuse toute face dégénérée, même après une face valide ou avec doubles", async () => {
+    // L’arrondi séparé de 0,1 et 0,3 donne une aire apparente à ces points alignés.
+    const source = new Float64Array([0,0,0, 1,0.1,0, 3,0.3,0]);
+    for (const message of [
+      {...face,precision:"double",source,positions:new Float32Array(source)},
+      {...face,positions:new Float32Array(9)},
+      {...face,triangles:2,positions:new Float32Array([...face.positions,0,0,0,1,1,1,2,2,2])},
+      {...face,precision:"double",source:new Float64Array(9),positions:new Float32Array(9)},
+    ]) expect(await echanger(message)).toMatchObject({genre:"erreur",message:/face/});
+  });
+  it("écarte aussi un débit en cache qui déborde à la lecture", () => {
+    memoire.set("fadi.sandbox.planche.import.debit", '{"trianglesParSeconde":1e400,"mesure":"test"}');
+    expect(lireDebit()).toBeNull();
+  });
+  it("accepte deux objets dont un seul garde une face", async () => {
+    expect(await echanger({...face,objets:2})).toMatchObject({genre:"fini-reference",triangles:1,objets:2});
+  });
 });

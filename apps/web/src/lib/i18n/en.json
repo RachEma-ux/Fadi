@@ -1,4 +1,9 @@
 {
+"Réponse inattendue du travailleur": "Unexpected worker response",
+"Message du travailleur illisible": "Unreadable worker message",
+"Débit d’étalonnage invalide": "Invalid calibration rate",
+"Nombre d’objets de référence invalide": "Invalid reference object count",
+"La référence contient une face sans aire": "The reference contains a face with no area",
 "Suivi de la remarque": "Comment tracking",
 "Remarque de la feuille": "Sheet comment",
 "Aucune remarque sélectionnée": "No comment selected",
