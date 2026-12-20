@@ -76,7 +76,7 @@ export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): Capacites
   const natif = lireEscalierNatifParOccurrence(m, occurrence);
   if (natif?.genre === "v2-etude") {
     const { hauteurM, gironM, contremarches } = natif.objet.parametres;
-    const plan = natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
+    const plan = natif.objet.version === 1 && natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
     return {
       controler: () => ({ signatureIntacte: natif.geometrie === "intacte" }),
       ...(plan ? { lirePlansCoupes: () => plan } : {}),

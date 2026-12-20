@@ -124,3 +124,30 @@ describe("raccord natif d'étude V2 par le contrôleur de confirmation existant"
     expect(f.commits).toHaveLength(0);
   });
 });
+
+describe("F07.4 : confirmation de forme native et journal Planche", () => {
+  it("le jeton de réédition conserve l'identité, la pose, une mutation, le delta et Undo", () => {
+    const f=fixture(3.2);
+    const p={hauteurM:3.2, largeurM:1, epaisseurM:.08, gironM:.27, contremarches:16,
+      materiau:"bois", contexte:"interieur", type:"u", sens:"gauche"} as const;
+    const entree=p;
+    const pose=requis(f.action.preparerEtudeV2({pose:f.pose,parametres:entree,natif:true}));
+    expect(pose.faces.length).toBeGreaterThan(1);
+    expect(f.commits).toHaveLength(0);
+    const r=ok(f.action.confirmer(pose.confirmation));
+    const m=f.commits[0]!, ancien=requis(m.annotations?.escaliersV2?.[r.id]);
+    const modifier=requis(f.action.preparerEtudeV2({pose:f.pose,parametres:{...entree,largeurM:1.12},
+      natif:true,edition:{id:r.id,signature:ancien.signature}}));
+    expect(modifier.faces.length).toBeGreaterThan(1);
+    expect(f.commits).toHaveLength(1);
+    expect(f.action.confirmer(modifier.confirmation)).toEqual({ok:true,id:r.id});
+    const suivant=f.commits[1]!, nouveau=requis(suivant.annotations?.escaliersV2?.[r.id]);
+    expect(nouveau.occurrence).toBe(ancien.occurrence);
+    expect(suivant.racine.occurrences[ancien.occurrence]).toEqual(m.racine.occurrences[ancien.occurrence]);
+    expect(nouveau.parametres.largeurM).toBe(1.12);
+    const delta=requis(differencePlanche(m,suivant)), inverse=requis(differencePlanche(suivant,m));
+    expect(estDeltaPlanche(delta)).toBe(true);
+    expect(empreintePlanche(appliquerDeltaPlanche(m,delta))).toBe(empreintePlanche(suivant));
+    expect(empreintePlanche(appliquerDeltaPlanche(suivant,inverse))).toBe(empreintePlanche(m));
+  });
+});

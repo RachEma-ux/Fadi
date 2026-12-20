@@ -1,3 +1,5 @@
+import { lireEscalierNatifParOccurrence, proposerTremieFormeEscalier } from "@parcours/sandbox-planche-model";
+import { chargerBooleens } from "./booleens-manifold";
 import { useEffect, useState } from "react";
 import type { PaquetExtension } from "@parcours/sandbox-planche-model";
 import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
@@ -26,14 +28,25 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   const [actions, setActions] = useState<Actions | null>(null);
   const [resultat, setResultat] = useState<Reponse | null>(null);
   const [occupee, setOccupee] = useState(false);
+  const [plansEtat, setPlansEtat] = useState<"sans-objet" | "chargement" | "ok" | "indisponible">("sans-objet");
   const vue = !!services.cadrerDansVueNative;
   useEffect(() => {
     let active = true;
-    setActions(null); setResultat(null); setOccupee(false);
+    setActions(null); setResultat(null); setOccupee(false); setPlansEtat("sans-objet");
     void prouverCarteEscalierActive(paquet, lirePreuve).then(async (preuve) => {
       if (!active || !preuve || !lireCible()) return;
-      const hote = { ...capacitesLectureBimNatives(cible.modele, cible.occurrence), ...services };
+      const natif = lireEscalierNatifParOccurrence(cible.modele, cible.occurrence);
+      const hote: CapacitesBimEscalier = { ...capacitesLectureBimNatives(cible.modele, cible.occurrence), ...services };
       setActions(preparerActionsBimEscalier(cible, lireCible, hote));
+      // Le chargement du même moteur plan ne masque pas la carte et ses autres commandes.
+      if (natif?.genre !== "v2-etude" || natif.objet.version !== 2 || natif.geometrie !== "intacte") return;
+      setPlansEtat("chargement");
+      const plans = (await chargerBooleens().catch(() => null))?.plans;
+      if (!active || !lireCible()) return;
+      setPlansEtat(plans ? "ok" : "indisponible");
+      if (plans) setActions(preparerActionsBimEscalier(cible, lireCible, {
+        ...hote, proposerTremie: c => proposerTremieFormeEscalier(c.modele, c.occurrence, plans),
+      }));
     });
     return () => { active = false; };
     // Les services sont attachés au panneau ; les callbacks consultent uniquement les refs hôte fraîches.
@@ -63,8 +76,10 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   const commencer = (action: () => Reponse | Promise<Reponse>) => (e: React.MouseEvent<HTMLButtonElement>) => {
     if (e.nativeEvent.isTrusted && !occupee) void agir(action);
   };
-  return <section data-carte-escalier-bim-natif={cible.occurrence} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
+  return <section data-carte-escalier-bim-natif={cible.occurrence} data-escalier-bim-moteur-plan={plansEtat} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
     <h4>{actions.carte.titre}</h4><p>{actions.carte.description}</p>
+    {plansEtat === "chargement" && <p role="status">{langue === "en" ? "Loading opening geometry…" : "Chargement de la géométrie de trémie…"}</p>}
+    {plansEtat === "indisponible" && <p role="status">{langue === "en" ? "The opening geometry engine is unavailable." : "Le moteur de géométrie de trémie est indisponible."}</p>}
     <div style={{display: "grid", gap: "0.45rem", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))"}}>
       {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id}
         disabled={occupee || !("action" in c)}

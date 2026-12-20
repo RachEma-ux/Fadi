@@ -7,7 +7,7 @@
 // largeur, exigences d'accessibilité) viennent d'un fichier de règles chargé par l'utilisateur, où chaque règle cite sa
 // source ; une règle non relue est marquée « à vérifier ». Sans règle, le critère est « non évaluable ».
 
-var VERSION = "2.0.0";
+var VERSION = "2.1.0";
 var PANNEAU = "escaliers";
 var ONGLETS = ["generer", "solutions", "verifier", "accessibilite", "rouvrir"];
 var FORMAT_REGLES = "fadi-regles-escaliers/1";
@@ -31,7 +31,7 @@ var valeurs = {
   matiere:"",materiau:"",revetement:"",construction:"",usage:"",fonction:"",exposition:"",depart:"",arrivee:"",afficherDalles:"non",
   modeHauteur:"fixe",hauteurCible:"",sens:"gauche",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
   epaisseurMarche:"",longueurDisponible:"",largeurDisponible:"",ouverture:"",echappeeCible:"",gardeCote:"",gardeHauteur:"",
-  implantationX:"",implantationY:"",implantationAngle:"",
+  implantationX:"",implantationY:"",implantationAngle:"",inverserTrajet:"non",
 };
 
 // ——————————————————————————————————————————————— Textes (français, langue source ; anglais)
@@ -281,19 +281,8 @@ async function enregistrerModele() {
   if (await planche.fichiers.enregistrer(x.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(x.modeleEnregistre);
 }
 
-/** État d'une valeur au regard d'une règle numérique : « dans », « limite », « hors » ; null sans règle. */
-function juger(v, regle, marge) {
-  if (!regle || typeof v !== "number" || !isFinite(v)) return null;
-  if ((regle.min !== null && v < regle.min - EPS) || (regle.max !== null && v > regle.max + EPS)) return "hors";
-  if (marge > 0 && ((regle.min !== null && v < regle.min + marge - EPS) || (regle.max !== null && v > regle.max - marge + EPS))) return "limite";
-  return "dans";
-}
-/** Pire état d'une liste (null ignorés) ; null si aucun critère n'est évaluable. */
-function pire(etats) {
-  var l = etats.filter(function (e) { return e; });
-  if (!l.length) return null;
-  return l.indexOf("hors") >= 0 ? "hors" : l.indexOf("limite") >= 0 ? "limite" : "dans";
-}
+var juger = FadiEscaliersCalcul.juger;
+var pire = FadiEscaliersCalcul.pire;
 var libelleEtat = function (e, relu) {
   var x = tx();
   if (!e) return x.nonEvaluable;
@@ -305,23 +294,7 @@ function porteeChoisie(regles) {
   return regles.portees.filter(function (p) { return p.id === valeurs.portee; })[0] || regles.portees[0] || null;
 }
 
-/** Évalue un escalier { h, g, largeur, echappee } sur une portée : par critère, et l'état d'ensemble. */
-function evaluer(esc, portee) {
-  var criteres = [];
-  if (!portee) return { etat: null, relu: true, criteres: criteres };
-  var r = portee.regles;
-  var ajouter = function (cle, v) {
-    var e = juger(v, r[cle], portee.marge);
-    criteres.push({ cle: cle, valeur: v, etat: e, regle: r[cle] || null });
-  };
-  ajouter("hauteurMarche", esc.h);
-  ajouter("giron", esc.g);
-  ajouter("blondel", typeof esc.h === "number" && typeof esc.g === "number" ? 2 * esc.h + esc.g : null);
-  ajouter("echappee", esc.echappee);
-  ajouter("largeur", esc.largeur);
-  var evalues = criteres.filter(function (c) { return c.etat; });
-  return { etat: pire(evalues.map(function (c) { return c.etat; })), relu: evalues.every(function (c) { return c.regle.relu; }), criteres: criteres };
-}
+var evaluer = FadiEscaliersCalcul.evaluer;
 
 // ——————————————————————————————————————————————— Géométrie de l'escalier
 
@@ -329,51 +302,7 @@ function evaluer(esc, portee) {
  * Marches d'un escalier : liste de { contour (points du plan), dessus (cote du dessus) }. La dernière hauteur arrive
  * sur le plancher haut : n hauteurs, n − 1 marches (le palier compte pour une marche).
  */
-function marches(p) {
-  var l= marchesBrutes(p);
-  if(p.sens==="droite")l.forEach(function(m){m.contour=m.contour.map(function(q){return [q[0],-q[1]];}).reverse();});
-  return l;
-}
-function marchesBrutes(p) {
-  var n = p.n;
-  var h = p.H / n;
-  var g = p.g;
-  var w = p.w;
-  var l = [];
-  var rect = function (x0, y0, dx, dy, k) { l.push({ contour: [[x0, y0], [x0 + dx, y0], [x0 + dx, y0 + dy], [x0, y0 + dy]], dessus: (k + 1) * h }); };
-  var nb = n - 1;
-  if (p.type === "droit") {
-    for (var k = 0; k < nb; k++) rect(k * g, 0, g, w, k);
-    return l;
-  }
-  // Première volée : la moitié des marches avant le tournant (ou le palier).
-  var m1 = p.rangPalier ? p.rangPalier-1 : Math.floor((nb - (p.type === "balance" ? 3 : 1)) / 2);
-  var x = 0;
-  for (var i = 0; i < m1; i++) { rect(x, 0, g, w, i); x += g; }
-  var reste = nb - m1 - (p.type === "balance" ? 3 : 1);
-  if (p.type === "palier") {
-    var profondeur=p.profondeurPalier||w;
-    rect(x,0,profondeur,w,m1);
-    x+=profondeur;
-    for (var j = 0; j < reste; j++) rect(x + j * g, 0, g, w, m1 + 1 + j);
-  } else if (p.type === "l") {
-    rect(x, 0, w, w, m1);
-    for (var a = 0; a < reste; a++) rect(x, w + a * g, w, g, m1 + 1 + a);
-  } else if (p.type === "u") {
-    // Palier sur toute la largeur des deux volées, retour vers −x.
-    var vide=p.videCentral||0;
-    rect(x,0,p.profondeurPalier||w,2*w+vide,m1);
-    for(var b=0;b<reste;b++)rect(x-(b+1)*g,w+vide,g,w,m1+1+b);
-  } else {
-    // Balancé : trois marches en éventail autour de l'angle intérieur (x, w), sur le carré du tournant.
-    var c = [x, w];
-    l.push({ contour: [c, [x, 0], [x + (2 * w) / 3, 0]], dessus: (m1 + 1) * h });
-    l.push({ contour: [c, [x + (2 * w) / 3, 0], [x + w, 0], [x + w, w / 3]], dessus: (m1 + 2) * h });
-    l.push({ contour: [c, [x + w, w / 3], [x + w, w]], dessus: (m1 + 3) * h });
-    for (var q = 0; q < reste; q++) rect(x, w + q * g, w, g, m1 + 3 + q);
-  }
-  return l;
-}
+var marches = FadiEscaliersCalcul.marchesHistoriques;
 
 /** Longueur au sol (encombrement en x et en y). */
 function encombrement(l) {
@@ -702,7 +631,7 @@ async function declarerAccessibilite() {
 
 // ——————————————————————————————————————————————— États des onglets
 
-var CLES_DESIGN=["matiere","materiau","revetement","construction","usage","fonction","exposition","depart","arrivee","afficherDalles","modeHauteur","hauteurCible","sens","rangPalier","profondeurPalier","videCentral","rayon","rotation","foulee","epaisseurMarche","longueurDisponible","largeurDisponible","ouverture","echappeeCible","epaisseur","gardeCote","gardeHauteur","implantationX","implantationY","implantationAngle"];
+var CLES_DESIGN=["matiere","materiau","revetement","construction","usage","fonction","exposition","depart","arrivee","afficherDalles","modeHauteur","hauteurCible","sens","rangPalier","profondeurPalier","videCentral","rayon","rotation","foulee","epaisseurMarche","longueurDisponible","largeurDisponible","ouverture","echappeeCible","epaisseur","gardeCote","gardeHauteur","implantationX","implantationY","implantationAngle","inverserTrajet"];
 var DESIGN_INITIAL={};CLES_DESIGN.forEach(function(k){DESIGN_INITIAL[k]=valeurs[k];});
 function tr(fr,en){return langue==="en"?en:fr;}
 function choixDesign(id,fr,en,options){
@@ -741,6 +670,12 @@ async function champsGenerer(regles) {
     champDesign("rayon","Rayon intérieur (m)","Inner radius (m)"),
     champDesign("rotation","Rotation totale (°)","Total rotation (°)"),
     champDesign("foulee","Distance de foulée depuis le bord intérieur (m)","Walking-line offset (m)"),
+    ...(valeurs.type === "courbe" ? [choixDesign("inverserTrajet","Inverser le tracé sélectionné","Reverse selected path",[["non","Non","No"],["oui","Oui","Yes"]])] : []),
+    ...(["palier", "l", "u", "balance", "helicoidal"].indexOf(valeurs.type) >= 0 ? [
+      champDesign("implantationX","Origine de pose X (m)","Placement origin X (m)"),
+      champDesign("implantationY","Origine de pose Y (m)","Placement origin Y (m)"),
+      champDesign("implantationAngle","Orientation de pose (°)","Placement angle (°)"),
+    ] : []),
     choixDesign("gardeCote","Rive de garde-corps (axe indicatif)","Guard side (indicative axis)",[["","Non renseignée","Not specified"],["gauche","Gauche","Left"],["droite","Droite","Right"],["deux","Deux côtés","Both sides"]]),
     champDesign("gardeHauteur","Hauteur de garde-corps (m)","Guard height (m)"),
     champDesign("longueurDisponible","Longueur disponible (m)","Available length (m)"),

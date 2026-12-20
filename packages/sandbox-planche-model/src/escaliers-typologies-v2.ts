@@ -1,5 +1,6 @@
 /** Étude des nouvelles typologies de Planche, sans mutation de la scène ni prescription constructive. */
 import { TOL, type Vec3 } from "./vecteur.js";
+import { marchesHistoriques, repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
 
 type Point2 = readonly [xM: number, yM: number];
 export type MateriauEscalierV2 = "beton" | "bois" | "acier" | "pierre" | "verre" | "mixte" | "autre";
@@ -23,7 +24,16 @@ type Radial = {
   readonly fouleeM?: number;
 };
 export type ParametresTypologieEscalierV2 = Donnees & (
-  | ({ readonly type: "courbe" } & Radial)
+  | ({ readonly type: "courbe"; readonly trajetM?: undefined } & Radial)
+  | {
+      readonly type: "courbe"; readonly trajetM: readonly Point2[]; readonly fouleeM: number;
+      readonly sens: "gauche" | "droite";
+    }
+  | {
+      readonly type: "palier" | "l" | "u" | "balance";
+      readonly sens: "gauche" | "droite"; readonly contremarchesAvantPalier?: number;
+      readonly profondeurPalierM?: number; readonly videCentralM?: number;
+    }
   | ({
       readonly type: "helicoidal";
       /** Dégagement à vérifier entre tours superposés, déclaré par le concepteur. */
@@ -57,6 +67,7 @@ export type ConceptionEscalierV2 = {
   readonly materiau: MateriauEscalierV2;
   readonly contexte: ContexteEscalierV2;
   readonly hauteurMarcheM: number;
+  readonly gironFouleeM?: number;
   readonly surfaces: readonly SurfaceEscalierV2[];
   readonly axesGardeCorps: readonly AxeGardeCorpsEscalierV2[];
   /** Centres des seuils; ces points ne découpent jamais la dalle et ne représentent pas la trémie. */
@@ -84,7 +95,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number): Point2[] => [[x0,
  */
 export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatConceptionEscalierV2 {
   const echec = (erreur: Erreur): ResultatConceptionEscalierV2 => ({ ok: false, erreur });
-  if (p.type !== "courbe" && p.type !== "helicoidal" && p.type !== "divergent") return echec("typologie");
+  if (!["courbe", "helicoidal", "divergent", "palier", "l", "u", "balance"].includes(p.type)) return echec("typologie");
   if (![p.hauteurM, p.gironM, p.largeurM, p.epaisseurM].every(estDimension)) return echec("dimensions");
   if (!estHauteur(p.contremarches)) return echec("hauteurs");
   const h = p.hauteurM / p.contremarches;
@@ -100,6 +111,8 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
   const nb = p.contremarches - 1;
   const w = p.largeurM;
   const g = p.gironM;
+  let gironFouleeM: number | undefined;
+  let departM = point([0, 0], 0);
   const ajouter = (role: SurfaceEscalierV2["role"], volee: Volee, rang: number, contourM: Point2[]) => {
     const dessusM = rang * h;
     surfaces.push({ role, volee, rang, contourM, dessusM, dessousM: dessusM - p.epaisseurM });
@@ -109,7 +122,40 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
       axesGardeCorps.push({ volee, cote, pointsM: pts.map(q => ({ ...q, z: q.z + garde.hauteurM })) });
     }
   };
-  if (p.type === "divergent") {
+  if (p.type === "courbe" && p.trajetM) {
+    if (garde) return echec("garde-corps"); // pas d'axe déduit d'un offset non qualifié
+    const trajet = repartirTrajetEscalier({
+      pointsM: p.trajetM, largeurM: w, fouleeM: p.fouleeM,
+      contremarches: p.contremarches, coteInterieur: p.sens,
+    });
+    if (!trajet) return echec("rayon");
+    trajet.contours.forEach((c, i) => ajouter("marche", "principale", i + 1, c));
+    gironFouleeM = trajet.gironM;
+    departM = point(trajet.departM, 0);
+    arriveesM.push(point(trajet.arriveeM, p.hauteurM));
+  } else if (p.type === "palier" || p.type === "l" || p.type === "u" || p.type === "balance") {
+    const reserve = p.type === "balance" ? 3 : 1;
+    const k = p.contremarchesAvantPalier ?? Math.floor((nb - reserve) / 2) + 1;
+    if (!Number.isSafeInteger(k) || k < 2 || k + reserve > nb
+      || !["gauche", "droite"].includes(p.sens)
+      || (p.profondeurPalierM !== undefined && !estDimension(p.profondeurPalierM))
+      || (p.videCentralM !== undefined && (!Number.isFinite(p.videCentralM) || p.videCentralM < 0 || p.videCentralM > 1e4))) return echec("palier");
+    if (garde) return echec("garde-corps"); // ne pas annoncer de protection jamais calculée
+    const marches = marchesHistoriques({ type:p.type, H:p.hauteurM, n:p.contremarches, g, w,
+      sens:p.sens, rangPalier:k, ...(p.profondeurPalierM === undefined ? {} : { profondeurPalier:p.profondeurPalierM }),
+      ...(p.videCentralM === undefined ? {} : { videCentral:p.videCentralM }) });
+    if (marches.length !== nb) return echec("palier");
+    const signe = p.sens === "droite" ? -1 : 1, trans = signe * w / 2;
+    marches.forEach((m,i) => ajouter(i + 1 === k && reserve === 1 ? "palier" : "marche", "principale", i+1,
+      m.contour.map(([x,y]) => [x,y-trans])));
+    const fin = marches[marches.length-1]!.contour;
+    const xs = fin.map(c=>c[0]), ys = fin.map(c=>c[1]);
+    const centreX = (Math.max(...xs)+Math.min(...xs))/2;
+    const centreY = (Math.max(...ys)+Math.min(...ys))/2-trans;
+    arriveesM.push(point(p.type === "palier" ? [Math.max(...xs), centreY]
+      : p.type === "u" ? [Math.min(...xs), centreY]
+        : [centreX, (signe>0?Math.max(...ys):Math.min(...ys))-trans], p.hauteurM));
+  } else if (p.type === "divergent") {
     const k = p.contremarchesAvantPalier;
     const profondeur = p.profondeurPalierM;
     if (!Number.isSafeInteger(k) || k < 2 || k >= nb || !estDimension(profondeur) || profondeur < w) return echec("palier");
@@ -140,11 +186,13 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
       axe("palier", "droite", [point([debut,-b], z), point([fin-w,-b], z)]);
     }
   } else {
+    if (!("rayonInterieurM" in p)) return echec("typologie");
     const r = p.rayonInterieurM;
     const median = r + w / 2;
     const foulee = p.fouleeM ?? w / 2;
     if (!Number.isFinite(foulee) || foulee <= TOL || foulee > w) return echec("rayon");
     const increment = g / (r + foulee);
+    gironFouleeM = g;
     const total = nb * increment;
     if (!estDimension(r) || (p.sens !== "gauche" && p.sens !== "droite") || r * increment <= TOL) return echec("rayon");
     if (increment >= Math.PI / 2 || (p.type === "courbe" && total > Math.PI)
@@ -172,7 +220,7 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
     arriveesM.push(point(xy(median,total), p.hauteurM));
   }
   return { ok: true, conception: {
-    unite: "m", type: p.type, materiau: p.materiau, contexte: p.contexte, hauteurMarcheM: h,
-    surfaces, axesGardeCorps, departM: point([0,0],0), arriveesM,
+    unite: "m", type: p.type, materiau: p.materiau, contexte: p.contexte, hauteurMarcheM: h, ...(gironFouleeM === undefined ? {} : { gironFouleeM }),
+    surfaces, axesGardeCorps, departM, arriveesM,
   } };
 }

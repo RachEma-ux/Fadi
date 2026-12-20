@@ -30,7 +30,7 @@ export async function empreinteEscaliersActifs(p: PaquetExtension): Promise<stri
 
 export type ApercuConfirmationEscalier = Readonly<{ faces: FacesApercuEscalier; courant: () => boolean }>;
 
-type ContextePose = {
+export type ContextePose = {
   paquet: PaquetExtension; canalOfficiel: object; donnees: unknown; langue: string; lire: () => EtatHote;
   lirePreuve: () => Promise<string | null>;
   dialoguer: (d: DemandeSaisie, recapitulatif?: readonly string[], apercu?: ApercuConfirmationEscalier) => Promise<ValeursSaisie | null>;
@@ -359,7 +359,9 @@ export async function lireEtudeEscalierDepuisCarte(o: {
   const libelleGarde = garde && await traduireTexteInterface(garde, o.langue === "en" ? "en" : "fr");
   if (!selectionCourante(o.lire())) return stale();
   return { ok:true, resultat: { type:p.type, hauteurM:p.hauteurM, contremarches:p.contremarches, gironM:p.gironM, largeurM:p.largeurM,
-    materiau:p.materiau, contexte:p.contexte, geometrie:r.geometrie, gardeEtude:r.gardeEtude, libelleGarde, supports:r.supports, tremie:r.tremie } };
+    materiau:p.materiau, contexte:p.contexte, geometrie:r.geometrie, gardeEtude:r.gardeEtude, libelleGarde, supports:r.supports, tremie:r.tremie,
+    ...(r.objet.version===2?{ formeParametrable:true, ...(r.geometrie==="intacte"&&!apres.lectureSeule?
+      { cibleEditionForme:{ occurrence:r.objet.occurrence, revision:apres.revision } }:{}) }:{}), } };
 }
 
 
