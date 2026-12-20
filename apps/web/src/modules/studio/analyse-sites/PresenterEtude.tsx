@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { modes, vues } from "./choix";
-import { MESSAGES_PRESENTER as M } from "./messages";
+import { MESSAGES_GDE as G, MESSAGES_PRESENTER as M } from "./messages";
 import { adresseAnalyse } from "./navigation";
 import "./presenter-etude.css";
 
@@ -36,6 +36,7 @@ function CatalogueRepresentation({ choix, mode, vue }: {
         <h2>{M.representation}</h2>
         <div className="as-presenter-sans-resultat">
           <p>{M.aucunResultatEtude}</p>
+          <p>{G.legendeNonQualifiee}</p>
           <Link to={adresseAnalyse("analyser")}>{M.choisirAnalyse}</Link>
         </div>
         <dl className="as-presenter-preferences">

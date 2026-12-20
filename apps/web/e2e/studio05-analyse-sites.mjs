@@ -134,6 +134,8 @@ try {
   const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
   const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
   await panneauModes.getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
+  const texteLegendeNonQualifiee = "Légende analytique non qualifiée";
+  await panneauModes.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
   assert.equal(await panneauModes.locator("li").count(), 10);
   assert.equal(await panneauModes.getByRole("button").first().isDisabled(), true);
   assert.deepEqual(actionsPalettes, []);
@@ -141,13 +143,15 @@ try {
   await modes.focus();
   await page.keyboard.press("ArrowRight");
   const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
-  await panneauVues.waitFor();
+  await panneauVues.getByText(texteLegendeNonQualifiee, { exact: true }).waitFor();
   assert.equal(await panneauVues.locator("li").count(), 9);
   assert.equal(await panneauVues.getByRole("button").first().isDisabled(), true);
   assert.equal(await presenter.getByRole("tab", { name: "Vues", exact: true }).evaluate(el => document.activeElement === el), true);
 
   await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
   const colorgram = module.getByRole("tabpanel", { name: "Colorgram", exact: true });
+  await colorgram.getByLabel("Légende de présentation", { exact: true }).waitFor();
+  assert.equal(await colorgram.getByText(texteLegendeNonQualifiee, { exact: true }).count(), 0);
   const champsCouleur = colorgram.locator('input[type="color"]');
   const bati = champsCouleur.and(colorgram.getByLabel("Bâti", { exact: true }));
   const eau = champsCouleur.and(colorgram.getByLabel("Eau", { exact: true }));
@@ -1268,6 +1272,7 @@ try {
       .filter({ hasText: /^Vue/ }).getByRole("combobox");
     const imageSituation = situation.getByRole("img", { name: "Zone du contexte", exact: true });
     const contoursSituation = imageSituation.locator("g[data-zone][data-revision]");
+    const legendeSituation = situation.getByText(texteLegendeNonQualifiee, { exact: true });
     const tracesSituation = () => contoursSituation.locator("path").evaluateAll(traces =>
       traces.map(trace => trace.getAttribute("d")),
     );
@@ -1278,7 +1283,7 @@ try {
     assert.equal(await contoursSituation.getAttribute("data-revision"), zone.revision);
     const tracesRetenues = await tracesSituation();
     assert.deepEqual(tracesRetenues.map(trace => (trace?.match(/M/g) ?? []).length), [2, 1]);
-    await situation.getByText("Légende analytique non qualifiée", { exact: true }).waitFor();
+    await legendeSituation.waitFor();
 
     const sommaireCapacites = situation.locator("summary").filter({ hasText: /^Capacités GDE$/ });
     await sommaireCapacites.click();
@@ -1293,6 +1298,7 @@ try {
     assert.equal(await imageSituation.count(), 0);
     await vueSituation.selectOption("Plan 2D");
     await imageSituation.waitFor({ state: "visible" });
+    await legendeSituation.waitFor();
     assert.deepEqual(await tracesSituation(), tracesRetenues);
 
     await contextePage.emulateMedia({ media: "print" });
@@ -1318,6 +1324,7 @@ try {
     assert.equal(zonesRelues.find(zoneRelue => zoneRelue.id === zone.id)?.revision, 9);
     await etatSituation.filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
     assert.equal(await imageSituation.count(), 0);
+    assert.equal(await legendeSituation.count(), 0);
     await famillesSituation.getByRole("button", { name: /Parcelles et repères/ }).click();
     await onglet(/Cadrer/);
     await nom.fill("Saisie locale conservée");
