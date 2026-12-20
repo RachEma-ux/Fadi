@@ -42,6 +42,7 @@ import { estCalageTexture } from "./calage-texture.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
+import { estParcoursVisite, type ParcoursVisite } from "./parcours-visite.js";
 import { estReglagesPresentation, type ReglagesPresentation } from "./presentation.js";
 import { estEnsembleExigences, type EnsembleExigences } from "./exigences-bim.js";
 import { estClassementMetre, type ClassementMetre } from "./metre-classe.js";
@@ -100,6 +101,7 @@ export interface DeltaAnnotations {
   readonly reglages?: ReglagesPlanche | null;
   readonly enveloppe?: ReglagesEnveloppe | null;
   readonly planDeVol?: PlanDeVol | null;
+  readonly parcoursVisite?: ParcoursVisite | null;
   readonly presentation?: ReglagesPresentation | null;
   readonly exigencesBim?: EnsembleExigences | null;
   readonly zonesThermiques?: DonneesZonesThermiques | null;
@@ -196,6 +198,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.planDeVol = ab.planDeVol ?? null;
     a = true;
   }
+  if (!memeValeur(aa.parcoursVisite, ab.parcoursVisite)) {
+    an.parcoursVisite = ab.parcoursVisite ?? null;
+    a = true;
+  }
   if (!memeValeur(aa.presentation, ab.presentation)) {
     an.presentation = ab.presentation ?? null;
     a = true;
@@ -270,6 +276,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.planDeVol !== undefined) {
       if (delta.annotations.planDeVol === null) delete an["planDeVol"];
       else an["planDeVol"] = delta.annotations.planDeVol;
+    }
+    if (delta.annotations.parcoursVisite !== undefined) {
+      if (delta.annotations.parcoursVisite === null) delete an["parcoursVisite"];
+      else an["parcoursVisite"] = delta.annotations.parcoursVisite;
     }
     if (delta.annotations.presentation !== undefined) {
       if (delta.annotations.presentation === null) delete an["presentation"];
@@ -466,6 +476,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
+    if (an["parcoursVisite"] !== undefined && !estParcoursVisite(an["parcoursVisite"])) return null;
     if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["exigencesBim"] !== undefined && !estEnsembleExigences(an["exigencesBim"])) return null;
     if (an["classementMetre"] !== undefined && !estClassementMetre(an["classementMetre"])) return null;
@@ -493,6 +504,8 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
         if (!(t === null || estReglagesEnveloppe(t))) return false;
       } else if (k === "planDeVol") {
         if (!(t === null || estPlanDeVol(t))) return false;
+      } else if (k === "parcoursVisite") {
+        if (!(t === null || estParcoursVisite(t))) return false;
       } else if (k === "presentation") {
         if (!(t === null || estReglagesPresentation(t))) return false;
       } else if (k === "exigencesBim") {
