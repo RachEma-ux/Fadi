@@ -16,8 +16,8 @@ export interface ProprietesSchemas {
 }
 type Famille=Exclude<NoeudSchema["type"],"appel">;
 const familles:readonly Famille[]=["parametre","lecture","calcul","serie","geometrie","texte","point","indice"];
-const operations=["addition","soustraction","produit","division","sinus","cosinus"] as const;
-const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",cosinus:"cos"};
+const operations=["addition","soustraction","produit","division","sinus","cosinus","radians"] as const;
+const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",cosinus:"cos",radians:"rad"};
 const nombre=(texte:string)=>texte.trim()===""?NaN:Number(texte.replace(",","."));
 const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
 const couper=(e:{stopPropagation():void})=>e.stopPropagation();
@@ -104,10 +104,10 @@ export function PanneauSchemas(p:ProprietesSchemas){
   if(n?.type==="indice")ports=<>{mettreLien(label("liste"),n.liste,v=>adj({...n,liste:v}))}{mettreLien(label("indice"),n.indice,v=>adj({...n,indice:v}))}</>;
   if(n?.type==="calcul")ports=<><select aria-label={libelleNoeudSchema(n)} value={n.operation} onChange={ev=>{
     const operation=operations.find(o=>o===ev.target.value);if(!operation)return;
-    const {b,...reste}=n;adj(operation==="sinus"||operation==="cosinus"?{...reste,operation}:{...reste,operation,b:b??""});
+    const {b,...reste}=n;adj(operation==="sinus"||operation==="cosinus"||operation==="radians"?{...reste,operation}:{...reste,operation,b:b??""});
   }}>{operations.map(o=><option key={o} value={o}>{mots[o]}</option>)}</select>
   {mettreLien(label("a"),n.a,v=>adj({...n,a:v}))}
-  {(n.operation!=="sinus"&&n.operation!=="cosinus")&&mettreLien(label("b"),n.b??"",v=>adj({...n,b:v}))}</>;
+  {(n.operation!=="sinus"&&n.operation!=="cosinus"&&n.operation!=="radians")&&mettreLien(label("b"),n.b??"",v=>adj({...n,b:v}))}</>;
   if(n?.type==="serie")ports=(["nombre","debut","pas"] as const).map(k=>mettreLien(label(k),n[k],v=>adj({...n,[k]:v})));
   if(n?.type==="geometrie"){
     ports=<><select aria-label={libelleNoeudSchema(n)} value={n.forme} onChange={e=>adj({...n,forme:e.target.value==="boite"?"boite":"segment"})}><option value="boite">planche.boite</option><option value="segment">planche.ligne</option></select>

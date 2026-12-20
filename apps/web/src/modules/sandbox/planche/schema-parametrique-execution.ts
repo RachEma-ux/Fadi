@@ -2,7 +2,7 @@ import { poserSchemaParametrique, preparerSchemaParametrique, type Modele } from
 import { lancerScript, type IssueScript, type WorkerScript } from "./scripts-execution";
 
 export type IssueSchema = { readonly ok:true; readonly modele:Modele } | {
-  readonly ok:false; readonly raison:"forme"|"reference"|"cycle"|"type"|"limite"|"panne"|"delai"|"arrete"|"execution"|"perime"|"pose";
+  readonly ok:false; readonly raison:"forme"|"reference"|"cycle"|"type"|"limite"|"unite"|"panne"|"delai"|"arrete"|"execution"|"perime"|"pose";
   readonly controle?:IssueScript;
 };
 /** Point d'entrée volontairement sans interface : l'appelant applique le modèle retourné en un pas natif. */
