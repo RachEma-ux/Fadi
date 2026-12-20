@@ -1,6 +1,7 @@
 /** F18.4 : visée native des deux faces, refus géométrique et curseur de la vue, dans une Planche sauvegardée. */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync,readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -10,14 +11,42 @@ const f=JSON.parse(readFileSync(new URL("./fixtures/planche-ajuster-dynamique.js
 mkdirSync(out,{recursive:true});
 const navigateur=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??undefined});
 try{
-  const ctx=await navigateur.newContext({viewport:{width:1440,height:960},locale:"fr-CH"});
+  const ctx=await navigateur.newContext({viewport:{width:1920,height:960},locale:"fr-CH"});
   const p=await ctx.newPage(), erreurs=[];
   p.on("pageerror",e=>erreurs.push(e.message));
   await inscrireDansLaPage(p,`ajuster-dyn-${Date.now()}@example.com`,randomBytes(18).toString("hex")+"A9!",base);
   await p.waitForURL(/\/(accueil|projets)$/);
   const id="recette-ajuster-dynamique";
-  const r=await ctx.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:"Ajuster F18.4",modele:f.modele,versionBase:0,operations:[]}});
+  const urlPlanche=`${base}/sandbox/planches/${id}`;
+  const requetes=new Set();
+  const ecriture=req=>req.method()==="PUT"&&req.url()===urlPlanche;
+  p.on("request",req=>{if(ecriture(req))requetes.add(req);});
+  p.on("requestfinished",req=>requetes.delete(req));
+  p.on("requestfailed",req=>requetes.delete(req));
+  const r=await ctx.request.put(urlPlanche,{data:{nom:"Ajuster F18.4",modele:f.modele,versionBase:0,operations:[]}});
   assert(r.ok(),`${r.status()} ${await r.text()}`);
+  const initial=await r.json();
+  assert.equal(initial.id,id);
+  assert.equal(typeof initial.incarnation,"string");
+  const garder=mod=>JSON.parse(JSON.stringify(mod));
+  const attendreEnvoi=verifier=>p.waitForResponse(rep=>{
+    const req=rep.request();
+    return ecriture(req)&&verifier(req.postDataJSON().modele);
+  });
+  const attendreRepos=()=>new Promise((resoudre,rejeter)=>{
+    const net=()=>{p.off("requestfinished",terminee);p.off("requestfailed",terminee);clearTimeout(echeance);};
+    const terminee=()=>{if(requetes.size===0){net();resoudre();}};
+    const echeance=setTimeout(()=>{net();rejeter(new Error("Des écritures de la Planche restent en vol"));},15000);
+    p.on("requestfinished",terminee);p.on("requestfailed",terminee);terminee();
+  });
+  const accuse=async rep=>{
+    assert(rep.ok(),`${rep.status()} ${await rep.text()}`);
+    await rep.finished();
+    const version=await rep.json();
+    assert.equal(version.id,id);
+    assert.equal(version.incarnation,initial.incarnation);
+    return version;
+  };
   await p.goto(`${base}/sandbox`);
   await p.waitForFunction(()=>!!window.fadiPlanche);
   await p.locator("[data-planche-menu-ouvrir]").click();await p.locator("[data-planche-menu-item='ouvrir']").click();
@@ -35,18 +64,27 @@ try{
     const bo=await canevas.boundingBox();
     const e=await p.evaluate(c=>window.fadiPlanche.versEcran(c),coord);
     assert(e&&bo&&e.x>=0&&e.y>=0&&e.x<bo.width&&e.y<bo.height,"Cible hors du cadre de la recette");
-    await p.mouse.click(bo.x+e.x,bo.y+e.y);
+    const x=bo.x+e.x,y=bo.y+e.y;
+    assert(await canevas.evaluate((canvas,{x,y})=>document.elementFromPoint(x,y)===canvas,{x,y}),"Cible interceptée par un panneau");
+    await p.mouse.click(x,y);
   };
   await vue.focus();await p.keyboard.press("Control+Shift+Space");await p.keyboard.press("Shift+q");
   await p.locator("[data-planche-deux-temps-commande='ajuster-face-dynamique']").waitFor();
   await p.keyboard.press("a");
   const d=p.locator("[data-planche-ajuster-dynamique]");await d.waitFor();await d.locator("[data-ajustement-mode]").selectOption("entre");
   const avant=await modele();
-  await viser(f.premiere);await viser(f.nonParallele);
-  await d.locator("[data-ajustement-refus]").waitFor();await pas(0);
+  const secondeAttendue=d.getByText(/Désignez la face parallèle opposée|Pick the opposite parallel face/i);
+  const refus=d.locator("[data-ajustement-refus]");
+  await viser(f.premiere);await secondeAttendue.waitFor();
+  assert.equal(await refus.count(),0,"La première face doit être acceptée");
+  await viser(f.nonParallele);
+  await refus.waitFor();
+  assert.match(await refus.innerText(),/Les faces ne sont pas parallèles|The faces are not parallel/i);
+  await pas(0);
   assert.deepEqual(await modele(),avant);
+  console.log("F18.4 visée/refus : première face acceptée, non-parallélisme refusé sans mutation.");
   await d.locator("[data-ajustement-reprendre]").click();
-  await viser(f.premiere);await viser(f.seconde);
+  await viser(f.premiere);await secondeAttendue.waitFor();await viser(f.seconde);
   const cote=d.locator("[data-ajustement-largeur]");await cote.waitFor();
   assert.equal(Number(await cote.getAttribute("data-ajustement-largeur")),2);
   assert.deepEqual(await modele(),avant,"Prévisualisation sans mutation");
@@ -57,11 +95,35 @@ try{
   assert.notEqual(cle,pose.racine.occurrences[f.temoin].definition);
   assert.deepEqual(pose.racine.occurrences[f.temoin],avant.racine.occurrences[f.temoin]);
   const curseur=p.locator("[data-planche-dynamique-curseurs-vue] [data-planche-dynamique-curseur='LenX']");
-  await curseur.focus();await curseur.press("ArrowRight");await pas(2);
-  const valeur=(await modele()).definitions[cle].dynamique.parametres.find(p=>p.nom==="LenX").valeur;
-  assert.equal(Number(valeur),2.5);
-  await vue.focus();await p.keyboard.press("Control+z");await pas(1);
+  const lenX=m=>Number(m?.definitions[cle]?.dynamique?.parametres.find(p=>p.nom==="LenX")?.valeur);
+  await curseur.focus();
+  const [repCurseur]=await Promise.all([attendreEnvoi(m=>lenX(m)===2.5),curseur.press("ArrowRight")]);
+  await pas(2);
+  assert.equal(lenX(await modele()),2.5);
+  const sauvegardeCurseur=await accuse(repCurseur);
+  await vue.focus();
+  const attendu=garder(pose);
+  const [repAnnulation]=await Promise.all([attendreEnvoi(m=>isDeepStrictEqual(m,attendu)),p.keyboard.press("Control+z")]);
+  await pas(1);
   assert.deepEqual(await modele(),pose);
+  const sauvegardeAnnulation=await accuse(repAnnulation);
+  assert(sauvegardeAnnulation.version>sauvegardeCurseur.version,"L’annulation est une nouvelle version acquittée");
+  console.log("F18.4 curseur/Annuler : 2,5 m puis retour exact à la pose en un pas.");
+
+  // Les deux révisions ont été acquittées par des PUT distincts. Ne pas recharger un brouillon en cours de sauvegarde.
+  await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({state:"attached"});
+  await attendreRepos();
+  const lu=await ctx.request.get(urlPlanche);
+  assert(lu.ok(),`${lu.status()} ${await lu.text()}`);
+  const serveur=await lu.json();
+  assert.equal(serveur.version,sauvegardeAnnulation.version);
+  assert.equal(serveur.incarnation,initial.incarnation);
+  assert.deepEqual(serveur.modele,attendu,"La version serveur acquittée contient précisément la pose restaurée");
+  assert.equal(requetes.size,0,"Aucun PUT en vol avant la relecture");
+  await p.reload();
+  await p.waitForFunction(({occurrence,definition})=>window.fadiPlanche?.modele().racine.occurrences[occurrence]?.definition===definition,
+    {occurrence:f.source,definition:cle});
+  assert.deepEqual(garder(await modele()),attendu,"La Planche rechargée correspond à la pose acquittée");
   assert.deepEqual(erreurs,[]);
-  console.log("F18.4 : refus de faces non parallèles, mesure et pose entre deux faces sans toucher l’instance sœur, curseur borné, Annuler.");
+  console.log(`F18.4 relecture : même pose et même occurrence sœur après reload, version serveur ${serveur.version} acquittée et repos vérifié.`);
 }finally{await navigateur.close();}
