@@ -9,7 +9,9 @@ vi.mock("./terrain/services.js", () => ({ profilTerrain: profil, ServiceRefuse: 
 const bruts = { consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise", tuiles: "autorise" };
 const droits = lireDroits(bruts);
 const archive = "a".repeat(64);
-const preuve = { pieces: { version: { empreinte: archive, droits: bruts } }, fichier: "donnees/test.geojson", archive,
+const mesure = { empreinte: "d".repeat(64), qualification: { etat: "qualifiee" }, droits: bruts };
+const preuve = { fiche_mesure: { version: mesure }, empreinte_mesure: mesure.empreinte,
+  pieces: { version: { empreinte: archive, droits: bruts } }, fichier: "donnees/test.geojson", archive,
   attribution: "Témoin", licence: "Test", droits, droits_releve: bruts, droits_mesure: droits };
 const terrain = { versionId: "mnt", empreinte: "b".repeat(64) };
 const geo = (lon: number, lat: number) => ({ repere: "geographic" as const, lon, lat });
@@ -154,14 +156,35 @@ it("G10-d · accepte les droits publiés complétés par inconnu hors des usages
   expect((await lire()).valeur?.z).toBe(0);
 });
 
-it.each(["consultation", "stockage", "calcul", "commercial"])("G10-d · exige %s dans chacune des quatre preuves", async usage => {
+it.each(["consultation", "stockage", "calcul", "commercial"])("G10-d · exige %s dans chacune des cinq preuves", async usage => {
   const incomplet = { ...bruts, [usage]: "inconnu" };
   for (const manque of [
     { pieces: { version: { empreinte: archive, droits: incomplet } } },
+    { fiche_mesure: { version: { ...mesure, droits: incomplet } } },
     { droits: incomplet }, { droits_releve: incomplet }, { droits_mesure: incomplet },
   ]) {
     const { lire, query } = banc();
     query.mockResolvedValue({ rows: [{ ...preuve, ...manque }] });
+    expect((await lire()).valeur).toBeNull();
+    expect(profil).not.toHaveBeenCalled();
+  }
+});
+
+it("G10-e · refuse le réarchivage provisoire avant ou pendant la lecture MNT, à données constantes", async () => {
+  const qualification = { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" };
+  for (const pendant of [false, true]) {
+    const { lire, query } = banc();
+    if (pendant) query.mockResolvedValueOnce({ rows: [preuve] });
+    query.mockResolvedValue({ rows: [{ ...preuve, fiche_mesure: { version: { ...mesure, qualification } } }] });
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("fiche officielle du relevé") });
+    expect(profil).toHaveBeenCalledTimes(pendant ? 1 : 0);
+  }
+});
+
+it("G10-e · refuse une fiche de mesure illisible ou celle d’une autre édition", async () => {
+  for (const version of [{ ...mesure, qualification: "qualifiee" }, { ...mesure, empreinte: archive }]) {
+    const { lire, query } = banc();
+    query.mockResolvedValue({ rows: [{ ...preuve, fiche_mesure: { version } }] });
     expect((await lire()).valeur).toBeNull();
     expect(profil).not.toHaveBeenCalled();
   }

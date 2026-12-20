@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromFile } from "geotiff";
-import { lireDroits, validerDeclarationTerrain } from "@parcours/geodata-model";
+import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -479,7 +479,7 @@ describe("services numériques du terrain (TER-04)", () => {
   });
 });
 
-it("G10-d : lie la fiche, ses droits normalisés et le relevé indépendant au reçu MNT", async () => {
+it("G10-e : relit les fiches de l’objet et du relevé indépendant autour de la lecture MNT", async () => {
   const versionId = await jeu("test-g10-archive", { ...B, valeur: () => 0 });
   const { empreinte } = (await pool.query<{ empreinte: string }>(
     "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
@@ -505,8 +505,18 @@ it("G10-d : lie la fiche, ses droits normalisés et le relevé indépendant au r
       { reference: "A", point: geo([7.5, 47]), cible: { repere: "local", x: 0, y: 0 } },
       { reference: "B", point: geo([7.5, 47.001]), cible: { repere: "local", x: 0, y: 111.17 } },
     ];
-    const releve = json({ nature: "releve-independant", cle: "mesures", producteur: "Géomètre", methode: "Station totale",
+    const collection = {
+      type: "FeatureCollection",
+      features: controles.map(({ point, reference }) => ({
+        type: "Feature", properties: { code: reference },
+        geometry: { type: "Point", coordinates: [point.lon, point.lat] },
+      })),
+    };
+    const releve = json({ ...collection, nature: "releve-independant", cle: "mesures", producteur: "Géomètre", methode: "Station totale",
       qualification: { etat: "qualifiee" }, unite: "m", droits, controles });
+    expect(validerGeoJSON(JSON.parse(releve.toString("utf8"))).ok).toBe(true);
+    const versionMesure = { ...version, fichier: "references/test.json", empreinte: sha(releve), qualification: { etat: "qualifiee" } };
+    const ficheMesure = { cle: "mesures", producteur: "Géomètre", theme: "points", version: versionMesure };
     await db.query("INSERT INTO geodata_sources(id,cle,theme,producteur) VALUES ('s','test','bati','Objets'), ('r','mesures','points','Géomètre')");
     for (const [id, source, hash] of [["v", "s", h], ["mesure", "r", sha(releve)]]) {
       await db.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,etat,synthetique,qualification,controles,droits,licence,attribution)
@@ -515,12 +525,13 @@ it("G10-d : lie la fiche, ses droits normalisés et le relevé indépendant au r
     }
     await db.query("INSERT INTO geodata_couches(id,version_id) VALUES ('c','v')");
     await db.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ('c','001',ST_SetSRID(ST_MakePoint($1,$2),4326))", ancre);
-    const archiver = (chemin: string, role: string, b: Buffer) => db.query(
-      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,$3,$4,$5)", [chemin, role, role === "reference" ? "mesures" : "test", b, sha(b)]);
+    const archiver = (chemin: string, role: string, b: Buffer, cle = "test") => db.query(
+      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,$3,$4,$5)", [chemin, role, cle, b, sha(b)]);
     await archiver("test.json", "fiche", json(fiche));
     await archiver("provisoires/test.json", "fiche", provisoire);
     await archiver(version.fichier, "donnees", contenu);
-    await archiver("references/test.json", "reference", releve);
+    await archiver(versionMesure.fichier, "reference", releve, ficheMesure.cle);
+    await archiver("mesures.json", "fiche", json(ficheMesure), ficheMesure.cle);
     const d: DemandePlacement = {
       objet: { source: "test", code: "001", theme: "bati", ancre: geo(ancre), versionId: "v", empreinte: h, fiche: sha(json(fiche)) },
       terrain: { versionId, empreinte, finProfil: geo(finProfil), pas: 10 },
@@ -530,7 +541,19 @@ it("G10-d : lie la fiche, ses droits normalisés et le relevé indépendant au r
     };
     const lire = () => placerContexte(db, stockage, d);
     expect((await lire()).valeur?.z).toBe(0);
+    // Seule la fiche officielle change. La version publiée garde l’empreinte du même GeoJSON.
+    const qualification = { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" };
+    const remplacee = json({ ...ficheMesure, version: { ...versionMesure, qualification } });
+    await db.query("SAVEPOINT rearchivage");
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='mesures.json'", [remplacee, sha(remplacee)]);
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("fiche officielle du relevé") });
+    await db.query("ROLLBACK TO SAVEPOINT rearchivage");
+    expect((await lire()).valeur?.z).toBe(0);
     for (const sql of [
+      "UPDATE geodata_fichiers SET retire_le = now() WHERE chemin = 'mesures.json'",
+      "UPDATE geodata_fichiers SET chemin = 'provisoires/mesures.json' WHERE chemin = 'mesures.json'",
+      "UPDATE geodata_versions SET licence = 'autre' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET attribution = 'autre' WHERE id = 'mesure'",
       "UPDATE geodata_fichiers SET source_cle = NULL WHERE role = 'reference'",
       "UPDATE geodata_sources SET producteur = 'Autre' WHERE id = 'r'",
       "UPDATE geodata_versions SET qualification = 'provisoire' WHERE id = 'mesure'",
