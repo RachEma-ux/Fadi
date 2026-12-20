@@ -191,6 +191,7 @@ export * from "./rendu-presentation.js";
 export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
+export { previsualiserTremiesEscalier, appliquerTremiesEscalier, type DemandeTremies, type CibleTremie, type ApercuTremies } from "./escaliers-tremies.js";
 export * from "./nuanciers.js";
 export * from "./zones-thermiques.js";
 

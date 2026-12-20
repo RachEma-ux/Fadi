@@ -2,12 +2,12 @@
 import { annotationsDe } from "./annotations.js";
 import { dalleIntacte, dallesDuModele, modifierDalle } from "./dalles.js";
 import { EXPOSITIONS_ESCALIER_DROIT, USAGES_ESCALIER_DROIT, type lireContexteEscalierDroit, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, tremiePercee } from "./escaliers.js";
-import { appliquer, modeleVide, volume, type Id, type Modele } from "./geometrie-libre.js";
+import { modeleVide, volume, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterIfcStructure, lireIfcStructure, relireIfcStructure, rubriqueBim, type ExportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
-import { v3, type Vec3 } from "./vecteur.js";
-import { concevoirEscalierV2 } from "./escaliers-typologies-v2.js";
+import type { Vec3 } from "./vecteur.js";
+import { empreinteForme, memeContour } from "./escaliers-tremies.js";
 import { ouvrirObjetEscalierV2 } from "./objet-escalier-v2.js";
-import type { AdaptateurPlans, PointPlan } from "./outils/machine.js";
+import type { AdaptateurPlans } from "./outils/machine.js";
 
 export const FORMAT_ESCALIER_BIM_V2 = "fadi-escalier/2" as const;
 export const MAX_OCTETS_ESCALIER_BIM = 16 * 1024;
@@ -223,22 +223,10 @@ export function proposerTremieFormeEscalier(m: Modele, occurrence: Id, plans: Pi
   if(dalles.length!==1)return {etat:"indisponible",raison:dalles.length?"tremie-invalide":"dalle-absente"};
   const d=dalles[0]!;
   if(!dalleIntacte(m,d))return {etat:"indisponible",raison:"dalle-modifiee"};
-  const plan=concevoirEscalierV2(lu.objet.parametres);
-  if(!plan.ok)return {etat:"indisponible",raison:"tremie-invalide"};
   try{
-    const formes=plan.conception.surfaces.map(s=>({trous:[],exterieur:s.contourM.map(([x,y])=>{
-      const p=appliquer(cible.transformation,v3(x,y,0));
-      return [p.x,p.y] as PointPlan;
-    })}));
-    // Recentrage de précision uniquement ; aucun décalage n'est laissé dans le modèle.
-    const [x0,y0]=formes[0]!.exterieur[0]!;
-    const unions=plans.union(formes.map(f=>({...f,exterieur:f.exterieur.map(([x,y])=>[x-x0,y-y0] as PointPlan)})));
-    if(unions.length!==1||unions[0]!.trous.length||unions[0]!.exterieur.length<3)return {etat:"indisponible",raison:"tremie-invalide"};
-    const contour=unions[0]!.exterieur.map(([x,y])=>v3(x+x0,y+y0,d.contour[0]!.z));
-    const proche=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<1e-6;
-    const meme=(r:readonly Vec3[])=> r.length===contour.length&&r.some((p,k)=>proche(p,contour[0]!)
-      && [1,-1].some(s=>contour.every((q,i)=>proche(q,r[(k+s*i+r.length)%r.length]!))));
-    if(d.tremies.some(meme))return {etat:"deja-percee",dalle:d.id};
+    const contour = empreinteForme(lu.objet.parametres,cible.transformation,plans,d.contour[0]!.z);
+    if (!contour) return {etat:"indisponible",raison:"tremie-invalide"};
+    if (d.tremies.some(t => memeContour(t,contour))) return {etat:"deja-percee",dalle:d.id};
     if(!modifierDalle(m,d.id,{tremies:[...d.tremies,contour]}).ok)return {etat:"indisponible",raison:"tremie-invalide"};
     return {etat:"a-confirmer",dalle:d.id,escalier:lu.objet.id,contour};
   }catch{return {etat:"indisponible",raison:"tremie-invalide"};}
