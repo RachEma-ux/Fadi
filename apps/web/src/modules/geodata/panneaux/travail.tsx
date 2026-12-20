@@ -9,6 +9,7 @@ import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type Collection
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
+import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
@@ -359,7 +360,7 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
   );
 }
 
-export function Export(p: { couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
+export function Export(p: { composition: Composition; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
   const [resultat, setResultat] = useState<ExportRecu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [inclure, setInclure] = useState(false);
@@ -392,6 +393,7 @@ export function Export(p: { couches: ReadonlyMap<string, CoucheRecue>; fond: Fon
           <SourcesExportees sources={resultat.sources} />
         </div>
       )}
+      <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
       <EchangeVectoriel />
     </div>
   );
