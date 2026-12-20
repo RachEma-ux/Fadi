@@ -893,6 +893,9 @@ import { CurseurDynamique } from "./curseur-dynamique";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
+import { lancerSchemaParametrique,type IssueSchema } from "./schema-parametrique-execution";
+import { type SchemaParametrique } from "@parcours/sandbox-planche-model";
+import { lignesApercuSchema } from "./schema-parametrique-apercu";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
@@ -14496,6 +14499,40 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (k >= 0 && Number.isFinite(k)) cible.recevoir(ajouterV(o, echelleV(d, k)));
     return true;
   };
+  const [brouillonSchema,setBrouillonSchema]=useState<SchemaParametrique|null>(null);
+  const [calculSchema,setCalculSchema]=useState(false);
+  const [raisonSchema,setRaisonSchema]=useState<Extract<IssueSchema,{ok:false}>["raison"]|null>(null);
+  const [resultatSchema,setResultatSchema]=useState<{base:Modele;produit:Modele;schema:SchemaParametrique;selection:string}|null>(null);
+  const selectionSchema=JSON.stringify(vue.selection??selectionRef.current);
+  useEffect(()=>{
+    setResultatSchema(null);setRaisonSchema(null);setCalculSchema(false);
+    if(panneau!=="scripts"||!brouillonSchema||dans)return;
+    let actif=true;
+    let arreter:(()=>void)|undefined;
+    const base=hist.present.modele;
+    const selection=[...selectionRef.current];
+    setCalculSchema(true);
+    const timer=window.setTimeout(()=>{
+      const l=lancerSchemaParametrique(base,brouillonSchema,{courant:()=>histRef.current.present.modele,selection});
+      arreter=l.arreter;
+      void l.issue.then(r=>{
+        if(!actif)return;
+        setCalculSchema(false);
+        if(!r.ok){setRaisonSchema(r.raison);return;}
+        if(JSON.stringify(selectionRef.current)!==selectionSchema){setRaisonSchema("perime");return;}
+        setResultatSchema({base,produit:r.modele,schema:brouillonSchema,selection:selectionSchema});
+      });
+    },120);
+    return ()=>{actif=false;window.clearTimeout(timer);arreter?.();};
+  },[panneau,brouillonSchema,hist.present.modele,selectionSchema,dans]);
+  const lignesSchema=useMemo(()=>panneau==="scripts"&&resultatSchema&&resultatSchema.base===hist.present.modele?
+    lignesApercuSchema(resultatSchema.produit,resultatSchema.schema.id):null,[panneau,resultatSchema,hist.present.modele]);
+  const poserSchema=(schema:SchemaParametrique)=>{
+    const r=resultatSchema;
+    if(readOnly||dans||!r||r.schema!==schema||r.base!==histRef.current.present.modele||r.selection!==JSON.stringify(selectionRef.current))return false;
+    appliquer({etat:null,modele:r.produit,selection:[]},t("planche.schemas.operation"));
+    return true;
+  };
   // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
   useEffect(() => {
     const v = vueRef.current;
@@ -14537,6 +14574,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const image = modeVariation === "loi" && imageLoi ? { canvas: imageLoi.canvas, coins: imageLoi.coins.map((p) => appliquerMatrice(M, p)) } : undefined;
       return v.poserApercuConge(bleu.length || rouge.length || image ? { bleu, rouge, ...(image ? { image } : {}) } : null);
     }
+    if(panneau==="scripts")return v.poserApercuConge(lignesSchema?{bleu:lignesSchema,rouge:[]}:null);
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -14561,7 +14599,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent, ajustementActif, ajustement, erreurAjuste, modeVariation, marquesVariation, lignesLoi, pointsLoi, imageLoi, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent, ajustementActif, ajustement, erreurAjuste, modeVariation, marquesVariation, lignesLoi, pointsLoi, imageLoi, hist.present.modele, lignesSchema]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -19174,6 +19212,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 executer={executerScripts}
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
+                schemas={{schemas:hist.present.modele.annotations?.schemasParametriques??{},lecture:readOnly||!!dans,
+                  calcul:calculSchema,pret:!!lignesSchema?.length,raison:raisonSchema,onBrouillon:setBrouillonSchema,onAppliquer:poserSchema}}
               />
             )}
             {panneau === "dynamique" && modeVariation && <PanneauVariation

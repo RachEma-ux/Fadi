@@ -1,0 +1,41 @@
+# F18.6b · Schémas dans la Planche
+
+L'onglet **Schémas** s'ouvre dans le panneau **Scripts**, sans commande de menu
+ni raccourci supplémentaires. Sur ordinateur le graphe SVG montre les
+dépendances ; la liste du nœud choisi permet de raccorder les ports au clavier.
+Sur téléphone, le graphe est consultable et les paramètres sont ajustables,
+mais les raccords restent réservés au grand écran. L'exemple coté est une
+géométrie d'exemple, pas une lecture des dimensions du projet.
+
+## Exécution et état
+
+- Le validateur et le compilateur de F18.6a prennent toujours en charge les
+  schémas v1. La v2 conserve les anciens nœuds et ajoute des ports typés,
+  l'indexation, des appels natifs et des bornes/unités facultatives. Une
+  fonction de dessin conserve l'API Planche ; aucune bibliothèque de graphe
+  ni API géométrique parallèle.
+- Les lectures de la sélection et du dessin proviennent de l'instantané
+  fourni au Worker lorsque le calcul est déclenché. Les écritures ont lieu
+  dans un dessin isolé à espace d'identifiants distinct ; une action visant un
+  objet de l'instantané est refusée. Les mêmes bornes et règles d'isolement
+  du Worker Scripts restent en vigueur. Le langage de script généré ne
+  permet ni nœud personnalisé ni entrée de code libre.
+- Le résultat se dessine en surbrillance filaire temporaire dans la vue de la
+  Planche. Annuler ou fermer l'onglet libère l'aperçu. La surbrillance limite
+  le nombre de traits dessinés, mais ne modifie pas le résultat. La pose
+  vérifie encore le modèle et la sélection puis crée ou remplace le groupe
+  en une opération d'historique. Quand le groupe existe, son identité et
+  son placement sont conservés. Les groupes partagés ou verrouillés ne
+  sont pas remplacés. L'édition d'un schéma est réservée au contexte racine.
+- L'export JSON contient le schéma et ses réglages, pas la sélection, le
+  modèle, le script de la personne ni un fichier exécutable.
+
+## Vérification
+
+- Recette Worker existante `node apps/web/e2e/planche-schema-parametrique.mjs` :
+  quatre cas de F18.6a et les nouveaux cas v2 (lecture réelle, composant
+  imbriqué et refus d'effacer la face d'origine).
+- Recette Chromium `node apps/web/e2e/planche-editeur-schemas.mjs` sur une
+  instance de test Fadi : aperçu sans écriture, refus de la borne invalide,
+  pose en un pas, relecture de la Planche et ergonomie à 412 px. À inscrire
+  dans la tranche p2 après la recette Worker et dans E2E_DEFAUT.

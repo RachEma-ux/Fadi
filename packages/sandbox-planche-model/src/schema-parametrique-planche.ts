@@ -26,7 +26,19 @@ export function poserSchemaParametrique(modele:Modele,schema:SchemaParametrique,
   const rac=genere.racine, [g,...autres]=Object.values(rac.occurrences);
   if(!g||autres.length||Object.keys(rac.faces).length||Object.keys(rac.aretes).length||Object.keys(rac.sommets).length||Object.keys(rac.courbes).length)return null;
   const d=genere.definitions[g.definition];
-  if(!d||d.genre!=="groupe"||Object.keys(genere.definitions).length!==1||Object.keys(d.contenu.occurrences).length)return null;
+  if(!d||d.genre!=="groupe")return null;
+  const descendants=new Set<string>(),visite=new Set<string>();
+  function descendre(id:string):boolean{
+    if(visite.has(id))return false;
+    if(descendants.has(id))return true;
+    const def=genere.definitions[id];
+    if(!def||Object.hasOwn(modele.definitions,id))return false;
+    visite.add(id);
+    for(const o of Object.values(def.contenu.occurrences))if(!descendre(o.definition))return false;
+    visite.delete(id);descendants.add(id);return true;
+  }
+  if(!descendre(d.id)||descendants.size!==Object.keys(genere.definitions).length||
+     (v.schema.version===1&&descendants.size!==1))return null;
   const table=modele.annotations?.schemasParametriques??{};
   const ancienId=table[v.schema.id]?.groupe;
   const ancien=ancienId?modele.racine.occurrences[ancienId]:undefined;
@@ -36,7 +48,21 @@ export function poserSchemaParametrique(modele:Modele,schema:SchemaParametrique,
   if(!table[v.schema.id]&&Object.keys(table).length>=MAX_SCHEMAS_PLANCHE)return null;
   // Préserver l'identité, le déplacement manuel et les références externes du groupe quand il existe encore.
   const id=ancien?.id??g.id, definition=ancienneDef?.id??d.id;
-  const fus={...modele,prochainId:genere.prochainId,definitions:{...modele.definitions,[definition]:{...(ancienneDef??d),id:definition,contenu:d.contenu}}};
+  const definitions={...modele.definitions};
+  // Retirer seulement les définitions de l'ancien groupe sans autre occurrence dans le dessin.
+  function retirerEnfants(parent:NonNullable<typeof d>):void{
+    for(const occ of Object.values(parent.contenu.occurrences)){
+      const enfant=definitions[occ.definition];
+      if(enfant&&nombreOccurrences(modele,enfant.id)===1){
+        delete definitions[enfant.id];
+        retirerEnfants(enfant);
+      }
+    }
+  }
+  if(ancienneDef)retirerEnfants(ancienneDef);
+  for(const id of descendants)if(id!==d.id)definitions[id]=genere.definitions[id]!;
+  definitions[definition]={...(ancienneDef??d),id:definition,contenu:d.contenu};
+  const fus={...modele,prochainId:genere.prochainId,definitions};
   return ecrireRacineEtAnnotations(fus,(occurrences,annotations)=>{
     occurrences.set(id,ancien??g);
     annotations.schemasParametriques={...table,[v.schema.id]:{schema:v.schema,groupe:id}};

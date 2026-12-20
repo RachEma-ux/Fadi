@@ -8,11 +8,12 @@ export type IssueSchema = { readonly ok:true; readonly modele:Modele } | {
 /** Point d'entrée volontairement sans interface : l'appelant applique le modèle retourné en un pas natif. */
 export function lancerSchemaParametrique(modele:Modele,brut:unknown,o:{
   readonly courant:()=>Modele;
+  readonly selection?:readonly string[];
   readonly creer?:()=>WorkerScript;
 }):{readonly issue:Promise<IssueSchema>;readonly arreter:()=>void}{
   const p=preparerSchemaParametrique(modele,brut);
   if(!p.ok)return {issue:Promise.resolve({ok:false,raison:p.raison}),arreter:()=>{}};
-  const lancement=lancerScript({modele:p.scratch,code:p.code,selection:[]},o.creer?{creer:o.creer}:{});
+  const lancement=lancerScript({modele:p.scratch,code:p.code,selection:[],...(p.schema.version===2?{lectureSchema:{modele,selection:o.selection??[],nomGroupe:p.schema.nom}}:{})},o.creer?{creer:o.creer}:{});
   const issue=lancement.issue.then((r):IssueSchema=>{
     if(r.genre!=="fini")return {ok:false,raison:r.genre,controle:r};
     if(r.erreur||!r.modele)return {ok:false,raison:"execution",controle:r};
