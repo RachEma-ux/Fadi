@@ -126,6 +126,15 @@ export interface CommandeLien {
 }
 export const COMMANDE_DETACHER_LIEN: CommandeLien = { id: "detacher-lien", ...depuisRegistre("detacher-lien"), libelle: "planche.lien.detacher", court: "planche.lien.detacher.court" };
 
+/** F11.6 : ouvrir le chiffrage (porte Bâtiment, Maj+4), commande seule de sa famille dans les listes. */
+export interface CommandeChiffrage {
+  readonly id: "chiffrage";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDE_CHIFFRAGE: CommandeChiffrage = { id: "chiffrage", ...depuisRegistre("chiffrage"), libelle: "planche.chiffrage.titre" };
+
 /**
  * Famille F04, lot 1 (maquette f04-lot1c) : Finaliser le volume composé — il devient un groupe ordinaire (son résultat),
  * ses sources sont retirées. Sa barre est la barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi

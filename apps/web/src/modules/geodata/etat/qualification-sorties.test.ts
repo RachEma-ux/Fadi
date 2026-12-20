@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { COMPOSITION_INITIALE, lireDroits } from "@parcours/geodata-model";
+import { ajouterCouche } from "../composition-ops";
+import { qualifierSources, verdictImageValable } from "./qualification-sorties";
+
+const composition = ajouterCouche(COMPOSITION_INITIALE, "a", "v1", { mode: "categories" });
+const carte = {
+  id: "carte-a", revision: 1, composition,
+  disponibilite: { a: { etat: "disponible", versionPlusRecente: null } },
+} as const;
+const source = {
+  titre: "Test", typeGeometrie: "point",
+  version: {
+    id: "v1", libelle: "Version test", licence: " ", attribution: "Auteur", periode: null,
+    crsSource: " ", droits: lireDroits({ export: "autorise", telechargement: "refuse" }),
+  },
+} as const;
+
+describe("Qualification des sorties GeoData", () => {
+  it("sépare les usages et garde les métadonnées absentes à null", () => {
+    expect(qualifierSources(carte, new Map([["a", source]]))).toMatchObject([{
+      composition: "autorise", telechargement: "refuse", periode: null, crsSource: null, licence: null,
+    }]);
+  });
+  it("ne reprend pas la licence ni les droits d’une autre version", () => {
+    const autre = { ...source, version: { ...source.version, id: "v2" } };
+    expect(qualifierSources(carte, new Map([["a", autre]]))).toMatchObject([{
+      versionId: "v1", composition: "inconnu", telechargement: "inconnu", attribution: null,
+    }]);
+  });
+  it("conserve la ligne refusée sans exposer les métadonnées et exclut les couches masquées", () => {
+    const indisponible = { ...carte, disponibilite: { a: { etat: "inaccessible", motif: "Refus de test" } } } as const;
+    const sources = new Map([["a", source]]);
+    expect(qualifierSources(indisponible, sources)).toMatchObject([{ titre: null, motif: "Refus de test", composition: "inconnu" }]);
+    expect(qualifierSources({ ...carte, composition: { ...composition, couches: composition.couches.map(c => ({ ...c, visible: false })) } }, sources)).toEqual([]);
+  });
+  it("écarte une autorisation expirée, refusée ou liée à une autre carte, révision ou vue", () => {
+    const verdict = { carteId: carte.id, etat: "autorise", carteRevision: 1, expireLe: new Date(100).toISOString() } as const;
+    expect(verdictImageValable(carte, carte, composition, verdict, 99)).toBe(true);
+    expect(verdictImageValable(carte, carte, composition, verdict, 100)).toBe(false);
+    expect(verdictImageValable(carte, carte, composition, { ...verdict, etat: "refuse" }, 99)).toBe(false);
+    expect(verdictImageValable(carte, carte, composition, { ...verdict, carteId: "autre" }, 99)).toBe(false);
+    expect(verdictImageValable(carte, carte, composition, { ...verdict, carteRevision: 2 }, 99)).toBe(false);
+    for (const active of [null, { ...carte, id: "autre" }, { ...carte, revision: 2 }]) {
+      expect(verdictImageValable(carte, active, composition, verdict, 99)).toBe(false);
+    }
+    const autreVue = { ...composition, camera: { ...composition.camera, zoom: 0 } };
+    expect(verdictImageValable(carte, carte, autreVue, verdict, 99)).toBe(false);
+  });
+});

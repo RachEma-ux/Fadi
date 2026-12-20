@@ -19,6 +19,7 @@ import { preferencesRouter } from "./routes/preferences.js";
 import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
+import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { consultationPubliqueRouter, sandboxConsultationsRouter } from "./routes/sandbox-consultations.js";
 import { presentationLectureRouter, sandboxPresentationsRouter } from "./routes/sandbox-presentations.js";
 import { sandboxPlanchesRouter } from "./routes/sandbox-planches.js";
@@ -41,7 +42,7 @@ import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio05\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -67,11 +68,11 @@ export function createApp() {
   // jointes des étapes, les exports de l'Atelier, l'import IFC, l'import d'archive et la réception d'un modèle externe Studio
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'import de la bibliothèque de matières avec ses images (56 Mo, routes/admin/bibliotheque-matieres.ts), l'archivage d'un fichier d'extension (1,2 Mo,
   // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
-  // routes/sandbox-fonds.ts), le fichier d'une référence (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
+  // routes/sandbox-fonds.ts), l'archive d'une référence et la lecture STEP (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
   // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/sites(?:\/[^/]+)?$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/bibliotheque-matieres$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references(?:\/lire-step)?\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());
@@ -160,6 +161,7 @@ export function createApp() {
   app.use("/geodata/api", (req, res, next) => (req.path.startsWith("/tuiles/") ? tuilesLimiter : apiLimiter)(req, res, next), geodataRouter);
   // Sites de projet (27 novembre 2026) : base dédiée `sites_*`, servie à la Planche, à GeoData et à l'étape 01.
   app.use("/sites/api", apiLimiter, sitesRouter);
+  app.use("/studio05/api/studies", apiLimiter, studio05Router);
 
   // Sonde de vie (hébergement, sonde de joignabilité du client) : l'API et sa base répondent-elles ? 503 sinon.
   app.get("/health", async (_req, res) => {

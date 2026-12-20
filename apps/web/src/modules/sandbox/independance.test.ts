@@ -56,7 +56,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/import-planche.worker.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "planche/textures-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/chiffrage-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/import-planche.worker.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "planche/textures-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -65,7 +65,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Références verrouillées (cas 4, lot C4, étape 3) : fichiers rangés et relus sous /sandbox/references, seule adresse.
     const references = code(join(RACINE, "planche/references-client.ts"));
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
-    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
+    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(references).toContain("requeteReference(ADRESSE_REFERENCES,");
+    expect(references).toContain('requeteStep(`${ADRESSE_REFERENCES}/lire-step`,');
+    expect(references).toContain('requeteStepAvecReprises(`${ADRESSE_REFERENCES}/${encodeURIComponent(id)}/scene-step`,');
     expect(references).not.toMatch(/https?:\/\//);
     // Agents de la Planche (F23, lot 1) : jetons et journal de la personne sous /sandbox/agents seulement ; le jeton
     // n'est gardé nulle part dans le navigateur.

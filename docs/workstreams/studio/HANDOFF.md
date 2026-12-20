@@ -1,5 +1,15 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
+
+PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.
+
+- Persistance des études Studio 05 (`apps/api/src/routes/analyse-sites-etudes.ts`, renommée depuis `studio05.ts` : le test des contrats Studio lit `routes/studio*.ts` comme routes Studio de projet), lectures Sites et Zones (L04a), contexte canonique repris, retiré et contrôlé par l'API (L04b de Codex D, `apps/api/src/lib/studio05-contexte.ts`).
+- Référence de site : validée côté serveur ; chacun de ses couples (lectures, sources des périmètres) doit figurer dans les sources de la révision ; stockage, consultation et export les contrôlent tous (P1 Codex).
+- Matrice des échanges révision 15 (reprise du brouillon par `lireImportEtude`) ; `MATRICE-ECHANGES.md` et `REVUE-G1-03.md` régénérés.
+- Contrôles locaux : typecheck, vitest ciblés (domain-model, analyse-sites, matrice, studio-contrats, revue-g1), recettes `studio05-analyse-sites.mjs` et `studio05-terrain.mjs` (mesure Globe 360 px neutralisée en local seulement). Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-19 (heure suisse 09:30) — Studio 05 : entrée autonome et coque ASP-L00–L01
 
 PR [#800](https://github.com/RachEma-ux/Fadi/pull/800) (remplace le brouillon #789), branche `claude/project-thread-1sgn9b-studio05`, base `main` 3dee0f1d1ebd843d16029bacb1c53a88eed757cc.
