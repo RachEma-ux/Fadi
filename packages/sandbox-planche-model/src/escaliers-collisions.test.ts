@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { poserDalle } from "./dalles.js";
+import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { controlerCollisionEscalier } from "./escaliers-collisions.js";
-import { ajouterRectangle, contexte, grouperVide, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, estSolide, grouperVide, inverserFace, masquerEntites, modeleVide, pousserTirer } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -122,4 +122,48 @@ it.each(["l","u","balance","palier"] as const)("contrôle en coordonnées monde 
     const analyse = ok(controlerCollisionEscalier(d.modele,r.occurrence,d.modele.annotations!.dalles![d.id]!.occurrence));
     expect(analyse.etat).toBe(z === 5 ? "separes" : "collision");
   }
+});
+
+it("refuse une enveloppe fermée à face inversée au lieu de transformer le contact en collision", () => {
+  const { m,id } = jeu();
+  const d = ok(poserDalle(m,rect(.05,-.1,.22,.1,1.4),[],{ epaisseur: .2, decalage: 0, usage: null },null));
+  const obstacle = d.modele.annotations!.dalles![d.id]!.occurrence;
+  const libre = oublierDalle(d.modele,d.id);
+  expect(ok(controlerCollisionEscalier(libre,id,obstacle)).etat).toBe("contact");
+  const c = contexte(libre,obstacle);
+  const bas = Object.values(c.faces).find(f => f.exterieur.every(s => Math.abs(c.sommets[s]!.position.z-1.2)<1e-9))!;
+  const inverse = inverserFace(libre,bas.id,{ dans: obstacle }).modele;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(inverse)))!;
+  expect(estSolide(relu,obstacle)).toBe(true);
+  expect(contexte(relu,obstacle).sommets).toEqual(c.sommets);
+  const avant = empreintePlanche(relu);
+  expect(controlerCollisionEscalier(relu,id,obstacle)).toMatchObject({
+    erreur: "non-evaluee", motif: expect.stringContaining("orientation"),
+  });
+  expect(empreintePlanche(relu)).toBe(avant);
+});
+
+it("lit les deux couches natives et refuse de conclure avec une couche masquée", () => {
+  const { m,id } = jeu();
+  const couches = [{ nom: null, epaisseur: .1 },{ nom: null, epaisseur: .1 }];
+  const r = ok(poserMurs(m,[[v3(1,-2,0),v3(1,2,0)]],{ reference: "axe", epaisseur: .2, hauteur: 4, couches }));
+  const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+  const avant = empreintePlanche(relu);
+  const analyse = ok(controlerCollisionEscalier(relu,id,mur));
+  expect(analyse.etat).toBe("collision");
+  expect(analyse.traversees[0]!.segments).toHaveLength(16);
+  expect(empreintePlanche(relu)).toBe(avant);
+  const ids = Object.keys(contexte(relu,mur).occurrences);
+  expect(ids).toHaveLength(2);
+  const masque = masquerEntites(relu,[ids[0]!],{ dans: mur }).modele;
+  expect(controlerCollisionEscalier(masque,id,mur)).toMatchObject({ erreur: "non-evaluee" });
+});
+
+it.each([[.6,"contact"],[.7,"separes"]] as const)("mur en couches parallèle à y = %s", (y,etat) => {
+  const { m,id } = jeu();
+  const couches = [{ nom: null, epaisseur: .1 },{ nom: null, epaisseur: .1 }];
+  const r = ok(poserMurs(m,[[v3(-1,y,0),v3(5,y,0)]],{ reference: "axe", epaisseur: .2, hauteur: 5, couches }));
+  const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  expect(ok(controlerCollisionEscalier(r.modele,id,mur)).etat).toBe(etat);
 });

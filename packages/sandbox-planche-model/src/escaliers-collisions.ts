@@ -1,7 +1,7 @@
 /** LOD-1 · Contrôle physique d'une paire d'occurrences, en mètres monde. */
 import { dalleDeOccurrence, dalleIntacte } from "./dalles.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
-import { geometrieMurIntacte, murDeOccurrence } from "./murs.js";
+import { couchesValides, geometrieMurIntacte, murDeOccurrence } from "./murs.js";
 import { isolerEscalier } from "./escaliers-f10.js";
 import { contexte, type Id, type Modele } from "./geometrie-libre.js";
 import { collisionsEntreObjets, MAX_PAIRES_FACES } from "./intersections-extensions.js";
@@ -26,6 +26,24 @@ function triangles(m: Modele, id: Id) {
 }
 type Triangle = ReturnType<typeof triangles>[number];
 const sur = (p: Vec3,t: Triangle) => distancePointTriangle(xyz(p),xyz(t.a),xyz(t.b),xyz(t.c)) <= TOL;
+
+/** maillageDuSolide duplique les sommets par face. Dans une enveloppe
+ * orientée chaque arête monde est parcourue une fois dans chaque sens. */
+function orientationCoherente(corps: Triangle[]) {
+  const arcs = new Set<string>();
+  for (const { a,b,c } of corps) {
+    const [x,y,z] = [a,b,c].map(p => xyz(p).join(","));
+    for (const arc of [`${x}|${y}`,`${y}|${z}`,`${z}|${x}`]) {
+      if (arcs.has(arc)) return false;
+      arcs.add(arc);
+    }
+  }
+  for (const arc of arcs) {
+    const [x,y] = arc.split("|");
+    if (x === y || !arcs.has(`${y}|${x}`)) return false;
+  }
+  return true;
+}
 
 // Angle solide signé sur une enveloppe fermée, sans rayon passant par un sommet.
 function position(p: Vec3, corps: Triangle[]) {
@@ -76,14 +94,14 @@ function relation(a: Triangle[], b: Triangle[]) {
 }
 
 /** Mesure locale contre le seul obstacle désigné, sans extrapolation à la volée. */
-function echappee(p: Vec3 | undefined, pieds: Triangle[], obstacle: Triangle[]) {
+function echappee(p: Vec3 | undefined, pieds: Triangle[], corps: Triangle[][]) {
   if (!p || !xyz(p).every(Number.isFinite)) return refus("point de mesure absent ou invalide");
   if (!pieds.some(t => t.n.z > 0 && sur(p,t))) return refus("point hors surface supérieure de l’escalier");
-  const etat = position(p,obstacle);
-  if (etat === "dedans") return refus("point dans l’obstacle");
-  if (etat === "bord") return refus("point au contact de l’obstacle");
+  const etats = corps.map(t => position(p,t));
+  if (etats.includes("dedans")) return refus("point dans l’obstacle");
+  if (etats.includes("bord")) return refus("point au contact de l’obstacle");
   let hauteurM = Infinity;
-  for (const t of obstacle) {
+  for (const obstacle of corps) for (const t of obstacle) {
     if (!t.n.z) continue;
     const h = dot(t.n,sub(t.a,p))/t.n.z;
     if (h>0 && h<hauteurM && sur(v3(p.x,p.y,p.z+h),t)) hauteurM = h;
@@ -101,23 +119,35 @@ export function controlerCollisionEscalier(m: Modele, escalier: Id, obstacle: Id
     const dalle = dalleDeOccurrence(m,obstacle), mur = murDeOccurrence(m,obstacle);
     if ((dalle && (!dalleIntacte(m,dalle) || !topologieIntacte(m,dalle))) ||
         (mur && !geometrieMurIntacte(m,mur))) return refus("obstacle natif modifié");
+    let obstacles = [obstacle];
+    if (mur?.couches?.length) {
+      const groupe = contexte(m,obstacle);
+      const couches = Object.values(groupe.occurrences);
+      if (!couchesValides(mur.couches,mur.epaisseur) || couches.length !== mur.couches.length ||
+          Object.keys(groupe.faces).length || couches.some(c => c.masquee ||
+            (c.balise && m.annotations?.balises?.[c.balise]?.visible !== true)))
+        return refus("couches du mur absentes, masquées ou incohérentes");
+      obstacles = couches.map(c => c.id);
+    }
     const faces = scene(m).filter(f => f.genre === "face").filter(f =>
       (f.chemin[0] === obstacle || (f.chemin[0] === escalier && s.solides.includes(f.chemin.at(-1)!))));
-    for (const id of [...s.solides,obstacle]) {
+    for (const id of [...s.solides,...obstacles]) {
       if (faces.filter(f => f.chemin.at(-1) === id).length !== Object.keys(contexte(m,id).faces).length)
         return refus("géométrie partiellement visible");
     }
     const r = collisionsEntreObjets(faces,f => f.chemin[0] === escalier ? escalier : null,
       f => f.chemin[0] === obstacle ? obstacle : null);
     if (r.tronque) return refus("contrôle tronqué");
-    const b = triangles(m,obstacle), pieces = s.solides.map(id => triangles(s.isole,id));
+    const corps = obstacles.map(id => triangles(m,id)), pieces = s.solides.map(id => triangles(s.isole,id));
     const a = pieces.flat();
-    if (a.length*b.length > MAX_PAIRES_FACES) return refus("contrôle tronqué");
-    if ([...pieces,b].some(ts => !ts.length || ts.some(t => !(len(t.n)>0) ||
+    if (a.length*corps.reduce((n,t) => n+t.length,0) > MAX_PAIRES_FACES) return refus("contrôle tronqué");
+    if ([...pieces,...corps].some(ts => !ts.length || ts.some(t => !(len(t.n)>0) ||
       ![t.a,t.b,t.c].every(p => xyz(p).every(Number.isFinite))))) return refus("triangulation incomplète");
-    const etats = r.collisions.length ? ["collision"] : pieces.map(t => relation(t,b));
+    if (![...pieces,...corps].every(orientationCoherente)) return refus("orientation incohérente de l’enveloppe");
+    // Les faces mitoyennes des couches ne forment pas une enveloppe unique.
+    const etats = r.collisions.length ? ["collision"] : pieces.flatMap(t => corps.map(b => relation(t,b)));
     const etat = etats.includes("collision") ? "collision" : etats.includes("contact") ? "contact" : "separes";
-    return { ok: true, escalier, obstacle, etat, traversees: r.collisions, echappee: echappee(point,a,b) } as const;
+    return { ok: true, escalier, obstacle, etat, traversees: r.collisions, echappee: echappee(point,a,corps) } as const;
   } catch {
     return refus("géométrie absente ou non exploitable");
   }
