@@ -4,6 +4,7 @@
  * bougé). La borne de l'appareil vient d'un débit mesuré (étalonnage, puis chaque import réel), gardé dans ce navigateur ;
  * elle n'est jamais une valeur fixe du code.
  */
+import { recevoirPositionsReference } from "@parcours/sandbox-planche-model";
 import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, LectureScene, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
 import type { DemandeImport, MessageImport } from "./import-planche.worker";
 
@@ -100,7 +101,12 @@ export function lancerImport(
   };
   w.onerror = () => clore({ genre: "erreur", message: "travailleur en panne" });
   w.onmessage = (e) => {
+    if (fini) return;
     const m = e.data;
+    if (!m || typeof m.genre !== "string") {
+      clore({ genre: "erreur", message: "Message du travailleur incomplet" });
+      return;
+    }
     if (m.genre === "etalon") {
       ecrireDebit(m.trianglesParSeconde);
       debit = lireDebit() ?? { trianglesParSeconde: m.trianglesParSeconde, mesure: new Date().toISOString() };
@@ -120,7 +126,13 @@ export function lancerImport(
       if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
       clore({ genre: "fini-scene", scene: m.scene, echelle: m.echelle, triangles: total, ...(m.bilan ? { bilan: m.bilan } : {}) });
     } else if (m.genre === "fini-reference") {
-      clore(m);
+      const positions = recevoirPositionsReference(m);
+      if (!positions || !Number.isSafeInteger(m.objets) || m.objets < 0 ||
+          !Number.isSafeInteger(m.ignores) || m.ignores < 0) {
+        clore({ genre: "erreur", message: "Référence reçue incohérente" });
+        return;
+      }
+      clore({ genre: "fini-reference", positions, triangles: m.triangles, objets: m.objets, ignores: m.ignores });
     }
   };
   if (borne === null) {

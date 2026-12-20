@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import {
+  ajouterRectangle, ajouterReference, construireScene, maillagesPlanche, modeleVide,
+  pieceVisaC5, poserScene, positionsReference, referencesDe, trianglesAuProjet, v3, type LectureScene,
+} from "@parcours/sandbox-planche-model";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BUDGET_IMPORT_S, borneImport, lancerImport, lireDebit, type TravailleurImport } from "./import-hors-fil";
 import type { DemandeImport, MessageImport } from "./import-planche.worker";
 
@@ -63,4 +68,97 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     w3.repondre({ genre: "erreur", code: "illisible", message: "Aucun triangle" });
     expect(await z.issue).toEqual({ genre: "erreur", message: "Aucun triangle" });
   });
+});
+
+function sceneStep(x: number): LectureScene {
+  return {
+    format: "step", uniteFichier: 1, axeFichier: "z", matieres: {}, omis: [],
+    objets: [{ nom: "Face", cle: "face", positions: [0,0,0, 0,1,0, 0,0,1], triangles: [0,1,2],
+      pose: [1,0,0,x, 0,1,0,0, 0,0,1,0, 0,0,0,1] }],
+  };
+}
+
+function visa(x: number, positions: Float32Array) {
+  const m = ajouterRectangle(modeleVide(),v3(x,0.25,0.25),v3(-2,0,0),v3(0,0.25,0)).modele;
+  const r = ajouterReference(m,{nom:"Face",format:"step",echelle:1,triangles:1,date:"2026-12-20",
+    fichier:{id:"sbxref_123e4567-e89b-12d3-a456-426614174000",empreinte:"a".repeat(64),taille:1234}});
+  if (!r.ok) throw Error(r.erreur);
+  const ref = referencesDe(r.modele)[0]!;
+  const piece = pieceVisaC5(r.modele,ref,positions,0,"Essai")!;
+  return { doubles: [...trianglesAuProjet(ref,positions)], distances: piece.distances };
+}
+
+it("STEP transmet la source au visa via un vrai MessageChannel à chaque lecture", async () => {
+  const {port1,port2} = new MessageChannel();
+  const envois = vi.spyOn(port1,"postMessage");
+  vi.stubGlobal("self",port1);
+  try {
+    await import("./import-planche.worker");
+    memoire.set("fadi.sandbox.planche.import.debit",JSON.stringify({trianglesParSeconde:1000,mesure:"essai"}));
+    for (const x of [500000.1,10.1,0.1,0,500000.125]) {
+      for (const passage of ["import","réouverture"]) {
+        const base = sceneStep(x);
+        // À X=0, précéder la face exacte d’une face qui s’effondre en Float32.
+        const lecture: LectureScene = x!==0 ? base : {...base, objets:[
+          {...sceneStep(500000).objets[0]!, cle:"effondree", positions:[0,0,0, 0.001,0,0, 0,1,0]},
+          ...base.objets,
+        ]};
+        const scene = poserScene(modeleVide(),construireScene(lecture,1,"z"),1);
+        const avant = positionsReference(maillagesPlanche(scene.modele)).positions;
+        const attendu = visa(x,avant);
+        expect(attendu.distances.find(d=>d.local[0]===x)).toMatchObject({distance:0,depassement:false});
+        expect(attendu.distances.find(d=>d.local[0]===x-2)).toMatchObject({distance:2,depassement:true});
+        const client: TravailleurImport = {onmessage:null,onerror:null,
+          postMessage: m=>port2.postMessage(m),terminate:()=>{port2.onmessage=null;}};
+        port2.onmessage = e=>client.onmessage?.(e);
+        envois.mockClear();
+        const issue = await lancerImport({genre:"reference",lecture},()=>{},{creer:()=>client}).issue;
+        if (issue.genre!=="fini-reference") throw Error(issue.genre);
+        const fin = envois.mock.calls.filter(([m])=>m.genre==="fini-reference");
+        expect(fin).toHaveLength(1);
+        const message = fin[0]![0] as Extract<MessageImport,{genre:"fini-reference"}>;
+        expect(issue.triangles).toBe(1);
+        const exact = Math.fround(x)===x;
+        expect(fin[0]![1]).toHaveLength(exact?1:2);
+        expect(message.precision).toBe(exact?"exacte":"double");
+        expect(message.positions.buffer.byteLength).toBe(0);
+        if (!exact) {
+          expect(message.source?.buffer.byteLength).toBe(0);
+          expect(message.source?.buffer).not.toBe(message.positions.buffer);
+        }
+        expect(issue.positions).toEqual(avant);
+        expect.soft(visa(x,issue.positions),passage+" "+x).toEqual(attendu);
+      }
+    }
+  } finally {
+    envois.mockRestore();
+    port1.close();
+    port2.close();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("STEP refuse les messages incomplets et incohérents sans repli sur le rendu",async()=>{
+  const positions=new Float32Array([0,0,0,1,0,0,0,1,0]);
+  const message={genre:"fini-reference",triangles:1,objets:1,ignores:0,positions};
+  const invalide=new Float64Array(positions);
+  invalide[0]=NaN;
+  for (const erreur of [
+    {}, {genre:undefined}, {precision:"double"}, {precision:"double",source:null},
+    {precision:"double",source:new Float64Array(8)},
+    {precision:"double",source:new Float64Array(9)},
+    {precision:"double",source:positions}, {precision:"double",source:invalide},
+    {precision:"exacte",source:new Float64Array(positions)},
+    {precision:"exacte",source:null,triangles:2},
+    {precision:"exacte",source:null,positions:new Float64Array(positions)},
+    {precision:"exacte",source:null,positions:new Float32Array(9).fill(Infinity)},
+    {precision:"exacte",source:null,positions:undefined},
+    {precision:"exacte",source:null,objets:undefined},
+  ]) {
+    const w=new Faux();
+    const travail=lancerImport({genre:"reference",lecture:sceneStep(0)},()=>{},{creer:()=>w});
+    w.repondre({...message,...erreur} as unknown as MessageImport);
+    expect(await travail.issue).toMatchObject({genre:"erreur"});
+    expect(w.arrete).toBe(true);
+  }
 });

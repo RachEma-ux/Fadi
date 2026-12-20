@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ENTREE_DEUX_TEMPS, normaliserRaccourci, secondTemps } from "./catalogue-outils.js";
 import { lireModelePlanche } from "./delta.js";
 import { type Id, ajouterSegments, grouperVide, modeleVide } from "./geometrie-libre.js";
-import { afficherReference, ajouterReference, formatReferencePrisEnCharge, controlerRecolement, deplacerReference, distancePointTriangle, estReference, planchesReferencees, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
+import { positionsReference, precisionReference, recevoirPositionsReference, trianglesAuProjet, afficherReference, ajouterReference, formatReferencePrisEnCharge, controlerRecolement, deplacerReference, distancePointTriangle, estReference, planchesReferencees, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
 
 const F = { id: "sbxref_123e4567-e89b-12d3-a456-426614174000", empreinte: "a".repeat(64), taille: 1234 };
 const ajout = () => {
@@ -169,5 +169,27 @@ describe("F19, lot 3 : Planche du compte prise en référence", () => {
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, version: 7 } }).ok).toBe(false);
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, planche: "autre", version: 9 } }).ok).toBe(false);
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30" }).ok).toBe(false);
+  });
+});
+
+describe("Précision des références au transfert",()=>{
+  const plate=[500000,0,0,500000.001,0,0,500000,1,0];
+  const exacte=[0,0,0,1,0,0,0,1,0];
+  const fine=[500000.1,0,0,500001,0,0,500000,1,0];
+  it("n’alloue pas de doubles pour une face rejetée suivie d’une face exacte",()=>{
+    const r=positionsReference([{positions:[...plate,...exacte],triangles:[0,1,2,3,4,5]}]);
+    expect([...r.positions]).toEqual(exacte);
+    expect(precisionReference(r.positions)).toEqual({precision:"exacte",source:null});
+  });
+  it("compacte les deux tableaux dans le même ordre et préserve les coordonnées avant et après la face rejetée",()=>{
+    const r=positionsReference([{positions:[...exacte,...fine,...plate,...exacte],triangles:[0,1,2,3,4,5,6,7,8,9,10,11]}]);
+    const contenu=precisionReference(r.positions);
+    expect(contenu.precision).toBe("double");
+    const message=structuredClone({...r,...contenu});
+    const positions=recevoirPositionsReference(message)!;
+    const ref={echelle:1,placement:{x:0,y:0,z:0,rotation:0}};
+    expect([...trianglesAuProjet(ref,positions)]).toEqual([...exacte,...fine,...exacte]);
+    positions[9]=0;
+    expect(trianglesAuProjet(ref,positions)[9]).toBe(0);
   });
 });
