@@ -6,6 +6,7 @@ import { calculerMetreClasse, ecrireClassementMetre, type UniteMetreClasse } fro
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserMurs } from "./murs.js";
 import { v3 } from "./vecteur.js";
+import { inventorierOccurrencesMetrees } from "./metres.js";
 
 function temoin(unite: UniteMetreClasse = "m³") {
   function avecObjet(m: Modele, x: number, nom: string, hauteur?: number) {
@@ -331,4 +332,21 @@ it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur hi
       .toMatchObject({ quantite: "1", montant: "10" });
   }
   expect(empreintePlanche(classe)).toBe(empreinte);
+});
+
+it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur », même après effacement de l'original (couches=%s)", couches => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    ...(couches ? { couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }] } : {}),
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const original = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const avecCopie = copier(r.modele, [original], v3(8, 0, 0)).modele;
+  const copie = Object.keys(avecCopie.racine.occurrences).find(x => x !== original)!;
+  const murs = (m: Modele) => {
+    const inv = inventorierOccurrencesMetrees(m, { portee: "tout" });
+    if (!inv.ok) throw Error("inventaire");
+    return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.join("/")).sort();
+  };
+  expect(murs(avecCopie)).toEqual([original, copie].sort());
+  expect(murs(effacerEntites(avecCopie, [original]).modele)).toEqual([copie]);
 });

@@ -642,7 +642,9 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b, dansMur || estMur(o));
     const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
-    const g = genres.get(o.id);
+    // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur
+    // (hors couches d'un mur déjà traversé) porte le genre « mur » (revue Codex #835).
+    const g = genres.get(o.id) ?? (!dansMur && estMur(o) ? "mur" : undefined);
     objets.push({
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
