@@ -651,7 +651,11 @@ export class MoteurExact {
       throw new ErreurExacte("fichier", "fichier STEP (ISO 10303-21) incomplet ou mal formé");
     }
     if (step.length > 64 * 1024 * 1024) throw new ErreurExacte("limite", "fichier STEP trop volumineux");
-    if (!/END-ISO-10303-21;\s*$/.test(step)) throw new ErreurExacte("fichier", "fin du fichier STEP absente ou mal formée");
+    // Même fin acceptée que l'archive (sandbox-references stepTermine) : espaces avant « ; », commentaires finaux.
+    const fin = /END-ISO-10303-21\s*;(?:\s|\/\*[\s\S]*?\*\/)*$/.exec(step.slice(-4096));
+    if (!fin) throw new ErreurExacte("fichier", "fin du fichier STEP absente ou mal formée");
+    // OCCT n'accepte que la fin canonique : la fin équivalente (espaces, commentaires) est réécrite avant lecture.
+    step = `${step.slice(0, step.length - fin[0].length)}END-ISO-10303-21;\n`;
     const uniteSource = uniteDansStep(step);
     if (!uniteSource) throw new ErreurExacte("unite", "unité de longueur du STEP absente, ambiguë ou non reconnue");
 

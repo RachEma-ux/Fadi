@@ -90,7 +90,14 @@ async function requeteStep(adresse: string, init?: RequestInit): Promise<Lecture
     if (e instanceof ErreurFichierReference) throw new ErreurLectureStep("reseau");
     throw e;
   }
-  const corps: unknown = await r.json().catch(() => null);
+  let corps: unknown = null;
+  try {
+    corps = await r.json();
+  } catch (e) {
+    init?.signal?.throwIfAborted();
+    // Corps coupé en cours de lecture (revue Codex) : erreur réseau temporaire, pas une scène invalide.
+    if (r.ok && !(e instanceof SyntaxError)) throw new ErreurLectureStep("reseau");
+  }
   init?.signal?.throwIfAborted();
   if (!r.ok) {
     const code = objet(corps) ? corps.error : null;

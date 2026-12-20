@@ -98,6 +98,14 @@ describe("F15.3 — assemblage STEP XCAF", () => {
     expect(scene.ignores).toEqual([{ chemin: ["Piece mixte"], motif: "sans-solide" }]);
   });
 
+  it("accepte les mêmes fins de fichier que l'archive : espace avant « ; » et commentaire final (revue Codex)", () => {
+    for (const fin of ["END-ISO-10303-21 ;\n", "END-ISO-10303-21; /* fin */\n", "END-ISO-10303-21;/*a*//*b*/ "]) {
+      const step = assemblage.replace(/END-ISO-10303-21;\s*$/, fin);
+      expect(moteur.lireSceneStep(step).objets).toHaveLength(2);
+    }
+    expect(() => moteur.lireSceneStep(assemblage.replace(/END-ISO-10303-21;\s*$/, "END-ISO-10303-21; /* coupé"))).toThrow(expect.objectContaining<Partial<ErreurExacte>>({ chemin: "fichier" }));
+  });
+
   it("refuse un fichier irrécupérable ou sans solide exploitable", () => {
     expect(() => moteur.lireSceneStep(assemblage.replace(/END-ISO-10303-21;\s*$/, ""))).toThrow(expect.objectContaining<Partial<ErreurExacte>>({ chemin: "fichier" }));
     expect(() => moteur.lireSceneStep(surfaceSeule)).toThrow(expect.objectContaining<Partial<ErreurExacte>>({ chemin: "solides" }));

@@ -91,6 +91,11 @@ describe("Lecture STEP des références de la Planche", () => {
       const erreur = await relireStepReference("t").catch((e: unknown) => e);
       expect(erreurStepTemporaire(erreur)).toBe(attendu);
     }
+    const coupe = new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("{\"lecture\":")); c.error(new TypeError("connexion coupée")); } }), { status: 200 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(coupe));
+    expect(erreurStepTemporaire(await relireStepReference("t").catch((e: unknown) => e))).toBe("step-indisponible");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("pas du json", { status: 200 })));
+    expect(erreurStepTemporaire(await relireStepReference("t").catch((e: unknown) => e))).toBeNull();
     expect(erreurStepTemporaire(new ErreurLectureStep("step_occupe"))).toBe("step-occupe");
     expect(erreurStepTemporaire(new ErreurLectureStep("reseau"))).toBe("step-indisponible");
     expect(erreurStepTemporaire(new ErreurLectureStep("step_fichier"))).toBeNull();
