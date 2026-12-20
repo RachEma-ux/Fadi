@@ -136,7 +136,29 @@ describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => 
     }
     const inconnu = importerBcf(r, 10, [{ source, produits: new Map() }]);
     expect(inconnu.vues[0]!.liaisonBcf).toMatchObject({ objets: [], source });
+    // Réexport : le GUID reçu et inconnu de la révision est réécrit tel quel, sans liaison native.
+    const posee = appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: { nom: inconnu.vues[0]!.nom, camera: inconnu.vues[0]!.camera, liaisonBcf: inconnu.vues[0]!.liaisonBcf } }], "r-inc")).etat;
+    const reexport = importerBcf(exporterBcf(posee, { ...options, preuves: [{ source, produits: new Map() }] }).fichiers, 10, []);
+    expect(reexport.vues[0]!.liaisonBcf?.importee?.vue.composants).toEqual(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants);
+    expect(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants.length).toBeGreaterThan(0);
     expect(inconnu.avertissements.join()).toContain("objet IFC inconnu");
     expect(exporterBcf(e, options).fichiers.map(f => f.nom)).not.toContain("fadi/bcf-revisions.json");
+  });
+  it("vue importée mise à jour : sujet et point de vue gardés, caméra reçue réécrite seulement si la vue n'a pas bougé", () => {
+    const e = base();
+    const produits = atelierIfcProduitsBcf(e, { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage });
+    const preuves = [{ source, produits }];
+    const repris = importerBcf(exporterBcf(e, { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    const sujet = repris.liaisonBcf!.importee!.sujet;
+    const poser = (camera: typeof repris.camera) => appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: {
+      nom: repris.nom, camera, liaisonBcf: repris.liaisonBcf,
+    } }], "r-maj")).etat;
+    const tel = importerBcf(exporterBcf(poser(repris.camera), { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(tel.liaisonBcf?.importee).toEqual(repris.liaisonBcf!.importee);
+    const deplacee = { position: { ...repris.camera.position, x: repris.camera.position.x + 1 }, cible: { ...repris.camera.cible, x: repris.camera.cible.x + 1 } };
+    const maj = importerBcf(exporterBcf(poser(deplacee), { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(maj.liaisonBcf?.importee?.sujet).toBe(sujet);
+    expect(maj.liaisonBcf?.importee?.vue.guid).toBe(repris.liaisonBcf!.importee!.vue.guid);
+    expect(maj.camera.position.x).toBeCloseTo(deplacee.position.x, 6);
   });
 });

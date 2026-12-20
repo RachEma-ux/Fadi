@@ -290,6 +290,9 @@ function Fiche({ o, ctx }: { o: ObservationSuivie; ctx: Ctx }) {
       <a href={apiObservations.urlPiece(ctx.projectId, ctx.studyId, ctx.variantId, o.id, p.sha256)} download={p.name} translate="no">{p.name}</a> <span translate="no">{`(${p.mime}, ${p.size} o)`}</span>
     </li>)}</ul>}
     {(o.bcfRefs?.length ?? 0) > 0 && <p className="studio-info" data-studio-suivi-bcf>{"Références BCF reçues (conservées, distinctes de l’identifiant interne) : "}<span translate="no">{o.bcfRefs!.map((r) => `${r.guid} · ${r.contexte}`).join(" ; ")}</span></p>}
+    {o.bcfRefs?.some((r) => r.liaison?.motif) && <p className="studio-info" data-studio-bcf-motif>{o.bcfRefs.some((r) => r.liaison?.motif === "revision_differente")
+      ? "Liaison IFC non résolue : le sujet BCF porte sur une autre révision ; aucun produit rattaché."
+      : "Liaison IFC non résolue : révision non prouvée ; aucun produit rattaché."}</p>}
     <p className="studio-suivi-contexte" data-studio-suivi-contexte>
       {o.contexte.revisionId && <span>Révision <span translate="no" title={o.contexte.revisionId}>{court(o.contexte.revisionId)}</span></span>}
       {o.contexte.objectIds.length > 0 && <button type="button" onClick={() => ctx.surSelection(o.contexte.objectIds)}>{`Sélectionner les objets cités (${o.contexte.objectIds.length})`}</button>}

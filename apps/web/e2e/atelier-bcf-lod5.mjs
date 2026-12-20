@@ -1,10 +1,13 @@
-/** Recette LOD-5 sur une instance d'essai locale autorisée : BASE_URL=http://localhost:3001 node --import tsx apps/web/e2e/atelier-bcf-lod5.mjs */
+/** Recette LOD-5 sur une instance d'essai locale autorisée : BASE_URL=http://localhost:3001 node apps/web/e2e/atelier-bcf-lod5.mjs
+ * (le modèle est chargé par tsImport : le lanceur E2E_DEFAUT appelle node sans --import=tsx). */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ouvrirExports } from "./lib-barre.mjs";
-import { appliquerLot, atelierIfcProduitsBcf, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "../../../packages/atelier-model/src/index.ts";
+import { tsImport } from "tsx/esm/api";
+
+const { appliquerLot, atelierIfcProduitsBcf, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } = await tsImport("../../../packages/atelier-model/src/index.ts", import.meta.url);
 
 if (!process.env.BASE_URL) throw new Error("BASE_URL d’essai local requis.");
 const adresse = new URL(process.env.BASE_URL);

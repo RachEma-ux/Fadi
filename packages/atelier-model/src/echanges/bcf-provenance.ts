@@ -44,6 +44,8 @@ export function bcfProvenances(raw: string | undefined): ReadonlyMap<string, Bcf
         || !s || !id(s.projet) || !(s.flux === "studio" ? id(s.etude) && id(s.variante) && id(s.revision)
           : s.flux === "atelier" && Number.isSafeInteger(s.revision) && s.revision >= 0 && (s.modele === undefined || id(s.modele)))
         || (l.cible !== undefined && !point(l.cible))) continue;
+      // Sujet et point de vue de même GUID : lien ambigu, refusé.
+      if (l.sujet.toLowerCase() === l.vue.toLowerCase()) continue;
       const k = cle(l.sujet, l.vue);
       if (out.has(k)) return new Map();
       out.set(k, { sujet: l.sujet.toLowerCase(), vue: l.vue.toLowerCase(), source: s.flux === "studio"

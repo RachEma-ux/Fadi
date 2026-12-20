@@ -185,6 +185,12 @@ const memeRevisionBcf = (a: Extract<BcfProvenance["source"], { flux: "atelier" }
   a.projet === b.projet && a.modele === b.modele && a.revision === b.revision;
 const bcfPourXml = (n: number) => Number.isFinite(n) ? r6(n) : 0;
 
+/** GUID IFC à réécrire : ceux de la révision prouvée, puis ceux reçus et non résolus (gardés tels quels, sans liaison native). */
+function bcfComposantsAvecRecus(resolus: string[], produits: ReadonlyMap<string, string>, recus: readonly string[] | undefined): string[] {
+  const connus = new Set(produits.values());
+  return [...new Set([...resolus, ...(recus ?? []).filter(g => !connus.has(g))])];
+}
+
 /** Fichiers d'un .bcfzip pour les vues 3D enregistrées ; vide si aucune vue. */
 export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: FichierArchive[]; sujets: number } {
   const enc = new TextEncoder();
@@ -214,9 +220,15 @@ export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: Fic
     const direction = { x: bcfPourXml(d.x / l), y: bcfPourXml(d.y / l), z: bcfPourXml(d.z / l) };
     const haut = Math.hypot(direction.x, direction.y) < 1e-8 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
     const champ = o.champDeVision;
+    // La caméra reçue n'est réécrite telle quelle que si la vue n'a pas bougé depuis l'import (mise à jour = caméra actuelle).
+    const ci = lie?.importee?.vue.camera;
+    const li = ci ? Math.hypot(ci.direction.x, ci.direction.y, ci.direction.z) : 0;
+    const cameraInchangee = !!ci && li > 1e-9
+      && Math.hypot(ci.position.x - p.camera.position.x, ci.position.y - p.camera.position.y, ci.position.z - p.camera.position.z) < 1e-5
+      && Math.hypot(ci.direction.x / li - d.x / l, ci.direction.y / li - d.y / l, ci.direction.z / li - d.z / l) < 1e-5;
     const vue: BcfVueLiee = { guid: gv,
-      camera: lie?.importee?.vue.camera ?? { position: p.camera.position, direction, haut, type: "perspective", champ },
-      composants: preuve ? (lie?.objets ?? []).flatMap(id => { const g = preuve.produits.get(id); return g ? [g] : []; })
+      camera: cameraInchangee && ci ? ci : { position: p.camera.position, direction, haut, type: "perspective", champ },
+      composants: preuve ? bcfComposantsAvecRecus((lie?.objets ?? []).flatMap(id => { const g = preuve.produits.get(id); return g ? [g] : []; }), preuve.produits, lie?.importee?.vue.composants)
         : lie?.importee?.vue.composants ?? [] };
     ajouter(`${g}/viewpoint.bcfv`, bcfEcrireVue(vue));
     if (preuve) provenances.push({ sujet: g, vue: gv, source: preuve.source, cible: p.camera.cible });
@@ -293,7 +305,7 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
           if (longueur > 1e-9 && Math.hypot(t.x / longueur - direction!.x / l, t.y / longueur - direction!.y / l, t.z / longueur - direction!.z / l) < 1e-5) cible = exacte;
         }
       } else if (vue.composants.length || source) {
-        avertissements.push(`« ${titre} » : ${source ? "révision différente ou inaccessible" : "révision non prouvée"} ; liaison IFC non résolue.`);
+        avertissements.push(source ? `« ${titre} » : révision différente ou inaccessible ; liaison IFC non résolue.` : `« ${titre} » : révision non prouvée ; liaison IFC non résolue.`);
       }
       liaisonBcf = { objets, ...(preuve ? { source: preuve.source } : {}), importee: { sujet, vue } };
     } else if (/<Components[\s>]/.test(pdv)) avertissements.push(`« ${titre} » : objets désignés (Components) non repris.`);

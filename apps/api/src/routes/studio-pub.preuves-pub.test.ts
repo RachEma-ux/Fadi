@@ -154,6 +154,12 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     expect(ailleurs["avertissements"].join()).toContain("révision différente");
     const nonLie = await ok("get", `${V}/observations/${ailleurs["crees"][0]["observationId"]}`);
     expect(nonLie["bcfRefs"][0]["liaison"]).toMatchObject({ motif: "revision_differente", inconnus: vue.composants });
+    // Réexport : les GUID IFC reçus et non résolus sont gardés, sans provenance (ni lien natif ni révision prouvée).
+    const exp2 = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+    const relu2 = await studioLireBcf(new Uint8Array(exp2.body as Buffer));
+    const sujetAilleurs = relu2.sujets.find(x => x.guid === studioGuidBcf("autre"));
+    expect(sujetAilleurs?.vue?.composants).toEqual(vue.composants);
+    expect(sujetAilleurs?.provenance).toBeUndefined();
   });
 
   it("IF-010 [+] API : un .bcfzip aux entrées DEFLATE (zlib.deflateRawSync) est importé, jamais refusé « bcf_illisible »", async () => {

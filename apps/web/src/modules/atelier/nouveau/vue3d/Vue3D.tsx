@@ -309,7 +309,11 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes =
     const existante = enregistrees.find((x) => x.nom === nom);
     const c = contexteBcf?.();
     const objets = c ? ui.selection.filter(id => c.etat.objets[id] !== undefined).slice(0, 500) : [];
-    onCommandes([{ type: "vue3d.enregistrer", params: { ...(existante ? { id: existante.id } : {}), nom, camera: s.pointDeVue(), ...(c && objets.length ? { liaisonBcf: { source: c.source, objets } } : {}), vue: options.vue, presentation: options.presentation, coupeHorizontale: options.coupeHorizontale, positionCoupe: options.positionCoupe, aretes: options.aretes, niveauId: ui.niveauId, ...(options.boiteCoupe ? { boiteCoupe: options.boiteCoupe } : {}), ...(annotations.length ? { annotations } : {}) } }], `${existante ? "Mettre à jour" : "Enregistrer"} la vue 3D « ${nom} »`);
+    // Mise à jour d'une vue importée : l'identité BCF reçue (sujet, point de vue) est gardée ; sans nouvelle sélection,
+    // la liaison existante reste entière (la commande remplace les paramètres, elle ne les fusionne pas).
+    const avant = existante?.params.liaisonBcf;
+    const liaisonBcf = c && objets.length ? { source: c.source, objets, ...(avant?.importee ? { importee: avant.importee } : {}) } : avant;
+    onCommandes([{ type: "vue3d.enregistrer", params: { ...(existante ? { id: existante.id } : {}), nom, camera: s.pointDeVue(), ...(liaisonBcf ? { liaisonBcf } : {}), vue: options.vue, presentation: options.presentation, coupeHorizontale: options.coupeHorizontale, positionCoupe: options.positionCoupe, aretes: options.aretes, niveauId: ui.niveauId, ...(options.boiteCoupe ? { boiteCoupe: options.boiteCoupe } : {}), ...(annotations.length ? { annotations } : {}) } }], `${existante ? "Mettre à jour" : "Enregistrer"} la vue 3D « ${nom} »`);
     setNomVue("");
   };
 

@@ -58,7 +58,11 @@ export async function exporterObservationsBcf(scope: StudioScope, actorId: strin
     const compos = (n.objectIds ?? []).flatMap(id => { const g = produits?.get(id); return g ? [g] : []; });
     const guidOrigine = origine && !guids.has(origine.guid) ? origine.guid : undefined;
     if (guidOrigine) guids.add(guidOrigine);
-    const vue = liaison ? { ...liaison.vue, composants: produits && !liaison.motif ? compos : [] } : undefined;
+    // Les GUID IFC reçus et non résolus sont réécrits tels quels (sans valoir liaison native ni provenance) :
+    // l'outil d'origine retrouve sa sélection ; les identités résolues viennent de la révision.
+    const connus = new Set(produits && liaison && !liaison.motif ? produits.values() : []);
+    const recus = liaison ? liaison.vue.composants.filter(g => !connus.has(g)) : [];
+    const vue = liaison ? { ...liaison.vue, composants: [...new Set([...(produits && !liaison.motif ? compos : []), ...recus])] } : undefined;
     return {
       issueId: v.issueId, ...(guidOrigine ? { guidOrigine } : {}), ...(vue ? { vue } : {}),
       ...(guidOrigine && vue && produits && n.revisionId && liaison?.provenance && !liaison.motif
