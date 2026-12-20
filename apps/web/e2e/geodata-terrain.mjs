@@ -75,6 +75,7 @@ let statistiquesIndisponibles = false;
 // G14. Même témoin que le service, calculé par le noyau et jamais injecté en production.
 const modeleG14 = await tsImport("../../../packages/geodata-model/src/visibilite.ts", import.meta.url);
 let porteeG14 = 10, casG14 = "mur";
+let attentePointG14;
 function visibiliteTest(reference) {
   const p = (x, y) => ({ repere: "local", x, y, z: 0 });
   const observateur = p(0, 0), cible = p(5, 0), porteeM = porteeG14;
@@ -119,7 +120,12 @@ async function verifierG14(page, libelle, canevas) {
       await page.screenshot({ path: join(OUT, prefixe + "-ciel.png") });
     }
     await page.setViewportSize(taille);
-    await page.waitForTimeout(350);
+    await page.waitForFunction(({ taille, canevas }) => {
+      const rect = document.querySelector(".maplibregl-canvas")?.getBoundingClientRect();
+      return innerWidth === taille.width && innerHeight === taille.height && rect
+        && ["x", "y", "width", "height"].every(cle => Math.abs(rect[cle] - canevas[cle]) < 1);
+    }, { taille, canevas });
+    canevas = await page.locator(".maplibregl-canvas").boundingBox();
   }
   porteeG14 = 10;
   const fr = libelle === "Portée horizontale";
@@ -138,6 +144,34 @@ async function verifierG14(page, libelle, canevas) {
         : !(await panneau.locator("[data-gd-ciel]").count())));
   }
   casG14 = "mur";
+  for (const action of ["effacer", "changer de fond"]) {
+    const posts = () => appels.filter(a => a.startsWith("POST ") && a.includes("/terrain/visibilite")).length;
+    const avant = posts();
+    const point = /\/terrain\/point\?/;
+    let liberer;
+    attentePointG14 = new Promise(resolve => { liberer = resolve; });
+    const demande = page.waitForRequest(point);
+    await page.mouse.click(canevas.x + canevas.width / 2 + 11, canevas.y + canevas.height / 2);
+    const requete = await demande;
+    const details = page.locator("details[data-gd-terrain-details]");
+    const jeu = id => page.locator("[data-gd-terrain-jeu='ter-test-" + id + "'] input");
+    if (action === "effacer") await page.locator("[data-gd-terrain-effacer]").click();
+    else {
+      if (!await details.evaluate(d => d.open)) await details.locator("summary").first().click();
+      await jeu("b").check();
+    }
+    liberer();
+    attentePointG14 = undefined;
+    const reponse = await requete.response();
+    await reponse.finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    check("G14 " + libelle + " réponse tardive après " + action, reponse.ok() && posts() === avant
+      && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite]").count());
+    if (action !== "effacer") {
+      await jeu("a").check();
+      await details.locator("summary").first().click();
+    }
+  }
 }
 
 async function intercepter(ctx) {
@@ -165,6 +199,7 @@ async function intercepter(ctx) {
     }
     if (modeMondial && tuilesMondialEnPanne && p.startsWith("/tuiles/ter-test-mondial/")) return route.fulfill({ status: 503, contentType: "application/json", headers: { "Retry-After": "3", "X-Terrain-Etat": "indisponible" }, body: JSON.stringify({ error: "source_distante_indisponible", message: "Source distante en erreur (HTTP 500)." }) });
     if (p === "/point") {
+      if (attentePointG14) await attentePointG14;
       const lon = Number(u.searchParams.get("lon")), lat = Number(u.searchParams.get("lat"));
       if (lon < 6.99 || lon > 7.03 || lat < 46.99 || lat > 47.01) return json({ disponible: false, lon, lat, altitude: null, motif: "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." });
       return json({ disponible: true, lon, lat, altitude: 512.3456, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) });

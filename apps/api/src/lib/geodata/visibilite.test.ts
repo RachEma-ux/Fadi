@@ -3,13 +3,13 @@ import type { Executeur } from "./terrain/services.js";
 import { avecPreuves, lireVisibilite } from "./visibilite.js";
 
 const placer = vi.hoisted(() => vi.fn());
-vi.mock("./contexte-3d.js", () => ({ placerContexte: placer }));
+vi.mock("./contexte-3d.js", () => ({ placerAvecProfil: placer, SQL_PREUVE: "SELECT 1", parametresPreuve: () => [] }));
 const q = { lon: 0, lat: 0, versionId: "mnt" };
 const geo = (lon: number, lat: number) => ({ repere: "geographic", lon, lat });
 const local = (x: number, y: number) => ({ repere: "local", x, y });
 const empreinte = "1".repeat(64);
 function banc() {
-  const ligne = {
+  const ligne = { etatTerrain: empreinte, preuves: [{ edition_mesure: "mesures" }],
     chemin: "references/test.json", empreinte, version: "mesures", fiche: { chemin: "test.json", empreinte },
     fichierTerrain: { chemin: "donnees/mnt.tif", empreinte },
     controles: [0, 1].map(i => ({ reference: String(i), point: geo(0, i), cible: local(0, i) })),
@@ -25,7 +25,7 @@ function banc() {
   };
   const query = vi.fn().mockResolvedValue({ rows: [ligne] });
   const ex = { query } as unknown as Executeur;
-  placer.mockReset().mockResolvedValue({ valeur: { ...local(0, 0), z: 0, interpolee: false },
+  placer.mockReset().mockResolvedValue({ points: [], ligne: { edition_mesure: "mesures" }, valeur: { ...local(0, 0), z: 0, interpolee: false },
     objet: { attribution: "Essai", licence: "Essai" } });
   const calcul = vi.fn(() => 0);
   return { ex, query, ligne, calcul, lire: () => avecPreuves(ex, null, q, calcul) };
@@ -35,7 +35,7 @@ describe("G14 · preuves serveur", () => {
   it("conserve zéro, relit le dossier et le placement", async () => {
     const { lire, query } = banc();
     expect(await lire()).toEqual({ etat: "évalué", valeur: 0 });
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(placer).toHaveBeenCalledTimes(2);
   });
   it.each([0, 2])("refuse %i dossiers pour une même sélection", async n => {
@@ -111,10 +111,26 @@ describe("G14 · restitution", () => {
 describe("G14 · conservation des preuves jusqu’à la restitution", () => {
   it("refuse un retrait de droits pendant le calcul", async () => {
     const { ex } = banc();
-    placer.mockResolvedValueOnce({ valeur: { ...local(0, 0), z: 0, interpolee: false },
+    placer.mockResolvedValueOnce({ points: [], ligne: { edition_mesure: "mesures" }, valeur: { ...local(0, 0), z: 0, interpolee: false },
       objet: { attribution: "Essai", licence: "Essai" } })
       .mockResolvedValueOnce({ valeur: null, motif: "Droits non vérifiés" });
     expect(await lireVisibilite(ex, null, q)).toEqual({ etat: "non évalué", valeur: null, motif: "revision" });
+  });
+  it("rejette un changement de droits ou de dérivé dans la photographie finale", async () => {
+    for (const changement of [{ preuves: [{ edition_mesure: "mesures", droits: {} }] }, { etatTerrain: "a".repeat(64) }]) {
+      const { ex, ligne, query } = banc();
+      query.mockResolvedValueOnce({ rows: [ligne] }).mockResolvedValueOnce({ rows: [ligne] })
+        .mockResolvedValueOnce({ rows: [{ ...ligne, ...changement }] });
+      expect(await lireVisibilite(ex, null, q)).toMatchObject({ valeur: null, motif: "revision" });
+    }
+  });
+  it("refuse un œil sous terre ou une somme non finie", async () => {
+    const { ex, ligne } = banc();
+    ligne.visibilite.hauteurObservateurM = -1;
+    expect(await lireVisibilite(ex, null, q)).toMatchObject({ valeur: null, motif: "relief" });
+    ligne.visibilite.hauteurObservateurM = Number.MAX_VALUE;
+    placer.mockResolvedValue({ valeur: { ...local(0, 0), z: Number.MAX_VALUE }, ligne: ligne.preuves[0] });
+    expect(await lireVisibilite(ex, null, q)).toMatchObject({ valeur: null, motif: "relief" });
   });
   it("exige une archive terrain, une fiche et un centre cohérents", async () => {
     const { ex, ligne } = banc();

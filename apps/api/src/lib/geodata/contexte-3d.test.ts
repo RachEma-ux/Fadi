@@ -1,3 +1,4 @@
+import { lireVisibilite } from "./visibilite.js";
 import { describe, expect, it, vi } from "vitest";
 import { lireDroits } from "@parcours/geodata-model";
 import { placerContexte, type DemandePlacement } from "./contexte-3d.js";
@@ -207,4 +208,47 @@ it("G10-f · conserve la même archive du relevé pendant la lecture du terrain"
   expect((await resultat).valeur?.z).toBe(0);
   expect(query).toHaveBeenCalledTimes(2);
   for (const appel of query.mock.calls) expect(appel[1].slice(-2)).toEqual(["mesures.json", "e".repeat(64)]);
+});
+
+describe("G14 · placement réel et lectures concurrentes simulées", () => {
+  function scene(cas: string) {
+    const { d, reponse } = banc();
+    const { releve, controles, ...repere } = d.repere;
+    const ancre = geo(0, 0);
+    const dossier = { ...releve, controles, version: "M1", etatTerrain: archive,
+      fichierTerrain: { chemin: "donnees/mnt.tif", empreinte: archive },
+      visibilite: { objet: { ...d.objet, ancre }, terrain: { ...terrain, pas: 1, finProfil: geo(0.00018, 0) },
+        repere: { ...repere, zero: 100 }, hauteurObservateurM: 1.6,
+        cible: { repere: "local", x: 0, y: -3, z: 6.6 }, porteeM: 10, volumes: [],
+        couverture: { centre: ancre, rayonM: 15, exhaustive: true, sansLacune: true, reliefInclus: true, reference: "test" } } };
+    let profils = 0, objets = 0;
+    let inventaires = [dossier];
+    profil.mockImplementation(() => {
+      if (++profils === 2) {
+        if (cas === "retrait P2") inventaires = [];
+        if (cas === "doublon P2") inventaires.push(dossier);
+      }
+      return { ...reponse, lonLat: Array.from({ length: 21 }, (_, i) => [0.000009 * i, 0]),
+        profil: { points: Array.from({ length: 21 }, (_, chainage) => ({
+        chainage, altitude: chainage === 1 && cas === "pic" ? 111 : 105, source: terrain.versionId, interpolee: false,
+      })) } };
+    });
+    const objet = { ...preuve, edition_mesure: cas === "divergence" ? "M2" : "M1" };
+    const query = async (sql: string) => {
+      if (sql.includes("SELECT r.chemin")) return { rows: inventaires.map(i => ({ ...i, preuves: [objet] })) };
+      if (++objets === 4 && cas === "remplacement O4") inventaires = [];
+      return { rows: [objet] };
+    };
+    return lireVisibilite({ query } as unknown as Executeur, null, { lon: 0, lat: 0, versionId: terrain.versionId });
+  }
+  it.each(["retrait P2", "doublon P2", "remplacement O4"])("invalide la révision après %s", async cas => {
+    expect(await scene(cas)).toMatchObject({ motif: "revision", valeur: null });
+  });
+  it("refuse le pic connu malgré les trois attestations", async () => {
+    expect((await scene("plat")).valeur?.ciel.valeur?.fraction).toBe(1);
+    expect(await scene("pic")).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it("refuse les droits de M2 pour une provenance M1", async () => {
+    expect((await scene("divergence")).valeur).toBeNull();
+  });
 });

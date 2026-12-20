@@ -9,7 +9,7 @@
  * seulement). Une valeur absente est « non évaluée » ou « indisponible », jamais zéro. L'étiquette d'un jeu (« Données
  * suisses de démonstration », « test seulement »…) est toujours affichée avec lui.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PALETTE_ALTITUDE, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
@@ -93,6 +93,14 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     const attendu = { produit: g.produit, n: g[cle] };
     return () => generation.current.produit === attendu.produit && generation.current[cle] === attendu.n;
   };
+
+  const invaliderPoint = useCallback(() => {
+    generation.current.point += 1;
+    setPoint(null);
+    setPointDemande(null);
+  }, []);
+  // Le jeu peut changer par sélection manuelle ou en suivant la vue.
+  useLayoutEffect(invaliderPoint, [versionId, invaliderPoint]);
 
   const charger = useCallback(async (p: ProduitTerrain) => {
     setErreur(null);
@@ -249,7 +257,12 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     setVersionId: (v: string) => { choixManuel.current = true; setVersionId(v); }, suivreVue, tuiles, setTuiles,
     altitude, setAltitude, pente, setPente, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
     courbes, setCourbes, equidistances, couvertures, setCouvertures, point, profil, survol, setSurvol, surTrace, affichage,
-    effacerResultats: () => { setPoint(null); setPointDemande(null); setProfil(null); setSurvol(null); },
+    effacerResultats: () => {
+      generation.current.profil += 1;
+      invaliderPoint();
+      setProfil(null);
+      setSurvol(null);
+    },
   };
 }
 export type EtatTerrain = ReturnType<typeof useTerrain>;
