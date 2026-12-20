@@ -1,11 +1,11 @@
-// Exécuter avec node apps/web/src/modules/geodata/recette-g22-c.mjs.
+// Exécuter avec node apps/web/e2e/geodata-g22-rapport.mjs (G22-c, rapport territorial privé).
 // Le client, le traducteur et le panneau sont réels. Le réseau et le périphérique d’impression sont simulés.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 
-const racine = fileURLToPath(new URL(".", import.meta.url));
+const racine = fileURLToPath(new URL("../src/modules/geodata/", import.meta.url));
 const fiche = {
   code: "T", nom: "Témoin", niveau: "Commune",
   couche: { id: "c", version: { id: "v", libelle: "Édition", empreinte: "abc", licence: "test",
