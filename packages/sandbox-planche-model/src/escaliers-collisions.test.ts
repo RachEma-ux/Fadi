@@ -228,8 +228,32 @@ describe("Coques imbriquées de l’obstacle", () => {
     const enveloppe = boite(g.modele,v3(-3,-3,-1),10,6,8);
     const interieur = boite(enveloppe.modele,v3(-1,-1.5,0),6.5,3,5);
     const creux = inverserFaces(interieur.modele,interieur.faces,o).modele;
-    return { id, obstacle, boite, creux, incoherent: interieur.modele };
+    return { id, obstacle, boite, vide: g.modele, creux, incoherent: interieur.modele };
   }
+
+  it("distingue après import deux coques à distance puis en contact sur une arête verticale", () => {
+    const { id,obstacle,boite,vide } = temoin();
+    const premiere = boite(vide,v3(12,12,0),2,2,5);
+    const seconde = boite(premiere.modele,v3(16,16,0),2,2,5);
+    const json = JSON.parse(JSON.stringify(seconde.modele));
+    const distant = lireModelePlanche(json)!;
+    expect(estSolide(distant,obstacle)).toBe(true);
+    expect(ok(controlerCollisionEscalier(distant,id,obstacle)).etat).toBe("separes");
+
+    // Conserver les identifiants distincts de l’import, sans soudure des sommets.
+    const avant = contexte(premiere.modele,obstacle).sommets;
+    const sommets = Object.values(contexte(json,obstacle).sommets);
+    expect(sommets).toHaveLength(16);
+    for (const s of sommets) {
+      if (!avant[s.id]) Object.assign(s.position,{ x: s.position.x-2, y: s.position.y-2 });
+    }
+    const contact = lireModelePlanche(json)!;
+    expect(estSolide(contact,obstacle)).toBe(true);
+    expect(Object.keys(contexte(contact,obstacle).sommets)).toHaveLength(16);
+    expect(controlerCollisionEscalier(contact,id,obstacle)).toMatchObject({
+      ok: false, erreur: "non-evaluee", motif: "contact ou intersection entre coques",
+    });
+  });
 
   it("sépare l’escalier de la matière dans une cavité fermée après relecture", () => {
     const { id,obstacle,creux } = temoin();
