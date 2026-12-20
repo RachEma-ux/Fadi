@@ -479,7 +479,7 @@ describe("services numériques du terrain (TER-04)", () => {
   });
 });
 
-it("G10-e : relit les fiches de l’objet et du relevé indépendant autour de la lecture MNT", async () => {
+it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {
   const versionId = await jeu("test-g10-archive", { ...B, valeur: () => 0 });
   const { empreinte } = (await pool.query<{ empreinte: string }>(
     "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
@@ -536,7 +536,8 @@ it("G10-e : relit les fiches de l’objet et du relevé indépendant autour de l
       objet: { source: "test", code: "001", theme: "bati", ancre: geo(ancre), versionId: "v", empreinte: h, fiche: sha(json(fiche)) },
       terrain: { versionId, empreinte, finProfil: geo(finProfil), pas: 10 },
       repere: { origine: geo([7.5, 47]), nord: 0, zero: 0, systemeVertical: "EPSG:5728", axes: "lon-lat", unite: "m", toleranceM: 0.01,
-        releve: { chemin: "references/test.json", empreinte: sha(releve) }, controles,
+        releve: { chemin: "references/test.json", empreinte: sha(releve),
+          fiche: { chemin: "mesures.json", empreinte: sha(json(ficheMesure)) } }, controles,
         emprise: { sudOuest: geo([7, 46]), nordEst: geo([9, 48]) } },
     };
     const lire = () => placerContexte(db, stockage, d);
@@ -547,8 +548,30 @@ it("G10-e : relit les fiches de l’objet et du relevé indépendant autour de l
     await db.query("SAVEPOINT rearchivage");
     await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='mesures.json'", [remplacee, sha(remplacee)]);
     expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("fiche officielle du relevé") });
+    d.repere.releve.fiche.empreinte = sha(remplacee);
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("non qualifiée") });
+    d.repere.releve.fiche.empreinte = sha(json(ficheMesure));
     await db.query("ROLLBACK TO SAVEPOINT rearchivage");
     expect((await lire()).valeur?.z).toBe(0);
+    // Même clé, même édition. L’ancienne fiche ne doit jamais remplacer la racine officielle.
+    await db.query("SAVEPOINT doublon");
+    await archiver("mesures-ancienne.json", "fiche", json(ficheMesure), ficheMesure.cle);
+    expect((await lire()).valeur).toBeNull();
+    const divergente = json({ ...ficheMesure, version: { ...versionMesure, qualification, licence: "En révision" } });
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='mesures.json'", [divergente, sha(divergente)]);
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.chemin = "mesures-ancienne.json";
+    await db.query("UPDATE geodata_fichiers SET retire_le=now() WHERE chemin='mesures.json'");
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.chemin = "mesures.json";
+    await db.query("ROLLBACK TO SAVEPOINT doublon");
+    await archiver("mesures-ancienne.json", "fiche", divergente, ficheMesure.cle);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET retire_le=now() WHERE chemin='mesures-ancienne.json'");
+    expect((await lire()).valeur?.z).toBe(0);
+    d.repere.releve.fiche.empreinte = sha(remplacee);
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.empreinte = sha(json(ficheMesure));
     for (const sql of [
       "UPDATE geodata_fichiers SET retire_le = now() WHERE chemin = 'mesures.json'",
       "UPDATE geodata_fichiers SET chemin = 'provisoires/mesures.json' WHERE chemin = 'mesures.json'",

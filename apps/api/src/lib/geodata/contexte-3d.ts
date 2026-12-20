@@ -29,7 +29,11 @@ export interface DemandePlacement {
     origine: Point; nord: number; zero: number | null; systemeVertical: string;
     axes: "lon-lat"; unite: "m"; emprise: { sudOuest: Point; nordEst: Point };
     toleranceM: number; controles: readonly Controle[];
-    releve: { chemin: string; empreinte: string };
+    releve: {
+      chemin: string; empreinte: string;
+      /** Fiche officielle à la racine, distincte du fichier de mesures. */
+      fiche: { chemin: string; empreinte: string };
+    };
   };
 }
 
@@ -113,7 +117,14 @@ async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: Deman
       AND mesure.controles->'empreinte'->>'conforme' = 'true'
       AND mesure.controles->'empreinte'->>'calculee' = t.empreinte
     JOIN geodata_fichiers fm ON fm.source_cle = origine.cle AND fm.role = 'fiche'
-      AND fm.chemin !~ '/' AND fm.retire_le IS NULL AND encode(sha256(fm.contenu),'hex') = fm.empreinte
+      AND fm.chemin = $13 AND fm.chemin = origine.cle || '.json' AND fm.chemin !~ '/'
+      AND fm.retire_le IS NULL AND fm.empreinte = $14 AND encode(sha256(fm.contenu),'hex') = fm.empreinte
+      -- L’unicité à la racine ne dépend ni de l’édition ni des métadonnées de l’autre fiche.
+      AND NOT EXISTS (
+        SELECT 1 FROM geodata_fichiers autre
+        WHERE autre.source_cle = origine.cle AND autre.role = 'fiche' AND autre.retire_le IS NULL
+          AND autre.chemin !~ '/' AND autre.chemin <> fm.chemin
+      )
     CROSS JOIN LATERAL (SELECT convert_from(fm.contenu, 'UTF8')::jsonb AS fiche_mesure) m
     CROSS JOIN LATERAL (SELECT convert_from(f.contenu, 'UTF8')::jsonb AS fiche) q
     CROSS JOIN LATERAL (SELECT convert_from(t.contenu, 'UTF8')::jsonb AS releve) a
@@ -144,7 +155,8 @@ async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: Deman
       AND fiche->'version'->>'attribution' = v.attribution AND fiche->'version'->>'libelle' = v.libelle
       AND EXISTS (SELECT 1 FROM ST_DumpPoints(g.geom) p WHERE ST_X(p.geom) = $7 AND ST_Y(p.geom) = $8)
     LIMIT 2`, [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...paire(o.ancre),
-      r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles), terrainId]);
+      r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles), terrainId,
+      r.releve.fiche.chemin, r.releve.fiche.empreinte]);
   if (rows.length !== 1 || !rows[0]) return null;
   const { pieces, fiche_mesure, empreinte_mesure, droits_releve, droits_mesure, ...preuve } = rows[0];
   if (!ficheQualifiee(fiche_mesure, empreinte_mesure)) {
@@ -166,11 +178,15 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
     || !sha(objet.empreinte) || !sha(objet.fiche) || !texte(terrain.versionId) || !sha(terrain.empreinte)) {
     return bloquer("Source, fiche ou édition non identifiée.");
   }
+  const fiche = repere?.releve?.fiche;
+  if (!fiche || !texte(fiche.chemin) || fiche.chemin.includes("/") || !sha(fiche.empreinte)) {
+    return bloquer("Placement non évalué : chemin ou empreinte de la fiche officielle du relevé absent ou invalide.");
+  }
   const position = controler(demande);
   if (!position || repere.zero === null) return bloquer("Repère, emprise ou relevé de contrôle non validés.");
   try {
     const preuve = await preuveObjet(ex, objet, repere, terrain.versionId);
-    if (!preuve) return bloquer("Placement non évalué : objet, fiche, archive, ancre, droits ou provenance indépendante du relevé non vérifiés.");
+    if (!preuve) return bloquer("Placement non évalué : fiche officielle du relevé absente, ambiguë ou divergente, ou preuves de placement insuffisantes.");
     if ("motif" in preuve) return preuve;
     const lecture = await profilTerrain(ex, stockage, [paire(objet.ancre), paire(terrain.finProfil)], terrain.pas, "MNT",
       { versionId: terrain.versionId, empreinte: terrain.empreinte });

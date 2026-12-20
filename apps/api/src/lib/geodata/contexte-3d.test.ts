@@ -20,7 +20,8 @@ function demande(): DemandePlacement {
     objet: { source: "temoin", code: "001", theme: "bati", ancre: geo(0.001, 0), versionId: "v", empreinte: archive, fiche: "c".repeat(64) },
     terrain: { ...terrain, finProfil: geo(0, 0), pas: 10 },
     repere: { origine: geo(0, 0), nord: 90, zero: 0, systemeVertical: "test", axes: "lon-lat", unite: "m",
-      releve: { chemin: "references/controle.json", empreinte: "d".repeat(64) },
+      releve: { chemin: "references/controle.json", empreinte: "d".repeat(64),
+        fiche: { chemin: "mesures.json", empreinte: "e".repeat(64) } },
       emprise: { sudOuest: geo(-1, -1), nordEst: geo(1, 1) }, toleranceM: 0.001, controles: [
         { point: geo(0, 0), cible: { repere: "local", x: 0, y: 0 }, reference: "témoin A" },
         { point: geo(0.001, 0), cible: { repere: "local", x: 0, y: -111.319491 }, reference: "témoin B" },
@@ -188,4 +189,22 @@ it("G10-e · refuse une fiche de mesure illisible ou celle d’une autre éditio
     expect((await lire()).valeur).toBeNull();
     expect(profil).not.toHaveBeenCalled();
   }
+});
+
+it("G10-f · exige le chemin et l’empreinte de la fiche du relevé avant toute lecture", async () => {
+  for (const fiche of [undefined, { chemin: "mesures.json" }, { chemin: "provisoires/mesures.json", empreinte: archive }]) {
+    const { d, query, lire } = banc();
+    Object.assign(d.repere.releve, { fiche });
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("fiche officielle du relevé") });
+    expect(query).not.toHaveBeenCalled();
+  }
+});
+
+it("G10-f · conserve la même archive du relevé pendant la lecture du terrain", async () => {
+  const { d, query, lire } = banc();
+  const resultat = lire();
+  d.repere.releve.fiche = { chemin: "mesures-ancienne.json", empreinte: archive };
+  expect((await resultat).valeur?.z).toBe(0);
+  expect(query).toHaveBeenCalledTimes(2);
+  for (const appel of query.mock.calls) expect(appel[1].slice(-2)).toEqual(["mesures.json", "e".repeat(64)]);
 });
