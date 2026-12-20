@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from "react";
+import { useEffect,useId,useRef,useState } from "react";
 import { preparerEmissionC5, type Jalon, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { ApiSessionsDessin, type ProjetDessin } from "./session-dessin";
@@ -53,6 +53,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
   const enCours=useRef(false);
   const piece=liste?.pieces.find(x=>x.id===id);
   const suivante=piece&&etapeSuivante(piece);
+  const motifPublication=useId();
+  const sansVerification=liste!==null&&!liste.droits.verifier;
   const [repere,choisirRepere]=useState("");
   const ifc=options.sorties.includes("ifc");
   const cle=JSON.stringify([options,repere]);
@@ -118,7 +120,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
       <dt>Empreinte du contenu</dt><dd>{jalon?<span translate="no">{jalon.empreinte}</span>:attente}</dd></dl>
     <p>Fichiers du jeu</p><p translate="no">{options.sorties.map(s=>s.toUpperCase()).join(", ")}</p>
     {ifc&&<><label>Repère IFC du jalon<select data-repere-jalon value={repere} disabled={occupe||!jalon} onChange={e=>choisirRepere(e.target.value)}>
-      <option value="">Choisir un repère</option><option value="local">Local</option><option value="geo">Géoréférencé</option>
+      <option value="">Choisir un repère</option><option value="local">Repère local</option><option value="geo">Géoréférencé</option>
     </select></label><p>Le repère est choisi pour ce jalon uniquement.</p></>}
     {options.sorties.includes("png")&&<div role="status"><strong>Vue nécessaire pour le PNG</strong><p>{motifs.vue}</p></div>}
     <button type="button" data-preparer-jalon disabled={occupe||!jalon||(ifc&&!repere)||!options.jeu.trim()||!options.sorties.length||options.sorties.includes("png")}
@@ -160,17 +162,20 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
     <h4>Décisions sur cette pièce</h4>
     <dl>{ordre.map(etape=>{
       const d=piece?.decisions.find(x=>x.etape===etape);
-      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{piece?.valides?.[etape]!==true?"Prérequis non valides":d.accord?"Confirmée":null} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
+      const statut=etape==="verifier"&&sansVerification ? attente
+        : piece?.valides?.[etape]!==true ? (etape==="approuver"?"Prérequis non valides":attente)
+        : d?.accord ? "Confirmée" : null;
+      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{statut} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
     })}</dl>
     <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
-    {liste&&!liste.droits.verifier&&<p role="status">{motifs.verification}</p>}
+    {sansVerification&&<p id={motifPublication} role="status">{motifs.verification}</p>}
     {liste&&((suivante&&suivante!=="verifier"&&!liste.droits[suivante])||(!piece&&!liste.droits.deposer))&&<p role="status">Émission non évaluée. Le droit requis sur ce projet manque ou est suspendu.</p>}
     {piece?.decisions.some(d=>!d.accord)&&<p>Cette pièce a été refusée. La publication reste bloquée.</p>}
     {suivante&&suivante!=="publier"&&<>
       <button type="button" disabled={occupe||!liste?.droits[suivante]} onClick={()=>void agir(()=>decider(true))}><IconeSandbox nom="coche"/>{commandes[suivante]}</button>
       <button type="button" disabled={occupe||!liste?.droits[suivante]} onClick={()=>void agir(()=>decider(false))}><IconeSandbox nom="fermer"/>Refuser cette pièce</button>
     </>}
-    <button type="button" data-publier-jalon disabled={occupe||suivante!=="publier"||!liste?.droits.publier} onClick={()=>void agir(()=>decider(true))}>
+    <button type="button" data-publier-jalon aria-describedby={sansVerification?motifPublication:undefined} disabled={occupe||suivante!=="publier"||!liste?.droits.publier} onClick={()=>void agir(()=>decider(true))}>
       <IconeSandbox nom={suivante==="publier"&&liste?.droits.publier?"menuPartager":"verrou"}/>Publier le jalon</button>
     <p>La vérification et l'approbation doivent viser le même jalon et le même manifeste.</p>
     <details><summary>Pourquoi le visa de feuille ne suffit pas</summary><p>Le visa porte sur le PDF d'une feuille. Il ne valide ni l'ensemble des fichiers du lot ni les droits de publication du projet.</p></details>

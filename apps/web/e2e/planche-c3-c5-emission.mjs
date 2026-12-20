@@ -111,6 +111,12 @@ try{
     await commande("Actualiser les pièces","Refresh files").click();
     const approbation=page.locator('[data-etape="approuver"]');
     await approbation.filter({hasText:langue==="fr"?/Prérequis non valides/:/Invalid prerequisites/}).waitFor();
+    const historique=page.locator('[data-etape="verifier"]');
+    assert.match(await historique.innerText(),langue==="fr"?/Non évaluée/:/Not evaluated/);
+    assert.doesNotMatch(await historique.innerText(),/Prérequis non valides|Invalid prerequisites/);
+    assert.equal(await historique.locator("span[translate=no]").count(),1);
+    const motif=await publier.evaluate(b=>document.getElementById(b.getAttribute("aria-describedby"))?.textContent);
+    assert.equal(motif,langue==="fr"?"Capacité de vérification non attestée.":"Verification capability not established.");
     assert.doesNotMatch(await approbation.innerText(),/Confirmée|Confirmed/);
     assert(await publier.isDisabled());
     piece.decisions[1].accord=false;
@@ -134,7 +140,8 @@ try{
     await repere.selectOption("geo");
     await preparer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/aucun point de base/:/no base point/}).waitFor();
-    await repere.selectOption("local");
+    await repere.selectOption({label:langue==="fr"?"Repère local":"Local coordinate system"},{timeout:5000});
+    assert.equal(await repere.inputValue(),"local");
     await page.getByRole("alert").waitFor({state:"detached"});
     assert(await preparer.isEnabled());
     await source.selectOption("j2");

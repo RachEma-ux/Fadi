@@ -40,15 +40,19 @@ it("applique la limite technique au ZIP complet, borne comprise",()=>{
   expect(tailleArchiveC5Valide(5242880)).toBe(true);
   expect(tailleArchiveC5Valide(5242881)).toBe(false);
 });
-it("relit les quatre formats du même jalon et refuse une identité de contenu altérée",()=>{
+function avecPiece(){
   const m=ajouterSegment(a,v3(0,0,0),v3(4,0,0)).modele;
   const section={exterieur:[{y:0,z:0},{y:0.1,z:0},{y:0.1,z:0.05},{y:0,z:0.05}],trous:[]};
-  const piece=poserPiecesSurAretes(m,Object.keys(m.racine.aretes),section,PLACEMENT_DEFAUT,
+  return poserPiecesSurAretes(m,Object.keys(m.racine.aretes),section,PLACEMENT_DEFAUT,
     {designation:"Échantillon",source:{genre:"saisie"}}).modele;
+}
+it("relit les quatre formats du même jalon et refuse une identité de contenu altérée",()=>{
+  const piece=avecPiece();
   const j=poserJalon(registreVide(),piece,{id:"j2",nom:"Structure",date});
   const options:JeuJalonC5={...o,sorties:["ifc","csv","pdf","dxf"]};
   const r=preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),options);
   if(!r.ok)throw Error(r.motif);
+  expect(r.lot.manifeste).not.toContain("Feuilles : non incluses");
   expect(lireZip(r.lot.octets)!.map(e=>e.nom.split(".").pop()).sort()).toEqual(["csv","dxf","ifc","pdf","txt","txt","txt","txt","txt"]);
   expect(preparerEmissionC5(j.jalon,piece,options)).toMatchObject({ok:true,sha256:r.sha256});
   expect(preparerEmissionC5({...j.jalon,empreinte:jalon.empreinte},piece,options)).toEqual({ok:false,motif:"jalon"});
@@ -57,8 +61,8 @@ it("relit les quatre formats du même jalon et refuse une identité de contenu a
 it("refuse la demande géoréférencée sans point de base sans repli en local",()=>{
   expect(preparerEmissionC5(jalon,a,{...o,sorties:["ifc"],georef:true})).toEqual({ok:false,motif:"base"});
 });
-it("refuse tout le jeu si une fenêtre ordinaire perd sa source",()=>{
-  const m=modifierAnnotations(a,x=>{x.plansDeCoupe["c1"]={id:"c1",origine:v3(0,0,1),normale:v3(0,0,1),
+function jalonPerime(){
+  const m=modifierAnnotations(avecPiece(),x=>{x.plansDeCoupe["c1"]={id:"c1",origine:v3(0,0,1),normale:v3(0,0,1),
     u:v3(1,0,0),w:v3(0,1,0),demiU:3,demiW:3,actif:true,inverse:false,nom:"RDC"};}).modele;
   if(!feuille.ok)throw Error();
   const w=ajouterFenetre(m,feuille.id,{scene:null,echelle:50,coupe:null,x:40,y:30});
@@ -67,6 +71,18 @@ it("refuse tout le jeu si une fenêtre ordinaire perd sa source",()=>{
   const mod=modifierFenetre(w.modele,feuille.id,id,{nature:"coupe",coupeVue:{plans:["c1"]}});
   if(!mod.ok)throw Error(mod.erreur);
   const sans=modifierAnnotations(mod.modele,x=>{delete x.plansDeCoupe["c1"];}).modele;
-  const j=poserJalon(registreVide(),sans,{id:"j3",nom:"Coupe",date});
-  expect(preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),o)).toEqual({ok:false,motif:"perimee"});
+  return poserJalon(registreVide(),sans,{id:"j3",nom:"Coupe",date});
+}
+it.each(["ifc","csv"] as const)("émet %s seul sans inclure les feuilles périmées",sortie=>{
+  const j=jalonPerime();
+  const r=preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),{...o,sorties:[sortie]});
+  if(!r.ok)throw Error(r.motif);
+  const zip=lireZip(r.lot.octets)!;
+  expect(zip.filter(e=>!e.nom.endsWith(".txt")).map(e=>e.nom.split(".").pop())).toEqual([sortie]);
+  const manifeste=zip.find(e=>e.nom==="manifeste.txt")!;
+  expect(new TextDecoder().decode(manifeste.donnees)).toContain("Feuilles : non incluses");
+});
+it.each(["ifc","dxf"] as const)("refuse %s avec PDF si une fenêtre ordinaire perd sa source",sortie=>{
+  const j=jalonPerime();
+  expect(preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),{...o,sorties:[sortie,"pdf"]})).toEqual({ok:false,motif:"perimee"});
 });

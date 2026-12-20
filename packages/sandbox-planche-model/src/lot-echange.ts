@@ -98,6 +98,7 @@ export function manifesteLot(fichiers: readonly FichierLot[], o: OptionsLot): st
     `Planche « ${propre(o.planche)} » · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
     `Empreinte complète du modèle : ${o.empreinteModele}`,
     ...(o.jalon ? [`Jalon : ${o.jalon.id}`, `Indice : ${propre(o.jalon.indice) || "non évalué"}`] : []),
+    ...(o.jalon && !fichiers.some(f => f.sortie === "pdf" || f.sortie === "dxf") ? ["Feuilles : non incluses"] : []),
     `Destinataire : ${dest || "non renseigné"}`,
     "",
     `${"Fichier".padEnd(large)}SHA-256`,
