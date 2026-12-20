@@ -140,6 +140,12 @@ export interface MaillageMasques {
 export interface SilhouetteMasques {
   /** Intersection verticale exacte, même sans tranche échantillonnée. */
   readonly zenithMasque?: boolean;
+  /** Les tranches du diagramme ne suffisent pas à trancher une tangence. */
+  readonly porteurs?: {
+    readonly nord: number;
+    readonly normales: readonly Vec3[];
+    readonly obstacles: SilhouetteMasques["intervalles"];
+  };
   readonly pas: number;
   readonly hauteurs: readonly number[];
   readonly intervalles: readonly (readonly (readonly [number, number])[])[];
@@ -182,10 +188,13 @@ function surTriangle(q: Vec3, p: readonly number[], a: number, b: number, c: num
 export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasques[], nord = 0, pas = PAS_SILHOUETTE): SilhouetteMasques {
   const n = Math.round(360 / pas);
   let zenithMasque = false;
+  const normales: Vec3[] = [];
   const bruts: [number, number][][] = Array.from({ length: n }, () => []);
   const tranche = (azDessin: number) => Math.min(n - 1, Math.floor(modulo(azDessin - nord, 360) / pas));
   // Face où le point est posé (une fenêtre dans un mur) : elle ne se masque pas par ses arêtes mais par son plan, qui
   // cache tout le demi-espace situé derrière elle (normale sortante, sens des triangles).
+  // Tracé historique des tranches du diagramme uniquement. Le jugement
+  // géométrique de chaque rayon est effectué dans estMasque.
   const derriere = (nx: number, ny: number, nz: number) => {
     for (let k = 0; k < n; k++) {
       const a = (((k + 0.5) * pas + nord) * Math.PI) / 180; // azimut du dessin du milieu de la tranche
@@ -203,7 +212,7 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
         // Au zénith, le produit scalaire avec la normale vaut sa composante Z.
         // Un rayon tangent (Z nul) ne pénètre pas dans le demi-espace masqué.
         zenithMasque ||= porteur.z < 0;
-        derriere(porteur.x, porteur.y, porteur.z);
+        normales.push(porteur);
         continue;
       }
       // Intervalle de hauteur du triangle dans chaque tranche : la coupe d'un triangle plan par le demi-plan vertical
@@ -258,7 +267,7 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
     }
   }
   // Réunion des intervalles de chaque tranche.
-  const intervalles = bruts.map((liste) => {
+  const reunir = (liste: [number, number][]) => {
     const tries = [...liste].sort((x, y) => x[0] - y[0]);
     const sortie: [number, number][] = [];
     for (const [lo, hi] of tries) {
@@ -267,8 +276,13 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       else sortie.push([lo, hi]);
     }
     return sortie;
-  });
-  return { pas, zenithMasque, hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
+  };
+  // Garder les obstacles distincts pour ne pas réintroduire la discrétisation
+  // des faces porteuses lors du test du rayon exact.
+  const porteurs = normales.length ? { nord, normales, obstacles: bruts.map(reunir) } : undefined;
+  for (const { x, y, z } of normales) derriere(x, y, z);
+  const intervalles = bruts.map(reunir);
+  return { pas, zenithMasque, ...(porteurs ? { porteurs } : {}), hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
 }
 
 /** La verticale du point traverse le triangle au-dessus de lui. */
@@ -298,7 +312,14 @@ export const hauteurMasque = (s: SilhouetteMasques, azimut: number): number => s
 export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number): boolean {
   // À la verticale, toutes les tranches désignent le même rayon, même sur une arête.
   if (hauteur === 90) return s.zenithMasque ?? s.intervalles.some(tranche => tranche.some(([, hi]) => hi === 90));
-  const liste = s.intervalles[Math.min(s.intervalles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
+  if (s.porteurs && hauteur >= 0 && hauteur < 90) {
+    const a = (azimut + s.porteurs.nord) * RAD, h = hauteur * RAD;
+    const x = Math.sin(a) * Math.cos(h), y = Math.cos(a) * Math.cos(h), z = Math.sin(h);
+    // Vecteurs unitaires : marge d’arrondi du produit scalaire à la tangence.
+    if (s.porteurs.normales.some(n => n.x * x + n.y * y + n.z * z < -8 * Number.EPSILON)) return true;
+  }
+  const obstacles = s.porteurs?.obstacles ?? s.intervalles;
+  const liste = obstacles[Math.min(obstacles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
   return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
 }
 

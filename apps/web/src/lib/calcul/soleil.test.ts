@@ -210,7 +210,10 @@ describe("B9-g · verticale d’une face porteuse", () => {
       expect(estMasque(ensemble, azimut, 90)).toBe(true);
     }
     expect(estMasque(incline, 270, 89)).toBe(true);
-    expect(estMasque(incline, 90, 89)).toBe(false);
+    // L5, silhouetteMasques (face porteuse) : le plan orienté cache tout le
+    // demi-espace arrière. Le point est dans le triangle, à t = 0. Pour t > 0
+    // et n = (1, 0, -1), n·(t r) = t (cos 89° - sin 89°) < 0 à l’est.
+    expect(estMasque(incline, 90, 89)).toBe(true);
   });
 
   it("préserve les bords des deux plafonds sous six permutations et deux orientations du nord", () => {
@@ -229,5 +232,40 @@ describe("B9-g · verticale d’une face porteuse", () => {
         }
       }
     }
+  });
+});
+
+describe("B9-h · demi-espace de la face porteuse", () => {
+  it("évalue le rayon réel, y compris à la tangence et près de la limite de tranche", () => {
+    const positions = [-1, -1, -1, 0, 1, 0, 1, -1, 1];
+    for (const nord of [0, 37]) {
+      for (const sens of [1, -1]) {
+        const triangles = sens === 1 ? [0, 1, 2] : [0, 2, 1];
+        const s = silhouetteMasques(point, [{ positions, triangles }], nord);
+        // L5 : plan x - z = 0, normale sortante de sens choisi par les indices.
+        // Le rayon part de l’intérieur du triangle. Le signe de x - z au
+        // premier pas indique le côté du plan, le rayon tangent reste libre.
+        for (let azimut = 0; azimut < 360; azimut++) {
+          const a = (azimut + nord) * Math.PI / 180;
+          // 360 azimuts × 2 nords = 720 rayons à 89° par sens.
+          // Même le maximum horizontal cos(89°) est inférieur à sin(89°).
+          expect(estMasque(s, azimut, 89)).toBe(sens === 1);
+          for (const hauteur of [15, 44.999, 45, 45.001]) {
+            const h = hauteur * Math.PI / 180;
+            const signe = sens * (Math.sin(a) * Math.cos(h) - Math.sin(h));
+            expect(estMasque(s, azimut, hauteur)).toBe(signe < -1e-14);
+          }
+        }
+        expect(estMasque(s, 90 - nord, 45)).toBe(false);
+      }
+    }
+  });
+
+  it("conserve les masques des objets même devant une face porteuse", () => {
+    const sol = { positions: [-1, -1, 0, 1, -1, 0, 0, 1, 0], triangles: [0, 1, 2] };
+    const mur = { positions: [-2, -1, 0, 2, -1, 0, 0, -1, 2], triangles: [0, 1, 2] };
+    const s = silhouetteMasques(point, [mur, sol]);
+    expect(estMasque(s, 180, 20)).toBe(true);
+    expect(estMasque(s, 180, 89)).toBe(false);
   });
 });
