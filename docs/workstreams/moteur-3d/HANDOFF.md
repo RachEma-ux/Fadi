@@ -9,6 +9,12 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint contrats géométriques, préalable d'A14 (20.12.2026)
+
+- Branche `claude/project-thread-6oy8qh` sur `main@465f026c` : [`CONTRATS-GEOMETRIQUES.md`](CONTRATS-GEOMETRIQUES.md) v1.0 (CG-1 à CG-9), adopté par le coordinateur le 20.12 (22 h 34, heure suisse), décisions D1-D6 ; bloquant d'A14 levé dans le plan V1 (§2).
+- Écart E1 (contrôle en degrés lu en radians par sinus / cosinus) : résultat faux, code seulement sur la branche F18 `claude/project-thread-1sgn9b-f18r-f236` ; correctif avec témoin rouge puis vert = préalable à la fusion de F18.6.
+- Prochaine action : PR documentaire au signal du fil « Relancer les travaux de Fadi ».
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).
