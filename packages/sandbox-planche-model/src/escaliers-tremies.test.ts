@@ -4,7 +4,7 @@ import { appliquerDeltaPlanche, empreintePlanche, estDeltaPlanche, lireModelePla
 import { poserEscalier } from "./escaliers.js";
 import { appliquerTremiesEscalier, previsualiserTremiesEscalier, type CibleTremie } from "./escaliers-tremies.js";
 import { proposerTremieEscalierBim, proposerTremieFormeEscalier } from "./escaliers-bim-v2.js";
-import { pointsCote } from "./cotes.js";
+import { pointsCote, positionSommet } from "./cotes.js";
 import { contexte, effacerEntites, estSolide, modifierAnnotations, modeleVide, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserObjetEscalierV2 } from "./objet-escalier-v2.js";
@@ -161,5 +161,27 @@ describe("LOD-1 · Trémies confirmées", () => {
     expect(empreintePlanche(relu)).toBe(avant);
     const { apercu } = ok(previsualiserTremiesEscalier(relu,{ occurrence, cibles: [percer(b)] }));
     expect(pointsCote(ok(appliquerTremiesEscalier(relu,apercu,true)).modele,cote).association).toBe("associee");
+  });
+
+  it("protège le repère de l’ouverture voisine après relecture et au rejeu", () => {
+    const { m, occurrence, a, b } = fixture();
+    const d = dalle(m,a);
+    const ancre = d.tremies[0]![0]!;
+    const entite = Object.values(contexte(m,d.occurrence).sommets).find(s =>
+      s.position.x === ancre.x && s.position.y === ancre.y && s.position.z === ancre.z)!.id;
+    const chemin = [d.occurrence];
+    const demande = { occurrence, cibles: [percer(b),percer(a)] };
+    const avant = ok(previsualiserTremiesEscalier(m,demande)).apercu;
+    const modele = modifierAnnotations(m,an => {
+      an.textes.t1 = { id: "t1", genre: "repere", chemin, entite, ancre, position: v3(6,1,1.6), texte: "Ouverture" };
+    }).modele;
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(modele)))!;
+    const empreinte = empreintePlanche(relu);
+    expect(previsualiserTremiesEscalier(relu,demande)).toMatchObject({ ok: false, motif: expect.stringContaining("texte à repère") });
+    expect(appliquerTremiesEscalier(relu,avant,true).ok).toBe(false);
+    expect(empreintePlanche(relu)).toBe(empreinte);
+    const { apercu } = ok(previsualiserTremiesEscalier(relu,{ occurrence, cibles: [percer(b)] }));
+    const autre = ok(appliquerTremiesEscalier(relu,apercu,true)).modele;
+    expect(positionSommet(lireModelePlanche(JSON.parse(JSON.stringify(autre)))!,chemin,entite)).toEqual(ancre);
   });
 });

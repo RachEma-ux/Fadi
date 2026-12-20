@@ -140,6 +140,9 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
       // modifierDalle remplace les sommets sans fournir de correspondance persistante.
       if (Object.values(m.annotations?.cotes ?? {}).some(c => c.chemin?.[0] === d.occurrence &&
           pointsCote(m,c).association === "associee")) return refus("remplacement impossible sans rompre une cote associée à la dalle");
+      if (Object.values(m.annotations?.textes ?? {}).some(t => t.genre === "repere" && t.entite &&
+          (t.chemin?.[0] === d.occurrence || t.entite === d.occurrence)))
+        return refus("remplacement impossible sans rompre l’ancrage d’un texte à repère de la dalle");
       const niveau = m.racine.occurrences[d.occurrence]?.niveau;
       const n = niveau && niveaux?.[niveau];
       const z = d.contour[0]?.z;
