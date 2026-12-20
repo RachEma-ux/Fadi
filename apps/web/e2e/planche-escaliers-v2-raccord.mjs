@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { verifierPersistance } from "./planche-escaliers-persistance.mjs";
 import { verifierFormesEscalierNatif } from "./planche-escaliers-f074.mjs";
 import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
 import { verifierBimEscalierV2 } from "./planche-escaliers-v2-bim.mjs";
@@ -244,7 +245,8 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await lancer("ouvrir-panneau");
     await page.frameLocator("iframe[data-planche-panneau-cadre]").getByRole("tab", { name: "Générer" }).click();
     await verifierEtudeEscalierV2({ page });
-    await verifierFormesEscalierNatif({ page });
+    const angle = await verifierFormesEscalierNatif({ page });
+    await verifierPersistance({ page, base, angle, lancer });
 
     // Ne jamais corrompre la base : seule la copie GET consommée par ce navigateur est altérée.
     const motif = `**${PREF}`;
