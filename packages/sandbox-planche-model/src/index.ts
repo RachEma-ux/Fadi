@@ -231,3 +231,4 @@ export * from "./planche-c3-cobie.js";
 export * from "./planche-c3-pc6.js";
 export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
+export * from "./fuseau-solaire-utc.js";
