@@ -31,11 +31,32 @@ try {
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
+    const site = {
+      id: "site-test", fiche: { nom:"Site test", lieu:"Essai" }, revision:1, liens:[],
+      parcelle:{ parcelNumber:"Essai-01", units:"m", crs:"EPSG:2056", officialArea:23,
+        vertices:[[2537000,1152000],[2537006,1152000],[2537006,1152004],[2537000,1152004]] },
+      observations:{ nord:{valeur:0,source:"Essai"}, altitudeReference:null },
+      position:{latitude:46.52,longitude:6.63,source:"Essai",hypothese:false},
+    };
+    let sourcePlanche;
+    const fiche = { id:"source-test", nom:"Source", version:1, modifieLe:"2026-12-01T12:00:00Z" };
+    let archives = 0;
     await page.route("**/*", route => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
       const fichier = outputFiles.find(f=>f.path.endsWith(path));
       if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
+      if (path === "/sites/api/sites") return route.fulfill({json:{sites:[{id:site.id}]}});
+      if (path === "/sites/api/sites/site-test") return route.fulfill({json:site});
+      if (sourcePlanche && path === "/sandbox/planches") return route.fulfill({json:{planches:[fiche]}});
+      if (sourcePlanche && path === "/sandbox/planches/source-test") return route.fulfill({json:{...fiche,modele:sourcePlanche}});
+      if (path === "/sandbox/planches/source-test/versions") return route.fulfill({json:{
+        infos:{altitudeRef:413},registre:{format:"fadi-planche-versions/1",jalons:[],emissions:[]},jalons:[]
+      }});
+      if (path === "/sandbox/references" && route.request().method() === "POST") {
+        archives++;
+        return route.fulfill({json:{fichier:{id:"sbxref_00000000-0000-0000-0000-000000000000",empreinte:"a".repeat(64),taille:route.request().postDataBuffer().length}}});
+      }
       const source = {versionId:"test",titre:"Essai",produit:"MNT",referenceVerticale:{statut:"declaree",code:"EPSG:5720",libelle:"NGF-IGN69"}};
       if (path === "/geodata/api/terrain/point") return route.fulfill({json:{altitude:412,source,motif:null}});
       if (path === "/geodata/api/terrain/profil") {
@@ -101,6 +122,27 @@ try {
     await vue.focus();
     await page.keyboard.press("Control+z");
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avant);
+    sourcePlanche = await page.evaluate(()=>window.fadiPlanche.modele());
+    await accord("Shift+K");
+    const parcelle = page.locator('[data-planche-c3="parcelle-fadi"]');
+    await parcelle.getByText("Essai-01").waitFor();
+    await parcelle.locator(".est-principal").click();
+    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations.reglages.emplacement.latitude===46.52);
+    await accord("Shift+B");
+    const limite = page.locator('[data-planche-c3="limite-coordonnees"]');
+    await limite.waitFor();
+    assert.equal(await limite.locator("[data-c3-ecart]").getAttribute("data-c3-ecart"),"1");
+    await limite.locator(".est-principal").click();
+    await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["limite-cadastrale"]?.aire===24));
+    await accord("Shift+U");
+    const insertion = page.locator('[data-planche-c3="inserer-position"]');
+    await insertion.locator("button[data-c3-choix]").click();
+    await insertion.locator("button[data-c3-source]").click();
+    await insertion.locator("button.est-principal").click();
+    await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().annotations.references??{}).some(r=>r.source?.planche==="source-test" && r.placement.z===3));
+    assert.equal(archives,1);
+    assert.ok(await insertion.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    console.log(width,langue,"Maj+K/B/U · parcelle, limite et insertion OK");
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"Y · référence, écarts, fusion, annulation OK");
     await page.close();

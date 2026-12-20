@@ -457,6 +457,9 @@ const commandes: EntreeSandbox[] = [
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
   c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
   c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  c("inserer-position", "emplacement", "map-pin-share", "Ctrl+Maj+Espace, Maj+T, Maj+U", "outils", true),
+  c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
+  c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
   c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),

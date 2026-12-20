@@ -4,13 +4,28 @@ import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
+import { examinerLimite, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
+import { emplacementDepuisSite, type useSitesProjet } from "../../../lib/sites/menu-sites";
+import { lirePlancheServeur, lireVersionsServeur, type PlancheServeur } from "./planches-client";
 import "./planche-c3-site.css";
 
-const commandes = ["fusionner-leve"] as const;
+const commandes = ["fusionner-leve", "parcelle-fadi", "limite-coordonnees", "inserer-position"] as const;
 export type CommandeC3 = typeof commandes[number];
 export const estCommandeC3 = (id: string): id is CommandeC3 => commandes.some(c => c === id);
 
+export interface InsertionC3 {
+  source: PlancheServeur;
+  objet: string;
+  placement: PlacementReference;
+}
 interface Props {
+  site: ReturnType<typeof useSitesProjet>["site"];
+  cible: DessinSitue | null;
+  emplacement: (e: Emplacement) => void;
+  choix: null | "lecture" | "erreur" | readonly { fiche: PlancheServeur; refusee: boolean }[];
+  ouvrir: () => void;
+  inserer: (s: InsertionC3) => Promise<boolean>;
+  erreur: string | null;
   commande: CommandeC3;
   modele: Modele;
   lecture: boolean;
@@ -28,6 +43,9 @@ export function PanneauC3(p: Props) {
         <Pictogramme picto={c.picto} />{t(c.libelle)}<kbd>{c.raccourci.split(", ").at(-1)}</kbd>
       </button>;
     })}</nav>
+    {p.commande === "parcelle-fadi" && <Parcelle {...p} />}
+    {p.commande === "limite-coordonnees" && <Limite key={p.site?.id + "/" + p.site?.revision} {...p} />}
+    {p.commande === "inserer-position" && <Insertion {...p} />}
     {p.commande === "fusionner-leve" && <Fusion {...p} />}
   </div>;
 }
@@ -94,5 +112,117 @@ function Fusion({ modele, appliquer, choisir, lecture }: Props) {
       ) : <tr><td colSpan={4}>Non évalué · en attente des deux sources</td></tr>}</tbody></table>
     <button type="button" className="est-principal" disabled={lecture || !apercu?.ok}
       onClick={() => { if (apercu?.ok && appliquer(modele, apercu.modele, titre)) setBilan(apercu); }}>Fusionner dans la Planche</button>
+  </section>;
+}
+
+function Parcelle({site, lecture, emplacement}: Props) {
+  const parcelle = site?.parcelle;
+  const e = site && parcelle ? emplacementDepuisSite(site,site.position) : null;
+  return <section>
+    <h4>{t("planche.terrain.commande.parcelle-fadi")}</h4>
+    {!parcelle && <p>Ouvrez un site avec une parcelle depuis le menu Sites.</p>}
+    <div>Référence cadastrale<span>{parcelle?.parcelNumber || "Non évaluée"}</span></div>
+    <div>Contour reçu<span>{parcelle ? parcelle.vertices.length+" · "+parcelle.crs : "Non évalué"}</span></div>
+    <div>Contenance (m²)<span>{nombre(parcelle?.officialArea ?? null)}</span></div>
+    <p><strong>Emplacement prérempli</strong></p>
+    {site?.position?.hypothese ? <p>Position indicative · hypothèse</p> :
+      <p>Du repère cadastral au repère géographique avec la transformation fournie par Fadi.</p>}
+    {site?.position && <p translate="no">{site.position.source}</p>}
+    <div>Latitude / longitude<span>{e ? nombre(e.latitude)+" / "+nombre(e.longitude) : "Non évalué"}</span></div>
+    <div>Nord du dessin<span>{e?.nordEvalue ? nombre(e.nord)+"°" : "Non évalué"}</span></div>
+    <button type="button" className="est-principal" disabled={!e?.nordEvalue || lecture}
+      onClick={() => {
+        if (!e?.nordEvalue) return;
+        const {nordEvalue: _evalue, ...lieu} = e;
+        emplacement(lieu);
+      }}>Appliquer l’emplacement</button>
+  </section>;
+}
+
+function Limite({site, modele, lecture, appliquer}: Props) {
+  const parcelle = site?.parcelle;
+  const base = modele.annotations?.reglages?.pointDeBase;
+  const [lignes, modifier] = useState(() => parcelle?.vertices.map(([x,y]) => [String(x), String(y)]) ?? [["",""]]);
+  const crs = parcelle?.crs ?? base?.systeme ?? "";
+  const saisie = {
+    crs, units:parcelle?.units ?? "m", parcelNumber:parcelle?.parcelNumber ?? "",
+    officialArea:parcelle?.officialArea ?? null,
+    vertices:lignes.map(([x,y])=>[lireNombreSaisi(x!) ?? NaN,lireNombreSaisi(y!) ?? NaN] as const),
+  };
+  const bilan = examinerLimite(saisie);
+  const compatible = !!base && base.systeme.trim() === crs.trim();
+  const titre = t("planche.terrain.commande.limite-coordonnees");
+  const [refus, setRefus] = useState(false);
+  function tracer() {
+    if (!base || !bilan || lecture) return;
+    const r = tracerLimite(modele, saisie, base, titre);
+    setRefus(!r || !appliquer(modele, r.modele, titre));
+  }
+  return <section>
+    <h4>{titre}</h4>
+    <div>Repère cadastral<span>{crs || "Non évalué"}</span></div>
+    <p>Une paire de coordonnées par sommet, dans l’ordre du contour.</p>
+    <table><thead><tr><th>Sommet</th><th>Est</th><th>Nord</th></tr></thead>
+      <tbody>{lignes.map((ligne,i)=><tr key={i}><td>{i+1}</td>{ligne.map((val,j)=>
+        <td key={j}><input aria-label={(j ? "N" : "E")+" "+(i+1)} value={val} inputMode="decimal" disabled={lecture}
+          onChange={e=>{
+            const valeur = e.target.value;
+            setRefus(false);
+            modifier(lignes.map((l,k)=>i===k ? l.map((v,n)=>n===j ? valeur : v) : l));
+          }}/></td>)}</tr>)}</tbody></table>
+    <button type="button" disabled={lecture} onClick={()=>modifier([...lignes,["",""]])}>Ajouter un sommet</button>
+    <button type="button" disabled={lecture || lignes.length===1} onClick={()=>modifier(lignes.slice(0,-1))}>Retirer le dernier sommet</button>
+    <div>Contenance reçue (m²)<span>{nombre(saisie.officialArea)}</span></div>
+    <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? nombre(bilan.aire)+" / "+nombre(bilan.ecart) : "Non évalué"}</span></div>
+    {!compatible && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
+    {(!bilan || refus) && <p>Saisissez un contour simple en mètres.</p>}
+    <button type="button" className="est-principal" disabled={!compatible || !bilan || lecture} onClick={tracer}>Tracer la limite</button>
+  </section>;
+}
+
+function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
+  const [source,setSource] = useState<{fiche:PlancheServeur; dessin:DessinSitue; modele:Modele} | null>(null);
+  const [objet,setObjet] = useState("");
+  const [occupe,setOccupe] = useState(false);
+  const [etat,setEtat] = useState<"refus"|"ok"|null>(null);
+  const placement = source && cible ? placementSite(source.dessin,cible) : null;
+  async function charger(id:string) {
+    setOccupe(true);
+    setSource(null);
+    setObjet("");
+    setEtat(null);
+    try {
+      const [p,v] = await Promise.all([lirePlancheServeur(id),lireVersionsServeur(id)]);
+      const r = p?.modele.annotations?.reglages;
+      if (!p || !r?.emplacement) return setEtat("refus");
+      setSource({fiche:p,modele:p.modele,dessin:{ origine:r.emplacement,zero:v?.infos?.altitudeRef ?? null,systemeVertical:r.pointDeBase?.systemeVertical ?? "" }});
+    } finally { setOccupe(false); }
+  }
+  async function valider() {
+    if (!source || !placement || lecture || occupe) return;
+    setOccupe(true);
+    try { setEtat(await inserer({source:source.fiche,objet,placement}) ? "ok":"refus"); }
+    finally { setOccupe(false); }
+  }
+  const e = source?.dessin.origine;
+  return <section>
+    <h4>{t("planche.terrain.commande.inserer-position")}</h4>
+    <button data-c3-choix type="button" disabled={lecture || occupe || choix==="lecture"} onClick={ouvrir}>Choisir un objet ou une Planche</button>
+    {choix && typeof choix !== "string" && choix.map(({fiche,refusee})=>
+      <button data-c3-source key={fiche.id} type="button" disabled={lecture || occupe || refusee} onClick={()=>void charger(fiche.id)}>{fiche.nom}</button>)}
+    {(choix==="erreur" || choix?.length===0) && <p>Aucune autre Planche disponible.</p>}
+    {source && <label>Objet à insérer
+      <select value={objet} disabled={occupe || lecture} onChange={e=>{setObjet(e.target.value);setEtat(null);}}>
+        <option value="">Planche entière</option>
+        {Object.values(source.modele.racine.occurrences).map(o=><option key={o.id} value={o.id}>{source.modele.definitions[o.definition]?.nom} · {o.id}</option>)}
+      </select></label>}
+    <div>Origine géographique<span>{e ? nombre(e.latitude)+" / "+nombre(e.longitude) : "Non évaluée"}</span></div>
+    <div>Nord du dessin<span>{e ? nombre(e.nord)+"°" : "Non évalué"}</span></div>
+    <div>Position locale X, Y, Z<span>{placement ? [placement.x,placement.y,placement.z].map(nombre).join(" / ") : "Non évaluée"}</span></div>
+    <p>Vérifiez la conversion vers le repère local. Sans origine ou référence compatible, l’insertion reste bloquée.</p>
+    <p>Le maillage de référence reprend les faces. Les traits et annotations sont exclus.</p>
+    {etat==="refus" && <p role="alert">{erreur || "Source modifiée ou indisponible. Sélectionnez-la à nouveau."}</p>}
+    {etat==="ok" && <p role="status">Référence insérée.</p>}
+    <button type="button" className="est-principal" disabled={!placement || occupe || lecture || etat==="ok"} onClick={()=>void valider()}>Insérer dans la Planche</button>
   </section>;
 }

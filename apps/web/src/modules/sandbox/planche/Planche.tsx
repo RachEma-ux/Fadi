@@ -836,7 +836,7 @@ import { DialogueFiltre } from "./dialogue-filtre";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
-import { PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
+import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -8279,6 +8279,34 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setErreurReference(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
       return null;
     }
+  };
+  // C3.3 : archiver le maillage choisi au même titre que les références F19.
+  // Une version différente de celle de l’aperçu doit être prévisualisée à nouveau.
+  const insererC3 = async ({ source, objet, placement }: InsertionC3) => {
+    const cible = indexRef.current.courante;
+    const avant = histRef.current.present.modele;
+    const zero = zeroTerrain();
+    const valide = () => !readOnlyRef.current && indexRef.current.courante === cible &&
+      histRef.current.present.modele === avant && zeroTerrain() === zero;
+    setErreurReference(null);
+    if (!valide() || await mene(source.id, cible)) return false;
+    const p = await lirePlancheServeur(source.id);
+    if (!p || p.version !== source.version || p.incarnation !== source.incarnation || !valide()) return false;
+    const dessin = objet ? extraireObjets(p.modele, [objet])?.extrait : p.modele;
+    if (!dessin) return false;
+    const nom = objet ? p.nom + " · " + objet : p.nom;
+    const a = await archiverPlanche(nom, dessin);
+    if (!a || !valide()) return false;
+    const r = ajouterReference(avant, {
+      nom, fichier:a.fichier, echelle:1, triangles:a.triangles, date:dateDuJour(), placement,
+      ...(objet ? { format:"stl" as const } : { format:"planche" as const, source:{ planche:p.id, version:p.version, modifieLe:p.modifieLe } }),
+    });
+    if (!r.ok) {
+      setErreurReference(t(`planche.references.erreur.${r.erreur}`));
+      return false;
+    }
+    setFichiersReferences(x => ({ ...x, [cleFichierReference({ fichier:a.fichier })]: { positions:a.positions } }));
+    return operer(t("planche.terrain.commande.inserer-position"), () => ({ modele:r.modele }));
   };
   const prendrePlanche = async (id: string) => {
     setChoixPlanche(null);
@@ -16131,7 +16159,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "controle") executerControle(c.id as IdCommandeControle);
     else if (c.famille === "dynamique") executerDynamique(c.id as IdCommandeDynamique);
     else if (c.famille === "emplacement" && COMMANDES_SOLEIL.some((x) => x.id === c.id)) executerSoleil(c.id as IdCommandeSoleil);
-    else if (c.famille === "emplacement" && (c.id === "terrain-site" || c.id === "altitude-terrain" || c.id === "fusionner-leve" || c.id === "grille-cotes-terrain")) executerTerrain(c.id);
+    else if (c.famille === "emplacement" && (c.id === "terrain-site" || c.id === "altitude-terrain" || c.id === "fusionner-leve" || c.id === "parcelle-fadi" || c.id === "limite-coordonnees" || c.id === "inserer-position" || c.id === "grille-cotes-terrain")) executerTerrain(c.id);
     else if (c.famille === "emplacement") executerEmplacement(c.id as IdCommandeEmplacement);
     else if (c.famille === "scripts") executerScripts(c.id as IdCommandeScripts);
     else if (c.famille === "numerotation") executerNumerotation(c.id as IdCommandeNumerotation);
@@ -18275,6 +18303,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               })()}
             {panneau === "terrain-site" && commandeC3 && (
               <PanneauC3 commande={commandeC3} modele={hist.present.modele} lecture={readOnly}
+                key={indexPlanches.courante} site={siteRattache}
+                emplacement={e => { nordSaisiRef.current = true; poserEmplacement(e, t("planche.terrain.commande.parcelle-fadi")); }}
+                cible={emplacement && !nordSuppose(emplacement.nord) ? { origine:emplacement, zero:zeroTerrain(), systemeVertical:systemeVerticalTerrain ?? "" } : null}
+                choix={choixPlanche} ouvrir={ouvrirChoixPlanche} inserer={insererC3} erreur={erreurReference}
                 choisir={executerTerrain} appliquer={(avant, apres, titre) =>
                   operer(titre, m => m === avant ? { modele: apres, message: titre } : null)} />
             )}
