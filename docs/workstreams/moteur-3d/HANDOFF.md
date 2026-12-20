@@ -9,6 +9,11 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint GDE-L09.0 (20.12.2026)
+
+- Branche locale `claude/project-thread-gde-l09-0` sur `main@465f026c`, livrée en `git format-patch`. Documentaire et garde : `GDE-L09-0-SOURCES.md`, `GDE-L09-0-SOURCES.tsv`, `scripts/validation/gde-l09-0-sources.test.mjs`, ligne `test:scripts`.
+- Prochaine action : L09 (après L04) active d'abord les familles raccordées (situation, topographie, ensoleillement et ombres, superposition). Les modules G1 non raccordés demandent une route avant toute activation.
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).

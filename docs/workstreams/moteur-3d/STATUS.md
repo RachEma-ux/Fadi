@@ -6,6 +6,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Fiche](GDE-L09-0-SOURCES.md) et [table](GDE-L09-0-SOURCES.tsv) relevées sur `main@465f026c` : 11 producteurs raccordés, 3 testés non raccordés, 6 blocages qualifiés, 8 imports génériques, 8 indisponibles. Comble l'écart GDE-07 de l'audit GDE-L00 (`6b296557`). **Vérifié localement** : garde `gde-l09-0-sources` 5/5. **Non vérifié** : aucune activation de gabarit (lot L09, après L04).
+
 ## G17, diagramme multicouche des Études (20.12.2026)
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
