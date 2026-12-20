@@ -47,7 +47,7 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     await dialogue.locator("[data-planche-saisie-valider]").click();
     await dialogue.waitFor({state:"hidden"});
   };
-  for(const type of ["palier","l","u","balance","helicoidal"]){
+  const essayer = async (type) => {
     await barreDisponible.waitFor();
     await carte.locator("[data-typologie="+type+"]").click();
     await carte.locator('[data-typologie="'+type+'"][aria-pressed="true"]').waitFor();
@@ -119,7 +119,9 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     await page.waitForFunction(n=>window.fadiPlanche.pas()===n,v.pas);
     assert.deepEqual(await instantane(),v);
     console.log("✓ F07.4 natif : "+type+" — prévisualisation sans mutation, confirmation en un pas et Undo.");
-  }
+    return e;
+  };
+  for(const type of ["palier","u","balance","helicoidal"]) await essayer(type);
   await barreDisponible.waitFor();
   await carte.locator("[data-typologie=courbe]").click();
   await carte.locator('[data-typologie="courbe"][aria-pressed="true"]').waitFor();
@@ -180,5 +182,5 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   }
   await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avant.pas);
   console.log("✓ F07.4 courbe : absence refusée, tracé sélectionné conservé, foulée réellement calculée et Undo.");
-
+  return essayer("l");
 }
