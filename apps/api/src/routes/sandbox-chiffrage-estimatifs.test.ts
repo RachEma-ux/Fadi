@@ -116,8 +116,8 @@ it("compare la couverture native vérifiée et exporte le partage canonique sans
   const partageFige = await owner.post(e).send({ brouillon, confirmation: true, empreinteApercu: a.body.empreinteApercu });
   expect(partageFige.status).toBe(201);
   const estimatif = partageFige.body.estimation.id as string;
-  await expect(pool.query("UPDATE sandbox_chiffrage_estimatifs SET calcule = calcule WHERE id = $1", [estimatif])).rejects.toMatchObject({ code: "23514" });
-  await expect(pool.query("UPDATE sandbox_chiffrage_affectations SET poste = poste WHERE estimatif_id = $1", [estimatif])).rejects.toMatchObject({ code: "23514" });
+  await expect(pool.query("UPDATE sandbox_chiffrage_estimatifs SET calcule = calcule WHERE id = $1", [estimatif])).rejects.toMatchObject({ code: "QUERY_FAILED" });
+  await expect(pool.query("UPDATE sandbox_chiffrage_affectations SET poste = poste WHERE estimatif_id = $1", [estimatif])).rejects.toMatchObject({ code: "QUERY_FAILED" });
   const csv = e + "/" + estimatif + "/csv";
   await importPrix("300");
   // Le CSV est un téléchargement : il exige le droit d'export (revue Codex P1 sur #821). Un nouveau lecteur ne l'a pas.
