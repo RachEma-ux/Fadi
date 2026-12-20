@@ -1,4 +1,4 @@
--- F11.6a : 0055 provisoire ; numéro à attribuer par l'intégration.
+-- F11.6a : numéro 0059 attribué par l'intégration.
 -- Le couple (révision, nombre de lignes) borne les inserts ; la contrainte différée
 -- impose la totalité des lignes uniques dès le premier COMMIT de la révision.
 CREATE TABLE sandbox_chiffrage_bordereaux (
