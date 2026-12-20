@@ -9,6 +9,11 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-08, Voie B · B8.0 cadrage (20.12.2026)
+
+- Branche `claude/project-thread-83373l-b8` sur `main@09e62dce` : [fiche de cadrage B8.0](ce-08/B8-CADRAGE.md) (inventaire des Workers, candidats SIG, BIM, visites, publication et économie, ordre proposé, critères de sortie) et essai d'inventaire `apps/web/src/lib/calcul/b8-candidats.test.ts`. Docs et essai seulement, sans code produit ni migration.
+- Prochaine action : relecture, puis PR au signal du fil de relance. B8.1 (SIG, GeoData) après l'autorisation du coordinateur et la méthode de mesure B7c (Codex B). Aucun gain revendiqué.
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).
