@@ -715,3 +715,7 @@
 .geodata-page [data-gd-import] input[type=file]{width:100%}
 .geodata-page [data-gd-export] .gd-action-style{overflow-wrap:anywhere}
 .geodata-page [data-gd-export] svg,.geodata-page [data-gd-import] svg{flex-shrink:0}
+.geodata-page .gd-fabrication>summary{cursor:pointer;padding:6px 0;font-weight:600}
+.geodata-page .gd-fabrication>summary svg{vertical-align:middle}
+.geodata-page .gd-fabrication section{border-top:1px solid var(--gd-ligne);padding:8px 0;margin-top:6px}
+.geodata-page .gd-fabrication svg{flex:none}

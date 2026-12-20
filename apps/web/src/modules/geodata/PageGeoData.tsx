@@ -90,7 +90,9 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
 
 const ID_COLORGRAM = "gd-colorgram";
 
-export function PageGeoData({ colorgram: colorgramInjecte }: {
+export function PageGeoData({ colorgram: colorgramInjecte, fabrication }: {
+  /** Bilan facultatif lié à la révision de carte contrôlée par l’hôte. */
+  fabrication?: import("./etat/fabrication").BilanFabrication;
   /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
   colorgram?: Omit<ColorgramProps<Mood>, "onClose">;
 } = {}) {
@@ -1631,7 +1633,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
-            {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
+            {volet === "export" && <Export fabrication={fabrication} affichee={compositionAffichee} key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
               carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>
         )}
