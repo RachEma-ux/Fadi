@@ -4,6 +4,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
+- K1 (20.12.2026) : fiche de clôture du contrat GeoData → Atelier / Planche `K1-CLOTURE.md` et garde `scripts/validation/k1-cloture.test.mjs` (raccordée à test:scripts). Aucun changement de produit.
 - Chantier : moteur-3d
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
