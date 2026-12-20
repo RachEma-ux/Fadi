@@ -14,6 +14,7 @@ import * as schema from "./schema.js";
 
 /** Tables présentes seulement dans le SQL (relevé du 2026-11-02). */
 const TABLES_SQL_SEULEMENT = [
+  "public.sandbox_assistant_reglages", "public.sandbox_assistant_projets", "public.sandbox_assistant_consentements",
   "public.archive_signing_keys", "public.geodata_analyses", "public.geodata_cartes", "public.geodata_categories",
   "public.geodata_categories_sources", "public.geodata_collection_cartes", "public.geodata_collections",
   "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_douars",

@@ -1,4 +1,7 @@
 {
+  "Interdire l’assistant intégré pour ce projet": "Block the integrated assistant for this project",
+  "Cette restriction bloque les transferts même si le service est configuré.": "This restriction blocks transfers even when the service is configured.",
+  "Le réglage du projet n’a pas pu être chargé ou enregistré.": "The project setting could not be loaded or saved.",
 "Objets de volume nul, non imprimables": "Zero-volume objects, unsuitable for printing",
 "STL refusé : le périmètre contient un objet de volume nul.": "STL refused: the scope contains a zero-volume object.",
 "STL refusé : après arrondi, au moins un triangle s’écrase. Réduisez le dénominateur de l’échelle 1:N.": "STL refused: rounding collapses at least one triangle. Lower the denominator of the 1:N scale.",

@@ -247,7 +247,7 @@ async function donnerBaseProposition(cle:ClePropositionAgent){
     [cle.compte,cle.planche,cle.jeton]);
   return r.rows[0]??null;
 }
-async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false):Promise<ResultatOutilMcpPlanche>{
+async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false,incarnationAttendue?:string):Promise<ResultatOutilMcpPlanche>{
   const absent={contenu:{error:"not_found"},erreur:true};
   if(!dansPorteeJeton(ctx.portee,planche))return absent;
   const cle={compte:ctx.proprietaireId,planche,jeton:ctx.jetonId};
@@ -255,6 +255,7 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
   if(propositionsAgents.lister(cle.compte,cle.planche).length>=4)return {contenu:{etat:"indisponible"},erreur:false};
   const b=await donnerBaseProposition(cle);
   if(!b)return absent;
+  if(incarnationAttendue!==undefined&&b.incarnation!==incarnationAttendue)return {contenu:{etat:"refusee",motif:"perimee"},erreur:false};
   const m=lireModelePlanche(b.modele);
   if(!m)return {contenu:{etat:"refusee",motif:"modele"},erreur:false};
   let p;
@@ -313,14 +314,15 @@ export function refuserPropositionAgent(compte:string,planche:string,id:string,e
   a.fermer("refusee");return "refusee";
 }
 
-export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {
+/** L’assistant peut en plus verrouiller l’incarnation consentie. Elle ne vient pas des arguments MCP publics. */
+export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche, incarnationProposition?: string): GestionnairesMcpPlanche {
   return {
     appelerOutil: async (nom: NomOutilMcpPlanche, args) => {
       // Chaque appel est noté au journal ; une Planche n'y est nommée que si l'agent l'a effectivement lue (une demande
       // hors de la portée ou d'une Planche absente est notée sans Planche).
       const planche=String(args["plancheId"]);
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
-        : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script")
+        : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script",incarnationProposition)
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
           propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }

@@ -1433,6 +1433,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents node apps/web/e2e/planche-agents.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Assistant intégré » de la Planche — FR/EN bureau et téléphone, refus et accord unique, service hermétique
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-agents-assistant node apps/web/e2e/planche-agents-assistant.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Agents » lecture (F23, lot 2) — lister et lire gardés, quantités du métré, capture avec accord explicite dans la boîte Agents, usage unique et TTL 90 s, aucune écriture (apps/web/e2e/planche-agents-lecture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

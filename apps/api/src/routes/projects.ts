@@ -1,3 +1,4 @@
+import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
@@ -239,6 +240,7 @@ projectsRouter.use("/:projectId/steps", parcoursStepsRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);
+projectsRouter.use("/:projectId/sandbox/assistant", sandboxAssistantProjetRouter);
 // Temps réel (Issue #283) : sessions en direct sur le Studio ; 404 sans le drapeau FADI_TEMPS_REEL.
 projectsRouter.use("/:projectId/temps-reel", tempsReelRouter);
 projectsRouter.use("/:projectId/sessions-dessin", sessionsDessinRouter);

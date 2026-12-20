@@ -20,6 +20,7 @@ import { db,pool } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { verifyPassword } from "../lib/auth.js";
 import { propositionsAgents,listerPropositionsAgent,rejouerPropositionAgent,refuserPropositionAgent,demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
+import { sandboxAssistantRouter } from "./sandbox-assistant.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { appliquerPropositionDansTransaction,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
 
@@ -51,6 +52,7 @@ const essaisMotDePasse = rateLimit({
 export const sandboxAgentsRouter = Router();
 sandboxAgentsRouter.use(requireAuth);
 sandboxAgentsRouter.use(prive);
+sandboxAgentsRouter.use("/assistant", sandboxAssistantRouter);
 const versionVue = z.number().int().positive().safe();
 const incarnationVue = z.string().uuid();
 sandboxAgentsRouter.get("/vue/:planche", async (req,res)=>{

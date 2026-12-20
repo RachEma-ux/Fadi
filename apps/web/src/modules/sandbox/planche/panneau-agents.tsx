@@ -1,3 +1,4 @@
+import { SectionAssistantIntegre } from "./assistant-integre";
 /**
  * Boîte « Agents » de la Planche (famille F23, lot 1 ; maquettes `analyses/familles/F23-IA/maquettes/f23-lot-1a` à
  * `1f`, points 44 et 47 accordés par le maître d'ouvrage le 29.11.2026) et son bouton du coin bas droit de la vue.
@@ -66,13 +67,15 @@ export interface PropsPanneauAgents {
   readonly onFermer: () => void;
   readonly versionVue: number | null;
   readonly incarnationVue?: string | null;
+  readonly lectureAssistant: boolean;
   readonly propositions?:Omit<PropsPropositionsAgents,"planche">;
   readonly lireVue: (d:DemandeVueAgent) => Promise<ReponseVueAgent>;
   /** F23.3 bis : accès au compagnon Blender depuis Agents (commande du registre, revue Codex E de #767). */
   readonly blender?: { readonly picto: PictogrammeRegistre; readonly libelle: CleMessage; readonly raccourci: string; readonly ouvrir: () => void };
 }
 
-export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, incarnationVue, lireVue,propositions,blender }: PropsPanneauAgents) {
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, incarnationVue, lireVue,propositions,blender,lectureAssistant }: PropsPanneauAgents) {
+  const [revisionPropositions, rafraichirPropositions] = useState(0);
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
   const [nom, setNom] = useState("");
@@ -191,7 +194,7 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
             <Pictogramme picto={blender.picto} /> {t(blender.libelle)}
           </button>
         </p>}
-        {propositions&&<PanneauPropositionsAgents key={plancheId} planche={plancheId} {...propositions}/>}
+        {propositions&&<PanneauPropositionsAgents key={plancheId} planche={plancheId} {...propositions} revisionExterne={revisionPropositions}/>}
         <CatalogueAgents />
       {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>
           <h4>{t("planche.agents.vue.titre")}</h4>
@@ -290,6 +293,9 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
             </table>
           )}
         </section>
+
+        <SectionAssistantIntegre planche={plancheId} version={versionVue ?? null} incarnation={incarnationVue ?? null}
+          lecture={lectureAssistant} rafraichirPropositions={() => rafraichirPropositions(n => n + 1)} />
 
         <section aria-labelledby="planche-agents-brancher">
           <h4 id="planche-agents-brancher">{t("planche.agents.brancher.titre")}</h4>

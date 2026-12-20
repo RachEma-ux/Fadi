@@ -5,6 +5,7 @@ import { apiAgentsPlanche,RefusAgents,type JournalPropositionAgent,type Proposit
 type Refus="perimee"|"portee"|"indisponible";
 export interface PropsPropositionsAgents {
   readonly planche:string;
+  readonly revisionExterne?:number;
   readonly verifier:(p:PropositionAgentLue)=>Refus|null;
   readonly surbrillance:(p:PropositionAgentLue|null,element?:string)=>void;
   readonly appliquer:(p:PropositionAgentLue)=>Promise<Refus|null>;
@@ -12,7 +13,7 @@ export interface PropsPropositionsAgents {
   /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
-export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
+export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer,reconcilier,revisionExterne}:PropsPropositionsAgents){
   const [liste,setListe]=useState<readonly PropositionAgentLue[]>([]);
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
@@ -36,7 +37,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     void charger();
     const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void charger();},8000);
     return ()=>{window.clearInterval(timer);c.abort();};
-  },[planche,tick]);
+  },[planche,tick,revisionExterne]);
   const p=liste.find(x=>x.id===choisie);
   // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
   const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
