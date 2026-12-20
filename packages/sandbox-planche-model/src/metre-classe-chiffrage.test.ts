@@ -294,3 +294,41 @@ it("F11.4-R3 : collage de faces dans un groupe édité, conflit sans mutation", 
   expect(conflit.modele).toBe(courant);
   expect(conflit.selection).toEqual([]);
 });
+
+it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur historique est imbriqué (profondeur %s)", profondeur => {
+  const { modele, mur, couche } = murDeuxCouchesR3();
+  const avecPlateau = ajouterRectangle(modele, v3(15, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const plateau = grouper(avecPlateau, Object.keys(avecPlateau.racine.faces), { nom: "Plateau indépendant" });
+  const copiePlateau = copier(plateau.modele, [plateau.occurrence], v3(0, 2, 0));
+  const idPlateauDansMur = copiePlateau.rapport.crees.find(id => copiePlateau.modele.racine.occurrences[id])!;
+  const avecTemoinInverse = deplacerVersContexte(copiePlateau.modele, [idPlateauDansMur], mur).modele;
+  const copieMur = copier(avecTemoinInverse, [mur], v3(8, 0, 0));
+  const idCopieMur = copieMur.rapport.crees.find(id => copieMur.modele.racine.occurrences[id])!;
+  const eclate = eclater(copieMur.modele, idCopieMur).modele;
+  const alias = Object.values(eclate.racine.occurrences).find(o => o.definition === couche.definition)!.id;
+  let groupe = grouper(eclate, [mur], { nom: "Sous-groupe" });
+  const parentMur = groupe.occurrence;
+  for (let i = 1; i < profondeur; i++) groupe = grouper(groupe.modele, [groupe.occurrence], { nom: "Emboîtement " + i });
+  const ancien = ancienR3(groupe.modele);
+  expect(ancien.racine.occurrences[mur]).toBeUndefined();
+  const occurrence = contexte(ancien, parentMur).occurrences[mur]!;
+  const provenance = ancien.definitions[occurrence.definition]!;
+  expect(Object.values(ancien.annotations?.murs ?? {}).some(a => a.occurrence === mur)).toBe(true);
+  expect(Object.values(provenance.contenu.occurrences).some(o => o.definition === couche.definition)).toBe(true);
+  expect(ancien.definitions[couche.definition]?.provenanceMetre).toBeUndefined();
+
+  const classe = classerPourChiffrage(ancien, [alias], "m²");
+  const empreinte = empreintePlanche(classe);
+  for (const m of [ancien, renommerOccurrence(ancien, mur, "Mur historique", { dans: parentMur }).modele]) {
+    const coucheClassee = classerPourChiffrage(m, [alias], "m²");
+    const calcul = devisDuTemoin(coucheClassee, "m²");
+    expect(calcul.postes[0]).toMatchObject({
+      quantite: null, montant: null, motifsQuantite: ["surface-mur-non-qualifiee"],
+    });
+    expect(csvChiffragePublication({ id: "preuve", portee: "metre-classe", bordereau: "1",
+      empreinteBordereau: "preuve", date: "2026-12-20", devise: "CHF", calcul })).toContain('"surface-mur-non-qualifiee"');
+    expect(devisDuTemoin(classerPourChiffrage(m, [plateau.occurrence], "m²"), "m²").postes[0])
+      .toMatchObject({ quantite: "1", montant: "10" });
+  }
+  expect(empreintePlanche(classe)).toBe(empreinte);
+});

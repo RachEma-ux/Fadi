@@ -1,3 +1,4 @@
+import type { Mur } from "./annotations.js";
 import type { Definition, Id, Modele, Occurrence } from "./geometrie-libre.js";
 
 const arrondi = (x: number): number => Math.round(x * 1e4);
@@ -50,19 +51,14 @@ function couchesSignees(signature: string, compter: (n: number) => void): Set<st
 /** La nature d'une couche ancienne exige sa signature de pose, non la seule parenté. */
 export function definitionsNativesMurs(m: Modele, compter: (n: number) => void = () => {}): ReadonlySet<Id> {
   const resultat = new Set<Id>();
-  const aRetrouver = new Set<Id>();
-  for (const mur of Object.values(m.annotations?.murs ?? {})) {
-    compter(1);
-    const occurrence = m.racine.occurrences[mur.occurrence];
-    const d = occurrence && m.definitions[occurrence.definition];
-    if (!d) { aRetrouver.add(mur.occurrence); continue; }
+  const relever = (mur: Mur, d: Definition) => {
     resultat.add(d.id);
-    if (!mur.couches?.length) continue;
+    if (!mur.couches?.length) return;
     const occurrences = Object.values(d.contenu.occurrences);
     compter(occurrences.length);
-    if (occurrences.every(o => m.definitions[o.definition]?.provenanceMetre === "mur")) continue;
+    if (occurrences.every(o => m.definitions[o.definition]?.provenanceMetre === "mur")) return;
     const signes = couchesSignees(mur.signature, compter);
-    if (signes.size !== mur.couches.length) continue;
+    if (signes.size !== mur.couches.length) return;
     const candidats = new Map<string, Set<Id>>();
     for (const o of occurrences) {
       const couche = m.definitions[o.definition];
@@ -74,14 +70,28 @@ export function definitionsNativesMurs(m: Modele, compter: (n: number) => void =
       candidats.set(signe, defs);
     }
     for (const defs of candidats.values()) if (defs.size === 1) for (const id of defs) resultat.add(id);
+  };
+
+  const aRetrouver = new Map<Id, Mur>();
+  for (const mur of Object.values(m.annotations?.murs ?? {})) {
+    compter(1);
+    const o = m.racine.occurrences[mur.occurrence];
+    const d = o && m.definitions[o.definition];
+    if (d) relever(mur, d);
+    else aRetrouver.set(mur.occurrence, mur);
   }
-  // Conserver la reconnaissance exacte d'une occurrence annotée dans un
-  // groupe ancien, sans extrapoler la provenance à son contenu.
+  // Les définitions sont indexées à plat : l'ID de l'occurrence annotée suffit
+  // quel que soit le nombre de groupes parents. La même preuve ne regarde que
+  // ses couches directes ; le parcours reste soumis au budget du métré.
   if (aRetrouver.size) for (const d of Object.values(m.definitions)) {
     compter(1);
     for (const o of Object.values(d.contenu.occurrences)) {
       compter(1);
-      if (aRetrouver.delete(o.id)) resultat.add(o.definition);
+      const mur = aRetrouver.get(o.id);
+      if (!mur) continue;
+      aRetrouver.delete(o.id);
+      const definition = m.definitions[o.definition];
+      if (definition) relever(mur, definition);
     }
     if (!aRetrouver.size) break;
   }
