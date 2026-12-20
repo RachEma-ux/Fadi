@@ -45,7 +45,8 @@ import { contoursArchitecture } from "../blocs-places.js";
 import { controleClassesIfc } from "../annexe-c.js";
 import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
-import type { Point2 } from "../unites.js";
+import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
+import { RANG_NATIF } from "../import/natif.js";
 
 import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
 
@@ -1332,22 +1333,59 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   };
 }
 
-/** Index BCF des occurrences natives réellement écrites par l’export IFC de cette révision. */
-export function atelierIfcProduitsBcf(etat: ModeleAtelier, options: OptionsExportIfc): ReadonlyMap<string, string> {
+export interface RefusObjetIfcBcf {
+  readonly objet: string;
+  readonly guid: string;
+  readonly motif: "proxy" | "mur-importe-non-qualifie" | "ambigu";
+}
+
+/** Un mur importé ne reçoit pas la qualification d'un mur dessiné : l'alignement de repli n'est pas une preuve. */
+function murImporteQualifiePourBcf(o: OccurrenceQuelconque, etat: ModeleAtelier): boolean {
+  if (o.classe !== "mur" || o.proprietes[RANG_NATIF]?.provenance !== "import") return true;
+  const declare = (cle: string, valeur: string) => {
+    const p = o.proprietes[cle];
+    return p?.provenance === "import" && p.statut === "declaree" && p.valeur === valeur;
+  };
+  const { a, b, alignement, epaisseur, hauteur } = o.params;
+  const niveau = o.niveauId ? etat.niveaux[o.niveauId] : undefined;
+  const definition = o.definitionId ? etat.definitions[o.definitionId] : undefined;
+  return !!niveau && Number.isFinite(niveau.elevation)
+    && definition?.classe === "mur" && (definition.id === "mur" || definition.id === "cloison")
+    && declare("natif:kind", "wall") && declare("natif:lineRef", "axe") && alignement === "axe"
+    && a.frame === "local" && b.frame === "local" && a.unit === "m" && b.unit === "m"
+    && [a.x, a.y, b.x, b.y].every(Number.isFinite)
+    && Math.hypot(b.x - a.x, b.y - a.y) > TOLERANCE_REDUCTEUR
+    && epaisseur.unit === "m" && Number.isFinite(epaisseur.value) && epaisseur.value > 0
+    && hauteur?.unit === "m" && Number.isFinite(hauteur.value) && hauteur.value > 0;
+}
+
+/** Index et motifs, issus de l'IFC effectivement écrit et de la révision fournie ; aucune mutation du modèle. */
+export function atelierIfcAncragesBcf(etat: ModeleAtelier, options: OptionsExportIfc): {
+  readonly produits: ReadonlyMap<string, string>;
+  readonly refus: readonly RefusObjetIfcBcf[];
+} {
   const contenu = exporterIfc(etat, options).contenu;
   const emises = new Map<string, string | null>();
   for (const m of contenu.matchAll(/^#\d+=(IFC[A-Z0-9]+)\('([0-3][0-9A-Za-z_$]{21})',/gm)) {
     const classe = m[1]!, guid = m[2]!;
     emises.set(guid, emises.has(guid) ? null : classe);
   }
-  const out = new Map<string, string>();
+  const produits = new Map<string, string>(), refus: RefusObjetIfcBcf[] = [];
   for (const o of Object.values(etat.objets)) {
     const guid = guidIfc(`${options.projet.id}|${o.id}`);
     const classe = emises.get(guid);
-    if (classe && !classe.startsWith("IFCREL") && !classe.startsWith("IFCPROPERTY")
-      && !classe.endsWith("TYPE") && !["IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCGROUP", "IFCZONE", "IFCELEMENTQUANTITY"].includes(classe)) out.set(o.id, guid);
+    const motif = classe === null ? "ambigu" : classe === "IFCBUILDINGELEMENTPROXY" ? "proxy"
+      : classe === "IFCWALL" && !murImporteQualifiePourBcf(o, etat) ? "mur-importe-non-qualifie" : null;
+    if (motif) refus.push({ objet: o.id, guid, motif });
+    else if (classe && !classe.startsWith("IFCREL") && !classe.startsWith("IFCPROPERTY")
+      && !classe.endsWith("TYPE") && !["IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCGROUP", "IFCZONE", "IFCELEMENTQUANTITY"].includes(classe)) produits.set(o.id, guid);
   }
-  return out;
+  return { produits, refus };
+}
+
+/** Contrat LOD-5 conservé pour les appelants qui n'affichent que les produits ancrables. */
+export function atelierIfcProduitsBcf(etat: ModeleAtelier, options: OptionsExportIfc): ReadonlyMap<string, string> {
+  return atelierIfcAncragesBcf(etat, options).produits;
 }
 
 /** Égalité du contour indépendamment du premier sommet ou de l'orientation, à coordonnées natives égales. */

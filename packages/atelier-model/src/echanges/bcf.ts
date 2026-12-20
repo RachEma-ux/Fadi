@@ -14,6 +14,7 @@
  * sont décompressées par la fonction fournie par l'appelant (le navigateur ou Node), le module restant pur.
  */
 import type { ModeleAtelier } from "../modele.js";
+import type { RefusObjetIfcBcf } from "./ifc.js";
 import { vues3D, type LiaisonVueBcf, type ParamsVue3D, type SourceBcfAtelier } from "../commandes/vues3d.js";
 import { BCF_PROVENANCE, GUID_BCF, attributBcf, bcfEcrireProvenances, bcfEcrireVue, bcfIndexProduits, bcfLireVue, bcfProvenanceDe, bcfProvenances,
   type BcfProvenance, type BcfVueLiee } from "./bcf-provenance.js";
@@ -179,7 +180,15 @@ export interface OptionsBcf {
   preuves?: readonly PreuveAtelierBcf[];
 }
 
-export interface PreuveAtelierBcf { source: SourceBcfAtelier; produits: ReadonlyMap<string, string> }
+export interface PreuveAtelierBcf {
+  source: SourceBcfAtelier;
+  produits: ReadonlyMap<string, string>;
+  refus?: readonly RefusObjetIfcBcf[];
+}
+const libelleRefusObjet = (motif?: RefusObjetIfcBcf["motif"]): string =>
+  motif === "proxy" ? "objet IFC non sémantique (proxy)"
+    : motif === "mur-importe-non-qualifie" ? "mur importé non qualifié"
+      : motif === "ambigu" ? "objet IFC ambigu, porté par plusieurs produits" : "objet IFC inconnu";
 
 const memeRevisionBcf = (a: Extract<BcfProvenance["source"], { flux: "atelier" }>, b: SourceBcfAtelier) =>
   a.projet === b.projet && a.modele === b.modele && a.revision === b.revision;
@@ -204,6 +213,9 @@ export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: Fic
   const vues = vues3D(etat);
   const precedents = new Set<string>();
   const provenances: BcfProvenance[] = [];
+  const refusParObjet = new Map(o.preuves?.map(p => [p, new Map(p.refus?.map(r => [r.objet, r.motif]))]));
+  const refusParGuid = new Map(o.preuves?.map(p => [p, new Map(p.refus?.map(r => [r.guid, r.motif]))]));
+  const guidsResolubles = new Map(o.preuves?.map(p => [p, bcfIndexProduits(p.produits)]));
   let sujets = 0;
   for (const v of vues) {
     const gBase = guidStable(`vue3d|${o.projet.id}|${v.id}`);
@@ -219,7 +231,18 @@ export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: Fic
     const d = { x: p.camera.cible.x - p.camera.position.x, y: p.camera.cible.y - p.camera.position.y, z: p.camera.cible.z - p.camera.position.z };
     const l = Math.hypot(d.x, d.y, d.z) || 1;
     const commentaires = (p.annotations ?? []).map((a, i) => `<Comment Guid="${guidStable(`annotation|${o.projet.id}|${v.id}|${i}`)}"><Date>${o.horodatage}</Date><Author>${echapper(o.auteur)}</Author><Comment>${echapper(`${a.texte} [point ${r6(a.position.x)} ; ${r6(a.position.y)} ; ${r6(a.position.z)} m, repère local]`)}</Comment><Viewpoint Guid="${gv}"/></Comment>`).join("");
-    ajouter(`${g}/markup.bcf`, `<Markup><Topic Guid="${g}" TopicType="Information" TopicStatus="Open"><Title>${echapper(v.nom)}</Title><CreationDate>${o.horodatage}</CreationDate><CreationAuthor>${echapper(o.auteur)}</CreationAuthor><Description>${echapper(`Vue 3D « ${v.nom} » de l'Atelier (version ${v.version}) — repère local du projet, mètres.`)}</Description></Topic>${commentaires}<Viewpoints Guid="${gv}"><Viewpoint>viewpoint.bcfv</Viewpoint></Viewpoints></Markup>`);
+    const refuses = new Set<string>();
+    for (const id of lie?.objets ?? []) {
+      if (!preuve) refuses.add("révision non prouvée");
+      else if (!preuve.produits.has(id)) refuses.add(libelleRefusObjet(refusParObjet.get(preuve)?.get(id)));
+    }
+    // Un composant reçu non résolu est conservé comme donnée externe, jamais comme liaison native.
+    for (const guid of lie?.importee?.vue.composants ?? []) {
+      if (!preuve) refuses.add("révision non prouvée");
+      else if (!guidsResolubles.get(preuve)?.has(guid)) refuses.add(libelleRefusObjet(refusParGuid.get(preuve)?.get(guid)));
+    }
+    const noteRefus = refuses.size ? ` Liaison IFC non résolue : ${[...refuses].join(" ; ")}.` : "";
+    ajouter(`${g}/markup.bcf`, `<Markup><Topic Guid="${g}" TopicType="Information" TopicStatus="Open"><Title>${echapper(v.nom)}</Title><CreationDate>${o.horodatage}</CreationDate><CreationAuthor>${echapper(o.auteur)}</CreationAuthor><Description>${echapper(`Vue 3D « ${v.nom} » de l'Atelier (version ${v.version}) — repère local du projet, mètres.${noteRefus}`)}</Description></Topic>${commentaires}<Viewpoints Guid="${gv}"><Viewpoint>viewpoint.bcfv</Viewpoint></Viewpoints></Markup>`);
     const direction = { x: bcfPourXml(d.x / l), y: bcfPourXml(d.y / l), z: bcfPourXml(d.z / l) };
     const haut = Math.hypot(direction.x, direction.y) < 1e-8 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
     const champ = o.champDeVision;
@@ -261,6 +284,7 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
     if (id && !id.startsWith("2.")) avertissements.push(`Version BCF ${id} : lue comme 2.1 (les champs propres à cette version sont ignorés).`);
   }
   const provenances = bcfProvenances(lus.get(BCF_PROVENANCE));
+  const refusParGuid = new Map(preuves.map(p => [p, new Map(p.refus?.map(r => [r.guid, r.motif]))]));
   const vues: VueBcf[] = [];
   const marquesSujets = [...lus.keys()].filter((k) => /(^|\/)markup\.bcf$/.test(k)).sort();
   for (const cle of marquesSujets) {
@@ -307,9 +331,10 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
         for (const [, g] of preuve.produits) portes.add(g);
         for (const g of vue.composants) {
           const id = index.get(g);
-          if (id === undefined) avertissements.push(portes.has(g)
-            ? `« ${titre} » : objet IFC ambigu, porté par plusieurs produits (${g}).`
-            : `« ${titre} » : objet IFC inconnu (${g}).`);
+          if (id === undefined) {
+            const motif = portes.has(g) ? "ambigu" : refusParGuid.get(preuve)?.get(g);
+            avertissements.push(`« ${titre} » : ${libelleRefusObjet(motif)} (${g}).`);
+          }
           else objets.push(id);
         }
         const exacte = provenance?.cible;

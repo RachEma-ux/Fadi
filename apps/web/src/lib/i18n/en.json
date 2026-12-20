@@ -7902,6 +7902,8 @@
 "« {0} » : nombre attendu": "“{0}”: number expected",
 "« {0} » : objets désignés (Components) non repris.": "“{0}”: designated objects (Components) not taken over.",
 "« {0} » : objet IFC inconnu ({1}).": "“{0}”: unknown IFC object ({1}).",
+"« {0} » : objet IFC non sémantique (proxy) ({1}).": "“{0}”: non-semantic IFC proxy ({1}).",
+"« {0} » : mur importé non qualifié ({1}).": "“{0}”: unqualified imported wall ({1}).",
 "« {0} » : objet IFC ambigu, porté par plusieurs produits ({1}).": "“{0}”: ambiguous IFC object, carried by several products ({1}).",
 "« {0} » : point de vue multiple ou non relié, sujet non repris.": "“{0}”: multiple or unlinked viewpoint, topic not taken over.",
 "Liaison IFC non résolue : le sujet BCF porte sur une autre révision ; aucun produit rattaché.": "IFC link not resolved: the BCF topic refers to another revision; no product attached.",
