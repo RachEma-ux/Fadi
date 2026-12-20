@@ -623,6 +623,11 @@ const commandes: EntreeSandbox[] = [
   // Lot d'échange daté (cas 4, lot C4, étape 7e), famille Échanges (Maj+I).
   c("lot-echange", "lot", "archive", "Ctrl+Maj+Espace, Maj+I, L", "outils", true),
   c("emettre-lot", "lot", "file-zip", "Ctrl+Maj+Espace, Maj+I, Maj+L", "panneau-lot-echange", true),
+  // Cas 4, C5 groupe 4 (D12-F16-040, D11-S-002 ; revue Codex de #838) : jeu préparé depuis un jalon figé, partagé avec le
+  // projet puis publié, porte Échanges (Maj+I, Y, Maj+Y et Z ; lettres validées par le coordinateur le 20.12).
+  c("preparer-jalon", "lot", "package", "Ctrl+Maj+Espace, Maj+I, Y", "panneau-lot-echange", true),
+  c("partager-jalon", "lot", "folder-share", "Ctrl+Maj+Espace, Maj+I, Maj+Y", "panneau-lot-echange", true),
+  c("publier-jalon", "lot", "send", "Ctrl+Maj+Espace, Maj+I, Z", "panneau-lot-echange", true),
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
