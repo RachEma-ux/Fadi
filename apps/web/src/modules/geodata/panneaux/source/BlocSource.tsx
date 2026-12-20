@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AXES_SOURCE, basculerFiltreSource, effacerAxeSource, normaliserRechercheSource, type AxeSource, type FiltresAxesSource } from "./filtres-source";
 
 import { ListeAxes, type ChoixAxe } from "./ListeAxes";
@@ -27,6 +27,18 @@ export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }:
     }
   }
   const trouve = options.filter(({ code }) => codes.has(code));
+  // Repli du focus : si l'option focalisée disparaît (divergence, erreur, relecture), le focus revient au bouton de
+  // l'axe, seulement quand il était dans la liste de choix.
+  const focusDansChoix = useRef<AxeSource | null>(null);
+  useLayoutEffect(() => {
+    const axe = focusDansChoix.current;
+    if (!axe) return;
+    const courant = document.activeElement;
+    if (!courant || courant === document.body || !courant.isConnected) {
+      focusDansChoix.current = null;
+      boutons.current[axe]?.focus();
+    }
+  });
   const etiquette = (axe: AxeSource, code: string) => {
     const option = choix[axe].find((o) => o.code === code);
     return option?.pastille ?? option?.libelle ?? code;
@@ -53,7 +65,9 @@ export function BlocSource({ choix, filtres, modifier, pret, lecturesFamilles }:
         </button>
       </li>))}
     </ul>}
-    {actif && <div id="gd-source-choix" className="gd-source-choix">
+    {actif && <div id="gd-source-choix" className="gd-source-choix"
+      onFocus={() => { focusDansChoix.current = actif; }}
+      onBlur={(e) => { if (e.relatedTarget) focusDansChoix.current = null; }}>
       <label>Rechercher dans cet axe<input type="search" value={recherches[actif]} maxLength={120}
         onChange={(e) => setRecherches({ ...recherches, [actif]: e.currentTarget.value })} /></label>
       <button type="button" disabled={!filtres[actif].length} onClick={() => {

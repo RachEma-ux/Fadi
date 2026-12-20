@@ -10,6 +10,8 @@ import { chapeauxDeCoupe, englobant, maillageObjet, niveauxOrdonnes, raccordMur,
 import { CHAMP_DE_VISION_DEG } from "./camera";
 import type { ReglagesNavigation } from "../etat-ui";
 import { interpreterMolette, reglagesOrbite } from "../../../../lib/moteur-3d/navigation";
+import { CalqueRelief } from "../../../../lib/moteur-3d/calque-relief";
+import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { Lecteur3D } from "../../../../lib/moteur-3d/lecteur";
 import { MoteurAbandonne } from "../../../../lib/moteur-3d/initialisation";
 import { geometrieDuLot, regrouperEnLots } from "../../../../lib/moteur-3d/lots";
@@ -153,6 +155,7 @@ export class Scene3D {
   private matAretesVues = new THREE.LineBasicMaterial({ color: "#1f3a32" });
   private matAretesCachees = new THREE.LineDashedMaterial({ color: "#5d7a70", dashSize: 0.15, gapSize: 0.1, depthFunc: THREE.GreaterDepth, depthWrite: false, transparent: true, opacity: 0.45 });
   private plans: THREE.Plane[] = [];
+  private readonly relief: CalqueRelief;
   /** Maillages du modèle courant (sources des chapeaux de coupe). */
   private maillagesCourants: Maillage[] = [];
   private chapeaux: THREE.Mesh[] = [];
@@ -183,6 +186,7 @@ export class Scene3D {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.lecteur = new Lecteur3D<Moteur>(canvas, { champDeVisionDeg: CHAMP_DE_VISION_DEG, mesures: this.mesures });
+    this.relief = new CalqueRelief(this.scene, this.plans);
     this.scene.background = new THREE.Color("#eef2ee");
     this.scene.add(new THREE.HemisphereLight("#ffffff", "#b9c2bb", 1.6));
     this.soleil.position.set(-40, -60, 90);
@@ -694,6 +698,10 @@ export class Scene3D {
     this.rendre();
   }
 
+  poserRelief(tuiles: readonly TuileTerrainMaillee[] | null): void {
+    if (this.relief.poser(tuiles)) this.rendre();
+  }
+
   /** Maillages des Planches (lot 7) : un Mesh par objet, dans le groupe du niveau de référence (sinon la scène). */
   majPlanches(liste: readonly MaillagePlanche3D[]): void {
     this.planches = liste;
@@ -1144,6 +1152,7 @@ export class Scene3D {
     this.matSelection.dispose();
     this.matApercu.dispose();
     this.matAretes.dispose();
+    this.relief.liberer();
     this.lecteur.liberer();
     if (window.fadiMesures3D === this.mesures) delete window.fadiMesures3D;
   }

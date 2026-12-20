@@ -4,10 +4,11 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { partager } from "../test-helpers/partage.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -23,6 +24,72 @@ async function compte(email: string) {
 const dessin = (l = 4) => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(l, 0, 0), v3(0, 3, 0)).modele));
 
 describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
+
+  it("C5 conserve le jeu du jalon A et bloque la vérification sans capacité attestée", async () => {
+    const a=await compte("c5-emission@example.com");
+    const b=await compte("c5-exterieur@example.com");
+    const projet=(await a.post("/projects").send({code:"P.G4",name:"Émission"})).body.id;
+    const url="/sandbox/planches/emissions/projets/"+projet;
+    await request(app).get(url).expect(401);
+    await b.get(url).expect(404);
+    const f=creerFeuille(modeleVide(),{numero:"A101",nom:"Plan initial"});
+    if(!f.ok)throw Error();
+    const m=poserRevision(f.modele,{indice:"A",statut:"Partagé"}).modele;
+    const date="2026-12-20T09:10:00.000Z";
+    const j=poserJalon(registreVide(),m,{id:"j1",nom:"Premier",date});
+    const actuel=poserRevision(m,{indice:"B",statut:"Brouillon"}).modele;
+    await a.put("/sandbox/planches/p1").send({nom:"Plan",modele:actuel,versionBase:0,operations:[]});
+    await a.put("/sandbox/planches/p1/versions").send({infos:{altitudeRef:null},registre:registreCompte(j.registre)}).expect(200);
+    await a.put("/sandbox/planches/p1/jalons/j1").send({contenu:j.contenu}).expect(201);
+    const preparer=(jeu:string)=>{
+      const options={date,sorties:["pdf","dxf"],jeu,destinataire:"",schema:"IFC4",georef:false} as const;
+      const r=preparerEmissionC5(j.jalon,m,options);
+      if(!r.ok)throw Error(r.motif);
+      const preuves={manifeste:r.lot.empreinteManifeste,sha256:r.sha256};
+      return {preuves,archive:Buffer.from(r.lot.octets),demande:{...options,...preuves,planche:"p1",jalon:"j1",indice:"A",empreinte:j.jalon.empreinte}};
+    };
+    const {demande,preuves,archive}=preparer("Jeu");
+    const depot=(client:typeof a,infos:typeof demande,octets=archive)=>client.post(url)
+      .set("Content-Type","application/zip").set("X-Fadi-Emission",encodeURIComponent(JSON.stringify(infos))).send(octets);
+    await depot(a,demande,Buffer.alloc(5242881)).expect(413);
+    await depot(a,demande,Buffer.alloc(5242880)).expect(409);
+    await depot(a,{...demande,indice:"B"}).expect(409);
+    await depot(a,{...demande,sha256:"0".repeat(64)}).expect(409);
+    await depot(b,demande).expect(404);
+    const [x,y]=await Promise.all([depot(a,demande).expect(200),depot(a,demande).expect(200)]);
+    expect(x.body.id).toBe(y.body.id);
+    const piece=url+"/"+x.body.id;
+    const verifier={...preuves,etape:"verifier",accord:true};
+    const publier={...preuves,etape:"publier",accord:true};
+    const decisions=piece+"/decisions";
+    await a.post(decisions).send(publier).expect(409);
+    await a.post(decisions).send(verifier).expect(403,{error:"verification"});
+    await a.post(decisions).send({...verifier,accord:false}).expect(403);
+    await a.post(decisions).send({...verifier,etape:"approuver"}).expect(409);
+    const liste=(await a.get(url).expect(200)).body;
+    expect(liste.droits).toMatchObject({deposer:true,verifier:false});
+    expect(liste.pieces).toHaveLength(1);
+    expect(liste.pieces[0].decisions).toEqual([]);
+    // Historique antérieur à la fermeture de la vérification.
+    const auteur=(await pool.query("SELECT proprietaire_id FROM sandbox_emissions WHERE id=$1",[x.body.id])).rows[0].proprietaire_id;
+    await pool.query("INSERT INTO sandbox_emissions_decisions VALUES ($1,'verifier',true,$2,now()),($1,'approuver',true,$2,now())",[x.body.id,auteur]);
+    const relue=(await a.get(url).expect(200)).body.pieces[0];
+    expect(relue.valides).toEqual({verifier:false,approuver:false,publier:false});
+    expect(relue.decisions).toHaveLength(2);
+    await a.post(decisions).send(publier).expect(403,{error:"verification"});
+    await a.post(decisions).send({...publier,sha256:"0".repeat(64)}).expect(409);
+    await b.get(piece+"/archive").expect(404);
+    expect((await partager(a,projet,"c5-exterieur@example.com","editeur")).status).toBe(201);
+    const editor=(await b.get(url).expect(200)).body;
+    expect(editor.droits).toMatchObject({deposer:true,verifier:false});
+    await b.post(decisions).send(verifier).expect(403,{error:"verification"});
+    await a.put("/projects/"+projet+"/lock").expect(200);
+    expect((await b.get(url).expect(200)).body.droits.deposer).toBe(false);
+    await depot(b,demande).expect(403);
+    const lu=await a.get(piece+"/archive").buffer(true).parse((res,done)=>{const chunks:Buffer[]=[];res.on("data",(b:Buffer)=>chunks.push(b));res.on("end",()=>done(null,Buffer.concat(chunks)));}).expect(200);
+    expect(lu.body).toEqual(archive);
+  });
+
   it("exige un compte", async () => {
     expect((await request(app).get("/sandbox/planches")).status).toBe(401);
     expect((await request(app).put("/sandbox/planches/brouillon").send({ nom: "", modele: dessin(), versionBase: 0, operations: [] })).status).toBe(401);

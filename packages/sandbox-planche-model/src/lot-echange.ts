@@ -28,6 +28,7 @@ export interface FichierLot {
 }
 
 export interface OptionsLot {
+  readonly jalon?: { readonly id: string; readonly indice: string };
   readonly jeu: string;
   readonly planche: string;
   /** Empreinte du modèle émis (hexadécimal). */
@@ -96,6 +97,8 @@ export function manifesteLot(fichiers: readonly FichierLot[], o: OptionsLot): st
     `Lot « ${propre(o.jeu)} » · émis le ${d.jour} à ${d.heure}`,
     `Planche « ${propre(o.planche)} » · empreinte du modèle ${empreinteModeleCourte(o.empreinteModele)}`,
     `Empreinte complète du modèle : ${o.empreinteModele}`,
+    ...(o.jalon ? [`Jalon : ${o.jalon.id}`, `Indice : ${propre(o.jalon.indice) || "non évalué"}`] : []),
+    ...(o.jalon && !fichiers.some(f => f.sortie === "pdf" || f.sortie === "dxf") ? ["Feuilles : non incluses"] : []),
     `Destinataire : ${dest || "non renseigné"}`,
     "",
     `${"Fichier".padEnd(large)}SHA-256`,
@@ -146,3 +149,5 @@ export function enregistrerJeu(r: RegistreVersions, j: Omit<JeuLot, "nom"> & { r
   const autres = (r.jeux ?? []).filter((x) => x.id !== j.id && x.nom !== nom);
   return { ...r, jeux: [...autres, { id: j.id, nom, sorties: [...j.sorties] }].sort((a, b) => a.nom.localeCompare(b.nom, "fr")) };
 }
+
+export * from "./planche-c3-c5-emission.js";

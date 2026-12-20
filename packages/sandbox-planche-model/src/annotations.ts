@@ -9,6 +9,7 @@
  * `baliserOccurrences`, `redimensionner`) : elles passent par le chantier `Travail`, donc par un pas d'annulation.
  */
 import type { Reserve } from "./reserves.js";
+import type { ParcoursVisite } from "./parcours-visite.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
 import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
@@ -758,12 +759,15 @@ export interface Annotations {
   readonly enveloppe?: ReglagesEnveloppe;
   /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
   readonly planDeVol?: PlanDeVol;
+  /** (A16b) Parcours privé et ordonné de la visite, au sein de la Planche. */
+  readonly parcoursVisite?: ParcoursVisite;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
   readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -815,9 +819,11 @@ export interface AnnotationsMutables {
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
+  parcoursVisite?: ParcoursVisite;
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;
