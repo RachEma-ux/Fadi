@@ -42,6 +42,8 @@ export interface OutilMcpPlanche {
   readonly annotations: { readonly readOnlyHint: boolean; readonly destructiveHint: boolean; readonly idempotentHint: boolean; readonly openWorldHint: false };
 }
 
+/** Identifiant d'objet demandé à `planche_emprises` : même motif que `studio_emprises` ; les occurrences (« o » suivi d'un entier) s'y conforment. */
+const MOTIF_ID_OBJET = /^[A-Za-z0-9._:-]+$/;
 const identifiantPlanche = { type: "string", minLength: 1, maxLength: 64, pattern: IDENTIFIANT_PLANCHE.source } as const;
 const lecture = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
@@ -74,7 +76,7 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
     title: "Lire les emprises d’une Planche",
     description: "Boîtes englobantes de la version enregistrée, dans la portée du jeton : le dessin entier et les objets de la racine (tous, au plus 200, ou ceux demandés), en mètres, coordonnées locales de la Planche. Rend version et empreinte. Un objet inconnu est « introuvable », un objet sans géométrie « vide », jamais une boîte nulle.",
     inputSchema: { type: "object", additionalProperties: false, properties: { plancheId: identifiantPlanche,
-      objets: { type: "array", minItems: 1, maxItems: MAX_OBJETS_EMPRISES, items: { type: "string", minLength: 1, maxLength: 64 } } }, required: ["plancheId"] },
+      objets: { type: "array", minItems: 1, maxItems: MAX_OBJETS_EMPRISES, items: { type: "string", minLength: 1, maxLength: 64, pattern: MOTIF_ID_OBJET.source } } }, required: ["plancheId"] },
     annotations: lecture,
   },
   ...(["selection", "capture"] as const).map((genre): OutilMcpPlanche => ({
@@ -137,7 +139,7 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
   }
   if (outil.name === "planche_emprises" && Object.hasOwn(a, "objets")) {
     const o = a["objets"];
-    if (!Array.isArray(o) || o.length < 1 || o.length > MAX_OBJETS_EMPRISES || !o.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 64))
+    if (!Array.isArray(o) || o.length < 1 || o.length > MAX_OBJETS_EMPRISES || !o.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 64 && MOTIF_ID_OBJET.test(x)))
       return `objets : liste de 1 à ${MAX_OBJETS_EMPRISES} identifiants attendue`;
   }
   if(outil.name==="planche_proposer"){

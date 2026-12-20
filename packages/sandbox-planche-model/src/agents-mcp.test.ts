@@ -46,7 +46,10 @@ describe("Agents de la Planche — serveur MCP (partie pure)", () => {
     expect(o.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4" })).toBeNull();
     expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", objets: ["o1", "o2"] })).toBeNull();
-    for (const objets of [[], "o1", [1], [""], ["x".repeat(65)], Array.from({ length: 201 }, (_, i) => "o" + i)])
+    // Même motif que studio_emprises : ^[A-Za-z0-9._:-]+$.
+    expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", objets: ["o1", "d12", "a.b_c:d-e"] })).toBeNull();
+    expect((o.inputSchema as { properties: { objets: { items: { pattern: string } } } }).properties.objets.items.pattern).toBe("^[A-Za-z0-9._:-]+$");
+    for (const objets of [[], "o1", [1], [""], ["x".repeat(65)], ["o 1"], ["o1", "o/2"], ["o1\n"], Array.from({ length: 201 }, (_, i) => "o" + i)])
       expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", objets })).toMatch(/^objets : /);
     expect(argumentsMcpPlancheInvalides(o, { plancheId: "a4", rayon: 2 })).toBe("arguments inconnus : rayon");
     appels.length = 0;

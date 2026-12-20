@@ -3,14 +3,14 @@
  * emprises de la version enregistrée d'une Planche pour l'outil MCP `planche_emprises`, en lecture seule.
  *
  * Rend la boîte du dessin (`boiteDuDessin`) et celles des objets de la racine (`boiteOccurrence`), en mètres, dans les
- * coordonnées locales de la Planche. Aucune valeur n'est inventée : un objet inconnu est « introuvable », un objet sans
+ * coordonnées locales de la Planche, arrondies au micromètre (1e-6 m) comme les emprises Studio. Aucune valeur n'est inventée : un objet inconnu est « introuvable », un objet sans
  * géométrie est « vide », jamais une boîte nulle. Même budget que les quantités de l'agent (`metrePourAgent`) : au-delà,
  * rien n'est évalué. Pur : ni réseau, ni base, ni horloge.
  */
 import { boiteOccurrence, type Modele } from "./geometrie-libre.js";
 import { metrePourAgent } from "./metres.js";
 import { boiteDuDessin } from "./plan-de-vol.js";
-import type { Vec3 } from "./vecteur.js";
+import { v3, type Vec3 } from "./vecteur.js";
 
 /** Objets rendus au plus par appel (liste demandée, ou objets de la racine dans l'ordre des identifiants). */
 export const MAX_OBJETS_EMPRISES = 200;
@@ -31,9 +31,13 @@ export type EmprisesAgent =
   | { readonly etat: "evalue"; readonly dessin: EmpriseAgent | null; readonly objets: readonly ObjetEmpriseAgent[]; readonly objetsOmis: number }
   | { readonly etat: "non_evalue"; readonly motif: "budget_metres_depasse" | "profondeur_metres_depassee" };
 
-const emprise = (b: { readonly min: Vec3; readonly max: Vec3 }): EmpriseAgent => ({
-  min: b.min, max: b.max, dimensions: { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z },
-});
+/** Arrondi au micromètre, comme les emprises Studio (`atelier-model/src/studio/agents/emprises.ts`). */
+const arrondi = (v: number) => Math.round(v * 1e6) / 1e6;
+const emprise = (b: { readonly min: Vec3; readonly max: Vec3 }): EmpriseAgent => {
+  const min = v3(arrondi(b.min.x), arrondi(b.min.y), arrondi(b.min.z));
+  const max = v3(arrondi(b.max.x), arrondi(b.max.y), arrondi(b.max.z));
+  return { min, max, dimensions: v3(arrondi(max.x - min.x), arrondi(max.y - min.y), arrondi(max.z - min.z)) };
+};
 
 /**
  * Emprises pour l'agent. `objets` absent : les objets de la racine, au plus `MAX_OBJETS_EMPRISES`, le reste compté dans

@@ -27,6 +27,13 @@ describe("A15.1 · emprises de la Planche pour l'agent", () => {
     expect(r.dessin).toMatchObject({ min: v3(0, 0, 0), max: v3(4, 3, 0) });
   });
 
+  it("arrondit min, max et dimensions au micromètre, comme les emprises Studio", () => {
+    const m = ajouterRectangle(modeleVide(), v3(0.1, 0.2, 0), v3(1 / 3, 0, 0), v3(0, 0.1, 0)).modele;
+    const r = emprisesPourAgent(m);
+    expect(r).toEqual({ etat: "evalue", objets: [], objetsOmis: 0,
+      dessin: { min: v3(0.1, 0.2, 0), max: v3(0.433333, 0.3, 0), dimensions: { x: 0.333333, y: 0.1, z: 0 } } });
+  });
+
   it("un modèle vide n'a pas d'emprise : null, jamais une boîte nulle", () => {
     expect(emprisesPourAgent(modeleVide())).toEqual({ etat: "evalue", dessin: null, objets: [], objetsOmis: 0 });
   });
