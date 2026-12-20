@@ -83,3 +83,45 @@ Chaque sous-lot attend l'autorisation du coordinateur et la méthode de mesure B
 - Recette dans la CI et dans `E2E_DEFAUT`.
 - Gain publié seulement s'il dépasse la variabilité mesurée en B7a.
 - Checkpoint `docs/workstreams/moteur-3d` (HANDOFF, STATUS, TASKS).
+
+## 6. B8.1 — SIG (GeoData) : image d'un champ hors du fil principal
+
+Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas de migration.
+
+- **Fait** : `champ-image-traitements.ts`, avec la nature `geodata.champ-image`, la validation des entrées et des réponses
+  et le transfert du tampon RGBA. `champ-image.worker.ts` est branché sur le protocole commun. `champ-image-hors-fil.ts`
+  passe par l'hôte commun et respecte les règles suivantes :
+  - un canal unique : une demande plus récente écarte la précédente sans arrêter le Worker ;
+  - une `CleCalcul` par demande : la même clé redonne la dernière image sans recalcul, sans table de cache ;
+  - l'exécution directe ne sert que sans Worker.
+
+  Dans le volet `panneaux/Champs.tsx` :
+  - les bornes se calculent une fois par couche ;
+  - l'affichage précédent reste en place jusqu'à la nouvelle image ;
+  - une panne est dite, et seule l'emprise est alors affichée.
+
+  L'essai d'indépendance de GeoData admet désormais `lib/calcul` (hôte, protocole, clé).
+- **Hors lot** : `colorationIndicateur` reste synchrone dans un `useMemo` de `PageGeoData.tsx`. La passer en asynchrone
+  changerait le rendu de la carte.
+- **Preuves** :
+  - `champ-image-caracterisation.test.ts` : octets figés, vert sur main avant le lot ;
+  - `champ-image-hors-fil.test.ts` : vrai module du Worker dans un faux Worker ; mêmes octets, remplacement, même clé sans
+    recalcul, panne puis indisponibilité, validation ;
+  - recette autonome `apps/web/e2e/geodata-champ-hors-fil.mjs` : volet réel, Worker réel dans Chromium, grille
+    synthétique de 640 × 480. Elle vérifie les mêmes octets que l'image directe et l'absence d'affichage d'une demande
+    remplacée. Elle tourne en CI (tranche `complements`) et entre dans `E2E_DEFAUT` par dérivation automatique.
+- **Constat du banc**, sans gain revendiqué avant la méthode B7c : `scripts/bench/geodata-champ-image-bench.mts`,
+  rapport [`b81-banc-geodata.json`](b81-banc-geodata.json). Node 22, 4 processeurs du conteneur de développement,
+  médiane de 7 passages. Durée de `imageGrille` sur le fil principal avant B8.1 :
+
+  | Grille | Durée médiane |
+  |---|---|
+  | 256² | ≈ 6 ms |
+  | 512² | ≈ 20 ms |
+  | 1024² | ≈ 79 ms |
+  | 2048² | ≈ 329 ms |
+
+  `bornesValeurs` d'un pas de 2048² prend ≈ 41 ms ; avant B8.1, ce calcul tournait sur toute la couche, à chaque pas et à
+  chaque rendu. `colorationIndicateur` prend ≈ 0,5 ms pour 1 000 codes, ≈ 3,6 ms pour 10 000 et ≈ 22 ms pour 50 000. Ce
+  sont des mesures Node, pas des mesures de navigateur : elles disent l'ordre de grandeur du travail déplacé, pas un
+  gain perçu.

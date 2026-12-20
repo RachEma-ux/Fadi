@@ -12,7 +12,8 @@ Mis à jour : 2026-12-20 (UTC).
 ## Checkpoint CE-08, Voie B · B8.0 cadrage (20.12.2026)
 
 - Branche `claude/project-thread-83373l-b8` sur `main@09e62dce` : [fiche de cadrage B8.0](ce-08/B8-CADRAGE.md) (inventaire des Workers, candidats SIG, BIM, visites, publication et économie, ordre proposé, critères de sortie) et essai d'inventaire `apps/web/src/lib/calcul/b8-candidats.test.ts`. Docs et essai seulement, sans code produit ni migration.
-- Prochaine action : relecture, puis PR au signal du fil de relance. B8.1 (SIG, GeoData) après l'autorisation du coordinateur et la méthode de mesure B7c (Codex B). Aucun gain revendiqué.
+- B8.1 (SIG, GeoData), sur la même branche puis `claude/project-thread-83373l-b81` : image d'un champ coloriée par un Worker sur l'hôte commun, recette `geodata-champ-hors-fil.mjs` en CI, banc en constat ([fiche §6](ce-08/B8-CADRAGE.md)).
+- Prochaine action : relecture, puis PR au signal du fil de relance (B8.0 puis B8.1). Aucun gain revendiqué avant la méthode de mesure B7c (Codex B).
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 

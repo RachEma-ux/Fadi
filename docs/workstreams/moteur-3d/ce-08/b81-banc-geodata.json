@@ -1,0 +1,88 @@
+{
+  "banc": "geodata-champ-image",
+  "commit": "707ec5e1",
+  "node": "v22.23.5",
+  "processeurs": 4,
+  "modele": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "repetitions": 7,
+  "grilles": [
+    {
+      "cellules": "256×256",
+      "imageGrille": {
+        "medianeMs": 5.96,
+        "minMs": 4.93,
+        "maxMs": 8.96
+      },
+      "bornesValeurs": {
+        "medianeMs": 0.55,
+        "minMs": 0.45,
+        "maxMs": 0.8
+      }
+    },
+    {
+      "cellules": "512×512",
+      "imageGrille": {
+        "medianeMs": 19.84,
+        "minMs": 19.28,
+        "maxMs": 21.17
+      },
+      "bornesValeurs": {
+        "medianeMs": 2.02,
+        "minMs": 1.97,
+        "maxMs": 2.55
+      }
+    },
+    {
+      "cellules": "1024×1024",
+      "imageGrille": {
+        "medianeMs": 78.99,
+        "minMs": 73.54,
+        "maxMs": 120.87
+      },
+      "bornesValeurs": {
+        "medianeMs": 10.24,
+        "minMs": 9.83,
+        "maxMs": 10.87
+      }
+    },
+    {
+      "cellules": "2048×2048",
+      "imageGrille": {
+        "medianeMs": 329.47,
+        "minMs": 304.55,
+        "maxMs": 491.26
+      },
+      "bornesValeurs": {
+        "medianeMs": 40.64,
+        "minMs": 38.73,
+        "maxMs": 43.68
+      }
+    }
+  ],
+  "indicateurs": [
+    {
+      "codes": 1000,
+      "colorationIndicateur": {
+        "medianeMs": 0.49,
+        "minMs": 0.36,
+        "maxMs": 1.4
+      }
+    },
+    {
+      "codes": 10000,
+      "colorationIndicateur": {
+        "medianeMs": 3.56,
+        "minMs": 3.2,
+        "maxMs": 5.93
+      }
+    },
+    {
+      "codes": 50000,
+      "colorationIndicateur": {
+        "medianeMs": 22.15,
+        "minMs": 20.15,
+        "maxMs": 38.96
+      }
+    }
+  ]
+}
