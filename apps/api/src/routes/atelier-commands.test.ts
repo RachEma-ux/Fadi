@@ -1095,8 +1095,9 @@ describe("LOD-5 · réouverture native BCF en DB-3", () => {
     const originalAvant = (await auteur.get(original)).body;
     const cree = await auteur.post(`/projects/${importe.body.id}/copies`).send({ name: "Q07-b · copie privée" });
     expect(cree.status).toBe(201);
-    expect(cree.body.exampleMode).toBe("editable");
     const pid = cree.body.id as string;
+    // La réponse de création de copie ne porte que id, code et nom : le mode se lit sur le projet.
+    expect((await auteur.get(`/projects/${pid}`)).body.exampleMode).toBe("editable");
     const base = `/projects/${pid}/atelier`;
     expect((await partager(auteur, pid, "q07b-lecteur@example.com", "lecteur")).status).toBe(201);
     const r1 = await auteur.get(`${base}/model?revision=1`);
