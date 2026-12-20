@@ -838,6 +838,7 @@ import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } fr
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
 import { SurfacesC3, commandesSurfaces } from "./planche-c3-surfaces";
+import { CoordinationC5, VisiteC5 } from "./planche-c3-c5-coordination";
 import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
@@ -18754,6 +18755,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "references" && (
+              <>
+              <CoordinationC5 modele={hist.present.modele} lecture={readOnly} reference={referenceChoisie}
+                choisir={id => { setReferenceChoisie(id); setErreurReference(null); setNoteReference(null); }}
+                positions={(() => {
+                  const f = referenceChoisie && fichiersReferences[cleFichierReference(referenceChoisie)];
+                  return f && typeof f === "object" ? f.positions : undefined;
+                })()}
+                reperer={piece => setRecolement(piece && {
+                  modele: hist.present.modele, reference: piece.partenaire.id, tolerance: piece.tolerance,
+                  resultat: { points: piece.distances.length, max: piece.max, moyen: piece.moyen, horsTolerance: piece.horsTolerance },
+                  points: piece.distances.filter(d => d.depassement).map(d => ({ x: d.local[0]!, y: d.local[1]!, z: d.local[2]! })),
+                })}
+                appliquer={modele => {
+                  const message = t("planche.references.court.references");
+                  if (!readOnly) operer(message, () => ({ modele, message }));
+                }} />
               <PanneauReferences
                 references={referencesListe}
                 choisie={referenceChoisie}
@@ -18778,6 +18795,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   if (r) void rechargerPlancheReference(r);
                 }}
               />
+              </>
             )}
             {panneau === "fonds" && (
               <PanneauFonds
@@ -18848,6 +18866,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "reserves" && (
+              <>
+              <VisiteC5 modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+                const message = t("planche.reserves.court.reserves");
+                if (!readOnly) operer(message, () => ({ modele, message }));
+              }} />
               <PanneauReserves
                 reserves={filtrerReserves(reservesListe, filtreReserves)}
                 total={reservesListe.length}
@@ -18866,6 +18889,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 erreur={erreurReserve}
                 note={noteReserve}
               />
+              </>
             )}
             {panneau === "feuilles" && (
               <>

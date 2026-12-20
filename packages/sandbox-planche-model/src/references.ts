@@ -334,7 +334,7 @@ export interface ResultatRecolement {
  * chaque triangle est rangé dans les cellules de sa boîte, et la recherche s'élargit par anneaux jusqu'à ce que l'anneau
  * suivant ne puisse plus contenir de triangle plus proche (distance exacte, pas d'approximation).
  */
-export function controlerRecolement(points: readonly V[], triangles: ArrayLike<number>, tolerance: number | null): ResultatRecolement {
+export function controlerRecolement(points: readonly V[], triangles: ArrayLike<number>, tolerance: number | null, relever?: (point: number, distance: number) => void): ResultatRecolement {
   const nt = Math.floor(triangles.length / 9);
   if (points.length === 0 || nt === 0) return { points: points.length, max: null, moyen: null, horsTolerance: tolerance === null ? null : [] };
   let min = [Infinity, Infinity, Infinity];
@@ -388,12 +388,13 @@ export function controlerRecolement(points: readonly V[], triangles: ArrayLike<n
         }
       }
     }
+    relever?.(ecarts.length, meilleur);
     ecarts.push(meilleur);
   }
   const somme = ecarts.reduce((s, x) => s + x, 0);
   return {
     points: points.length,
-    max: Math.max(...ecarts),
+    max: ecarts.reduce((a, b) => Math.max(a, b)),
     moyen: somme / ecarts.length,
     horsTolerance: tolerance === null ? null : ecarts.map((ecart, point) => ({ point, ecart })).filter((x) => x.ecart > tolerance).sort((a, b) => b.ecart - a.ecart),
   };

@@ -224,3 +224,4 @@ export * from "./planche-c3-percements.js";
 export * from "./planche-c3-photo.js";
 export * from "./planche-c3-cobie.js";
 export * from "./planche-c3-pc6.js";
+export * from "./planche-c3-c5-coordination.js";
