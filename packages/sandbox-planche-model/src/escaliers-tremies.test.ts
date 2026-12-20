@@ -4,7 +4,8 @@ import { appliquerDeltaPlanche, empreintePlanche, estDeltaPlanche, lireModelePla
 import { poserEscalier } from "./escaliers.js";
 import { appliquerTremiesEscalier, previsualiserTremiesEscalier, type CibleTremie } from "./escaliers-tremies.js";
 import { proposerTremieEscalierBim, proposerTremieFormeEscalier } from "./escaliers-bim-v2.js";
-import { modeleVide, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
+import { pointsCote } from "./cotes.js";
+import { contexte, effacerEntites, estSolide, modifierAnnotations, modeleVide, verrouillerOccurrences, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserObjetEscalierV2 } from "./objet-escalier-v2.js";
 import { v3 } from "./vecteur.js";
@@ -122,5 +123,43 @@ describe("LOD-1 · Trémies confirmées", () => {
     faux.ouvertures[0].contour[0].x += 1;
     expect(appliquerTremiesEscalier(modele,faux,true,plans).ok).toBe(false);
     expect(appliquerTremiesEscalier(modele,apercu,true,plans).ok).toBe(true);
+  });
+
+  it("refuse une face latérale supprimée malgré les mêmes sommets, y compris au rejeu", () => {
+    const { m, occurrence, a } = fixture();
+    const demande = { occurrence, cibles: [percer(a)] };
+    const { apercu } = ok(previsualiserTremiesEscalier(m,demande));
+    const dans = dalle(m,a).occurrence;
+    const c = contexte(m,dans);
+    const face = Object.values(c.faces).find(f => Math.abs(f.normale.z) < 1e-6)!;
+    const modifie = effacerEntites(m,[face.id],{ dans }).modele;
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(modifie)))!;
+    expect(contexte(relu,dans).sommets).toEqual(c.sommets);
+    expect(estSolide(relu,dans)).toBe(false);
+    const avant = empreintePlanche(relu);
+    expect(previsualiserTremiesEscalier(relu,demande)).toMatchObject({ ok: false, motif: expect.stringContaining("topologie") });
+    expect(appliquerTremiesEscalier(relu,apercu,true).ok).toBe(false);
+    expect(appliquerTremiesEscalier(relu,{ ...apercu, avant },true)).toMatchObject({ ok: false, motif: expect.stringContaining("topologie") });
+    expect(empreintePlanche(relu)).toBe(avant);
+  });
+
+  it("protège la cote associée à la trémie voisine au lieu de perdre son chemin", () => {
+    const { m, occurrence, a, b } = fixture();
+    const d = dalle(m,a);
+    const c = contexte(m,d.occurrence);
+    const [x,y] = d.tremies[0]!;
+    const sommet = (q: typeof x) => Object.values(c.sommets).find(s =>
+      s.position.x === q!.x && s.position.y === q!.y && s.position.z === q!.z)!.id;
+    const cote = { genre: "lineaire", id: "k1", a: x!, b: y!, position: v3(6,1,1.6),
+      chemin: [d.occurrence], sommets: [sommet(x),sommet(y)] } as const;
+    const modele = modifierAnnotations(m,an => { an.cotes.k1 = cote; }).modele;
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(modele)))!;
+    expect(pointsCote(relu,cote).association).toBe("associee");
+    const avant = empreintePlanche(relu);
+    expect(previsualiserTremiesEscalier(relu,{ occurrence, cibles: [percer(b),percer(a)] }))
+      .toMatchObject({ ok: false, motif: expect.stringContaining("cote associée") });
+    expect(empreintePlanche(relu)).toBe(avant);
+    const { apercu } = ok(previsualiserTremiesEscalier(relu,{ occurrence, cibles: [percer(b)] }));
+    expect(pointsCote(ok(appliquerTremiesEscalier(relu,apercu,true)).modele,cote).association).toBe("associee");
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { empreintePlanche } from "./delta.js";
+import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { projeterEscalierF10 } from "./escaliers-f10.js";
 import type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { boiteOccurrence, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { contexte, masquerEntites, boiteOccurrence, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { modifierObjetEscalierV2, poserObjetEscalierV2 } from "./objet-escalier-v2.js";
 import { v3 } from "./vecteur.js";
@@ -93,5 +93,36 @@ describe("F10 · Projections des occurrences natives", () => {
     expect(b.signature).not.toBe(a.signature);
     expect(b.plan.cadre).not.toEqual(a.plan.cadre);
     expect(b.solides.every(id => !a.solides.includes(id))).toBe(true);
+  });
+
+  it("rend un motif pour les données de coupe et de balise invalides après relecture", () => {
+    const { m, pose } = jeu(3.2);
+    const r = ok(poserObjetEscalierV2(m,l,pose,2));
+    for (const cle of ["plansDeCoupe","origine","normale","u","w","inverse","profondeur","balises"]) {
+      const json = JSON.parse(JSON.stringify(r.modele));
+      const an = json.annotations;
+      if (cle === "plansDeCoupe") delete an.plansDeCoupe;
+      else if (cle === "balises") {
+        json.racine.occurrences[r.occurrence].balise = "b1";
+        delete an.balises;
+      } else if (cle === "profondeur") an.plansDeCoupe.section.profondeur = -.5;
+      else delete an.plansDeCoupe.section[cle];
+      const relu = lireModelePlanche(json)!;
+      expect(!!relu).toBe(true);
+      expect(projeterEscalierF10(relu,r.occurrence,"section")).toMatchObject({
+        ok: false, erreur: "non-evaluee", motif: expect.any(String),
+      });
+    }
+  });
+
+  it("ignore un axe indicatif masqué de la courbe V1, sans modifier les dessins", () => {
+    const { m, pose } = jeu(3.2);
+    const r = ok(poserObjetEscalierV2(m,{ ...base, type: "courbe", rayonInterieurM: 1.5, sens: "gauche",
+      gardeCorps: { cote: "deux", hauteurM: 1 } },pose,1));
+    const vue = ok(projeterEscalierF10(r.modele,r.occurrence,"section"));
+    const axe = Object.values(contexte(r.modele,r.occurrence).occurrences).find(o => !vue.solides.includes(o.id))!;
+    const masque = masquerEntites(r.modele,[axe.id],{ dans: r.occurrence }).modele;
+    expect(contexte(masque,r.occurrence).occurrences[axe.id]!.masquee).toBe(true);
+    expect(projeterEscalierF10(masque,r.occurrence,"section")).toEqual(vue);
   });
 });
