@@ -74,6 +74,7 @@ import {
   rapportExport,
   rapportImportMaillages,
   rapportImportStep,
+  uniteStepAvecFacteur,
   sommetsColles,
   texteCoordonnee,
   texteRapport,
@@ -18034,7 +18035,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 {...(lectureFbxEnCours || lectureStepEnCours ? { annulerLecture: () => attenteFabricant.current?.() } : {})}
                 lectureStep={lectureStepEnCours}
                 {...(luFabricant?.step ? { step: {
-                  uniteSource: luFabricant.step.uniteSource.libelle,
+                  uniteSource: uniteStepAvecFacteur(luFabricant.step.uniteSource),
                   uniteConfirmee: uniteStepConfirmee,
                   onConfirmation: confirmerUniteStep,
                   chemins: luFabricant.step.chemins,

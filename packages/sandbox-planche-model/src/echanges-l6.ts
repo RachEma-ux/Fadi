@@ -116,6 +116,14 @@ export function rapportImportMaillages(format: "obj" | "stl" | "ifc", fichier: s
   return { sens: "import", format, fichier, date, lignes: [ligne("objets", r.objets, 0, 0, 0), ligne("triangles", r.triangles, r.ignores)], nonLues: [] };
 }
 
+/**
+ * F15.3 : libellé de l'unité STEP suivi de son facteur en mètres, pour que deux unités de même nom (deux FOOT de facteurs
+ * distincts) restent discernables à la confirmation et au rapport (revue Codex C).
+ */
+export function uniteStepAvecFacteur(u: { readonly libelle: string; readonly metresParUnite: number }): string {
+  return `${u.libelle} (1 ${u.libelle} = ${Number(u.metresParUnite.toPrecision(12))} m)`;
+}
+
 /** F15.3 : bilan de la représentation maillée associée à la référence privée STEP. */
 export function rapportImportStep(
   fichier: string,
@@ -128,7 +136,7 @@ export function rapportImportStep(
     format: "step",
     fichier,
     date,
-    unite: step.uniteSource.libelle,
+    unite: uniteStepAvecFacteur(step.uniteSource),
     repere: "Planche, mètres, Z vers le haut",
     lignes: [
       ligne("objets", resultat.objets, null, null, step.ignores.length),
