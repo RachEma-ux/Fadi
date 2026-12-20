@@ -8131,6 +8131,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const referenceChoisie = referencesListe.find((r) => r.id === referenceChoisieEtat) ?? referencesListe[0] ?? null;
   const [erreurReference, setErreurReference] = useState<string | null>(null);
   const [noteReference, setNoteReference] = useState<string | null>(null);
+  // C5 groupe 1 (056) : commandes du registre « Repérer les écarts » et « Pièce de visa », traitées par le panneau.
+  const [demandeVisa, setDemandeVisa] = useState<{ id: "reperer-ecarts-visa" | "piece-visa"; n: number } | null>(null);
+  const [pieceVisaModele, setPieceVisaModele] = useState<Modele | null>(null);
   const [uniteReference, setUniteReference] = useState<UniteReference>("m");
   /** Triangles relus de chaque fichier (unité du fichier), par empreinte ; « lecture » / « introuvable » sinon. */
   // Clé du cache : empreinte et axe vertical choisi, les positions relues portant déjà la conversion d'axe (un même
@@ -8173,7 +8176,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const occs = sel.filter((id) => m.racine.occurrences[id]);
     return occs.length > 0 && occs.length === sel.length ? occs : [];
   };
-  const disponibiliteCommandeReference = (id: IdCommandeReference) => disponibiliteReference(id, { reference: referenceChoisie !== null, chargee: referenceChoisie !== null && etatsReferences[referenceChoisie.id] === "chargee", lecture: readOnly, objets: objetsAExtraire().length > 0 });
+  const disponibiliteCommandeReference = (id: IdCommandeReference) => disponibiliteReference(id, { reference: referenceChoisie !== null, chargee: referenceChoisie !== null && etatsReferences[referenceChoisie.id] === "chargee", lecture: readOnly, objets: objetsAExtraire().length > 0,
+    maillage: referenceChoisie !== null && !estNuage(referenceChoisie) && typeof fichiersReferences[cleFichierReference(referenceChoisie)] === "object",
+    pieceVisa: pieceVisaModele !== null && pieceVisaModele === hist.present.modele });
   const operationReference = (r: ResultatReference, libelle: string, message: string | null): void => {
     if (!r.ok) return setErreurReference(t(`planche.references.erreur.${r.erreur}`));
     setErreurReference(null);
@@ -8285,6 +8290,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "references") return setPanneau("references");
     if (!disponibiliteCommandeReference(id).disponible) return;
     setPanneau("references");
+    if (id === "reperer-ecarts-visa" || id === "piece-visa") return setDemandeVisa({ id, n: Date.now() });
     if (id === "reference-planche") return ouvrirChoixPlanche();
     if (id === "extraire-planche-liee") return demanderNomExtrait();
     if (id === "recharger-reference" && referenceChoisie?.source) return void rechargerPlancheReference(referenceChoisie);
@@ -18923,11 +18929,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   const f = referenceChoisie && fichiersReferences[cleFichierReference(referenceChoisie)];
                   return f && typeof f === "object" ? f.positions : undefined;
                 })()}
-                reperer={piece => setRecolement(piece && {
+                demande={demandeVisa} traitee={() => setDemandeVisa(null)}
+                reperer={piece => (setPieceVisaModele(piece ? hist.present.modele : null), setRecolement(piece && {
                   modele: hist.present.modele, reference: piece.partenaire.id, tolerance: piece.tolerance,
                   resultat: { points: piece.distances.length, max: piece.max, moyen: piece.moyen, horsTolerance: piece.horsTolerance },
                   points: piece.distances.filter(d => d.depassement).map(d => ({ x: d.local[0]!, y: d.local[1]!, z: d.local[2]! })),
-                })}
+                }))}
                 appliquer={modele => {
                   const message = t("planche.references.court.references");
                   if (!readOnly) operer(message, () => ({ modele, message }));
@@ -19258,19 +19265,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "locaux" && logementC3 && (
-              <LogementC3 commande={logementC3} ouvrir={setLogementC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+              <LogementC3 key={indexPlanches.courante} commande={logementC3} ouvrir={setLogementC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(logementC3 === "unite-de-vie" ? "planche.locaux.unite-de-vie" : "planche.locaux.cheminement-accessible");
                 if (!readOnly) operer(message, () => ({ modele, message }));
               }} />
             )}
             {panneau === "locaux" && programmeC3 && (
-              <ProgrammeC3 commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+              <ProgrammeC3 key={indexPlanches.courante} commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t(programmeC3 === "hauteurs-libres" ? "planche.locaux.hauteurs-libres" : "planche.locaux.fiche-programme");
                 if (!readOnly) operer(message, () => ({ modele, message }));
               }} />
             )}
             {panneau === "locaux" && surfacesC3 !== null && (
-              <SurfacesC3 plancheId={indexPlanches.courante} onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+              <SurfacesC3 key={indexPlanches.courante} plancheId={indexPlanches.courante} onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t("planche.locaux.surfaces");
                 if (!readOnly) operer(message, () => ({ modele, message }));
               }} />

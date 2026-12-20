@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   entreeCommande, comparerSeancesC5, confirmerLocalC5, conserverSeanceC5, deciderSeanceC5, grilleVisiteC5,
   lireNombreSaisi, observerLocalC5, pieceVisaC5, referencesDe, releverSeanceC5, seancesC5,
@@ -13,7 +13,11 @@ interface Props extends Projet {
   choisir:(id:string)=>void;
   positions?:Float32Array|undefined;
   reperer:(piece:NonNullable<ReturnType<typeof pieceVisaC5>>|null)=>void;
+  /** Commande du registre lancée par son raccourci (Maj+I, J ou Q), traitée une fois par le panneau. */
+  demande?:{id:"reperer-ecarts-visa"|"piece-visa";n:number}|null;
+  traitee?:()=>void;
 }
+const toucheDe=(id:string)=>entreeCommande(id).raccourci?.split(", ").at(-1) ?? "";
 const absent="Non évalué";
 const echec="Enregistrement impossible. Vérifier les données et la capacité du dessin.";
 function exporter(nom:string,x:unknown) {
@@ -24,7 +28,7 @@ function exporter(nom:string,x:unknown) {
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
-function Visa({modele,reference,positions,reperer,choisir}:Props) {
+function Visa({modele,reference,positions,reperer,choisir,demande,traitee}:Props) {
   const [texte,saisir]=useState(reference?.tolerance?.toString()??"");
   const [source,citer]=useState("");
   const [controle,poser]=useState<{modele:Modele;piece:ReturnType<typeof pieceVisaC5>}|null>(null);
@@ -37,6 +41,15 @@ function Visa({modele,reference,positions,reperer,choisir}:Props) {
     poser({modele,piece:resultat});
     reperer(resultat);
   }
+  const reperable=!!positions && !!reference && !reference.nuage;
+  useEffect(()=>{
+    if (!demande) return;
+    traitee?.();
+    if (demande.id==="reperer-ecarts-visa") { if (reperable) verifier(); }
+    else if (piece) exporter("visa",piece);
+  // La demande est consommée une seule fois (traitee la remet à null).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[demande]);
   return <section>
     <h4>Écarts pour le visa</h4>
     <label>Maquette partenaire<select disabled={!reference} value={reference?.id??""} onChange={e=>{effacer();choisir(e.target.value);}}>
@@ -52,8 +65,10 @@ function Visa({modele,reference,positions,reperer,choisir}:Props) {
     <p>Sans tolérance sourcée, aucun dépassement n’est jugé.</p>
     {reference && (!positions || reference.nuage) && <p>Maillage de référence indisponible</p>}
     {controle && !piece && <p role="status">{controle.modele!==modele?"Dessin modifié, refaire le contrôle":"Aucun point ou triangle exploitable"}</p>}
-    <button type="button" disabled={!positions || !reference || !!reference.nuage} onClick={verifier}>Repérer les écarts</button>
-    <button type="button" disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>Préparer la pièce de visa</button>
+    <button type="button" data-planche-commande="reperer-ecarts-visa" disabled={!reperable} onClick={verifier}>
+      <Pictogramme picto={entreeCommande("reperer-ecarts-visa").pictogramme}/>Repérer les écarts<kbd>{toucheDe("reperer-ecarts-visa")}</kbd></button>
+    <button type="button" data-planche-commande="piece-visa" disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>
+      <Pictogramme picto={entreeCommande("piece-visa").pictogramme}/>Préparer la pièce de visa<kbd>{toucheDe("piece-visa")}</kbd></button>
     {piece && <details><summary>Distances par point</summary>
       {piece.distances.map(d=><p key={d.point}>{d.local.join(", ")} m / {d.distance} m / {d.depassement===null?absent:d.depassement?"Hors tolérance":"Dans la tolérance"}</p>)}
     </details>}

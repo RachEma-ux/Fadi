@@ -594,6 +594,9 @@ const commandes: EntreeSandbox[] = [
   c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
   c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
   c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Cas 4, C5 groupe 1 (056, revue Codex de #836) : écarts pour le visa et pièce de visa, porte Échanges (Maj+I, J et Q).
+  c("reperer-ecarts-visa", "reference", "viewfinder", "Ctrl+Maj+Espace, Maj+I, J", "panneau-references", true),
+  c("piece-visa", "reference", "certificate", "Ctrl+Maj+Espace, Maj+I, Q", "panneau-references", true),
   // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
   c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
   c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),
