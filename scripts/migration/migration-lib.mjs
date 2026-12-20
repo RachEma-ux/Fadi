@@ -32,6 +32,7 @@ export const CLASSES_ATELIER = Object.freeze([
   'trame', 'plaque', 'assemblage-structurel', 'soudure', 'armature', 'coulage', 'element-bois', 'ossature', 'panneau-clt',
   'assemblage-bois', 'tole', 'segment-reseau', 'raccord-reseau', 'vanne', 'equipement-reseau', 'support-reseau', 'plafond',
   'coque', 'rampe', 'echelle', 'mur-rideau', 'terrain', 'reservation', 'installation-chantier', 'surface-libre',
+  'noyau:ascenseur',
 ]);
 /** Formes d'esquisse (packages/atelier-model/src/modele.ts, `FormeEsquisse`). */
 export const FORMES_ESQUISSE = Object.freeze(['ligne', 'polyligne', 'arc', 'cercle', 'rectangle', 'polygone', 'spline', 'construction', 'hachure', 'ellipse']);
