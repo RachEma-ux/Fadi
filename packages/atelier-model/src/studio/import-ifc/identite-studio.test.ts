@@ -315,3 +315,21 @@ it.each(["pset|structure|p1", "rel-pset|structure|p1", "pset|ladder|e1", "rel-ps
     verifierGuidDuFichier(exportStudioIfc(relue, meta));
   },
 );
+
+it("refuse un StudioId natif égal à la clé dérivée d'un produit converti par le même import (P2 Codex #843)", () => {
+  const source = temoinArchitectureQ11();
+  const doc = validateStudioDocument({ ...source, architecture: [...source.architecture ?? [],
+    { id: "slab1", type: "slab", contour: [{ x: 20, y: 0 }, { x: 26, y: 0 }, { x: 26, y: 5 }, { x: 20, y: 5 }], thickness: 0.2, base: 3 }] });
+  const ifc = exportStudioIfc(doc, META_IFC_Q11);
+  const dalle = [...lireStep(ifc).entites.values()].find(e => e.type === "IFCSLAB")?.attrs[0];
+  expect(dalle?.t).toBe("str");
+  const cle = "pset|solid|ifc-" + (dalle?.t === "str" ? dalle.v : "");
+  const lignes = ifc.split("\n").map(l => /^#\d+=IFCPROPERTYSINGLEVALUE\('StudioId'/.test(l) ? l.replace("'mur-p118'", `'${cle}'`) : l);
+  expect(lignes.join("\n")).not.toBe(ifc);
+  let copie = newStudioDocument("q11-collision-prisme");
+  for (const lot of lotsDeCommandes(lireIfcStudio(lignes.join("\n")).commandes)) copie = applyStudioCommands(copie, lot);
+  expect((copie.architecture ?? []).some(o => o.id === cle)).toBe(false);
+  expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcWall")?.detail).toMatch(/GlobalId dérivé/);
+  const ids = [...lireStep(exportStudioIfc(copie, META_IFC_Q11)).entites.values()].flatMap(e => e.attrs[0]?.t === "str" && /^[0-9A-Za-z_$]{22}$/.test(e.attrs[0].v) ? [e.attrs[0].v] : []);
+  expect(new Set(ids).size).toBe(ids.length);
+});

@@ -131,6 +131,19 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     reservees.add("composant|" + o.id); reservees.add("pset|composant|" + o.id); reservees.add("rel-type|" + o.id);
   }
   const collisions = new Set<number>();
+  // Identifiants que cet import peut attribuer aux produits convertis (prismes, objets, non natifs) :
+  // `ifc-<GlobalId>` ou `ifc-<n° d'entité>`, suffixés `-k` si déjà pris. Une clé native qui serait la
+  // clé dérivée d'un tel identifiant (`pset|solid|ifc-…`) entrerait en collision au réexport.
+  const generable = (id: string): boolean => {
+    const m = /^ifc-([^-]+)(?:-\d+)?$/.exec(id);
+    if (!m) return false;
+    const base = m[1]!;
+    return guidComptes.has(base) || (/^\d+$/.test(base) && f.entites.has(Number(base)));
+  };
+  const deriveDUnProduitConverti = (k: string): boolean => {
+    const i = k.lastIndexOf("|");
+    return i >= 0 && generable(k.slice(i + 1));
+  };
   const ajouterCle = (k: string, n: number) => {
     if (reservees.has(k)) collisions.add(n);
     const precedent = cles.get(k);
@@ -154,7 +167,10 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     objets.set(e.n, v);
     const propre = v?.etiquettes.get("StudioId");
     if (idValide(propre)) {
-      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
+      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : "opening", v?.etiquettes.get("DeclaredKind"))) {
+        if (deriveDUnProduitConverti(k)) collisions.add(e.n);
+        ajouterCle(k, e.n);
+      }
     }
     for (const jeu of j) {
       const id = (v ?? valeurs(f, jeu.jeu))?.etiquettes.get("StudioId");
