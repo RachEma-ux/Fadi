@@ -95,9 +95,14 @@ try {
   const apercu = panneau.locator("[data-chiffrage-apercu]");
   await apercu.getByText(/138[,.]00\s*CHF/).first().waitFor();
   const partager = apercu.getByRole("button", { name: langue === "en" ? "Share this estimate" : "Partager cet estimatif", exact: true });
-  await apercu.getByRole("checkbox").waitFor();
-  assert.equal(await apercu.getByRole("checkbox").isChecked(), false);
+  // Publication classée fermée de bout en bout (revue Codex C #835) : ni case de confirmation, bouton inactif, motif affiché.
+  await apercu.locator("[data-chiffrage-classe-desactive]").waitFor();
+  assert.equal((await apercu.locator("[data-chiffrage-classe-desactive]").textContent()).trim(), langue === "en"
+    ? "Sharing a classified estimate is disabled until its activation is decided."
+    : "Partage de l'estimatif classé désactivé, en attente de la décision d'activation.");
+  assert.equal(await apercu.getByRole("checkbox").count(), 0);
   assert.equal(await partager.isDisabled(), true);
+  await partager.click({ force: true }).catch(() => {});
   assert.deepEqual(await apercu.locator('dt[translate="no"]').allTextContents(), ["Bois"]);
   assert.deepEqual(await apercu.locator('strong > span[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
   assert.equal(controle, 1); assert.equal(previsualisations, 1);

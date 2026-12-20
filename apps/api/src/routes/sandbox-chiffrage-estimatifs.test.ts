@@ -190,11 +190,10 @@ it("F11.4 : exige la catégorie entière et ne reçoit ni unité, ni code, ni qu
   expect(a.body.vue.calcul).toMatchObject({ total: "138", evalues: 1, nombre: 2 });
   const form = { brouillon: demande, confirmation: true, empreinteApercu: a.body.empreinteApercu };
   expect((await reader.post(e).send(form)).status).toBe(403);
+  // Publication classée fermée jusqu'à la décision d'activation (revue Codex C #835) : refus motivé, rien d'écrit.
   const publie = await owner.post(e).send(form);
-  expect(publie.status).toBe(201);
+  expect(publie.status).toBe(409);
+  expect(publie.body).toEqual({ error: "publication_classee_desactivee" });
   const lu = await reader.get(e);
-  expect(lu.body.estimatifs[0].portee).toBe("metre-classe");
-  expect(lu.body.estimatifs[0].calcul.postes.map((x: { quantite: unknown }) => x.quantite)).toEqual(["120", null]);
-  expect(JSON.stringify(lu.body)).not.toContain("f11-4-classee");
-  expect((await owner.delete(`${e}/${publie.body.estimation.id}`)).status).toBe(204);
+  expect(lu.body.estimatifs).toEqual([]);
 });

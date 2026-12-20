@@ -334,7 +334,9 @@ it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur hi
   expect(empreintePlanche(classe)).toBe(empreinte);
 });
 
-it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur », même après effacement de l'original (couches=%s)", couches => {
+// Après effacement de l'original, la copie d'un mur en couches reste reconnaissable (ses couches) ; celle d'un mur sans
+// couche ne se distingue plus d'une couche détachée et reste sans genre déduit (« non évalué », revue Codex C #835).
+it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur » ; après effacement de l'original, seulement si elle porte ses couches (couches=%s)", couches => {
   const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
     ...(couches ? { couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }] } : {}),
   });
@@ -348,5 +350,22 @@ it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur �
     return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.join("/")).sort();
   };
   expect(murs(avecCopie)).toEqual([original, copie].sort());
-  expect(murs(effacerEntites(avecCopie, [original]).modele)).toEqual([copie]);
+  expect(murs(effacerEntites(avecCopie, [original]).modele)).toEqual(couches ? [copie] : []);
+});
+
+it("F11.4 : les couches d'un mur éclaté ne deviennent pas des murs, copie éclatée comprise (revue Codex C #835)", () => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }],
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const original = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const murs = (m: Modele) => {
+    const inv = inventorierOccurrencesMetrees(m, { portee: "tout" });
+    if (!inv.ok) throw Error("inventaire");
+    return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.join("/")).sort();
+  };
+  expect(murs(eclater(r.modele, original).modele)).toEqual([]);
+  const avecCopie = copier(r.modele, [original], v3(8, 0, 0)).modele;
+  const copie = Object.keys(avecCopie.racine.occurrences).find(x => x !== original)!;
+  expect(murs(eclater(avecCopie, copie).modele)).toEqual([original]);
 });

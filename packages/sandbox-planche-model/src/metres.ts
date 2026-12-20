@@ -608,6 +608,17 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   const murs = new Set<Id>();
   const definitionsMurs = new Set<Id>();
   const estMur = (o: Contexte["occurrences"][Id]) => murs.has(o.id) || definitionsMurs.has(o.definition) || m.definitions[o.definition]?.provenanceMetre === "mur";
+  // Copie d'un mur entier (revue Codex #835) : sa définition est celle d'un mur posé encore présent, ou celle d'un mur
+  // en couches (groupe contenant des couches de provenance mur). Une couche détachée par éclatement garde sa provenance
+  // mais n'est ni l'un ni l'autre : elle ne reçoit pas le genre « mur » (revue Codex C #835, comportement R4).
+  const definitionsMursEntiers = new Set<Id>();
+  const estMurEntier = (definition: Id): boolean => {
+    if (definitionsMursEntiers.has(definition)) return true;
+    const d = m.definitions[definition];
+    if (!d) return false;
+    engager(budget, 1);
+    return Object.values(d.contenu.occurrences).some((x) => m.definitions[x.definition]?.provenanceMetre === "mur" || definitionsMurs.has(x.definition));
+  };
   function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
     const acc = vide();
@@ -644,7 +655,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
     // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur
     // (hors couches d'un mur déjà traversé) porte le genre « mur » (revue Codex #835).
-    const g = genres.get(o.id) ?? (!dansMur && estMur(o) ? "mur" : undefined);
+    const g = genres.get(o.id) ?? (!dansMur && estMur(o) && estMurEntier(o.definition) ? "mur" : undefined);
     objets.push({
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
@@ -658,7 +669,11 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   }
   try {
     genre("mur", m.annotations?.murs);
-    for (const mur of Object.values(m.annotations?.murs ?? {})) murs.add(mur.occurrence);
+    for (const mur of Object.values(m.annotations?.murs ?? {})) {
+      murs.add(mur.occurrence);
+      const o = m.racine.occurrences[mur.occurrence];
+      if (o) definitionsMursEntiers.add(o.definition);
+    }
     for (const id of definitionsNativesMurs(m, n => engager(budget, n))) definitionsMurs.add(id);
     let parent = m.racine;
     let sousMur = false;

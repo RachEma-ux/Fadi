@@ -123,6 +123,9 @@ sandboxChiffrageEstimatifsRouter.post("/", async (req, res) => {
   if (!(await projectOr404(req, res, "modify"))) return;
   const form = partage.safeParse(req.body);
   if (!form.success) return invalide(res);
+  // F11.4 : le chiffrage classé se calcule et s'aperçoit, mais sa publication reste fermée jusqu'à la décision
+  // d'activation (revue Codex C #835) ; refus avec motif, rien n'est écrit.
+  if (form.data.brouillon.portee === "metre-classe") return void res.status(409).json({ error: "publication_classee_desactivee" });
   const auteur = req.user!.id;
   const p = identifiantProjet(req);
   const b = form.data.brouillon;

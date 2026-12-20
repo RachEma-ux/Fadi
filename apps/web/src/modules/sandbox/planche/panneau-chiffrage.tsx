@@ -38,7 +38,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(valeur), ...(signal ? { signal } : {}),
 });
 const MSG_ERREUR: Record<string, string> = {
-  planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible",
+  planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible", publication_classee_desactivee: "publication-classee-desactivee",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
   "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
@@ -252,7 +252,11 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       {apercu && <div className="chiffrage-carte" data-chiffrage-apercu="">
         <h3>{mot("avant-partage")}</h3><p>{mot("perimetre-partage")}</p>
         <Calcul vue={apercu.vue} />
-        {ecrit && <>
+        {ecrit && portee === "metre-classe" && <>
+          <p className="chiffrage-avis" data-chiffrage-classe-desactive="">{mot("publication-classee-desactivee")}</p>
+          <button type="button" disabled>{mot("partager")}</button>
+        </>}
+        {ecrit && portee !== "metre-classe" && <>
           <label className="chiffrage-case"><input type="checkbox" checked={confirme} disabled={charge} onChange={e => setConfirme(e.target.checked)} />{mot("confirmer")}</label>
           <button type="button" disabled={!confirme || charge || !brouillon} onClick={() => { if (!brouillon) return; void action(async () => {
             await post(base + "/estimatifs", { brouillon, confirmation: true, empreinteApercu: apercu.empreinteApercu });
