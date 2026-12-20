@@ -1266,6 +1266,9 @@ export interface CommandeVisionneuse {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
+/** A12 : Visite virtuelle (extension « Visite virtuelle »), une liste comme les autres familles (registre-interface). */
+export const COMMANDES_VISITE = (["visite-virtuelle"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: "commande.visite-virtuelle" as CleMessage }));
+
 export const COMMANDES_VISIONNEUSE: readonly CommandeVisionneuse[] = (["visionneuse", "exporter-visionneuse"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.visionneuse.${id}` as CleMessage, court: `planche.visionneuse.court.${id}` as CleMessage }));
 
 export function disponibiliteVisionneuse(id: IdCommandeVisionneuse, s: { readonly nonVide: boolean }): Disponibilite {

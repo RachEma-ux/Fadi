@@ -38,6 +38,8 @@ export interface DemandeEnsoleillement {
 export interface FaceEnsoleillee {
   readonly cle: string;
   readonly objet: string | null;
+  /** Géométrie de la face effectivement lue, en coordonnées du modèle au départ du calcul. */
+  readonly repere: Pick<FaceAnalyse, "exterieur" | "trous" | "normale">;
   /** Azimut de la normale (degrés depuis le nord vrai, sens horaire) ; `null` pour une face horizontale. */
   readonly orientation: number | null;
   /** Inclinaison de la face sur l'horizontale (0 = horizontale vers le haut, 90 = verticale). */
@@ -55,7 +57,11 @@ export interface ResultatEnsoleillement {
   /** Heures ensoleillées de chaque point, face par face (même ordre que `faces`). */
   readonly valeurs: readonly (readonly number[])[];
   readonly grille: readonly (readonly PointAnalyse[])[];
+  /** Pas de la grille en mètres utilisé pour chacun des points. */
+  readonly pas: number;
   readonly periode: PeriodeAnalyse;
+  /** Année du calcul, pour rattacher la période au calendrier utilisé. */
+  readonly annee: number;
   /** Jours de la période (moyenne par jour = heures / jours) et jours effectivement calculés. */
   readonly jours: number;
   readonly joursCalcules: number;
@@ -88,6 +94,18 @@ const orientationDe = (n: { x: number; y: number; z: number }, nord: number): nu
   return ((a % 360) + 360) % 360;
 };
 
+export const inclinaisonEnsoleillement = (normale: FaceAnalyse["normale"]): number =>
+  Math.acos(Math.max(-1, Math.min(1, normale.z))) / RAD;
+
+/** Résumé des durées d'une face. Chaque point pèse l'aire qu'il représente. */
+export function resumerHeuresEnsoleillement(points: readonly PointAnalyse[], valeurs: readonly number[]): Pick<FaceEnsoleillee, "moyenne" | "min" | "max"> {
+  const aire = points.reduce((s, p) => s + p.aire, 0);
+  const moyenne = aire > 0
+    ? points.reduce((s, p, i) => s + p.aire * valeurs[i]!, 0) / aire
+    : valeurs.reduce((s, v) => s + v, 0) / Math.max(1, valeurs.length);
+  return { moyenne, min: valeurs.length ? Math.min(...valeurs) : 0, max: valeurs.length ? Math.max(...valeurs) : 0 };
+}
+
 /** Avancement d'un calcul découpé : points faits sur le total. */
 export interface AvancementEnsoleillement {
   readonly faits: number;
@@ -99,18 +117,25 @@ export interface AvancementEnsoleillement {
  * tout moment ; un résultat n'existe qu'à la fin, jamais partiel.
  */
 export function* calculerEnsoleillement(d: DemandeEnsoleillement): Generator<AvancementEnsoleillement, { readonly ok: true; readonly resultat: ResultatEnsoleillement } | { readonly ok: false; readonly refus: RefusEnsoleillement; readonly total?: number }, void> {
-  const prep = preparerEnsoleillement(d);
+  // La grille, les instants et le résumé utilisent la même copie des faces et de la période.
+  const facesCalculees = structuredClone(d.faces);
+  const periode = structuredClone(d.periode);
+  const lieu = d.lieu ? { ...d.lieu } : null;
+  const pas = d.pas;
+  const maillages = d.maillages.map((m) => ({ positions: [...m.positions], triangles: [...m.triangles] }));
+  const prep = preparerEnsoleillement({ faces: facesCalculees, maillages, periode, lieu, pas });
   if (!prep.ok) return prep;
-  const nord = d.lieu!.nord ?? 0;
+  const annee = lieu!.annee;
+  const nord = lieu!.nord ?? 0;
   const valeurs: number[][] = [];
   let faits = 0;
-  for (let i = 0; i < d.faces.length; i++) {
-    const f = d.faces[i]!;
+  for (let i = 0; i < facesCalculees.length; i++) {
+    const f = facesCalculees[i]!;
     // Instants où le soleil est devant la face : le même pour tous ses points (face plane).
     const devant = prep.instants.filter((t) => dot(t.direction, f.normale) > 1e-9);
     const liste: number[] = [];
     for (const p of prep.grille[i]!) {
-      const s = silhouetteMasques(p.position, d.maillages, nord);
+      const s = silhouetteMasques(p.position, maillages, nord);
       let h = 0;
       for (const t of devant) if (!estMasque(s, t.azimut, t.hauteur)) h += t.heures;
       liste.push(h);
@@ -119,26 +144,22 @@ export function* calculerEnsoleillement(d: DemandeEnsoleillement): Generator<Ava
     }
     valeurs.push(liste);
   }
-  const faces: FaceEnsoleillee[] = d.faces.map((f, i) => {
+  const faces: FaceEnsoleillee[] = facesCalculees.map((f, i) => {
     const vs = valeurs[i]!;
-    const pts = prep.grille[i]!;
-    const aire = pts.reduce((s, p) => s + p.aire, 0);
-    const moyenne = aire > 0 ? pts.reduce((s, p, k) => s + p.aire * vs[k]!, 0) / aire : vs.reduce((s, v) => s + v, 0) / Math.max(1, vs.length);
     return {
       cle: f.cle,
       objet: f.objet,
+      repere: { exterieur: f.exterieur, trous: f.trous, normale: f.normale },
       orientation: orientationDe(f.normale, nord),
-      inclinaison: Math.acos(Math.max(-1, Math.min(1, f.normale.z))) / RAD,
+      inclinaison: inclinaisonEnsoleillement(f.normale),
       aire: f.aire,
       points: vs.length,
-      moyenne,
-      min: vs.length ? Math.min(...vs) : 0,
-      max: vs.length ? Math.max(...vs) : 0,
+      ...resumerHeuresEnsoleillement(prep.grille[i]!, vs),
     };
   });
   return {
     ok: true,
-    resultat: { faces, valeurs, grille: prep.grille, periode: d.periode, jours: prep.jours, joursCalcules: prep.joursCalcules, legale: prep.legale, hypotheses: HYPOTHESES_ENSOLEILLEMENT, conformite: "non-evaluee" },
+    resultat: { faces, valeurs, grille: prep.grille, pas, periode, annee, jours: prep.jours, joursCalcules: prep.joursCalcules, legale: prep.legale, hypotheses: HYPOTHESES_ENSOLEILLEMENT, conformite: "non-evaluee" },
   };
 }
 
