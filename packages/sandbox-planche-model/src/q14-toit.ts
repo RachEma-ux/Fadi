@@ -151,10 +151,12 @@ export function admettreToitsQ14(contenu: string): AdmissionToitsQ14 {
   for (const toit of tous.filter((x) => x.type === "IFCROOF")) {
     const globalId = texte(toit.args[0]);
     const jeux = jeuxDe(entites, definitions, toit.id);
-    const identite = [...jeux].filter(([nom]) => JEUX_IDENTITE.has(nom)).map(([, p]) => p.get("Identifiant")).find((v) => typeof v === "string" && v.length > 0);
-    const idMetier = typeof identite === "string" ? identite : null;
+    // Fadi_Identite et le jeu toiture peuvent porter tous deux « Identifiant » : deux valeurs distinctes = refus, jamais la première en silence.
+    const identites = [...new Set([...jeux].filter(([nom]) => JEUX_IDENTITE.has(nom)).map(([, p]) => p.get("Identifiant")).filter((v): v is string => typeof v === "string" && v.length > 0))];
+    const idMetier = identites[0] ?? null;
     const refus = (motif: MotifRefusToitQ14): ToitRefuseQ14 => ({ etat: "refuse", globalId, idMetier, motif });
     if (globalId === null || idMetier === null) { brut.push(refus("identifiant-absent")); continue; }
+    if (identites.length > 1) { brut.push(refus("identifiant-double")); continue; }
     // Composition : relation d'agrégation attestée, ou corps propre.
     const rels = agregats.get(toit.id) ?? [];
     let composition: ToitAdmisQ14["composition"];

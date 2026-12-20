@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { admettreToitsQ14, NON_EVALUE_Q14, type ToitAdmisQ14 } from "./q14-toit.js";
+import { admettreToitsQ14, JEU_TOITURE_Q14, NON_EVALUE_Q14, type ToitAdmisQ14 } from "./q14-toit.js";
 
 /**
  * Fichiers STEP synthétiques (pas P.118) : la forme d'écriture de l'Atelier (IfcRoof → IfcRelAggregates → IfcSlab,
@@ -15,6 +15,7 @@ interface Toit {
   readonly pan?: "IFCSLAB" | "IFCBEAM";
   readonly etages?: number[];
   readonly gidPan?: string;
+  readonly idToiture?: string;
 }
 
 function fichier(toits: readonly Toit[]): string {
@@ -41,6 +42,11 @@ function fichier(toits: readonly Toit[]): string {
       l.push(`#${b + 12}=IFCPROPERTYSINGLEVALUE('Identifiant',$,IFCIDENTIFIER('${t.id ?? `T-${t.n}`}'),$);`);
       l.push(`#${b + 13}=IFCPROPERTYSET('${G(b + 13)}',$,'Fadi_Identite',$,(#${b + 12}));`);
       l.push(`#${b + 14}=IFCRELDEFINESBYPROPERTIES('${G(b + 14)}',$,$,$,(#${b + 10}),#${b + 13});`);
+    }
+    if (t.idToiture !== undefined) {
+      l.push(`#${b + 15}=IFCPROPERTYSINGLEVALUE('Identifiant',$,IFCIDENTIFIER('${t.idToiture}'),$);`);
+      l.push(`#${b + 16}=IFCPROPERTYSET('${G(b + 16)}',$,'${JEU_TOITURE_Q14}',$,(#${b + 15}));`);
+      l.push(`#${b + 17}=IFCRELDEFINESBYPROPERTIES('${G(b + 17)}',$,$,$,(#${b + 10}),#${b + 16});`);
     }
     for (const e of t.etages ?? [1]) contenus.get(e)!.push(b + 10);
   }
@@ -77,6 +83,11 @@ describe("Q14a · admission des toits IFC", () => {
   it("identifiant métier recyclé : les deux toits sont refusés ; GlobalId en collision : refusé", () => {
     expect(admis(fichier([{ n: 1, id: "X" }, { n: 2, id: "X" }])).map((x) => x.etat === "refuse" && x.motif)).toEqual(["identifiant-double", "identifiant-double"]);
     expect(admis(fichier([{ n: 1, gidPan: G(9001) }]))[0]).toMatchObject({ etat: "refuse", motif: "globalid-double" });
+  });
+
+  it("Fadi_Identite et le jeu toiture portent deux identifiants différents : refusé, aucun des deux retenu en silence", () => {
+    expect(admis(fichier([{ n: 1, id: "EX-A", idToiture: "EX-B" }]))[0]).toMatchObject({ etat: "refuse", motif: "identifiant-double", idMetier: "EX-A" });
+    expect(admis(fichier([{ n: 1, id: "EX-A", idToiture: "EX-A" }]))[0]).toMatchObject({ etat: "admis", idMetier: "EX-A" });
   });
 
   it("niveau absent ou contradictoire (deux étages) : refusé, jamais deviné par l'altitude", () => {
