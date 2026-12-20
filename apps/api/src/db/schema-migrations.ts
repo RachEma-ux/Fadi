@@ -199,6 +199,16 @@ async function appliquerFichier(client: PoolClient, f: FichierMigration, proprie
   }
 }
 
+/** Le socle gelé réinstalle le CHECK historique en deux instructions. Après 0058,
+ * conserver la contrainte en place, y compris son état de validation. Le journal
+ * garde l'empreinte du fichier complet. Les autres instructions restent intactes. */
+export function soclePourRejeu(sql: string, versions: ReadonlySet<string>): string {
+  if (!versions.has("0058")) return sql;
+  const retrait = "ALTER TABLE geodata_valeurs DROP CONSTRAINT IF EXISTS geodata_valeurs_motif_absence_check;";
+  const historique = "ALTER TABLE geodata_valeurs ADD CONSTRAINT geodata_valeurs_motif_absence_check CHECK (motif_absence IN ('non-publiee', 'secret-statistique', 'hors-couverture', 'non-appariee', 'non-comparable', 'non-evaluee', 'sans-objet'));";
+  return sql.replace(retrait + "\n" + historique, "").replace(retrait + "\r\n" + historique, "");
+}
+
 /**
  * Amène la base au dernier état : base de départ si nouvelle ou changée, puis migrations numérotées manquantes.
  * Lève sans rien marquer comme appliqué si une étape échoue.
@@ -221,7 +231,7 @@ export async function migrer(pool: Pool, o: Options): Promise<RapportMigration> 
       if (faites.get(VERSION_BASE) !== empreinteBase) {
         log({ level: "info", message: faites.has(VERSION_BASE) ? "migration : init.sql a changé, base de départ rejouée" : "migration : base de départ (init.sql) appliquée" });
         const base = await (o.appliquerBase ?? ((c: PoolClient, sql: string) =>
-          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, o.baseSql);
+          appliquerSchemaClient(c, sql, process.env, (m) => log({ level: "warn", message: m }), o.sleep)))(client, soclePourRejeu(o.baseSql, new Set(faites.keys())));
         if (base) rapport.base = base;
         await client.query(
           `INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, 'init', $2)

@@ -633,7 +633,7 @@ def ecrire(sortie, cle, couche_titre, niveau, entites, desc, sources, lignes, co
             "url": None,
             "fichier": f"donnees/{cle}.geojson",
             "empreinte": hashlib.sha256(octets).hexdigest(),
-            "tableau": {"fichier": f"donnees/{cle}.csv", "empreinte": hashlib.sha256(tab).hexdigest(), "signes": {"…": "sans-objet", ".": "non-publiee", "_": "sans-objet", SIGNE_VIDE: "non-publiee"}},
+            "tableau": {"fichier": f"donnees/{cle}.csv", "empreinte": hashlib.sha256(tab).hexdigest(), "signes": {"…": "sans-objet", ".": "indisponible" if niveau == "communes" else "non-publiee", "_": "sans-objet", SIGNE_VIDE: "non-publiee"}},
             "periode": "Recensement de septembre 2024",
             "licence": "Valeurs : Creative Commons Attribution 4.0 (CC BY 4.0, CGU du HCP v1.0 § 3) ; contours : " + lic_contours,
             "attribution": "HCP, RGPH 2024 (CC BY 4.0), données retraitées ; " + attr_contours,
