@@ -122,6 +122,7 @@ export function PanneauPlanDeVol({
   onAjouter,
   onFermerAjout,
   signalements = [],
+  confirmationRecalcul = null,
 }: {
   lignes: readonly LignePlanDeVol[];
   courant: number | null;
@@ -144,6 +145,8 @@ export function PanneauPlanDeVol({
   onFermerAjout?: () => void;
   /** Signalements du designer (champ de la scène différent du vol), un par ligne. */
   signalements?: readonly string[];
+  /** Confirmation en ligne de « Recalculer » quand des scènes ajoutées seraient retirées (A16a) ; `null` = aucune. */
+  confirmationRecalcul?: { readonly texte: string; readonly onConfirmer: () => void; readonly onAnnuler: () => void } | null;
 }) {
   const liste = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -202,6 +205,17 @@ export function PanneauPlanDeVol({
         ))}
       {avertissement && <p className="inspecteur-aide planche-plan-de-vol-avertissement" role="status" data-planche-vol-avertissement>{avertissement}</p>}
       {!lecture && <p className="inspecteur-aide" data-planche-vol-sautes>{sautes}</p>}
+      {!lecture && confirmationRecalcul && (
+        <div className="planche-menu-volet" role="group" aria-label={confirmationRecalcul.texte} data-planche-vol-recalcul-confirmation>
+          <p>{confirmationRecalcul.texte}</p>
+          <button type="button" className="est-danger" onClick={confirmationRecalcul.onConfirmer} data-planche-vol-recalcul-confirmer>
+            {t("planche.vol.recalculer.confirmer.oui")}
+          </button>{" "}
+          <button type="button" onClick={confirmationRecalcul.onAnnuler} data-planche-vol-recalcul-annuler>
+            {t("planche.vol.recalculer.confirmer.non")}
+          </button>
+        </div>
+      )}
       <div className="planche-debit-barre planche-plan-de-vol-barre" role="toolbar" aria-label={t("planche.vol.barre")}>
         {lecture ? (
           <>
