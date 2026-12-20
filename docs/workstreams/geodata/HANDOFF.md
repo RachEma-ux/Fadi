@@ -24,6 +24,12 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   motifs et mappage HCP alignés sur le code. Backlog SRC-6b.2 à .5 toujours bloqué (banc autorisé, porte Q). Prochaine
   action : désigner et autoriser le banc, puis jouer les scénarios.
 
+- **G25 (20 décembre 2026)** : branche locale `claude/project-thread-g25` sur `465f026c`, livrée en patch. Enveloppe de
+  site G25 renommée `geodata.enveloppe-site/1` (`contrats.ts`) ; `geodata.reference-site/2` reste à Studio 05
+  (`reference-etude.ts`, constante `FORMAT_REFERENCE_SITE_ETUDE`) ; `FORMAT_PLAN_ZONE` centralisé. Garde
+  `packages/geodata-model/src/formats-contrats.test.ts`. Prochaine action : aligner K1 (fiche `K1-CLOTURE.md`, branche de
+  regroupement) à l'intégration ; producteur serveur de l'enveloppe hors lot. [Fiche](G25-CONTRAT-SITE.md)
+
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
   retenable), chaque référence réévaluée à la lecture (consultable, instruction, indisponible, obsolète, révoquée, sans

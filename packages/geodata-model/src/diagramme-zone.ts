@@ -1,9 +1,12 @@
 import { RAYON_MOYEN_M } from "./mesures.js";
 import { validerGeoJSON } from "./geojson.js";
 
+/** Format de la définition du plan de zone ; déclaré ici seulement. */
+export const FORMAT_PLAN_ZONE = "geospatial-zone-plan/1" as const;
+
 /** Définition du seul gabarit de contour ; la géométrie reste dans la zone référencée. */
 export interface DefinitionPlanZone {
-  readonly format: "geospatial-zone-plan/1";
+  readonly format: typeof FORMAT_PLAN_ZONE;
   readonly zoneId: string;
   readonly revision: number;
   readonly crsSource: "OGC:CRS84";
@@ -13,7 +16,7 @@ export interface DefinitionPlanZone {
 export function lireDefinitionPlanZone(valeur: unknown): DefinitionPlanZone | null {
   if (!valeur || typeof valeur !== "object") return null;
   const v = valeur as Partial<DefinitionPlanZone>;
-  if (v.format !== "geospatial-zone-plan/1" || v.crsSource !== "OGC:CRS84" || v.projection !== "mercator") return null;
+  if (v.format !== FORMAT_PLAN_ZONE || v.crsSource !== "OGC:CRS84" || v.projection !== "mercator") return null;
   if (typeof v.zoneId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(v.zoneId)) return null;
   if (typeof v.revision !== "number" || !Number.isSafeInteger(v.revision) || v.revision < 1) return null;
   return { format: v.format, zoneId: v.zoneId, revision: v.revision, crsSource: v.crsSource, projection: v.projection };
@@ -22,7 +25,7 @@ export function lireDefinitionPlanZone(valeur: unknown): DefinitionPlanZone | nu
 /** Vue transitoire d'une zone GeoData RFC 7946, sans droit d'export implicite. */
 export function diagrammeZone(zone: { id: string; revision: number; geometrie: { type: string; coordinates: unknown } }) {
   const definition = lireDefinitionPlanZone({
-    format: "geospatial-zone-plan/1", zoneId: zone.id, revision: zone.revision,
+    format: FORMAT_PLAN_ZONE, zoneId: zone.id, revision: zone.revision,
     crsSource: "OGC:CRS84", projection: "mercator",
   });
   if (!definition) return null;
