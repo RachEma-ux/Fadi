@@ -3,7 +3,7 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
 import { api, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
 import { entreesCategories, type Categorie } from "../composition-ops";
@@ -392,60 +392,102 @@ export function PanneauLegende(p: { composition: Composition; couches: Map<strin
   );
 }
 
-export function TableAttributs(p: { couche: CoucheRecue; onSelection(code: string): void; onFiltre(f: { propriete: string; operateur: "egal" | "contient"; valeur: string } | null): void; filtreActif: { propriete: string; operateur: "egal" | "contient"; valeur: string } | null; onFermer(): void;
+type FiltreTable = { propriete: string; operateur: "egal" | "contient"; valeur: string };
+
+type RenduTableSource = {
+  entete: ReactNode;
+  rendreIndicateur(indicateur: IndicateurRecu): ReactNode;
+  rendreValeur(valeur: ValeurRecue | undefined): ReactNode;
+};
+
+type PropsTableAttributs = {
+  couche: CoucheRecue;
   /** Zone d'étude qui filtre (D-GD-41) : seuls les objets qui la recoupent ; null = aucune. */
-  zone?: { readonly id: string; readonly nom: string } | null }) {
-  const [page, setPage] = useState(1);
+  zone?: { readonly id: string; readonly nom: string } | null;
+} & (
+  | { renduSource?: undefined; onSelection(code: string): void; onFiltre(filtre: FiltreTable | null): void; filtreActif: FiltreTable | null; onFermer(): void }
+  | { renduSource: RenduTableSource; onSelection?(code: string): void; onFermer?(): void }
+);
+
+export function TableAttributs(p: PropsTableAttributs) {
+  const { couche, renduSource, onSelection, onFermer } = p;
+  const zoneId = p.zone?.id ?? null;
+  const [pagination, setPagination] = useState({ page: 1, zoneId });
+  const page = renduSource && pagination.zoneId !== zoneId ? 1 : pagination.page;
+  const setPage = (numero: number) => setPagination({ page: numero, zoneId });
   const [tri, setTri] = useState<"nom" | "code">("nom");
   const [ordre, setOrdre] = useState<"asc" | "desc">("asc");
-  const [donnees, setDonnees] = useState<{ total: number; lignes: LigneTable[] } | null>(null);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [propriete, setPropriete] = useState(p.filtreActif?.propriete ?? "nom");
-  const [operateur, setOperateur] = useState<"egal" | "contient">(p.filtreActif?.operateur ?? "contient");
-  const [valeur, setValeur] = useState(p.filtreActif?.valeur ?? "");
+  const [filtreLocal, setFiltreLocal] = useState<FiltreTable | null>(null);
+  const filtreActif = p.renduSource ? filtreLocal : p.filtreActif;
+  const [propriete, setPropriete] = useState(filtreActif?.propriete ?? "nom");
+  const [operateur, setOperateur] = useState<"egal" | "contient">(filtreActif?.operateur ?? "contient");
+  const [valeur, setValeur] = useState(filtreActif?.valeur ?? "");
   const taille = 25;
+  const versionSource = renduSource ? couche.version.id : null;
+  const requete = useMemo(() => ({
+    coucheId: couche.id, versionSource, parametres: { page, taille, tri, ordre, ...(filtreActif ?? {}), zone: zoneId },
+  }), [couche.id, versionSource, page, tri, ordre, filtreActif, zoneId]);
+  const [lecture, setLecture] = useState<{ requete: typeof requete; donnees: { total: number; lignes: LigneTable[] } } | null>(null);
+  const [echec, setEchec] = useState<{ requete: typeof requete; message: string } | null>(null);
   useEffect(() => {
     let vivant = true;
-    setErreur(null);
-    api.table(p.couche.id, { page, taille, tri, ordre, ...(p.filtreActif ?? {}), zone: p.zone?.id ?? null }).then((d) => vivant && setDonnees(d)).catch((e: Error) => vivant && setErreur(e.message));
+    setEchec(null);
+    api.table(requete.coucheId, requete.parametres)
+      .then((donnees) => vivant && setLecture({ requete, donnees }))
+      .catch((e: Error) => vivant && setEchec({ requete, message: e.message }));
     return () => { vivant = false; };
-  }, [p.couche.id, page, tri, ordre, p.filtreActif, p.zone?.id]);
-  useEffect(() => setPage(1), [p.zone?.id]);
+  }, [requete]);
+  useEffect(() => setPagination({ page: 1, zoneId }), [zoneId]);
+
+  // Dans Source, la table n'affiche que la réponse à la lecture courante, dès le premier rendu de la transition.
+  const donnees = lecture && (!renduSource || lecture.requete === requete) ? lecture.donnees : null;
+  const erreur = echec && (!renduSource || echec.requete === requete) ? echec.message : null;
   const pages = donnees ? Math.max(1, Math.ceil(donnees.total / taille)) : 1;
-  const colonnes = indicateursPrincipaux(p.couche.indicateurs);
+  const colonnes = indicateursPrincipaux(couche.indicateurs);
   const trier = (t: "nom" | "code") => { if (t === tri) setOrdre(ordre === "asc" ? "desc" : "asc"); else { setTri(t); setOrdre("asc"); } setPage(1); };
+  const filtrer = (filtre: FiltreTable | null) => {
+    setPage(1);
+    if (p.renduSource) setFiltreLocal(filtre);
+    else p.onFiltre(filtre);
+  };
   return (
-    <section className="gd-table" aria-label="Table des attributs" data-gd-table={p.couche.id}>
-      <div className="gd-ligne-titre"><h3 translate="no">{p.couche.titre}</h3><button type="button" onClick={p.onFermer}>Fermer la table</button></div>
+    <section className="gd-table" aria-label="Table des attributs" data-gd-table={couche.id}>
+      <div className="gd-ligne-titre"><h3 translate="no">{couche.titre}</h3>{onFermer && <button type="button" onClick={onFermer}>Fermer la table</button>}</div>
+      {renduSource?.entete}
       {p.zone && <p className="gd-discret" data-gd-table-zone={p.zone.id}><span>Objets qui recoupent la zone d'étude</span> <span translate="no">{`« ${p.zone.nom} »`}</span></p>}
-      <form className="gd-filtre" onSubmit={(e) => { e.preventDefault(); setPage(1); p.onFiltre(valeur.trim() ? { propriete, operateur, valeur: valeur.trim() } : null); }}>
-        <label className="gd-champ">Propriété<select value={propriete} onChange={(e) => setPropriete(e.target.value)}><option value="nom">nom</option><option value="code">code</option>{p.couche.proprietesExposees.map((x) => <option key={x} value={x} translate="no">{x}</option>)}</select></label>
+      <form className="gd-filtre" onSubmit={(e) => { e.preventDefault(); filtrer(valeur.trim() ? { propriete, operateur, valeur: valeur.trim() } : null); }}>
+        <label className="gd-champ">Propriété<select value={propriete} onChange={(e) => setPropriete(e.target.value)}><option value="nom">nom</option><option value="code">code</option>{couche.proprietesExposees.map((x) => <option key={x} value={x} translate="no">{x}</option>)}</select></label>
         <label className="gd-champ">Condition<select value={operateur} onChange={(e) => setOperateur(e.target.value as "egal" | "contient")}><option value="contient">contient</option><option value="egal">est égal à</option></select></label>
         <label className="gd-champ">Valeur<input value={valeur} onChange={(e) => setValeur(e.target.value)} /></label>
         <button type="submit">Filtrer</button>
-        {p.filtreActif && <button type="button" onClick={() => { setValeur(""); setPage(1); p.onFiltre(null); }}>Retirer le filtre</button>}
+        {filtreActif && <button type="button" onClick={() => { setValeur(""); filtrer(null); }}>Retirer le filtre</button>}
       </form>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {!donnees && !erreur && <p role="status">Chargement de la table…</p>}
       {donnees && (
         <>
           <p className="gd-discret" role="status">{`${donnees.total} objet(s) · page ${page} sur ${pages}`}</p>
-          {colonnes.length < p.couche.indicateurs.length && <p className="gd-discret" data-gd-colonnes-principales>{`${colonnes.length} indicateurs principaux sur ${p.couche.indicateurs.length} ; la fiche d'un objet les montre tous.`}</p>}
+          {colonnes.length < couche.indicateurs.length && <p className="gd-discret" data-gd-colonnes-principales>
+            {renduSource ? `${colonnes.length} indicateurs principaux sur ${couche.indicateurs.length}` : `${colonnes.length} indicateurs principaux sur ${couche.indicateurs.length} ; la fiche d'un objet les montre tous.`}
+          </p>}
           <div className="gd-defilement">
             <table>
               <thead><tr>
                 <th scope="col" aria-sort={tri === "code" ? (ordre === "asc" ? "ascending" : "descending") : "none"}><button type="button" onClick={() => trier("code")}>Code</button></th>
                 <th scope="col" aria-sort={tri === "nom" ? (ordre === "asc" ? "ascending" : "descending") : "none"}><button type="button" onClick={() => trier("nom")}>Nom</button></th>
-                {colonnes.map((i) => <th key={i.id} scope="col" translate="no">{`${i.titre} (${i.unite})`}</th>)}
-                <th scope="col"><span className="sr-only">Actions</span></th>
+                {colonnes.map((i) => <th key={i.id} scope="col" translate={renduSource ? undefined : "no"}>{renduSource ? renduSource.rendreIndicateur(i) : `${i.titre} (${i.unite})`}</th>)}
+                {onSelection && <th scope="col"><span className="sr-only">Actions</span></th>}
               </tr></thead>
               <tbody>
                 {donnees.lignes.map((l) => (
                   <tr key={l.code} data-gd-ligne={l.code}>
                     <td translate="no">{l.code}</td>
-                    <td translate="no">{l.nom ?? "—"}</td>
-                    {colonnes.map((i) => <td key={i.id} data-absente={l.valeurs[i.id]?.valeur == null ? "" : undefined}>{formaterValeur(l.valeurs[i.id])}</td>)}
-                    <td><button type="button" onClick={() => p.onSelection(l.code)} aria-label={`Voir la fiche de ${l.nom ?? l.code}`}>Fiche</button></td>
+                    <td translate={renduSource && l.nom === null ? undefined : "no"}>{l.nom ?? (renduSource ? "Nom non renseigné" : "—")}</td>
+                    {colonnes.map((i) => {
+                      const valeurLue = l.valeurs[i.id];
+                      return <td key={i.id} data-absente={valeurLue?.valeur == null ? "" : undefined}>{renduSource ? renduSource.rendreValeur(valeurLue) : formaterValeur(valeurLue)}</td>;
+                    })}
+                    {onSelection && <td><button type="button" onClick={() => onSelection(l.code)} aria-label={`Voir la fiche de ${l.nom ?? l.code}`}>Fiche</button></td>}
                   </tr>
                 ))}
               </tbody>

@@ -29,3 +29,19 @@ export function assemblerInstantaneSource(axes: LectureAxesSource, reponse: Repo
   if (axes.metier.regroupements && axes.metier.statut !== reponse.metier.statut) return { etat: "revisions-divergentes" };
   return { etat: "pret", generation, axes, selection: reponse };
 }
+
+/**
+ * Fiche d'une référence : elle est relue à part dans le registre. Ses enrichissements (natures, liens métier) viennent
+ * de la sélection des axes, construite sur le registre natif. Ils ne sont joints que si la fiche porte la même empreinte
+ * de registre ; sinon la fiche est « décalée » et seuls ses champs propres s'affichent, avec une relecture proposée.
+ */
+export function enrichissementsFiche<T>(
+  fiche: { empreinte: string | null } | null,
+  natif: { empreinte: string } | null,
+  enrichissement: T | undefined,
+): { decalee: boolean; enrichissement: T | undefined } {
+  if (!fiche) return { decalee: false, enrichissement };
+  // Sans registre natif lu, rien ne prouve la concordance : pas d'enrichissement, mais pas d'alerte non plus.
+  const decalee = !!natif && fiche.empreinte !== natif.empreinte;
+  return { decalee, enrichissement: natif && !decalee ? enrichissement : undefined };
+}

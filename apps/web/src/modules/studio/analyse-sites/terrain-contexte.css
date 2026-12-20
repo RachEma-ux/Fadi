@@ -1,0 +1,27 @@
+.analyse-sites .as-profile-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .75rem;
+}
+
+.analyse-sites .as-profile-table {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.analyse-sites .as-profile-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.analyse-sites .as-profile-table :is(th, td) {
+  padding: .35rem .5rem;
+  text-align: left;
+}
+
+.analyse-sites .as-zone-geometry pre {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

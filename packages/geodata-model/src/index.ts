@@ -15,6 +15,7 @@ export * from "./fournisseurs.js";
 export * from "./limites.js";
 export * from "./decoupage.js";
 export * from "./niveaux.js";
+export * from "./blocs.js";
 export * from "./dimensions.js";
 export * from "./etiquettes.js";
 export * from "./territoires.js";
@@ -44,3 +45,4 @@ export * from "./analytique-environnement.js";
 export * from "./champs-recit.js";
 
 export * from "./source/selection-croisee.js";
+export * from "./reference-etude.js";
