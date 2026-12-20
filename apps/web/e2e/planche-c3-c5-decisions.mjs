@@ -33,20 +33,24 @@ const {outputFiles}=await build({
     window.editer=(m,v)=>{histRef.current.present.modele=m;editionAgentsRef.current.version=v;};
     window.dessin=()=>histRef.current.present.modele;
     ${source.slice(debut,fin)}
+    ${source.slice(source.indexOf("  const rejouerPropositionAgent="),source.indexOf("  const quitterSessionUi =",source.indexOf("  const rejouerPropositionAgent=")))}
     if(LANGUE==="en")demarrerTraductionDom(new Traducteur(en));
     createRoot(document.querySelector("main")).render(<PanneauPropositionsAgents planche="p"
       verifier={()=>location.search?"perimee":null} surbrillance={()=>{}}
       selectionDisponible={p=>p.version===1}
-      appliquer={appliquerPropositionAgent}/>);
+      appliquer={appliquerPropositionAgent} rejouer={rejouerPropositionAgent}/>);
   `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"'},
 });
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
-    for(const [cas,dessin,version] of [["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
+    for(const [cas,dessin,version] of [["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
     const erreurs=[],ordres=[],lectures=[],chemins=[];
+    const avecJournal=cas.startsWith("rejeu-");
+    let rendreRejeu;
+    const attenteRejeu=new Promise(resolve=>{rendreRejeu=resolve;});
     let liberer;
     const attente=new Promise(resolve=>{liberer=resolve;});
     let restants=[0,1],disponible=false;
@@ -57,13 +61,17 @@ try{
       if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
       if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
       if(req.method()==="POST"){
+        if(path==="/sandbox/agents/propositions/p/archive/rejouer"){
+          await attenteRejeu;
+          return route.fulfill({json:{ok:true}});
+        }
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
           lectures.push(d);
           chemins.push(path);
-          if(cas==="409"&&lectures.length===2)await attente;
+          if((cas==="409"||avecJournal)&&lectures.length===2)await attente;
           if(cas==="409")return route.fulfill({status:409,json:{error:"indisponible"}});
-          return lectures.length===1?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,...(cas==="journal"?{verdictSeul:true}:{modele:"applique",nom:"Essai"})}});
+          return lectures.length===1?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,...(cas==="journal"||avecJournal?{verdictSeul:true}:{modele:"applique",nom:"Essai"})}});
         }
         ordres.push({path,d});
         if(cas!=="409"||d.choix==="refuser")restants=restants.filter(i=>!d.indices.includes(i));
@@ -76,7 +84,8 @@ try{
       const propositions=restants.length?[p]:[];
       if(cas==="409"&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
         ensembles:[{indice:0,elements:["f1"]},{indice:1,elements:["f2"]}],demande:{...p.demande,proposition:{...p.demande.proposition,nom:"Autre"}}});
-      return route.fulfill({json:{propositions:path.endsWith("/journal")?[]:propositions}});
+      const journal=avecJournal?["archive","temoin"].map(id=>({...p,id,demande:{...p.demande,proposition:{nom:id}}})):[];
+      return route.fulfill({json:{propositions:path.endsWith("/journal")?journal:propositions}});
     });
     const url="http://localhost/";
     const ouvrir=async suffixe=>{await page.goto(url+suffixe);await page.locator("[data-planche-agent-proposition]").click();};
@@ -99,6 +108,34 @@ try{
     await reprendre.waitFor();
     assert.equal(lectures.length,1);
     assert(await choix.isDisabled());
+    if(avecJournal){
+      const journal=page.locator("[data-planche-agent-proposition-journal]");
+      await journal.locator(":scope > summary").click();
+      const entree=journal.locator("details").first();
+      await entree.locator("summary").click();
+      const lecture=page.waitForRequest(r=>r.url().endsWith("/relire-selection"));
+      await reprendre.click();await lecture;
+      const rejeu=page.waitForRequest(r=>r.url().endsWith("/archive/rejouer"));
+      await entree.getByRole("button").click();await rejeu;
+      const verdict=page.locator('[data-planche-agent-proposition-avis="conservee"]');
+      const retour=async(fn)=>{
+        const liste=page.waitForResponse(r=>r.url().endsWith("/propositions/p"));
+        fn();await liste;
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+      };
+      if(cas==="rejeu-avant"){await retour(rendreRejeu);await retour(liberer);}
+      else{await retour(liberer);await verdict.waitFor();await retour(rendreRejeu);}
+      assert(await verdict.isVisible(),"Le journal masque le verdict final de A");
+      assert.match(await verdict.innerText(),langue==="fr"?/Votre dessin.*conservé/:/Your drawing.*is kept/);
+      const avis=entree.getByRole("status");
+      assert.match(await avis.innerText(),langue==="fr"?/Nouvelle proposition préparée/:/New proposal prepared/);
+      assert.equal(await journal.locator("details").nth(1).locator('[role="status"]').count(),0);
+      assert.deepEqual(lectures,[ordres[1].d,ordres[1].d]);
+      assert.equal(await page.evaluate(()=>window.pas),0);
+      assert.deepEqual(erreurs,[]);
+      console.log(width,langue,cas,"Avis de rejeu dans son entrée et verdict de A visibles ensemble");
+      await page.close();continue;
+    }
     if(cas==="409"){
       const motif=page.locator("[data-planche-agent-proposition-indeterminee]");
       for(let n=2;n<=3;n++){

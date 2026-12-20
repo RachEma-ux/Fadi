@@ -36,8 +36,16 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   // Garder le verdict si la proposition disparaît au rafraîchissement.
   const [derniere,memoriser]=useState<string|null>(null);
   const cible=choisie??derniere;
-  const [avisJournal,noterRejeu]=useState<Avis|null>(null);
-  const avis=avisJournal??(cible?resultats.get(cible):undefined);
+  const [avisJournal,noterRejeu]=useState<ReadonlyMap<string,"rejeu"|"indisponible"|"attente">>(()=>new Map());
+  const avis=cible?resultats.get(cible):undefined;
+  const rejouerEntree=async(x:JournalPropositionAgent)=>{
+    const noter=(etat:"rejeu"|"indisponible"|"attente")=>noterRejeu(avant=>new Map(avant).set(x.id,etat));
+    noter("attente");
+    try{
+      noter(await rejouer(x)?"rejeu":"indisponible");
+      rafraichir(i=>i+1);
+    }catch{noter("indisponible");}
+  };
   const occupe=!!choisie&&attentes.has(choisie);
   const setAvis=(valeur:Avis|null,id=cible)=>{
     if(!id)return;
@@ -49,7 +57,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   };
   const commencer=(id:string)=>{
     if(enCours.current.has(id))return false;
-    noterRejeu(null);enCours.current.add(id);setAttentes(new Set(enCours.current));setAvis(null,id);
+    enCours.current.add(id);setAttentes(new Set(enCours.current));setAvis(null,id);
     return true;
   };
   const terminer=(id:string)=>{
@@ -136,7 +144,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     <h3>{t("planche.agents.proposition.titre")}</h3>
     {!liste.length&&<p>{t("planche.agents.proposition.vide")}</p>}
     {liste.map(x=><button key={x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
-      noterRejeu(null);memoriser(x.id);selectionner("");setChoisie(x.id);
+      memoriser(x.id);selectionner("");setChoisie(x.id);
     }}>{x.demande.proposition.nom}</button>)}
     {p&&<article data-planche-agent-proposition-choisie={p.id}>
       <h4>{p.demande.proposition.nom}</h4>
@@ -174,12 +182,13 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     </article>}
     {avis&&!(reprise&&avis==="indeterminee")&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
-      {journal.map(x=><details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
+      {journal.map(x=>{
+        const retour=avisJournal.get(x.id);
+        return <details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
         <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>
-        <button type="button" disabled={attentes.has(x.id)} onClick={()=>void rejouer(x).then(ok=>{
-          noterRejeu(ok?"rejeu":"indisponible");rafraichir(i=>i+1);
-        }).catch(()=>noterRejeu("indisponible"))}>{t("planche.agents.proposition.rejouer")}</button>
-      </details>)}
+        <button type="button" disabled={attentes.has(x.id)||retour==="attente"} onClick={()=>void rejouerEntree(x)}>{t("planche.agents.proposition.rejouer")}</button>
+        {retour&&retour!=="attente"&&<p role="status" data-planche-agent-rejeu-avis={x.id}>{t(`planche.agents.proposition.etat.${retour}`)}</p>}
+      </details>;})}
     </details>}
   </section>;
 }
