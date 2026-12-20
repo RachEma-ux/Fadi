@@ -6,6 +6,12 @@
 - Étape 1 visée. Rapprochement sur `claude/project-thread-1sgn9b-f18r-f236@79f886fc4f3b7b38f58b742f7cabe4fb13ea3e0f`. `main@0d0d3d21` est ancêtre de cette tête. La recette de famille F18.R est au commit `c0389890f908529370fc4266672a55c03ce9c312`. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878214680) · [Historique](https://github.com/RachEma-ux/Fadi/compare/0d0d3d21...79f886fc)
 - Fichier remis par l’étape 1, `analyses/missions/voie-a-lot-14-mission.md`. Périmètre du relevé en lecture, paquet Site, exécutant et service de dispersion, contrats des schémas, tests du modèle et recettes F18.R. A10 et A11 restent conditionnés par K1 (G2), et A15 dépend de F23.4–5. [Transfert K1](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7876957333)
 
+## Contrat géométrique de référence
+
+- Le bloquant « Contrats géométriques » d'A14 est levé par [CG v1.0](https://github.com/RachEma-ux/Fadi/blob/cab8221527291078e1e28477d77c765530bca4df/docs/workstreams/moteur-3d/CONTRATS-GEOMETRIQUES.md) (`docs/workstreams/moteur-3d/CONTRATS-GEOMETRIQUES.md`), adopté par le coordinateur le 20.12.2026 (22 h 34, heure suisse). Les preuves ci-dessous se lisent contre ses contrats : CG-3 entrées qualifiées, CG-4 sortie éditable et pose en une opération, CG-5 reproductibilité, CG-6 révision, CG-7 refus, CG-9 appel par un paquet.
+- Écart E1 de CG v1.0 (paramètre en degrés lu en radians par `sinus` / `cosinus`) : corrigé avant la fusion de F18.6, témoin rouge `f2ba4c65` puis vert `c2fa3e3c` (`schema-parametrique-angles.test.ts`), sur la sous-branche `claude/project-thread-6oy8qh-f18-angles`.
+- La clôture d'A14 devient effective à la fusion de F18.6 (décision D6).
+
 ## Verdict proposé
 
 Le critère de l’étape 1 est couvert. Le paquet **Site et terrain** v1.9.1 exécute la commande **Disperser des composants** via son contrat géométrique de dispersion. À terrain, composants, contour, exclusions, réglages et graine identiques, les poses gardent leurs coordonnées, leur ordre et leur définition. F18.2 apporte la boucle commune utilisée par le paquet et F18.R conserve les deux preuves complémentaires de parité et de reproductibilité. Je propose de clore A14 avec cette fiche.
