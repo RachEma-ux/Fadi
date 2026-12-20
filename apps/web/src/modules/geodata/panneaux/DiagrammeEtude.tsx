@@ -14,8 +14,9 @@ import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
 import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
-type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-type Etat = { carte: Composition; traces: Trace[] };
+import { useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
+import { ActionsDiagramme, RevisionsDiagramme } from "./RevisionsDiagramme";
+import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
 export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
@@ -34,19 +35,22 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
-  const [historique, modifier] = useState<Etat[]>([{ carte: composition, traces: [
-    { type: "sommets", visible: true, opacite: 1 }, { type: "contour", visible: true, opacite: 0.75 },
-  ] }]);
-  const etat = historique[historique.length - 1]!;
-  const { carte, traces } = etat;
-  const ajouter = (suivant: Etat) => modifier(h => [...h.slice(-49), suivant]);
-  const [mode, cadrer] = useState<ModeCadreDiagramme>("rectangle");
+  const r=useRevisions(zone,composition);
+  const [vue,afficher]=useState<"calques"|"revisions"|"apercu">("calques");
+  const etat=r.h.present;
+  const courant=useRef(etat);
+  courant.current=etat;
+  const {carte,traces,mode}=etat;
+  const ajouter=(suivant:Omit<Etat,"mode">)=>r.modifier({...suivant,mode});
+  const [sortie,confirmerSortie]=useState(false);
+  const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
   const [lecture, recevoir] = useState<{ cle: string; resultat: LectureDiagramme }>();
   const [incident, refuser] = useState("");
   // Un changement de visibilité, y compris par Annuler, invalide le verdict.
   // Aucun ancien dessin n'est affiché entre la demande et sa résolution.
-  const cle = JSON.stringify([tentative, carte.couches.filter(k => k.visible).map(k => k.coucheId).sort()]);
+  const cle = JSON.stringify([tentative, r.lecture?.id, r.lecture?.revision, r.refus, r.occupe, carte.couches.filter(k => k.visible)
+    .map(k => JSON.stringify([k.coucheId,k.versionId,k.style,k.filtre])).sort()]);
   useEffect(() => {
     const fenetre = dialogue.current!;
     fenetre.showModal();
@@ -56,16 +60,17 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
     let actif = true;
     recevoir(undefined);
     refuser("");
+    if(r.refus||r.occupe)return;
     void lireDiagramme(zone, carte).then(resultat => { if (actif) recevoir({ cle, resultat }); });
     return () => { actif = false; };
   }, [cle]);
   const resultat = lecture?.cle === cle ? lecture.resultat : undefined;
-  const erreur = incident || resultat?.erreur;
+  const erreur = r.refus ? "Diagramme indisponible." : incident || resultat?.erreur;
   useLayoutEffect(() => {
     if (erreur) alerte.current?.focus();
   }, [erreur]);
   const lu = resultat?.plan && !erreur ? resultat : undefined;
-  const legendes = lu && legendesEffectives(carte, new Map(), lu.categories, lu.couches);
+  const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
   const boutonPlan = useRef<HTMLButtonElement>(null);
   const etaitEn3D = useRef(false);
@@ -140,15 +145,26 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
     signalerEchec(undefined);
     choisirApercu(mode);
   };
-  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={fermer}>
+  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={e=>{e.preventDefault();quitter();}}>
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
-        <button type="button" aria-label="Fermer" onClick={fermer}><IconeTabler nom="x" /></button></header>
-      <p>Composition courante / Aperçu local</p>
-      <div className="gd-diagramme-grille">
+        <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
+      <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
+      {r.message&&<p role="status">{r.message}</p>}
+      {sortie&&<div className="gd-diagramme-avis" role="alert">
+        <p>Abandonner les modifications locales ?</p>
+        <button type="button" onClick={()=>confirmerSortie(false)}><IconeTabler nom="arrow-left"/> Continuer à modifier</button>
+        <button type="button" onClick={fermer}><IconeTabler nom="x"/> Abandonner</button>
+      </div>}
+      <nav className="gd-diagramme-actions">
+        <button type="button" aria-pressed={vue==="apercu"} onClick={()=>afficher("apercu")}><IconeTabler nom="map-2"/> Aperçu</button>
+        <button type="button" aria-pressed={vue==="calques"} onClick={()=>afficher("calques")}><IconeTabler nom="stack-2"/> Calques</button>
+        <button type="button" aria-pressed={vue==="revisions"} onClick={()=>afficher("revisions")}><IconeTabler nom="bookmarks"/> Révisions</button>
+      </nav>
+      <div className="gd-diagramme-grille" data-vue={vue}>
         <section>
           {erreur ? <div role="alert" tabIndex={-1} ref={alerte}><IconeTabler nom="lock" /> <span>{erreur}</span>
-            <button type="button" onClick={() => relire(t => t + 1)}>Réessayer</button></div>
+            {!r.refus&&<button type="button" onClick={() => relire(t => t + 1)}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
           : !lu ? <p role="status">Vérification des sources</p> : <>
             <h3><IconeTabler nom="map-2" /> <span translate="no">{lu.zone.nom}</span></h3>
             <h3>{axono.apercu}</h3>
@@ -160,9 +176,9 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
             </div>
             {etat3D && <p role="status" className="gd-diagramme-avis">{etat3D}</p>}
             <div hidden={!!afficher3D}>
-              <label>{cadres.cadre} <select value={mode} onChange={e => {
+              <label><IconeTabler nom="focus-2"/><span>Cadre du diagramme</span> <select disabled={r.publie||r.occupe} value={mode} onChange={e => {
                 const valeur = lireModeCadreDiagramme(e.target.value);
-                if (valeur) cadrer(valeur);
+                if (valeur) r.modifier({...etat,mode:valeur});
               }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
               {traces.some(t => t.visible) || lu.couches.size > 0
                 ? <Dessin lu={lu} etat={etat} mode={mode} refuser={refuser} />
@@ -186,8 +202,12 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           </>}
         </section>
         <aside>
-          <header><h3>Couches</h3><button type="button" disabled={historique.length < 2}
-            onClick={() => modifier(h => h.slice(0, -1))}><IconeTabler nom="arrow-back-up" /> Annuler</button></header>
+          {(vue==="revisions"||r.conflit)&&<RevisionsDiagramme r={r} composition={composition}/>}
+          {vue!=="revisions"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+          <header><h3>Couches</h3><button type="button" disabled={!r.h.passe.length}
+            onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
+            <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
+              <span className="gd-retablir"><IconeTabler nom="arrow-back-up"/></span> Rétablir</button></header>
           {lu && traces.map((trace, i) => {
             const editer = (t: Trace) => ajouter({ carte, traces: traces.map(v => v === trace ? t : v) });
             return <Reglage key={trace.type} nom={noms[trace.type]} {...trace} indice={i} total={traces.length}
@@ -204,6 +224,10 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
+              {source&&<ProprietesCalque source={source} k={k} carte={carte} changer={suivante=>{
+                if(etat===courant.current)ajouter({traces,carte:suivante});
+              }}/>}
+              {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
               {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
               {!lu ? <span>{erreur || "Vérification des sources"}</span> : <>
                 <span>{source ? "Version figée" : "Version demandée"}</span> <span translate="no">{source?.version.libelle && source.version.libelle !== k.versionId ? source.version.libelle + " / " : ""}{k.versionId}</span>
@@ -213,8 +237,10 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           <div className="gd-diagramme-avis"><IconeTabler nom="alert-circle" />
             <div><strong>Irradiation non évaluée</strong><br /><span>Aucune source radiométrique qualifiée pour ce diagramme.</span></div>
           </div>
+          </fieldset>}
         </aside>
       </div>
+      <ActionsDiagramme r={r} pret={!!lu}/>
     </div>
   </dialog>;
 }
@@ -237,7 +263,7 @@ function Reglage(p: {
   }, [p.indice]);
   return <fieldset disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
     <legend translate={p.id ? "no" : undefined}>{p.nom}</legend>
-    <small>{p.children}</small>
+    <div className="gd-details-calque">{p.children}</div>
     <div className="gd-diagramme-actions">
       <button ref={interrupteur} id={p.id} type="button" onClick={p.basculer} aria-pressed={p.bloque ? undefined : p.visible} aria-label="Afficher la couche">
         <IconeTabler nom={p.visible ? "eye" : "eye-off"} /></button>

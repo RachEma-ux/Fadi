@@ -31,7 +31,7 @@ export function FondDiagramme({ lu, composition, refuser }: {
     const couches = composition.couches.filter(k => k.visible);
     moteur.appliquer({ ...composition, couches },
       { id: "neutre", libelle: "Fond neutre", type: "neutre", tuiles: null, attribution: "", export: false, zoomMax: null },
-      { valeurs: new Map(), categories: lu.couleurs, rangs: new Map(), rasters: lu.rasters,
+      { valeurs: new Map(), couleursIndicateur: lu.couleursIndicateur, categories: lu.couleurs, rangs: new Map(), rasters: lu.rasters,
         filtres: lu.filtres, selection: null, valeursAffichees: new Map(),
         zones: { type: "FeatureCollection", features: [] },
         // L'attribution est affichée en texte brut dans la légende, hors du masque.
