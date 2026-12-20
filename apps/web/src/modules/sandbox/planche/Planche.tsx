@@ -902,7 +902,8 @@ import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerP
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauChantierFeuille } from "./panneau-chantier-feuille";
-import { modifierChantierFeuille } from "@parcours/sandbox-planche-model";
+import { SuiviC5, AvisC5 } from "./planche-c3-c5-revue";
+import { chantierRevueC5 } from "@parcours/sandbox-planche-model";
 import { PanneauGabaritsDocumentaires } from "./panneau-gabarits-documentaires";
 import { creerFeuilleDepuisGabarit, etatsGabaritDocumentaire, lierRoleDocumentaire, preparerPermisModificatif } from "@parcours/sandbox-planche-model";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
@@ -18771,6 +18772,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   const message = t("planche.references.court.references");
                   if (!readOnly) operer(message, () => ({ modele, message }));
                 }} />
+              <AvisC5 key={plancheCourante} modele={hist.present.modele} lecture={readOnly}
+                appliquer={modele => { if (!readOnly) operer("Avis de visa", () => ({ modele, message:"Avis de visa" })); }} />
               <PanneauReferences
                 references={referencesListe}
                 choisie={referenceChoisie}
@@ -18934,7 +18937,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {feuilleChoisie && <PanneauChantierFeuille key={plancheCourante + ":" + feuilleChoisie.id}
                 modele={hist.present.modele} feuille={feuilleChoisie} composition={compositionFeuille} lecture={readOnly}
                 choisirFenetre={setFenetreChoisie} ouvrirReserve={(id)=>surReservePoseeRef.current(id)}
-                agir={(a)=>!readOnly && !!operationFeuille(modifierChantierFeuille(hist.present.modele,feuilleChoisie.id,a),t("planche.d8.titre"),null)} />}
+                agir={(a)=>!readOnly && !!operationFeuille(chantierRevueC5(hist.present.modele,feuilleChoisie.id,a),t("planche.d8.titre"),null)} />}
+              {feuilleChoisie && <SuiviC5 key={"revue:"+plancheCourante+":"+feuilleChoisie.id}
+                modele={hist.present.modele} feuille={feuilleChoisie} lecture={readOnly}
+                appliquer={modele => { if (!readOnly) operer("Suivi de la remarque", () => ({ modele, message:"Suivi de la remarque" })); }} />}
               <PanneauFeuilles
                 habillagePapier={feuilleChoisie && habillageFeuilleId !== null && habillageFeuilleId === cleHabillage ? {
                   poser: dessin => !!operationFeuille(poserHabillageFeuille(hist.present.modele, feuilleChoisie.id, dessin), t("planche.feuilles.habiller-feuille"), null)?.ok,

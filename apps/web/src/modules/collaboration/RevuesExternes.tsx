@@ -7,7 +7,8 @@
  * remplace l'ancienne. Visible de l'équipe seulement (le serveur répond 403/404 aux autres : le panneau disparaît).
  * Règle d'or : `commandes-revue.ts` (Préparer, Inviter, Partager, Nouvelle version, Révoquer).
  */
-import { useEffect, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useLocation } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
@@ -56,10 +57,14 @@ function Liens({ mails }: { mails: InvitationMail[] }) {
   );
 }
 
-function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
+function Detail({ projectId, id, canSend, onMsg, cible }: { cible: string | null; projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
   const online = useOnline();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["revue-equipe", projectId, id], queryFn: () => revuesApi.teamGet(projectId, id) });
+  const q = useQuery({ queryKey: ["revue-equipe", projectId, id], queryFn: () => revuesApi.teamGet(projectId, id), refetchOnMount: !cible });
+  const ligne = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (cible) ligne.current?.focus();
+  }, [cible]);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ["revue-equipe", projectId] }); void qc.invalidateQueries({ queryKey: ["revues-equipe", projectId] }); };
   const [invite, setInvite] = useState(false);
   const [email, setEmail] = useState("");
@@ -174,7 +179,8 @@ function Detail({ projectId, id, canSend, onMsg }: { projectId: string; id: stri
       {d.findings.length === 0 ? <p>Aucun constat reçu.</p> : (
         <ul className="revue-constats">
           {d.findings.map((f) => (
-            <li key={f.id} className="revue-constat" data-revue-constat={f.id}>
+            <li key={f.id} className="revue-constat" data-revue-constat={f.id}
+              {...(f.id === cible ? { ref: ligne, tabIndex: -1 } : {})}>
               <p className="revue-constat-texte" translate="no">{f.body}</p>
               <small className="revue-block"><span translate="no">{f.author}</span> · version {f.packageVersion} · <span className="admin-status revue-status" data-status={f.statut}>{STATUT_CONSTAT[f.statut] ?? f.statut}</span> · responsable <span translate="no">{f.responsable}</span> · révision <code translate="no">{court(f.revisionId)}</code>{f.document && <> · <span translate="no">{f.document.format.toUpperCase()}</span></>}</small>
               {f.replies.length > 0 && <ol className="revue-fil">{f.replies.map((r) => <li key={r.id}><small translate="no">{r.author}</small><p translate="no">{r.body}</p></li>)}</ol>}
@@ -203,7 +209,23 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
   const online = useOnline();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["revues-equipe", projectId], queryFn: () => revuesApi.teamList(projectId), retry: false });
-  const [open, setOpen] = useState<string | null>(null);
+  // Une cible ne peut ouvrir que le constat unique d’un paquet actuellement accessible.
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const paquet = params.get("paquet");
+  const constat = params.get("constat");
+  const [choix, setOpen] = useState<string | null | undefined>(undefined);
+  useEffect(() => { setOpen(undefined); }, [projectId, search]);
+  const demande = choix === undefined && !!paquet && !!constat && params.getAll("paquet").length === 1
+    && params.getAll("constat").length === 1 && q.isSuccess && q.data.packages.some(p => p.id === paquet);
+  const cible = useQuery({
+    queryKey: ["revue-equipe", projectId, paquet],
+    queryFn: () => revuesApi.teamGet(projectId, paquet!),
+    enabled: demande && online, retry: false, refetchOnMount: "always",
+  });
+  const trouve = demande && online && cible.isFetchedAfterMount && cible.isSuccess && cible.data.package.id === paquet
+    && cible.data.findings.filter(f => f.packageId === paquet && f.id === constat).length === 1;
+  const open = choix === undefined ? (trouve ? paquet : null) : choix;
   const [msg, setMsg] = useState<Msg>(null);
   const [form, setForm] = useState(false);
   const [publicationId, setPublicationId] = useState("");
@@ -278,7 +300,7 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      {open && <Detail projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
+      {open && <Detail cible={trouve ? constat : null} projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
     </section>
   );
 }
