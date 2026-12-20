@@ -6,6 +6,7 @@
 "Position, référence verticale ou droits non vérifiés.": "Position, vertical datum or permissions could not be verified.",
 "La couverture ne suffit pas pour la portée demandée.": "Coverage is insufficient for the requested range.",
 "La référence du relevé ne correspond pas au point choisi.": "The survey reference does not match the selected point.",
+"Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source.": "Visibility not evaluated. Calculation is not permitted for this source.",
 "Le relief mesuré contredit les données de visibilité.": "The measured terrain conflicts with the visibility data.",
 "Les preuves ont changé pendant la lecture.": "The evidence changed during the calculation.",
 "Le relevé dépasse le budget de calcul.": "The survey exceeds the calculation budget.",

@@ -129,7 +129,7 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
     if (cote <= observateur.z && !intercepte) continue;
     // Un volume de même hauteur ailleurs ne justifie pas ce sommet.
     if (!position || !volumes.some(({ contour, bas, haut }) => {
-      if (bas === null || haut === null || bas > cote || haut < cote) return false;
+      if (bas === null || haut === null || bas - cote > epsilonVisee || cote - haut > epsilonVisee) return false;
       const signes = contour.map((a, i) => {
         const b = contour[(i + 1) % contour.length]!;
         return (b.x - a.x) * (position.y - a.y) - (b.y - a.y) * (position.x - a.x);

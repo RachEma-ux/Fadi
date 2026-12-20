@@ -211,7 +211,7 @@ it("G10-f · conserve la même archive du relevé pendant la lecture du terrain"
 });
 
 describe("G14 · placement réel et lectures concurrentes simulées", () => {
-  function scene(cas: string, contact?: { zero: number; altitude: number }) {
+  function scene(cas: string, contact?: { zero: number; altitude: number; ecartSommet?: number }) {
     const { d, reponse } = banc();
     const { releve, controles, ...repere } = d.repere;
     const ancre = geo(0, 0);
@@ -230,13 +230,19 @@ describe("G14 · placement réel et lectures concurrentes simulées", () => {
       volumes.push({ id: "prisme", bas: avant ? 5.5 : 2, haut: avant ? 6 : 4,
         contour: [local(-1, -1), local(1, -1), local(1, 1), local(-1, 1)] });
     }
+    // Cotes locales saisies au dixième, indépendantes de la soustraction du MNT.
+    const sol = contact?.ecartSommet !== undefined;
+    if (contact && contact.ecartSommet !== undefined) {
+      volumes.push({ id: "sol", bas: 100 - contact.zero, haut: (1052 - 10 * contact.zero) / 10 + contact.ecartSommet,
+        contour: [local(1.95, -0.05), local(2.05, -0.05), local(2.05, 0.05), local(1.95, 0.05)] });
+    }
     const dossier = { ...releve, controles: controles.map(c => ({ ...c, cible: local(-c.cible.y, c.cible.x) })),
       version: "M1", etatTerrain: archive,
       fichierTerrain: { chemin: "donnees/mnt.tif", empreinte: archive },
       visibilite: { objet: { ...d.objet, ancre }, terrain: { ...terrain, pas: 1, finProfil: geo(0.00018, 0) },
         repere: { ...repere, nord: 0, zero: contact?.zero ?? 100 }, hauteurObservateurM: 1.6,
         cible: verticale ? { ...local(0, 0), z: cas === "verticale haut" ? 10 : cas === "verticale sol" ? 5 : 2.6 }
-          : contact ? { ...local(horizontal ? 3 : 4, 0), z: (horizontal ? 106.6 : 103.6) - contact.zero }
+          : contact ? { ...local(horizontal ? 3 : 4, 0), z: sol ? (1038 - 10 * contact.zero) / 10 : (horizontal ? 106.6 : 103.6) - contact.zero }
           : { ...local(descente ? 5 : 3, 0), z: descente ? 2.6 : 6.6 }, porteeM: 10, volumes,
         couverture: { centre: ancre, rayonM: 15, exhaustive: true, sansLacune: true, reliefInclus: true, reference: "test" } } };
     let profils = 0, objets = 0;
@@ -302,6 +308,18 @@ describe("G14 · placement réel et lectures concurrentes simulées", () => {
       const visee = r.valeur?.visee;
       expect(visee?.valeur?.libre, String(altitude)).toBe(true);
       if (visee?.valeur) expect(visee.provenance.epsilonM).toBeCloseTo(5e-9, 18);
+    }
+  });
+  it.each([0, -100, 100, 105, 1000])("borne le contact au sommet du sol avec un zéro de %i m", async zero => {
+    for (const ecartSommet of [0, 0.000001, -0.000001]) {
+      const r = await scene("sol", { zero, altitude: 105.2, ecartSommet });
+      if (ecartSommet < 0) {
+        expect(r).toMatchObject({ motif: "relief", valeur: null });
+      } else {
+        const visee = r.valeur?.visee.valeur;
+        expect(visee?.obstacle).toBe("sol");
+        expect(visee?.distanceM).toBeCloseTo(Math.hypot(4, 2.8) * (1.4 - ecartSommet) / 2.8, 9);
+      }
     }
   });
   it("conserve le premier obstacle attesté du prisme plein", async () => {

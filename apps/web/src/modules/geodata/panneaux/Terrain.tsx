@@ -99,17 +99,26 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     setPoint(null);
     setPointDemande(null);
   }, []);
+  const versionPoint = point?.etat === "ok" && point.recu.disponible ? point.recu.source.versionId : null;
+  const droitsPoint = jeux?.find(j => j.versionId === versionPoint)?.droits;
+  const calculVisibilite = jeux === null || droitsPoint?.calcul === "autorise";
   // Le jeu peut changer par sélection manuelle ou en suivant la vue.
   const fondPrecedent = useRef(versionId);
   useLayoutEffect(() => {
     const precedent = fondPrecedent.current;
     fondPrecedent.current = versionId;
+    // Un catalogue vide peut arriver sans changement de fond (null vers null).
+    if (jeux !== null && ((!jeux.length && point?.etat !== "erreur")
+      || (versionPoint && droitsPoint?.consultation !== "autorise"))) {
+      invaliderPoint();
+      return;
+    }
     if (precedent === versionId) return;
     // Le point peut être servi avant le premier catalogue du même MNT.
     if (precedent === null && point?.etat === "ok" && point.recu.disponible
       && point.recu.source.versionId === versionId) return;
     invaliderPoint();
-  }, [versionId, point, invaliderPoint]);
+  }, [versionId, point, jeux, versionPoint, droitsPoint, invaliderPoint]);
 
   const charger = useCallback(async (p: ProduitTerrain) => {
     setErreur(null);
@@ -193,6 +202,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const portee = porteeLegende(modeLegende, jeu?.plageAltitude ?? null, plageAdaptee);
 
   const interroger = async (lon: number, lat: number) => {
+    if (jeux?.length === 0) {
+      setPoint({ etat: "erreur", message: erreur ?? "Aucune version publiée ne couvre ce point : altitude indisponible (jamais estimée)." });
+      return;
+    }
     const courant = jeton("point");
     setPointDemande([lon, lat]);
     setPoint({ etat: "chargement" });
@@ -265,7 +278,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     produit, changerProduit, jeux, erreur, jeu, versionId, ouvrir, recharger: () => void charger(produit),
     setVersionId: (v: string) => { choixManuel.current = true; setVersionId(v); }, suivreVue, tuiles, setTuiles,
     altitude, setAltitude, pente, setPente, ombrage, setOmbrage, modeLegende, setModeLegende, adapter, adaptation, portee,
-    courbes, setCourbes, equidistances, couvertures, setCouvertures, point, profil, survol, setSurvol, surTrace, affichage,
+    courbes, setCourbes, equidistances, couvertures, setCouvertures, point, calculVisibilite, profil, survol, setSurvol, surTrace, affichage,
     effacerResultats: () => {
       generation.current.profil += 1;
       invaliderPoint();
@@ -470,7 +483,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
         </section>
       )}
       {t.point?.etat === "ok" && t.point.recu.disponible && t.point.recu.source.produit === "MNT" &&
-        <Visibilite key={JSON.stringify([t.point.recu.source.versionId, t.point.recu.lon, t.point.recu.lat])} point={t.point.recu} />}
+        (t.calculVisibilite ? <Visibilite key={JSON.stringify([t.point.recu.source.versionId, t.point.recu.lon, t.point.recu.lat])} point={t.point.recu} />
+          : <p className="gd-alerte" role="status" data-gd-visibilite-droits>Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source.</p>)}
       {t.profil && (
         <section className="gd-terrain-resultat" aria-label="Profil du terrain" data-gd-terrain-profil-resultat>
           <h3>Profil du terrain</h3>
