@@ -1,0 +1,236 @@
+/** G14 · Géométrie pure, sans accès au catalogue. Les distances sont en mètres.
+ * L'hôte doit établir la couverture complète du disque autour de l'observateur,
+ * les droits et la révision commune. Aucun volume n'est déduit d'une empreinte. */
+export interface PositionG14 {
+  readonly repere: "local";
+  readonly x: number;
+  readonly y: number;
+}
+export type PointG14 = PositionG14 & { readonly z: number };
+export interface VolumeG14 {
+  readonly id: string;
+  /** Polygone strictement convexe, sans répétition du premier sommet. */
+  readonly contour: readonly PositionG14[];
+  /** Cotes absolues attestées dans le repère de l'observateur. */
+  readonly bas: number | null;
+  readonly haut: number | null;
+}
+export interface SceneG14 {
+  readonly revision: string;
+  readonly observateur: PointG14;
+  readonly rayonCouvertM: number | null;
+  readonly volumes: readonly VolumeG14[];
+}
+
+type XY = { x: number; y: number };
+type Intervalle = { entree: number; sortie: number; tangent: boolean };
+type Prisme = { id: string; sommets: XY[]; bas: number | null; haut: number | null };
+const refus = (motif: string) => ({ etat: "non évalué", valeur: null, motif } as const);
+const resultat = <T>(revision: string, valeur: T) => ({ etat: "évalué", revision, valeur } as const);
+const local = (p: PositionG14) => p?.repere === "local" && Number.isFinite(p.x) && Number.isFinite(p.y);
+const identifiant = (s: string) => typeof s === "string" && s.trim().length > 0;
+const point = (p: PointG14) => local(p) && Number.isFinite(p.z);
+const moins = (a: XY, b: XY) => ({ x: a.x - b.x, y: a.y - b.y });
+const det = (a: XY, b: XY) => a.x * b.y - a.y * b.x;
+const longueur = (p: XY) => Math.hypot(p.x, p.y);
+const suivant = (s: XY[], i: number) => s[(i + 1) % s.length]!;
+const EPS = 1e-9; // marge métrique pour les contacts de bord
+
+function preparer(scene: SceneG14, rayon: number) {
+  const o = scene?.observateur;
+  if (!point(o) || !identifiant(scene.revision) || !Array.isArray(scene.volumes)
+    || !Number.isFinite(rayon) || rayon < 0) return refus("Repère, révision ou géométrie invalide.");
+  if (scene.rayonCouvertM === null || !Number.isFinite(scene.rayonCouvertM) || rayon > scene.rayonCouvertM)
+    return refus("Couverture incomplète sur la portée demandée.");
+  const ids = new Set<string>();
+  const prismes: Prisme[] = [];
+  for (const v of scene.volumes as readonly VolumeG14[]) {
+    if (!identifiant(v?.id) || ids.has(v.id) || !Array.isArray(v.contour) || v.contour.length < 3
+      || !Array.from(v.contour).every(local)) return refus("Identifiant ambigu ou contour local invalide.");
+    ids.add(v.id);
+    const s = v.contour.map((p: PositionG14) => moins(p, o));
+    if (det(moins(s[1]!, s[0]!), moins(s[2]!, s[0]!)) < 0) s.reverse();
+    // Chaque autre sommet doit être à gauche de chaque arête, y compris pour écarter les étoiles.
+    for (const [i, a] of s.entries()) {
+      const b = suivant(s, i), e = moins(b, a);
+      if (!Number.isFinite(longueur(e)) || longueur(e) <= EPS || s.some((p, j) =>
+        j !== i && j !== (i + 1) % s.length && !(det(e, moins(p, a)) > EPS * longueur(e))))
+        return refus("Contour non convexe ou dégénéré.");
+    }
+    const bas = v.bas === null ? null : v.bas - o.z;
+    const haut = v.haut === null ? null : v.haut - o.z;
+    if ((bas !== null && (!Number.isFinite(v.bas) || !Number.isFinite(bas)))
+      || (haut !== null && (!Number.isFinite(v.haut) || !Number.isFinite(haut)))
+      || (bas !== null && haut !== null && bas >= haut)) return refus("Cotes de volume invalides.");
+    prismes.push({ id: v.id, sommets: s, bas, haut });
+  }
+  return { prismes };
+}
+
+// Intersection des demi-plans du contour avec le rayon o + t u, dans le repère centré sur o.
+function traverser(s: XY[], u: XY, limite: number): Intervalle | null {
+  let entree = 0, sortie = limite, tangent = false;
+  for (const [i, a] of s.entries()) {
+    const e = moins(suivant(s, i), a);
+    const pente = det(e, u), seuil = det(e, a);
+    if (Math.abs(pente) * limite <= Number.EPSILON * 8 * longueur(e)) {
+      if (seuil > EPS * longueur(e)) return null;
+      if (Math.abs(seuil) <= EPS * longueur(e)) tangent = true;
+    } else if (pente > 0) entree = Math.max(entree, seuil / pente);
+    else sortie = Math.min(sortie, seuil / pente);
+    if (sortie < entree - EPS) return null;
+  }
+  return { entree, sortie, tangent };
+}
+
+/** Segment ouvert. Une lacune avant le premier obstacle empêche d'en affirmer le rang. */
+export function ligneDeVisee(scene: SceneG14, cible: PointG14) {
+  if (!point(cible) || !point(scene?.observateur)) return refus("Extrémité locale absente ou invalide.");
+  const delta = moins(cible, scene.observateur), dz = cible.z - scene.observateur.z;
+  const distance = Math.hypot(delta.x, delta.y, dz);
+  if (!Number.isFinite(distance) || distance <= EPS) return refus("Segment nul ou invalide.");
+  const preparation = preparer(scene, longueur(delta));
+  if ("motif" in preparation) return preparation;
+  const u = { x: delta.x / distance, y: delta.y / distance }, uz = dz / distance;
+  let premier = Infinity, doute = Infinity;
+  let obstacle: string | null = null;
+  for (const { id, sommets, bas, haut } of preparation.prismes) {
+    const coupe = traverser(sommets, u, distance);
+    if (!coupe) continue;
+    let { entree, sortie, tangent } = coupe;
+    if (bas !== null && haut !== null) {
+      if (uz === 0) {
+        if (bas > EPS || haut < -EPS) continue;
+        tangent ||= Math.abs(bas) <= EPS || Math.abs(haut) <= EPS;
+      } else {
+        entree = Math.max(entree, (uz > 0 ? bas : haut) / uz);
+        sortie = Math.min(sortie, (uz > 0 ? haut : bas) / uz);
+      }
+    }
+    if (sortie <= 0 || entree >= distance || sortie < entree - EPS) continue;
+    if (bas === null || haut === null || tangent || sortie - entree <= EPS) doute = Math.min(doute, entree);
+    else if (Math.abs(entree - premier) <= EPS) doute = Math.min(doute, entree);
+    else if (entree < premier) { premier = entree; obstacle = id; }
+  }
+  if (Number.isFinite(doute) && doute <= premier + EPS)
+    return refus("Hauteur non prouvée, tangence ou premier obstacle ambigu.");
+  return resultat(scene.revision, { libre: obstacle === null, obstacle, distanceM: obstacle === null ? null : premier });
+}
+
+const TOUR = 2 * Math.PI;
+const direction = (a: number) => ({ x: Math.cos(a), y: Math.sin(a) });
+const angle = (p: XY) => (Math.atan2(p.y, p.x) + TOUR) % TOUR;
+
+/** Distance minimale à l'empreinte et événements du balayage dans le disque.
+ * Tester la couverture avant l'échantillonnage évite de manquer une lacune étroite. */
+function relever(s: XY[], rayon: number, angles: Set<number>) {
+  let minimum = Infinity, dedans = true;
+  for (const [i, a] of s.entries()) {
+    const e = moins(suivant(s, i), a), l = longueur(e);
+    const u = { x: e.x / l, y: e.y / l };
+    const projection = -(a.x * u.x + a.y * u.y);
+    const aDistance = (t: number) => ({ x: a.x + u.x * t, y: a.y + u.y * t });
+    minimum = Math.min(minimum, longueur(aDistance(Math.max(0, Math.min(l, projection)))));
+    const ecart = det(u, a);
+    if (ecart > EPS) dedans = false;
+    if (longueur(a) > EPS) angles.add(angle(a));
+    // Passage d'une arête à l'intérieur de la portée, même si ses sommets sont hors disque.
+    if (Math.abs(ecart) <= rayon) {
+      const demi = Math.sqrt((rayon - Math.abs(ecart)) * (rayon + Math.abs(ecart)));
+      for (const t of [projection - demi, projection + demi])
+        if (t > 0 && t < l) angles.add(angle(aDistance(t)));
+    }
+  }
+  return dedans ? 0 : minimum;
+}
+
+function balayage(scene: SceneG14, rayon: number, divisions: number, ciel: boolean) {
+  if (!(rayon > EPS) || !Number.isInteger(divisions) || divisions < 8 || divisions > 8192)
+    return refus("Portée ou résolution angulaire invalide (8 à 8 192 divisions).");
+  const preparation = preparer(scene, rayon);
+  if ("motif" in preparation) return preparation;
+  const angles = new Set(Array.from({ length: divisions }, (_, i) => i * TOUR / divisions));
+  const volumes: (Prisme & { bas: number; haut: number })[] = [];
+  for (const v of preparation.prismes) {
+    const { bas, haut } = v;
+    const minimum = relever(v.sommets, rayon, angles);
+    if (!Number.isFinite(minimum)) return refus("Empreinte hors plage numérique.");
+    if (minimum > rayon + EPS) continue;
+    if (bas === null || haut === null) return refus("Hauteur non prouvée dans le disque demandé.");
+    if (ciel) {
+      if (haut <= 0) continue;
+    } else {
+      if (haut < -EPS || bas > EPS) continue;
+      if (Math.abs(haut) <= EPS || Math.abs(bas) <= EPS)
+        return refus("Coupe horizontale tangente à une face.");
+    }
+    volumes.push({ ...v, bas, haut });
+  }
+  return { volumes, angles: [...angles, TOUR].sort((a, b) => a - b) };
+}
+
+/** Coupe à la cote de l'observateur. Contour polygonal implicitement fermé,
+ * approché par cordes sur les arcs de portée. Les deux côtés de chaque sommet
+ * sont échantillonnés pour conserver les discontinuités derrière un écran. */
+export function isovisteHorizontale(scene: SceneG14, porteeM: number, divisions: number) {
+  const b = balayage(scene, porteeM, divisions, false);
+  if ("motif" in b) return b;
+  const relatif: XY[] = [];
+  for (let i = 1; i < b.angles.length; i++) {
+    const a = b.angles[i - 1]!, fin = b.angles[i]!;
+    const decalage = Math.min(1e-8, (fin - a) / 4);
+    for (const azimut of [a + decalage, fin - decalage]) {
+      const u = direction(azimut);
+      let distance = porteeM;
+      for (const v of b.volumes) {
+        const coupe = traverser(v.sommets, u, porteeM);
+        if (coupe && coupe.sortie > coupe.entree && !coupe.tangent) distance = Math.min(distance, coupe.entree);
+      }
+      relatif.push({ x: distance * u.x, y: distance * u.y });
+    }
+  }
+  const aireM2 = relatif.reduce((s, p, i) => s + det(p, suivant(relatif, i)), 0) / 2;
+  const o = scene.observateur;
+  const contour = relatif.map(p => ({ repere: "local" as const, x: o.x + p.x, y: o.y + p.y, z: o.z }));
+  if (!Number.isFinite(aireM2) || !contour.every(point)) return refus("Contour hors plage numérique.");
+  return resultat(scene.revision, { contour, aireM2, porteeM, pasMaxDeg: 360 / divisions });
+}
+
+/** Pour un azimut fixé, dΩ = d( sin élévation ) d( azimut ).
+ * Les prismes surélevés peuvent laisser voir le ciel sous leur base.
+ * Réunir les bandes occultées avant intégration évite de compter deux fois un masque. */
+function cielParAzimut(volumes: (Prisme & { bas: number; haut: number })[], rayon: number, a: number) {
+  const u = direction(a);
+  const bandes: [number, number][] = [];
+  for (const v of volumes) {
+    const coupe = traverser(v.sommets, u, rayon);
+    if (!coupe || coupe.tangent || coupe.sortie <= coupe.entree) continue;
+    const bas = Math.max(0, v.bas);
+    bandes.push([bas / Math.hypot(bas, coupe.sortie), v.haut / Math.hypot(v.haut, coupe.entree)]);
+  }
+  let fin = 0, masque = 0;
+  for (const [lo, hi] of bandes.sort((a, b) => a[0] - b[0])) {
+    masque += Math.max(0, hi - Math.max(fin, lo));
+    fin = Math.max(fin, hi);
+  }
+  return Math.max(0, 1 - masque);
+}
+
+/** Fraction géométrique de l'hémisphère supérieur, sans pondération radiométrique.
+ * Portée horizontale. Deux quadratures au point milieu par secteur angulaire,
+ * à une puis deux subdivisions. L'écart mesure la convergence, sans borner l'erreur. */
+export function fractionCielVisible(scene: SceneG14, porteeM: number, divisions: number) {
+  const b = balayage(scene, porteeM, divisions, true);
+  if ("motif" in b) return b;
+  let grossier = 0, fin = 0;
+  const part = (a: number) => cielParAzimut(b.volumes, porteeM, a);
+  for (let i = 1; i < b.angles.length; i++) {
+    const a = b.angles[i - 1]!, largeur = b.angles[i]! - a;
+    grossier += part(a + largeur / 2) * largeur;
+    fin += (part(a + largeur / 4) + part(a + 3 * largeur / 4)) * largeur / 2;
+  }
+  const fraction = Math.min(1, fin / TOUR);
+  if (!Number.isFinite(fraction)) return refus("Angle solide hors plage numérique.");
+  return resultat(scene.revision, { fraction, steradians: fraction * TOUR, porteeM,
+    pasMaxDeg: 180 / divisions, ecartConvergence: Math.abs(fin - grossier) / TOUR });
+}
