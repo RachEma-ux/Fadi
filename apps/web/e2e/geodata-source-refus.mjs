@@ -38,14 +38,23 @@ export async function verifierRefusSource(page, base, sortie) {
   const fournisseur = page.locator("fieldset.gd-source-fournisseur").filter({ has: page.locator("legend").filter({ hasText: initial.libelle }) });
   const caseFournisseur = fournisseur.locator("label").filter({ hasText: "Fournisseur actif" }).locator("input");
   const caseType = fournisseur.locator("label").filter({ hasText: type.libelle }).locator("input");
+  // Le panneau désactive tout le fieldset du fournisseur tant qu'un réglage s'enregistre (enCours) : la réponse PUT arrive
+  // avant le rendu qui le réactive. Une touche Espace envoyée sur la case encore désactivée ne déclenche rien. On attend
+  // donc l'état observable (case active) avant la touche, puis la case cochée et réactivée après la réponse.
+  const attendreCase = async (caseACocher, cochee) => page.waitForFunction(
+    ([el, c]) => !el.matches(":disabled") && (c === null || el.checked === c),
+    [await caseACocher.elementHandle(), cochee],
+  );
   const cocher = async (caseACocher) => {
     if (await caseACocher.isChecked()) return;
+    await attendreCase(caseACocher, null);
     const [reponse] = await Promise.all([
       page.waitForResponse((r) => r.url() === urlPreference && r.request().method() === "PUT"),
       caseACocher.press("Space"),
     ]);
     assert.equal(reponse.status(), 200);
     revision = (await reponse.json()).preference.revision;
+    await attendreCase(caseACocher, true);
   };
   const ouvrir = () => page.locator("[data-gd-source-panel] [data-gd-source-mode=\"fournisseurs\"]").click();
 
