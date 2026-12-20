@@ -31,9 +31,13 @@ Mis à jour : 2026-12-20 (UTC).
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
 - Pilote B3 : la réduction de maillage de la Planche Sandbox passe par `HoteWorker` (un hôte par calcul, délai 5 s, arrêt garanti, annulation) au lieu de son Worker ad hoc.
 
+## CE-06, Voie B · Clés de calcul et registre B6a/B6b (20.12.2026)
+
+- **Vérifié sur son périmètre** sur `codex/voie-b-lot-6ab` depuis `f1c5e890`. `CleCalcul` sérialise le contrat neutre et produit une empreinte via Web Crypto. Le test Web vérifie 11 entrées de module dans le registre. Build, typecheck, 22 tests ciblés, suite Web et inventaire sur la fusion d’essai réussis. Le cycle global reste ouvert avec les délais hors lot documentés et DB-3 en CI. Les consommateurs gardent leur mécanisme actuel. [Fiche B6](../../../analyses/missions/voie-b-lot-6-mission.md) · [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+
 ## CE-06, Voie B — B6c, rétention des jobs Studio (7.12.2026)
 
-- **En cours** — Catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) inscrite au registre CE-06, désactivée sans durée administrateur. Le code B6c et sa preuve de conservation sont visés. L'exécution sur base attestée relève de DB-3 en CI. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+- **Fusionné** par [#805](https://github.com/RachEma-ux/Fadi/pull/805). La catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) est désactivée sans durée administrateur. Le témoin de conservation a réussi sur base attestée. [CI DB-3](https://github.com/RachEma-ux/Fadi/actions/runs/50520664918/job/155885089180). [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
 
 ## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
 

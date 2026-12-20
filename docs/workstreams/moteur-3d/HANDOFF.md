@@ -38,6 +38,11 @@ Mis à jour : 2026-12-20 (UTC).
 - Dernière preuve : typecheck, tests web, build, `check-module-deps` et recettes `planche-reduire-maillage`, `planche-objets-lourds`, `planche-lots-4-6`, `planche-volume-compose` verts en local sur la pile.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B4 (gestionnaire de ressources C05, Manifold partagé), B5 après #753, OCCT option B en deux PR. Aucun gain de performance revendiqué avant B0d.
 
+## Checkpoint CE-06, Voie B · B6a/B6b (20.12.2026)
+
+- Branche `codex/voie-b-lot-6ab` depuis `f1c5e890`. Contrat neutre dans `apps/web/src/lib/calcul/cle-calcul.ts`, registre et test d’inventaire. Code contrôlé `bb83daa1`. Reprendre le verdict de la fiche, la quittance du patch commun et la preuve CI DB-3. [Fiche B6](../../../analyses/missions/voie-b-lot-6-mission.md) · [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+- Suite B6d au visa existant. Coordonner le propriétaire de `exports.ts` avant intervention. Le protocole B0e manuel est suivi séparément. B6e demeure documentaire. [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+
 ## Checkpoint CE-06, Voie B — B6c (7.12.2026)
 
 - La catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) est inscrite au registre dans `codex/voie-b-lot-6c`. Rapprocher l'entrée du §2 de B6b à son intégration.
