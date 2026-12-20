@@ -1,3 +1,4 @@
+import { CapacitesC3 } from "./planche-c3-urbanisme";
 import { useMemo, useState } from "react";
 import {
   controlerEnveloppe, exporterAvisSurfaces, lireAvisSurfaces, lireDossierConsultation, lireModelePlanche,
@@ -59,7 +60,7 @@ function GabaritLu({modele}:{modele:Modele}) {
       l.etat==="verifiee"?"Satisfait":"Critère non satisfait"}</p>
     <p>Mesure · {mesure(l.valeur,"m")}</p>
     {l.genre==="hauteur" && <p>Valeur du critère · {mesure(l.seuil,"m")}</p>}
-  </article>)}<p>Capacité · Non évaluée</p></>;
+  </article>)}<CapacitesC3 modele={modele}/></>;
 }
 
 function OmbresLues({modele}:{modele:Modele}) {
