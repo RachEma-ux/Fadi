@@ -5,6 +5,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
+- SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.
 - Chantier : geodata. Délégation totale (ADR-GEODATA-02).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/299.
 - Code fusionné dans `main` par la PR #301 (`1d92920`) ; aucune branche de réalisation ouverte.
