@@ -25,6 +25,7 @@ export const GUARD_REFUSAL = 'Test database refused: TARGET_REQUIRED';
 /** Suites qui exigent une base attestée : non exécutées tant que DB-3 reste fermé. */
 export const DB3_PENDING_SUITES = Object.freeze([
   'src/app.test.ts',
+  'src/lib/retention-technique.db3.test.ts',
   'src/routes/atelier-automatisation-p2.test.ts',
   'src/routes/atelier-bois-tolerie.test.ts',
   'src/routes/atelier-commands.test.ts',
@@ -53,8 +54,11 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/reviews.test.ts',
   'src/routes/sandbox-consultations.test.ts',
   'src/routes/sandbox-presentations.test.ts',
+  'src/routes/sandbox-profils-impression.test.ts',
+  'src/routes/sandbox-references.test.ts',
   'src/routes/sites.test.ts',
   'src/routes/studio-journal-acces.test.ts',
+  'src/routes/analyse-sites-etudes.test.ts',
 ]);
 
 function relative(name) {

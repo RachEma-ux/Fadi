@@ -147,7 +147,7 @@ export async function abandonnerEssaiStudio(scope: StudioScope, actorId: string,
     if (row.status === "abandonne") return versJob(row);
     if (row.status === "confirme") throw new StudioRequestError(409, { error: "essai_confirme", message: "Cet essai a déjà été confirmé." });
     const [maj] = await tx.update(studioJobs).set({ status: "abandonne", updatedAt: new Date() }).where(eq(studioJobs.id, row.id)).returning();
-    return versJob(maj!);
+    return maj ? versJob(maj) : notFound();
   });
 }
 

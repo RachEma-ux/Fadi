@@ -114,7 +114,7 @@ export function startAccountWorkers(log: (line: string) => void = (l) => console
       try {
         const r = await runRetentionTechnique(clientBase.pool, retention);
         s.workerReussi("retention_technique_job");
-        if (r.sessions || r.jetons || r.courriels) log(JSON.stringify({ level: "info", message: "retention_technique_job", ...r }));
+        if (r.sessions || r.jetons || r.courriels || r["studio-jobs"]) log(JSON.stringify({ level: "info", message: "retention_technique_job", ...r }));
       } catch (err) { s.workerEchoue("retention_technique_job", err); log(JSON.stringify({ level: "error", message: "retention_technique_job", detail: (err as Error).message })); }
     }
     // Volumes (BD-1.3, BD-6.3) : passage horaire du ramasse-miettes, hors requête ; il reprend aussi les volumes des

@@ -106,6 +106,7 @@ describe("Groupes de commandes de la liste « Outils » — « Objets et arêtes
       groupe: "groupe", composant: "groupe", eclater: "groupe", "rendre-unique": "groupe", "diviser-courbe": "groupe",
       fermer: "groupe", "fermer-tout": "groupe", "detacher-lien": "groupe", "groupe-vide": "groupe", "deplacer-vers": "groupe", renommer: "groupe",
       isoler: "groupe", "masquer-reste": "groupe",
+      "reunir-patron": "groupe", "separer-patron": "groupe", "editer-languette": "groupe",
       "zoom-plus": "camera", "zoom-moins": "camera",
       "piece-section": "bois", "piece-rotation": "bois", "liste-debit": "bois", renumeroter: "bois", etiquettes: "bois", "effacer-etiquettes": "bois", "exporter-debit": "bois",
       "choisir-repere": "reperes", "aligner-repere": "reperes", "plan-de-travail": "reperes", "repere-precedent": "reperes", "repere-modele": "reperes", "pivoter-repere": "reperes",
@@ -116,16 +117,22 @@ describe("Groupes de commandes de la liste « Outils » — « Objets et arêtes
       expect(groupeDeCommande(id), id).toBe(g);
     }
     for (const id of COMMANDES_DU_REGISTRE) expect(["groupe", "reperes", "bois", "extensions", "camera"]).toContain(groupeDeCommande(id));
-    // Groupe « Extensions » (après « Bois ») : toute commande d'une extension autre que « Bois et menuiserie », et elles seules.
+    // Les commandes de patron et les commandes Bois gardent leur groupe d'objet ou de métier.
+    const patron = ["reunir-patron", "separer-patron", "editer-languette"];
     for (const id of COMMANDES_DU_REGISTRE) {
       const x = extensionDeCle(`commande:${id}`);
-      expect(groupeDeCommande(id) === "extensions", id).toBe(x !== undefined && x.id !== "bois");
+      expect(groupeDeCommande(id) === "extensions", id).toBe(x !== undefined && x.id !== "bois" && !patron.includes(id));
       expect(extensionDeLaCommande(id), id).toBe(x && x.id !== "bois" ? x.id : null);
     }
+    for (const id of patron) {
+      expect(extensionDeLaCommande(id)).toBe("fabrication");
+      expect(clesMasquees({ fabrication: false }).has(`commande:${id}`)).toBe(true);
+      expect(clesMasquees({ fabrication: true }).has(`commande:${id}`)).toBe(false);
+    }
     for (const id of ["controler", "nettoyer", "composant-dynamique", "redessiner-composant", "emplacement", "nord-arete", "afficher-nord"]) expect(groupeDeCommande(id), id).toBe("extensions");
-    // Répartition validée par le maître d'ouvrage : 13 dans Groupe, 12 dans Repères, 7 dans Bois, 2 avec Caméra.
+    // Les trois commandes de patron rejoignent les treize entrées historiques énumérées ici dans Groupe.
     const compte = (g: string) => Object.values(attendu).filter((x) => x === g).length;
-    expect([compte("groupe"), compte("reperes"), compte("bois"), compte("camera")]).toEqual([13, 12, 7, 2]);
+    expect([compte("groupe"), compte("reperes"), compte("bois"), compte("camera")]).toEqual([16, 12, 7, 2]);
   });
 
   it("les trois groupes ont leur libellé dans les deux langues ; « Objets et arêtes » n'existe plus", () => {
