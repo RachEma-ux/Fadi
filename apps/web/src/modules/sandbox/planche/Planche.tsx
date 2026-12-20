@@ -11895,7 +11895,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setConstatsIfc(constats);
     if (id === "controler-ifc" || constats.some((c) => c.niveau === "bloquant")) return;
     const maintenant = new Date();
-    const x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
+    let x: ReturnType<typeof exporterIfcStructure>;
+    try {
+      x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
+    } catch (erreur) {
+      const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
+      if (!doublon) throw erreur;
+      setNoteIfc(null);
+      return setErreurIfc(`Export IFC refusé. Le GlobalId ${doublon[1]} est utilisé plusieurs fois.`);
+    }
     const donnees = formatIfc === "ifczip" ? await ifczip(x, maintenant) : x.contenu;
     // Relu avant tout téléchargement : étages, objets, triangles, GlobalId et géoréférencement comparés.
     const r = relireIfcStructure(x, schemaIfc, typeof donnees === "string" ? donnees : await deplierSiZip(donnees));
