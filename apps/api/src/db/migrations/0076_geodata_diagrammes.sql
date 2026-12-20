@@ -1,4 +1,4 @@
--- D3 : instantanés privés. La publication ajoute une révision, elle ne modifie pas le brouillon.
+-- GDE-b D3 (migration 0076) : instantanés privés. La publication ajoute une révision, elle ne modifie pas le brouillon.
 CREATE TABLE geodata_diagrammes (
   espace_id text NOT NULL REFERENCES geodata_espaces(id) ON DELETE CASCADE,
   auteur_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
