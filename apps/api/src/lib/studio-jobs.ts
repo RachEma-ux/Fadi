@@ -24,7 +24,7 @@ import { loadProjectAccess } from "./owned-project.js";
 import { assertAccess, essayerCommandesStudio, lockedAccess, notFound, parseStudioEnvelope, readStudioContext, studioArchivedRefusal, studioPayloadHash, StudioRequestError, submitStudioCommands, type StudioScope, type StudioSoumission } from "./studio-commands.js";
 import { revaliderBooleensStudio } from "./studio-exact.js";
 import type { Querier } from "./step-rows.js";
-import { BAIL_JOB_STUDIO_MS, decisionRejeu, executerJobSousBail, issueErreurInterne, PRISES_MAX_ESSAI, resultatInterrompu } from "./studio-jobs-bail.js";
+import { BAIL_JOB_STUDIO_MS, decisionRejeu, executerJobSousBail, issueErreurInterne, prendreAvecRejeu, PRISES_MAX_ESSAI, resultatInterrompu } from "./studio-jobs-bail.js";
 
 export interface StudioJob {
   id: string;
@@ -99,7 +99,8 @@ export async function creerEssaiStudio(scope: StudioScope, actorId: string, inpu
   const payloadHash = studioPayloadHash(envelope);
   const base = envelope.baseRevisionId;
   return executerJobSousBail<{ id: string; document: StudioDocument }, StudioJob>({
-    prendre: () => db.transaction(async (tx) => {
+    // Index unique du rejeu (0105) : une course perdue hors du verrou du projet relance la prise, qui rejoue alors.
+    prendre: () => prendreAvecRejeu(() => db.transaction(async (tx) => {
       const access = await lockedAccess(tx, scope.projectId, actorId);
       const current = await readStudioContext(tx, scope, actorId);
       assertAccess(access, actorId, "modify", { studyId: current.study.id, variantIds: [current.variant.id] });
@@ -123,7 +124,7 @@ export async function creerEssaiStudio(scope: StudioScope, actorId: string, inpu
         tentatives: PRISES_MAX_ESSAI, bailJeton: jeton, bailExpireLe: new Date(Date.now() + BAIL_JOB_STUDIO_MS),
       });
       return { nouveau: true, id, jeton, travail: { id, document: current.revision.document } };
-    }),
+    })),
     calculer: async ({ id, document }) => {
       // Le recalcul exact (booléens) est fait ici, par le noyau du serveur, sur une copie : l'enveloppe stockée porte le
       // résultat du serveur, que la confirmation recalculera encore (le serveur fait autorité, R9).

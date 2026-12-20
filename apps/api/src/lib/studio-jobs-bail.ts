@@ -79,6 +79,28 @@ export async function executerJobSousBail<T, J>(ops: OperationsJobSousBail<T, J>
   return (await ops.finaliser(id, jeton, issue)) ?? (await ops.relire(id));
 }
 
+/** Violation d'unicité PostgreSQL (23505), éventuellement enveloppée par le pilote (`cause`). */
+export const estViolationUnicite = (e: unknown): boolean => {
+  for (let x: unknown = e, n = 0; x && typeof x === "object" && n < 4; x = (x as { cause?: unknown }).cause, n += 1) {
+    if ((x as { code?: unknown }).code === "23505") return true;
+  }
+  return false;
+};
+
+/**
+ * Prise relancée **une fois** quand l'index unique du rejeu (`studio_jobs_variante_requete_uq`, migration 0105) refuse
+ * l'insertion : une écriture concurrente du même `requestId` a gagné ; la seconde prise trouve ce job et applique la règle
+ * de rejeu (rendre ou refuser). Toute autre erreur, et une seconde violation, remontent telles quelles.
+ */
+export async function prendreAvecRejeu<P>(prendre: () => Promise<P>): Promise<P> {
+  try {
+    return await prendre();
+  } catch (e) {
+    if (!estViolationUnicite(e)) throw e;
+    return prendre();
+  }
+}
+
 /** Décision d'idempotence d'une demande déjà connue (même `requestId` sur la même variante). */
 export function decisionRejeu(existant: { payloadHash: string | null; createdBy: string }, demande: { payloadHash: string; actorId: string }): "rejouer" | "conflit" {
   return existant.payloadHash === demande.payloadHash && existant.createdBy === demande.actorId ? "rejouer" : "conflit";
