@@ -15,3 +15,9 @@ Les trois tests « limite connue » décrivent les défauts actuels. Leur réuss
 ## Vérifier la reprise
 
 Depuis `packages/sandbox-planche-model`, exécuter `npm test -- metre-classe-r6`. Les six autres cas couvrent la règle de dalle avec et sans recyclage, les trois modes de création d’un plateau et le retour d’un ancêtre ou d’un plateau au même chemin. Vérifier la relecture et le delta pour chaque cas.
+
+## R7 — Toiture supprimée et limite connue F08
+
+Sur la base R6 `6ed01fa7`, le [renvoi R7](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7894860983) étend aux toitures la rupture du lien d’occurrence déjà traitée pour les murs et les dalles. Un rangement puis un retour sans suppression conserve le genre. Après suppression, un plateau neuf qui reprend le même ID ne doit plus être proposé par la règle de genre toiture. Le test `metre-classe-r7.test.ts` compare les deux modes d’allocation et vérifie la relecture et les deltas.
+
+**Limite connue — panneau bois F08.** Un panneau neuf créé par l’outil bois conserve ses données de panneau mais ne porte pas de preuve de provenance pour le métré classé. Sa surface reste non évaluée avec le motif « provenance non prouvée ». Aucun montant ne doit être déduit de ses dimensions. Le témoin « limite connue » consigne ce comportement conforme à l’arbitrage, sans ajouter d’attestation. Les trois limites de R6 restent ouvertes et la publication reste fermée.

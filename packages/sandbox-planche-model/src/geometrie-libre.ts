@@ -956,7 +956,7 @@ class Travail {
     const a = apres.annotations;
     if (!a) return apres;
     let annotations = a;
-    if (a.murs || a.dalles || a.classementMetre?.affectations.length) {
+    if (a.murs || a.dalles || a.toitures || a.classementMetre?.affectations.length) {
       // Un même ID peut rester vivant dans un autre contexte après déplacement.
       const presents = (m: Modele) => {
         let ids: Set<Id> | undefined;
@@ -980,24 +980,27 @@ class Travail {
       };
       const vivant = presents(apres);
       const precedent = presents(avant);
-      let murs: typeof this.annotations.murs | undefined;
-      for (const w of Object.values(a.murs ?? {})) {
-        if (!w.occurrence || avant.annotations?.murs?.[w.id]?.occurrence !== w.occurrence ||
-            vivant(w.occurrence) === precedent(w.occurrence)) continue;
-        // Conserver le support des appareils orphelins. Comme lors d’une scission,
-        // une occurrence vide indique que le mur n’a pas de groupe posé.
-        murs ??= { ...a.murs };
-        murs[w.id] = Object.freeze({ ...w, occurrence: "" });
-      }
-      if (murs) annotations = { ...annotations, murs: Object.freeze(murs) };
-      let dalles: typeof this.annotations.dalles | undefined;
-      for (const dalle of Object.values(a.dalles ?? {})) {
-        if (!dalle.occurrence || avant.annotations?.dalles?.[dalle.id]?.occurrence !== dalle.occurrence ||
-            vivant(dalle.occurrence) === precedent(dalle.occurrence)) continue;
-        dalles ??= { ...a.dalles };
-        dalles[dalle.id] = Object.freeze({ ...dalle, occurrence: "" });
-      }
-      if (dalles) annotations = { ...annotations, dalles: Object.freeze(dalles) };
+      // Garder les annotations pour les références orphelines. Une occurrence
+      // vide indique un support absent, comme pour les murs en cours de scission.
+      const detacher = <T extends { readonly id: Id; readonly occurrence: Id }>(
+        table?: Readonly<Record<Id, T>>, ancienne?: Readonly<Record<Id, T>>,
+      ) => {
+        if (!table || !ancienne) return;
+        let copie: Record<Id, T> | undefined;
+        for (const objet of Object.values(table)) {
+          const id = objet.occurrence;
+          if (!id || ancienne[objet.id]?.occurrence !== id || vivant(id) === precedent(id)) continue;
+          copie ??= { ...table };
+          copie[objet.id] = Object.freeze({ ...objet, occurrence: "" });
+        }
+        return copie && Object.freeze(copie);
+      };
+      const murs = detacher(a.murs, avant.annotations?.murs);
+      const dalles = detacher(a.dalles, avant.annotations?.dalles);
+      const toitures = detacher(a.toitures, avant.annotations?.toitures);
+      if (murs) annotations = { ...annotations, murs };
+      if (dalles) annotations = { ...annotations, dalles };
+      if (toitures) annotations = { ...annotations, toitures };
 
       const d = a.classementMetre;
       if (d?.affectations.length && d === avant.annotations?.classementMetre) {
