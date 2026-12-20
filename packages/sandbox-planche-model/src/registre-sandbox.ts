@@ -498,6 +498,10 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
+  c("surfaces-regles", "local", "report-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("confronter-surfaces", "local", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+D", "panneau-locaux", true),
+  c("plan-surfaces", "local", "map-search", "Ctrl+Maj+Espace, Maj+B, Maj+K", "panneau-locaux", true),
+  c("attestation-surfaces", "local", "signature", "Ctrl+Maj+Espace, Maj+B, Maj+I", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.

@@ -175,6 +175,7 @@ export * from "./filtre-selection.js";
 export * from "./terrain-site.js";
 export * from "./planche-c3-leve.js";
 export * from "./planche-c3-parcelle.js";
+export * from "./planche-c3-surfaces.js";
 export * from "./agents-mcp.js";
 export * from "./volume-compose.js";
 export * from "./vues-profils-toiture.js";
