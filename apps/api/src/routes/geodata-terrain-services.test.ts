@@ -6,6 +6,8 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { createHash } from "node:crypto";
+import { placerContexte, type DemandePlacement } from "../lib/geodata/contexte-3d.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -475,4 +477,69 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(etats).toEqual([{ id: v1, etat: "publie" }, { id: v2, etat: "remplace" }]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE role = 'original'")).rows[0].n).toBe(2);
   });
+});
+
+it("G10-c : lie la fiche exacte, son dossier et les points du relevé au reçu MNT", async () => {
+  const versionId = await jeu("test-g10-archive", { ...B, valeur: () => 0 });
+  const { empreinte } = (await pool.query<{ empreinte: string }>(
+    "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
+    [versionId])).rows[0]!;
+  const geo = ([lon, lat]: [number, number]) => ({ repere: "geographic" as const, lon, lat });
+  const ancre = await lonLat(2662518, 1210492);
+  const finProfil = await lonLat(2662522, 1210492);
+  const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  const json = (v: unknown) => Buffer.from(JSON.stringify(v));
+  const droits = { consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise" };
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    for (const table of ["sources", "versions", "couches", "objets", "fichiers"]) {
+      await db.query(`CREATE TEMP TABLE geodata_${table} ON COMMIT DROP AS SELECT * FROM public.geodata_${table} WITH NO DATA`);
+    }
+    const contenu = json({ type: "Point", coordinates: ancre });
+    const h = sha(contenu);
+    const version = { libelle: "test", fichier: "donnees/test.geojson", empreinte: h, licence: "test", attribution: "test", synthetique: false, droits };
+    const fiche = { cle: "test", theme: "bati", version };
+    const provisoire = json({ ...fiche, version: { ...version, qualification: { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" } } });
+    const controles: DemandePlacement["repere"]["controles"] = [
+      { reference: "A", point: geo([7.5, 47]), cible: { repere: "local", x: 0, y: 0 } },
+      { reference: "B", point: geo([7.5, 47.001]), cible: { repere: "local", x: 0, y: 111.17 } },
+    ];
+    const releve = json({ nature: "releve-independant", qualification: { etat: "qualifiee" }, unite: "m", droits, controles });
+    await db.query("INSERT INTO geodata_sources(id,cle,theme) VALUES ('s','test','bati')");
+    await db.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,etat,synthetique,qualification,controles,droits,licence,attribution)
+      VALUES ('v','s','test',$1,'publiee',false,'qualifiee',$2,$3,'test','test')`, [h, { ok: true, empreinte: { calculee: h, conforme: true } }, droits]);
+    await db.query("INSERT INTO geodata_couches(id,version_id) VALUES ('c','v')");
+    await db.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ('c','001',ST_SetSRID(ST_MakePoint($1,$2),4326))", ancre);
+    const archiver = (chemin: string, role: string, b: Buffer) => db.query(
+      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,'test',$3,$4)", [chemin, role, b, sha(b)]);
+    await archiver("test.json", "fiche", json(fiche));
+    await archiver("provisoires/test.json", "fiche", provisoire);
+    await archiver(version.fichier, "donnees", contenu);
+    await archiver("references/test.json", "reference", releve);
+    const d: DemandePlacement = {
+      objet: { source: "test", code: "001", theme: "bati", ancre: geo(ancre), versionId: "v", empreinte: h, fiche: sha(json(fiche)) },
+      terrain: { versionId, empreinte, finProfil: geo(finProfil), pas: 10 },
+      repere: { origine: geo([7.5, 47]), nord: 0, zero: 0, systemeVertical: "EPSG:5728", axes: "lon-lat", unite: "m", toleranceM: 0.01,
+        releve: { chemin: "references/test.json", empreinte: sha(releve) }, controles,
+        emprise: { sudOuest: geo([7, 46]), nordEst: geo([9, 48]) } },
+    };
+    const lire = () => placerContexte(db, stockage, d);
+    expect((await lire()).valeur?.z).toBe(0);
+    d.objet.fiche = sha(provisoire);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [provisoire, sha(provisoire)]);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [json(fiche), sha(json(fiche))]);
+    d.objet.fiche = sha(json(fiche));
+    await db.query("UPDATE geodata_fichiers SET chemin='provisoires/donnees/test.geojson' WHERE role='donnees'");
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET chemin=$1 WHERE role='donnees'", [version.fichier]);
+    expect((await lire()).valeur?.z).toBe(0);
+    controles[1]!.cible.x += 0.0001;
+    expect((await lire()).valeur).toBeNull();
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
 });

@@ -1,9 +1,21 @@
-import { espacementMetrique, lireDroits, type DroitsVersion } from "@parcours/geodata-model";
+import { espacementMetrique, lireDroits, validerQualification, type DroitsVersion, type PointGeographique } from "@parcours/geodata-model";
 import { empreinteAttendue, type EmpreintesFiche } from "./empreinte-fiche.js";
 import { profilTerrain, ServiceRefuse, type Executeur } from "./terrain/services.js";
 import type { StockageTerrain } from "./terrain/stockage.js";
 
-type Point = readonly [number, number];
+type Point = PointGeographique;
+type Controle = { reference: string; point: Point; cible: { repere: "local"; x: number; y: number } };
+const paire = (p: Point): [number, number] => [p.lon, p.lat];
+
+/** Copie privée, y compris les tableaux et sous-objets. Aucun gel des objets de l’appelant. */
+function figer<T>(valeur: T): T {
+  if (valeur && typeof valeur === "object" && !Object.isFrozen(valeur)) {
+    Object.freeze(valeur);
+    for (const v of Object.values(valeur)) figer(v);
+  }
+  return valeur;
+}
+
 interface Edition { versionId: string; empreinte: string }
 
 export interface DemandePlacement {
@@ -15,8 +27,9 @@ export interface DemandePlacement {
   terrain: Edition & { finProfil: Point; pas: number };
   repere: {
     origine: Point; nord: number; zero: number | null; systemeVertical: string;
-    axes: "lon-lat"; unite: "m"; emprise: readonly [number, number, number, number];
-    toleranceM: number; controles: readonly { point: Point; x: number; y: number; reference: string }[];
+    axes: "lon-lat"; unite: "m"; emprise: { sudOuest: Point; nordEst: Point };
+    toleranceM: number; controles: readonly Controle[];
+    releve: { chemin: string; empreinte: string };
   };
 }
 
@@ -29,64 +42,83 @@ const permis = (d: DroitsVersion) => d.consultation === "autorise" && d.stockage
 function controler({ objet, terrain, repere: r }: DemandePlacement) {
   if (!r || r.axes !== "lon-lat" || r.unite !== "m" || !texte(r.systemeVertical) || !Number.isFinite(r.zero)
     || !Number.isFinite(r.nord) || r.nord < 0 || r.nord >= 360 || !Number.isFinite(r.toleranceM) || r.toleranceM < 0
-    || !Array.isArray(r.emprise) || r.emprise.length !== 4 || !r.emprise.every(Number.isFinite)) return null;
-  const [o, s, e, n] = r.emprise;
-  const dedans = (p: Point) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
-    && p[0] >= o && p[0] <= e && p[1] >= s && p[1] <= n;
+    || !r.releve || !texte(r.releve.chemin) || !sha(r.releve.empreinte)) return null;
+  const geo = (p: Point) => p?.repere === "geographic" && Number.isFinite(p.lon) && Number.isFinite(p.lat);
+  if (!r.emprise || !geo(r.emprise.sudOuest) || !geo(r.emprise.nordEst)) return null;
+  const { lon: o, lat: s } = r.emprise.sudOuest;
+  const { lon: e, lat: n } = r.emprise.nordEst;
+  const dedans = (p: Point) => geo(p) && p.lon >= o && p.lon <= e && p.lat >= s && p.lat <= n;
   if (o < -180 || e > 180 || s <= -90 || n >= 90 || o >= e || s >= n || e - o >= 180
     || !dedans(r.origine) || !dedans(objet.ancre) || !dedans(terrain.finProfil)
-    || (objet.ancre[0] === terrain.finProfil[0] && objet.ancre[1] === terrain.finProfil[1])
+    || (objet.ancre.lon === terrain.finProfil.lon && objet.ancre.lat === terrain.finProfil.lat)
     || !Array.isArray(r.controles) || r.controles.length < 2) return null;
   // Plan tangent WGS 84 de l’origine, tourné du nord vrai comme dans le repère A10.
   const angle = r.nord * Math.PI / 180;
   const cos = Math.cos(angle), sin = Math.sin(angle);
-  const projeter = ([lon, lat]: Point) => {
-    const { pasX: est, pasY: nord } = espacementMetrique(r.origine[1], lon - r.origine[0], lat - r.origine[1]);
+  const projeter = ({ lon, lat }: Point) => {
+    const { pasX: est, pasY: nord } = espacementMetrique(r.origine.lat, lon - r.origine.lon, lat - r.origine.lat);
     return { x: est * cos + nord * sin, y: -est * sin + nord * cos };
   };
   const distincts = new Set<string>();
+  const references = new Set<string>();
   const cibles = new Set<string>();
   let ecartMax = 0;
   for (const c of r.controles) {
-    if (!c || !dedans(c.point) || !texte(c.reference) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return null;
-    distincts.add(c.point.join(","));
-    cibles.add([c.x, c.y].join(","));
+    if (!c || !dedans(c.point) || !texte(c.reference) || c.cible?.repere !== "local"
+      || !Number.isFinite(c.cible.x) || !Number.isFinite(c.cible.y)) return null;
+    references.add(c.reference.trim());
+    distincts.add(paire(c.point).join(","));
+    cibles.add([c.cible.x, c.cible.y].join(","));
     const p = projeter(c.point);
-    ecartMax = Math.max(ecartMax, Math.hypot(p.x - c.x, p.y - c.y));
+    ecartMax = Math.max(ecartMax, Math.hypot(p.x - c.cible.x, p.y - c.cible.y));
   }
-  if (distincts.size < 2 || cibles.size < 2 || !(ecartMax <= r.toleranceM)) return null;
-  return { ...projeter(objet.ancre), ecartMax };
+  if (references.size !== r.controles.length || distincts.size < 2 || cibles.size < 2 || !(ecartMax <= r.toleranceM)) return null;
+  return { repere: "local" as const, ...projeter(objet.ancre), ecartMax };
 }
 
 /** Une fiche et son fichier primaire, actifs et intègres, pour la même édition publique. */
-async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"]) {
-  const { rows } = await ex.query<{ pieces: EmpreintesFiche; fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion }>(`
+async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: DemandePlacement["repere"]) {
+  const { rows } = await ex.query<{ pieces: EmpreintesFiche & { version: { qualification?: unknown } }; fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion }>(`
     SELECT fiche AS pieces, d.chemin AS fichier, d.empreinte AS archive, v.licence, v.attribution, v.droits
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_objets g ON g.couche_id = c.id
     JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.role = 'fiche' AND f.empreinte = $4
     JOIN geodata_fichiers d ON d.source_cle = s.cle AND d.role = 'donnees'
       AND d.empreinte = v.controles->'empreinte'->>'calculee'
+    JOIN geodata_fichiers t ON t.chemin = $9 AND t.empreinte = $10 AND t.role = 'reference'
+      AND t.retire_le IS NULL AND encode(sha256(t.contenu),'hex') = t.empreinte
     CROSS JOIN LATERAL (SELECT convert_from(f.contenu, 'UTF8')::jsonb AS fiche) q
-    WHERE s.cle = $1 AND v.id = $2 AND v.empreinte = $3 AND s.theme = $5 AND g.code = $6
+    CROSS JOIN LATERAL (SELECT convert_from(t.contenu, 'UTF8')::jsonb AS releve) a
+    WHERE releve->>'nature' = 'releve-independant' AND releve->>'unite' = 'm'
+      AND releve->'controles' = $11::jsonb AND releve->'qualification'->>'etat' = 'qualifiee'
+      AND releve->'droits' @> '{"consultation":"autorise","calcul":"autorise","stockage":"autorise","commercial":"autorise"}'::jsonb
+      AND s.cle = $1 AND v.id = $2 AND v.empreinte = $3 AND s.theme = $5 AND g.code = $6
       AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee' AND NOT v.synthetique
       AND v.qualification = 'qualifiee' AND v.controles->>'ok' = 'true' AND v.retiree_le IS NULL
       AND f.retire_le IS NULL AND d.retire_le IS NULL AND encode(sha256(f.contenu),'hex') = f.empreinte
       AND encode(sha256(d.contenu),'hex') = d.empreinte AND fiche->>'cle' = s.cle AND fiche->>'theme' = s.theme
       AND fiche->'version'->>'synthetique' = 'false' AND v.controles->'empreinte'->>'conforme' = 'true'
+      AND f.chemin !~ '/' AND d.chemin LIKE 'donnees/%'
       AND fiche->'version'->>'fichier' = d.chemin AND fiche->'version'->>'empreinte' = d.empreinte
       AND fiche->'version'->'droits' = v.droits AND fiche->'version'->>'licence' = v.licence
       AND fiche->'version'->>'attribution' = v.attribution AND fiche->'version'->>'libelle' = v.libelle
       AND EXISTS (SELECT 1 FROM ST_DumpPoints(g.geom) p WHERE ST_X(p.geom) = $7 AND ST_Y(p.geom) = $8)
-    LIMIT 2`, [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...o.ancre]);
+    LIMIT 2`, [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...paire(o.ancre),
+      r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles)]);
   if (rows.length !== 1 || !rows[0]) return null;
   const { pieces, ...preuve } = rows[0];
+  const q = validerQualification(pieces.version.qualification);
+  if (!q.ok || q.qualification.etat !== "qualifiee") return null;
   return empreinteAttendue(pieces) === o.empreinte && texte(preuve.licence) && texte(preuve.attribution)
     && permis(lireDroits(preuve.droits)) ? preuve : null;
 }
 
 /** Placement d'une ancre, sans extrusion, translation verticale corrective ni repli sur un autre terrain. */
-export async function placerContexte(ex: Executeur, stockage: StockageTerrain | null, demande: DemandePlacement) {
+export async function placerContexte(ex: Executeur, stockage: StockageTerrain | null, entree?: DemandePlacement | null) {
+  if (!entree) return bloquer("Demande de placement absente.");
+  let demande: DemandePlacement;
+  try { demande = figer(structuredClone(entree)); }
+  catch { return bloquer("Demande de placement illisible."); }
   const { objet, terrain, repere } = demande;
   if (!objet || !terrain || !texte(objet.source) || !texte(objet.code) || !texte(objet.versionId)
     || !["bati", "routes", "vegetation", "modeles-importes"].includes(objet.theme)
@@ -94,11 +126,11 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
     return bloquer("Source, fiche ou édition non identifiée.");
   }
   const position = controler(demande);
-  if (!position || repere.zero === null) return bloquer("Repère, emprise ou points de contrôle non validés.");
+  if (!position || repere.zero === null) return bloquer("Repère, emprise ou relevé de contrôle non validés.");
   try {
-    const preuve = await preuveObjet(ex, objet);
-    if (!preuve) return bloquer("Objet, fiche qualifiée, archive, ancre ou droits non vérifiés.");
-    const lecture = await profilTerrain(ex, stockage, [objet.ancre, terrain.finProfil], terrain.pas, "MNT",
+    const preuve = await preuveObjet(ex, objet, repere);
+    if (!preuve) return bloquer("Objet, fiche qualifiée, archive, ancre, relevé indépendant ou droits non vérifiés.");
+    const lecture = await profilTerrain(ex, stockage, [paire(objet.ancre), paire(terrain.finProfil)], terrain.pas, "MNT",
       { versionId: terrain.versionId, empreinte: terrain.empreinte });
     const { recu, sources } = lecture;
     const source = sources[0];
@@ -114,7 +146,7 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
     if (!p || !Number.isFinite(p.altitude) || p.chainage !== 0 || p.source !== recu.versionId || p.altitude === null || !Number.isFinite(p.altitude - repere.zero)) {
       return bloquer("Aucune altitude attestée à l’ancre.");
     }
-    if (!await preuveObjet(ex, objet)) return bloquer("Preuves de l’objet retirées pendant la lecture.");
+    if (!await preuveObjet(ex, objet, repere)) return bloquer("Preuves de l’objet retirées pendant la lecture.");
     return { etat: "évalué", valeur: { ...position, z: p.altitude - repere.zero, altitude: p.altitude, interpolee: p.interpolee },
       objet: { ...objet, ...preuve }, terrain: { ...recu, source }, repere } as const;
   } catch (e) {

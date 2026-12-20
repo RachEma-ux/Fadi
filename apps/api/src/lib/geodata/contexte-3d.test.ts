@@ -11,14 +11,16 @@ const archive = "a".repeat(64);
 const preuve = { pieces: { version: { empreinte: archive } }, fichier: "donnees/test.geojson", archive,
   attribution: "Témoin", licence: "Test", droits };
 const terrain = { versionId: "mnt", empreinte: "b".repeat(64) };
+const geo = (lon: number, lat: number) => ({ repere: "geographic" as const, lon, lat });
 function demande(): DemandePlacement {
   return {
-    objet: { source: "temoin", code: "001", theme: "bati", ancre: [0.001, 0], versionId: "v", empreinte: archive, fiche: "c".repeat(64) },
-    terrain: { ...terrain, finProfil: [0, 0], pas: 10 },
-    repere: { origine: [0, 0], nord: 90, zero: 0, systemeVertical: "test", axes: "lon-lat", unite: "m",
-      emprise: [-1, -1, 1, 1], toleranceM: 0.001, controles: [
-        { point: [0, 0], x: 0, y: 0, reference: "témoin A" },
-        { point: [0.001, 0], x: 0, y: -111.319491, reference: "témoin B" },
+    objet: { source: "temoin", code: "001", theme: "bati", ancre: geo(0.001, 0), versionId: "v", empreinte: archive, fiche: "c".repeat(64) },
+    terrain: { ...terrain, finProfil: geo(0, 0), pas: 10 },
+    repere: { origine: geo(0, 0), nord: 90, zero: 0, systemeVertical: "test", axes: "lon-lat", unite: "m",
+      releve: { chemin: "references/controle.json", empreinte: "d".repeat(64) },
+      emprise: { sudOuest: geo(-1, -1), nordEst: geo(1, 1) }, toleranceM: 0.001, controles: [
+        { point: geo(0, 0), cible: { repere: "local", x: 0, y: 0 }, reference: "témoin A" },
+        { point: geo(0.001, 0), cible: { repere: "local", x: 0, y: -111.319491 }, reference: "témoin B" },
       ] },
   };
 }
@@ -39,7 +41,7 @@ describe("G10 · ancre de contexte sur repère contrôlé", () => {
     const r = await lire();
     expect(r.valeur?.x).toBeCloseTo(0);
     expect(r.valeur?.y).toBeCloseTo(-111.319491);
-    expect(r.valeur).toMatchObject({ z: 0, altitude: 0 });
+    expect(r.valeur).toMatchObject({ repere: "local", z: 0, altitude: 0 });
     expect(profil.mock.calls[0]?.slice(2)).toEqual([[[0.001, 0], [0, 0]], 10, "MNT", terrain]);
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -50,7 +52,7 @@ describe("G10 · ancre de contexte sur repère contrôlé", () => {
   });
   it("refuse hors emprise, contrôle dupliqué, résidu excessif et zéro absent avant lecture", async () => {
     for (const modifier of [
-      (d: DemandePlacement) => { d.objet.ancre = [2, 0]; },
+      (d: DemandePlacement) => { d.objet.ancre = geo(2, 0); },
       (d: DemandePlacement) => { d.repere.controles = Array(2).fill(d.repere.controles[0]); },
       (d: DemandePlacement) => { d.repere.nord = 0; },
       (d: DemandePlacement) => { d.repere.zero = null; },
@@ -90,4 +92,55 @@ describe("G10 · ancre de contexte sur repère contrôlé", () => {
     reponse.recu.droits = lireDroits({ ...droits, calcul: "inconnu" });
     expect((await lire()).valeur).toBeNull();
   });
+});
+
+it.each([null, undefined])("bloque la demande absente %s", async entree => {
+  const query = vi.fn();
+  expect(await placerContexte({ query } as unknown as Executeur, null, entree))
+    .toMatchObject({ etat: "blocage qualifié", valeur: null, motif: "Demande de placement absente." });
+  expect(query).not.toHaveBeenCalled();
+});
+
+it("épingle les deux lectures, la position et le reçu avant tout await", async () => {
+  const { d, query, lire, reponse } = banc();
+  d.repere.zero = 1;
+  reponse.profil.points[0]!.altitude = 3;
+  query.mockImplementationOnce(async () => {
+    Object.assign(d.objet.ancre, { lon: 0.002 });
+    d.terrain.empreinte = archive;
+    d.repere.controles[0]!.cible.x = 100;
+    return { rows: [preuve] };
+  }).mockImplementationOnce(async () => {
+    d.repere.zero = null;
+    return { rows: [preuve] };
+  });
+  const r = await lire();
+  expect(r).toMatchObject({ objet: { ancre: geo(0.001, 0) }, terrain, valeur: { repere: "local", z: 2 }, repere: { zero: 1 } });
+  expect(r.valeur?.y).toBeCloseTo(-111.319491);
+  expect(profil.mock.calls[0]![2][0]).toEqual([0.001, 0]);
+  expect(query.mock.calls[1]![1]).toEqual(query.mock.calls[0]![1]);
+  if (r.etat === "évalué") expect(Object.isFrozen(r.repere.controles[0]!.cible)).toBe(true);
+});
+
+it("refuse une fiche provisoire ou illisible même pour une version publiée", async () => {
+  for (const qualification of [{ etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" }, "qualifiee"]) {
+    const { lire, query } = banc();
+    query.mockResolvedValue({ rows: [{ ...preuve, pieces: { version: { empreinte: archive, qualification } } }] });
+    expect((await lire()).valeur).toBeNull();
+    expect(profil).not.toHaveBeenCalled();
+  }
+});
+
+it("refuse des tags inversés ou des cibles sans relevé indépendant", async () => {
+  for (const changer of [
+    (d: DemandePlacement) => Object.assign(d.objet.ancre, { repere: "local" }),
+    (d: DemandePlacement) => Object.assign(d.repere.controles[0]!.cible, { repere: "geographic" }),
+    (d: DemandePlacement) => Object.assign(d.repere, { releve: undefined }),
+    (d: DemandePlacement) => Object.assign(d.repere.controles[1]!, { reference: "témoin A" }),
+  ]) {
+    const { d, lire, query } = banc();
+    changer(d);
+    expect((await lire()).valeur).toBeNull();
+    expect(query).not.toHaveBeenCalled();
+  }
 });
