@@ -474,3 +474,104 @@ export function surfacesMetreesParBalise(m: Modele, balises: ReadonlySet<Id>): R
   }
   return lire(m.racine, IDENTITE, undefined, 0) ? resultat : null;
 }
+
+/** Occurrence réelle, avec le chemin complet plutôt que l'identité d'une définition partagée. */
+export interface MesureOccurrenceClassee extends GrandeursMetre {
+  readonly chemin: readonly Id[];
+  readonly nom: string;
+  readonly balise?: Id;
+  readonly matiere?: Id;
+  readonly genreMetier?: string;
+  readonly aAretes: boolean;
+}
+export type InventaireOccurrencesMetrees =
+  | { readonly ok: true; readonly objets: readonly MesureOccurrenceClassee[]; readonly geometrieNue: boolean }
+  | { readonly ok: false; readonly motif: MotifMetreBorne };
+
+type MatiereMetree = { readonly id: Id } | "absente-ou-mixte" | undefined;
+const joindreMatieres = (a: MatiereMetree, b: MatiereMetree): MatiereMetree =>
+  a === undefined ? b : b === undefined ? a :
+    a === "absente-ou-mixte" || b === "absente-ou-mixte" || a.id !== b.id ? "absente-ou-mixte" : a;
+
+/** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
+export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): InventaireOccurrencesMetrees {
+  const budget: BudgetMetre = { unites: 0 };
+  const objets: MesureOccurrenceClassee[] = [];
+  const chemin = portee.portee === "selection" ? (portee.chemin ?? []) : [];
+  const ouvert = contexteEtHeritage(m, chemin);
+  const monde = matriceChemin(m, chemin);
+  if (!ouvert || !monde) return { ok: true, objets, geometrieNue: false };
+  const ids = portee.portee === "selection" ? new Set(portee.ids) : null;
+  const genres = new Map<Id, string | null>();
+  const genre = (nom: string, objetsNat: Readonly<Record<Id, { readonly occurrence: Id }>> | undefined): void => {
+    for (const o of Object.values(objetsNat ?? {})) {
+      engager(budget, 1);
+      const precedent = genres.get(o.occurrence);
+      genres.set(o.occurrence, precedent === undefined || precedent === nom ? nom : null);
+    }
+  };
+
+  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined) {
+    if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
+    const acc = vide();
+    engager(budget, 1);
+    let aAretes = Object.keys(c.aretes).length > 0;
+    mesurerGeometrie(c, W, acc, budget);
+    let mm: MatiereMetree;
+    for (const f of Object.values(c.faces)) {
+      const a = f.materiauRecto ?? matiere;
+      const b = f.materiauVerso ?? matiere;
+      mm = joindreMatieres(mm, a && (b === undefined || a === b) ? { id: a } : "absente-ou-mixte");
+    }
+    // Une géométrie filaire n'autorise pas à déduire une matière de face.
+    if (aAretes && acc.nombreFaces === 0) mm = "absente-ou-mixte";
+    for (const o of Object.values(c.occurrences)) {
+      const enfant = occurrence(o, W, prefixe, matiere, balise);
+      if (!enfant) continue;
+      fusionner(acc, enfant.acc);
+      aAretes ||= enfant.aAretes;
+      mm = joindreMatieres(mm, enfant.mm);
+    }
+    return { acc, aAretes, mm };
+  }
+  function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined) {
+    engager(budget, 1);
+    if (!Object.hasOwn(m.definitions, o.definition)) return null;
+    const d = m.definitions[o.definition]!;
+    const p = [...parent, o.id];
+    const b = o.balise ?? balise;
+    const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b);
+    const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
+    // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
+    const g = genres.get(o.id);
+    objets.push({
+      chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
+      volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
+      ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),
+      ...(s.mm && s.mm !== "absente-ou-mixte" && Object.hasOwn(m.annotations?.materiaux ?? {}, s.mm.id) ? { matiere: s.mm.id } : {}),
+      ...(g ? { genreMetier: g } : {}),
+    });
+    return s;
+  }
+  try {
+    genre("mur", m.annotations?.murs);
+    genre("dalle", m.annotations?.dalles);
+    genre("toiture", m.annotations?.toitures);
+    genre("escalier", m.annotations?.escaliers);
+    genre("escalier", m.annotations?.escaliersV2);
+    genre("garde-corps", m.annotations?.gardeCorps);
+    genre("rampe", m.annotations?.rampes);
+    genre("menuiserie", m.annotations?.menuiseriesGenerees);
+    for (const o of Object.values(ouvert.contenu.occurrences)) {
+      engager(budget, 1);
+      if (!ids || ids.has(o.id)) occurrence(o, monde, chemin, ouvert.materiau, ouvert.balise);
+    }
+    const geometrieNue = [ouvert.contenu.aretes, ouvert.contenu.faces].some(
+      table => ids !== null ? Object.keys(table).some(id => ids.has(id)) : Object.keys(table).length > 0,
+    );
+    return { ok: true, objets, geometrieNue };
+  } catch (e) {
+    if (e !== EPUISE && e !== PROFOND) throw e;
+    return { ok: false, motif: e === EPUISE ? "budget_metres_depasse" : "profondeur_metres_depassee" };
+  }
+}
