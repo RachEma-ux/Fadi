@@ -5,19 +5,20 @@
  * la fois). Rien n'est dupliqué : navigateur, inspecteur, modifications et versions sont les panneaux existants.
  */
 import { useEffect, useRef, type ReactNode } from "react";
+import { IconeTerrain } from "../../../../components/terrain-a10/IconeTerrain";
 import { etatUi, type EtatUi, type PanneauFlottant } from "../etat-ui";
 import { OUTILS_PAR_ID, type Outil } from "../outils";
 import { libelleTouche, raccourciDe } from "../raccourcis";
 import { t } from "../messages";
 
 /** Panneaux proposés dans la colonne, dans l'ordre (étiquette, pictogramme, raccourci d'accessibilité). */
-export const PANNEAUX_CANEVAS: { id: PanneauFlottant; libelle: string; picto: string }[] = [
+export const PANNEAUX_CANEVAS: { id: PanneauFlottant; libelle: string; picto: ReactNode }[] = [
   { id: "instructeur", libelle: t("panneau.instructeur"), picto: "?" },
   { id: "entite", libelle: t("panneau.entite"), picto: "ⓘ" },
   { id: "outliner", libelle: t("panneau.outliner"), picto: "☰" },
   { id: "modifications", libelle: t("panneau.modifications"), picto: "⚑" },
   { id: "versions", libelle: t("panneau.versions"), picto: "⧉" },
-  { id: "affichage", libelle: t("panneau.affichage"), picto: "◐" },
+  { id: "affichage", libelle: t("panneau.affichage"), picto: <IconeTerrain nom="eye" /> },
   { id: "materiaux", libelle: t("panneau.materiaux"), picto: "▤" },
   { id: "modele", libelle: t("panneau.modele"), picto: "ℹ" },
   { id: "navigation", libelle: t("panneau.navigation"), picto: "✥" },
@@ -46,7 +47,7 @@ export function ouvrirDans3D(selecteur: string): void {
   essayer();
 }
 
-export function ColonnePanneaux({ ui, alertes, panneaux = PANNEAUX_CANEVAS }: { ui: EtatUi; alertes: number; panneaux?: { id: PanneauFlottant; libelle: string; picto: string }[] }) {
+export function ColonnePanneaux({ ui, alertes, panneaux = PANNEAUX_CANEVAS }: { ui: EtatUi; alertes: number; panneaux?: { id: PanneauFlottant; libelle: string; picto: ReactNode }[] }) {
   return (
     <nav className="canevas-colonne" aria-label={t("canevas.panneaux")} data-canevas-colonne>
       {panneaux.map((p) => (
@@ -94,7 +95,7 @@ export function CadrePanneau({ id, titre, children }: { id: PanneauFlottant; tit
     >
       <header className="canevas-panneau-tete">
         <h3>{titre}</h3>
-        <button type="button" className="canevas-fermer" onClick={fermer} aria-label={t("panneau.fermer", { titre })}>×</button>
+        <button type="button" className="canevas-fermer" onClick={fermer} aria-label={t("panneau.fermer", { titre })}>{id === "affichage" ? <IconeTerrain nom="x" /> : "×"}</button>
       </header>
       <div className="canevas-panneau-corps">{children}</div>
       <button type="button" className="canevas-poignee" onClick={fermer} aria-label={t("panneau.replier", { titre })} />
