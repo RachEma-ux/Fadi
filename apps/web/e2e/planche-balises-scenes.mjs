@@ -237,8 +237,11 @@ await pScenes.screenshot({ path: `${OUT}/2-scenes.png` });
 await vue.focus();
 const [telechargement] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Alt+7")]);
 check("Alt+7 : la Planche est enregistrée comme gabarit (fichier .fadi-gabarit.json)", telechargement.suggestedFilename().endsWith(".fadi-gabarit.json"), telechargement.suggestedFilename());
-await page.waitForFunction(async () => (await (await fetch("/sandbox/preferences/fichiers?extension=planche-gabarit", { credentials: "include" })).json()).archives.length === 2, null, { timeout: 15000 }).catch(() => undefined);
-const archives2 = await page.evaluate(async () => (await (await fetch("/sandbox/preferences/fichiers?extension=planche-gabarit", { credentials: "include" })).json()).archives);
+// E-16 : l'archive part après le téléchargement ; on sonde l'API jusqu'à 15 s (un waitForFunction asynchrone rendait
+// sa promesse, toujours vraie, et la lecture partait 40 ms après le téléchargement, avant l'écriture en base).
+const lireArchives = () => page.evaluate(async () => (await (await fetch("/sandbox/preferences/fichiers?extension=planche-gabarit", { credentials: "include" })).json()).archives);
+let archives2 = await lireArchives();
+for (const fin = Date.now() + 15000; archives2.length < 2 && Date.now() < fin; archives2 = await lireArchives()) await page.waitForTimeout(250);
 check("le gabarit enregistré est archivé en base", archives2.length === 2, String(archives2.length));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
