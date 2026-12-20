@@ -1,19 +1,13 @@
-// T02-R : node --import tsx --test apps/api/src/routes/geodata/geodata-gde-decoupage-postgis.mjs
-// Uniquement sur une base locale jetable migrée, avec le rôle de recette habilité à SET ROLE fadi_app.
-// Toutes les écritures de chaque témoin sont annulées.
-import { test, after } from "node:test";
+/** L02-R. Jeux strictement synthétiques, une transaction annulée par témoin. */
+import type { Pool, PoolClient } from "pg";
+import type { ResultatAnalytiqueDiagramme } from "@parcours/geodata-model";
+import { etatsDeVersions } from "./geodata/cartes.js";
 import assert from "node:assert/strict";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL } from "@parcours/geodata-model";
-import { intersecter } from "../../lib/geodata/intersection-gde.ts";
-import { projectionLocale } from "../../lib/geodata/perimetre-gde.ts";
-import { decouperGDE, spatialGDE, METHODE_GDE } from "../../lib/geodata/decoupage-gde.ts";
+import { intersecter } from "../lib/geodata/intersection-gde.js";
+import { projectionLocale } from "../lib/geodata/perimetre-gde.js";
+import { decouperGDE, spatialGDE, METHODE_GDE } from "../lib/geodata/decoupage-gde.js";
 
-const url = new URL(process.env.DATABASE_URL);
-assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && url.hostname === "127.0.0.1"
-  && url.pathname === "/gde_l02_synthetique" && !url.search);
-const { pool } = await import("../../db/client.ts");
-const { etatsDeVersions } = await import("./cartes.ts");
-after(() => pool.end());
 const projection = projectionLocale(0,45);
 const ref = { coucheId: "t02sol", versionId: "t02version" };
 const carte = { ...COMPOSITION_INITIALE, couches: [
@@ -29,8 +23,12 @@ const d = {
   presentation: { carte, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
 };
 
-function temoin(nom, verifier) {
-  test(nom, async () => {
+type Calcul = (reference?: ResultatAnalytiqueDiagramme) => ReturnType<typeof decouperGDE>;
+type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
+export const scenariosDecoupage: Scenario[] = [];
+
+function temoin(nom: string, verifier: (db: PoolClient, calcul: Calcul) => Promise<void>) {
+  scenariosDecoupage.push({ nom, async executer(pool) {
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
@@ -46,23 +44,22 @@ function temoin(nom, verifier) {
         VALUES ('t02sol','t02version','T02','mixte',2)`);
       await db.query(`INSERT INTO geodata_cartes(id,espace_id,proprietaire_id,nom,composition)
         VALUES ('t02carte','t02espace','t02auteur','T02',$1)`, [carte]);
-      await db.query("SET LOCAL ROLE fadi_app");
-      const hote = { espaceId: "t02espace", cloisonId: "t02auteur", versionsPubliees: async ids => {
+      const hote: Parameters<typeof decouperGDE>[1] = { espaceId: "t02espace", cloisonId: "t02auteur", versionsPubliees: async ids => {
         const etats = await etatsDeVersions("t02espace",ids,db);
         return ids.every(id => etats.get(id)?.etat === "publiee");
       } };
-      const calcul = reference => decouperGDE(db,hote,reference ? { ...d, resultats: [reference] } : d,
+      const calcul: Calcul = reference => decouperGDE(db,hote,reference ? { ...d, resultats: [reference] } : d,
         !!reference,() => false);
       await verifier(db,calcul);
-    } finally {
       await db.query("ROLLBACK");
-      db.release();
+    } finally {
+      // Le pool DB-3 détruit la connexion à la libération, même après une erreur SQL.
+      db.release(true);
     }
-  });
+  } });
 }
 
-async function charger(db, wkts) {
-
+async function charger(db: PoolClient, wkts: string[]) {
   await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
     SELECT 't02sol',n::text,ST_GeomFromText(wkt,4326) FROM unnest($1::text[]) WITH ORDINALITY f(wkt,n)`,[wkts]);
   await db.query("UPDATE geodata_couches SET nombre_objets=$1 WHERE id='t02sol'",[wkts.length]);
@@ -71,7 +68,7 @@ async function charger(db, wkts) {
 
 for (const surface of [true,false]) {
   temoin(surface ? "aire P et P+Q" : "longueur A et A+B", async db => {
-    const [a,b] = surface ? [
+    const [a,b]: [string,string] = surface ? [
       "POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))",
       "POLYGON((1.2 45,1.3 45,1.3 45.01,1.2 45.01,1.2 45))",
     ] : ["LINESTRING(-4 44.93,4 44.93)","LINESTRING(1 45,1.01 45)"];
@@ -83,19 +80,27 @@ for (const surface of [true,false]) {
       FROM (SELECT ST_Intersection(ST_Transform(ST_GeomFromText($1,4326),$2::text),$3::geometry) g) p`,[a,projection,z.g,b]);
     const attendu = surface ? oracle.aire : oracle.longueur;
     assert.ok(Math.abs(attendu - (surface ? 8762.39 : 1000)) < 0.01);
-    const mesures = [];
+    const mesures: number[] = [];
     for (const lot of [[a],[a,b],[oracle.groupe],[b]]) {
       await db.query("SAVEPOINT variante");
       await charger(db,lot);
       const r = await intersecter(db,z.g,projection,["t02sol"]);
       await db.query("ROLLBACK TO variante");
-      mesures.push(surface ? r.aireCouverteM2 : r.objets.reduce((s,o) => s + o.longueurM,0));
+      if (surface) {
+        assert.equal(typeof r.aireCouverteM2, "number");
+        mesures.push(Number(r.aireCouverteM2));
+      } else {
+        mesures.push(r.objets.reduce<number>((total, objet) => {
+          assert.ok(objet && typeof objet === "object" && "longueurM" in objet && typeof objet.longueurM === "number");
+          return total + objet.longueurM;
+        },0));
+      }
     }
     assert.deepEqual(mesures.map(x => x.toFixed(4)),[attendu,attendu,attendu,0].map(x => x.toFixed(4)));
   });
 }
 
-const mixte = ["POINT(0 45)","LINESTRING(-0.001 45,0.001 45)"];
+const mixte: [string,string] = ["POINT(0 45)","LINESTRING(-0.001 45,0.001 45)"];
 temoin("mixte sans polygone, y compris à la relecture", async (db,calcul) => {
   await charger(db,mixte);
   const premier = await calcul();
@@ -108,10 +113,19 @@ temoin("surface réellement hors zone, aire évaluée nulle", async (db,calcul) 
   await charger(db,[mixte[0],"POLYGON((1 45,1 46,2 46,2 45,1 45))"]);
   assert.equal((await calcul()).resultat.aireCouverteM2,0);
 });
-temoin("DELETE direct interdit à fadi_app", async (db,calcul) => {
+temoin("DELETE direct refusé par la garde de la migration 0075", async (db,calcul) => {
   await charger(db,mixte);
   await calcul();
-  await assert.rejects(db.query("DELETE FROM geodata_decoupages WHERE espace_id='t02espace'"), /immuable|permission denied/);
+  // DB-3 neutralise les erreurs SQL. Identifier précisément le refus dans la sous-transaction,
+  // sans changer le rôle attesté, puis vérifier que la ligne existe toujours.
+  await db.query(`DO $$
+    BEGIN
+      DELETE FROM geodata_decoupages WHERE espace_id='t02espace';
+      RAISE EXCEPTION 'DELETE direct accepté';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'Découpage immuable, suppression directe interdite' THEN RAISE; END IF;
+    END $$`);
+  assert.equal((await db.query("SELECT id FROM geodata_decoupages WHERE espace_id='t02espace'")).rowCount,1);
 });
 for (const cible of ["espace","compte"]) temoin("cascade " + cible, async (db,calcul) => {
   await charger(db,mixte);
