@@ -103,10 +103,10 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const droitsPoint = jeux?.find(j => j.versionId === versionPoint)?.droits;
   const calculVisibilite = jeux === null || droitsPoint?.calcul === "autorise";
   // Le jeu peut changer par sélection manuelle ou en suivant la vue.
-  const fondPrecedent = useRef(versionId);
+  const fondCourant = useRef(versionId);
   useLayoutEffect(() => {
-    const precedent = fondPrecedent.current;
-    fondPrecedent.current = versionId;
+    const precedent = fondCourant.current;
+    fondCourant.current = versionId;
     // Un catalogue vide peut arriver sans changement de fond (null vers null).
     if (jeux !== null && ((!jeux.length && point?.etat !== "erreur")
       || (versionPoint && droitsPoint?.consultation !== "autorise"))) {
@@ -114,7 +114,8 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       return;
     }
     if (precedent === versionId) return;
-    // Le point peut être servi avant le premier catalogue du même MNT.
+    // Si le premier catalogue précède la réponse, sa source ne sera connue qu’à réception du point.
+    if (precedent === null && point?.etat === "chargement") return;
     if (precedent === null && point?.etat === "ok" && point.recu.disponible
       && point.recu.source.versionId === versionId) return;
     invaliderPoint();
@@ -218,7 +219,14 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
         if (!courant()) return;
         recu = await api.terrainPoint(lon, lat, produit);
       }
-      if (courant()) setPoint({ etat: "ok", recu });
+      if (!courant()) return;
+      // Demande lancée sans catalogue : comparer au fond choisi depuis, avant tout affichage ou calcul.
+      const fond = fondCourant.current;
+      if (jeux === null && fond !== null && recu.disponible && recu.source.versionId !== fond) {
+        invaliderPoint();
+        return;
+      }
+      setPoint({ etat: "ok", recu });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
   const tracerProfil = async (ligne: [number, number][]) => {

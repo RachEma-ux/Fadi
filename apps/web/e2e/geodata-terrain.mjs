@@ -95,7 +95,8 @@ function visibiliteTest(reference) {
 }
 
 async function verifierCatalogueInitial(contexte, langue) {
-  for (const cas of ["concordant", "vide", "vide en cours", "calcul refusé"]) {
+  for (const cas of ["concordant", "vide", "vide en cours", "calcul refusé",
+    "A absent en cours", "source différente en cours", "choix manuel en cours", "calcul refusé en cours", "concordant en cours"]) {
     await verifierArriveeCatalogue(contexte, langue, cas);
   }
 }
@@ -115,7 +116,7 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
     await page.locator("[data-gd-terrain-bouton]").click();
     await demande;
     await page.locator("[data-gd-terrain-outil='altitude']").click();
-    if (cas === "vide en cours") attentePointG14 = new Promise(resolve => { rendrePoint = resolve; });
+    if (cas.endsWith(" en cours")) attentePointG14 = new Promise(resolve => { rendrePoint = resolve; });
     const demandePoint = page.waitForRequest(/\/terrain\/point\?/);
     await carte.click();
     const requete = await demandePoint;
@@ -138,6 +139,41 @@ async function verifierArriveeCatalogue(contexte, langue, cas) {
       await refus.filter({ hasText: langue === "fr" ? "altitude indisponible" : "elevation unavailable" }).waitFor();
       check("G14 " + langue + " nouvelle saisie après catalogue " + cas, lectures() === avantClic
         && !await page.locator("[data-gd-terrain-altitude], [data-gd-visibilite]").count());
+      return;
+    }
+    if (rendrePoint) {
+      const autre = cas === "source différente en cours" || cas === "A absent en cours";
+      const manuel = cas === "choix manuel en cours";
+      const refuse = cas === "calcul refusé en cours";
+      const a = refuse ? { ...JEU_A, droits: { ...JEU_A.droits, calcul: "refuse" } } : JEU_A;
+      // A peut rester consultable dans le catalogue alors que seul B couvre le centre de la vue.
+      const jeux = autre ? [{ ...JEU_B, couverture: JEU_A.couverture }, { ...a, couverture: JEU_B.couverture }] : [a, JEU_B];
+      liberer(cas === "A absent en cours" ? [JEU_B] : jeux);
+      const jeu = id => page.locator("[data-gd-terrain-jeu='ter-test-" + id + "'] input");
+      await page.locator("[data-gd-terrain-jeu='ter-test-" + (autre ? "b" : "a") + "'] input:checked").waitFor({ state: "attached" });
+      if (manuel) {
+        const details = page.locator("details[data-gd-terrain-details]");
+        if (!await details.evaluate(d => d.open)) await details.locator("summary").first().click();
+        await jeu("b").check();
+        await jeu("a").check(); // Revenir à A ne doit pas réactiver la demande initiale.
+      }
+      rendrePoint();
+      const reponse = await requete.response();
+      await reponse.finished();
+      if (autre || manuel) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        check("G14 " + langue + " " + cas, reponse.ok() && lectures() === initial
+          && !await page.locator("[data-gd-terrain-point], [data-gd-visibilite], [data-gd-visibilite-droits]").count());
+      } else {
+        const motif = page.locator("[data-gd-visibilite-droits]").filter({ hasText: langue === "fr"
+          ? "Le calcul n’est pas autorisé pour cette source." : "Calculation is not permitted for this source." });
+        await (refuse ? motif : ciel).waitFor();
+        check("G14 " + langue + " " + cas, reponse.ok() && await jeu("a").isChecked()
+          && await page.locator("[data-gd-terrain-altitude='512.3456']").isVisible()
+          && lectures() === initial + (refuse ? 0 : 1)
+          && (refuse ? !await page.locator("[data-gd-visibilite]").count()
+            : await page.locator("[data-gd-visibilite] [data-gd-preuves]").getByText(/ter-test-a/).isVisible()));
+      }
       return;
     }
     await ciel.waitFor();
