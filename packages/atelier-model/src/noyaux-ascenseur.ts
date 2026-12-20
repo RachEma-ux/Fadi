@@ -48,9 +48,8 @@ function dansGaine(contour: Point2[], volume: Contour): boolean {
 }
 
 /**
- * Un mur ne borde la gaine que si son axe la touche, à l'épaisseur du mur près (l'alignement peut décaler l'axe
- * d'une face) : un sommet de l'axe dans un polygone de la gaine, ou une distance axe–contour au plus égale à
- * l'épaisseur. Contrôle commun à la lecture et à l'inspecteur ; un mur lointain laisse le noyau non évalué.
+ * Un mur ne borde la gaine que si son axe ou une de ses faces réelles touche ou traverse le contour de la gaine.
+ * Contrôle commun à la lecture et à l'inspecteur ; un mur lointain ou détaché à l'intérieur laisse le noyau non évalué.
  */
 export function murBordeGaine(mur: Pick<Occurrence<"mur">, "params">, gaine: Pick<Occurrence<"espace">, "params">): boolean {
   // Les faces réelles du mur (alignement gauche, axe ou droite) : un mur borde la gaine quand une face la touche ou la
@@ -61,8 +60,9 @@ export function murBordeGaine(mur: Pick<Occurrence<"mur">, "params">, gaine: Pic
   const distance = ([p, q]: Segment, [c, d]: Segment) => intersectionSegments(p, q, c, d) !== null ? 0 : Math.min(
     projectionSurSegment(p, c, d).distance, projectionSurSegment(q, c, d).distance,
     projectionSurSegment(c, p, q).distance, projectionSurSegment(d, p, q).distance);
-  return gaine.params.polygones.some((v) => segments.some(([p, q]) => pointDansPolygone(p, v.contour) || pointDansPolygone(q, v.contour))
-    || cotes(v.contour).some((s) => segments.some((m) => distance(m, s) <= TOLERANCE_REDUCTEUR)));
+  // Seul le contact avec le périmètre compte : un mur posé à l'intérieur de la gaine sans toucher son bord ne la borde
+  // pas, même si un sommet de son axe y est (second P2 de Dot sur #817).
+  return gaine.params.polygones.some((v) => cotes(v.contour).some((s) => segments.some((m) => distance(m, s) <= TOLERANCE_REDUCTEUR)));
 }
 
 type Noyau = Pick<Occurrence<"noyau:ascenseur">, "id" | "niveauId" | "params">;

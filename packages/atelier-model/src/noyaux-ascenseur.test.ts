@@ -109,6 +109,24 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     expect(murBordeGaine(mur(.8, "gauche"), gaine)).toBe(false);
   });
 
+  it("un mur détaché à l'intérieur de la gaine ne la borde pas ; le contact réel reste accepté (second P2 de Dot sur #817)", () => {
+    const { etat, params } = exemple();
+    // Témoin de Dot : gaine [1,5]×[1,5] sur n0, axe (2,4)→(4,4), 0,20 m, à 0,90 m du bord le plus proche.
+    const interieur = lot(etat, "mur-interieur", { type: "mur.tracer", params: { id: "dedans", niveauId: "n0", a: pt(2, 4), b: pt(4, 4), epaisseur: m(.2), hauteur: m(3) } }).etat;
+    const gaine = interieur.objets["gaine"] as Occurrence<"espace">;
+    expect(murBordeGaine(interieur.objets["dedans"] as Occurrence<"mur">, gaine)).toBe(false);
+    expect(murBordeGaine(interieur.objets["mur"] as Occurrence<"mur">, gaine)).toBe(true);
+    expect(() => enregistrer(interieur, { ...params, murIds: ["dedans"] })).toThrow(/attestés/);
+    // Un lien déjà enregistré est relu : son mur déplacé à l'intérieur sans contact laisse le noyau non évalué.
+    const ajoute = enregistrer(interieur, params).etat;
+    const n = noyau(ajoute);
+    expect(lireNoyauAscenseur(ajoute, n).evalue).toBe(true);
+    const deplace = lot(ajoute, "rentrer", { type: "objet.modifier", params: { id: "mur", params: { a: pt(2, 4), b: pt(4, 4) } } }).etat;
+    const lu = lireNoyauAscenseur(deplace, n);
+    expect(lu.evalue).toBe(false);
+    expect(lu.murs).toEqual([]);
+  });
+
   it("retrouve le contour réordonné, mais ne remplace pas automatiquement un lien disparu", () => {
     const { etat, params } = exemple();
     const ajoute = enregistrer(etat, params).etat;
