@@ -17736,6 +17736,7 @@
 "Cette valeur n’est pas un nombre : aucune plage ne s’y applique.": "This value is not a number: no range applies to it.",
 "Le poste de cette plage n’existe plus.": "The item of this range no longer exists.",
 "Cette valeur porte déjà une plage.": "This value already has a range.",
+"L’unité de la valeur a changé depuis la déclaration de la plage : de {0} à {1}. Déclarez de nouvelles bornes.": "The unit of the value has changed since the range was declared: from {0} to {1}. Declare new bounds.",
 "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.": "At least two scenarios are needed to compare. Add one in the Analyse tab.",
 "Une plage de sensibilité est refusée : corrigez-la dans l’onglet Comparer.": "A sensitivity range is refused: correct it in the Compare tab.",
 "Une plage de sensibilité est refusée.": "A sensitivity range is refused."

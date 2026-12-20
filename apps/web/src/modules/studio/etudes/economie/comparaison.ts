@@ -21,6 +21,8 @@ export interface ValeurVariable extends Cible {
   readonly libelle: string;
   /** Valeur actuelle, `null` si elle n'est pas un nombre (une plage enregistrée y reste alors visible et refusée). */
   readonly actuelle: number | null;
+  /** Unité actuelle de la valeur, `null` si elle n'est pas un nombre. */
+  readonly unite: string | null;
 }
 
 /** Valeurs numériques des postes, et valeurs qui portent déjà une plage, dans l'ordre des scénarios et des postes. */
@@ -36,7 +38,7 @@ export function valeursVariables(scenarios: readonly ScenarioEconomique[], sensi
         const cible = { scenario: s.id, poste: p.id, valeur };
         const actuelle = valeurNumerique(x);
         if (actuelle === null && !avecPlage.has(cleSensibilite(cible))) continue;
-        liste.push({ ...cible, cle: cleSensibilite(cible), libelle: p.libelle, actuelle });
+        liste.push({ ...cible, cle: cleSensibilite(cible), libelle: p.libelle, actuelle, unite: "unite" in x ? x.unite : null });
       }
     }
   }
@@ -64,7 +66,7 @@ export type LecturePlage =
   | { etat: "saisie"; plage: Sensibilite };
 
 /** Plage du document depuis la saisie ; l'auteur est fixé par le serveur (compte connecté). */
-export function plageDeSaisie(s: SaisiePlage, cible: Cible): LecturePlage {
+export function plageDeSaisie(s: SaisiePlage, cible: Cible & { readonly unite: string | null }): LecturePlage {
   if (!s.basse.trim() && !s.haute.trim() && !s.justification.trim()) return { etat: "vide" };
   const basse = nombreHypothese(s.basse);
   const haute = nombreHypothese(s.haute);
@@ -72,7 +74,8 @@ export function plageDeSaisie(s: SaisiePlage, cible: Cible): LecturePlage {
   if (!s.justification.trim()) return { etat: "incomplete", motif: M.motifJustification };
   return {
     etat: "saisie",
-    plage: { scenario: cible.scenario, poste: cible.poste, valeur: cible.valeur, basse, haute, justification: s.justification.trim(), auteur: "compte-connecte" },
+    // Sans unité actuelle (valeur non numérique), la plage garde un marqueur que le contrôle refuse.
+    plage: { scenario: cible.scenario, poste: cible.poste, valeur: cible.valeur, unite: cible.unite ?? "-", basse, haute, justification: s.justification.trim(), auteur: "compte-connecte" },
   };
 }
 
@@ -92,6 +95,7 @@ export function motifRefus(r: RefusSensibilite, langue: Langue, format: (n: numb
     case "bornes-inversees": return { texte: M.motifInversees, chiffre: false };
     case "valeur-non-numerique": return { texte: M.motifNonNumerique, chiffre: false };
     case "plage-en-double": return { texte: M.motifDouble, chiffre: false };
+    case "unite-differente": return { texte: M.motifUnite.replace("{0}", r.declaree).replace("{1}", r.actuelle), chiffre: false };
     case "scenario-inconnu": case "poste-inconnu": return { texte: M.motifPosteInconnu, chiffre: false };
   }
 }

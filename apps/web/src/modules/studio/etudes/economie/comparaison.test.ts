@@ -17,7 +17,7 @@ const manquant = (id: string): PosteEconomique => ({
 });
 const scenario = (id: string, postes: PosteEconomique[]): ScenarioEconomique => ({ id, nom: id, revision: 1, programme: null, postes, hypotheses: [] });
 const plage = (extra: Partial<Sensibilite> = {}): Sensibilite => ({
-  scenario: "A", poste: "p1", valeur: "prixUnitaire", basse: 1800, haute: 2200, justification: "Écart entre deux devis", auteur: "recette", ...extra,
+  scenario: "A", poste: "p1", valeur: "prixUnitaire", unite: "XTS/m2", basse: 1800, haute: 2200, justification: "Écart entre deux devis", auteur: "recette", ...extra,
 });
 const fr = (n: number) => new Intl.NumberFormat("fr-FR").format(n).replace(/\u202f/g, " ");
 const en = (n: number) => new Intl.NumberFormat("en-GB").format(n);
@@ -31,7 +31,7 @@ describe("onglet Comparer (ECO-L06)", () => {
   });
 
   it("lit la saisie d'une plage : vide, bornes absentes, justification exigée", () => {
-    const cible = { scenario: "A", poste: "p1", valeur: "prixUnitaire" as const };
+    const cible = { scenario: "A", poste: "p1", valeur: "prixUnitaire" as const, unite: "XTS/m2" };
     expect(plageDeSaisie({ basse: "", haute: "", justification: "" }, cible)).toEqual({ etat: "vide" });
     expect(plageDeSaisie({ basse: "1800", haute: "", justification: "x" }, cible)).toEqual({ etat: "incomplete", motif: "Saisissez les deux bornes en nombres." });
     expect(plageDeSaisie({ basse: "1800", haute: "2200", justification: " " }, cible)).toEqual({ etat: "incomplete", motif: "Justifiez la plage, comme toute hypothèse." });
@@ -41,7 +41,7 @@ describe("onglet Comparer (ECO-L06)", () => {
   });
 
   it("remplace ou retire la plage d'une seule valeur ; retire celles dont la valeur a disparu", () => {
-    const liste = [plage(), plage({ valeur: "quantite", basse: 1000, haute: 1300 })];
+    const liste = [plage(), plage({ valeur: "quantite", unite: "m2", basse: 1000, haute: 1300 })];
     expect(avecPlage(liste, plage(), null)).toEqual([liste[1]]);
     expect(avecPlage(liste, plage(), plage({ basse: 1900 }))).toEqual([liste[1], plage({ basse: 1900 })]);
     expect(sansPlagesOrphelines([scenario("A", [manquant("p1")])], liste)).toEqual([]);
@@ -55,8 +55,10 @@ describe("onglet Comparer (ECO-L06)", () => {
     expect(origineAffichee({ ...o, a: { valeur: 1, unite: "u" } }, "fr", fr).texte).toBe("Quantité : de 1 200 m2 à 1 u");
     expect(origineAffichee({ code: "non-evalue-des-deux-cotes" }, "fr", fr)).toEqual({ texte: "Montant manquant des deux côtés", chiffre: false });
     expect(motifRefus({ code: "hors-bornes", actuelle: 2000 }, "fr", fr).texte).toBe("La valeur actuelle (2 000) doit être comprise entre les bornes.");
+    expect(motifRefus({ code: "unite-differente", declaree: "XTS/m2", actuelle: "XTS/m3" }, "fr", fr).texte)
+      .toBe("L’unité de la valeur a changé depuis la déclaration de la plage : de XTS/m2 à XTS/m3. Déclarez de nouvelles bornes.");
     expect(motifRefus({ code: "hors-bornes", actuelle: 2000 }, "en", en).texte).toBe("The current value (2,000) must lie between the bounds.");
-    expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Travaux", actuelle: 2000 }, "A", "fr"))
+    expect(libelleValeur({ scenario: "A", poste: "p1", valeur: "prixUnitaire", cle: "k", libelle: "Travaux", actuelle: 2000, unite: "XTS/m2" }, "A", "fr"))
       .toBe("Prix unitaire de « Travaux » (A)");
   });
 

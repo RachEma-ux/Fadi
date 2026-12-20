@@ -293,6 +293,7 @@ export const MESSAGES_COMPARER = {
   motifNonNumerique: "Cette valeur n’est pas un nombre : aucune plage ne s’y applique.",
   motifPosteInconnu: "Le poste de cette plage n’existe plus.",
   motifDouble: "Cette valeur porte déjà une plage.",
+  motifUnite: "L’unité de la valeur a changé depuis la déclaration de la plage : de {0} à {1}. Déclarez de nouvelles bornes.",
   unSeul: "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.",
   plageRefusee: "Une plage de sensibilité est refusée : corrigez-la dans l’onglet Comparer.",
 } as const;

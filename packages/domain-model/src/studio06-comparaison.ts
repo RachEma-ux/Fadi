@@ -129,6 +129,7 @@ export type RefusSensibilite =
   | { code: "valeur-non-numerique" }
   | { code: "bornes-inversees" }
   | { code: "hors-bornes"; actuelle: number }
+  | { code: "unite-differente"; declaree: string; actuelle: string }
   | { code: "plage-en-double" };
 
 /** Valeur du poste visée par la plage, ou `null` si le poste ne la porte pas (autre mode de valorisation). */
@@ -147,6 +148,8 @@ export function controlerSensibilite(etude: EtudeEconomique, s: Sensibilite): Re
   if (!scenario.postes.some((p) => p.id === s.poste)) return { code: "poste-inconnu" };
   const v = valeurVisee(etude, s);
   if (!v || !("valeur" in v)) return { code: "valeur-non-numerique" };
+  // Des bornes déclarées en m2 ne valent rien pour une valeur passée en m3 : la plage est refusée, pas convertie.
+  if (v.unite !== s.unite) return { code: "unite-differente", declaree: s.unite, actuelle: v.unite };
   if (!(s.basse < s.haute)) return { code: "bornes-inversees" };
   if (v.valeur < s.basse || v.valeur > s.haute) return { code: "hors-bornes", actuelle: v.valeur };
   return null;

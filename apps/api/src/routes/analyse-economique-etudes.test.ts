@@ -136,7 +136,7 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
       [etude("x", { scenarios: scenario([poste("a", { relation: "inclus-dans", poste: "b" }), poste("b", { relation: "inclus-dans", poste: "a" })]) as EtudeEconomique["scenarios"] }), 422, "inconsistent_study"],
       // ECO-L06 : une plage sur une valeur manquante n'est pas évaluable, elle est refusée avec son motif.
       [etude("x", { scenarios: scenario([poste("a", { relation: "autonome" })]) as EtudeEconomique["scenarios"],
-        sensibilites: [{ scenario: "A", poste: "a", valeur: "montant", basse: 1, haute: 2, justification: "Recette", auteur: "x" }] }), 422, "sensitivity_refused"],
+        sensibilites: [{ scenario: "A", poste: "a", valeur: "montant", unite: "XTS", basse: 1, haute: 2, justification: "Recette", auteur: "x" }] }), 422, "sensitivity_refused"],
     ];
     for (const [document, statut, code] of cas) {
       const r = await a.post(etudes).send({ creationId: randomUUID(), etude: document });
@@ -201,7 +201,7 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     expect(relue.scenarios[0].postes[0].valorisation.prixUnitaire.source).toEqual({ id: V1, revision: e1 });
     // ECO-L06 : une plage justifiée qui contient la valeur actuelle est enregistrée, son auteur est le compte connecté ;
     // une plage dont la valeur actuelle tombe hors des bornes est refusée avec son motif.
-    const plage = { scenario: "A", poste: poste.id, valeur: "quantite", basse: 1, haute: 3, justification: "Recette", auteur: "valeur-recue" };
+    const plage = { scenario: "A", poste: poste.id, valeur: "quantite", unite: "u", basse: 1, haute: 3, justification: "Recette", auteur: "valeur-recue" };
     const avecPlage = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 1, etude: { ...estimee, sensibilites: [plage] } });
     expect(avecPlage.status).toBe(200);
     expect((await a.get(cheminEstime)).body.etude.sensibilites).toEqual([{ ...plage, auteur: me }]);

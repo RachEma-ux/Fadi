@@ -334,7 +334,7 @@ async function verifier(page, appels, etat, langue) {
   await page.getByRole("button", { name: T.revision, exact: true }).click();
   await page.getByText(T.enregistree(6), { exact: true }).waitFor();
   assert.deepEqual(etat.ecrits.at(-1).sensibilites, [{
-    scenario: "A", poste: "p1", valeur: "prixUnitaire", basse: 1800, haute: 2200,
+    scenario: "A", poste: "p1", valeur: "prixUnitaire", unite: "XTS/m2", basse: 1800, haute: 2200,
     justification: "Écart observé entre deux devis de recette", auteur: "compte-connecte",
   }]);
   assert.equal(etat.ecrits.at(-1).scenarios.length, 2);

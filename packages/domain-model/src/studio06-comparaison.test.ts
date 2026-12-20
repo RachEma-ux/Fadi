@@ -26,7 +26,7 @@ const etude = (scenarios: ScenarioEconomique[], sensibilites?: Sensibilite[], de
   sources: [], scenarios, ...(sensibilites ? { sensibilites } : {}),
 });
 const plage = (extra: Partial<Sensibilite> = {}): Sensibilite => ({
-  scenario: "A", poste: "p1", valeur: "prixUnitaire", basse: 1800, haute: 2200, justification: "Écart entre deux devis de test", auteur: "recette", ...extra,
+  scenario: "A", poste: "p1", valeur: "prixUnitaire", unite: "XTS/m2", basse: 1800, haute: 2200, justification: "Écart entre deux devis de test", auteur: "recette", ...extra,
 });
 
 describe("comparaison de deux scénarios (ECO-L06)", () => {
@@ -72,10 +72,13 @@ describe("plages de sensibilité (ECO-L06)", () => {
     expect(evaluerSensibilite(etude([A]), plage({ poste: "p2", valeur: "montant" }))).toEqual({ ok: false, refus: { code: "valeur-non-numerique" } });
     expect(evaluerSensibilite(etude([A]), plage({ valeur: "montant" }))).toEqual({ ok: false, refus: { code: "valeur-non-numerique" } });
     expect(evaluerSensibilite(etude([A]), plage({ poste: "p9" }))).toEqual({ ok: false, refus: { code: "poste-inconnu" } });
+    // Témoin : l'unité de la valeur visée a changé depuis la déclaration de la plage.
+    expect(evaluerSensibilite(etude([A]), plage({ unite: "XTS/m3" })))
+      .toEqual({ ok: false, refus: { code: "unite-differente", declaree: "XTS/m3", actuelle: "XTS/m2" } });
   });
 
   it("contrôle les plages d'une étude : doublon et valeur devenue hors bornes", () => {
-    const e = etude([A], [plage(), plage({ basse: 1000 }), plage({ valeur: "quantite", basse: 1300, haute: 1400 })]);
+    const e = etude([A], [plage(), plage({ basse: 1000 }), plage({ valeur: "quantite", unite: "m2", basse: 1300, haute: 1400 })]);
     expect(controlerSensibilites(e)).toEqual([
       { index: 1, refus: { code: "plage-en-double" } },
       { index: 2, refus: { code: "hors-bornes", actuelle: 1200 } },

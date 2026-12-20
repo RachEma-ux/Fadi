@@ -106,6 +106,8 @@ export const SensibiliteSchema = z.strictObject({
   scenario: identifiant,
   poste: identifiant,
   valeur: z.enum(VALEURS_SENSIBLES),
+  /** Unité de la valeur visée à la déclaration : une plage ne survit pas à un changement d'unité. */
+  unite: identifiant,
   basse: fini,
   haute: fini,
   justification: texte,
