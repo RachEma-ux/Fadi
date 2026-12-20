@@ -1,3 +1,4 @@
+import { t } from "../messages";
 import { useEffect, useMemo, useState } from "react";
 import {
   entreeCommande, comparerSeancesC5, confirmerLocalC5, conserverSeanceC5, deciderSeanceC5, grilleVisiteC5,
@@ -18,7 +19,7 @@ interface Props extends Projet {
   traitee?:()=>void;
 }
 const toucheDe=(id:string)=>entreeCommande(id).raccourci?.split(", ").at(-1) ?? "";
-const absent="Non évalué";
+const absent=t("planche.c3.absent");
 const echec="Enregistrement impossible. Vérifier les données et la capacité du dessin.";
 function exporter(nom:string,x:unknown) {
   const a=document.createElement("a");
@@ -54,7 +55,7 @@ function Visa({modele,reference,positions,reperer,choisir,demande,traitee}:Props
     <h4>Écarts pour le visa</h4>
     <label>Maquette partenaire<select disabled={!reference} value={reference?.id??""} onChange={e=>{effacer();choisir(e.target.value);}}>
       {!reference && <option value="">Aucune référence chargée</option>}
-      {referencesDe(modele).map(r=><option key={r.id} value={r.id}>{r.nom}</option>)}
+      {referencesDe(modele).map(r=><option translate="no" key={r.id} value={r.id}>{r.nom}</option>)}
     </select></label>
     <div>Version et empreinte<span translate="no">{reference?reference.version+" / "+reference.fichier.empreinte:absent}</span></div>
     <div>Placement local (m)<span>{reference?[reference.placement.x,reference.placement.y,reference.placement.z].join(" / "):absent}</span></div>
@@ -101,7 +102,7 @@ function Synthese({modele,lecture,appliquer}:Projet) {
     {(["Famille à contrôler","Famille en regard"] as const).map((titre,i)=><label key={titre}>{titre}
       <select value={i?b:a} onChange={e=>(i?familleB:familleA)(e.target.value)}>
         <option value="">{i?"Dans la même famille":"Choisir les balises"}</option>
-        {balises.map(x=><option key={x.id} value={x.id}>{x.nom}</option>)}
+        {balises.map(x=><option translate="no" key={x.id} value={x.id}>{x.nom}</option>)}
       </select></label>)}
     <button type="button" disabled={lecture || !a} onClick={relever}>Relever les conflits de la séance</button>
     {erreur && <p role="alert">{erreur}</p>}
@@ -178,7 +179,7 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     <h4><Pictogramme picto={entreeCommande("reserves").pictogramme}/> Visite par local</h4>
     <label>Local<select value={local} onChange={e=>{choisir(e.target.value);viser("");saisir("");}}>
       <option value="">{grille.locaux.length?"Choisir le local":"Aucun local chargé"}</option>
-      {grille.locaux.map(l=><option key={l.id} value={l.id}>{l.numero} / {l.nom}</option>)}
+      {grille.locaux.map(l=><option translate="no" key={l.id} value={l.id}>{l.numero} / {l.nom}</option>)}
     </select></label>
     <div>Niveau<span>{ligne?.niveau??absent}</span></div>
     <div>Réserves ouvertes<span>{ligne?.reserves.filter(r=>r.statut==="ouverte").length??absent}</span></div>
@@ -188,7 +189,7 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     <p>Les rattachements incertains restent à confirmer.</p>
     <label>Réserve à rattacher<select value={reserve} disabled={lecture || !ligne} onChange={e=>viser(e.target.value)}>
       <option value="">{absent}</option>
-      {libres.map(r=><option key={r.id} value={r.id}>{texteReserve(r)}</option>)}
+      {libres.map(r=><option translate="no" key={r.id} value={r.id}>{texteReserve(r)}</option>)}
     </select></label>
     <button type="button" disabled={lecture || !ligne || !libres.some(r=>r.id===reserve)}
       onClick={()=>{enregistrer(confirmerLocalC5(modele,reserve,local));viser("");}}>Confirmer le rattachement au local</button>

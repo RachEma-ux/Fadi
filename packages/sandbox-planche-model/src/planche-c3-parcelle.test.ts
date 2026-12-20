@@ -54,3 +54,19 @@ it("place une référence à son origine avec sa rotation et ses niveaux", () =>
   expect(q[2]).toBeCloseTo(4);
   expect(placementSite({...source,zero:null},dessin)).toBeNull();
 });
+
+it("refuse un système angulaire déclaré métrique et le saut de l’antiméridien",()=>{
+  for(const crs of ["EPSG:4326","urn:ogc:def:crs:EPSG::4326","OGC:CRS84"]){
+    const geo={...parcelle,crs};
+    expect(examinerLimite(geo)).toBeNull();
+    expect(tracerLimite(modeleVide(),geo,{e:10,n:20,rotation:0,systeme:crs},"Limite")).toBeNull();
+  }
+  const a={...dessin,origine:{latitude:0,longitude:179.999,nord:0}};
+  const b={...dessin,origine:{latitude:0,longitude:-179.999,nord:0}};
+  expect(placementSite(a,b)).toBeNull();
+  expect(placementSite(b,a)).toBeNull();
+  expect(placementSite(a,{...b,origine:{...b.origine,longitude:0}})).toBeNull();
+  expect(placementSite(a,{...b,origine:{...b.origine,latitude:90}})).toBeNull();
+  expect(placementSite(a,{...b,origine:{...b.origine,longitude:179.998}})).not.toBeNull();
+  expect(limiteLocale(examinerLimite(parcelle)!.contour,()=>({repere:"geographic",latitude:0,longitude:-179.999}),a.origine)).toBeNull();
+});

@@ -39,7 +39,7 @@ try {
       position:{latitude:46.52,longitude:6.63,source:"Essai",hypothese:false},
     };
     let sourcePlanche;
-    const fiche = { id:"source-test", nom:"Source", version:1, modifieLe:"2026-12-01T12:00:00Z" };
+    const fiche = { id:"source-test", nom:"Mur", version:1, modifieLe:"2026-12-01T12:00:00Z" };
     let archives = 0;
     await page.route("**/*", route => {
       const path = new URL(route.request().url()).pathname;
@@ -48,7 +48,7 @@ try {
       if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
       if (path === "/sites/api/sites") return route.fulfill({json:{sites:[{id:site.id}]}});
       if (path === "/sites/api/sites/site-test") return route.fulfill({json:site});
-      if (sourcePlanche && path === "/sandbox/planches") return route.fulfill({json:{planches:[fiche]}});
+      if (sourcePlanche && path === "/sandbox/planches") return route.fulfill({json:{planches:[fiche,{...fiche,id:"source-autre",nom:"Wall"}]}});
       if (sourcePlanche && path === "/sandbox/planches/source-test") return route.fulfill({json:{...fiche,modele:sourcePlanche}});
       if (path === "/sandbox/planches/source-test/versions") return route.fulfill({json:{
         infos:{altitudeRef:413},registre:{format:"fadi-planche-versions/1",jalons:[],emissions:[]},jalons:[]
@@ -80,22 +80,22 @@ try {
     await racine.locator("[data-planche-menu-ouvrir]").click();
     await racine.locator('[data-planche-menu-item="extensions"]').click();
     await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
-    await page.waitForTimeout(600);
+    await page.locator('[data-planche-extension-interrupteur="emplacement"][aria-checked="true"]').waitFor({state:"attached"});
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await icone("emplacement");
     const lieu = racine.locator("[data-planche-lieu]");
     for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", "46,5191"], ["longitude", "6,6323"], ["nord", "0"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
     await lieu.locator("[data-planche-lieu-enregistrer]").click();
-    await page.waitForTimeout(400);
+    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.emplacement?.latitude===46.5191);
     const zero = racine.locator("[data-planche-zero]");
     await zero.locator("[data-planche-zero-valeur]").click();
     await zero.locator("[data-planche-zero-saisie]").fill("410,00");
     await zero.locator("[data-planche-zero-saisie]").press("Enter");
-    await page.waitForTimeout(300);
+    await racine.locator('[data-planche-zero="410"] [data-planche-zero-valeur]').waitFor();
     for (const [champ, valeur] of [["e", "2537000"], ["n", "1152000"], ["systeme", "EPSG:2056"], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
     await racine.locator("[data-planche-point-de-base-enregistrer]").click();
-    await page.waitForTimeout(300);
+    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme==="EPSG:2056");
     await accord("g");
     await page.locator("[data-planche-terrain-charger]").click();
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["terrain-site"]));
@@ -137,7 +137,10 @@ try {
     await accord("Shift+U");
     const insertion = page.locator('[data-planche-c3="inserer-position"]');
     await insertion.locator("button[data-c3-choix]").click();
-    await insertion.locator("button[data-c3-source]").click();
+    const sources=insertion.locator("button[data-c3-source]");
+    await sources.nth(1).waitFor();
+    assert.deepEqual((await sources.allTextContents()).sort(),["Mur","Wall"]);
+    await sources.filter({hasText:/^Mur$/}).click();
     await insertion.locator("button.est-principal").click();
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().annotations.references??{}).some(r=>r.source?.planche==="source-test" && r.placement.z===3));
     assert.equal(archives,1);

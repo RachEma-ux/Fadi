@@ -73,7 +73,7 @@ try {
     await saisir(1,"Essai p. 1");
     await bouton.click();
     await section.locator("article").waitFor();
-    assert.match(await section.locator("article").innerText(),/3 ≥ 2[,.]8/);
+    assert.match(await section.locator("article").innerText(),langue==="fr"?/3 au moins 2[,.]8/:/3 at least 2[,.]8/);
     await panneau.locator("nav button").nth(1).click();
     await choisir(0,{index:1});
     await saisir(0,"Essai");
@@ -83,7 +83,7 @@ try {
     await saisir(2,"Fiche 1");
     await bouton.click();
     await section.locator("article").waitFor();
-    assert.match(await section.locator("article").innerText(),/60 ≤ 0/);
+    assert.match(await section.locator("article").innerText(),langue==="fr"?/60 au plus 0/:/60 at most 0/);
     await section.locator("article button").click();
     assert.equal(await section.locator("article").count(),0);
     await panneau.locator("nav button").first().click();

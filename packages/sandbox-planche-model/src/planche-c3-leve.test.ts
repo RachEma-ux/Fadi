@@ -64,3 +64,10 @@ it("laisse ouverte une lacune hors levé et garde la provenance après relecture
   expect(altitudeTerrainSite(relu, 9, 1)?.sourceLeve).toBeUndefined();
   expect(fusionnerLeve(relu, leve, "Autre")).toEqual({ ok: false, erreur: "deja-fusionne" });
 });
+
+it("refuse la fusion si la soudure supprime des faces du levé",()=>{
+  const r=fusionnerLeve(terrain,{...leve,interieurs:[p(2+1e-7,2+1e-7)]},"Fusion");
+  expect(r.ok).toBe(false);
+  expect(altitudeTerrainSite(terrain,1,1)?.sourceLeve).toBeUndefined();
+  expect(altitudeTerrainSite(terrain,9,1)?.sourceLeve).toBeUndefined();
+});

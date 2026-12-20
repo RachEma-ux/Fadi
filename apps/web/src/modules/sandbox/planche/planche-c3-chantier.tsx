@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { estRelevePercements, exporterCobie, instantPhoto, lireNombreSaisi, lirePhotoJpeg, locauxTries,
   versDessin, rangDuJour, rapprocherPercements, type MetadonneesPhoto, type Modele, type RelevePercements,
   champRecadre, estFichePC6, pointPC6, residusPC6, type FichePC6, type ImagePC6, type PointPC6
@@ -15,9 +15,10 @@ function enregistrer(nom:string,blob:Blob) {
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
-function Fichier<T>({titre,accept=".json",lire,poser}:{titre:string;accept?:string;lire:(f:File)=>Promise<T>;poser:(v:T|null)=>void}) {
+function Fichier<T>({titre,accept=".json",lire,poser,liberer}:{liberer?:(v:T)=>void;titre:string;accept?:string;lire:(f:File)=>Promise<T>;poser:(v:T|null)=>void}) {
   const [erreur,setErreur]=useState(false);
   const version=useRef(0);
+  useLayoutEffect(()=>()=>{version.current++;},[]);
   return <label>{titre}<input type="file" accept={accept} onChange={async e=>{
     const f=e.target.files?.[0];
     if (!f) return;
@@ -28,6 +29,7 @@ function Fichier<T>({titre,accept=".json",lire,poser}:{titre:string;accept?:stri
     try {
       const resultat=await lire(f);
       if (version.current===id) poser(resultat);
+      else liberer?.(resultat);
     } catch {
       if (version.current===id) setErreur(true);
     }
@@ -145,6 +147,7 @@ function coordonnees(texte:string,n:number) {
 
 function Insertion({vue}:Pick<Vue,"vue">) {
   const [fond,poser]=useState<Awaited<ReturnType<typeof lireFond>>|null>(null);
+  useLayoutEffect(()=>()=>fond?.bitmap.close(),[fond]);
   const [dessin,saisir]=useState("");
   const [photo,viser]=useState("");
   const [points,lister]=useState<PointPC6[]>([]);
@@ -178,8 +181,10 @@ function Insertion({vue}:Pick<Vue,"vue">) {
         camera:{projection:"perspective",position:c.position,cible:c.cible,champImage:champRecadre(c.champDeVision,rapport)}};
       const residus=residusPC6(fiche,cadre,p=>v.versEcran(p));
       const rendu=await v.captureDefinition(largeur,hauteur,true);
+      if(toile.current!==canvas)return;
       if (!rendu) throw Error();
       const calque=await createImageBitmap(rendu);
+      if(toile.current!==canvas){calque.close();return;}
       canvas.width=largeur;
       canvas.height=hauteur;
       const ctx=canvas.getContext("2d");
@@ -194,8 +199,8 @@ function Insertion({vue}:Pick<Vue,"vue">) {
   }
   return <section><h4>Insertion paysagère</h4>
     <fieldset disabled={occupe} style={{minWidth:0,border:0,padding:0}}>
-      <Fichier titre="Image de fond" accept="image/*" lire={lireFond} poser={f=>{
-        fond?.bitmap.close();poser(f);lister([]);afficher(null);signaler(false);
+      <Fichier titre="Image de fond" accept="image/*" lire={lireFond} liberer={f=>f.bitmap.close()} poser={f=>{
+        poser(f);lister([]);afficher(null);signaler(false);
       }}/>
       <label>Point de calage du dessin en local (m)<input placeholder="X, Y, Z" value={dessin} onChange={e=>saisir(e.target.value)}/></label>
       <label>Point sur la photo (px)<input placeholder="X, Y" value={photo} onChange={e=>viser(e.target.value)}/></label>

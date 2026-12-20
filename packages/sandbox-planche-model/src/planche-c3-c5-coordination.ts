@@ -5,7 +5,7 @@ import { rubriqueBim } from "./ifc-structure.js";
 import { collisionsEntreObjets, type FacePlacee } from "./intersections-extensions.js";
 import { scene } from "./outils/selection.js";
 import { MAX_PROFONDEUR_MONDE, profondeurObjets } from "./services-extensions.js";
-import { controlerRecolement, sommetsDuDessin, trianglesAuProjet, type Reference } from "./references.js";
+import { controlerRecolement, sommetsDuDessin, triangleAvecAire, trianglesAuProjet, type Reference } from "./references.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { reservesDe } from "./reserves.js";
 
@@ -13,8 +13,16 @@ import { reservesDe } from "./reserves.js";
 export function pieceVisaC5(m:Modele, reference:Reference, positions:ArrayLike<number>, valeur:number|null, source:string) {
   if (m.annotations?.references?.[reference.id]!==reference || reference.nuage ||
       !positions.length || positions.length%9!==0) return null;
-  const triangles=trianglesAuProjet(reference,positions);
-  if (!triangles.every(Number.isFinite)) return null;
+  const places=trianglesAuProjet(reference,positions);
+  if (!places.every(Number.isFinite)) return null;
+  let fin=0;
+  for(let i=0;i<places.length;i+=9){
+    if(!triangleAvecAire(positions,i)||!triangleAvecAire(places,i))continue;
+    if(fin!==i)places.copyWithin(fin,i,i+9);
+    fin+=9;
+  }
+  if(!fin)return null;
+  const triangles=places.subarray(0,fin);
   const points=sommetsDuDessin(m);
   const tolerance=valeur!==null && Number.isFinite(valeur) && valeur>=0 && source.trim() ? valeur : null;
   const distances:{point:number;local:readonly number[];distance:number;depassement:boolean|null}[]=[];

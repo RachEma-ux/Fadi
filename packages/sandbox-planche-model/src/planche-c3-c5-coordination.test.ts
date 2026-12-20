@@ -90,3 +90,20 @@ it("N-D11-1 aucune proximité, réservation inchangée, suppression et levée ex
   if (!supprime.ok) throw Error(supprime.erreur);
   expect(grilleVisiteC5(supprime.modele).sansLocal).toHaveLength(1);
 });
+
+import { positionsReference } from "./references.js";
+it("056 ignore les faces sans aire et ne valide pas le témoin à cinq mètres",()=>{
+  const m=ajouterRectangle(modeleVide(),v3(0,0,5),v3(1,0,5),v3(0,1,5)).modele;
+  const r=ajouterReference(m,{nom:"Essai",format:"ifc",echelle:1,fichier,triangles:2,date:jour});
+  if(!r.ok)throw Error(r.erreur);
+  const ref=referencesDe(r.modele)[0]!;
+  const brut=[...triangle,0,0,5];
+  const mixte=positionsReference([{positions:brut,triangles:[0,1,2,3,3,3]}]);
+  expect(mixte.triangles).toBe(1);
+  const plat=[0,0,5,0,0,5,0,0,5];
+  expect(pieceVisaC5(r.modele,ref,plat,0,"Essai")).toBeNull();
+  expect(pieceVisaC5(r.modele,ref,[0,0,5,1,1,5,2,2,5],0,"Essai")).toBeNull();
+  const piece=pieceVisaC5(r.modele,ref,[...triangle,...plat],0,"Essai")!;
+  expect(Math.min(...piece.distances.map(d=>d.distance))).toBe(5);
+  expect(piece.horsTolerance).toHaveLength(4);
+});

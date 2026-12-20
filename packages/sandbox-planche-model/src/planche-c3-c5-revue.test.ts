@@ -59,3 +59,17 @@ it("101 distingue les retours datés, leurs octets, leur indice et leur partenai
     expect(memeRemiseC5(f,x,"A")).toBe(false);
   expect(lireModelePlanche(JSON.parse(JSON.stringify(suite)))).toBeTruthy();
 });
+
+import { figerDossierConsultation } from "./planche-c3-consultation.js";
+it("101 ne livre aucun avis nominatif dans la copie publique et garde l’original privé",()=>{
+  const f={piece:{...lirePieceC5(piece(0))!,sha256:"b".repeat(64)},indice:"A",auteur:"AUTEUR_PRIVE_101",source:"Essai",date:"2026-12-20",avis:"AVIS_PRIVE_101"};
+  const m=consignerRetourC5(sol(),f)!;
+  for(const rubriques of [[],["ombres"],["surfaces"]] as const){
+    const copie=figerDossierConsultation(m,{revision:"r1",rubriques});
+    const publique=lireModelePlanche(JSON.parse(JSON.stringify(copie)));
+    expect(publique).not.toBeNull();
+    expect(JSON.stringify(publique)).not.toContain("PRIVE_101");
+    expect(retoursC5(publique!)).toEqual([]);
+    expect(retoursC5(m)).toEqual([f]);
+  }
+});

@@ -98,6 +98,18 @@ function fiche(x:unknown):x is FicheC5 {
   return objet(x)&&texte(x.indice)&&texte(x.auteur)&&texte(x.avis)&&texte(x.source)&&date(x.date)
     &&objet(x.piece)&&sha(x.piece.sha256)&&revision(x.piece.revision)&&partenaire(x.piece.partenaire);
 }
+/** Ne pas copier les avis, y compris une fiche ancienne ou illisible.
+ * Les liens de remarques (r-) restent distincts des retours nominatifs (v-). */
+export function sansRetoursC5(m:Modele):Modele|null {
+  let copie=m;
+  for(const cle of Object.keys(donnees(m))){
+    if(!cle.startsWith("v-"))continue;
+    const r=changerDonneesExtension(copie,espace,projet,{cle});
+    if(!r.ok)return null;
+    copie=r.valeur?.modele??copie;
+  }
+  return copie;
+}
 export function retoursC5(m:Modele) {
   return Object.entries(donnees(m)).filter(([k])=>k.startsWith("v-")).map(([,v])=>v).filter(fiche);
 }

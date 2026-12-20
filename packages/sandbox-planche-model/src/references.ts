@@ -400,6 +400,16 @@ export function controlerRecolement(points: readonly V[], triangles: ArrayLike<n
   };
 }
 
+/** Produit vectoriel non nul, sans seuil métier. Contrôler les valeurs
+ * effectivement stockées, car une conversion Float32 peut confondre des sommets. */
+export function triangleAvecAire(t:ArrayLike<number>,i:number):boolean {
+  const x=t[i]!,y=t[i+1]!,z=t[i+2]!;
+  const ax=t[i+3]!-x,ay=t[i+4]!-y,az=t[i+5]!-z;
+  const bx=t[i+6]!-x,by=t[i+7]!-y,bz=t[i+8]!-z;
+  const aire=Math.hypot(ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx);
+  return Number.isFinite(aire)&&aire>0;
+}
+
 /**
  * Triangles d'une maquette lue (unité du fichier), 9 nombres par triangle, triangles d'indice invalide ignorés. Rien
  * n'est fusionné : c'est la géométrie que la vue dessine d'un bloc.
@@ -419,6 +429,7 @@ export function positionsReference(maillages: readonly { readonly positions: rea
         sortie[k++] = m.positions[i * 3 + 1]!;
         sortie[k++] = m.positions[i * 3 + 2]!;
       }
+      if (!triangleAvecAire(sortie,k-9)) k-=9;
     }
   }
   return { positions: k === sortie.length ? sortie : sortie.slice(0, k), triangles: k / 9 };

@@ -8772,20 +8772,38 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [envoiLien, setEnvoiLien] = useState(false);
   const [erreurLien, setErreurLien] = useState<string | null>(null);
   const [noteLien, setNoteLien] = useState<string | null>(null);
+  // Les lectures de A doivent aussi rester périmées après un aller-retour A / B / A.
+  const generationLien=useRef(0);
+  useLayoutEffect(()=>{
+    setDossierC3({nom:"",rubriques:[]});
+    setEcheanceLien("");
+    setMesureLien(true);
+    setLienChoisi(null);
+    setLiensConsultation([]);
+    setLiensCharges(false);
+    setEnvoiLien(false);
+    setErreurLien(null);
+    setNoteLien(null);
+    return ()=>{generationLien.current++;};
+  },[indexPlanches.courante]);
   const messageErreurLien = (e: unknown): string => {
     const code = e instanceof ErreurConsultation ? e.code : "";
     return t(code === "unauthorized" || (e instanceof ErreurConsultation && e.statut === 401) ? "planche.consultation.erreur.compte" : code === "reseau" ? "planche.consultation.erreur.reseau" : e instanceof ErreurConsultation && e.statut === 413 ? "planche.consultation.erreur.taille" : code === "limite" ? "planche.consultation.erreur.limite" : "planche.consultation.erreur.serveur");
   };
   useEffect(() => {
     if (panneau !== "consultations") return;
+    const generation=generationLien.current;
     let annule = false;
     listerLiens()
-      .then((l) => { if (!annule) { setLiensConsultation(l); setLiensCharges(true); } })
-      .catch((e) => { if (!annule) { setErreurLien(messageErreurLien(e)); setLiensCharges(true); } });
+      .then((l) => { if (!annule && generation===generationLien.current) { setLiensConsultation(l); setLiensCharges(true); } })
+      .catch((e) => { if (!annule && generation===generationLien.current) { setErreurLien(messageErreurLien(e)); setLiensCharges(true); } });
     return () => { annule = true; };
-  }, [panneau]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau,indexPlanches.courante]); // eslint-disable-line react-hooks/exhaustive-deps
   const disponibiliteCommandeConsultation = (id: IdCommandeConsultation) => disponibiliteConsultation(id, { lien: lienChoisi !== null, actif: lienChoisi !== null && lienActif(lienChoisi, dateDuJour()), occupe: envoiLien });
   const executerConsultation = (id: IdCommandeConsultation) => {
+    const generation=generationLien.current;
+    const actuel=()=>generation===generationLien.current && indexRef.current.courante===indexPlanches.courante;
+    if (!actuel()) return;
     if (id === "partager-lien") return setPanneau("consultations");
     if (!disponibiliteCommandeConsultation(id).disponible) return;
     setPanneau("consultations");
@@ -8796,29 +8814,31 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setErreurLien(null);
       void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {
+          if (!actuel()) return;
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
           setNoteLien(t("planche.consultation.note.cree"));
         })
-        .catch((e) => setErreurLien(messageErreurLien(e)))
-        .finally(() => setEnvoiLien(false));
+        .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
+        .finally(() => {if(actuel())setEnvoiLien(false);});
     } else if (id === "copier-lien" && lienChoisi) {
       const adresse = adresseLien(lienChoisi.jeton, window.location.origin);
       if (!navigator.clipboard) setNoteLien(adresse);
       else void navigator.clipboard.writeText(adresse).then(
-        () => setNoteLien(t("planche.consultation.note.copie", { adresse })),
-        () => setNoteLien(adresse),
+        () => {if(actuel())setNoteLien(t("planche.consultation.note.copie", { adresse }));},
+        () => {if(actuel())setNoteLien(adresse);},
       );
     } else if (id === "revoquer-lien" && lienChoisi) {
       setEnvoiLien(true);
       setErreurLien(null);
       void revoquerLien(lienChoisi.jeton)
         .then((l) => {
+          if (!actuel()) return;
           setLiensConsultation((x) => x.map((y) => (y.jeton === l.jeton ? l : y)));
           setNoteLien(t("planche.consultation.note.revoque"));
         })
-        .catch((e) => setErreurLien(messageErreurLien(e)))
-        .finally(() => setEnvoiLien(false));
+        .catch((e) => {if(actuel())setErreurLien(messageErreurLien(e));})
+        .finally(() => {if(actuel())setEnvoiLien(false);});
     }
   };
   const executerFeuille = (id: IdCommandeFeuille) => {
@@ -19001,7 +19021,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "consultations" && (
-              <PanneauConsultations
+              <PanneauConsultations key={indexPlanches.courante}
                 dossier={{ modele: hist.present.modele, choix:dossierC3, changer:setDossierC3, lecture:readOnly, appliquer:modele=>{
                   const message = t("planche.consultation.rattacher");
                   if (!readOnly) operer(message, () => ({ modele, message }));
@@ -19491,7 +19511,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "controle" && rapportControle && (
               <>
-              <ChantierC3 vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
+              <ChantierC3 key={indexPlanches.courante} vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
               <PanneauControle
                 rapport={rapportControle}
                 choix={choixNettoyage}

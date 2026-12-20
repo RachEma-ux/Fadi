@@ -1,3 +1,4 @@
+import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireNombreSaisi, lireExigences, saisirExigence, tableauLocaux, verifierProgramme,
   type Modele, type LigneProgramme, type CritereLocal, type EtatControleLocal } from "@parcours/sandbox-planche-model";
@@ -16,7 +17,7 @@ interface Props {
 type Grandeur = LigneProgramme["grandeur"];
 const libelles = {hauteur:"Hauteur sous plafond (m)",hauteurLibre:"Hauteur libre (m)",surface:"Surface (m²)",volume:"Volume (m³)"};
 const unites = {hauteur:"m",hauteurLibre:"m",surface:"m²",volume:"m³"};
-const sensCritere = {minimum:"≥",maximum:"≤",egal:"="};
+const sensCritere = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const resultat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait", "non-evalue":"Non évalué"};
 const nombre = (n:number|null|undefined)=>n==null?"Non évaluée":n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
 
@@ -78,7 +79,7 @@ function Fiche({modele,lecture,commande,appliquer}:Props) {
       <option value="">Choisir le sens</option>
       <option value="minimum">Minimum</option><option value="maximum">Maximum</option><option value="egal">Égalité</option>
     </select></label>
-    <label>Valeur ({unites[grandeur]})<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
+    <label>{t("planche.c3.valeur",{unite:unites[grandeur]})}<input inputMode="decimal" value={texte} onChange={e=>saisir(e.target.value)}/></label>
     <label>Source du critère<input value={source} onChange={e=>citer(e.target.value)} placeholder={hauteurs?"Pièce et référence":"Fiche programme et version"}/></label>
     <div>Mesure / résultat<span>{nombre(ligne?.[grandeur])} · {resultat[bilans[entrees.length]?.etat ?? "non-evalue"]}</span></div>
     <p>Une mesure ou une source manquante laisse le contrôle non évalué.</p>

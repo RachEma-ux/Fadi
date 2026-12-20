@@ -1,5 +1,6 @@
+import { t } from "../messages";
 import { CapacitesC3 } from "./planche-c3-urbanisme";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   controlerEnveloppe, exporterAvisSurfaces, lireAvisSurfaces, lireDossierConsultation, lireModelePlanche,
   NOM_BALISE_OMBRES, rattacherAvisSurfaces, releverSurfaces, verifierAvisSurfaces,
@@ -110,7 +111,7 @@ export function DossierPublic({modele,creeLe}:{modele:Modele;creeLe:string}) {
   return <details className="c3-dossier c3-public" onToggle={e=>ouvrir(e.currentTarget.open)}>
     <summary>Dossier de consultation</summary>
     {ouvert && <>
-      <p>Copie en lecture seule · <span translate="no">{d.revision}</span></p>
+      <p>{t("planche.c3.copie")} · <span translate="no">{d.revision}</span></p>
       {d.rubriques.map(r=><section key={r}><h3>{titres[r]}</h3>
         {r==="surfaces"?<SurfacesLues modele={modele}/>:r==="capacite"?<GabaritLu modele={modele}/>:<OmbresLues modele={modele}/>}
       </section>)}
@@ -124,19 +125,27 @@ export function RetourDossier({modele,lecture,appliquer,lien}:PartageDossier & {
   const [retour,recevoir] = useState<ImportAvis|null>(null);
   const [occupe,charger] = useState(false);
   const [erreur,alerter] = useState(false);
+  const version=useRef(0);
+  useLayoutEffect(()=>{
+    recevoir(null); charger(false); alerter(false);
+    return ()=>{version.current++;};
+  },[lien?.jeton]);
   const historique = lireAvisSurfaces(modele);
   const avis = retour && verifierAvisSurfaces(retour.copie,retour.creeLe,modele,retour.fichier);
   async function importer(f:File) {
     if (!lien || lecture) return;
+    const lectureCourante=++version.current;
     charger(true); alerter(false); recevoir(null);
     try {
       const fichier:unknown = JSON.parse(await f.text());
+      if(lectureCourante!==version.current)return;
       const c = await lireConsultation(lien.jeton);
+      if(lectureCourante!==version.current)return;
       const copie = lireModelePlanche(c.modele);
       if (copie && c.creeLe===lien.creeLe) recevoir({copie,creeLe:c.creeLe,fichier});
       else alerter(true);
-    } catch { alerter(true); }
-    finally { charger(false); }
+    } catch { if(lectureCourante===version.current)alerter(true); }
+    finally { if(lectureCourante===version.current)charger(false); }
   }
   return <section className="c3-dossier" onKeyDown={e=>e.stopPropagation()}>
     <h3>Rapprocher une décision</h3>

@@ -9,6 +9,15 @@ export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
 const FR = {
+  "planche.c3.minimum": "au moins",
+  "planche.c3.maximum": "au plus",
+  "planche.c3.egal": "égal à",
+  "planche.c3.absent": "Non évalué",
+  "planche.c3.valeur": "Valeur ({unite})",
+  "planche.c3.copie": "Copie en lecture seule",
+  "planche.c3.tolerance": "Tolérance",
+  "planche.c3.ecart": "Écart mesuré",
+  "planche.c3.triangulation": "La triangulation du levé a été altérée. Fusion refusée.",
   "panneau.chiffrage": "Chiffrage",
   "planche.chiffrage.titre": "Chiffrage",
   "planche.chiffrage.projet": "Projet de destination",
@@ -8645,6 +8654,15 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  "planche.c3.minimum": "at least",
+  "planche.c3.maximum": "at most",
+  "planche.c3.egal": "equal to",
+  "planche.c3.absent": "Not evaluated",
+  "planche.c3.valeur": "Value ({unite})",
+  "planche.c3.copie": "Read-only copy",
+  "planche.c3.tolerance": "Tolerance",
+  "planche.c3.ecart": "Measured difference",
+  "planche.c3.triangulation": "The survey triangulation changed. Merge refused.",
   "panneau.chiffrage": "Pricing",
   "planche.chiffrage.titre": "Pricing",
   "planche.chiffrage.projet": "Destination project",

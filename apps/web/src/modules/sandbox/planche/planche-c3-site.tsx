@@ -51,6 +51,7 @@ export function PanneauC3(p: Props) {
 }
 
 const erreurs = {
+  triangulation:t("planche.c3.triangulation"),
   terrain: "GeoData · à charger", source: "Source et repère local requis.",
   point: "Point manquant, non numérique ou en double.", contour: "Contour invalide ou croisé.",
   "hors-contour": "Point intérieur sur le bord ou hors contour.",
@@ -209,12 +210,12 @@ function Insertion({choix, ouvrir, inserer, erreur, lecture, cible}: Props) {
     <h4>{t("planche.terrain.commande.inserer-position")}</h4>
     <button data-c3-choix type="button" disabled={lecture || occupe || choix==="lecture"} onClick={ouvrir}>Choisir un objet ou une Planche</button>
     {choix && typeof choix !== "string" && choix.map(({fiche,refusee})=>
-      <button data-c3-source key={fiche.id} type="button" disabled={lecture || occupe || refusee} onClick={()=>void charger(fiche.id)}>{fiche.nom}</button>)}
+      <button data-c3-source translate="no" key={fiche.id} type="button" disabled={lecture || occupe || refusee} onClick={()=>void charger(fiche.id)}>{fiche.nom}</button>)}
     {(choix==="erreur" || choix?.length===0) && <p>Aucune autre Planche disponible.</p>}
     {source && <label>Objet à insérer
       <select value={objet} disabled={occupe || lecture} onChange={e=>{setObjet(e.target.value);setEtat(null);}}>
         <option value="">Planche entière</option>
-        {Object.values(source.modele.racine.occurrences).map(o=><option key={o.id} value={o.id}>{source.modele.definitions[o.definition]?.nom} · {o.id}</option>)}
+        {Object.values(source.modele.racine.occurrences).map(o=><option translate="no" key={o.id} value={o.id}>{source.modele.definitions[o.definition]?.nom} · {o.id}</option>)}
       </select></label>}
     <div>Origine géographique<span>{e ? nombre(e.latitude)+" / "+nombre(e.longitude) : "Non évaluée"}</span></div>
     <div>Nord du dessin<span>{e ? nombre(e.nord)+"°" : "Non évalué"}</span></div>
