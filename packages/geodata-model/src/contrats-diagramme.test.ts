@@ -201,3 +201,95 @@ describe("GDE-L01 · T01 transformations et autorité de restitution", () => {
     ]) expect(rouvrirDiagramme(d, { ...c, ...changement }).etat).toBe("indisponible");
   });
 });
+
+describe("GDE-L01-R · contrôles indépendants du rendu et de l’ordre", () => {
+  it.each(["EPSG:3857", "EPSG:4326"] as const)("refuse %s sans transformation même sans découpage", crsSource => {
+    for (const usage of ["calcul", "export"] as const) {
+      const d = exemple();
+      d.decoupage = { mode: "aucun" };
+      if (usage === "calcul") d.resultats = [];
+      const s = d.sources[0]!.spatial;
+      s.crsSource = crsSource;
+      s.unite = crsSource === "EPSG:3857" ? "m" : "deg";
+      for (const masque of [null, "cercle"] as const) {
+        d.presentation.masque = masque;
+        expect(rouvrirDiagramme(d, contexte(d, usage)).etat).toBe("indisponible");
+      }
+      s.transformationZone = { id: "depuis-zone", version: "1" };
+      expect(rouvrirDiagramme(d, contexte(d, usage)).etat).toBe("disponible");
+    }
+  });
+
+  it.each(["origine", "axes"])("refuse deux définitions du même repère divergeant sur %s", champ => {
+    const d = exemple();
+    for (const s of d.sources) {
+      s.spatial.repereLocal = { id: "site", origine: [0, 0, 0], axes: ["E", "N", "Z"], unite: "m",
+        transformation: { id: "locale", version: "1" } };
+    }
+    const second = d.sources[1]!.spatial.repereLocal;
+    if (!("origine" in second)) throw new Error("Repère de test absent");
+    if (champ === "origine") second.origine[0] = 1;
+    else second.axes = ["N", "E", "Z"];
+    for (const mode of ["zone", "aucun"] as const) {
+      d.decoupage = mode === "zone" ? { mode, tolerance: 0, unite: "m" } : { mode };
+      expect(rouvrirDiagramme(d, contexte(d, "calcul")).etat).toBe("indisponible");
+    }
+    d.resultats = [];
+    expect(rouvrirDiagramme(d, contexte(d)).etat).toBe("indisponible");
+  });
+
+  it.each(["zone", "composition", "source"])("ne propose pas d’actualiser %s si un droit manque", ecart => {
+    const d = exemple(), c = contexte(d, "export");
+    const [a, b] = c.couches;
+    const demande = ecart === "zone" ? { ...c.demande, zone: { ...c.demande.zone, revision: 4 } } : c.demande;
+    const composition = ecart === "composition" ? { ...d.presentation.carte, couches: [] } : c.composition;
+    const source = ecart === "source" ? { ...a!.source, empreinte: autre } : a!.source;
+    for (const droits of [{ consultation: "refuse", export: "autorise" }, { consultation: "autorise" }]) {
+      const couches = [{ ...a!, source }, { ...b!, droits }];
+      for (const sources of [d.sources, [...d.sources].reverse()]) {
+        expect(rouvrirDiagramme({ ...d, sources }, { ...c, couches, composition, demande }))
+          .toEqual({ etat: "indisponible", actualisationVolontaire: false });
+      }
+    }
+  });
+
+  it("ne propose pas d’actualiser si la preuve d’un résultat a disparu", () => {
+    const d = exemple(), c = contexte(d);
+    const demande = { ...c.demande, zone: { ...c.demande.zone, revision: 5 } };
+    expect(rouvrirDiagramme(d, { ...c, demande, resultats: [] }))
+      .toEqual({ etat: "indisponible", actualisationVolontaire: false });
+  });
+
+  it("normalise une transformation explicitement indéfinie avant empreinte et relecture", () => {
+    const d = exemple();
+    d.sources[0]!.spatial.transformationZone = undefined;
+    const lu = lireDefinitionDiagramme(d)!;
+    const relu = lireDefinitionDiagramme(JSON.parse(JSON.stringify(d)))!;
+    expect(entreesCanoniquesDiagramme(d)).toEqual(entreesCanoniquesDiagramme(relu));
+    expect(lu).toStrictEqual(relu);
+    const c = contexte(d);
+    expect(rouvrirDiagramme(relu, c).etat).toBe("disponible");
+    expect(rouvrirDiagramme(d, { ...contexte(relu), empreinteEntrees: c.empreinteEntrees }).etat).toBe("disponible");
+  });
+
+  it.each(["token=synthetique", "apikey=synthetique", "secret=synthetique", "ACCESS_TOKEN = exemple",
+    "api-key: exemple", "https://test.invalid"])("écarte une chaîne interdite partout (%s)", valeur => {
+    const d = exemple(), p = d.presentation;
+    const couches = p.carte.couches.map(c => ({ ...c, filtre: { propriete: "nom", operateur: "egal", valeur } }));
+    for (const ajout of [{ carte: { ...p.carte, couches } }, { legende: [{ coucheId: "sol", libelle: valeur }] },
+      { annotations: [{ id: "a", coucheId: "sol", texte: valeur, position: [0, 0] }] }]) {
+      expect(lireDefinitionDiagramme({ ...d, presentation: { ...p, ...ajout } })).toBeNull();
+    }
+    expect(lireDefinitionDiagramme({ ...d, resultats: [], disponibilite: { etat: "non évaluée", motif: valeur } })).toBeNull();
+  });
+
+  it("vérifie l’unicité du couple id/version d’artefact sur l’ensemble des résultats", () => {
+    const d = exemple(), r = d.resultats[0]!, a = r.artefacts[0]!;
+    for (const empreinte of [hash, autre]) {
+      d.resultats = [r, { ...r, id: "autre", artefacts: [{ ...a, empreinte }] }];
+      expect(lireDefinitionDiagramme(d)).toBeNull();
+    }
+    d.resultats = [r, { ...r, id: "autre", artefacts: [{ ...a, version: "v3", empreinte: autre }] }];
+    expect(lireDefinitionDiagramme(d)).not.toBeNull();
+  });
+});
