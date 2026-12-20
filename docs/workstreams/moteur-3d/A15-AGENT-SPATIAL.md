@@ -1,0 +1,75 @@
+# A15.0 — Agent spatial IA : cartographie des outils d'agent / Spatial AI agent: agent tool map
+
+**Base / Baseline** : `main@497478f6` (20 décembre 2026). Lot documentaire et de contrôle : aucun changement de produit, de schéma, de route, de données ni de workflow CI. Visa du coordinateur pour A15.0 : 20 décembre 2026.
+
+## Sources
+
+| Source | Ce qu'elle dit |
+|---|---|
+| Plan exhaustif V1, §2, ligne A15 (`analyses/concepts/Fadi-Plan-Implementation-Exhaustif-V1.md`) | « Extension 12 : agent spatial IA » ; fichiers F23 (`mcp-planche.ts`, `agents-mcp.ts`) ; bloquant F23 lots 4-5 ; preuves « Traçabilité, aperçu, refus » ; charge L ; risque « Droits ». |
+| Concept *Fadi-3D-Engine-et-Compute-Engine-V3.md*, ligne 414, tableau des extensions (hors dépôt ; extrait transmis par le coordinateur le 20 décembre 2026) | « 12 \| Agent spatial IA et MCP \| Part de F23 (serveurs MCP, propositions) ; API métier contrôlées, validations et droits \| Exécution traçable, prévisualisation, refus des opérations non autorisées » |
+| `docs/workstreams/moteur-3d/MISSION-DOT-FADI.md`, ligne 12 | Sources : Assistant Note 1, F23, SDK/protocole. Écart : « Calcul/diagramme/proposition et politique d'autorisation à spécifier ». Action : « Cartographier consultation, proposition, simulation, validation et écriture avant chaque outil ». |
+
+Le concept V3 complet n'est pas dans le dépôt ; seule la ligne ci-dessus a été transmise. Rien n'est déduit au-delà.
+
+## Dépendance
+
+F23.2 à F23.5 (lecture, propositions, scripts, Blender, catalogue) sont fusionnés sur `main` par la PR #798 (`6e5437c4`). La dépendance « F23 lots 4-5 » du plan est donc satisfaite.
+
+## Cartographie
+
+La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 9 pour la Planche (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 5 pour Studio (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
+
+Niveaux (liste fermée, d'après MISSION-DOT-FADI ligne 12) : `consultation`, `consultation-sur-accord`, `proposition`, `simulation`, `validation`, `ecriture`.
+
+| Niveau | Planche | Studio |
+|---|---|---|
+| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_outils`, `studio_etat_proposition` |
+| consultation-sur-accord | `planche_selection`, `planche_capture` | — |
+| proposition | `planche_proposer`, `planche_proposer_script` | `studio_proposer_commandes` |
+| simulation | aucun outil propre : l'exécution à blanc (`simulerPropositionAgent`) se fait dans `planche_proposer`, avant dépôt | aucun outil propre |
+| validation | aucun outil : la personne décide dans sa Planche | aucun outil : la personne confirme dans Studio, par le point d'entrée commun |
+| ecriture | **aucun outil d'agent n'écrit** | **aucun outil d'agent n'écrit** |
+
+### Les trois preuves du concept, état sur `main`
+
+| Exigence (concept V3, ext. 12) | Planche | Studio |
+|---|---|---|
+| Exécution traçable | Journal `sandbox_agents_journal` : chaque appel d'outil (acteur `agent`) et chaque geste de la personne (`apps/api/src/lib/sandbox-agents.ts`) | Journal `studio_agent_events` ; historique des révisions avec source `agent-mcp` (TR-INV-010) |
+| Prévisualisation | Exécution à blanc avant dépôt : bilan créés, modifiés, effacés ; scripts relus vers le catalogue fermé | Aperçu de la proposition (commandes, outils, éléments touchés) relu par la personne |
+| Refus des opérations non autorisées | Portée du jeton, catalogue fermé, version périmée, effets hors portée, code libre refusés avec motif | Permission du jeton, schéma étranger, champ forgé, révision périmée refusés sans effet |
+
+## Noyau 3D (`apps/web/src/lib/moteur-3d/`) et agents
+
+Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePicking`, `designer`), `cameras.ts` (`lirePointDeVue`, `placerPointDeVue`, `projeterSurEcran`), `navigation-immersive.ts` (`commencerVisite`, `avancerVisite`, `guiderVisite`, `preparerParcoursVisite`, avec refus motivés), `terrain-multiechelle.ts` (`maillerTerrain`). Ce code vit dans l'application web. Aucun fichier de `apps/api` ni des paquets n'importe `lib/moteur-3d`, hors deux mentions sans import (une migration SQL et un inventaire de tests). Aucun outil d'agent n'y accède.
+
+## Manques (liste fermée)
+
+| ID | Manque | Constat |
+|---|---|---|
+| M1 | Aucune consultation spatiale pour l'agent | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
+| M2 | Pas d'outil de simulation séparé | La simulation n'existe que dans le dépôt d'une proposition Planche. Studio n'a pas d'exécution à blanc côté agent. |
+| M3 | Aperçu visuel de la proposition | L'aperçu est un bilan chiffré. Une image n'est possible que par `planche_capture`, avec l'accord de la personne, et montre la vue courante, pas la proposition. |
+| M4 | Annotation `destructiveHint` incohérente | `planche_proposer` et `planche_proposer_script` : `false` ; `studio_proposer_commandes` : `true`. Aucune des deux n'écrit sans accord. |
+| M5 | Accès du serveur au noyau 3D | Le noyau est côté navigateur. Un outil spatial serveur demanderait soit un calcul pur partagé, soit le pont navigateur déjà utilisé par la sélection et la capture (`sandbox-agents-pont.ts`). |
+
+## Décisions à prendre avant A15.1 (porte D)
+
+1. Quelle consultation spatiale ouvrir en premier (M1), et sur quel serveur (Planche, Studio ou les deux) ?
+2. Calcul côté serveur sur la version enregistrée, ou lecture par le pont navigateur avec accord de la personne (M5) ?
+3. Faut-il un outil de simulation séparé (M2) ou garder la simulation dans la proposition ?
+4. Harmoniser `destructiveHint` des propositions (M4), et dans quel sens.
+
+## Garde
+
+`scripts/validation/a15-cartographie.test.mjs`, raccordé à `npm run test:scripts`, refuse : un outil déclaré dans le code sans ligne, ou une ligne sans outil ; un niveau hors liste ; une consultation dont l'outil n'est pas en lecture seule dans le code, ou une proposition qui l'est ; une proposition sans accord humain ; une colonne vide ; un fichier de preuve introuvable ; un intitulé de test absent de son fichier.
+
+## Contrôles joués pour ce lot (Node 22.24, sans base ni navigateur)
+
+- Vitest `sandbox-planche-model` : `agents-mcp`, `agents-planche`, `agents-propositions`, `agents-script-propose`, `protocole-extensions`, 5 fichiers, 65 tests verts.
+- Vitest `atelier-model` : `studio/agents/agents.test.ts`, 15 tests verts.
+- Vitest `apps/web` : `moteur-3d` `picking`, `cameras`, `navigation-immersive`, `terrain-multiechelle`, 4 fichiers, 23 tests verts.
+- `node --test scripts/validation/a15-cartographie.test.mjs` : 4 verts. Trois mutations (niveau faux, ligne retirée, intitulé de test altéré) rendent chacune 1 échec.
+- **Non joués** : `apps/api/src/routes/sandbox-agents.test.ts` et `studio-agents.test.ts` (PostGIS requis), recettes Chromium `planche-agents-*.mjs` et `studio-lot-f.mjs`. Les lignes qui les citent le disent dans leur constat.
+
+**English summary.** A15.0 maps every MCP agent tool on `main@497478f6` (9 Planche, 5 Studio) to a closed set of levels: consultation, consultation on consent, proposal, simulation, validation, write. No agent tool writes. Every proposal needs the person's decision. Both servers already meet the three proofs of the 3D Engine V3 concept, extension 12: traceable execution (journals), preview (dry run or proposal preview) and refusal of unauthorized operations. Agents cannot reach the 3D kernel. The listed gaps (M1 to M5) and four decisions gate A15.1. A `node --test` guard keeps the map aligned with the code.
