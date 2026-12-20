@@ -17,6 +17,13 @@ Mis à jour : 2026-12-20 (UTC).
   **Non vérifié localement** : 14 fichiers API sur base (refusés hors cible), recettes Chromium. **V01 reste ouvert.**
 
 - **Design Source V4.2, SRC-4e (20 décembre 2026)** — **Blocage qualifié, documentation seule** : [fiche](source-v4/SRC-4E-BLOCAGE.md) du contrat surfacique du mode 3D de Source. Aucun changement de produit.
+- **Design Source V4.2, SRC-6b (20 décembre 2026)** — **Documenté** : cahier d'essais relu sur `main` à `465f026c`
+  (base courante, préconditions et attendu par scénario, mappage du point HCP corrigé après SRC-6c : `.` livré en
+  `indisponible` au niveau communal, `NOT VALID` sans réécriture des éditions déjà publiées).
+  **Vérifié localement** : huit SHA-256 du dossier SRC-6a et comptages du CSV HCP rejoués et concordants ; garde
+  `scripts/validation/src-6b-essais.test.mjs` (5 tests) et `npm run test:scripts` verts. **Non joué** : les quatre
+  scénarios, faute de banc autorisé et de porte Q. [Cahier](source-v4/ESSAIS.md)
+
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.
   **Vérifié localement** : typecheck web et API, tests web GeoData 253/253, recettes `geodata-source-retenues`
