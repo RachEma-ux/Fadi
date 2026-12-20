@@ -37,6 +37,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const [derniere,memoriser]=useState<string|null>(null);
   const cible=choisie??derniere;
   const [avisJournal,noterRejeu]=useState<ReadonlyMap<string,"rejeu"|"indisponible"|"attente">>(()=>new Map());
+  // Une relecture terminée peut retirer la proposition de la liste. Conserver
+  // son libellé avec le verdict, sans rattacher celui-ci à la sélection courante.
+  const [verdicts,noterVerdicts]=useState<ReadonlyMap<string,{nom:string;etat:Avis}>>(()=>new Map());
   const avis=cible?resultats.get(cible):undefined;
   const rejouerEntree=async(x:JournalPropositionAgent)=>{
     const noter=(etat:"rejeu"|"indisponible"|"attente")=>noterRejeu(avant=>new Map(avant).set(x.id,etat));
@@ -107,7 +110,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
         if(r!=="indeterminee"&&r!=="indisponible")modifierReprises(avant=>{
           const suite=new Map(avant);suite.delete(p.id);return suite;
         });
-        setAvis(r??(reprise.action.choix==="accepter"?"appliquee":"refusee"));
+        const etat=r??(reprise.action.choix==="accepter"?"appliquee":"refusee");
+        if(etat==="indeterminee"||etat==="indisponible")setAvis(etat,p.id);
+        else noterVerdicts(avant=>new Map(avant).set(p.id,{nom:p.demande.proposition.nom,etat}));
         return;
       }
       const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(id=>id===p.id?null:id);}
@@ -181,6 +186,10 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
       <button type="button" disabled={occupe||!!raison||p.fractionnee} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
     {avis&&!(reprise&&avis==="indeterminee")&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
+    {Array.from(verdicts,([identifiant,v])=><div key={identifiant} data-planche-verdict={identifiant}>
+      <strong translate="no">{v.nom}</strong>
+      <p role="status" data-planche-agent-proposition-avis={v.etat}>{t(`planche.agents.proposition.etat.${v.etat}`)}</p>
+    </div>)}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=>{
         const retour=avisJournal.get(x.id);

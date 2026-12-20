@@ -45,10 +45,11 @@ const {outputFiles}=await build({
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
-    for(const [cas,dessin,version] of [["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
+    for(const [cas,dessin,version] of [["combine-avant","initial",1],["combine-apres","initial",1],["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
     const erreurs=[],ordres=[],lectures=[],chemins=[];
-    const avecJournal=cas.startsWith("rejeu-");
+    const combine=cas.startsWith("combine-");
+    const avecJournal=combine||cas.startsWith("rejeu-");
     let rendreRejeu;
     const attenteRejeu=new Promise(resolve=>{rendreRejeu=resolve;});
     let liberer;
@@ -82,7 +83,7 @@ try{
         bilan:{crees:[],modifies:["f1","f2"],effaces:[]},
         ...(disponible?{ensembles:restants.map(indice=>({indice,elements:["f"+(indice+1)]}))}:{})};
       const propositions=restants.length?[p]:[];
-      if(cas==="409"&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
+      if((cas==="409"||combine)&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
         ensembles:[{indice:0,elements:["f1"]},{indice:1,elements:["f2"]}],demande:{...p.demande,proposition:{...p.demande.proposition,nom:"Autre"}}});
       const journal=avecJournal?["archive","temoin"].map(id=>({...p,id,demande:{...p.demande,proposition:{nom:id}}})):[];
       return route.fulfill({json:{propositions:path.endsWith("/journal")?journal:propositions}});
@@ -115,6 +116,10 @@ try{
       await entree.locator("summary").click();
       const lecture=page.waitForRequest(r=>r.url().endsWith("/relire-selection"));
       await reprendre.click();await lecture;
+      if(combine){
+        await page.locator('[data-planche-agent-proposition="autre"]').click();
+        await choix.selectOption("1");
+      }
       const rejeu=page.waitForRequest(r=>r.url().endsWith("/archive/rejouer"));
       await entree.getByRole("button").click();await rejeu;
       const verdict=page.locator('[data-planche-agent-proposition-avis="conservee"]');
@@ -123,9 +128,19 @@ try{
         fn();await liste;
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
       };
-      if(cas==="rejeu-avant"){await retour(rendreRejeu);await retour(liberer);}
+      if(cas.endsWith("-avant")){await retour(rendreRejeu);await retour(liberer);}
       else{await retour(liberer);await verdict.waitFor();await retour(rendreRejeu);}
       assert(await verdict.isVisible(),"Le journal masque le verdict final de A");
+      if(combine){
+        const a=page.locator('[data-planche-verdict="essai"]');
+        assert(await a.locator('[data-planche-agent-proposition-avis="conservee"]').isVisible());
+        assert.match(await a.innerText(),/Déplacer/);
+        assert.equal(await page.locator('[data-planche-agent-proposition="essai"]').count(),0);
+        assert.equal(await page.locator('[data-planche-agent-proposition-choisie="autre"] [role="status"]').count(),0);
+        assert.equal(await choix.inputValue(),"1");
+        assert(await boutons.nth(1).isEnabled());
+        assert.equal(ordres.length,2);
+      }
       assert.match(await verdict.innerText(),langue==="fr"?/Votre dessin.*conservé/:/Your drawing.*is kept/);
       const avis=entree.getByRole("status");
       assert.match(await avis.innerText(),langue==="fr"?/Nouvelle proposition préparée/:/New proposal prepared/);
