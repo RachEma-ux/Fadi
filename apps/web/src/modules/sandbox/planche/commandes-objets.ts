@@ -1297,7 +1297,9 @@ export function disponibiliteVisionneuse(id: IdCommandeVisionneuse, s: { readonl
  * Lot d'échange daté (cas 4, lot C4, étape 7e : D10-F14-082) : un panneau ; émettre exige un nom de jeu et au moins une
  * sortie cochée. L'émission ne modifie pas le dessin : elle reste permise en lecture seule.
  */
-export type IdCommandeLot = "lot-echange" | "emettre-lot";
+export type IdCommandeLot = "lot-echange" | "emettre-lot" | "preparer-jalon" | "partager-jalon" | "publier-jalon";
+/** Commandes du jalon (C5 groupe 4) : traitées par le panneau d'émission, qui garde ses propres conditions. */
+export type IdCommandeJalon = "preparer-jalon" | "partager-jalon" | "publier-jalon";
 export interface CommandeLot {
   readonly id: IdCommandeLot;
   readonly picto: Pictogramme;
@@ -1305,10 +1307,13 @@ export interface CommandeLot {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_LOT: readonly CommandeLot[] = (["lot-echange", "emettre-lot"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.lot.${id}` as CleMessage, court: `planche.lot.court.${id}` as CleMessage }));
+export const COMMANDES_LOT: readonly CommandeLot[] = (["lot-echange", "emettre-lot", "preparer-jalon", "partager-jalon", "publier-jalon"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.lot.${id}` as CleMessage, court: `planche.lot.court.${id}` as CleMessage }));
 
-export function disponibiliteLot(id: IdCommandeLot, s: { readonly jeu: boolean; readonly sorties: number; readonly enCours: boolean }): Disponibilite {
+export function disponibiliteLot(id: IdCommandeLot, s: { readonly jeu: boolean; readonly sorties: number; readonly enCours: boolean; readonly lecture?: boolean }): Disponibilite {
   if (id === "lot-echange") return { disponible: true, motif: null };
+  // Le jalon se prépare, se partage et se publie depuis une Planche modifiable ; le panneau vérifie le reste (jalon,
+  // repère, droits du projet) et motive chaque refus.
+  if (id === "preparer-jalon" || id === "partager-jalon" || id === "publier-jalon") return s.lecture ? { disponible: false, motif: "planche.lot.motif.lecture" } : { disponible: true, motif: null };
   if (s.enCours) return { disponible: false, motif: "planche.lot.motif.en-cours" };
   if (!s.jeu) return { disponible: false, motif: "planche.lot.motif.jeu" };
   return s.sorties > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.lot.motif.sorties" };
@@ -1474,12 +1479,15 @@ export interface CommandeSessionDessin {
  * commande, toujours disponible ; elle ouvre le panneau « Métrés ».
  */
 export interface CommandeMetres {
-  readonly id: "metres";
+  readonly id: "metres" | "metre-classe";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" }];
+export const COMMANDES_METRES: readonly CommandeMetres[] = [
+  { id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" },
+  { id: "metre-classe", ...depuisRegistre("metre-classe"), libelle: "planche.metre-classe.titre" },
+];
 
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 

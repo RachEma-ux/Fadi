@@ -32,6 +32,7 @@ export * from "./altitude-variable.js";
 export * from "./point-de-base.js";
 export * from "./locaux.js";
 export * from "./metres.js";
+export * from "./metre-classe.js";
 export * from "./murs.js";
 export * from "./types-murs.js";
 export * from "./murs-scinder.js";

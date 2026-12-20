@@ -18,10 +18,14 @@ import { guidStable, lireZip, zipStocke, type FichierArchive } from "../../echan
  *   cité absent du modèle reste une référence (`objetsInconnus`), jamais une clôture.
  */
 
+import { BCF_PROVENANCE, bcfEcrireProvenances, bcfEcrireVue, bcfIndexProduits, bcfLireVue, bcfProvenanceDe, bcfProvenances,
+  type BcfProvenance, type BcfVueLiee } from "../../echanges/bcf-provenance.js";
+export type { BcfProvenance, BcfVueLiee } from "../../echanges/bcf-provenance.js";
+
 export const STUDIO_BCF_VERSION = "2.1" as const;
 export const STUDIO_BCF_LIMITES = Object.freeze({ sujets: 500, titre: 200, description: 4000, commentaires: 200 });
 export const STUDIO_BCF_LIMITES_EXPORT: readonly string[] = Object.freeze([
-  "Aucun point de vue (caméra, composants visibles) n'est écrit : les observations Studio n'en portent pas.",
+  "Les observations sans point de vue attesté restent sans caméra.",
   "Les pièces justificatives ne sont pas jointes au fichier BCF ; elles restent dans Studio.",
   "Le Guid d'un sujet dérive de l'identité interne de l'observation ; il n'est pas l'identité interne.",
 ]);
@@ -39,13 +43,18 @@ export interface StudioSujetBcf {
   creeLe: string;
   auteur: string;
   assigneA: string | null;
-  /** Objets cités (Labels). */
+  vue?: BcfVueLiee;
+  provenance?: BcfProvenance;
+  /** Objets cités (Labels historiques, non contractuels). */
   objets: string[];
   commentaires: { guid: string; date: string; auteur: string; texte: string }[];
 }
 
 export interface StudioObservationPourBcf {
   issueId: string;
+  guidOrigine?: string;
+  vue?: BcfVueLiee;
+  provenance?: BcfProvenance;
   titre: string;
   description: string;
   statut: string;
@@ -73,7 +82,7 @@ export const studioGuidBcf = (issueId: string): string => guidStable(`fadi-studi
 /** Sujets BCF d'observations Studio. */
 export function studioSujetsBcf(observations: readonly StudioObservationPourBcf[]): StudioSujetBcf[] {
   return observations.map((o) => ({
-    guid: studioGuidBcf(o.issueId), titre: o.titre.slice(0, STUDIO_BCF_LIMITES.titre), description: o.description, statut: o.statut, type: o.categorie, priorite: o.gravite,
+    guid: o.guidOrigine ?? studioGuidBcf(o.issueId), ...(o.vue ? { vue: o.vue } : {}), ...(o.provenance ? { provenance: o.provenance } : {}), titre: o.titre.slice(0, STUDIO_BCF_LIMITES.titre), description: o.description, statut: o.statut, type: o.categorie, priorite: o.gravite,
     creeLe: o.creeLe, auteur: o.auteur, assigneA: o.responsable, objets: [...o.objets],
     commentaires: o.journal.filter((e) => e.note || e.action !== "ouvrir").map((e) => ({
       guid: guidStable(`fadi-studio-observation|${o.issueId}|${e.seq}`), date: e.at, auteur: e.acteur, texte: `${e.action}${e.note ? ` : ${e.note}` : ""}`,
@@ -87,11 +96,20 @@ export function studioExporterBcf(sujets: readonly StudioSujetBcf[], projet: { i
   const ajouter = (nom: string, xml: string) => fichiers.push({ nom, octets: enc.encode(`<?xml version="1.0" encoding="UTF-8"?>\n${xml}`) });
   ajouter("bcf.version", `<Version VersionId="${STUDIO_BCF_VERSION}"><DetailedVersion>${STUDIO_BCF_VERSION}</DetailedVersion></Version>`);
   ajouter("project.bcfp", `<ProjectExtension><Project ProjectId="${guidStable(`fadi-studio-projet|${projet.id}`)}"><Name>${echapper(projet.nom)}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>`);
+  const provenances: BcfProvenance[] = [];
+  const vus = new Set<string>();
   for (const s of sujets) {
+    if (vus.has(s.guid)) continue;
+    vus.add(s.guid);
     const labels = s.objets.map((o) => `<Labels>${echapper(o)}</Labels>`).join("");
     const commentaires = s.commentaires.map((c) => `<Comment Guid="${c.guid}"><Date>${echapper(c.date)}</Date><Author>${echapper(c.auteur)}</Author><Comment>${echapper(c.texte)}</Comment></Comment>`).join("");
-    ajouter(`${s.guid}/markup.bcf`, `<Markup><Topic Guid="${s.guid}"${s.type ? ` TopicType="${echapper(s.type)}"` : ""} TopicStatus="${echapper(s.statut)}"><Title>${echapper(s.titre)}</Title>${elem("Priority", s.priorite)}${labels}<CreationDate>${echapper(s.creeLe)}</CreationDate><CreationAuthor>${echapper(s.auteur)}</CreationAuthor>${elem("AssignedTo", s.assigneA)}${elem("Description", s.description)}</Topic>${commentaires}</Markup>`);
+    const vue = s.vue;
+    const vues = vue ? `<Viewpoints Guid="${vue.guid}"><Viewpoint>viewpoint.bcfv</Viewpoint></Viewpoints>` : "";
+    if (vue) ajouter(`${s.guid}/viewpoint.bcfv`, bcfEcrireVue(vue));
+    if (s.provenance && vue && s.guid === s.provenance.sujet && vue.guid === s.provenance.vue) provenances.push(s.provenance);
+    ajouter(`${s.guid}/markup.bcf`, `<Markup><Topic Guid="${s.guid}"${s.type ? ` TopicType="${echapper(s.type)}"` : ""} TopicStatus="${echapper(s.statut)}"><Title>${echapper(s.titre)}</Title>${elem("Priority", s.priorite)}${labels}<CreationDate>${echapper(s.creeLe)}</CreationDate><CreationAuthor>${echapper(s.auteur)}</CreationAuthor>${elem("AssignedTo", s.assigneA)}${elem("Description", s.description)}</Topic>${commentaires}${vues}</Markup>`);
   }
+  if (provenances.length) fichiers.push({ nom: BCF_PROVENANCE, octets: enc.encode(bcfEcrireProvenances(provenances)) });
   return zipStocke(fichiers);
 }
 
@@ -116,6 +134,7 @@ export async function studioLireBcf(octets: Uint8Array, inflate?: (brut: Uint8Ar
   else if (version && version !== "2.1") avertissements.push(`Version BCF ${version} : seul le contrat 2.1 minimal est lu (champs propres ignorés).`);
   const p = lus.get("project.bcfp");
   const projetId = p ? attribut(p, "Project", "ProjectId") : null;
+  const provenances = bcfProvenances(lus.get(BCF_PROVENANCE));
   const sujets: StudioSujetBcf[] = [];
   const cles = [...lus.keys()].filter((k) => /(^|\/)markup\.bcf$/.test(k)).sort();
   if (cles.length > STUDIO_BCF_LIMITES.sujets) throw new RangeError(`au plus ${STUDIO_BCF_LIMITES.sujets} sujets par fichier BCF`);
@@ -124,12 +143,16 @@ export async function studioLireBcf(octets: Uint8Array, inflate?: (brut: Uint8Ar
     const topic = /<Topic\s[^>]*>[\s\S]*?<\/Topic>/.exec(m)?.[0] ?? "";
     const guid = attribut(topic, "Topic", "Guid");
     if (!guid || !GUID.test(guid)) { avertissements.push(`${cle} : sujet sans Guid valide, non repris.`); continue; }
-    if (/<Viewpoints[\s>]/.test(m)) avertissements.push(`${guid} : points de vue non repris (contrat minimal).`);
+    const dossier = cle.slice(0, -"markup.bcf".length);
+    const vue = bcfLireVue(m, (nom) => lus.get(dossier + nom));
+    const provenance = vue && version === STUDIO_BCF_VERSION ? bcfProvenanceDe(provenances, guid, vue.guid) : undefined;
+    if (!vue && /<Viewpoints[\s>]/.test(m)) avertissements.push(`${guid} : point de vue absent, ambigu ou invalide.`);
+    if (vue && !provenance) avertissements.push(`${guid} : révision non prouvée.`);
     const commentaires = [...m.matchAll(/<Comment\s[^>]*Guid="([^"]*)"[^>]*>([\s\S]*?)<\/Comment>\s*(?=<Comment\s|<Viewpoints|<\/Markup>)/g)].slice(0, STUDIO_BCF_LIMITES.commentaires).map((x) => ({
       guid: x[1]!, date: texte(x[2]!, "Date") ?? "", auteur: texte(x[2]!, "Author") ?? "", texte: (texte(x[2]!, "Comment") ?? "").slice(0, 2000),
     }));
     sujets.push({
-      guid: guid.toLowerCase(), titre: (texte(topic, "Title") ?? "").slice(0, STUDIO_BCF_LIMITES.titre) || `Sujet BCF ${guid.slice(0, 8)}`,
+      guid: guid.toLowerCase(), ...(vue ? { vue } : {}), ...(provenance ? { provenance } : {}), titre: (texte(topic, "Title") ?? "").slice(0, STUDIO_BCF_LIMITES.titre) || `Sujet BCF ${guid.slice(0, 8)}`,
       description: (texte(topic, "Description") ?? "").slice(0, STUDIO_BCF_LIMITES.description), statut: attribut(topic, "Topic", "TopicStatus") ?? "",
       type: attribut(topic, "Topic", "TopicType"), priorite: texte(topic, "Priority"), creeLe: texte(topic, "CreationDate") ?? "", auteur: texte(topic, "CreationAuthor") ?? "",
       assigneA: texte(topic, "AssignedTo"), objets: [...topic.matchAll(/<Labels>([\s\S]*?)<\/Labels>/g)].map((x) => desechapper(x[1]!.trim())).filter(Boolean), commentaires,
@@ -137,6 +160,30 @@ export async function studioLireBcf(octets: Uint8Array, inflate?: (brut: Uint8Ar
   }
   if (!cles.length) avertissements.push("Aucun sujet (markup.bcf) dans le fichier.");
   return { version, projetId, sujets, avertissements };
+}
+
+export interface StudioBcfLienResolu {
+  revisionId: string | null;
+  objectIds: string[];
+  inconnus: string[];
+  motif?: "revision_non_prouvee" | "revision_differente";
+}
+
+/** Ancrage strict, uniquement dans la révision persistée admise par le serveur. */
+export function studioResoudreLienBcf(s: StudioSujetBcf, cible: { projet: string; etude: string; variante: string; revision: string } | null,
+  produits: ReadonlyMap<string, string>): StudioBcfLienResolu {
+  const source = s.provenance?.source;
+  const composants = s.vue?.composants ?? [];
+  if (!s.vue || !source || source.flux !== "studio" || !cible) return { revisionId: null, objectIds: [], inconnus: composants, motif: "revision_non_prouvee" };
+  if (source.projet !== cible.projet || source.etude !== cible.etude || source.variante !== cible.variante || source.revision !== cible.revision)
+    return { revisionId: null, objectIds: [], inconnus: composants, motif: "revision_differente" };
+  const index = bcfIndexProduits(produits);
+  const objectIds: string[] = [], inconnus: string[] = [];
+  for (const guid of composants) {
+    const natif = index.get(guid);
+    if (natif === undefined) inconnus.push(guid); else objectIds.push(natif);
+  }
+  return { revisionId: cible.revision, objectIds: [...new Set(objectIds)], inconnus };
 }
 
 /** Contexte d'un envoi BCF : projet BCF déclaré, sinon empreinte du fichier reçu. */

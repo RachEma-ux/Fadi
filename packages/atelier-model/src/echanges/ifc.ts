@@ -1291,6 +1291,24 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   };
 }
 
+/** Index BCF des occurrences natives réellement écrites par l’export IFC de cette révision. */
+export function atelierIfcProduitsBcf(etat: ModeleAtelier, options: OptionsExportIfc): ReadonlyMap<string, string> {
+  const contenu = exporterIfc(etat, options).contenu;
+  const emises = new Map<string, string | null>();
+  for (const m of contenu.matchAll(/^#\d+=(IFC[A-Z0-9]+)\('([0-3][0-9A-Za-z_$]{21})',/gm)) {
+    const classe = m[1]!, guid = m[2]!;
+    emises.set(guid, emises.has(guid) ? null : classe);
+  }
+  const out = new Map<string, string>();
+  for (const o of Object.values(etat.objets)) {
+    const guid = guidIfc(`${options.projet.id}|${o.id}`);
+    const classe = emises.get(guid);
+    if (classe && !classe.startsWith("IFCREL") && !classe.startsWith("IFCPROPERTY")
+      && !classe.endsWith("TYPE") && !["IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCGROUP", "IFCZONE", "IFCELEMENTQUANTITY"].includes(classe)) out.set(o.id, guid);
+  }
+  return out;
+}
+
 /** Égalité du contour indépendamment du premier sommet ou de l'orientation, à coordonnées natives égales. */
 function contoursIdentiques(a: readonly Vec[], b: readonly Vec[]): boolean {
   if (a.length < 3 || a.length !== b.length) return false;

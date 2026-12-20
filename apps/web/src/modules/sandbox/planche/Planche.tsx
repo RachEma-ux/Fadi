@@ -15,7 +15,6 @@ import {
   adoucirAretes,
   adoucirLisser,
   afficherTout,
-  appliquerDeltaPlanche,
   analyserSaisie,
   saisieDuProjet,
   appliquer as appliquerMatrice,
@@ -47,6 +46,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
+  collerDepuisInstantane,
   copier,
   differencePlanche,
   diviserCourbes,
@@ -881,7 +881,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -904,6 +904,7 @@ import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParoi
 import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
 import { PanneauChiffrage } from "./panneau-chiffrage";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
+import { PanneauMetreClasse, type MarquageMetreClasse } from "./panneau-metre-classe";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauChantierFeuille } from "./panneau-chantier-feuille";
 import { SuiviC5, AvisC5 } from "./planche-c3-c5-revue";
@@ -940,6 +941,7 @@ import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPr
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
 import { lireNuageArchive } from "./lire-nuage";
@@ -1265,7 +1267,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "chiffrage" | "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
+type Panneau = "chiffrage" | "metres" | "metre-classe" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "blender" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -3059,19 +3061,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
           return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
         }
-        // Entités coupées (ou effacées depuis) : copiées dans l'instantané d'origine avec des identifiants frais pour les
-        // deux modèles, puis la différence (les seules créations) est reportée dans le modèle courant.
-        const source: Modele = { ...pp.source, prochainId: Math.max(pp.source.prochainId, m.prochainId) };
-        const r = copier(source, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-        const delta = differencePlanche(source, r.modele);
-        if (!delta) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const defs: Record<string, (typeof m.definitions)[string]> = {};
-        for (const id of r.rapport.crees) {
-          const occ = contexteDe(r.modele, dans).occurrences[id];
-          if (occ && !m.definitions[occ.definition] && r.modele.definitions[occ.definition]) defs[occ.definition] = r.modele.definitions[occ.definition]!;
-        }
-        const colle = appliquerDeltaPlanche(m, { ...delta, definitions: { ...(delta.definitions ?? {}), ...defs } });
-        return { modele: colle, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
+        // Le modèle avant la coupe est une source, pas une révision à réappliquer.
+        const r = collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],
   );
@@ -7147,10 +7139,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     metresMesuresRef.current = selectionRef.current;
   }
   const metreCourant = panneau === "metres" ? metreDe(hist.present.modele, porteeMetres === "tout" ? { portee: "tout" } : { portee: "selection", ids: metresMesuresRef.current, chemin: cheminRef.current }) : null;
-  const executerMetres = () => {
-    if (panneau === "metres") return setPanneau(null);
+  const marquerMetreClasse = useCallback((marques: readonly MarquageMetreClasse[]) => {
+    vueRef.current?.poserMetreClasse(marques, margesVue(racineRef.current));
+  }, []);
+  const executerMetres = (id: "metres" | "metre-classe" = "metres") => {
+    if (panneau === id) return setPanneau(null);
     setNoteMetres(null);
-    setPanneau("metres");
+    setPanneau(id);
   };
   const libellesCsvMetres = () => ({
     entetes: [t("planche.metres.csv.objet"), t("planche.metres.csv.genre"), t("planche.metres.csv.nombre"), t("planche.metres.csv.aretes"), t("planche.metres.csv.faces"), t("planche.metres.csv.volume")] as const,
@@ -13186,7 +13181,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setSortiesLot(new Set(j.sorties));
     } else setNomJeuLot("");
   };
-  const disponibiliteCommandeLot = (id: IdCommandeLot) => disponibiliteLot(id, { jeu: nomJeuLot.trim() !== "", sorties: sortiesLot.size, enCours: emissionLot });
+  const disponibiliteCommandeLot = (id: IdCommandeLot) => disponibiliteLot(id, { jeu: nomJeuLot.trim() !== "", sorties: sortiesLot.size, enCours: emissionLot, lecture: readOnly });
+  // C5 groupe 4 : commandes du jalon (Maj+I, Y, Maj+Y, Z), traitées une fois par le panneau d'émission.
+  const [demandeJalon, setDemandeJalon] = useState<{ id: IdCommandeJalon; n: number } | null>(null);
   /** Nom d'une sortie DXF : la feuille, sans accents ni espaces, en minuscules (« Étage » → « etage.dxf »). */
   const suffixeFeuille = (f: Feuille) => `${(f.nom || f.numero).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || f.numero}.dxf`;
   const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
@@ -13270,6 +13267,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const executerLot = (id: IdCommandeLot) => {
     setPanneau("lot-echange");
     if (id === "lot-echange" || !disponibiliteCommandeLot(id).disponible) return;
+    if (id === "preparer-jalon" || id === "partager-jalon" || id === "publier-jalon") return setDemandeJalon({ id, n: Date.now() });
     setEmissionLot(true);
     void emettreLot()
       .catch((e: unknown) => setErreurLot(e instanceof Error ? e.message : String(e)))
@@ -16402,7 +16400,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
     else if (c.famille === "menuiserie") executerMenuiseries();
-    else if (c.famille === "metre") executerMetres();
+    else if (c.famille === "metre") executerMetres(c.id === "metre-classe" ? "metre-classe" : "metres");
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -18792,6 +18790,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 disponibilite={disponibiliteCommandeLot}
                 erreur={erreurLot}
                 note={noteLot}
+                emission={!readOnly && <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
+                  jalons={registre.jalons} telecharger={telechargerFichier} demande={demandeJalon} traitee={() => setDemandeJalon(null)}
+                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} />}
               />
             )}
             {panneau === "plan-de-vol" && brouillonVol && (
@@ -19272,6 +19273,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
+            {panneau === "metre-classe" && (
+              <PanneauMetreClasse key={indexPlanches.courante} modele={hist.present.modele}
+                selection={selectionRef.current} chemin={cheminRef.current} lecture={readOnly || sessionUi !== null}
+                onModele={(base, apres) => {
+                  if (readOnly || sessionUi !== null || histRef.current.present.modele !== base) return false;
+                  appliquer({ etat: null, modele: apres }, t("planche.metre-classe.operation"));
+                  return true;
+                }}
+                onVue={marquerMetreClasse} onMetres={() => setPanneau("metres")} telecharger={telechargerFichier} />
+            )}
             {panneau === "metres" && metreCourant && (
               <PanneauMetres
                 metre={metreCourant}
@@ -19281,6 +19292,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onChoisirLigne={(ids) => { if (ids.length > 0) { metresLigneRef.current = ids; setSelection(ids); rafraichir(); } }}
                 onCopier={copierMetres}
                 onCsv={csvMetres}
+                onClasse={() => setPanneau("metre-classe")}
                 note={noteMetres}
               />
             )}

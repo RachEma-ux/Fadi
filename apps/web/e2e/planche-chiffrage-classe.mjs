@@ -1,0 +1,114 @@
+/**
+ * Raccord écran → contrat F11.4. API isolée, calcul natif (source TS via `node --import=tsx`).
+ * La recette HTTP/DB-3 de l'application reste distincte. Aucune requête au serveur de production.
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { chromium } from "playwright";
+import { affectationsMetreClasse, calculerMetreClasse, chiffrer, lignesChiffrables } from "@parcours/sandbox-planche-model";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-chiffrage-classe";
+mkdirSync(OUT, { recursive: true });
+const dessin = JSON.parse(readFileSync(new URL("./donnees/planche-metres-modele.json", import.meta.url), "utf8"));
+dessin.annotations.classementMetre = {
+  version: 1, categories: [{ id: "classe-1", lot: "Bois", codeOuvrage: "Mur", libelle: "Dalle", unite: "m³" }],
+  affectations: [{ chemin: ["o28"], categorieId: "classe-1" }, { chemin: ["o39"], categorieId: "classe-1" }], regles: [],
+};
+const planche = { id: "f114-chiffrage", nom: "Dessin témoin de chiffrage", version: 1, modifieLe: "2026-12-20T00:00:00Z",
+  incarnation: "d0706165-f5e1-4ecc-8fa9-86886097b312", taille: 100 };
+const prix = { revision: "12", date: "2026-12-20", devise: "CHF", sha256: "a".repeat(64), prix: [
+  { code: "Mur", libelle: "Prix témoin", unite: "m³", prixUnitaire: "1.15", source: "Prix témoin" },
+] };
+const exact = { planche: planche.id, version: planche.version, incarnation: planche.incarnation, portee: "metre-classe" };
+const classees = lignesChiffrables(dessin, "metre-classe");
+const tableau = calculerMetreClasse(dessin, { portee: "tout" });
+assert.equal(tableau.ok, true);
+assert.equal(tableau.lots[0].sousTotaux[0].quantite, "120");
+assert.deepEqual(classees.map(l => l.grandeurs[0].quantite), ["120", null]);
+const args = (process.env.FADI_CHROMIUM_ARGS ?? "").split(/\s+/).filter(Boolean);
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args });
+try {
+  const langue = process.env.FADI_METRE_LANG === "en" ? "en" : "fr";
+  const largeur = process.env.FADI_METRE_LARGEUR === "390" ? 390 : 1280;
+  const context = await navigateur.newContext({ viewport: { width: largeur, height: 860 }, hasTouch: largeur === 390, isMobile: largeur === 390,
+    locale: langue === "en" ? "en-GB" : "fr-FR", serviceWorkers: "block" });
+  await context.addInitScript(l => localStorage.setItem("fadi.langue", l), langue);
+  const page = await context.newPage(), erreurs = [];
+  page.on("pageerror", e => erreurs.push(e.message));
+  let controle = 0, apercuCharge = null, previsualisations = 0, publication = 0;
+  const racine = "/projects/f114-estimation/sandbox/chiffrage";
+  await page.route("**/*", route => route.abort("blockedbyclient"));
+  await page.route(BASE + "/**", async route => {
+    const r = route.request(), path = new URL(r.url()).pathname;
+    const json = (v, status = 200) => route.fulfill({ status, json: v });
+    if (path === "/auth/me") return json({ id: "f114", email: "f114@example.invalid", displayName: "F11", emailVerified: true });
+    if (path === "/notifications") return json({ seenAt: null, items: [] });
+    if (path === "/projects") return json([{ id: "f114-estimation", code: "F114", name: "Projet F11.4", role: "proprietaire" }]);
+    if (path === "/sandbox/planches") return json({ planches: [planche] });
+    if (path === "/sandbox/planches/" + planche.id) return json(r.method() === "GET" ? { ...planche, modele: dessin } : planche);
+    if (path === racine + "/bordereaux") return json({ bordereaux: [prix], avant: null });
+    if (path === racine + "/bordereaux/12") return json({ bordereau: prix });
+    if (path === racine + "/estimatifs/lignes") {
+      const p = r.postDataJSON();
+      if (p.portee !== "metre-classe") return json({ lignes: [] });
+      assert.deepEqual(p, exact); controle++;
+      return json({ lignes: classees.map(({ chemins, ...l }) => l) });
+    }
+    if (path === racine + "/estimatifs/apercu") {
+      previsualisations++;
+      apercuCharge = r.postDataJSON();
+      assert.deepEqual(apercuCharge, { ...exact, bordereau: "12", coefficient: null,
+        affectations: classees.map(({ id }) => ({ id })) });
+      const affectations = affectationsMetreClasse(classees, apercuCharge.affectations.map(a => a.id));
+      const calcul = chiffrer(classees, prix.prix, affectations, null);
+      assert.equal(calcul.total, "138"); assert.equal(calcul.evalues, 1); assert.equal(calcul.nombre, 2);
+      return json({ vue: { portee: "metre-classe", bordereau: "12", date: prix.date, devise: prix.devise, empreinteBordereau: prix.sha256, calcul }, empreinteApercu: "a".repeat(64) });
+    }
+    if (path === racine + "/estimatifs") {
+      if (r.method() === "GET") return json({ estimatifs: [] });
+      publication++; return json({}, 422);
+    }
+    if (!path.startsWith("/assets/") && ["fetch", "xhr"].includes(r.resourceType())) return json({});
+    return route.continue();
+  });
+  await page.goto(BASE + "/sandbox", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof window.fadiPlanche?.modele === "function", undefined, { timeout: 60000 });
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='ouvrir']").click();
+  await page.locator("[data-planche-ouvrir-compte='f114-chiffrage']").click();
+  await page.waitForFunction(() => Boolean(window.fadiPlanche?.modele?.().annotations?.classementMetre));
+  await page.locator("[data-planche-panneau-icone='chiffrage']").click();
+  const panneau = page.locator("[data-planche-chiffrage]");
+  await panneau.locator("[data-chiffrage-projet]").selectOption("f114-estimation");
+  await panneau.locator("[data-chiffrage-bordereau]").selectOption("12");
+  await panneau.locator("[data-chiffrage-portee]").selectOption("metre-classe");
+  const groupes = panneau.locator("[data-chiffrage-classe]");
+  await groupes.last().waitFor();
+  assert.equal(await groupes.count(), 2);
+  assert.deepEqual(await groupes.locator('legend[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
+  assert.deepEqual(await groupes.locator('p > span[translate="no"]').allTextContents(), ["Bois / Mur", "Bois / Mur"]);
+  assert.equal(await groupes.getByRole("checkbox").count(), 1);
+  await groupes.getByRole("checkbox").check();
+  await panneau.getByRole("button", { name: langue === "en" ? "Calculate preview" : "Calculer un aperçu", exact: true }).click();
+  const apercu = panneau.locator("[data-chiffrage-apercu]");
+  await apercu.getByText(/138[,.]00\s*CHF/).first().waitFor();
+  const partager = apercu.getByRole("button", { name: langue === "en" ? "Share this estimate" : "Partager cet estimatif", exact: true });
+  // Publication classée fermée de bout en bout (revue Codex C #835) : ni case de confirmation, bouton inactif, motif affiché.
+  await apercu.locator("[data-chiffrage-classe-desactive]").waitFor();
+  assert.equal((await apercu.locator("[data-chiffrage-classe-desactive]").textContent()).trim(), langue === "en"
+    ? "Sharing a classified estimate is disabled until its activation is decided."
+    : "Partage de l'estimatif classé désactivé, en attente de la décision d'activation.");
+  assert.equal(await apercu.getByRole("checkbox").count(), 0);
+  assert.equal(await partager.isDisabled(), true);
+  await partager.click({ force: true }).catch(() => {});
+  assert.deepEqual(await apercu.locator('dt[translate="no"]').allTextContents(), ["Bois"]);
+  assert.deepEqual(await apercu.locator('strong > span[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
+  assert.equal(controle, 1); assert.equal(previsualisations, 1);
+  assert.ok(apercuCharge); assert.equal(publication, 0);
+  assert.deepEqual(erreurs, []);
+  await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}.png`) });
+  console.log(`OK ${langue} ${largeur} : lignes 120/null, IDs seuls, catégorie liée, montant 138 CHF, aucune publication.`);
+  await context.close();
+} finally { await navigateur.close(); }

@@ -1045,3 +1045,92 @@ describe("référence protégée : refus serveur (D-016 tranchée, D-194)", () =
     expect((await client.get(`/projects/${ref}/atelier/model`)).body.revision).toBe(1);
   });
 });
+
+describe("LOD-5 · réouverture native BCF en DB-3", () => {
+  it("Atelier : réouvre les composants et le point de vue sur la révision source, sans modifier la géométrie", async () => {
+    const { atelierIfcProduitsBcf, exporterBcf, importerBcf, guidStable, vues3D } = await import("@parcours/atelier-model");
+    const client = await registerAndLogin("lod5-atelier@example.com");
+    const pid = await projetVide(client);
+    const base = `/projects/${pid}/atelier`;
+    expect((await client.post(`${base}/commands`).send(enveloppe("lod5-geometrie", 0, [niveau, mur("m1")]))).status).toBe(200);
+    const sourceHttp = await client.get(`${base}/model?revision=1`);
+    expect(sourceHttp.status).toBe(200);
+    const { nativeId, modele } = sourceHttp.body;
+    const source = { flux: "atelier" as const, projet: pid, modele: nativeId, revision: 1 };
+    const projet = { id: pid, nom: "Atelier test", code: "P.1" };
+    const horodatage = "2026-10-05T10:00:00Z";
+    const produits = atelierIfcProduitsBcf(modele, { projet, revision: 1, horodatage });
+    expect(produits.get("m1")).toMatch(/^[0-3][0-9A-Za-z_$]{21}$/);
+    const camera = { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } };
+    expect((await client.post(`${base}/commands`).send(enveloppe("lod5-vue", 1, [{
+      type: "vue3d.enregistrer", params: { id: "v-lod5", nom: "Témoin", camera, liaisonBcf: { source, objets: ["m1"] } },
+    }]))).status).toBe(200);
+    const courant = await client.get(`${base}/model`);
+    expect(courant.body.revision).toBe(2);
+    expect(courant.body.modele.objets).toEqual(modele.objets);
+    const preuves = [{ source, produits }];
+    const fichiers = exporterBcf(courant.body.modele, { projet, preuves, horodatage, auteur: "recette", champDeVision: 45 }).fichiers;
+    expect(importerBcf(fichiers, 10, []).vues[0]?.liaisonBcf?.objets).toEqual([]);
+    const vue = importerBcf(fichiers, 10, preuves).vues[0]!;
+    expect(vue).toMatchObject({ camera, liaisonBcf: { source, objets: ["m1"], importee: { sujet: guidStable(`vue3d|${pid}|v-lod5`) } } });
+    expect((await client.post(`${base}/commands`).send(enveloppe("lod5-reprise", 2, [{
+      type: "vue3d.enregistrer", params: { id: "v-importee", nom: "Réimport", camera: vue.camera, liaisonBcf: vue.liaisonBcf },
+    }]))).status).toBe(200);
+    const rouvert = await client.get(`${base}/model`);
+    const historique = await client.get(`${base}/model?revision=1`);
+    expect(rouvert.body.revision).toBe(3);
+    expect(rouvert.body.modele.objets).toEqual(modele.objets);
+    expect(vues3D(rouvert.body.modele).find(v => v.id === "v-importee")?.params.liaisonBcf).toEqual(vue.liaisonBcf);
+    expect(historique.body.modele).toEqual(modele);
+  });
+
+  it("Studio : le sujet BCF ancre object_ids et revision_id sur le produit exact, jamais après changement de tête", async () => {
+    const { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioLireBcf, studioSujetsBcf } = await import("@parcours/atelier-model");
+    const client = await registerAndLogin("lod5-studio@example.com");
+    const lecteur = await registerAndLogin("lod5-lecteur@example.com");
+    const pid = await projetVide(client);
+    expect((await partager(client, pid, "lod5-lecteur@example.com", "lecteur")).status).toBe(201);
+    const created = await client.post(`/projects/${pid}/studio/studies`).send({ name: "Coordination" });
+    expect(created.status).toBe(201);
+    const { study, variant } = created.body;
+    const base = `/projects/${pid}/studio/studies/${study.id}/variants/${variant.id}`;
+    const commande = (requestId: string, baseRevisionId: string, commands: unknown[]) =>
+      client.post(`${base}/commands`).send({ requestId, contractVersion: STUDIO_CONTRACT, baseRevisionId, commands });
+    const ajout = await commande("lod5-boite", variant.headRevisionId, [{ toolId: "studio.solide.boite", params: { id: "b1", type: "box", placement: { origin: { x: 0, y: 0, z: 0 }, rotation: 0 }, width: 2, depth: 1, height: 3 } }]);
+    expect(ajout.status).toBe(200);
+    const revision = ajout.body.revision.id as string;
+    const ifc = await client.get(`${base}/export?format=ifc&revision=${revision}`).buffer(true).parse((res, cb) => {
+      let corps = ""; res.setEncoding("utf8"); res.on("data", (s: string) => { corps += s; }); res.on("end", () => cb(null, corps));
+    });
+    expect(ifc.status).toBe(200);
+    const guidIfc = /IFCBUILDINGELEMENTPROXY\('([^']+)',\$,'b1'/.exec(String(ifc.body))?.[1];
+    expect(guidIfc).toMatch(/^[0-3][0-9A-Za-z_$]{21}$/);
+    const projet = { id: pid, nom: "Projet" };
+    const vue = { guid: studioGuidBcf("vue-db3"), composants: [guidIfc!], camera: {
+      type: "perspective" as const, position: { x: 2, y: -3, z: 4 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 50,
+    } };
+    const fichier = (sujet: string, rev: string) => ({ fichierBase64: Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: sujet, guidOrigine: sujet, titre: "Coordination IFC", description: "Témoin", statut: "Open", categorie: null, gravite: null,
+      creeLe: "2026-10-05T10:00:00Z", auteur: "recette", responsable: null, objets: [], journal: [], vue,
+      provenance: { sujet, vue: vue.guid, source: { flux: "studio", projet: pid, etude: study.id, variante: variant.id, revision: rev } },
+    }]), projet)).toString("base64") });
+    const sujet = studioGuidBcf("ancre-db3");
+    expect((await lecteur.post(`${base}/observations/bcf`).send(fichier(sujet, revision))).status).toBe(403);
+    const imp = await client.post(`${base}/observations/bcf`).send(fichier(sujet, revision));
+    expect(imp.status).toBe(200);
+    const id = imp.body.crees[0].observationId;
+    const lireAncre = (id: string) => pool.query("SELECT revision_id, object_ids FROM studio_comments WHERE id = $1", [id]);
+    expect((await lireAncre(id)).rows).toEqual([{ revision_id: revision, object_ids: ["b1"] }]);
+    const exp = await client.get(`${base}/observations/bcf`).buffer(true).parse((res, cb) => {
+      const parts: Buffer[] = []; res.on("data", (c: Buffer) => parts.push(c)); res.on("end", () => cb(null, Buffer.concat(parts)));
+    });
+    expect(exp.status).toBe(200);
+    expect((await studioLireBcf(exp.body as Buffer)).sujets[0]).toMatchObject({ guid: sujet, vue, provenance: { source: { revision } } });
+    const suivante = await commande("lod5-deplacer", revision, [{ toolId: "studio.solide.deplacer", params: { id: "b1", dx: 0.5, dy: 0, dz: 0 } }]);
+    expect(suivante.status).toBe(200);
+    const ancien = await client.post(`${base}/observations/bcf`).send(fichier(studioGuidBcf("ancienne-db3"), revision));
+    expect(ancien.status).toBe(200);
+    expect((await lireAncre(ancien.body.crees[0].observationId)).rows).toEqual([{ revision_id: null, object_ids: [] }]);
+    expect((await lireAncre(id)).rows).toEqual([{ revision_id: revision, object_ids: ["b1"] }]);
+  });
+});
