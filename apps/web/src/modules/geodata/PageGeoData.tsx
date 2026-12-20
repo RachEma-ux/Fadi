@@ -1713,7 +1713,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
                 const c = await api.creerCarte(nom, composition, collectionId, vue ? sessionColorgram?.applied : undefined);
                 localeEnregistreeSous.current = carte ? null : c.id; setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce(`Carte « ${c.nom} » enregistrée.`); if (collectionId) await collection.rafraichir(collectionId).catch(() => undefined); }} />}
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
-            {volet === "etudes" && <Etudes outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
+            {volet === "etudes" && <Etudes composition={composition} outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
               onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees} tampon={tampon} onTampon={setTampon}
               centreCarte={erreurCarte ? null : { repere: "geographic", lon: composition.camera.lon, lat: composition.camera.lat }}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
@@ -1736,7 +1736,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
-              carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
+              composition={composition} zone={zoneActive} carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>
         )}
       </div>

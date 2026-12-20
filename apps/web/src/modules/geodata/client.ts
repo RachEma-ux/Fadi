@@ -148,13 +148,19 @@ export interface ResumeCarte { id: string; nom: string; revision: number; etat: 
 export interface CollectionRecue { id: string; nom: string; description: string; etat: string; modifieLe: string; cartes: number }
 /** Collection ouverte (D-GD-36) : titre (`nom`), description et cartes référencées dans leur ordre. */
 export interface CollectionDetail { id: string; nom: string; description: string; etat: string; revision: number; creeLe: string; modifieLe: string; cartes: CarteDeCollection[] }
-export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
+export interface ZoneRecue { id: string; nature: "zone" | "annotation"; nom: string; texte: string; provenance: string; provenanceDetail?: string | null; revision: number; geometrieReparee: boolean; geometrie: { type: string; coordinates: unknown }; aireM2: number | null; avertissement: string; creeLe: string }
 export interface AnalyseRecue {
   id: string; zoneId: string; zoneRevision: number; coucheId: string; versionId: string; methode: string; versionMethode: string; creeLe: string; aRecalculer: boolean; motifsRecalcul: string[];
   resultat: { aireZoneM2: number; unitesIntersectees: number; aireHorsCouvertureM2: number; methode: string; limites: string; couche: { id: string; titre: string }; version: { id: string; libelle: string; attribution: string };
     unites: { code: string; nom: string | null; aireIntersectionM2: number; aireUniteM2: number; partDeLaZone: number | null; partDeLUnite: number | null }[] };
 }
 export interface ImportRecu { id: string; requestId: string; etat: "valide" | "rejete" | "confirme" | "annule" | "expire"; nomFichier: string; taille: number; rapport: RapportImport; versionId: string | null; coucheId?: string | null; expireLe: string }
+export interface DemandeContour {
+  zoneId: string; revision: number; cadre: "rectangle"; coucheId: string; objetCode: string;
+}
+export type VerdictContour = ExportRecu & {
+  planSvg: { contenu: string; nomFichier: string; mediaType: string } | null;
+};
 export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
@@ -505,6 +511,8 @@ export const api = {
   deposer: (requestId: string, nomFichier: string, contenu: string) => envoyer<ImportRecu>("/imports", "POST", { requestId, nomFichier, contenu }),
   confirmerImport: (id: string, titre: string) => envoyer<ImportRecu>(`/imports/${encodeURIComponent(id)}/confirmer`, "POST", { titre }),
   annulerImport: (id: string) => envoyer<ImportRecu>(`/imports/${encodeURIComponent(id)}/annuler`, "POST", {}),
+  exporterContour: (carteId: string, revisionAttendue: number, planSvg: DemandeContour) =>
+    envoyer<VerdictContour>("/exports", "POST", { carteId, revisionAttendue, analyseIds: [], planSvg }),
   exporter: (carteId: string, revisionAttendue: number, analyseIds: string[]) => envoyer<ExportRecu>("/exports", "POST", { carteId, revisionAttendue, analyseIds }),
   // Prix immobiliers (lot P7) : registre des sources, état des deux couches, agrégats publiés, instantané, comparaison.
   prixSources: () => appeler<{ sources: SourcePrixRecue[]; dossier: string | null }>("/prix/sources"),

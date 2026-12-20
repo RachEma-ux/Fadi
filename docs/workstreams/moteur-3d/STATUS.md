@@ -6,6 +6,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## G17, diagramme multicouche des Études (20.12.2026)
+
+- **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
+
 ## CE-04, Voie B · Client OCCT commun (20.12.2026)
 
 - **Tranche 2 vérifiée sur son périmètre.** Client commun sur `d62a4de3`, basé sur l’intégration `94b483c0`. Build Web/API, typecheck, 95 tests ciblés, contrôle de licence et recettes P2 14/14 et Studio 27/27 réussis. Le cycle global reste ouvert avec les échecs de délai documentés et DB-3 à attester. [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md#exécution-et-preuves-de-la-tranche-2) · [Visa client commun](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877432899)
