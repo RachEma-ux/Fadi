@@ -162,6 +162,34 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     expect(sujetAilleurs?.provenance).toBeUndefined();
   });
 
+  it("LOD-5 Studio : un retour BCF qui reprend le GUID d'une observation native exporte deux sujets distincts (GUID natif réservé d’abord)", async () => {
+    const native = await ok("post", `${V}/observations`, { body: "Native identité", responsableId: "editeur", gravite: "mineure", audience: "projet" });
+    const g = studioGuidBcf(native["issueId"]);
+    const guidVue = studioGuidBcf("collision-vue");
+    const vue = { guid: guidVue, composants: [studioIfcGuid("tiers|x")], camera: {
+      type: "perspective" as const, position: { x: 1, y: 2, z: 3 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 50,
+    } };
+    const retour = Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: "retour", guidOrigine: g, titre: "Retour + caméra", description: "Retour tiers", statut: "Open",
+      categorie: "coordination", gravite: null, creeLe: "2026-10-25T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
+    }]), { id: "p", nom: "Projet" })).toString("base64");
+    const imp = await ok("post", `${V}/observations/bcf`, { fichierBase64: retour });
+    expect(imp["crees"]).toHaveLength(1);
+    const lire = async () => {
+      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+      return studioLireBcf(new Uint8Array(exp.body as Buffer));
+    };
+    const relu = await lire();
+    const titres = relu.sujets.map((x) => x.titre);
+    expect(titres).toEqual(expect.arrayContaining([expect.stringContaining("Native identité"), "Retour + caméra"]));
+    expect(new Set(relu.sujets.map((x) => x.guid)).size).toBe(relu.sujets.length);
+    expect(relu.sujets.find((x) => x.titre.startsWith("Native identité"))?.guid).toBe(g);
+    expect(relu.sujets.find((x) => x.titre === "Retour + caméra")?.vue?.guid).toBe(guidVue);
+    expect((await lire()).sujets.map((x) => x.guid)).toEqual(relu.sujets.map((x) => x.guid));
+    // Rejeu du retour d'origine : reconnu, aucune nouvelle observation.
+    expect((await ok("post", `${V}/observations/bcf`, { fichierBase64: retour }))["crees"]).toEqual([]);
+  });
+
   it("IF-010 [+] API : un .bcfzip aux entrées DEFLATE (zlib.deflateRawSync) est importé, jamais refusé « bcf_illisible »", async () => {
     const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: Buffer.from(await bcfCompresse("Compresse")).toString("base64") });
     expect(r["crees"]).toHaveLength(1);

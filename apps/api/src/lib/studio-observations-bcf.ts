@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  studioContexteBcf, studioExporterBcf, studioLireBcf, studioPlanImportBcf, studioSujetsBcf, studioResoudreLienBcf, studioIfcProduitsBcf, validateStudioDocument, type StudioObservationPourBcf, type StudioPlanImportBcf,
+  studioContexteBcf, studioExporterBcf, studioGuidBcf, studioLireBcf, studioPlanImportBcf, studioSujetsBcf, studioResoudreLienBcf, studioIfcProduitsBcf, validateStudioDocument, type StudioObservationPourBcf, type StudioPlanImportBcf,
 } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
 import { studioComments, studioObservations, studioRevisions, studioVariants, users, volumes, type StudioObservationCategorie, type StudioObservationGravite } from "../db/schema.js";
@@ -48,7 +48,9 @@ export async function exporterObservationsBcf(scope: StudioScope, actorId: strin
   const lignes = revisions.length ? await db.select({ id: studioRevisions.id, document: studioRevisions.document })
     .from(studioRevisions).where(and(eq(studioRevisions.variantId, variant.id), inArray(studioRevisions.id, revisions))) : [];
   const index = new Map(lignes.map(r => [r.id, produitsStudioBcf(scope, r.id, r.document)]));
-  const guids = new Set<string>();
+  // GUID natifs réservés d'abord (dérivés de l'identité interne) : un retour BCF qui reprend le GUID d'une observation
+  // native exporte sous son propre GUID dérivé ; son GUID d'origine reste dans sa référence d'import (rejeu reconnu).
+  const guids = new Set<string>(notes.map((n) => studioGuidBcf(vues.get(n.id)!.issueId)));
   const obs: StudioObservationPourBcf[] = notes.map((n) => {
     const v = vues.get(n.id)!;
     const body = n.body ?? "";
@@ -60,7 +62,10 @@ export async function exporterObservationsBcf(scope: StudioScope, actorId: strin
     if (guidOrigine) guids.add(guidOrigine);
     // Les GUID IFC reçus et non résolus sont réécrits tels quels (sans valoir liaison native ni provenance) :
     // l'outil d'origine retrouve sa sélection ; les identités résolues viennent de la révision.
-    const connus = new Set(produits && liaison && !liaison.motif ? produits.values() : []);
+    // Même règle que le résolveur : un GUID porté par plusieurs produits est ambigu, donc non résolu, et reste réécrit.
+    const occurrences = new Map<string, number>();
+    for (const g of produits && liaison && !liaison.motif ? produits.values() : []) occurrences.set(g, (occurrences.get(g) ?? 0) + 1);
+    const connus = new Set([...occurrences].flatMap(([g, k]) => (k === 1 ? [g] : [])));
     const recus = liaison ? liaison.vue.composants.filter(g => !connus.has(g)) : [];
     const vue = liaison ? { ...liaison.vue, composants: [...new Set([...(produits && !liaison.motif ? compos : []), ...recus])] } : undefined;
     return {

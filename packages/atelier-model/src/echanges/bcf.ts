@@ -186,8 +186,11 @@ const memeRevisionBcf = (a: Extract<BcfProvenance["source"], { flux: "atelier" }
 const bcfPourXml = (n: number) => Number.isFinite(n) ? r6(n) : 0;
 
 /** GUID IFC à réécrire : ceux de la révision prouvée, puis ceux reçus et non résolus (gardés tels quels, sans liaison native). */
-function bcfComposantsAvecRecus(resolus: string[], produits: ReadonlyMap<string, string>, recus: readonly string[] | undefined): string[] {
-  const connus = new Set(produits.values());
+export function bcfComposantsAvecRecus(resolus: string[], produits: ReadonlyMap<string, string>, recus: readonly string[] | undefined): string[] {
+  // Même règle que le résolveur : un GUID porté par plusieurs produits est ambigu, donc non résolu, et reste réécrit.
+  const n = new Map<string, number>();
+  for (const g of produits.values()) n.set(g, (n.get(g) ?? 0) + 1);
+  const connus = new Set([...n].flatMap(([g, k]) => (k === 1 ? [g] : [])));
   return [...new Set([...resolus, ...(recus ?? []).filter(g => !connus.has(g))])];
 }
 
@@ -285,6 +288,12 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
     }
     let cible = { x: r6(position.x + (direction.x / l) * distanceCible), y: r6(position.y + (direction.y / l) * distanceCible), z: r6(position.z + (direction.z / l) * distanceCible) };
     const vue = bcfLireVue(markup, nom => lus.get(dossier + nom));
+    // Sujet identifié dont le point de vue n'est pas unique ou pas relié : sans clé de rejeu sûre, il serait dupliqué
+    // à chaque relecture du même fichier ; il est refusé explicitement.
+    if (!vue && sujet && GUID_BCF.test(sujet)) {
+      avertissements.push(`« ${titre} » : point de vue multiple ou non relié, sujet non repris.`);
+      continue;
+    }
     let liaisonBcf: LiaisonVueBcf | undefined;
     if (vue && sujet && GUID_BCF.test(sujet)) {
       const provenance = version && attribut(version, "Version", "VersionId") === "2.1" ? bcfProvenanceDe(provenances, sujet, vue.guid) : undefined;

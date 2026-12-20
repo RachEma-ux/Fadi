@@ -73,7 +73,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
   const rapprochements = useQuery({ queryKey: [...cle, "rapprochements"], queryFn: () => apiObservations.rapprochements(projectId, studyId, variantId), retry: false });
   const [filtre, setFiltre] = useState<FiltreSuivi>("toutes");
   const [ouvrir, setOuvrir] = useState(false);
-  const [rapprochement, setRapprochement] = useState<{ enCours: boolean; message: string | null }>({ enCours: false, message: null });
+  const [rapprochement, setRapprochement] = useState<{ enCours: boolean; message: string | null; inconnus?: string[] }>({ enCours: false, message: null });
   const liste = lecture.data?.observations ?? [];
   const comptes = compterSuivi(liste);
   const visibles = liste.filter((o) => passeFiltreSuivi(o, filtre));
@@ -111,12 +111,13 @@ export function PanneauObservations(props: PanneauObservationsProps) {
   // Échange BCF 2.1 minimal (IF-010) : export des observations lisibles ; import réservé au propriétaire et aux éditeurs.
   const lienBcf = useRef<HTMLAnchorElement>(null);
   const fichierBcf = useRef<HTMLInputElement>(null);
-  const [importBcf, setImportBcf] = useState<{ enCours: boolean; message: string | null }>({ enCours: false, message: null });
+  const [importBcf, setImportBcf] = useState<{ enCours: boolean; message: string | null; inconnus?: string[] }>({ enCours: false, message: null });
   async function importerBcf(f: File) {
     setImportBcf({ enCours: true, message: null });
     try {
       const r = await apiObservations.importerBcf(projectId, studyId, variantId, enBase64(new Uint8Array(await f.arrayBuffer())));
-      setImportBcf({ enCours: false, message: `Import BCF : ${r.crees.length} observation(s) créée(s), ${r.reconnus.length} sujet(s) déjà importé(s) dans ce contexte, ${r.homonymes.length} identifiant(s) déjà connu(s) dans un autre contexte (observations distinctes), ${r.absents.length} sujet(s) absent(s) (aucune clôture).` });
+      const inconnus = [...new Set(r.objetsInconnus.flatMap((x) => x.objets))];
+      setImportBcf({ enCours: false, message: `Import BCF : ${r.crees.length} observation(s) créée(s), ${r.reconnus.length} sujet(s) déjà importé(s) dans ce contexte, ${r.homonymes.length} identifiant(s) déjà connu(s) dans un autre contexte (observations distinctes), ${r.absents.length} sujet(s) absent(s) (aucune clôture).`, inconnus });
       ctx.relire();
     } catch (err) { setImportBcf({ enCours: false, message: lireRefus(err, "Import BCF refusé par le serveur.").message }); }
   }
@@ -145,6 +146,7 @@ export function PanneauObservations(props: PanneauObservationsProps) {
       <input ref={fichierBcf} type="file" accept=".bcfzip,.bcf,application/zip" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importerBcf(f); }} data-studio-bcf-fichier />
     </div>}
     {importBcf.message && <p role="status" data-studio-bcf-message>{importBcf.message}</p>}
+    {(importBcf.inconnus?.length ?? 0) > 0 && <p className="studio-info" data-studio-bcf-objets-inconnus>{"Objets IFC reçus non résolus dans la révision : "}<span translate="no">{importBcf.inconnus!.join(", ")}</span></p>}
     {rapprochement.message && <p role="status" data-studio-suivi-rapprochement-message>{rapprochement.message}</p>}
     {ouvrir && <Ouverture ctx={ctx} surFermer={() => setOuvrir(false)} />}
     {liste.length > 0 && <div className="studio-commentaires-filtres" role="group" aria-label="Filtrer le suivi des observations" data-studio-suivi-filtres>
@@ -293,6 +295,9 @@ function Fiche({ o, ctx }: { o: ObservationSuivie; ctx: Ctx }) {
     {o.bcfRefs?.some((r) => r.liaison?.motif) && <p className="studio-info" data-studio-bcf-motif>{o.bcfRefs.some((r) => r.liaison?.motif === "revision_differente")
       ? "Liaison IFC non résolue : le sujet BCF porte sur une autre révision ; aucun produit rattaché."
       : "Liaison IFC non résolue : révision non prouvée ; aucun produit rattaché."}</p>}
+    {/* GUID IFC reçus et non résolus (inconnus ou ambigus dans la révision) : nommés, jamais sélectionnables. */}
+    {o.bcfRefs?.some((r) => !r.liaison?.motif && (r.liaison?.inconnus?.length ?? 0) > 0) && <p className="studio-info" data-studio-bcf-inconnus>
+      {"Objets IFC reçus non résolus dans la révision : "}<span translate="no">{[...new Set(o.bcfRefs.flatMap((r) => r.liaison?.motif ? [] : r.liaison?.inconnus ?? []))].join(", ")}</span></p>}
     <p className="studio-suivi-contexte" data-studio-suivi-contexte>
       {o.contexte.revisionId && <span>Révision <span translate="no" title={o.contexte.revisionId}>{court(o.contexte.revisionId)}</span></span>}
       {o.contexte.objectIds.length > 0 && <button type="button" onClick={() => ctx.surSelection(o.contexte.objectIds)}>{`Sélectionner les objets cités (${o.contexte.objectIds.length})`}</button>}

@@ -8,6 +8,7 @@ import type { Vector3 } from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { atelierIfcProduitsBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
+import { traduireTexteInterface } from "../../../../lib/i18n";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
 
@@ -327,7 +328,9 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes =
       const preuves = c ? [{ source: c.source, produits: atelierIfcProduitsBcf(c.etat, {
         projet: { id: c.source.projet, nom: c.source.projet, code: c.source.projet }, revision: c.source.revision, horodatage: new Date(0).toISOString(),
       }) }] : [];
-      const { vues: lues, avertissements } = importerBcf(fichiers, 10, preuves);
+      const { vues: lues, avertissements: bruts } = importerBcf(fichiers, 10, preuves);
+      // Chaque avertissement est traduit seul : joints avant traduction, ils ne seraient reconnus qu'en partie.
+      const avertissements = await Promise.all(bruts.map((a) => traduireTexteInterface(a)));
       const enPlace = new Set(vues3D(c?.etat ?? etat).flatMap(v => v.params.liaisonBcf?.importee ? [v.params.liaisonBcf.importee.sujet]
         : c ? [guidStable(`vue3d|${c.source.projet}|${v.id}`)] : []));
       const vues = lues.filter(v => {

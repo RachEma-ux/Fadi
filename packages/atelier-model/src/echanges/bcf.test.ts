@@ -5,7 +5,7 @@ import { vues3D } from "../commandes/vues3d.js";
 import { m, pt } from "../unites.js";
 import { atelierIfcProduitsBcf, exporterIfc } from "./ifc.js";
 import { modeleVide } from "../modele.js";
-import { crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
+import { bcfComposantsAvecRecus, crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
 
 const lot = (commands: Commande[], id = "r") => ({ requestId: id, baseRevision: 0, contract: CONTRAT_COMMANDES, label: id, commands });
 const enc = new TextEncoder();
@@ -143,6 +143,23 @@ describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => 
     expect(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants.length).toBeGreaterThan(0);
     expect(inconnu.avertissements.join()).toContain("objet IFC inconnu");
     expect(exporterBcf(e, options).fichiers.map(f => f.nom)).not.toContain("fadi/bcf-revisions.json");
+  });
+  it("réexport : un GUID porté par deux produits (ambigu, non résolu) reste réécrit, comme un GUID inconnu", () => {
+    const produits = new Map([["a", "0AbCdEFGhIJkLMnOPqRsTu"], ["b", "0AbCdEFGhIJkLMnOPqRsTu"], ["c", "1AbCdEFGhIJkLMnOPqRsTu"]]);
+    expect(bcfComposantsAvecRecus(["1AbCdEFGhIJkLMnOPqRsTu"], produits, ["0AbCdEFGhIJkLMnOPqRsTu", "1AbCdEFGhIJkLMnOPqRsTu", "2AbCdEFGhIJkLMnOPqRsTu"]))
+      .toEqual(["1AbCdEFGhIJkLMnOPqRsTu", "0AbCdEFGhIJkLMnOPqRsTu", "2AbCdEFGhIJkLMnOPqRsTu"]);
+  });
+  it("sujet identifié à plusieurs points de vue : refusé explicitement, jamais dupliqué au rejeu", () => {
+    const e = base();
+    const r = exporterBcf(e, options).fichiers;
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const double = r.map((f) => f.nom.endsWith("markup.bcf")
+      ? { ...f, octets: enc.encode(dec.decode(f.octets).replace(/(<Viewpoints[\s\S]*?<\/Viewpoints>)/, "$1$1")) } : f);
+    for (let k = 0; k < 2; k++) {
+      const lu = importerBcf(double, 10, []);
+      expect(lu.vues).toHaveLength(0);
+      expect(lu.avertissements.join()).toContain("point de vue multiple ou non relié");
+    }
   });
   it("vue importée mise à jour : sujet et point de vue gardés, caméra reçue réécrite seulement si la vue n'a pas bougé", () => {
     const e = base();
