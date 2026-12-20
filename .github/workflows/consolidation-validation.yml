@@ -23,8 +23,18 @@ on:
 permissions:
   contents: read
 jobs:
+  aiguillage:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      github: ubuntu-latest
   deployment-sources:
-    runs-on: ubuntu-latest
+    needs: aiguillage
+    # !cancelled() : une panne de l'aiguillage retombe sur GitHub au lieu de sauter le contrôle.
+    if: ${{ !cancelled() }}
+    # Runner lourd (php-cli et docker-compose-v2 dans son modèle) quand il est libre, sinon GitHub.
+    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
