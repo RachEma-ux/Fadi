@@ -11,8 +11,10 @@ import { lireDroits, verifierUsage } from "./droits.js";
 
 export const FORMAT_DIAGRAMME = "geospatial-diagram/1" as const;
 const id = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-// Une URL ou un paramètre de clé n'a rien à faire dans un texte ; « // » seul reste un texte libre.
-const texte = z.string().refine(s => !!s.trim() && !/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:key|token|apikey)\s*=)/i.test(s));
+// Même politique pour les textes libres du document et ceux de la composition : un schéma d'URL ou un paramètre
+// de clé n'a rien à faire dans un texte ; « // » seul (« Zone A // zone B ») reste un texte libre.
+const interdit = /\b[a-z][a-z0-9+.-]*:\/\/|https?:|(?:key|token|secret|password|passwd|authorization|api[-_ ]?key|access[-_ ]?token)\s*[:=]/i;
+const texte = z.string().refine(s => !!s.trim() && !interdit.test(s));
 const revision = z.int().positive();
 const empreinte = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.strictObject({ id, version: id });
@@ -37,7 +39,8 @@ const carte = z.unknown().transform((v, ctx) => {
     const { camera } = lu.composition;
     const cap = (v as { camera: Camera }).camera.cap;
     const avant = { ...lu.composition, camera: { ...camera, cap } };
-    if (canonique(avant) === canonique(v)) return lu.composition;
+    if (canonique(avant) === canonique(v) &&
+        lu.composition.couches.every(c => !c.filtre || !interdit.test(c.filtre.valeur))) return lu.composition;
   }
   ctx.addIssue({ code: "custom", message: "Composition invalide" });
   return z.NEVER;
@@ -58,8 +61,15 @@ const spatial = z.strictObject({
   transformationZone: version.optional(),
 }).refine(s => s.unite === (s.crsSource === "EPSG:3857" ? "m" : "deg"));
 
+// JSON omet une option indéfinie. Normaliser aussi les valeurs TypeScript
+// fournies directement à la projection canonique ou à la comparaison de preuves.
+function normaliserSpatial(s: z.output<typeof spatial>): z.output<typeof spatial> {
+  const { transformationZone, ...reste } = s;
+  return transformationZone === undefined ? reste : s;
+}
+
 const source = z.strictObject({
-  coucheId: id, versionId: id, empreinte, spatial,
+  coucheId: id, versionId: id, empreinte, spatial: spatial.transform(normaliserSpatial),
   // La participation à l'analyse ne suit jamais la visibilité graphique.
   analytique: z.boolean(),
 });
@@ -70,7 +80,7 @@ const decoupage = z.discriminatedUnion("mode", [
 const artefact = version.extend({ empreinte }).readonly();
 const resultat = version.extend({
   empreinte, empreinteEntrees: empreinte, artefacts: z.array(artefact).readonly(),
-}).refine(r => uniques(r.artefacts)).readonly();
+}).readonly();
 const annotation = z.strictObject({ id, coucheId: id, texte, position: z.tuple([z.number(), z.number()]) });
 const etape = z.strictObject({ id, instantMs: distance, couches: z.array(id) });
 const presentation = z.strictObject({
@@ -96,6 +106,14 @@ const definition = z.strictObject({
   const connus = (ids: string[]) => new Set(ids).size === ids.length && ids.every(i => versions.has(i));
   if (versions.size !== d.sources.length || versions.size !== p.carte.couches.length ||
       p.carte.couches.some(c => versions.get(c.coucheId) !== c.versionId)) return false;
+  const artefacts = new Set<string>();
+  for (const r of d.resultats) {
+    for (const a of r.artefacts) {
+      const cle = canonique([a.id, a.version]);
+      if (artefacts.has(cle)) return false;
+      artefacts.add(cle);
+    }
+  }
   if (!uniques(d.resultats) || !uniques(p.annotations) || !uniques(p.timeline ?? []) ||
       !connus(p.legende.map(l => l.coucheId)) || p.annotations.some(a => !versions.has(a.coucheId))) return false;
   if (p.timeline?.some((e, i, t) => !connus(e.couches) || (i > 0 && e.instantMs <= t[i - 1]!.instantMs))) return false;
@@ -128,6 +146,7 @@ export function lireDefinitionDiagramme(v: unknown): DefinitionDiagramme | null 
  * La portée du cache reste à la charge de l'hôte, comme dans CE-01. */
 export function entreesCanoniquesDiagramme(d: DefinitionDiagramme): string {
   const sources = d.sources.filter(s => s.analytique)
+    .map(s => ({ ...s, spatial: normaliserSpatial(s.spatial) }))
     .sort((a, b) => a.coucheId < b.coucheId ? -1 : a.coucheId > b.coucheId ? 1 : 0);
   return canonique({ format: d.format, zone: d.demande.zone, methode: d.demande.methode,
     sources, decoupage: d.decoupage });
@@ -162,12 +181,33 @@ export interface ContexteDiagramme {
 
 export type ReouvertureDiagramme =
   | { etat: "invalide" }
-  | { etat: "indisponible"; actualisationVolontaire: boolean }
+  | { etat: "indisponible"; actualisationVolontaire: boolean; motif?: "preuve incohérente" }
   | { etat: "disponible"; definition: DefinitionDiagramme; referenceVerdict: string;
       empreinteEntrees: string; provenance: readonly (RefCoucheDiagramme & { attribution: string; licence: string })[] };
 
 function indisponible(actualisationVolontaire = false): ReouvertureDiagramme {
   return { etat: "indisponible", actualisationVolontaire };
+}
+
+/** La méthode utilise le référentiel de la zone même sans découpage.
+ * Une unité commune ne prouve ni la concordance des axes ni celle des origines. */
+function reperesCompatibles(d: DefinitionDiagramme, analyse: boolean): boolean {
+  const reperes = new Map<string, string>();
+  for (const s of d.sources) {
+    const { vertical, repereLocal, unite, crsSource, transformationZone } = s.spatial;
+    if ("origine" in repereLocal) {
+      const cle = canonique([repereLocal.origine, repereLocal.axes, repereLocal.unite]);
+      if (reperes.has(repereLocal.id) && reperes.get(repereLocal.id) !== cle) return false;
+      reperes.set(repereLocal.id, cle);
+    }
+    if (!analyse || !s.analytique) continue;
+    if (crsSource !== d.demande.zone.crsSource && !transformationZone) return false;
+    if (("etat" in vertical && vertical.etat === "non évaluée") ||
+        ("etat" in repereLocal && repereLocal.etat === "non évaluée")) return false;
+    if (d.decoupage.mode === "zone" && d.decoupage.unite !== unite &&
+        !("transformation" in repereLocal && d.decoupage.unite === repereLocal.unite)) return false;
+  }
+  return true;
 }
 
 /** Comparaison pure, jamais une décision d'autorisation. L'hôte serveur doit
@@ -183,43 +223,52 @@ export function rouvrirDiagramme(v: unknown, contexte: ContexteDiagramme): Reouv
         verdict.diagrammeId !== d.id || verdict.revision !== d.revision ||
         !["consultation", "calcul", "export"].includes(usage) || verdict.usage !== usage) return indisponible();
 
-    if (canonique(contexte.demande) !== canonique(d.demande) ||
-        canonique(contexte.gabarit) !== canonique(d.gabarit)) return indisponible(true);
-    const origine = validerComposition(contexte.composition);
-    if (!origine.ok || origine.composition.couches.length !== d.sources.length) return indisponible(true);
-
+    // Une divergence de révision ne doit jamais court-circuiter le contrôle
+    // des droits d'une autre source, même masquée, ou celui des artefacts.
+    const incoherente = { etat: "indisponible", motif: "preuve incohérente", actualisationVolontaire: false } as const;
+    let preuveIncoherente = false;
     const provenance = [];
     // CE-01 filtre les invisibles. Vérifier ici la composition complète, même
     // si la présentation masque une couche ou si elle ne participe pas au calcul.
     for (const s of d.sources) {
       const correspond = (c: RefCoucheDiagramme) => c.coucheId === s.coucheId && c.versionId === s.versionId;
-      if (!origine.composition.couches.some(correspond)) return indisponible(true);
       const trouvees = couches.filter(correspond);
       const c = trouvees[0];
       if (!c || trouvees.length !== 1) return indisponible();
       const droits = lireDroits(c.droits);
       if (!verifierUsage(droits, "consultation").ok || !verifierUsage(droits, usage).ok ||
           !c.attribution.trim() || !c.licence.trim()) return indisponible();
-      if (canonique(c.source) !== canonique(s)) return indisponible(true);
-      if (s.analytique && (usage === "calcul" || d.resultats.length > 0)) {
-        const { vertical, repereLocal, unite } = s.spatial;
-        if (("etat" in vertical && vertical.etat === "non évaluée") ||
-            ("etat" in repereLocal && repereLocal.etat === "non évaluée")) return indisponible();
-        if (d.decoupage.mode === "zone") {
-          if (s.spatial.crsSource !== d.demande.zone.crsSource && !s.spatial.transformationZone) return indisponible();
-          if (d.decoupage.unite !== unite &&
-              !("transformation" in repereLocal && d.decoupage.unite === repereLocal.unite)) return indisponible();
-        }
-      }
+      const courante = source.safeParse(c.source);
+      // À version figée, même une différence d’empreinte invalide la preuve.
+      if (!courante.success || canonique(courante.data) !== canonique(s)) preuveIncoherente = true;
       provenance.push({ coucheId: c.coucheId, versionId: c.versionId, attribution: c.attribution, licence: c.licence });
     }
-    if (usage === "calcul" && d.disponibilite.etat !== "disponible") return indisponible();
-    const cle = contexte.empreinteEntrees(entreesCanoniquesDiagramme(d));
-    if (!empreinte.safeParse(cle).success) return indisponible();
     for (const r of d.resultats) {
       const preuves = resultats.filter(p => p.id === r.id);
-      if (preuves.length !== 1 || canonique(preuves[0]) !== canonique(r) || r.empreinteEntrees !== cle) return indisponible();
+      if (preuves.length !== 1 || canonique(preuves[0]) !== canonique(r)) return indisponible();
     }
+
+    if (preuveIncoherente) return incoherente;
+    if (usage === "calcul" && d.disponibilite.etat !== "disponible") return indisponible();
+    if (!reperesCompatibles(d, usage === "calcul" || d.resultats.length > 0)) return indisponible();
+    const cle = contexte.empreinteEntrees(entreesCanoniquesDiagramme(d));
+    if (!empreinte.safeParse(cle).success || d.resultats.some(r => r.empreinteEntrees !== cle)) return incoherente;
+
+    // Seules des références courantes valides, après vérification des anciennes
+    // entrées, permettent de proposer un nouveau brouillon.
+    const origine = validerComposition(contexte.composition);
+    const actuelle = demande.safeParse(contexte.demande);
+    if (!origine.ok || !actuelle.success || canonique(contexte.gabarit) !== canonique(d.gabarit)) return incoherente;
+    const { zone, composition, methode } = actuelle.data;
+    const ancienne = d.demande;
+    if (zone.zoneId !== ancienne.zone.zoneId || zone.crsSource !== ancienne.zone.crsSource ||
+        composition.carteId !== ancienne.composition.carteId || canonique(methode) !== canonique(ancienne.methode) ||
+        zone.revision < ancienne.zone.revision || composition.revision < ancienne.composition.revision) return incoherente;
+    if (composition.revision > ancienne.composition.revision) return indisponible(true);
+
+    const versions = new Map(origine.composition.couches.map(c => [c.coucheId, c.versionId]));
+    if (versions.size !== d.sources.length || d.sources.some(s => !versions.has(s.coucheId))) return incoherente;
+    if (zone.revision > ancienne.zone.revision || d.sources.some(s => versions.get(s.coucheId) !== s.versionId)) return indisponible(true);
     return { etat: "disponible", definition: d, referenceVerdict: verdict.reference, empreinteEntrees: cle, provenance };
   } catch {
     return indisponible();
