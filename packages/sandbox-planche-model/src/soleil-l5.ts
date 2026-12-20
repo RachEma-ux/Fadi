@@ -200,6 +200,9 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       const ids = [m.triangles[t]! * 3, m.triangles[t + 1]! * 3, m.triangles[t + 2]! * 3] as const;
       const porteur = surTriangle(point, p, ids[0], ids[1], ids[2]);
       if (porteur) {
+        // Au zénith, le produit scalaire avec la normale vaut sa composante Z.
+        // Un rayon tangent (Z nul) ne pénètre pas dans le demi-espace masqué.
+        zenithMasque ||= porteur.z < 0;
         derriere(porteur.x, porteur.y, porteur.z);
         continue;
       }

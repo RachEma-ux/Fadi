@@ -192,3 +192,42 @@ describe("B9-f · intersection verticale", () => {
     }
   });
 });
+
+describe("B9-g · verticale d’une face porteuse", () => {
+  it("respecte le sens de la normale, le cas tangent et les intervalles voisins", () => {
+    const positions = [-1, -1, -1, 0, 1, 0, 1, -1, 1];
+    const dessous = { positions, triangles: [0, 1, 2] };
+    const dessus = { positions, triangles: [0, 2, 1] };
+    const mur = { positions: [0, -1, -1, 0, 1, 0, 0, -1, 1], triangles: [0, 1, 2] };
+    const incline = silhouetteMasques(point, [dessous], 0);
+    const inverse = silhouetteMasques(point, [dessus], 0);
+    const tangent = silhouetteMasques(point, [mur], 0);
+    const ensemble = silhouetteMasques(point, [dessous, dessus, mur], 0);
+    for (const azimut of [0, 90, 180, 270]) {
+      expect(estMasque(incline, azimut, 90)).toBe(true);
+      expect(estMasque(inverse, azimut, 90)).toBe(false);
+      expect(estMasque(tangent, azimut, 90)).toBe(false);
+      expect(estMasque(ensemble, azimut, 90)).toBe(true);
+    }
+    expect(estMasque(incline, 270, 89)).toBe(true);
+    expect(estMasque(incline, 90, 89)).toBe(false);
+  });
+
+  it("préserve les bords des deux plafonds sous six permutations et deux orientations du nord", () => {
+    const plafond = [0, 0, 3, 10, 0, 3, 0, 10, 3];
+    const petit = [-0.01, -0.01, 3, 0.01, -0.01, 3, 0, 0.01, 3];
+    const cas: [number[], number, number, number, boolean][] = [
+      [plafond, 1, 0, 90, true], [plafond, 1, 1e-12, 90, true], [plafond, 1, -1e-12, 90, false],
+      [petit, 0, 0, 90, true], [petit, 0, -0.01, 90, true], [petit, 0, -0.01 + 1e-12, 90, true],
+      [petit, 0, -0.01 - 1e-12, 90, false], [petit, 0, 0, 89, false],
+    ];
+    for (const triangles of [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [0, 2, 1], [1, 0, 2]]) {
+      for (const nord of [0, 37]) {
+        for (const [positions, x, y, hauteur, attendu] of cas) {
+          const s = silhouetteMasques({ x, y, z: 0 }, [{ positions, triangles }], nord);
+          for (const azimut of [0, 90, 180, 270]) expect(estMasque(s, azimut, hauteur)).toBe(attendu);
+        }
+      }
+    }
+  });
+});
