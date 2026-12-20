@@ -118,6 +118,20 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   await carte.getByText(/courbe libre ouverte/, { exact:false }).first().waitFor();
   assert.deepEqual(await instantane(),avant,"absence de tracé : refus sans repli sur un arc");
   if(!traceFixture){
+    // Projeter à l’écran ne fixe pas l’altitude du clic. Le plan de travail suit
+    // le niveau brut. Accrocher la première ancre à un sommet du sol fini.
+    const z = rdc.altitude + rdc.solFini;
+    const debut = await pointVisiblePlanche(page,{x:.55,y:1.25,z});
+    await vue.focus();
+    await page.keyboard.press("l");
+    await page.mouse.move(debut.x,debut.y);
+    for (const x of [0,.55]) {
+      await page.keyboard.type(`[${x};1.25;${z}]`);
+      await page.keyboard.press("Enter");
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(z=>Object.values(window.fadiPlanche.modele().racine.sommets).some(({position:p})=>
+      Math.hypot(p.x-.55,p.y-1.25,p.z-z)<1e-6),z);
     await vue.focus(); await page.keyboard.press("Control+Shift+Space"); await page.keyboard.press("Shift+Q"); await page.keyboard.press("b");
     await page.waitForFunction(()=>window.fadiPlanche.outil()==="courbe-bezier");
     for(const [x,y] of [[.55,1.25],[2.4,1.4],[3.5,2.2]]){
@@ -128,6 +142,9 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.courbes).some(k=>k.genre==="libre"&&k.controle));
   }
   const trace=await page.evaluate(()=>Object.values(window.fadiPlanche.modele().racine.courbes).find(k=>k.genre==="libre"&&k.controle));
+  const solFini = rdc.altitude + rdc.solFini;
+  assert(trace.controle.ancres.every(a=>Math.abs(a.point.z-solFini)<1e-6),
+    "Ancrage de la Bézier sur le sol fini : "+JSON.stringify(trace.controle.ancres));
   await page.evaluate(ids=>window.fadiPlanche.choisir(ids),trace.aretes);
   const avantCourbe=await instantane();
   await poser.click();
@@ -141,7 +158,14 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   assert.deepEqual(await page.evaluate(id=>window.fadiPlanche.modele().racine.courbes[id],trace.id),trace);
   await vue.focus();await page.keyboard.press("Control+z");
   await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avantCourbe.pas);
-  if(!traceFixture){await vue.focus();await page.keyboard.press("Control+z");}
+  if(!traceFixture){
+    // Retirer successivement le tracé et son segment d’accrochage.
+    assert.equal(avantCourbe.pas,avant.pas+2);
+    await vue.focus();
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avant.pas+1);
+    await page.keyboard.press("Control+z");
+  }
   await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avant.pas);
   console.log("✓ F07.4 courbe : absence refusée, tracé sélectionné conservé, foulée réellement calculée et Undo.");
 
