@@ -41,8 +41,9 @@ export async function preparerTerrainSceneA10(
   const positionnement = repere.valeur.controle;
   const resultat = await hote.calculer({ ...requete, contrat: lecture.contrat }, signal);
   if (resultat.etat !== "evalue") {
-    // Reçu lu mais incompatible (profils absents ou coordonnées divergentes) : même motif que la version non attestée (revue G1 7883114854).
-    if (resultat.motif === "version-numerique-non-attestee" || resultat.motif === "recu-incompatible") return { etat: "version-numerique-non-attestee", tuiles: null, positionnement };
+    if (resultat.motif === "version-numerique-non-attestee" || resultat.motif === "recu-incompatible") {
+      return { etat: "version-numerique-non-attestee", tuiles: null, positionnement };
+    }
     return {
       etat: "relief-indisponible",
       tuiles: null,

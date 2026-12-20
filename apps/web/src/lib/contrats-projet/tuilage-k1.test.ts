@@ -193,6 +193,34 @@ describe("A10 · entrée de relief commune", () => {
     expect(fils).toHaveLength(0);
   });
 
+  it("affiche une version non attestée quand le reçu de même identité n'a pas de profils", async () => {
+    const { requete, recu } = dossier();
+    const { hote, fils } = banc(lireTemoin);
+    for (const profils of [undefined, []]) {
+      const sansProfils = { ...requete, recu: { ...recu, profils } };
+      const r = await preparerTerrainSceneA10(hote, sansProfils, { domaineQualifie: null }, null);
+      expect(r.etat).toBe("version-numerique-non-attestee");
+      expect(r.tuiles).toBe(null);
+    }
+    expect(fils).toHaveLength(0);
+  });
+
+  it("affiche une version non attestée quand une coordonnée du reçu diverge", async () => {
+    const { requete, recu } = dossier();
+    const { hote, fils } = banc(lireTemoin);
+    try {
+      const profils = recu.profils.map((rang, i) =>
+        i === 0 ? [...rang].reverse() : rang);
+      const attente = preparerTerrainSceneA10(hote, { ...requete, recu: { ...recu, profils } }, { domaineQualifie: null }, null);
+      await fils[0]!.traiter();
+      const r = await attente;
+      expect(r.etat).toBe("version-numerique-non-attestee");
+      expect(r.tuiles).toBe(null);
+    } finally {
+      hote.arreter();
+    }
+  });
+
   it("relie l'état indisponible à l'absence du terrain dans K1", async () => {
     const { requete } = dossier();
     const { hote, fils } = banc();
@@ -202,23 +230,6 @@ describe("A10 · entrée de relief commune", () => {
     expect(r.motif).toBe("terrain-absent");
     expect(r.tuiles).toBe(null);
     expect(fils).toHaveLength(0);
-  });
-
-  it("donne « version non attestée » pour un reçu aux profils absents ou aux coordonnées divergentes (revue G1)", async () => {
-    const { requete, recu } = dossier();
-    const { hote, fils } = banc(lireTemoin);
-    try {
-      const divergents = recu.profils.map((r, i) => i === 0 ? [...r].reverse() : r);
-      for (const [profils, parWorker] of [[[], false], [divergents, true]] as const) {
-        const attente = preparerTerrainSceneA10(hote, { ...requete, recu: { ...recu, profils } }, { domaineQualifie: null }, null);
-        if (parWorker) { await Promise.resolve(); await fils[0]!.traiter(); }
-        const r = await attente;
-        expect(r.etat).toBe("version-numerique-non-attestee");
-        expect(r.tuiles).toBe(null);
-      }
-    } finally {
-      hote.arreter();
-    }
   });
 
   it("conserve le tuilage attesté et refuse des métadonnées d'une autre version", async () => {
