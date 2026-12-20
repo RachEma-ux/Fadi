@@ -316,20 +316,65 @@ it.each(["pset|structure|p1", "rel-pset|structure|p1", "pset|ladder|e1", "rel-ps
   },
 );
 
-it("refuse un StudioId natif égal à la clé dérivée d'un produit converti par le même import (P2 Codex #843)", () => {
-  const source = temoinArchitectureQ11();
+it("garde un StudioId natif égal à la clé dérivée d'un produit converti par le même import : le prisme prend le suffixe (P2 Codex #843, Q11-R3)", () => {
+  const prisme = "ifc-" + studioIfcGuid(META_IFC_Q11.key + "|slab1");
+  const cle = "pset|solid|" + prisme;
+  const source = validateStudioDocument(JSON.parse(JSON.stringify(temoinArchitectureQ11()).replaceAll("mur-p118", cle)));
   const doc = validateStudioDocument({ ...source, architecture: [...source.architecture ?? [],
     { id: "slab1", type: "slab", contour: [{ x: 20, y: 0 }, { x: 26, y: 0 }, { x: 26, y: 5 }, { x: 20, y: 5 }], thickness: 0.2, base: 3 }] });
   const ifc = exportStudioIfc(doc, META_IFC_Q11);
-  const dalle = [...lireStep(ifc).entites.values()].find(e => e.type === "IFCSLAB")?.attrs[0];
-  expect(dalle?.t).toBe("str");
-  const cle = "pset|solid|ifc-" + (dalle?.t === "str" ? dalle.v : "");
-  const lignes = ifc.split("\n").map(l => /^#\d+=IFCPROPERTYSINGLEVALUE\('StudioId'/.test(l) ? l.replace("'mur-p118'", `'${cle}'`) : l);
-  expect(lignes.join("\n")).not.toBe(ifc);
+  verifierGuidDuFichier(ifc);
   let copie = newStudioDocument("q11-collision-prisme");
-  for (const lot of lotsDeCommandes(lireIfcStudio(lignes.join("\n")).commandes)) copie = applyStudioCommands(copie, lot);
-  expect((copie.architecture ?? []).some(o => o.id === cle)).toBe(false);
-  expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcWall")?.detail).toMatch(/GlobalId dérivé/);
-  const ids = [...lireStep(exportStudioIfc(copie, META_IFC_Q11)).entites.values()].flatMap(e => e.attrs[0]?.t === "str" && /^[0-9A-Za-z_$]{22}$/.test(e.attrs[0].v) ? [e.attrs[0].v] : []);
-  expect(new Set(ids).size).toBe(ids.length);
+  for (const lot of lotsDeCommandes(lireIfcStudio(ifc).commandes)) copie = applyStudioCommands(copie, lot);
+  expect(copie.architecture?.find(o => o.id === cle)?.type).toBe("wall");
+  expect(copie.architecture?.filter(o => o.type === "opening").map(o => o.id).sort()).toEqual(["baie-p118", "porte-p118"]);
+  expect(copie.solides?.map(s => s.id)).toEqual([prisme + "-2"]);
+  verifierGuidDuFichier(exportStudioIfc(copie, META_IFC_Q11));
+});
+
+it.each([
+  ["pset", "source"], ["rel-pset", "source"], ["pset", "cible"], ["rel-pset", "cible"],
+] as const)("RDC : %s du prisme issu de la dalle en %s, 38 baies sur deux cycles", (prefixe, emplacement) => {
+  const { doc, meta } = temoinRdcQ11();
+  const dalle = { id: "d1", type: "slab", thickness: 0.2, base: 3,
+    contour: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }, { x: 0, y: 5 }] };
+  const avecDalle = (d: typeof doc) => validateStudioDocument({ ...d, architecture: [...(d.architecture ?? []), dalle] });
+  const cleDalle = "q11-independent";
+  const idPrisme = "ifc-" + studioIfcGuid(cleDalle + "|d1");
+  const idBaie = prefixe + "|solid|" + idPrisme;
+  const origine = validateStudioDocument(JSON.parse(JSON.stringify(doc).replaceAll("EX118-rdc-D-002", idBaie)));
+  const baies = (d: typeof doc) => d.architecture?.filter(o => o.type === "opening").map(o => o.id).sort();
+  const attendues = baies(origine);
+  expect(attendues).toHaveLength(38);
+  const enSource = emplacement === "source";
+  let fichier = exportStudioIfc(enSource ? avecDalle(origine) : origine, { ...meta, key: cleDalle });
+  verifierGuidDuFichier(fichier);
+  for (const cycle of [1, 2]) {
+    let cible = newStudioDocument("q11-prisme-" + cycle);
+    if (!enSource && cycle === 1) cible = avecDalle(cible);
+    const importation = lireIfcStudio(fichier, { document: cible });
+    for (const lot of lotsDeCommandes(importation.commandes)) cible = applyStudioCommands(cible, lot);
+    expect(baies(cible)).toEqual(attendues);
+    fichier = exportStudioIfc(cible, { ...meta, key: !enSource && cycle === 1 ? cleDalle : "q11-cycle-" + cycle });
+    verifierGuidDuFichier(fichier);
+    if (cycle === (enSource ? 1 : 2)) {
+      expect(cible.solides?.map(s => s.id)).toEqual([idPrisme + "-2"]);
+    }
+  }
+});
+
+it("mur triangulaire converti en prisme : vérifie à nouveau les clés dérivées de chaque suffixe", () => {
+  const triangle = validateStudioDocument({ ...newStudioDocument("triangle"), architecture: [{
+    id: "d1", type: "slab", thickness: 0.2, base: 3, contour: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 5 }],
+  }] });
+  const fichier = exportStudioIfc(triangle, META_IFC_Q11).replace("=IFCSLAB(", "=IFCWALL(");
+  const base = "ifc-" + studioIfcGuid(META_IFC_Q11.key + "|d1");
+  const cible = validateStudioDocument(JSON.parse(JSON.stringify(temoinArchitectureQ11())
+    .replaceAll("porte-p118", "pset|solid|" + base)
+    .replaceAll("baie-p118", "rel-pset|solid|" + base + "-2")));
+  const r = lireIfcStudio(fichier, { document: cible });
+  expect(r.rapport.pertes).toContainEqual({ type: "IfcWall", motif: "prisme-libre", nombre: 1 });
+  const resultat = applyStudioCommands(cible, r.commandes);
+  expect(resultat.solides?.map(s => s.id)).toEqual([base + "-3"]);
+  verifierGuidDuFichier(exportStudioIfc(resultat, META_IFC_Q11));
 });

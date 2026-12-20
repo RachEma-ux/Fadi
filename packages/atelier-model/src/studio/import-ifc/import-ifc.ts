@@ -544,14 +544,23 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const preuves = lirePreuvesIfcStudio(f, prisNatifs, unite.facteur, doc ?? undefined);
   for (const id of preuves.reserves) pris.add(id);
   const ids = new Map<number, string>();
-  const idPour = (e: Ent): string => {
+  // Chaque prisme émet aussi un IfcPropertySet et son lien. Leurs clés peuvent
+  // être des StudioId déjà présents ou attestés plus loin dans le même fichier.
+  const clesPrisme = (id: string) => [id, "pset|solid|" + id, "rel-pset|solid|" + id];
+  const idPour = (e: Ent, destination?: "prisme"): string => {
     const deja = ids.get(e.n);
     if (deja) return deja;
     const g = texteDe(attr(e, 0));
     const base = g ? `ifc-${g}` : `ifc-${e.n}`;
     let id = base;
-    for (let k = 2; pris.has(id); k++) id = `${base}-${k}`;
-    pris.add(id);
+    if (destination === "prisme") {
+      const occupee = (cle: string) => pris.has(cle) || prisNatifs.has(cle);
+      for (let k = 2; clesPrisme(id).some(occupee); k++) id = `${base}-${k}`;
+      for (const cle of clesPrisme(id)) pris.add(cle);
+    } else {
+      for (let k = 2; pris.has(id); k++) id = `${base}-${k}`;
+      pris.add(id);
+    }
     ids.set(e.n, id);
     return id;
   };
@@ -592,7 +601,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       const r = rectangleAxe(c.anneau);
       if (!r) {
         if (preuve.etat === "native") throw new Refus("representation-non-interpretable", "Le corps du mur ne prouve pas une géométrie native Studio.");
-        prismes.push({ s: prisme(idPour(e), c), niveau: niveau(e.n) });
+        prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
         perte(nomIfc(e.type), "prisme-libre");
         consommes.add(e.n);
         continue;
@@ -699,7 +708,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   for (const e of produits.filter((x) => x.type === "IFCSLAB" || x.type === "IFCSLABSTANDARDCASE")) {
     try {
       const c = L.corps(e, L.placement(attr(e, 5)));
-      prismes.push({ s: prisme(idPour(e), c), niveau: niveau(e.n) });
+      prismes.push({ s: prisme(idPour(e, "prisme"), c), niveau: niveau(e.n) });
       perte(nomIfc(e.type), "prisme-libre");
       consommes.add(e.n);
     } catch (err) {

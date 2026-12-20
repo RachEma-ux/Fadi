@@ -1,5 +1,14 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
+
+PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
+
+- Corrige #843, qui avait été fusionnée sans Q11-R3 (règle 7, A #825 7892666572 : 37 baies au lieu de 38). `import-ifc.ts` vérifie et réserve ensemble l'ID du prisme et ses clés `pset|solid` et `rel-pset|solid`, à chaque suffixe (patch F2 `23f6c0d3`).
+- Le refus d'identité native ajouté dans `preuves-studio.ts` par `d33c516c` est retiré : il gardait l'unicité mais perdait la baie. Le natif garde son StudioId et le prisme prend le suffixe.
+- Témoins `identite-studio.test.ts` : quatre variantes de dalle (pset et rel-pset, en source et en cible, 38 baies sur deux cycles), mur triangulaire au suffixe `-3`, et témoin P2 Codex réécrit. Les six sont rouges sur main b1b12264 et verts avec le correctif.
+- Contrôles locaux : vitest atelier-model (1 484), revue-g1. Non joués localement : tests API sur base DB-3.
+
 ## Checkpoint 2026-12-20 (heure suisse 19:05) — LOD-Q11 : identités Studio P.118 à la réimportation IFC
 
 PR [#843](https://github.com/RachEma-ux/Fadi/pull/843), branche `claude/project-thread-jhk8tw-q11`, base `main` e86d3b84.
