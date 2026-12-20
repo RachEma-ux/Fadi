@@ -1,0 +1,14 @@
+# SRC-4c · Backlog PR-S6
+
+Relevé de départ `main@b34bda095aae1abac81bcc07581147f8cbe4158b`. Plan et backlog dus à 12 h Zurich le 20 décembre 2026. Les heures relatives ci-dessous sont des estimations, à recaler sur les visas et la fusion du raccord #832. `V` est le visa du plan. `M` est le jalon où les maquettes sont visées et le raccord utilisable. `P` est la disponibilité du contrat Profil visé. [Plan](SRC-4c-plan-execution.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7884273623)
+
+| Tâche | Base et dépendances | Fichiers | Échéance proposée et sortie |
+| --- | --- | --- | --- |
+| 4c-1 · Disponibilité | Base du relevé, après V. Contrats de #828 et de la relecture versionnée de #832. | `panneaux/source/modes-natifs.ts` et `modes-natifs.test.ts` | V + 1 h 30. Neuf motifs exercés, taux sans dénominateur refusé, zéro conservé, logique pure. |
+| 4c-2 · Diagramme | Après 4c-1 et M. Formes natives et données relues. | `panneaux/source/ModeDiagramme.tsx` et `ModeDiagramme.test.ts` | M + 2 h au plus tôt après 4c-1. Graphes natifs, métadonnées associées, nuls visibles et aucune distribution fabriquée. |
+| 4c-3 · Série temporelle | Après 4c-2 et M. Périodes déclarées des versions et variable comparable. | `panneaux/source/ModeSerie.tsx` et `ModeSerie.test.ts` | M + 4 h au plus tôt après 4c-2. Dates, lacunes, tableau, axe irrégulier et motifs vérifiés. |
+| 4c-4 · Profil / Coupe | Après 4c-3, M et P. Vérification du créneau Terrain juste avant le changement. | `panneaux/source/ModeProfil.tsx` et `ModeProfil.test.ts`. Un export dans `panneaux/Terrain.tsx`. Raccord de l’hôte conditionné au visa. | P + 2 h au plus tôt après 4c-3. Alt+U et tracé uniques sur la carte Source, version et pas natif probants, rendu natif. Si P reste ouvert, préparer le chemin indisponible motivé pour arbitrage. |
+| 4c-5 · Aiguillage et interface | Après 4c-2 à 4c-4 selon les visas et #832. Créneau du catalogue. | `panneaux/source/BlocPresentation.tsx` limité à l’aiguillage, tests du bloc, `panneaux/source/messages.ts`, `apps/web/src/lib/i18n/en.json`, `apps/web/e2e/geodata-source-modes.mjs`. | Deux heures après le dernier mode. FR/EN, SVG Tabler, motifs accessibles, quatre captures. |
+| Tests et preuves | Après 4c-5, contre le main actualisé. | Recette `geodata-source-modes.mjs`, tests des sous-lots et commandes dépôt. CI/E2E_DEFAUT dans son créneau si retenue. | Dans l’heure et demie suivant 4c-5. Cycle local, indépendance, diff de périmètre et résultats FR/EN consignés. DB-3 en CI. |
+| Revue | Après le cycle, avec le diff, les captures et les preuves. | Fragments et contrôles de #825. | Premier créneau du relecteur désigné par Claude. Arbitrages appliqués ou écarts consignés. |
+| PR-S6 | Après la revue, la CI et le signal d’intégration de Claude. | Branche et fragments #825, trailer `Fil: Codex Voie B`. | File PR-S6 après SRC-5b et les créneaux des fichiers partagés. |

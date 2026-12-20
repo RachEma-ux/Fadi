@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { t } from "../messages";
+import { useEffect, useMemo, useState } from "react";
 import {
   entreeCommande, comparerSeancesC5, confirmerLocalC5, conserverSeanceC5, deciderSeanceC5, grilleVisiteC5,
   lireNombreSaisi, observerLocalC5, pieceVisaC5, referencesDe, releverSeanceC5, seancesC5,
@@ -13,8 +14,12 @@ interface Props extends Projet {
   choisir:(id:string)=>void;
   positions?:Float32Array|undefined;
   reperer:(piece:NonNullable<ReturnType<typeof pieceVisaC5>>|null)=>void;
+  /** Commande du registre lancée par son raccourci (Maj+I, J ou Q), traitée une fois par le panneau. */
+  demande?:{id:"reperer-ecarts-visa"|"piece-visa";n:number}|null;
+  traitee?:()=>void;
 }
-const absent="Non évalué";
+const toucheDe=(id:string)=>entreeCommande(id).raccourci?.split(", ").at(-1) ?? "";
+const absent=t("planche.c3.absent");
 const echec="Enregistrement impossible. Vérifier les données et la capacité du dessin.";
 function exporter(nom:string,x:unknown) {
   const a=document.createElement("a");
@@ -24,7 +29,7 @@ function exporter(nom:string,x:unknown) {
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
-function Visa({modele,reference,positions,reperer,choisir}:Props) {
+function Visa({modele,reference,positions,reperer,choisir,demande,traitee}:Props) {
   const [texte,saisir]=useState(reference?.tolerance?.toString()??"");
   const [source,citer]=useState("");
   const [controle,poser]=useState<{modele:Modele;piece:ReturnType<typeof pieceVisaC5>}|null>(null);
@@ -37,11 +42,20 @@ function Visa({modele,reference,positions,reperer,choisir}:Props) {
     poser({modele,piece:resultat});
     reperer(resultat);
   }
+  const reperable=!!positions && !!reference && !reference.nuage;
+  useEffect(()=>{
+    if (!demande) return;
+    traitee?.();
+    if (demande.id==="reperer-ecarts-visa") { if (reperable) verifier(); }
+    else if (piece) exporter("visa",piece);
+  // La demande est consommée une seule fois (traitee la remet à null).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[demande]);
   return <section>
     <h4>Écarts pour le visa</h4>
     <label>Maquette partenaire<select disabled={!reference} value={reference?.id??""} onChange={e=>{effacer();choisir(e.target.value);}}>
       {!reference && <option value="">Aucune référence chargée</option>}
-      {referencesDe(modele).map(r=><option key={r.id} value={r.id}>{r.nom}</option>)}
+      {referencesDe(modele).map(r=><option translate="no" key={r.id} value={r.id}>{r.nom}</option>)}
     </select></label>
     <div>Version et empreinte<span translate="no">{reference?reference.version+" / "+reference.fichier.empreinte:absent}</span></div>
     <div>Placement local (m)<span>{reference?[reference.placement.x,reference.placement.y,reference.placement.z].join(" / "):absent}</span></div>
@@ -52,8 +66,10 @@ function Visa({modele,reference,positions,reperer,choisir}:Props) {
     <p>Sans tolérance sourcée, aucun dépassement n’est jugé.</p>
     {reference && (!positions || reference.nuage) && <p>Maillage de référence indisponible</p>}
     {controle && !piece && <p role="status">{controle.modele!==modele?"Dessin modifié, refaire le contrôle":"Aucun point ou triangle exploitable"}</p>}
-    <button type="button" disabled={!positions || !reference || !!reference.nuage} onClick={verifier}>Repérer les écarts</button>
-    <button type="button" disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>Préparer la pièce de visa</button>
+    <button type="button" data-planche-commande="reperer-ecarts-visa" disabled={!reperable} onClick={verifier}>
+      <Pictogramme picto={entreeCommande("reperer-ecarts-visa").pictogramme}/>Repérer les écarts<kbd>{toucheDe("reperer-ecarts-visa")}</kbd></button>
+    <button type="button" data-planche-commande="piece-visa" disabled={!piece} onClick={()=>piece && exporter("visa",piece)}>
+      <Pictogramme picto={entreeCommande("piece-visa").pictogramme}/>Préparer la pièce de visa<kbd>{toucheDe("piece-visa")}</kbd></button>
     {piece && <details><summary>Distances par point</summary>
       {piece.distances.map(d=><p key={d.point}>{d.local.join(", ")} m / {d.distance} m / {d.depassement===null?absent:d.depassement?"Hors tolérance":"Dans la tolérance"}</p>)}
     </details>}
@@ -86,7 +102,7 @@ function Synthese({modele,lecture,appliquer}:Projet) {
     {(["Famille à contrôler","Famille en regard"] as const).map((titre,i)=><label key={titre}>{titre}
       <select value={i?b:a} onChange={e=>(i?familleB:familleA)(e.target.value)}>
         <option value="">{i?"Dans la même famille":"Choisir les balises"}</option>
-        {balises.map(x=><option key={x.id} value={x.id}>{x.nom}</option>)}
+        {balises.map(x=><option translate="no" key={x.id} value={x.id}>{x.nom}</option>)}
       </select></label>)}
     <button type="button" disabled={lecture || !a} onClick={relever}>Relever les conflits de la séance</button>
     {erreur && <p role="alert">{erreur}</p>}
@@ -163,7 +179,7 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     <h4><Pictogramme picto={entreeCommande("reserves").pictogramme}/> Visite par local</h4>
     <label>Local<select value={local} onChange={e=>{choisir(e.target.value);viser("");saisir("");}}>
       <option value="">{grille.locaux.length?"Choisir le local":"Aucun local chargé"}</option>
-      {grille.locaux.map(l=><option key={l.id} value={l.id}>{l.numero} / {l.nom}</option>)}
+      {grille.locaux.map(l=><option translate="no" key={l.id} value={l.id}>{l.numero} / {l.nom}</option>)}
     </select></label>
     <div>Niveau<span>{ligne?.niveau??absent}</span></div>
     <div>Réserves ouvertes<span>{ligne?.reserves.filter(r=>r.statut==="ouverte").length??absent}</span></div>
@@ -173,7 +189,7 @@ export function VisiteC5({modele,lecture,appliquer}:Projet) {
     <p>Les rattachements incertains restent à confirmer.</p>
     <label>Réserve à rattacher<select value={reserve} disabled={lecture || !ligne} onChange={e=>viser(e.target.value)}>
       <option value="">{absent}</option>
-      {libres.map(r=><option key={r.id} value={r.id}>{texteReserve(r)}</option>)}
+      {libres.map(r=><option translate="no" key={r.id} value={r.id}>{texteReserve(r)}</option>)}
     </select></label>
     <button type="button" disabled={lecture || !ligne || !libres.some(r=>r.id===reserve)}
       onClick={()=>{enregistrer(confirmerLocalC5(modele,reserve,local));viser("");}}>Confirmer le rattachement au local</button>

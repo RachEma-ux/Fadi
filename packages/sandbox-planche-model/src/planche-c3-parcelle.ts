@@ -16,10 +16,32 @@ const geographiqueValide = (p: PointGeographiqueSite) => p.repere === "geographi
   && Number.isFinite(p.latitude) && Math.abs(p.latitude) < 90
   && Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180;
 
+/** Définitions PROJ de Fadi issues du prototype h7-app, partagées avec
+ * site-context et la route de projection. Aucune définition fournie par la saisie. */
+export const SITE_CRS_DEFINITIONS: Readonly<Record<string, string>> = Object.freeze({
+  "EPSG:26191": "+proj=lcc +lat_1=33.3 +lat_0=33.3 +lon_0=-5.4 +k_0=0.999625769 +x_0=500000 +y_0=300000 +ellps=clrk80ign +towgs84=31,146,47,0,0,0,0 +units=m +no_defs",
+  "EPSG:2154": "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+});
+
+export function projectionMetrique(crs:string):boolean {
+  const code=crs.trim();
+  if (!Object.hasOwn(SITE_CRS_DEFINITIONS,code)) return false;
+  const parametres=SITE_CRS_DEFINITIONS[code]!.split(/\s+/);
+  // Les deux définitions connues sont des projections coniques conformes.
+  return parametres.includes("+proj=lcc") && parametres.includes("+units=m");
+}
+
+// Le plan tangent local ne franchit ni la coupure des longitudes ni l’horizon.
+function dansDomaine(e:Emplacement,p:PointGeographiqueSite){
+  if(!geographiqueValide(p)||Math.abs(e.latitude)>=90||Math.abs(e.longitude-p.longitude)>=180)return false;
+  const rad=Math.PI/180,a=e.latitude*rad,b=p.latitude*rad;
+  return Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos((p.longitude-e.longitude)*rad)>Number.EPSILON;
+}
+
 /** Contenance en m² dans le plan cadastral. Ne déduit aucune tolérance. */
 export function examinerLimite(parcelle: ParcelleRecue) {
   const { vertices, units, crs, officialArea } = parcelle;
-  if (!crs.trim() || units !== "m" || vertices.length < 3) return null;
+  if (!projectionMetrique(crs) || units !== "m" || vertices.length < 3) return null;
   const contour: PointCadastralSite[] = vertices.map(([x,y]) => ({repere:"cadastral",crs,x,y}));
   const o = contour[0]!;
   if (contour.at(-1)!.x === o.x && contour.at(-1)!.y === o.y) contour.pop();
@@ -50,9 +72,9 @@ export function limiteLocale(contour: readonly PointCadastralSite[], convertir: 
   if (!estEmplacement(dessin) || contour.length < 3) return null;
   const points = [];
   for (const p of contour) {
-    if (p.repere !== "cadastral" || !p.crs.trim() || p.crs !== contour[0]!.crs) return null;
+    if (p.repere !== "cadastral" || !projectionMetrique(p.crs) || p.crs !== contour[0]!.crs) return null;
     const g = convertir(p);
-    if (!g || !geographiqueValide(g)) return null;
+    if (!g || !dansDomaine(dessin,g)) return null;
     points.push({repere:"local" as const, ...versDessin(dessin,g.longitude,g.latitude)});
   }
   return points;
@@ -73,8 +95,10 @@ export function insererPointSitue(p: PointLocalSite, source: DessinSitue, cible:
     || !source.systemeVertical.trim() || source.systemeVertical.trim() !== cible.systemeVertical.trim()) return null;
   const [longitude,latitude] = depuisDessin(source.origine,p.x,p.y);
   const g: PointGeographiqueSite = { repere:"geographic", longitude, latitude };
-  if (!geographiqueValide(g)) return null;
-  return {repere:"local", ...versDessin(cible.origine,g.longitude,g.latitude), z:p.z+source.zero-cible.zero};
+  if (!dansDomaine(source.origine,g) || !dansDomaine(cible.origine,g)) return null;
+  const z=p.z+source.zero-cible.zero;
+  if(!Number.isFinite(z))return null;
+  return {repere:"local", ...versDessin(cible.origine,g.longitude,g.latitude), z};
 }
 
 import { ajouterSegments, contexte, definirDonneesOccurrence, grouperVide, type Modele } from "./geometrie-libre.js";

@@ -10,6 +10,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
+import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { champsRouter } from "./champs.js";
@@ -24,6 +25,7 @@ import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
+import { sourceRetenuesRouter } from "./source-retenues.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
@@ -54,6 +56,8 @@ geodataRouter.get("/espace", async (req, res) => {
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
+// Données retenues de Source (SRC-5b) : sélection versionnée de l'espace personnel, réévaluée à chaque lecture.
+geodataRouter.use(sourceRetenuesRouter);
 // Acquisition contrôlée (SU-5) : activations et plans ; aucune exécution ni sortie réseau dans l'API.
 geodataRouter.use(acquisitionsRouter);
 // Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
@@ -62,6 +66,7 @@ geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
 geodataRouter.use(territoiresRouter);
+geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(cartesRouter);

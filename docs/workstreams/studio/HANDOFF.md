@@ -1,5 +1,45 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
+
+PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
+
+- Corrige #843, qui avait été fusionnée sans Q11-R3 (règle 7, A #825 7892666572 : 37 baies au lieu de 38). `import-ifc.ts` vérifie et réserve ensemble l'ID du prisme et ses clés `pset|solid` et `rel-pset|solid`, à chaque suffixe (patch F2 `23f6c0d3`).
+- Le refus d'identité native ajouté dans `preuves-studio.ts` par `d33c516c` est retiré : il gardait l'unicité mais perdait la baie. Le natif garde son StudioId et le prisme prend le suffixe.
+- Témoins `identite-studio.test.ts` : quatre variantes de dalle (pset et rel-pset, en source et en cible, 38 baies sur deux cycles), mur triangulaire au suffixe `-3`, et témoin P2 Codex réécrit. Les six sont rouges sur main b1b12264 et verts avec le correctif.
+- P2 Codex (#845) : les murs et les baies convertis (non natifs) réservent aussi leurs clés dérivées (`pset|wall|`, `pset|opening|`, `rel-voids|`, remplissage), avec un témoin de mur rectangulaire tiers.
+- Contrôles locaux : vitest atelier-model (1 485), revue-g1, recette `studio-p118-q11.mjs`. Non joués localement : tests API sur base DB-3.
+
+## Checkpoint 2026-12-20 (heure suisse 19:05) — LOD-Q11 : identités Studio P.118 à la réimportation IFC
+
+PR [#843](https://github.com/RachEma-ux/Fadi/pull/843), branche `claude/project-thread-jhk8tw-q11`, base `main` e86d3b84.
+
+- Studio : reprise des identités attestées des murs et des baies (Q11a), métré P.118 qualifié sur deux cycles (Q11b), recette `studio-p118-q11.mjs` (Q11c), preuve du vide et de son remplissage à la réimportation (Q11-R), motif natif exact et GlobalId sans collision au réexport (Q11-R2).
+- P2 Codex (#843) : un StudioId natif égal à la clé dérivée d'un produit converti par le même import (`pset|solid|ifc-…`) est refusé ; témoin `identite-studio.test.ts`.
+- `REVUE-G1-03.md` régénéré (champs StudioDocument lus par `maquette-ifc-import`).
+- Contrôles locaux : vitest atelier-model (1 479), web import Studio, revue-g1, recette `studio-p118-q11.mjs` en fr 1 280 px et en 390 px. Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 (heure suisse 08:55) — LOD-5 : sujets BCF ancrés sur les produits IFC d'une révision
+
+PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-thread-1sgn9b-lod-5`, base `main` b4e2e1dc.
+
+- Studio : sujets BCF ancrés sur les produits IFC d'une révision (patchs de Dot, items 168-170) ; à l'export, les GUID IFC reçus et non résolus sont réécrits tels quels, sans provenance ; motif de liaison non résolue affiché dans le panneau des observations.
+- Atelier : vues BCF reliées aux produits IFC de la révision importée ; réimport idempotent ; identité BCF gardée à la mise à jour d'une vue.
+- `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
+- Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
+
+PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.
+
+- Persistance des études Studio 05 (`apps/api/src/routes/analyse-sites-etudes.ts`, renommée depuis `studio05.ts` : le test des contrats Studio lit `routes/studio*.ts` comme routes Studio de projet), lectures Sites et Zones (L04a), contexte canonique repris, retiré et contrôlé par l'API (L04b de Codex D, `apps/api/src/lib/studio05-contexte.ts`).
+- Référence de site : validée côté serveur ; chacun de ses couples (lectures, sources des périmètres) doit figurer dans les sources de la révision ; stockage, consultation et export les contrôlent tous (P1 Codex).
+- Matrice des échanges révision 15 (reprise du brouillon par `lireImportEtude`) ; `MATRICE-ECHANGES.md` et `REVUE-G1-03.md` régénérés.
+- Contrôles locaux : typecheck, vitest ciblés (domain-model, analyse-sites, matrice, studio-contrats, revue-g1), recettes `studio05-analyse-sites.mjs` et `studio05-terrain.mjs` (mesure Globe 360 px neutralisée en local seulement). Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-19 (heure suisse 09:30) — Studio 05 : entrée autonome et coque ASP-L00–L01
 
 PR [#800](https://github.com/RachEma-ux/Fadi/pull/800) (remplace le brouillon #789), branche `claude/project-thread-1sgn9b-studio05`, base `main` 3dee0f1d1ebd843d16029bacb1c53a88eed757cc.

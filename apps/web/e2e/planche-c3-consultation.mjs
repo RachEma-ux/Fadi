@@ -44,7 +44,7 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
 try {
-  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
+  for (const [width, langue] of [[1280,"fr"],[390,"en"],[390,"fr"],[1280,"en"]]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
@@ -55,6 +55,9 @@ try {
     await page.route("**/*", route => {
       const path = new URL(route.request().url()).pathname;
       if(route.request().method()!=="GET") ecritures.push(path);
+      if(path==="/sandbox/consultations")return route.fulfill({json:route.request().method()==="POST"
+        ? {lien:{nom:"Dessin B",jeton:"test-b",mesure:true,creeLe:"2026-01-02T12:00:00Z",echeance:null,revoqueLe:null}}
+        : {liens:[]}});
       if(path==="/consultation/api/copie-essai") return route.fulfill({json:copie});
       if (path === "/" || path === "/essai" || path==="/public") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
       const fichier = outputFiles.find(f=>f.path.endsWith(path));
@@ -66,6 +69,49 @@ try {
     await page.locator("[data-planche-vue]").focus();
     await page.keyboard.press("Control+Alt+7");
     await page.locator("[data-planche-consultations] .c3-dossier").first().waitFor();
+    // Deux dessins dans la même session, aucun lien réel créé.
+    const racine=page.locator("[data-planche-consultations] .c3-dossier").first();
+    const nom=racine.locator("input:not([type=checkbox])");
+    const surfaces=racine.locator("input[type=checkbox]").first();
+    await nom.fill("Copie de A");
+    await surfaces.check();
+    const menu=page.locator("[data-planche-menu-ouvrir]");
+    const nouveau=async titre=>{
+      await menu.click();
+      await page.locator("[data-planche-menu-item=nouvelle]").click();
+      await page.locator("[data-planche-volet-nom]").fill(titre);
+      await page.locator("[data-planche-volet-valider]").click();
+      await page.locator('[data-planche-nom="'+titre+'"]').waitFor();
+    };
+    await nouveau("Dessin B");
+    if(!await racine.isVisible()){
+      await page.locator("[data-planche-vue]").focus();
+      await page.keyboard.press("Control+Alt+7");
+    }
+    await racine.waitFor();
+    const partageB=[await nom.inputValue(),await surfaces.isChecked()];
+    const [requete]=await Promise.all([
+      page.waitForRequest(r=>r.method()==="POST"&&new URL(r.url()).pathname==="/sandbox/consultations"),
+      page.locator('[data-planche-commande="creer-lien"]').click(),
+    ]);
+    const envoi=requete.postDataJSON();
+    assert.equal(envoi.nom,"Dessin B");
+    assert.equal(envoi.modele.annotations?.reglages?.donneesExtensions?.["planche-c3-dossier"],undefined);
+    await menu.click();
+    await page.locator("[data-planche-menu-item=extensions]").click();
+    await page.locator("[data-planche-extension-interrupteur=controle]").click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    const controle=page.locator("[data-planche-panneau-icone=controle]");
+    await controle.click();
+    const pc6=page.locator(".c3-chantier nav button").nth(2);
+    await pc6.click();
+    const point=page.locator('.c3-chantier input[placeholder="X, Y, Z"]');
+    await point.fill("1, 2, 3");
+    await nouveau("Dessin C");
+    if(!await pc6.isVisible())await controle.click();
+    await pc6.click();
+    assert.deepEqual([...partageB,await point.inputValue()],["",false,""],"Saisies de consultation et PC6 isolées par dessin");
     await page.goto("http://localhost/essai");
     for (const c of await page.locator("input[type=checkbox]").all()) await c.check();
     await page.locator("#figer").click();

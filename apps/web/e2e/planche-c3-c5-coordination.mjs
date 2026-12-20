@@ -21,6 +21,9 @@ const { outputFiles } = await build({
     import { ajouterRectangle, creerLocal, creerReserve, ajouterReference, referencesDe, modeleVide, v3,
       creerFonctionsPlanche, baliserOccurrences, ANNOTATIONS_VIDES, reporterOperation, differencePlanche,
       pousserTirer } from "@parcours/sandbox-planche-model";
+    import { positionsReference, maillagesReference } from "@parcours/sandbox-planche-model";
+    const obj=["v 0 0 5","v 0.1 1 5","v 1 10 5","f 1 2 3"].join("\\n");
+    const sansAire=positionsReference(maillagesReference("obj",new TextEncoder().encode(obj)).maillages);
     import { CoordinationC5, VisiteC5 } from "./modules/sandbox/planche/planche-c3-c5-coordination";
     import { creerSynchroServeur } from "./modules/sandbox/planche/synchro-serveur";
     import { ApiSessionsDessin, SuiviSession } from "./modules/sandbox/planche/session-dessin";
@@ -85,7 +88,7 @@ const { outputFiles } = await build({
       const props={modele:m,appliquer:set,lecture:false};
       return <>
         <CoordinationC5 {...props} reference={referencesDe(m)[0]} choisir={()=>{}} reperer={()=>{}}
-          positions={new Float32Array([0,0,0,1,0,0,0,1,0])}/>
+          positions={location.search==="?aligne" ? sansAire.positions : new Float32Array([0,0,0,1,0,0,0,1,0])}/>
         <VisiteC5 {...props}/>
         <button id="envoi" onClick={()=>sync.s.enregistre("p","Planche",m)}>Envoyer</button>
         <button id="autre" onClick={sync.autre}>Autre</button><output id="etat">{etat}</output>
@@ -142,6 +145,12 @@ try {
     const piece=await fichier(bouton(1));
     assert.equal(piece.tolerance,0);
     assert.ok(piece.horsTolerance.length>0);
+    // Règle d'or (revue Codex de #836) : les deux commandes du visa portent pictogramme et raccourci.
+    for(const id of ["reperer-ecarts-visa","piece-visa"]){
+      const b=section.locator(`[data-planche-commande=${id}]`);
+      assert.ok(await b.locator("svg").count()>0,id);
+      assert.ok((await b.locator("kbd").innerText()).trim().length>0,id);
+    }
     await panneau.locator("nav button").last().click();
     for(const [i,id] of [[0,"b1"],[1,"b2"]])await section.locator("select").nth(i).selectOption(id);
     await bouton(0).click();
@@ -178,6 +187,11 @@ try {
     await page.waitForFunction(()=>document.querySelector("#refus").innerText==="conflit 1");
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"OK");
+    await page.goto("http://localhost/essai?aligne");
+    await section.locator('[data-planche-commande="reperer-ecarts-visa"]').click();
+    assert.equal(await section.getByRole("status").innerText(),langue==="fr"?"Aucun point ou triangle exploitable":"No usable point or triangle");
+    assert.ok(await section.locator('[data-planche-commande="piece-visa"]').isDisabled());
+    assert.deepEqual(erreurs,[]);
     await page.close();
   }
 } finally { await browser.close(); }

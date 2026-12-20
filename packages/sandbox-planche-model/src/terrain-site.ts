@@ -258,7 +258,9 @@ export function poserTerrainSite(m: Modele, faces: Vec3[][][], info: Omit<InfoTe
     })
     .map((a) => a.id);
   modele = diagonales.length ? adoucirAretes(g.modele, diagonales, true, { dans: g.occurrence }).modele : g.modele;
-  modele = definirDonneesOccurrence(modele, g.occurrence, { [CLE_TERRAIN_SITE]: info as unknown as Readonly<Record<string, unknown>> }).modele;
+  // Le raccord du levé peut produire des chutes supprimées à la soudure.
+  const provenance = info.leve ? { ...info, triangles: Object.keys(c.faces).length } : info;
+  modele = definirDonneesOccurrence(modele, g.occurrence, { [CLE_TERRAIN_SITE]: provenance as unknown as Readonly<Record<string, unknown>> }).modele;
   modele = verrouillerOccurrences(modele, [g.occurrence], true).modele;
   return { modele, occurrence: g.occurrence, remplace: avant !== null };
 }

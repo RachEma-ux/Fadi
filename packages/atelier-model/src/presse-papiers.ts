@@ -37,6 +37,10 @@ export function copierSelection(etat: ModeleAtelier, ids: readonly string[], pro
   for (const id of ids) {
     const o = etat.objets[id];
     if (!o) continue;
+    if (o.classe === "noyau:ascenseur") {
+      remarques.push(`${o.id} : noyau d’ascenseur non copié, les liens ne sont pas remappés.`);
+      continue;
+    }
     if ((o.classe === "porte" || o.classe === "fenetre" || o.classe === "ouverture") && !ids.includes(o.params.murHoteId)) {
       remarques.push(`${o.id} : ouverture copiée sans son mur ${o.params.murHoteId} — non copiée.`);
       continue;

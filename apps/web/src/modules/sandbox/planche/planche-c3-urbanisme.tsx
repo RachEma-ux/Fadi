@@ -1,3 +1,4 @@
+import { t } from "../messages";
 import { useState, type FormEvent } from "react";
 import { empreintePlanche, lireNombreSaisi, lireUrbanisme, saisirUrbanisme,
   type EntreeUrba, type EtatControleLocal, type Modele, type RepereDeclare, type RepereUrba } from "@parcours/sandbox-planche-model";
@@ -7,7 +8,7 @@ import { LOCALE } from "../../../lib/i18n";
 type Props = {modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void;plancheId:string};
 const etat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait","non-evalue":"Non évalué"};
 const nombre = (v:number|null)=>v===null?"Non évaluée":v.toLocaleString(LOCALE,{maximumSignificantDigits:15});
-const symboles = {minimum:"≥",maximum:"≤",egal:"="};
+const symboles = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 const champ = (nom:string,label:string,decimal=false,obligatoire=true)=>
   <label>{label}<input name={nom} inputMode={decimal?"decimal":"text"} required={obligatoire}/></label>;
 
@@ -152,8 +153,8 @@ export function UrbanismeC3({modele,lecture,appliquer,plancheId}:Props) {
         <p translate="no">{p.origine.repere} · {p.origine.reference} · {nombre(p.realise)} {p.origine.unite} · {p.source}</p>
         <p translate="no">{p.commun.repere} · {p.commun.reference} · {nombre(p.autorise)} {p.commun.unite}</p>
         {p.conversion && <p translate="no">{nombre(p.conversion.valeur)} {p.commun.unite} · {p.conversion.source}</p>}
-        <p>Tolérance · {nombre(p.tolerance)} <span translate="no">{p.sourceTolerance}</span></p>
-        <p>Écart mesuré · {nombre(p.ecart)} <span translate="no">{p.commun.unite}</span> · {etat[p.etat]}</p>{retirer(p.cle)}</article>)}
+        <p>{t("planche.c3.tolerance")} · {nombre(p.tolerance)} <span translate="no">{p.sourceTolerance}</span></p>
+        <p>{t("planche.c3.ecart")} · {nombre(p.ecart)} <span translate="no">{p.commun.unite}</span> · {etat[p.etat]}</p>{retirer(p.cle)}</article>)}
     </>}
   </details>;
 }

@@ -3,6 +3,7 @@ import { changerDonneesExtension, lireDonneesExtension, lireValeurDonnee } from 
  * Ce contrôle ne vaut ni identification du signataire ni décision du maître d'ouvrage.
  */
 import type { Modele } from "./geometrie-libre.js";
+import { sansRetoursC5 } from "./planche-c3-c5-revue.js";
 import { releverSurfaces } from "./planche-c3-surfaces.js";
 
 export type EtatReleve = "non-evalue" | "identique" | "modifie";
@@ -62,7 +63,8 @@ export function lireDossierConsultation(m:Modele) {
 
 /** Le partage C0 reste une copie complète du dessin. Les avis nominatifs n'en font pas partie. */
 export function figerDossierConsultation(m:Modele,d:DossierConsultation) {
-  let copie = m;
+  let copie = sansRetoursC5(m);
+  if(!copie)return null;
   for (const cle of [decisions,dossier]) {
     const r = changerDonneesExtension(copie,cle,projet,{});
     if (!r.ok) return null;

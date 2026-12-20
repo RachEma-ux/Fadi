@@ -16,7 +16,7 @@ import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/m
 import type { TraceSaisi } from "../etat/outils-ops";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import {
-  degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
+  bilanControleProfil, degrade, distanceFr, empriseGeometrie, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, jeuPourVue, lignesSource, longueurApprochee, messageCouverture, nombreFr, resumeSource,
   pasProfil, porteeLegende, traceProfil, type ModeLegende,
 } from "../terrain-ops";
 
@@ -287,6 +287,23 @@ function Legende({ min, max, palette, unite, libelle, zone }: { min: number; max
   );
 }
 
+function ControleProfil({ recu }: { recu: ProfilRecu }) {
+  const bilan = bilanControleProfil(recu.points);
+  return (
+    <section className="gd-discret" aria-label="Contrôle du profil" data-gd-profil-controle>
+      <h4>Contrôle du profil</h4>
+      {!bilan ? <p>Échantillonnage non évalué</p> : (
+        <dl className="gd-terrain-sources">
+          <div className="gd-terrain-ligne-source"><dt>Points natifs</dt><dd translate="no" data-gd-profil-natifs>{bilan.natifs}</dd></div>
+          <div className="gd-terrain-ligne-source"><dt>Points interpolés</dt><dd translate="no" data-gd-profil-interpoles>{bilan.interpoles}</dd></div>
+          <div className="gd-terrain-ligne-source"><dt>Points sans altitude</dt><dd translate="no" data-gd-profil-sans-altitude>{bilan.sansAltitude}</dd></div>
+        </dl>
+      )}
+      <p>Ces points décrivent le profil, pas la précision ni la couverture de la zone.</p>
+    </section>
+  );
+}
+
 function GraphiqueProfil({ recu, onSurvol }: { recu: ProfilRecu; onSurvol(p: [number, number] | null): void }) {
   const cadre = { largeur: 320, hauteur: 160, marge: 26 };
   const t = traceProfil(recu.points, cadre);
@@ -451,7 +468,8 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           <h3>Profil du terrain</h3>
           {t.profil.etat === "chargement" && <p role="status">Calcul du profil…</p>}
           {t.profil.etat === "erreur" && <p className="gd-alerte" role="alert">{t.profil.message}</p>}
-          {t.profil.etat === "ok" && (t.profil.recu.points.some((p) => p.altitude !== null)
+          {t.profil.etat === "ok" && <ControleProfil recu={t.profil.recu} />}
+          {t.profil.etat === "ok" && (t.profil.recu.points.some((p) => p.altitude !== null && Number.isFinite(p.altitude))
             ? <>
                 <GraphiqueProfil recu={t.profil.recu} onSurvol={t.setSurvol} />
                 {t.profil.recu.sources.map((s) => <details key={s.versionId}><summary translate="no">{s.titre}</summary><Etiquette s={s} /><SourcesEtPrecision s={s} /></details>)}
@@ -468,6 +486,11 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
             <section aria-label="Sources et précision" data-gd-terrain-rubrique-sources>
               <h3>Sources et précision</h3>
               <Etiquette s={j} />
+              <dl className="gd-terrain-sources" data-gd-terrain-controle-source>
+                <div className="gd-terrain-ligne-source"><dt>Version publiée</dt><dd data-gd-terrain-controle-version translate="no">{j.versionId}</dd></div>
+                <div className="gd-terrain-ligne-source"><dt>Unité verticale</dt><dd data-gd-terrain-controle-unite translate="no">{j.unite}</dd></div>
+                <div className="gd-terrain-ligne-source"><dt>Preuve de couverture</dt><dd data-gd-terrain-controle-couverture>{j.fondMondial?.couverture === "declaree" ? "Déclarée, non mesurée" : "Non évaluée pour la zone"}</dd></div>
+              </dl>
               <SourcesEtPrecision s={j} />
             </section>
           )}

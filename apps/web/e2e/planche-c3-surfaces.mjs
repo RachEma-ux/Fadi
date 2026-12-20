@@ -56,13 +56,13 @@ try {
     for (const [lettre,index] of [["S",1],["D",0],["K",2],["I",3]]) {
       await page.locator("[data-planche-vue]").focus();
       for (const touche of ["Control+Shift+Space","Shift+B","Shift+"+lettre]) await page.keyboard.press(touche);
-      await panneau.locator('nav button[aria-pressed="true"]').filter({hasText:/./}).waitFor();
-      assert.equal(await panneau.locator("nav button").nth(index).getAttribute("aria-pressed"),"true");
+      await panneau.locator(':scope > nav button[aria-pressed="true"]').filter({hasText:/./}).waitFor();
+      assert.equal(await panneau.locator(":scope > nav button").nth(index).getAttribute("aria-pressed"),"true");
       assert.equal(await panneau.locator("h3").first().innerText(),langue==="fr"?"Contrôler les surfaces":"Check areas");
       assert.ok(await panneau.locator("section button").first().isDisabled());
     }
     await page.goto("http://localhost/essai");
-    const onglet = i=>panneau.locator("nav button").nth(i).click();
+    const onglet = i=>panneau.locator(":scope > nav button").nth(i).click();
     const section = panneau.locator("section");
     const champ = i=>section.locator("input").nth(i);
     const action = i=>section.locator("button").nth(i);

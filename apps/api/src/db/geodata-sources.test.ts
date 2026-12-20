@@ -345,3 +345,17 @@ describe("fiches de source provisoires (D-GD-54)", () => {
     }, 60_000);
   }
 });
+
+it("SRC-6c distingue le point communal sans réinterpréter les autres sources ni changer l'identité", () => {
+  const lire = (nom: string) => JSON.parse(readFileSync(join(DOSSIER, nom + ".json"), "utf8")) as FicheSource;
+  const commune = lire("hcp-rgph2024-population-communes");
+  const t = commune.version.tableau!;
+  expect(t.signes).toEqual({ ".": "indisponible", vide: "non-publiee", "…": "sans-objet", "_": "sans-objet" });
+  const avant = structuredClone(commune);
+  avant.version.tableau!.signes!["."] = "non-publiee";
+  expect(empreinteAttendue(avant)).toBe(empreinteAttendue(commune));
+  for (const niveau of ["arrondissements", "prefectures-arrondissements", "population-provinces", "population-regions", "royaume"]) {
+    expect(lire("hcp-rgph2024-" + niveau).version.tableau?.signes?.["."]).toBe("non-publiee");
+  }
+  expect(lire("feenway-barometre-casablanca").version.tableau?.signes?.["."]).toBe("non-publiee");
+});

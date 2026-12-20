@@ -15,8 +15,8 @@ import { maillagesPlanche } from "./representation.js";
 
 /** (Étape 7) Les formats des fabricants servent aussi aux relevés au capteur posés en référence. */
 /** (Étape 7f) Les nuages de points (LAS, XYZ, PTS, PLY sans faces) sont aussi des références, marquées `nuage`. */
-export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx" | "las" | "laz" | "xyz" | "pts" | "planche";
-export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "las", "laz", "xyz", "pts"];
+export type FormatReference = "obj" | "stl" | "ifc" | "gltf" | "glb" | "ply" | "3mf" | "dae" | "3ds" | "fbx" | "step" | "las" | "laz" | "xyz" | "pts" | "planche";
+export const FORMATS_REFERENCE: readonly FormatReference[] = ["obj", "stl", "ifc", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "step", "las", "laz", "xyz", "pts"];
 // (F19, lot 3) « planche » : une Planche du compte, jamais un fichier choisi (hors de `FORMATS_REFERENCE`).
 const estFormatReference = (v: unknown): v is FormatReference => typeof v === "string" && (v === "planche" || (FORMATS_REFERENCE as readonly string[]).includes(v));
 /**
@@ -260,11 +260,56 @@ export function sommetsDuDessin(m: Modele): [number, number, number][] {
   return sortie;
 }
 
+// Le rendu utilise toujours le tableau Float32. Le visa doit pouvoir lire
+// les coordonnées du fichier, même si le décalage cadastral a déplacé une
+// arête mince à l'affichage. Les deux lecteurs reconstruisent ce même couple.
+const coordonneesSource = Symbol("coordonnées source de la référence");
+type PositionsReference = Float32Array & { readonly [coordonneesSource]?: Float64Array };
+
+/** Le clonage structuré d'un tableau typé ne conserve pas ses propriétés Symbol.
+ * Un message sans indication de précision n'est jamais supposé exact. */
+export type PrecisionReference =
+  | { readonly precision: "exacte"; readonly source: null }
+  | { readonly precision: "double"; readonly source: Float64Array };
+
+export function precisionReference(positions: PositionsReference): PrecisionReference {
+  const source = positions[coordonneesSource];
+  return source ? { precision: "double", source } : { precision: "exacte", source: null };
+}
+
+function sourceConcordante(positions: ArrayLike<number>, source: Float64Array): boolean {
+  return source.length === positions.length &&
+    source.every((v,i) => Number.isFinite(v) && Math.fround(v) === positions[i]);
+}
+
+function associerSource(positions: Float32Array, source: Float64Array): void {
+  Object.defineProperty(positions, coordonneesSource, { value: source });
+}
+
+/** Vérifier le message avant de rendre les coordonnées accessibles au visa. */
+export function recevoirPositionsReference(message: PrecisionReference & {
+  readonly positions: Float32Array; readonly triangles: number;
+}): PositionsReference | null {
+  const { positions, triangles, precision, source } = message;
+  if (!(positions instanceof Float32Array) || !(positions.buffer instanceof ArrayBuffer) ||
+      !Number.isSafeInteger(triangles) || triangles <= 0 || positions.length !== triangles * 9 ||
+      !positions.every(Number.isFinite)) return null;
+  if (precision === "exacte") return source === null ? positions : null;
+  if (precision !== "double" || !(source instanceof Float64Array) ||
+      !(source.buffer instanceof ArrayBuffer) || source.buffer === positions.buffer ||
+      !sourceConcordante(positions, source)) return null;
+  associerSource(positions, source);
+  return positions;
+}
+
 /** Triangles de la référence en coordonnées du projet (9 nombres par triangle), d'après ceux du fichier. */
 export function trianglesAuProjet(r: Pick<Reference, "echelle" | "placement">, positions: ArrayLike<number>): Float64Array {
+  const source = positions instanceof Float32Array ? (positions as PositionsReference)[coordonneesSource] : undefined;
   const sortie = new Float64Array(positions.length - (positions.length % 3));
+  // Si un appelant a modifié le tampon, ne jamais réutiliser sa source périmée.
+  const coords = source && sourceConcordante(positions, source) ? source : positions;
   for (let i = 0; i + 2 < positions.length; i += 3) {
-    const [x, y, z] = versProjet(r, positions[i]!, positions[i + 1]!, positions[i + 2]!);
+    const [x, y, z] = versProjet(r, coords[i]!, coords[i + 1]!, coords[i + 2]!);
     sortie[i] = x;
     sortie[i + 1] = y;
     sortie[i + 2] = z;
@@ -274,43 +319,47 @@ export function trianglesAuProjet(r: Pick<Reference, "echelle" | "placement">, p
 
 type V = readonly [number, number, number];
 
-/** Distance d'un point à un triangle (Ericson, « Real-Time Collision Detection », 5.1.5). */
+function difference(u: V, v: V): V {
+  return [u[0]-v[0], u[1]-v[1], u[2]-v[2]];
+}
+function scalaire(u: V, v: V): number {
+  return u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+}
+function vectoriel(u: V, v: V): V {
+  return [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+}
+function distanceSegment(relatif: V, cote: V): number {
+  const carre = scalaire(cote,cote);
+  const t = carre === 0 ? 0 : Math.max(0,Math.min(1,scalaire(relatif,cote)/carre));
+  return Math.hypot(relatif[0]-t*cote[0], relatif[1]-t*cote[1], relatif[2]-t*cote[2]);
+}
+function precede(u: V, v: V): boolean {
+  return u[0] !== v[0] ? u[0] < v[0] : u[1] !== v[1] ? u[1] < v[1] : u[2] < v[2];
+}
+
+function memeSommet(p: V, q: V): boolean {
+  return p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
+}
+
+/** Les trois demi-plans des arêtes testent la projection orthogonale sans
+ * diviser par un déterminant de Gram presque nul sur une face mince. */
 export function distancePointTriangle(p: V, a: V, b: V, c: V): number {
-  const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  const ap = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
-  const dot = (u: readonly number[], v: readonly number[]) => u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!;
-  const d = (q: readonly number[]) => Math.hypot(p[0] - q[0]!, p[1] - q[1]!, p[2] - q[2]!);
-  const d1 = dot(ab, ap);
-  const d2 = dot(ac, ap);
-  if (d1 <= 0 && d2 <= 0) return d(a);
-  const bp = [p[0] - b[0], p[1] - b[1], p[2] - b[2]];
-  const d3 = dot(ab, bp);
-  const d4 = dot(ac, bp);
-  if (d3 >= 0 && d4 <= d3) return d(b);
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
-    const t = d1 / (d1 - d3);
-    return d([a[0] + t * ab[0]!, a[1] + t * ab[1]!, a[2] + t * ab[2]!]);
+  // Éviter le résidu de projection à un sommet exact, même si une arête
+  // est réduite à ce point. Aucun arrondi des distances voisines.
+  if (memeSommet(p,a) || memeSommet(p,b) || memeSommet(p,c)) return 0;
+  // Le même ordre de calcul dans les six permutations, y compris sur les bords.
+  if (precede(b,a)) [a,b]=[b,a];
+  if (precede(c,a)) [a,c]=[c,a];
+  if (precede(c,b)) [b,c]=[c,b];
+  const ab=difference(b,a), bc=difference(c,b), ca=difference(a,c);
+  const ap=difference(p,a), bp=difference(p,b), cp=difference(p,c);
+  const normale=vectoriel(ab,difference(c,a));
+  const norme=Math.hypot(...normale);
+  if (norme>0 && scalaire(vectoriel(ab,ap),normale)>=0
+      && scalaire(vectoriel(bc,bp),normale)>=0 && scalaire(vectoriel(ca,cp),normale)>=0) {
+    return Math.abs(scalaire(ap,normale))/norme;
   }
-  const cp = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-  const d5 = dot(ab, cp);
-  const d6 = dot(ac, cp);
-  if (d6 >= 0 && d5 <= d6) return d(c);
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
-    const t = d2 / (d2 - d6);
-    return d([a[0] + t * ac[0]!, a[1] + t * ac[1]!, a[2] + t * ac[2]!]);
-  }
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-    const t = (d4 - d3) / (d4 - d3 + (d5 - d6));
-    return d([b[0] + t * (c[0] - b[0]), b[1] + t * (c[1] - b[1]), b[2] + t * (c[2] - b[2])]);
-  }
-  const den = 1 / (va + vb + vc);
-  const v = vb * den;
-  const w = vc * den;
-  return d([a[0] + ab[0]! * v + ac[0]! * w, a[1] + ab[1]! * v + ac[1]! * w, a[2] + ab[2]! * v + ac[2]! * w]);
+  return Math.min(distanceSegment(ap,ab),distanceSegment(bp,bc),distanceSegment(cp,ca));
 }
 
 export interface EcartRecolement {
@@ -400,26 +449,91 @@ export function controlerRecolement(points: readonly V[], triangles: ArrayLike<n
   };
 }
 
+// Même origine lexicographique pour toutes les permutations. Échanger les
+// deux autres sommets inverse seulement le signe de chaque déterminant.
+function avant(t:ArrayLike<number>,a:number,b:number):boolean {
+  for(let d=0;d<3;d++) if(t[a+d]!==t[b+d]) return t[a+d]!<t[b+d]!;
+  return false;
+}
+
+// Incertitude de lecture des deux coordonnées d'une différence locale.
+// Les erreurs des soustractions et produits sont comptées séparément.
+function erreurSource(x:number, origine:number):number {
+  return Number.EPSILON*(Math.abs(x)+Math.abs(origine));
+}
+function erreurProduit(a:number,b:number,ea:number,eb:number):number {
+  return Math.abs(a)*eb + Math.abs(b)*ea + ea*eb;
+}
+function composanteFiable(a:number,b:number,c:number,d:number,
+  ea:number,eb:number,ec:number,ed:number):boolean {
+  const p=a*b, q=c*d;
+  const source=erreurProduit(a,b,ea,eb)+erreurProduit(c,d,ec,ed);
+  // Deux différences par produit, un produit puis la soustraction finale.
+  const calcul=4*Number.EPSILON*(Math.abs(p)+Math.abs(q));
+  return Math.abs(p-q)>source+calcul;
+}
+
+/** Contrôle à la source puis sur les valeurs effectivement stockées en Float32. */
+export function triangleAvecAire(t:ArrayLike<number>,i:number,j=i+3,k=i+6):boolean {
+  if(avant(t,j,i)) [i,j]=[j,i];
+  if(avant(t,k,i)) [i,k]=[k,i];
+  const x=t[i]!,y=t[i+1]!,z=t[i+2]!;
+  const ax=t[j]!-x,ay=t[j+1]!-y,az=t[j+2]!-z;
+  const bx=t[k]!-x,by=t[k+1]!-y,bz=t[k+2]!-z;
+  if(!Number.isFinite(ax)||!Number.isFinite(ay)||!Number.isFinite(az)
+    ||!Number.isFinite(bx)||!Number.isFinite(by)||!Number.isFinite(bz)) return false;
+  // Même origine locale pour les deux côtés. Propager aussi la précision
+  // absolue des sommets avant recentrage (p. ex. abscisses cadastrales).
+  const eax=erreurSource(t[j]!,x), eay=erreurSource(t[j+1]!,y), eaz=erreurSource(t[j+2]!,z);
+  const ebx=erreurSource(t[k]!,x), eby=erreurSource(t[k+1]!,y), ebz=erreurSource(t[k+2]!,z);
+  return composanteFiable(ay,bz,az,by,eay,ebz,eaz,eby)
+    || composanteFiable(az,bx,ax,bz,eaz,ebx,eax,ebz)
+    || composanteFiable(ax,by,ay,bx,eax,eby,eay,ebx);
+}
+
 /**
  * Triangles d'une maquette lue (unité du fichier), 9 nombres par triangle, triangles d'indice invalide ignorés. Rien
  * n'est fusionné : c'est la géométrie que la vue dessine d'un bloc.
  */
-export function positionsReference(maillages: readonly { readonly positions: readonly number[]; readonly triangles: readonly number[] }[]): { readonly positions: Float32Array; readonly triangles: number } {
+export function positionsReference(maillages: readonly { readonly positions: readonly number[]; readonly triangles: readonly number[] }[]): { readonly positions: PositionsReference; readonly triangles: number } {
   let n = 0;
   for (const m of maillages) n += Math.floor(m.triangles.length / 3);
   const sortie = new Float32Array(n * 9);
+  let source: Float64Array | undefined;
   let k = 0;
   for (const m of maillages) {
     const s = m.positions.length / 3;
     for (let t = 0; t + 2 < m.triangles.length; t += 3) {
       const idx = [m.triangles[t]!, m.triangles[t + 1]!, m.triangles[t + 2]!];
       if (idx.some((i) => !Number.isInteger(i) || i < 0 || i >= s)) continue;
+      // L’arrondi en Float32 peut aussi créer une aire sur une face alignée.
+      if (!triangleAvecAire(m.positions,idx[0]!*3,idx[1]!*3,idx[2]!*3)) continue;
+      const debut = k;
+      let arrondi = false;
       for (const i of idx) {
-        sortie[k++] = m.positions[i * 3]!;
-        sortie[k++] = m.positions[i * 3 + 1]!;
-        sortie[k++] = m.positions[i * 3 + 2]!;
+        for (let d=0;d<3;d++) {
+          const valeur=m.positions[i*3+d]!;
+          sortie[k]=valeur;
+          if (sortie[k]!==valeur) arrondi=true;
+          k++;
+        }
+      }
+      if (!triangleAvecAire(sortie,debut)) {
+        k=debut;
+        continue;
+      }
+      // Seules les faces conservées peuvent nécessiter un second tampon.
+      if (!source && arrondi) {
+        source=new Float64Array(sortie.length);
+        source.set(sortie.subarray(0,debut));
+      }
+      if (source) {
+        let index=debut;
+        for (const i of idx) for (let d=0;d<3;d++) source[index++]=m.positions[i*3+d]!;
       }
     }
   }
-  return { positions: k === sortie.length ? sortie : sortie.slice(0, k), triangles: k / 9 };
+  const positions = k === sortie.length ? sortie : sortie.slice(0,k);
+  if (source && k) associerSource(positions, k === source.length ? source : source.slice(0,k));
+  return { positions, triangles: k / 9 };
 }

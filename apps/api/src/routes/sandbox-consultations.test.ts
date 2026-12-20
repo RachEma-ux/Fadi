@@ -5,7 +5,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterReference, referencesDe, pieceVisaC5, consignerRetourC5, retoursC5, ajouterDepuisBibliotheque, ajouterRectangle, ajouterSegments, modeleVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { LIENS_ACTIFS_MAX } from "./sandbox-consultations.js";
 import { pool } from "../db/client.js";
@@ -25,6 +25,33 @@ async function compte(email: string) {
 const dessin = () => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele));
 
 describe("Liens de consultation — /sandbox/consultations et /consultation/api", () => {
+  it("101 retire les avis du dépôt et des anciens liens publics, sans modifier la Planche privée", async () => {
+    const a=await compte("consult-visa@example.com");
+    const r=ajouterReference(dessin(),{nom:"Essai",format:"ifc",echelle:1,triangles:1,date:"2026-12-20",
+      fichier:{id:"sbxref_123e4567-e89b-12d3-a456-426614174000",empreinte:"a".repeat(64),taille:1234}});
+    if(!r.ok)throw Error(r.erreur);
+    const piece=pieceVisaC5(r.modele,referencesDe(r.modele)[0]!,[0,0,0,1,0,0,0,1,0],0,"Essai")!;
+    const m=consignerRetourC5(dessin(),{piece:{...piece,sha256:"b".repeat(64)},indice:"A",auteur:"PRIVE_101",source:"Essai",date:"2026-12-20",avis:"À revoir"})!;
+    expect(retoursC5(m)).toHaveLength(1);
+    const plan="/sandbox/planches/p1";
+    const sauve=await a.put(plan).send({nom:"Plan",modele:m,versionBase:0,operations:[]});
+    expect(sauve.status).toBeGreaterThanOrEqual(200);
+    expect(sauve.status).toBeLessThan(300);
+    const c=await a.post("/sandbox/consultations").send({nom:"Test",modele:m,mesure:true,echeance:null}).expect(201);
+    const jeton=c.body.lien.jeton;
+    const publicSansAvis=async()=>{
+      const p=await request(app).get(`/consultation/api/${jeton}`).expect(200);
+      expect(JSON.stringify(p.body)).not.toContain("PRIVE_101");
+      expect(retoursC5(p.body.modele)).toEqual([]);
+    };
+    const depot=await pool.query("SELECT modele FROM sandbox_consultations WHERE jeton=$1",[jeton]);
+    expect(JSON.stringify(depot.rows)).not.toContain("PRIVE_101");
+    await publicSansAvis();
+    await pool.query("UPDATE sandbox_consultations SET modele=$1 WHERE jeton=$2",[JSON.stringify(m),jeton]);
+    await publicSansAvis();
+    expect(retoursC5((await a.get(plan).expect(200)).body.modele)).toEqual(retoursC5(m));
+  });
+
   it("crée une copie figée, la lit sans compte, la révoque", async () => {
     const a = await compte("consult-a@example.com");
     const m = dessin();

@@ -9,8 +9,7 @@
  * Suivi WASM (EX-062) : à chaque réponse, le Worker joint le nombre d'instances compilées et, après le premier
  * chargement, la taille transférée du `.wasm` (Resource Timing du Worker : octets transférés, encodés, décodés).
  */
-import { ErreurExacte, MoteurExact } from "@parcours/geometry-exact";
-import wasmUrl from "occt-wasm/dist/occt-wasm.wasm?url";
+import { creerNoyauOcctWorker, messageErreurOcct } from "../../../lib/calcul/occt-worker";
 
 export type DemandeNoyauExact =
   | { id: number; nature: "charger"; wasm?: string }
@@ -36,16 +35,7 @@ export interface SuiviWasm {
 export type ReponseNoyauExact = { id: number; valeur?: unknown; erreur?: string; suivi: SuiviWasm };
 
 const portee = self as unknown as DedicatedWorkerGlobalScope;
-let moteur: Promise<MoteurExact> | null = null;
-let chargementMs: number | null = null;
-
-function charger(wasm?: string): Promise<MoteurExact> {
-  if (!moteur) {
-    const debut = performance.now();
-    moteur = MoteurExact.charger({ wasm: wasm || wasmUrl }).then((m) => { chargementMs = performance.now() - debut; return m; }, (e) => { moteur = null; throw e; });
-  }
-  return moteur;
-}
+const noyau = creerNoyauOcctWorker();
 
 function suivi(): SuiviWasm {
   let wasm: SuiviWasm["wasm"] = null;
@@ -53,16 +43,17 @@ function suivi(): SuiviWasm {
     const e = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((r) => /\.wasm(\?|$)/.test(r.name)).pop();
     if (e) wasm = { url: new URL(e.name).pathname, transfere: e.transferSize, encode: e.encodedBodySize, decode: e.decodedBodySize };
   } catch { /* Resource Timing indisponible : non évalué */ }
-  return { instances: MoteurExact.instancesCreees, wasm, chargementMs, memoireWasm: MoteurExact.memoireWasmOctets() };
+  const { instances, chargementMs, memoireWasm } = noyau.mesures();
+  return { instances, wasm, chargementMs, memoireWasm };
 }
 
 portee.onmessage = async (e: MessageEvent<DemandeNoyauExact>) => {
   const d = e.data;
   try {
-    const M = await charger(d.wasm);
-    const valeur = d.nature === "charger" ? { pret: true } : M.executer(d.op);
+    const exact = await noyau.charger(d.wasm);
+    const valeur = noyau.executer(exact, d.nature === "charger" ? d : { nature: "operation", op: d.op });
     portee.postMessage({ id: d.id, valeur, suivi: suivi() } satisfies ReponseNoyauExact);
   } catch (err) {
-    portee.postMessage({ id: d.id, erreur: err instanceof ErreurExacte ? err.message : err instanceof Error ? err.message : String(err), suivi: suivi() } satisfies ReponseNoyauExact);
+    portee.postMessage({ id: d.id, erreur: messageErreurOcct(err), suivi: suivi() } satisfies ReponseNoyauExact);
   }
 };

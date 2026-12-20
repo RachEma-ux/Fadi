@@ -161,3 +161,19 @@ export async function requeteEdition(adresse: string, init?: RequestInit): Promi
   if (!r) throw new TypeError("Échec du réseau.");
   return r;
 }
+
+/** Seules les opérations d'émission du projet peuvent emprunter ce raccord. */
+export async function requeteEmission(
+  projet: string,
+  cible: { piece: string; operation: "decisions" | "archive" } | null,
+  init?: RequestInit,
+): Promise<Response> {
+  const segment = /^[a-zA-Z0-9_-]+$/;
+  if (!segment.test(projet) || (cible && (!segment.test(cible.piece) || !["decisions", "archive"].includes(cible.operation)))) {
+    throw new TypeError("Adresse d'émission invalide.");
+  }
+  const chemin = `${ADRESSE_PLANCHES}/emissions/projets/${projet}` + (cible ? `/${cible.piece}/${cible.operation}` : "");
+  const r = await appeler(chemin, { ...init, cache: "no-store", redirect: "error" });
+  if (!r) throw new TypeError("Échec du réseau.");
+  return r;
+}

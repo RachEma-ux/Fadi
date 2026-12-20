@@ -1,3 +1,4 @@
+import { t } from "../messages";
 import { useMemo, useState } from "react";
 import { lireAccessibilite, lireNombreSaisi, releverUnites, saisirAccessibilite, tableauLocaux, verifierChemin,
   type CritereLocal, type EntreeAccessibilite, type EtatControleLocal, type Modele, type PassageDeclare } from "@parcours/sandbox-planche-model";
@@ -6,7 +7,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 
 export type CommandeLogement = "unite-de-vie" | "cheminement-accessible";
 const etats:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait","non-evalue":"Non évalué"};
-const sens = {minimum:"≥",maximum:"≤",egal:"="};
+const sens = {minimum:t("planche.c3.minimum"),maximum:t("planche.c3.maximum"),egal:t("planche.c3.egal")};
 interface Props {
   modele:Modele;
   lecture:boolean;

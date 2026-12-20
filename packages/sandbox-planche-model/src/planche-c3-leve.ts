@@ -128,5 +128,15 @@ export function fusionnerLeve(m: Modele, leve: LeveSite, nom: string) {
   const faces = [...mesures, ...dehors].map(t => [[...t]]);
   const { cotes, pasCotes, ...chargement } = info;
   const pose = poserTerrainSite(m, faces, { ...chargement, leve, trianglesLeve: mesures.length, triangles: faces.length }, nom);
+  // Une soudure peut supprimer une face et décaler les indices de provenance.
+  // Ne jamais publier le préfixe du levé sur une triangulation différente.
+  const posees=trianglesDuTerrain(pose.modele,pose.occurrence);
+  // Les chutes de découpe du terrain public sont après ce préfixe. Leur
+  // disparition à la soudure ne déplace donc aucune face du levé.
+  const alteree=mesures.some((triangle,i)=>triangle.some((p,j)=>{
+    const q=posees[i]?.[j];
+    return !q || q.x!==p.x || q.y!==p.y || q.z!==p.z;
+  }));
+  if (alteree) return {ok:false,erreur:"triangulation"} as const;
   return { ok: true, ...pose, ecarts } as const;
 }
