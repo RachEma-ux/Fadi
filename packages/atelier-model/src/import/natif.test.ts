@@ -174,3 +174,17 @@ it("Q06 · P.118 : les 13 zones ne constituent pas un noyau déclaré", () => {
   expect(empreinteDe(modele)).toBe(avant);
   expect(empreinteDe(JEU)).toBe(source);
 });
+
+it("Q08 · aucun des 120 poteaux indicatifs de P.118 n'est une section attestée", () => {
+  const source = JSON.stringify(JEU);
+  const { modele } = importerModeleNatif(JEU);
+  const avant = JSON.stringify(modele);
+  const { rapport } = exporterIfc(modele, {
+    projet: { id: "temoin", code: "Q08", nom: "Témoin" }, revision: 1, horodatage: "2026-12-20T00:00:00Z",
+  });
+  expect(rapport.poteauxQualifies).toHaveLength(120);
+  expect(rapport.poteauxQualifies?.every((p) => p.sectionM2 === null && p.volumeM3 === null
+    && p.motifs.includes("section-non-attestee"))).toBe(true);
+  expect(JSON.stringify(modele)).toBe(avant);
+  expect(JSON.stringify(JEU)).toBe(source);
+});

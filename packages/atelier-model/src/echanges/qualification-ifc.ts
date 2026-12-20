@@ -1,0 +1,127 @@
+/** Qualification séparée de l'export historique : aucune géométrie ni cote n'est créée par cette lecture. */
+import type { ModeleAtelier } from "../modele.js";
+import { lireStep, type StepEntite, type StepValeur } from "../studio/import-ifc/step.js";
+
+export interface SectionPoteauAttestee {
+  projetId: string;
+  revision: number;
+  poteauId: string;
+  niveauId: string;
+  /** Référence précise d'une source structure vérifiée en amont par l'appelant. */
+  sourceStructure: string;
+  profil: "rectangle";
+  largeurM: number;
+  profondeurM: number;
+}
+
+const str = (v: StepValeur | undefined) => v?.t === "str" ? v.v : undefined;
+const n = (v: StepValeur | undefined) => v?.t === "ref" ? v.n : undefined;
+const num = (v: StepValeur | undefined) => v?.t === "num" ? v.v : undefined;
+const liste = (v: StepValeur | undefined) => v?.t === "list" ? v.v : [];
+const positif = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
+const concordeStep = (a: number | undefined, b: number) => positif(a) && a === Math.round(b * 1e9) / 1e9;
+
+export function lecteurQualificationIfc(contenu: string, guid: (cle: string) => string) {
+  const parGuid = new Map<string, StepEntite[]>();
+  const parType = new Map<string, StepEntite[]>();
+  let entites: Map<number, StepEntite> | undefined;
+  try {
+    const fichier = lireStep(contenu);
+    if (fichier.schemas.length === 1 && fichier.schemas[0] === "IFC4X3_ADD2") entites = fichier.entites;
+  } catch { /* STEP non lisible : aucune preuve de qualification. */ }
+  for (const e of entites?.values() ?? []) {
+    const types = parType.get(e.type);
+    if (types) types.push(e);
+    else parType.set(e.type, [e]);
+    const g = str(e.attrs[0]);
+    if (g !== undefined) {
+      const entrees = parGuid.get(g);
+      if (entrees) entrees.push(e);
+      else parGuid.set(g, [e]);
+    }
+  }
+  const objet = (cle: string, type: string) => {
+    const correspondances = parGuid.get(guid(cle));
+    return correspondances?.length === 1 && correspondances[0]?.type === type ? correspondances[0] : undefined;
+  };
+  const lire = (v: StepValeur | undefined) => { const id = n(v); return id === undefined ? undefined : entites?.get(id); };
+  const relations = (type: string) => parType.get(type) ?? [];
+  return { objet, lire, relations };
+}
+
+type MotifPoteau = "niveau-non-resolu" | "section-non-attestee" | "section-ambigue"
+  | "section-non-concordante" | "lien-ifc-non-concordant" | "hauteur-non-attestee" | "corps-ifc-non-concordant";
+
+export interface PoteauQualifie {
+  objetId: string;
+  niveauId: string | null;
+  sourceStructure: string | null;
+  sectionM2: number | null;
+  volumeM3: number | null;
+  globalId: string | null;
+  motifs: MotifPoteau[];
+}
+
+/** La preuve est fournie pour une révision précise et ne résulte ni d'un nom ni d'une valeur par défaut. */
+export function qualifierPoteaux(
+  etat: ModeleAtelier,
+  contenu: string,
+  projetId: string,
+  revision: number,
+  guid: (cle: string) => string,
+  preuves: readonly SectionPoteauAttestee[],
+): PoteauQualifie[] {
+  let ifc: ReturnType<typeof lecteurQualificationIfc> | undefined;
+  const parObjet = new Map<string, SectionPoteauAttestee[]>();
+  for (const p of preuves) if (p.projetId === projetId && p.revision === revision) {
+    const liste = parObjet.get(p.poteauId);
+    if (liste) liste.push(p);
+    else parObjet.set(p.poteauId, [p]);
+  }
+  return Object.values(etat.objets).flatMap((o) => {
+    if (o.classe !== "poteau") return [];
+    const r: PoteauQualifie = { objetId: o.id, niveauId: o.niveauId, sourceStructure: null,
+      sectionM2: null, volumeM3: null, globalId: null, motifs: [] };
+    const refs = parObjet.get(o.id) ?? [];
+    const p = refs[0];
+    if (!o.niveauId || !Number.isFinite(etat.niveaux[o.niveauId]?.elevation)) r.motifs.push("niveau-non-resolu");
+    if (refs.length > 1) r.motifs.push("section-ambigue");
+    else if (!p || !p.sourceStructure.trim()) r.motifs.push("section-non-attestee");
+    else if (p.niveauId !== o.niveauId || p.profil !== "rectangle" || o.params.formeId !== "rectangle"
+      || o.params.largeur.unit !== "m" || o.params.profondeur.unit !== "m"
+      || !positif(p.largeurM) || !positif(p.profondeurM) || !positif(p.largeurM * p.profondeurM)
+      || o.params.largeur.value !== p.largeurM || o.params.profondeur.value !== p.profondeurM) {
+      r.motifs.push("section-non-concordante");
+    }
+    if (r.motifs.length || !p || !o.niveauId) return [r];
+    ifc ??= lecteurQualificationIfc(contenu, guid);
+    const objet = ifc.objet(o.id, "IFCCOLUMN");
+    const niveau = ifc.objet(`niveau|${o.niveauId}`, "IFCBUILDINGSTOREY");
+    const liens = objet ? ifc.relations("IFCRELCONTAINEDINSPATIALSTRUCTURE").filter((rel) =>
+      liste(rel.attrs[4]).filter((m) => n(m) === objet.n).length > 0) : [];
+    if (!objet || !niveau || liens.length !== 1 || n(liens[0]!.attrs[5]) !== niveau.n
+      || liste(liens[0]!.attrs[4]).filter((m) => n(m) === objet.n).length !== 1
+      || n(ifc.lire(objet.attrs[5])?.attrs[0]) !== n(niveau.attrs[5])) {
+      r.motifs.push("lien-ifc-non-concordant");
+      return [r];
+    }
+    const h = o.params.hauteur?.unit === "m" ? o.params.hauteur.value : undefined;
+    r.globalId = guid(o.id);
+    r.sectionM2 = p.largeurM * p.profondeurM;
+    r.sourceStructure = p.sourceStructure;
+    if (!positif(h)) { r.motifs.push("hauteur-non-attestee"); return [r]; }
+    const definition = ifc.lire(objet.attrs[6]);
+    const corps = liste(definition?.attrs[2]).map(ifc.lire).filter((s) =>
+      s?.type === "IFCSHAPEREPRESENTATION" && str(s.attrs[1]) === "Body");
+    const items = liste(corps[0]?.attrs[3]);
+    const extrusion = ifc.lire(items[0]);
+    const profil = ifc.lire(extrusion?.attrs[0]);
+    if (corps.length !== 1 || items.length !== 1 || extrusion?.type !== "IFCEXTRUDEDAREASOLID"
+      || profil?.type !== "IFCRECTANGLEPROFILEDEF" || !concordeStep(num(profil.attrs[3]), p.largeurM)
+      || !concordeStep(num(profil.attrs[4]), p.profondeurM) || !concordeStep(num(extrusion.attrs[3]), h)
+      || !positif(r.sectionM2 * h)) {
+      r.motifs.push("corps-ifc-non-concordant");
+    } else r.volumeM3 = r.sectionM2 * h;
+    return [r];
+  }).sort((a, b) => a.objetId.localeCompare(b.objetId, "fr"));
+}
