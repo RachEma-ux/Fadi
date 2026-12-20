@@ -679,6 +679,9 @@ const commandes: EntreeSandbox[] = [
   c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
   c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+L", "panneau-publication", true),
   c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
+  // Lot A17 (publication interactive, privée par défaut) : changer l'audience d'un lien actif sans le révoquer.
+  c("restreindre-presentation", "publication", "user-shield", "Ctrl+Maj+Espace, Maj+M, 5", "panneau-publication", true),
+  c("ouvrir-presentation-organisations", "publication", "users-group", "Ctrl+Maj+Espace, Maj+M, 6", "panneau-publication", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
   c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),
