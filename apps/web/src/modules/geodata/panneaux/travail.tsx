@@ -5,10 +5,18 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
+import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
+import { DiagrammeEtude } from "./DiagrammeEtude";
+import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
+import { TamponPonctuel } from "./TamponPonctuel";
+import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
+import { IconeTabler } from "./IconeTabler";
+import { VueEnregistree } from "./VueEnregistree";
+import type { Camera, Composition, PointGeographique } from "@parcours/geodata-model";
+import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
 
@@ -19,7 +27,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * renommer, dupliquer, archiver, ouvrir. Les collections qui référencent la carte sont affichées ; on les compose dans
  * le panneau Collection (D-GD-36), jamais ici.
  */
-export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
+export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
   const [cartes, setCartes] = useState<ResumeCarte[] | null>(null);
   const [archives, setArchives] = useState(false);
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
@@ -27,30 +35,75 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enre
   const [nom, setNom] = useState("");
   const [collection, setCollection] = useState("");
   const [renommer, setRenommer] = useState<string | null>(null);
+  const [vue, saisirVue] = useState(false);
   const champNom = useRef<HTMLInputElement>(null);
+  // Une lecture lente ne doit pas recadrer une autre carte ni survivre à la fermeture.
+  const requeteVue = useRef(0);
+  useEffect(() => () => { requeteVue.current++; }, [archives, p.carte?.id]);
+  function ouvrir(id: string) {
+    requeteVue.current++;
+    if (vue) fermerSaisie();
+    p.onOuvrir(id);
+  }
   const charger = () => {
     setErreur(null);
     Promise.all([api.cartes(archives ? "archivee" : "active"), api.collections()]).then(([c, k]) => { setCartes(c.cartes); setCollections(k.collections.filter((x) => x.etat === "active")); }).catch((e) => setErreur(message(e)));
   };
   useEffect(charger, [archives, p.carte?.revision, p.carte?.id]);
-  const formulaire = !p.carte || !!p.enregistrerSous;
+  const [enCours, enregistrer] = useState(false);
+  const boutonVue = useRef<HTMLButtonElement>(null);
+  const formulaire = vue || !p.carte || !!p.enregistrerSous;
+  function fermerSaisie() {
+    saisirVue(false);
+    setNom("");
+    setCollection("");
+    p.onFinEnregistrerSous?.();
+    requestAnimationFrame(() => boutonVue.current?.focus());
+  }
+  async function soumettre() {
+    if (enCours || !nom.trim()) return;
+    requeteVue.current++;
+    enregistrer(true);
+    await agir(async () => {
+      await p.onEnregistrerSous(nom.trim(), vue ? null : collection || null, vue);
+      fermerSaisie();
+    });
+    enregistrer(false);
+  }
+  useEffect(() => { if (vue) champNom.current?.focus(); }, [vue]);
   useEffect(() => { if (p.nouvelle || p.enregistrerSous) { if (p.carte && p.enregistrerSous) setNom(`${p.carte.nom.slice(0, 110)} (copie)`); champNom.current?.focus(); } }, [p.nouvelle, p.enregistrerSous]); // eslint-disable-line react-hooks/exhaustive-deps
   const agir = async (f: () => Promise<unknown>) => { try { setErreur(null); await f(); charger(); } catch (e) { setErreur(message(e)); } };
   return (
     <div data-gd-mes-cartes>
+      {!archives && !p.enregistrerSous && (
+        <div className="gd-ligne-titre">
+          <h3 className="gd-case"><IconeTabler nom="bookmarks" />Vues enregistrées</h3>
+          <button type="button" className="gd-action-style" ref={boutonVue} data-gd-creer-vue
+            disabled={enCours} onClick={() => { saisirVue(true); champNom.current?.focus(); }}>
+            <IconeTabler nom="bookmark-plus" />Enregistrer une vue
+          </button>
+        </div>
+      )}
       {formulaire && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (nom.trim()) void agir(async () => { await p.onEnregistrerSous(nom.trim(), collection || null); setNom(""); p.onFinEnregistrerSous?.(); }); }} data-gd-formulaire-enregistrer={p.carte ? "sous" : "nouvelle"}>
-          <h3>{p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
-          {p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
-          <label className="gd-champ">Nom de la carte<input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
-          <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>
+        <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void soumettre(); }}
+          onKeyDown={e => {
+            if (vue && e.key === "Escape") {
+              e.stopPropagation();
+              if (!enCours) fermerSaisie();
+            }
+          }} data-gd-formulaire-enregistrer={vue ? "vue" : p.carte ? "sous" : "nouvelle"}>
+          <h3>{vue ? "Enregistrer une vue" : p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
+          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, le fond et les couches.</p>
+            : p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
+          <label className="gd-champ">{vue ? "Nom de la vue" : "Nom de la carte"}<input ref={champNom} value={nom} disabled={enCours} onChange={e => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
+          {!vue && <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>}
           <div className="gd-actions">
-            <button type="submit" data-gd-enregistrer-sous>Enregistrer la carte</button>
-            {p.carte && <button type="button" onClick={() => { setNom(""); p.onFinEnregistrerSous?.(); }}>Annuler</button>}
+            {(p.carte || vue) && <button type="button" disabled={enCours} onClick={fermerSaisie}>Annuler</button>}
+            <button type="submit" disabled={enCours || !nom.trim()} data-gd-enregistrer-sous>{vue ? "Enregistrer" : "Enregistrer la carte"}</button>
           </div>
         </form>
       )}
-      {p.carte && !p.enregistrerSous && (
+      {p.carte && !p.enregistrerSous && !vue && (
         <section className="gd-formulaire">
           <h3 translate="no">{p.carte.nom}</h3>
           <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${new Date(p.carte.modifieLe).toLocaleString()}`}</p>
@@ -69,19 +122,19 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enre
         </section>
       )}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      <div className="gd-ligne-titre"><h3>{archives ? "Cartes archivées" : "Mes cartes"}</h3><button type="button" onClick={() => setArchives(!archives)}>{archives ? "Voir les cartes actives" : "Voir les archives"}</button></div>
+      <div className="gd-ligne-titre"><h3>{archives ? "Cartes archivées" : "Mes cartes"}</h3><button type="button" disabled={vue || enCours} onClick={() => setArchives(!archives)}>{archives ? "Voir les cartes actives" : "Voir les archives"}</button></div>
       {!cartes && !erreur && <p role="status">Chargement des cartes…</p>}
-      {cartes?.length === 0 && <p className="gd-etat">{archives ? "Aucune carte archivée." : "Aucune carte enregistrée pour l'instant."}</p>}
+      {cartes?.length === 0 && <p className="gd-etat">{archives ? "Aucune carte archivée." : "Aucune vue enregistrée"}</p>}
       <ul className="gd-liste">
-        {cartes?.map((c) => (
+        {cartes?.map(c => archives ? (
           <li key={c.id} className="gd-carte-couche" data-gd-carte={c.id}>
             <strong translate="no">{c.nom}</strong>
             <p className="gd-discret">{`${c.couches} couche(s) · révision ${c.revision}`}</p>
-            <div className="gd-actions">
-              {!archives && <button type="button" onClick={() => p.onOuvrir(c.id)} aria-current={p.carte?.id === c.id ? "true" : undefined} data-gd-ouvrir-carte={c.id}>Ouvrir</button>}
-              {archives && <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>}
-            </div>
+            <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>
           </li>
+        ) : (
+          <VueEnregistree key={c.id + ":" + c.revision} carte={c} active={p.carte?.id === c.id}
+            requete={requeteVue} bloquee={enCours} proteger={p.proteger || !!nom.trim()} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
         ))}
       </ul>
     </div>
@@ -101,12 +154,16 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
 }
 
 export function Etudes(p: {
+  composition: Composition;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
   onOutil(o: OutilCarte): void; onTerminer(): void; onAnnulerTrace(): void; onZonesChangees(): void; onCentrer(geometrie: { type: string; coordinates: unknown }): void; zones: ZoneRecue[];
   /** Zone qui filtre la carte, la table et la synthèse (D-GD-41) ; `onFiltrerZone(null)` retire le filtre. */
   zoneFiltre?: string | null; onFiltrerZone?(id: string | null): void;
   /** Tracé saisi au clavier (P7) : même chemin que le tracé dessiné terminé. */
   onTraceCoordonnees?(t: TraceSaisi): void;
+  centreCarte?: PointGeographique | null;
+  tampon?: TamponCarte | null;
+  onTampon?(tampon: TamponCarte | null): void;
 }) {
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -140,6 +197,7 @@ export function Etudes(p: {
       {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
       {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer}>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace}>Annuler le tracé</button></div>}
       {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
+      {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} />}
       {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}
       {p.tracePret && (p.tracePret.outil === "zone" || p.tracePret.outil === "annotation") && (
         <form className="gd-formulaire" onSubmit={(e) => {
@@ -153,7 +211,7 @@ export function Etudes(p: {
           <button type="submit" data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
         </form>
       )}
-      <details className="gd-formulaire">
+      <details className="gd-formulaire" data-gd-zone-par-coordonnees>
         <summary>Zone par coordonnées (sans souris)</summary>
         <form onSubmit={(e) => {
           e.preventDefault();
@@ -176,7 +234,10 @@ export function Etudes(p: {
             <strong translate="no">{z.nom}</strong>
             <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
             {z.texte && <p translate="no">{z.texte}</p>}
-            {z.nature === "zone" && <PlanZone zone={z} />}
+            {z.nature === "zone" && <>
+              <PlanZone zone={z} />
+              <DiagrammeEtude zone={z} composition={p.composition} />
+            </>}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
@@ -225,6 +286,25 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   const [envoi, setEnvoi] = useState(false);
   const charger = () => { api.imports().then((r) => setImports(r.imports)).catch((e) => setErreur(message(e))); };
   useEffect(charger, []);
+  const fichier = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!envoi && (courant?.etat === "annule" || courant?.etat === "confirme")) fichier.current?.focus();
+  }, [courant, envoi]);
+  async function terminerImport(confirmer: boolean) {
+    if (!courant || envoi) return;
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      const r = confirmer ? await api.confirmerImport(courant.id, titre.trim()) : await api.annulerImport(courant.id);
+      setCourant(r);
+      charger();
+      if (confirmer && r.coucheId) p.onCoucheImportee(r.coucheId);
+    } catch (e) {
+      setErreur(message(e));
+    } finally {
+      setEnvoi(false);
+    }
+  }
   const deposer = async (fichier: File) => {
     setErreur(null); setCourant(null);
     if (fichier.size > 5 * 1024 * 1024) return setErreur(`Fichier de ${formatNombre(fichier.size / 1048576, 1)} Mo : 5 Mo au plus.`);
@@ -239,18 +319,15 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   return (
     <div data-gd-import>
       <p>Import personnel : fichier GeoJSON en WGS 84 (longitude puis latitude), 5 Mo, 5 000 objets et 200 000 sommets au plus. Un fichier projeté ou dans un autre système est refusé, jamais converti à l'aveugle.</p>
-      <label className="gd-champ">Fichier GeoJSON<input type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
-      {envoi && <p role="status">Réception et validation du fichier…</p>}
+      <label className="gd-champ"><span className="gd-case"><IconeTabler nom="file-upload" />Fichier GeoJSON</span><input ref={fichier} type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
+      {envoi && <p role="status">{courant ? "Traitement de la demande…" : "Réception et validation du fichier…"}</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {courant && <RapportVue imp={courant} />}
       {courant?.etat === "valide" && (
-        <form className="gd-formulaire" onSubmit={async (e) => {
-          e.preventDefault();
-          try { const r = await api.confirmerImport(courant.id, titre.trim()); setCourant(r); charger(); if (r.coucheId) p.onCoucheImportee(r.coucheId); } catch (er) { setErreur(message(er)); }
-        }}>
-          <label className="gd-champ">Titre de la couche<input value={titre} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-titre-import /></label>
-          <button type="submit" data-gd-confirmer-import>Confirmer l'import (couche privée)</button>
-          <button type="button" onClick={async () => { try { setCourant(await api.annulerImport(courant.id)); charger(); } catch (er) { setErreur(message(er)); } }}>Annuler l'import</button>
+        <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void terminerImport(true); }}>
+          <label className="gd-champ">Titre de la couche<input value={titre} disabled={envoi} onChange={e => setTitre(e.target.value)} maxLength={120} required data-gd-titre-import /></label>
+          <button type="submit" disabled={envoi || !titre.trim()} data-gd-confirmer-import>Confirmer l'import (couche privée)</button>
+          <button type="button" disabled={envoi} onClick={() => void terminerImport(false)}>Annuler l'import</button>
         </form>
       )}
       {courant?.etat === "confirme" && <p role="status" className="gd-succes">Couche privée créée et ajoutée à la carte.</p>}
@@ -266,33 +343,44 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
   return (
     <section className="gd-formulaire" data-gd-rapport={imp.etat}>
       <h3>{imp.etat === "rejete" ? "Fichier refusé : rien n'a été publié" : "Aperçu du fichier"}</h3>
+      <p className="gd-qualification"><span translate="no">{imp.nomFichier}</span>{" "}{imp.taille} <span>octets</span></p>
+      <p className="gd-case"><IconeTabler nom="map-pin" />Repère attendu</p>
+      <p>WGS 84, longitude puis latitude</p>
+      {imp.etat === "valide" && <p role="status">Fichier validé par le serveur. Confirmation requise.</p>}
+      {imp.etat === "annule" && <p role="status">Import annulé.</p>}
       <p>{`${r.objets} objet(s) · ${r.sommets} sommet(s)`}</p>
+      <p><span>Types de géométrie</span>{" "}{Object.keys(r.types).length
+        ? <span translate="no">{Object.entries(r.types).map(([type, nombre]) => `${type} (${nombre})`).join(", ")}</span>
+        : <span>non évaluée</span>}</p>
+      {!r.emprise && <p><span>Emprise</span>{" "}<span>non évaluée</span></p>}
       {r.emprise && <p className="gd-discret">{`Emprise : lon ${r.emprise[0]} à ${r.emprise[2]} · lat ${r.emprise[1]} à ${r.emprise[3]}`}</p>}
       {r.proprietes.length > 0 && <p className="gd-discret" translate="no">{r.proprietes.join(", ")}</p>}
-      {r.diagnostics.length > 0 && <ul>{r.diagnostics.slice(0, 20).map((d, i) => <li key={i} className={d.niveau === "erreur" ? "gd-alerte" : "gd-discret"}>{`${d.niveau === "erreur" ? "Erreur" : "Avertissement"}${d.objet !== undefined ? ` (objet ${d.objet + 1})` : ""} : ${d.message}`}</li>)}</ul>}
+      {r.diagnostics.length > 0 && <ul>{r.diagnostics.map((d, i) => <li key={i} className={d.niveau === "erreur" ? "gd-alerte" : "gd-discret"}>{`${d.niveau === "erreur" ? "Erreur" : "Avertissement"}${d.objet !== undefined ? ` (objet ${d.objet + 1})` : ""} : ${d.message}`}</li>)}</ul>}
     </section>
   );
 }
 
-export function Export(p: { carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
+export function Export(p: { composition: Composition; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
   const [resultat, setResultat] = useState<ExportRecu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [inclure, setInclure] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  if (!p.carte) return <p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p>;
-  if (!p.enregistree) return <p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p>;
+  const bouton = useRef<HTMLButtonElement>(null);
+  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><EchangeVectoriel /></>;
+  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><EchangeVectoriel /></>;
   return (
     <div data-gd-export>
       <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
-      {p.analyses.length > 0 && <label className="gd-case"><input type="checkbox" checked={inclure} onChange={(e) => setInclure(e.target.checked)} />Inclure la provenance des analyses dans la fiche</label>}
-      <button type="button" disabled={envoi} onClick={async () => {
+      <SourcesCarte carte={p.carte} fond={p.fond} couches={p.couches} />
+      {p.analyses.length > 0 && <label className="gd-case"><input type="checkbox" disabled={envoi} checked={inclure} onChange={e => { setInclure(e.target.checked); setResultat(null); }} />Inclure la provenance des analyses dans la fiche</label>}
+      <button ref={bouton} type="button" className="gd-action-style" disabled={envoi} onClick={async () => {
         setEnvoi(true); setErreur(null); setResultat(null);
-        try { setResultat(await p.onExporter(inclure ? p.analyses : [])); } catch (e) { setErreur(message(e)); } finally { setEnvoi(false); }
-      }} data-gd-exporter>{envoi ? "Export en cours…" : "Exporter la carte"}</button>
+        try { setResultat(await p.onExporter(inclure ? p.analyses : [])); } catch (e) { setErreur(message(e)); } finally { setEnvoi(false); requestAnimationFrame(() => bouton.current?.focus()); }
+      }} data-gd-exporter><IconeTabler nom="file-download" />{envoi ? "Export en cours…" : "Exporter la carte"}</button>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {resultat?.etat === "refuse" && (
         <div role="alert" className="gd-alerte" data-gd-export-refuse>
-          <p>Export refusé :</p>
+          <p className="gd-case"><IconeTabler nom="alert-triangle" />Export refusé :</p>
           <ul>{resultat.refus.map((r, i) => <li key={i}><span translate="no">{r.titre}</span>{` — ${r.motif}`}</li>)}</ul>
           <p>Retirez ou masquez la couche concernée (nouvelle révision de la carte), puis relancez l'export.</p>
         </div>
@@ -300,10 +388,13 @@ export function Export(p: { carte: CarteRecue | null; enregistree: boolean; anal
       {resultat?.etat === "autorise" && (
         <div role="status" className="gd-succes" data-gd-export-ok>
           <p>{`Export autorisé (révision ${resultat.carteRevision}) : image téléchargée.`}</p>
-          {resultat.fiche && <a href={resultat.fiche} download>Télécharger la fiche de sources</a>}
-          <p className="gd-discret" translate="no">{resultat.attributions.join(" · ")}</p>
+          {resultat.fiche && <a className="gd-action-style" href={resultat.fiche} download><IconeTabler nom="file-description" />Télécharger la fiche de sources</a>}
+          <p className="gd-discret" translate="no">{resultat.attributions.join(", ")}</p>
+          <SourcesExportees sources={resultat.sources} />
         </div>
       )}
+      <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
+      <EchangeVectoriel />
     </div>
   );
 }

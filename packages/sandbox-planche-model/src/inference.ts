@@ -188,6 +188,7 @@ export interface Presque {
 }
 
 export interface AreteVisible {
+  readonly cheminOccurrence?: readonly Id[];
   /** Option d’export DXF seulement : composant racine auquel appartient l’arête. */
   readonly occurrenceDxf?: { readonly occurrence: Id; readonly definition: Id };
   /** Arête adoucie (Adoucir / lisser, lot 5) : non tracée par la vue. */
@@ -218,6 +219,7 @@ function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
 }
 
 export interface FaceVisible {
+  readonly cheminOccurrence?: readonly Id[];
   readonly id: Id;
   readonly exterieur: readonly Vec3[];
   readonly trous: readonly (readonly Vec3[])[];
@@ -1045,6 +1047,8 @@ function infererVerrouille(e: EntreeInference, v: Verrou, axes: AxesModele, c: C
  * « Masquer le reste du modèle » / « Masquer les composants semblables » (O-5).
  */
 export interface OptionsGeometrieVisible {
+  /** Le rendu du métré classé est le seul à demander cette identité de vue. */
+  readonly avecCheminsOccurrences?: boolean;
   readonly sourcesDxf?: boolean;
   /** Chemin du contexte ouvert (racine → occurrence) : ce qui n'est pas dessous est marqué `horsContexte`. */
   readonly chemin?: readonly Id[];
@@ -1137,7 +1141,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     if (isolement === "dehors") return;
     const hors = !dedans(pile);
     const p = (s: Id): Vec3 => appliquer(M, (c.sommets[s] as { position: Vec3 }).position);
-    const marque = { ...(dansObjet ? { dansObjet: true } : {}), ...(hors ? { horsContexte: true } : {}), ...(exclu ? { horsAccrochage: true } : {}), ...(statut ? { statut } : {}) };
+    const marque = { ...(o.avecCheminsOccurrences && pile.length ? { cheminOccurrence: pile } : {}), ...(dansObjet ? { dansObjet: true } : {}), ...(hors ? { horsContexte: true } : {}), ...(exclu ? { horsAccrochage: true } : {}), ...(statut ? { statut } : {}) };
     // Ni la géométrie d'un contexte traversé pour atteindre l'isolement, ni le reste du modèle quand il est masqué.
     const montrer = (id: Id) => isolement === "libre" || (isolement === "niveau" && retenues.has(id));
     // (Cas 4, C4 étape 5) Le statut effectif du contexte décide de sa propre géométrie seulement : un enfant au statut

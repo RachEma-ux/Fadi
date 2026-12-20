@@ -222,26 +222,44 @@ export type RefusPeriode = "dates" | "heures" | "pas" | "trop";
 const dateValide = (annee: number, d: { mois: number; jour: number }) => Number.isInteger(d.mois) && Number.isInteger(d.jour) && d.mois >= 1 && d.mois <= 12 && d.jour >= 1 && dateDuRang(annee, rangDuJour(annee, d.mois, d.jour)).jour === d.jour;
 const joursAnnee = (annee: number) => rangDuJour(annee, 12, 31);
 
+/** Jours de la période, premier et dernier compris, avec passage de l'année si nécessaire. */
+export function calendrierAnalyse(p: Pick<PeriodeAnalyse, "du" | "au">, annee: number): { readonly premier: number; readonly dansAnnee: number; readonly jours: number } | null {
+  if (!dateValide(annee, p.du) || !dateValide(annee, p.au)) return null;
+  const dansAnnee = joursAnnee(annee);
+  const premier = rangDuJour(annee, p.du.mois, p.du.jour);
+  const dernier = rangDuJour(annee, p.au.mois, p.au.jour);
+  const jours = dernier >= premier ? dernier - premier + 1 : dansAnnee - premier + 1 + dernier;
+  return { premier, dansAnnee, jours };
+}
+
+export const pasPeriodeValides = (p: Pick<PeriodeAnalyse, "pasJours" | "pasMinutes">): boolean =>
+  Number.isInteger(p.pasJours) && p.pasJours >= 1 && p.pasJours <= 31 && p.pasMinutes >= 5 && p.pasMinutes <= 60;
+
+/** Découpage d'une période déjà validée, avec le plafond avant filtrage des instants de soleil levé. */
+export function decouperInstantsAnalyse(p: Pick<PeriodeAnalyse, "de" | "a" | "pasJours" | "pasMinutes">, jours: number): { readonly tranches: number; readonly calcules: number } | null {
+  const pas = p.pasMinutes / 60;
+  const tranches = Math.max(1, Math.round((p.a - p.de) / pas));
+  const calcules = Math.ceil(jours / p.pasJours);
+  return calcules * tranches > MAX_INSTANTS_ANALYSE ? null : { tranches, calcules };
+}
+
 /**
  * Instants de la période où le soleil est levé. Les jours calculés sont le premier, puis tous les `pasJours` ; chacun
  * pèse le nombre de jours qu'il représente (le dernier peut en représenter moins). `jours` = nombre de jours de la
  * période (pour une moyenne par jour).
  */
 export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly ok: true; readonly instants: readonly InstantAnalyse[]; readonly jours: number; readonly calcules: number } | { readonly ok: false; readonly refus: RefusPeriode } {
-  if (!dateValide(l.annee, p.du) || !dateValide(l.annee, p.au)) return { ok: false, refus: "dates" };
+  const calendrier = calendrierAnalyse(p, l.annee);
+  if (!calendrier) return { ok: false, refus: "dates" };
   if (!(p.de >= 0 && p.a <= 24 && p.de < p.a)) return { ok: false, refus: "heures" };
-  if (!(Number.isInteger(p.pasJours) && p.pasJours >= 1 && p.pasJours <= 31 && p.pasMinutes >= 5 && p.pasMinutes <= 60)) return { ok: false, refus: "pas" };
-  const n = joursAnnee(l.annee);
-  const r0 = rangDuJour(l.annee, p.du.mois, p.du.jour);
-  const r1 = rangDuJour(l.annee, p.au.mois, p.au.jour);
-  const jours = r1 >= r0 ? r1 - r0 + 1 : n - r0 + 1 + r1;
-  const pas = p.pasMinutes / 60;
-  const tranches = Math.max(1, Math.round((p.a - p.de) / pas));
-  const calcules = Math.ceil(jours / p.pasJours);
-  if (calcules * tranches > MAX_INSTANTS_ANALYSE) return { ok: false, refus: "trop" };
+  if (!pasPeriodeValides(p)) return { ok: false, refus: "pas" };
+  const { premier, dansAnnee, jours } = calendrier;
+  const decoupage = decouperInstantsAnalyse(p, jours);
+  if (!decoupage) return { ok: false, refus: "trop" };
+  const { tranches, calcules } = decoupage;
   const instants: InstantAnalyse[] = [];
   for (let k = 0; k < calcules; k++) {
-    const rang = ((r0 - 1 + k * p.pasJours) % n) + 1;
+    const rang = ((premier - 1 + k * p.pasJours) % dansAnnee) + 1;
     const poids = Math.min(p.pasJours, jours - k * p.pasJours);
     const { mois, jour } = dateDuRang(l.annee, rang);
     const decalage = l.decalage ? l.decalage(mois, jour) : null;

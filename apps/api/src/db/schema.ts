@@ -1182,7 +1182,16 @@ export type StudioObservationGravite = "bloquante" | "majeure" | "mineure" | "in
 /** Pièce justificative d'une observation : contenu dans `volumes` (identifiant = SHA-256). */
 export interface StudioObservationPiece { name: string; mime: string; size: number; sha256: string }
 /** Référence BCF reçue : identifiant du sujet dans SON contexte d'origine (projet BCF, fichier), jamais l'identité interne. */
-export interface StudioObservationBcfRef { guid: string; contexte: string; fichierSha256: string; importeLe: string }
+export interface StudioObservationBcfRef {
+  guid: string; contexte: string; fichierSha256: string; importeLe: string;
+  liaison?: {
+    version: 1;
+    vue: import("@parcours/atelier-model").BcfVueLiee;
+    provenance?: import("@parcours/atelier-model").BcfProvenance;
+    inconnus: string[];
+    motif?: "revision_non_prouvee" | "revision_differente";
+  };
+}
 
 /** Modes de l'espace de travail Studio cités comme contexte de vue d'une observation (E.2-02). */
 export type StudioObservationVueMode = "plan" | "3d" | "feuille" | "quantites" | "exigences" | "revue";

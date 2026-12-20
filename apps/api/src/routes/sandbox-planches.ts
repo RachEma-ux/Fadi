@@ -39,6 +39,7 @@ import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
+import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
 export const LIMITE_PLANCHE = "8mb";
@@ -64,6 +65,7 @@ sandboxPlanchesRouter.use(requireAuth);
 sandboxPlanchesRouter.use(prive);
 sandboxPlanchesRouter.use(express.json({ limit: LIMITE_PLANCHE }));
 sandboxPlanchesRouter.use(sandboxEditionsFeuillesRouter);
+sandboxPlanchesRouter.use(emissionsC5);
 
 const introuvable = (res: Response) => void res.status(404).json({ error: "not_found", message: "Planche introuvable." });
 

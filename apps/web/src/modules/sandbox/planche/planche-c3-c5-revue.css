@@ -1,0 +1,4 @@
+.c5-revue label { display: block; margin-top: 12px; }
+.c5-revue input, .c5-revue select { min-height: 44px; max-width: 100%; }
+.c5-revue h4 svg { width: 20px; height: 20px; vertical-align: middle; }
+.c5-revue section > div span { min-width: 0; overflow-wrap: anywhere; }

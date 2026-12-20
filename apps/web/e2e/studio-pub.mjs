@@ -4,19 +4,21 @@
  *     nouvelle révision, annotation sans écriture du modèle ;
  *   - IF-008 / EX-077 : résultats quantitatifs traçables ;
  *   - IF-010 / EX-084 : observation avec catégorie, gravité, pièce justificative (téléchargée, empreinte vérifiée),
- *     identité propre distincte de la note ; BCF exporté puis réimporté (même contexte : reconnu ; autre contexte :
- *     observation distincte) ;
+ *     identité propre distincte de la note ; BCF exporté puis réimporté : l'aller-retour de notre propre export est
+ *     idempotent (observation d'origine reconnue, rien créé, nombre de sujets constant sur 3 cycles ; décision du
+ *     coordinateur du 20.12 sur #829) ; un BCF d'un autre contexte crée une observation distincte, avec sa référence ;
  *   - IF-009 : publication refusée pour une observation bloquante ouverte, admise une fois l'observation dérogée ;
  *   - EX-074 / EX-076 : dossier de conception (feuille 2D + vue de coupe) publié, approuvé, diffusé ; présentation
  *     « synchronisée » non fondée refusée ;
  *   - TEST-011 : annuler / rétablir après diffusion : aucune perte de publication (fichiers et empreintes identiques) ;
  *   - REC-E-03 : contrôle → écart → correction → nouveau contrôle satisfait → observation clôturée → approbation →
  *     diffusion, sur une même étude.
- *   BASE_URL=http://localhost:3001 node apps/web/e2e/studio-pub.mjs
+ *   BASE_URL=http://localhost:3001 NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { inviterEtAccepter } from './lib-invitations.mjs';
 import { inscrire } from "./lib-inscription.mjs";
+import { studioExporterBcf, studioSujetsBcf } from "@parcours/atelier-model";
 
 const BASE = (process.env.BASE_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 let failures = 0;
@@ -109,9 +111,19 @@ check('IF-010 : pièce justificative téléchargée, empreinte vérifiée', piec
 const bcf = await owner('GET', `${V}/observations/bcf`, undefined, true);
 check('IF-010 : export BCF (.bcfzip) servi', bcf.status === 200 && bcf.bytes.subarray(0, 2).toString() === 'PK' && bcf.headers.get('x-studio-bcf-topics') === '1');
 const imp1 = await owner('POST', `${V}/observations/bcf`, { fichierBase64: bcf.bytes.toString('base64') });
-check('IF-010 : réimport de notre propre export → sujet nouveau dans ce contexte, identité interne distincte (jamais assimilée)', imp1.status === 200 && imp1.body.crees.length === 1 && imp1.body.crees[0].issueId !== obs.body.issueId, short(imp1.body));
-const imp2 = await owner('POST', `${V}/observations/bcf`, { fichierBase64: bcf.bytes.toString('base64') });
-check('IF-010 [−] : même BCF-ID, même contexte → reconnu, rien recréé ni réécrit', imp2.status === 200 && imp2.body.crees.length === 0 && imp2.body.reconnus.length === 1, short(imp2.body));
+check('IF-010 : réimport de notre propre export → observation d\'origine reconnue, rien créé (aller-retour idempotent)', imp1.status === 200 && imp1.body.crees.length === 0 && imp1.body.reconnus.length === 1 && imp1.body.reconnus[0].issueId === obs.body.issueId, short(imp1.body));
+const sujets = [];
+for (let cycle = 0; cycle < 3; cycle++) {
+  const exp = await owner('GET', `${V}/observations/bcf`, undefined, true);
+  const r = await owner('POST', `${V}/observations/bcf`, { fichierBase64: exp.bytes.toString('base64') });
+  sujets.push(`${exp.headers.get('x-studio-bcf-topics')}/${r.body?.crees?.length}`);
+}
+check('IF-010 [−] : 3 cycles export → réimport de notre ZIP : nombre de sujets constant, aucune création', sujets.every((x) => x === '1/0'), sujets.join(' '));
+const externe = Buffer.from(studioExporterBcf(studioSujetsBcf([{ issueId: 'partenaire-1', titre: 'Retour partenaire', description: 'Constat tiers', statut: 'Open', categorie: 'coordination', gravite: 'mineure', creeLe: '2026-10-25T08:00:00.000Z', auteur: 'partenaire@x', responsable: null, objets: [], journal: [] }]), { id: 'projet-partenaire', nom: 'Partenaire' })).toString('base64');
+const imp2 = await owner('POST', `${V}/observations/bcf`, { fichierBase64: externe });
+check('IF-010 : BCF d\'un autre contexte → observation distincte créée, jamais assimilée', imp2.status === 200 && imp2.body.crees.length === 1 && imp2.body.crees[0].issueId !== obs.body.issueId, short(imp2.body));
+const imp3 = await owner('POST', `${V}/observations/bcf`, { fichierBase64: externe });
+check('IF-010 [−] : même BCF-ID, même contexte → reconnu, rien recréé ni réécrit', imp3.status === 200 && imp3.body.crees.length === 0 && imp3.body.reconnus.length === 1, short(imp3.body));
 const listeObs = (await owner('GET', `${V}/observations`)).body.observations;
 check('EX-084 : la note d\'origine reste un commentaire, l\'observation porte son identité et ses références BCF', listeObs.length === 2 && listeObs.every((o) => o.issueId !== o.id) && listeObs.some((o) => o.bcfRefs?.length === 1));
 
