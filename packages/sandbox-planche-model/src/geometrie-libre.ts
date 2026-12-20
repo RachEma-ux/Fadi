@@ -949,6 +949,70 @@ class Travail {
     return o && !this.sales.has(c) ? o : versContexte(c);
   }
 
+  /** Un ID réattribué ne ressuscite ni le mur supprimé ni son classement.
+   * Une mise en groupe conserve l’occurrence annotée, même loin de la racine. */
+  private suivreMetre(apres: Modele): Modele {
+    const avant = this.modele;
+    const a = apres.annotations;
+    if (!a) return apres;
+    let annotations = a;
+    if (a.murs) {
+      // Ne visiter les définitions qu’en présence de murs hors racine.
+      const presents = (m: Modele) => {
+        let ids: Set<Id> | undefined;
+        return (id: Id) => {
+          if (m.racine.occurrences[id]) return true;
+          if (!ids) {
+            ids = new Set<Id>();
+            const visites = new Set<Id>();
+            const file = [m.racine];
+            for (const contexte of file) for (const o of Object.values(contexte.occurrences)) {
+              ids.add(o.id);
+              const d = m.definitions[o.definition];
+              if (d && !visites.has(d.id)) {
+                visites.add(d.id);
+                file.push(d.contenu);
+              }
+            }
+          }
+          return ids.has(id);
+        };
+      };
+      const vivant = presents(apres);
+      const precedent = presents(avant);
+      let murs: typeof this.annotations.murs | undefined;
+      for (const w of Object.values(a.murs)) {
+        if (!w.occurrence || avant.annotations?.murs?.[w.id]?.occurrence !== w.occurrence ||
+            vivant(w.occurrence) === precedent(w.occurrence)) continue;
+        // Conserver le support des appareils orphelins. Comme lors d’une scission,
+        // une occurrence vide indique que le mur n’a pas de groupe posé.
+        murs ??= { ...a.murs };
+        murs[w.id] = Object.freeze({ ...w, occurrence: "" });
+      }
+      if (murs) annotations = { ...annotations, murs: Object.freeze(murs) };
+    }
+    const d = a.classementMetre;
+    if (d?.affectations.length) {
+      const existe = (m: Modele, chemin: readonly Id[]) => {
+        let c = m.racine;
+        for (const id of chemin) {
+          const o = c.occurrences[id];
+          const def = o && m.definitions[o.definition];
+          if (!def) return false;
+          c = def.contenu;
+        }
+        return true;
+      };
+      const affectations = d.affectations.map(lien => lien.orpheline ||
+        d !== avant.annotations?.classementMetre || existe(apres, lien.chemin) === existe(avant, lien.chemin)
+        ? lien : Object.freeze({ ...lien, orpheline: true as const }));
+      if (affectations.some((x, i) => x !== d.affectations[i])) {
+        annotations = { ...annotations, classementMetre: Object.freeze({ ...d, affectations: Object.freeze(affectations) }) };
+      }
+    }
+    return annotations === a ? apres : Object.freeze({ ...apres, annotations: Object.freeze(annotations) });
+  }
+
   fermer(): Modele {
     const definitions: Record<Id, Definition> = {};
     // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
@@ -964,7 +1028,7 @@ class Travail {
           : Object.freeze({ id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
     }
     const base = { racine: this.figer(this.racine), definitions: Object.freeze(definitions), prochainId: this.prochain };
-    if (!this.annotationsSales) return suivreAnnotations(this.modele, Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base));
+    if (!this.annotationsSales) return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base)));
     const a = this.annotations;
     const annotations: Annotations = Object.freeze({
       guides: Object.freeze({ ...a.guides }),
@@ -1011,7 +1075,7 @@ class Travail {
       ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
       ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}),
     });
-    return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
+    return suivreAnnotations(this.modele, this.suivreMetre(Object.freeze({ ...base, annotations })));
   }
 
   /** Efface les annotations dont l'identifiant est donné (ids géométriques ignorés). */

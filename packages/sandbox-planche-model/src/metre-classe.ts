@@ -21,6 +21,8 @@ export interface RegleMetreClasse {
   readonly active: boolean;
 }
 export interface AffectationMetreClasse {
+  /** L’ancien chemin est conservé pour le détachement, jamais pour une nouvelle occurrence. */
+  readonly orpheline?: true;
   readonly chemin: readonly Id[];
   readonly categorieId: Id;
 }
@@ -70,7 +72,7 @@ export function estClassementMetre(v: unknown): v is ClassementMetre {
   }
   const chemins = new Set<string>();
   for (const a of v.affectations) {
-    if (!objet(a) || !ferme(a, ["chemin", "categorieId"]) ||
+    if (!objet(a) || !ferme(a, ["chemin", "categorieId", "orpheline"]) || (a.orpheline !== undefined && a.orpheline !== true) ||
         !Array.isArray(a.chemin) || a.chemin.length < 1 || a.chemin.length > 32 ||
         !Array.from(a.chemin).every(identifiant) || !identifiant(a.categorieId) || !ids.has(a.categorieId)) return false;
     const cle = JSON.stringify(a.chemin);
@@ -124,7 +126,7 @@ export function preparerReglesMetre(m: Modele, portee: PorteeMetre): ApercuRegle
   const inv = inventorierOccurrencesMetrees(m, portee);
   if (!inv.ok) return inv;
   const d = classementMetre(m);
-  const fixes = new Set(d.affectations.map(a => cleChemin(a.chemin)));
+  const fixes = new Set(d.affectations.filter(a => !a.orpheline).map(a => cleChemin(a.chemin)));
   const actives = d.regles.filter(r => r.active).map(r => ({ r, recherche: normaliser(r.valeur) }));
   if (actives.length * inv.objets.length > 200_000) return { ok: false, motif: "budget_metres_depasse" };
   const propositions: AffectationMetreClasse[] = [];
@@ -143,7 +145,9 @@ export function confirmerReglesMetre(m: Modele, apercu: ApercuReglesMetre): Mode
   const verifie = preparerReglesMetre(m, apercu.portee);
   if (!verifie.ok || JSON.stringify(verifie.propositions) !== JSON.stringify(apercu.propositions)) return null;
   const d = classementMetre(m);
-  return ecrireClassementMetre(m, { ...d, affectations: [...d.affectations, ...verifie.propositions] });
+  const reprises = new Set(verifie.propositions.map(a => cleChemin(a.chemin)));
+  const conservees = d.affectations.filter(a => !a.orpheline || !reprises.has(cleChemin(a.chemin)));
+  return ecrireClassementMetre(m, { ...d, affectations: [...conservees, ...verifie.propositions] });
 }
 
 /** Édition explicite sur des chemins encore présents dans la portée. L'annulation utilise le résultat natif. */
@@ -244,7 +248,7 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
   if (!inv.ok) return inv;
   const d = classementMetre(m);
   const categories = new Map(d.categories.map(c => [c.id, c]));
-  const affectations = new Map(d.affectations.map(a => [cleChemin(a.chemin), a.categorieId]));
+  const affectations = new Map(d.affectations.filter(a => !a.orpheline).map(a => [cleChemin(a.chemin), a.categorieId]));
   // La sélection filtre le rendu, pas les conflits du classement persistant.
   const global = portee.portee === "tout" ? inv : inventorierOccurrencesMetrees(m, { portee: "tout" });
   if (!global.ok) return global;
@@ -299,7 +303,7 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
   });
   return {
     ok: true, lots, nonClasses: { chemins: nonClasses.map(o => o.chemin), parUnite },
-    orphelins: portee.portee === "tout" ? d.affectations.filter(a => !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
+    orphelins: portee.portee === "tout" ? d.affectations.filter(a => a.orpheline || !objets.has(cleChemin(a.chemin))).map(a => a.chemin) : [],
     geometrieNue: inv.geometrieNue,
   };
 }

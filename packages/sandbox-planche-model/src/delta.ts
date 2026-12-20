@@ -236,6 +236,8 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
   if (delta.annotations) {
     const an = { ...(m.annotations ?? annotationsVides()) } as Record<string, unknown>;
     for (const k of CLES_ANNOTATIONS) an[k] = appliquerTable((m.annotations?.[k] ?? {}) as Readonly<Record<Id, unknown>>, delta.annotations[k] as DeltaTable<unknown> | undefined) ?? {};
+    // Un delta de classement ou de mur ne crée pas une table de scènes absente.
+    if (!m.annotations?.scenes && !delta.annotations.scenes) delete an["scenes"];
     // Table facultative (D-196) : absente plutôt que vide, comme la produit le noyau.
     if (Object.keys(an["extrusions"] as object).length === 0) delete an["extrusions"];
     if (an["pieces"] !== undefined && Object.keys(an["pieces"] as object).length === 0) delete an["pieces"];
