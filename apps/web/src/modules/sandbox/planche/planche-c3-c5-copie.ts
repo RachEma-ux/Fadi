@@ -41,26 +41,58 @@ export function relireCopieC5(c:CopieC5|undefined,cle:string,maintenant:number){
 // avant le premier await de la purge, y compris si IndexedDB échoue ou reste bloquée.
 const marque=(cle:string)=>"fadi.c5.copie."+cle;
 const interdites=new Set<string>();
+// Seul un accord positif concordant dans les deux magasins autorise la lecture.
+// Cache Storage ne contient ni dessin ni jeton, seulement le nonce de cette sauvegarde.
+const accords=async()=>caches.open("fadi-consultations-accords-c5");
+const adresse=(cle:string)=>"/.accord-c5/"+encodeURIComponent(cle);
+export class DoubleEchecC5 extends Error {}
+
 export function eligibleC5(c:CopieC5){
   try{return !!c.autorisation&&!interdites.has(c.cle)&&localStorage.getItem(marque(c.cle))===c.autorisation;}
   catch{return false;}
 }
 export function interdireC5(cle:string){
   interdites.add(cle);
-  try{localStorage.removeItem(marque(cle));}catch{/* La suppression physique reste nécessaire. */}
+  try{
+    localStorage.removeItem(marque(cle));
+    return localStorage.getItem(marque(cle))===null;
+  }catch{return false;}
 }
 export async function conserverC5(c:CopieC5){
   const autorisation=crypto.randomUUID();
   localStorage.setItem(marque(c.cle),autorisation);
   interdites.delete(c.cle);
   const copie={...c,autorisation};
+  const cache=await accords();
+  if(!eligibleC5(copie))throw Error();
+  await cache.put(adresse(c.cle),new Response(autorisation));
+  if(!eligibleC5(copie))throw Error();
   await stockageC5(c.cle,copie);
   if(!eligibleC5(copie))throw Error();
 }
 
 /** Une seule transaction par opération, résolue après validation par IndexedDB. */
-export function stockageC5(cle:string,action:"lire"|"effacer"|CopieC5):Promise<CopieC5|undefined>{
-  if(action==="effacer")interdireC5(cle);
+export async function stockageC5(cle:string,action:"lire"|"effacer"|CopieC5):Promise<CopieC5|undefined>{
+  if(action==="effacer"){
+    const retire=interdireC5(cle);
+    // Invalider l’accord indépendamment de la transaction IndexedDB.
+    const [accord,disque]=await Promise.allSettled([
+      accords().then(cache=>cache.delete(adresse(cle))),transactionC5(cle,action),
+    ]);
+    if(disque.status==="rejected"){
+      if(!retire)throw new DoubleEchecC5();
+      throw Error();
+    }
+    if(accord.status==="rejected"&&!retire)throw Error();
+    return;
+  }
+  const copie=await transactionC5(cle,action);
+  if(!copie||!eligibleC5(copie))return;
+  const preuve=await (await accords()).match(adresse(cle));
+  return preuve?.ok&&await preuve.text()===copie.autorisation&&eligibleC5(copie)?copie:undefined;
+}
+
+function transactionC5(cle:string,action:"lire"|"effacer"|CopieC5):Promise<CopieC5|undefined>{
   return new Promise((resolve,reject)=>{
     const ouverture=indexedDB.open("fadi-consultations-c5",1);
     ouverture.onupgradeneeded=()=>ouverture.result.createObjectStore("copies");

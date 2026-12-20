@@ -94,7 +94,7 @@ export function SurfacesK2C5({modele,id,echange}:{modele:Modele;id?:string;
   echange?:{brut:unknown;droits:DroitsReferencesContrat<ReferenceModele>}}){
   const capture=id&&echange?surfacesK2C5(echange.brut,
     {origine:"planche",id,revision:empreintePlanche(modele)},echange.droits):null;
-  if(!capture?.lignes.length)return <p>Non évaluée, aucune capture K2 accessible pour cette révision.</p>;
+  if(!capture)return <p>Non évaluée, aucune capture K2 accessible pour cette révision.</p>;
   return <section data-c5-k2><p>Surface des faces · K2 / F11</p>
     {capture.lignes.map(l=><p key={l.cle}><span translate="no">{l.nom||l.cle}</span> · {valeur(l.faces,"m²")}</p>)}
     <strong>{valeur(capture.total.faces,"m²")}</strong>

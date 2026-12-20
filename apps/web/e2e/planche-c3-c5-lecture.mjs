@@ -221,6 +221,51 @@ try{
     assert.equal(await panneau.count(),0);
     refus=false;
     await page.context().setOffline(false);
+    // Les deux anciens supports restent lisibles mais refusent toute suppression,
+    // même après un nouveau chargement. Le refus doit survivre à la perte du contexte JS.
+    await enregistrer();
+    const bloquer=()=>{
+      if(!sessionStorage.getItem("double-echec"))return;
+      const supprimer=IDBObjectStore.prototype.delete,retirer=Storage.prototype.removeItem;
+      IDBObjectStore.prototype.delete=function(cle){
+        if(this.name==="copies"){this.transaction.abort();return;}
+        return supprimer.call(this,cle);
+      };
+      Storage.prototype.removeItem=function(cle){
+        if(this===localStorage&&cle.startsWith("fadi.c5.copie."))throw new DOMException("Suppression refusée","SecurityError");
+        return retirer.call(this,cle);
+      };
+    };
+    await page.addInitScript(bloquer);
+    await page.evaluate(()=>sessionStorage.setItem("double-echec","1"));
+    await page.evaluate(bloquer);
+    refus=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+    const alerte=page.locator('[data-purge-c5="double-echec"] [role=alert]');
+    await alerte.waitFor();
+    assert.match(await alerte.innerText(),/marqueur local|local marker/);
+    await page.context().setOffline(true);
+    await page.reload();
+    await alerte.waitFor();
+    assert.equal(await panneau.count(),0);
+    const ancien=await page.evaluate(async()=>{
+      const copie=await new Promise((resolve,reject)=>{
+        const ouverture=indexedDB.open("fadi-consultations-c5",1);
+        ouverture.onerror=()=>reject(ouverture.error);
+        ouverture.onsuccess=()=>{
+          const db=ouverture.result;
+          const req=db.transaction("copies").objectStore("copies").getAll();
+          req.onsuccess=()=>resolve(req.result[0]);
+          req.onerror=()=>reject(req.error);
+          db.close();
+        };
+      });
+      return !!copie?.autorisation&&localStorage.getItem("fadi.c5.copie."+copie.cle)===copie.autorisation;
+    });
+    assert(ancien,"La copie et son ancien marqueur doivent encore être présents");
+    await page.evaluate(()=>sessionStorage.removeItem("double-echec"));
+    refus=false;
+    await page.context().setOffline(false);
     await page.clock.install({time:new Date(date)});
     await enregistrer();
     await page.context().setOffline(true);

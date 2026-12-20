@@ -51,3 +51,12 @@ it("K2 ne lit que le métré F11 de la révision autorisée par les deux parties
   expect(surfacesK2C5(brut,{...ref,revision:"autre"},droits)).toBeNull();
   expect(surfacesK2C5({...brut,metres:[]},ref,droits)).toBeNull();
 });
+
+it("K2 distingue une capture autorisée vide d’une capture absente",()=>{
+  const vide=modeleVide();
+  const ref:ReferenceModele={origine:"planche",id:"p",revision:empreintePlanche(vide)};
+  const brut={format:FORMAT_K2,modele:ref,variantes:[],metres:[{origine:"planche.f11",modele:ref,unites:UNITES_F11_K2,mesure:metre(vide,{portee:"tout"})}]};
+  const droits={auteur:()=>ref,destinataire:()=>ref};
+  expect(surfacesK2C5(brut,ref,droits)).toMatchObject({lignes:[],total:{faces:0}});
+  expect(surfacesK2C5(undefined,ref,droits)).toBeNull();
+});

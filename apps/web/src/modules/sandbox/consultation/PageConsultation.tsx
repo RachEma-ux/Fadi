@@ -133,6 +133,7 @@ function Lecture({jeton}:{jeton:string}){
   if (etat.genre === "indisponible")
     return (
       <main className="consultation consultation-attente" data-consultation="indisponible" data-purge-c5={purge}>
+        {purge==="double-echec"&&<p role="alert">La copie et son marqueur local n’ont pas pu être supprimés. La lecture est bloquée.</p>}
         {purge==="echec"&&<p role="alert">La copie locale est bloquée. Sa suppression a échoué.</p>}
         <h1>{t("consultation.indisponible")}</h1>
         <p>{t("consultation.indisponible.aide")}</p>

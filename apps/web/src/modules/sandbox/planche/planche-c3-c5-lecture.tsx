@@ -3,14 +3,14 @@ import {entreeCommande} from "@parcours/sandbox-planche-model";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
 import {LOCALE} from "../../../lib/i18n";
 import {ErreurConsultation,lireConsultation} from "./consultations-client";
-import {conserverC5,eligibleC5,interdireC5,cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,type CopieC5} from "./planche-c3-c5-copie";
+import {DoubleEchecC5,conserverC5,eligibleC5,interdireC5,cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,type CopieC5} from "./planche-c3-c5-copie";
 import "./planche-c3-consultation.css";
 
 type Etat={genre:"chargement"}|{genre:"indisponible"}|({genre:"pret";locale:boolean;presente:boolean}&CopieC5);
 
 export function useLectureC5(jeton:string){
   const [etat,poser]=useState<Etat>({genre:"chargement"});
-  const [purge,setPurge]=useState<"attente"|"terminee"|"echec"|null>(null);
+  const [purge,setPurge]=useState<"attente"|"terminee"|"echec"|"double-echec"|null>(null);
   const [erreur,signaler]=useState(false);
   const [occupe,attendre]=useState(false);
   const generation=useRef(0);
@@ -49,13 +49,12 @@ export function useLectureC5(jeton:string){
       if(!copie){
         poser({genre:"indisponible"});
         if(cle){
-          interdireC5(cle);
           setPurge("attente");
           diffusion?.postMessage({cle,refus:true});
           try{
             await stockageC5(cle,"effacer");
             if(actuel())setPurge("terminee");
-          }catch{if(actuel())setPurge("echec");}
+          }catch(e){if(actuel())setPurge(e instanceof DoubleEchecC5?"double-echec":"echec");}
         }
         return;
       }
