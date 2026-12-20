@@ -35,6 +35,7 @@
 "Trémie {0}": "Slab opening {0}",
 "Trémie non évaluée": "Slab opening not assessed",
 "Aucune trémie attestée dans les dalles admissibles.": "No confirmed openings in the eligible slabs.",
+"Les données retenues n’ont pas pu être relues.": "The selected data could not be read again.",
 "Les ouvertures restent liées à leurs dalles.": "Openings remain linked to their slabs.",
 "{0} mur(s) · {1} trémie(s) · {2} gaine(s)": "{0} wall(s) · {1} opening(s) · {2} shaft(s)",
 "Confirmer les liens": "Confirm links",

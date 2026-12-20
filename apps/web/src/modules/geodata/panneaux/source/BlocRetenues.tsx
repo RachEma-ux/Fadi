@@ -19,6 +19,7 @@ export interface LigneRetenue {
   readonly nature?: string | null;
   readonly dateLecture?: string | null;
   readonly resolution?: string | null;
+  /** Libellés d'usage et états construits par l'interface : traduisibles (pas une donnée reçue). */
   readonly droits?: string | null;
   readonly limites?: string | null;
 }
@@ -70,7 +71,7 @@ function DonneeRetenue({ ligne, onRetirer, onRetrouverFiche }: {
       {/* Une information absente reste visible : « non évaluée » (rien n'est inventé ni masqué). */}
       <dl className="gd-source-retenue-details">
         {details.map(([libelle, valeur]) => <div key={libelle}>
-          <dt>{libelle}</dt>{valeur ? <dd translate="no">{valeur}</dd> : <dd>non évaluée</dd>}
+          <dt>{libelle}</dt>{valeur ? <dd translate={libelle === "Droits par usage" ? undefined : "no"}>{valeur}</dd> : <dd>non évaluée</dd>}
         </div>)}
       </dl>
     </div>

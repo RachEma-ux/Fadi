@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import en from "../../../../lib/i18n/en.json";
+import { Traducteur } from "../../../../lib/i18n/traduire";
 import type { RetenueSourceRecue } from "../../client";
 import {
   MOTIFS_RETENUE, ajouterReference, cleReferenceSource, couchesRetenuesLisibles, ligneRetenue, retirerReference, sourcesRetenues,
@@ -19,6 +20,13 @@ const source: RetenueSourceRecue = {
 describe("Données retenues de Source (SRC-5b)", () => {
   it("donne un motif traduit pour chaque code reçu du serveur", () => {
     for (const texte of Object.values(MOTIFS_RETENUE)) expect((en as Record<string, string>)[texte]).toBeTruthy();
+  });
+
+  it("traduit les droits par usage construits par l'interface", () => {
+    const l = ligneRetenue({ ...couche("consultable"), droits: { consultation: "autorise", stockage: "refuse" } as RetenueSourceRecue["droits"] });
+    const t = new Traducteur(en as Record<string, string>);
+    const anglais = t.traduire(l.droits!);
+    expect(anglais).not.toMatch(/autorisé|refusé|non qualifié|Consultation :/);
   });
 
   it("ne présente que les couches consultables ou obsolètes, jamais une source documentaire ni une version retirée", () => {

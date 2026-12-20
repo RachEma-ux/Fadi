@@ -64,9 +64,11 @@ describe("Bloc Données retenues", () => {
     expect(html).toMatch(/aria-labelledby="([^\s"]+) ([^\s"]+)"[^>]*data-gd-source-retirer/);
     expect(html).toContain(">Retirer</span><svg");
     for (const valeur of [publiee.titre, publiee.fournisseur, publiee.version, publiee.dateLecture, publiee.territoire,
-      publiee.periode, publiee.nature, publiee.resolution, publiee.droits, publiee.limites]) {
+      publiee.periode, publiee.nature, publiee.resolution, publiee.limites]) {
       expect(html).toContain(`translate="no">${valeur}<`);
     }
+    // Les droits par usage sont des libellés de l'interface : traduisibles.
+    expect(html).toContain(`<dd>${publiee.droits}</dd>`);
     expect(html).not.toContain("<a ");
   });
 

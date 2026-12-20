@@ -484,12 +484,15 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [chemin, couchesNiveau, paysListe, paysCourant, couchesConnues]);
   // Zone archivée ou inconnue (adresse d'un autre espace) : le filtre est retiré une fois les zones lues.
   useEffect(() => { if (zoneFiltre && zonesLues && !zoneActive) { setZoneFiltre(null); setAnnonce("Zone d'étude introuvable : filtre de zone retiré."); } }, [zoneFiltre, zonesLues, zoneActive]);
-  const cleCouchesVectorielles = [...vectorielles].sort().join(",");
+  // Filtre de zone : aussi les couches vectorielles que seule la présentation Carte de Source affiche (jamais écrites
+  // dans la composition native) ; une couche sans entrée de filtre serait montrée sans restriction.
+  const vectoriellesAffichees = useMemo(() => new Set([...vectorielles, ...compositionAffichee.couches.map((k) => k.coucheId).filter((id) => !rasters.has(id))]), [vectorielles, compositionAffichee, rasters]);
+  const cleCouchesVectorielles = [...vectoriellesAffichees].sort().join(",");
   useEffect(() => {
     if (!zoneActive) { setCodesZone(null); return; }
     const zone = zoneActive.id;
     setCodesZone((c) => (c?.zone === zone ? c : { zone, couches: new Map() }));
-    for (const id of vectorielles) {
+    for (const id of vectoriellesAffichees) {
       api.codesZone(id, zone)
         .then((r) => setCodesZone((c) => (c?.zone === zone ? { zone, couches: new Map(c.couches).set(id, { codes: r.codes, tronque: r.tronque }) } : c)))
         .catch((e: unknown) => setCodesZone((c) => (c?.zone === zone ? { zone, couches: new Map(c.couches).set(id, { erreur: message(e) }) } : c)));
@@ -502,13 +505,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // Une couche dont les codes de la zone ne sont pas (encore) connus — calcul en cours ou échec — ne montre aucun objet :
     // jamais d'objet hors zone présenté comme filtré. La puce dit le calcul en cours ou l'échec.
     const parZone = new Map<string, string[]>();
-    for (const id of vectorielles) {
+    for (const id of vectoriellesAffichees) {
       const v = codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined;
       parZone.set(id, v && "codes" in v ? v.codes : []);
     }
     return combinerFiltres(base, parZone);
-  }, [filtres, chemin, couchesDuChemin, decoupage, zoneActive, codesZone, vectorielles]);
-  const etatsZone = zoneActive ? [...vectorielles].map((id) => (codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined)) : [];
+  }, [filtres, chemin, couchesDuChemin, decoupage, zoneActive, codesZone, vectoriellesAffichees]);
+  const etatsZone = zoneActive ? [...vectoriellesAffichees].map((id) => (codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined)) : [];
   const zonePartielle = etatsZone.some((v) => !!v && "codes" in v && v.tronque);
   const zoneEnCalcul = etatsZone.some((v) => !v);
   const zoneEchecs = etatsZone.filter((v) => !!v && "erreur" in v).length;

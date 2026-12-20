@@ -65,21 +65,27 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   const sourcesRet = useMemo(() => sourcesRetenues(listeRetenues), [listeRetenues]);
   const versionsRet = useMemo(() => versionsRetenues(listeRetenues), [listeRetenues]);
   const [couchesRetenuesRelues, setCouchesRetenuesRelues] = useState<CoucheRecue[]>([]);
+  // Échec de relecture d'une version retenue : signalé, avec une relecture (jamais confondu avec « aucune présentation »).
+  const [relectureEchouee, setRelectureEchouee] = useState(false);
+  const [relectureRetenues, relireRetenues] = useState(0);
   const cleVersionsRetenues = JSON.stringify(refsCouches);
   useEffect(() => {
     let vivant = true;
     const versions = [...new Set(refsCouches.map((r) => r.versionId))];
+    setRelectureEchouee(false);
     if (!versions.length) { setCouchesRetenuesRelues([]); return; }
+    let echec = false;
     // Chaque version retenue est relue explicitement, dans la portée du compte (jamais la plus récente à sa place).
-    Promise.all(versions.map((v) => api.catalogue("", v).then((r) => r.couches).catch(() => [] as CoucheRecue[])))
+    Promise.all(versions.map((v) => api.catalogue("", v).then((r) => r.couches).catch(() => { echec = true; return [] as CoucheRecue[]; })))
       .then((lots) => {
         if (!vivant) return;
         const voulues = new Set(refsCouches.map((r) => JSON.stringify([r.coucheId, r.versionId])));
         setCouchesRetenuesRelues(lots.flat().filter((c) => voulues.has(JSON.stringify([c.id, c.version.id]))));
+        setRelectureEchouee(echec);
       });
     return () => { vivant = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé sérialise les références lues.
-  }, [cleVersionsRetenues]);
+  }, [cleVersionsRetenues, relectureRetenues]);
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
   const modesPresentation = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
   const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
@@ -509,6 +515,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
       {selection.avis === "erreur" && <p role="alert" data-gd-source-retenues-avis>La sélection n’a pas été enregistrée. Réessayez.</p>}
     </div>
     <div className="gd-source-bloc" data-gd-source-bloc="presentation">
+      {relectureEchouee && <p role="alert" data-gd-source-retenues-relecture>Les données retenues n’ont pas pu être relues. <button type="button" onClick={() => relireRetenues((n) => n + 1)}>Relire</button></p>}
       <BlocPresentation modeActif={modeActif} modes={modesPresentation} choisirMode={choisirMode}
         note="Seules les données retenues consultables sont présentées.">
         {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>Les données retenues sont affichées sur la carte de Source.</p>}
