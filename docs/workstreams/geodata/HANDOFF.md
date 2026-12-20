@@ -16,6 +16,14 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
+  relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil
+  et 3D sont désactivés avec un motif fixe que le cahier recopie. Le scénario 10.2 attend `indisponible` pour le point
+  HCP sur une édition publiée après SRC-6c. Garde `scripts/validation/src-6b-essais.test.mjs` dans `test:scripts` :
+  quatre scénarios, rubriques obligatoires, verdicts en liste fermée, « non joué » sans preuve datée, liens existants,
+  motifs et mappage HCP alignés sur le code. Backlog SRC-6b.2 à .5 toujours bloqué (banc autorisé, porte Q). Prochaine
+  action : désigner et autoriser le banc, puis jouer les scénarios.
+
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
   retenable), chaque référence réévaluée à la lecture (consultable, instruction, indisponible, obsolète, révoquée, sans
