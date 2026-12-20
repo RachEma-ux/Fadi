@@ -74,7 +74,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
   const [adaptation, setAdaptation] = useState<{ etat: "chargement" } | { etat: "erreur"; message: string } | null>(null);
   const [courbes, setCourbes] = useState<{ visible: boolean; equidistance: number | null; opacite: number }>({ visible: false, equidistance: null, opacite: 0.9 });
   const [couvertures, setCouvertures] = useState(true);
-  const [point, setPoint] = useState<Etat<AltitudeRecue> | null>(null);
+  const [lecturePoint, setPoint] = useState<(Etat<AltitudeRecue> & { avantCatalogue?: boolean }) | null>(null);
   const [profil, setProfil] = useState<(Etat<ProfilRecu> & { ligne: [number, number][] }) | null>(null);
   const [survol, setSurvol] = useState<[number, number] | null>(null);
   const [tuiles, setTuiles] = useState<EtatTuilesTerrain>({ chargement: false, indisponibles: 0 });
@@ -99,17 +99,21 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     setPoint(null);
     setPointDemande(null);
   }, []);
-  const versionPoint = point?.etat === "ok" && point.recu.disponible ? point.recu.source.versionId : null;
+  const versionPoint = lecturePoint?.etat === "ok" && lecturePoint.recu.disponible ? lecturePoint.recu.source.versionId : null;
   const droitsPoint = jeux?.find(j => j.versionId === versionPoint)?.droits;
-  const calculVisibilite = jeux === null || droitsPoint?.calcul === "autorise";
+  // Filtrer dès le rendu : si les réponses arrivent ensemble, l’effet de disposition serait trop tardif
+  // pour empêcher le montage de Visibilite. Après le catalogue, un clic peut viser un autre jeu que le centre.
+  const incompatible = jeux !== null && versionPoint !== null && (droitsPoint?.consultation !== "autorise"
+    || (lecturePoint?.avantCatalogue === true && versionPoint !== versionId));
+  const point = incompatible ? null : lecturePoint;
+  const calculVisibilite = droitsPoint?.calcul === "autorise";
   // Le jeu peut changer par sélection manuelle ou en suivant la vue.
   const fondCourant = useRef(versionId);
   useLayoutEffect(() => {
     const precedent = fondCourant.current;
     fondCourant.current = versionId;
     // Un catalogue vide peut arriver sans changement de fond (null vers null).
-    if (jeux !== null && ((!jeux.length && point?.etat !== "erreur")
-      || (versionPoint && droitsPoint?.consultation !== "autorise"))) {
+    if (incompatible || (jeux?.length === 0 && point?.etat !== "erreur")) {
       invaliderPoint();
       return;
     }
@@ -119,7 +123,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     if (precedent === null && point?.etat === "ok" && point.recu.disponible
       && point.recu.source.versionId === versionId) return;
     invaliderPoint();
-  }, [versionId, point, jeux, versionPoint, droitsPoint, invaliderPoint]);
+  }, [versionId, point, jeux, incompatible, invaliderPoint]);
 
   const charger = useCallback(async (p: ProduitTerrain) => {
     setErreur(null);
@@ -226,7 +230,7 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
         invaliderPoint();
         return;
       }
-      setPoint({ etat: "ok", recu });
+      setPoint({ etat: "ok", recu, avantCatalogue: jeux === null });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
   const tracerProfil = async (ligne: [number, number][]) => {
@@ -490,7 +494,7 @@ export function PanneauTerrain({ t, outil, onOutil, onCentrer, vue, zoneEtude, z
           )}
         </section>
       )}
-      {t.point?.etat === "ok" && t.point.recu.disponible && t.point.recu.source.produit === "MNT" &&
+      {t.jeux !== null && t.point?.etat === "ok" && t.point.recu.disponible && t.point.recu.source.produit === "MNT" &&
         (t.calculVisibilite ? <Visibilite key={JSON.stringify([t.point.recu.source.versionId, t.point.recu.lon, t.point.recu.lat])} point={t.point.recu} />
           : <p className="gd-alerte" role="status" data-gd-visibilite-droits>Visibilité non évaluée. Le calcul n’est pas autorisé pour cette source.</p>)}
       {t.profil && (
