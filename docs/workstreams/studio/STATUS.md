@@ -34,7 +34,7 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 
 Le Portfolio se trouve dans la vue d’ensemble du Parcours après les Documents de base. La réception distingue la qualification K4 et K5. L’historique garde le numéro de version demandé et relit les preuves et les droits de chaque source. Une famille sans autorité reste non évaluée avec son motif. Une source retirée ne fournit plus ses conclusions ni son adresse.
 
-L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio est remise séparément pour l’attribution du numéro. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
+L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio porte le numéro 0069, attribué à l’intégration. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
 
 La recette locale `parcours-portfolio.mjs` passe ses sept scénarios Chromium avec des services synthétiques, en FR à 1 280 et 390 px et en EN à 390 px. Elle contrôle notamment le conflit et le retrait du droit d’édition. Les recettes Studio 05 et Terrain passent sur le même bundle.
 

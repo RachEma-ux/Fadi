@@ -34,7 +34,7 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 
 La fiche de lot fixe la forme unique `studio.parcours-handoff/1`, les relectures des droits auteur et destinataire et le choix explicite d’une étape existante. Le service Portfolio ne garde que les références et empreintes versionnées. La vérification d’accès à l’écriture est répétée sous les verrous natifs de projet et de participation. La lecture conserve la version demandée au retrait d’une source. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881142470)
 
-L’intégration attribue le numéro de la migration Portfolio avant le test de schéma et la recette API sur la cible DB-3. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. La preuve en base et l’inscription des recettes en CI suivent les créneaux d’intégration.
+La migration Portfolio porte le numéro 0069 (`apps/api/src/db/migrations/0069_portfolio_projet.sql`, attribué à l’intégration) ; le test de schéma et la recette API sur la cible DB-3 suivent. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. Les recettes `parcours-portfolio.mjs` et `studio-s02-s03.mjs` sont inscrites dans la tranche CI « parcours » ; la preuve en base suit les créneaux d’intégration.
 
 ## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
 

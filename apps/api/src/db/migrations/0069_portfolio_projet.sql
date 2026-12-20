@@ -1,4 +1,4 @@
--- P01 : versions privées du Portfolio. Numéro de migration à réserver lors de l'intégration.
+-- P01 : versions privées du Portfolio (0069, attribué à l'intégration).
 -- Le stock est distinct des décisions d'approbation. Aucun artefact ou texte de conclusion n'y est copié.
 CREATE TABLE portfolio_projet_versions (
   ordre bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
