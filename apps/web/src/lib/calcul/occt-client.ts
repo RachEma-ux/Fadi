@@ -55,7 +55,13 @@ export class ClientOcct<Reponse extends { id: number }> {
       }, options.delaiMs);
       this.attentes.set(id, { resoudre: resoudre as (v: unknown) => void, rejeter, minuteur });
       options.surAttente?.(id);
-      fil.postMessage({ ...demande, id, wasm: options.wasm?.() });
+      try {
+        fil.postMessage({ ...demande, id, wasm: options.wasm?.() });
+      } catch (e) {
+        // Demande non transmissible (ex. DataCloneError) : aucun minuteur ne reste armé pour la suivante (revue Codex C #837).
+        this.prendre(id);
+        rejeter(e);
+      }
     });
   }
 

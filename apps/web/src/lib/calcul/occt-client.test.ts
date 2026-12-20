@@ -80,4 +80,15 @@ describe("client OCCT", () => {
     await rejetAncien;
     await rejetNouveau;
   });
+  it("rejette une demande non transmissible sans laisser de minuteur armé (revue Codex C #837)", async () => {
+    vi.useFakeTimers();
+    const port = new FauxPort();
+    port.postMessage.mockImplementationOnce(() => { throw new DOMException("non clonable", "DataCloneError"); });
+    const client = new ClientOcct<{ id: number }>(() => port);
+    const surDelai = vi.fn();
+    await expect(client.demander(port, { nature: "step" }, { delaiMs: 10, surDelai })).rejects.toThrow("non clonable");
+    expect(client.enAttente).toBe(0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(surDelai).not.toHaveBeenCalled();
+  });
 });

@@ -20,6 +20,9 @@ const NOUVELLE_ETUDE = "[data-studio-nouvelle-etude]";
 const FORMULAIRE_ETUDE = "[data-studio-creer-etude]";
 const ANNULER_ETUDE = "[data-studio-annuler-creation]";
 const MUR_RDC = '[aria-label="Planche de dessin 2D"] [data-studio-architecture][data-studio-type="wall"]';
+// Référence B0d du convertisseur sur le corpus P.118 (protocole B7a, l. 15).
+const VERSION_CONVERSION = 2;
+const EMPREINTE_CONVERSION = "e84e96bcfe7e";
 const NIVEAUX = ["Sous-sol technique", "RDC", "Mezzanine", "R+1 · Formation", "R+2 · Bureaux", "R+3 · Direction"];
 
 function verifier(condition) {
@@ -171,10 +174,21 @@ async function armerObservateurs(page, urlInstallation, gesteActif) {
         const { clic, trame } = m.geste;
         const observe = envoiConnu && clic !== null && trame !== null
           && requete.requestStart <= clic && clic <= trame && trame < requete.responseStart;
+        // Bornes disponibles conservées pour une vérification indépendante (revue Codex C #837).
         geste = {
           clicObserveEnOccupation: clic !== null,
           trameObserveeEnOccupation: trame !== null,
           clicJusquaTrameVisibleMs: observe ? trame - clic : null,
+          bornes: {
+            clic, trame,
+            requeteEnvoi: envoiConnu ? requete.requestStart : null,
+            premierOctet: premierOctetConnu ? requete.responseStart : null,
+          },
+          motifNonObserve: observe ? null
+            : !envoiConnu ? "bornes-reseau-indisponibles"
+              : clic === null ? "installation-terminee-avant-le-clic"
+                : trame === null ? "trame-non-observee-pendant-l-installation"
+                  : "geste-hors-de-la-fenetre-reseau",
         };
       }
       return {
@@ -284,6 +298,8 @@ async function mesurer(contexte, base, copie, essai, gesteActif) {
         ...geste,
         clicJusquaTrameVisibleMs: observe ? geste.clicJusquaTrameVisibleMs : null,
         etat: observe ? "observe" : "non-evalue",
+        // Motif requis par le protocole (B7A-PROTOCOLE-P118, l. 32) pour toute mesure non évaluée.
+        motif: observe ? null : geste.motifNonObserve ?? (!formulaireReferme ? "formulaire-non-referme" : soumissions !== 0 ? "soumission-emise" : "non-observe"),
         formulaireReferme,
         soumissions,
       };
@@ -296,7 +312,8 @@ async function mesurer(contexte, base, copie, essai, gesteActif) {
     const id = installation.etude?.study?.id;
     const rapport = installation.rapport;
     verifier(installation.created === true && typeof id === "string" && id.length > 0);
-    verifier(Number.isInteger(rapport?.version) && /^[a-f0-9]{12}$/.test(rapport?.empreinte ?? ""));
+    // Couple de référence exact du convertisseur (protocole B7a, l. 15 ; B0d) : un format valide ne suffit pas.
+    verifier(rapport?.version === VERSION_CONVERSION && rapport?.empreinte === EMPREINTE_CONVERSION);
     const etudes = await json(contexte.request, base, chemin + "/studies", 200);
     verifier(etudes.exemple?.etat === "complete" && etudes.exemple.studyId === id && etudes.studies?.length === 1);
     const urlEtude = `${chemin}/studies/${encodeURIComponent(id)}`;
