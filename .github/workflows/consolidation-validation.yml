@@ -23,18 +23,8 @@ on:
 permissions:
   contents: read
 jobs:
-  # Job moyen (Roch, 20.12.2026) : runner auto-hébergé lourd s'il en reste un de libre, GitHub sinon.
-  aiguillage:
-    permissions:
-      actions: read
-    uses: ./.github/workflows/aiguillage-moyen.yml
-    with:
-      github: ubuntu-latest
   deployment-sources:
-    needs: aiguillage
-    # !cancelled() : une panne de l'aiguillage retombe sur GitHub au lieu de sauter le contrôle.
-    if: ${{ !cancelled() }}
-    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -46,13 +36,7 @@ jobs:
         working-directory: apps/web
         run: ../../node_modules/.bin/vite build --config vite.front.config.ts
       - name: Validate PHP entry point
-        # php est livré par les images GitHub mais pas par les runners auto-hébergés : image officielle en repli.
-        run: |
-          if command -v php >/dev/null; then
-            php -l deploy/fadifront/index.php
-          else
-            docker run --rm -v "$PWD:/src:ro" php:8.3-cli php -l /src/deploy/fadifront/index.php
-          fi
+        run: php -l deploy/fadifront/index.php
       - name: Validate branch cleanup without network or mutations
         run: python3 scripts/test-consolidate-branches-cleanup.py -v
       - name: Test preproduction commands and fadi-preprod-auto with disposable fixtures, Docker / curl / fadi-preprod doubles
