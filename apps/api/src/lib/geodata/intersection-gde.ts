@@ -20,6 +20,9 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
   // Pour les segments et les surfaces, tester directement la boîte projetée : un segment
   // rectiligne dans le plan LAEA peut traverser la zone malgré une boîte 4326 disjointe.
   // La dimension et la présence de chaque source se vérifient sur la version entière.
+  // Préfiltre 4326 indexable commun aux deux branches : la recherche élargie de 10° écarte avant toute
+  // reprojection les objets lointains (balayage complet, erreur PROJ près de l'antipode). Il ne retire aucun
+  // candidat recevable : un objet retenu doit de toute façon tenir dans l'emprise élargie de 5° (contrôle ci-dessous).
   const { rows: [stock] } = await db.query(`SELECT count(*)::int AS nombre,
     array_agg(id) AS ids,
     (SELECT count(DISTINCT couche_id)::int FROM geodata_objets WHERE couche_id=ANY($1::text[])) AS couches,
@@ -32,6 +35,7 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
       AND ST_XMin(geom)>=-180 AND ST_XMax(geom)<=180 AND ST_YMin(geom)>=-85 AND ST_YMax(geom)<=85) AS valides
     FROM (SELECT o.id, o.geom, o.geometrie_reparee FROM geodata_objets o
       WHERE o.couche_id = ANY($1::text[])
+        AND o.geom && ST_Expand($4::geometry,10)
         AND CASE WHEN ST_Dimension(o.geom)=0 AND ST_XMax($4::geometry)-ST_XMin($4::geometry) <= 180
           THEN o.geom && $4::geometry
           ELSE ST_Transform(o.geom,$5::text) && $6::geometry END

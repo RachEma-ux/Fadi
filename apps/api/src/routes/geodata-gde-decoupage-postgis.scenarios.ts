@@ -154,6 +154,18 @@ temoin("petite zone sur une couche dépassant le budget national", async (db,cal
   assert.equal(resultat.aireCouverteM2,null);
 });
 
+temoin("20 000 lignes lointaines près de l'antipode, écartées avant la reprojection", async (db,calcul) => {
+  // L'antipode du centre LAEA (0°, 45°) est (180°, -45°) : sans préfiltre 4326, chaque ligne serait reprojetée.
+  await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+    SELECT 't02sol','antipode-' || n, ST_SetSRID(ST_MakeLine(ST_Point(179 + n/100000.0,-45),
+      ST_Point(179 + n/100000.0,-44.99)),4326)
+    FROM generate_series(1,20000) n`);
+  await charger(db,["POINT(0 45)"]);
+  const { resultat } = await calcul();
+  assert.equal(resultat.objets.length,1);
+  assert.equal(resultat.objets[0].code,"1");
+});
+
 temoin("plus de 20 000 candidats locaux, refus sans troncature", async (db,calcul) => {
   await db.query(`INSERT INTO geodata_objets(couche_id,code,geom)
     SELECT 't02sol','proche-' || n, ST_SetSRID(ST_Point(n/100000000.0,45),4326)
