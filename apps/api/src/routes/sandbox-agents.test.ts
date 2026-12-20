@@ -567,3 +567,49 @@ planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
     expect((await b.get("/sandbox/agents/journal")).body.evenements).toEqual([]);
   });
 });
+
+describe("F23 · décisions par indices de la proposition d’origine",()=>{
+  async function preparer(){
+    const a=await compte("decisions@example.com");
+    const modele=[0,10,20].reduce((m,x)=>ajouterRectangle(m,v3(x,0,0),v3(2,0,0),v3(0,3,0)).modele,modeleVide());
+    await a.put("/sandbox/planches/maison").send({nom:"Essai",modele,versionBase:0,operations:[]}).expect(200);
+    const j=await creerJeton(a,"maison");
+    const ids=Object.keys(modele.racine.faces);
+    const lot={versionBase:1,demande:"Déplacer",portee:{genre:"selection",ids:[...ids,...Object.keys(modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Essai",actions:ids.map(id=>({action:"deplacer",params:{elements:[id],vecteur:[0,0,1]}}))}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const liste=async()=>(await a.get("/sandbox/agents/propositions/maison")).body.propositions;
+    const p=(await liste())[0];
+    expect(p.ensembles).toHaveLength(3);
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    const d={...ref,decision:crypto.randomUUID(),versionBase:1,version:1,choix:"refuser",indices:[1]};
+    return {a,j,ref,d,liste};
+  }
+  const decision="/sandbox/agents/propositions/decider-selection";
+  it("conserve le reliquat après refus, bloque l’accord entier et réconcilie sans réécrire",async()=>{
+    const {a,ref,d,liste}=await preparer();
+    for(const indices of [[],[1,1],[-1]])await a.post(decision).send({...d,indices}).expect(400);
+    await a.post(decision).send({...d,actions:[]}).expect(400);
+    for(const indices of [[3],[0,1,2]])await a.post(decision).send({...d,indices}).expect(409);
+    expect((await a.post(decision).send(d).expect(200)).body).toMatchObject({version:1,restants:[0,2]});
+    await a.post("/sandbox/agents/propositions/accepter").send(ref).expect(409);
+    await a.post(decision).send(d).expect(409);
+    await a.post(decision).send({...d,decision:crypto.randomUUID()}).expect(409);
+    const suite={...d,decision:crypto.randomUUID(),choix:"accepter",indices:[2]};
+    expect((await a.post(decision).send(suite).expect(200)).body).toMatchObject({version:2,restants:[0]});
+    expect((await a.post("/sandbox/agents/propositions/relire-selection").send(suite).expect(200)).body.version).toBe(2);
+    await a.post(decision).send({...suite,decision:crypto.randomUUID(),indices:[0]}).expect(409);
+    expect(await liste()).toMatchObject([{fractionnee:true,version:2,ensembles:[{indice:0}]}]);
+    await a.post(decision).send({...suite,decision:crypto.randomUUID(),version:2,indices:[0]}).expect(200);
+    expect(await liste()).toEqual([]);
+  });
+  it("ne poursuit pas une proposition après révocation ou depuis un autre compte",async()=>{
+    const {a,j,d}=await preparer();
+    await a.post(decision).send(d).expect(200);
+    const suite={...d,decision:crypto.randomUUID(),indices:[0],choix:"accepter"};
+    const autre=await compte("autre-decision@example.com");
+    await autre.post(decision).send(suite).expect(409);
+    await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
+    await a.post(decision).send(suite).expect(409);
+  });
+});

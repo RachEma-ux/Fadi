@@ -44,6 +44,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_sources_distantes",
   "public.sandbox_agents_journal",
   "public.sandbox_agents_propositions_acceptees",
+  "public.sandbox_agents_fractionnements",
+  "public.sandbox_agents_decisions",
+  "public.sandbox_agents_actions_decidees",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
   // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.

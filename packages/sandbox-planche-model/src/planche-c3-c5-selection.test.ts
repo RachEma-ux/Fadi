@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { ajouterRectangle, modeleVide, v3, lireDemandeProposition, empreintePlanche, simulerPropositionAgent } from "./index.js";
+import { simulerSelectionC5 } from "./planche-c3-c5-selection.js";
+
+const m = [0, 10, 20].reduce((m, x) => ajouterRectangle(m,v3(x,0,0),v3(2,0,0),v3(0,3,0)).modele, modeleVide());
+const ids = Object.keys(m.racine.faces);
+const d = lireDemandeProposition({versionBase:1,demande:"Déplacer",portee:{genre:"selection",ids:[...ids,...Object.keys(m.racine.aretes)]},
+  proposition:{contrat:"planche-actions/1",nom:"Essai",actions:ids.map(id=>({action:"deplacer",params:{elements:[id],vecteur:[0,0,1]}}))}})!;
+const tous=[0,1,2];
+describe("Décisions partielles F23",()=>{
+  it("rejoue les indices d’origine et laisse le reste indépendant",()=>{
+    const r=simulerSelectionC5(m,d,tous,[2,0])!;
+    expect(r).toMatchObject({retenus:[0,2],suite:[1]});
+    const fin=simulerSelectionC5(r.modele,{...d,versionBase:2},r.suite,[1])!;
+    const total=simulerPropositionAgent(m,1,d);
+    expect(total.ok && empreintePlanche(total.modele)).toBe(empreintePlanche(fin.modele));
+    expect(simulerSelectionC5(r.modele,d,r.suite,[0])).toBeNull();
+  });
+  it("refuse le vide, les doublons, le lot entier, les indices étrangers et les scripts",()=>{
+    for(const indices of [[],[0,0],tous,[3],[-1],[1.5]])expect(simulerSelectionC5(m,d,tous,indices)).toBeNull();
+    expect(simulerSelectionC5(m,{...d,script:"indivisible"},tous,[0])).toBeNull();
+  });
+  it("refuse les effets hors portée et les actions qui se recouvrent",()=>{
+    expect(simulerSelectionC5(m,{...d,portee:{genre:"selection",ids}},tous,[0])).toBeNull();
+    const a=d.proposition.actions[0]!;
+    expect(simulerSelectionC5(m,{...d,proposition:{...d.proposition,actions:[a,a]}},[0,1],[1])).toBeNull();
+  });
+});

@@ -2,19 +2,20 @@ import { useEffect,useRef,useState } from "react";
 import { entreeOutil } from "@parcours/sandbox-planche-model";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
-import { apiAgentsPlanche,RefusAgents,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
+import { apiAgentsPlanche,RefusAgents,type ChoixC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
 type Refus="perimee"|"portee"|"indisponible";
 export interface PropsPropositionsAgents {
   readonly planche:string;
   readonly verifier:(p:PropositionAgentLue)=>Refus|null;
   readonly surbrillance:(p:PropositionAgentLue|null,element?:string)=>void;
-  readonly appliquer:(p:PropositionAgentLue)=>Promise<Refus|null>;
+  readonly selectionDisponible?:(p:PropositionAgentLue)=>boolean;
+  readonly appliquer:(p:PropositionAgentLue,selection?:ChoixC5)=>Promise<Refus|null>;
   readonly rejouer:(p:JournalPropositionAgent)=>Promise<boolean>;
   /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
-export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
+export function PanneauPropositionsAgents({planche,verifier,surbrillance,selectionDisponible,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
   const [liste,setListe]=useState<readonly PropositionAgentLue[]>([]);
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
@@ -42,6 +43,10 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
   const p=liste.find(x=>x.id===choisie);
   // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
   const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
+  const [selection,selectionner]=useState("");
+  const disponible=!!p&&!raison&&!p.indeterminee&&!!p.ensembles?.length&&!!selectionDisponible?.(p);
+  const restant=p?.ensembles?.map(e=>e.indice).join(",");
+  const element=p?.ensembles?.find(e=>String(e.indice)===selection);
   const empreinte=p?.empreinte,id=p?.id;
   const [masquee,masquer]=useState<string|null>(null);
   const couche=!!p&&!p.indeterminee&&!raison&&p.demande.script===undefined&&
@@ -51,7 +56,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     if(p&&visible)surbrillance(p);else surbrillance(null);
     return ()=>surbrillance(null);
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
-  },[id,empreinte,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
+  },[id,empreinte,restant,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
   const verifierIssue=async()=>{
     if(!p||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
@@ -59,8 +64,18 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     catch{setAvis("indisponible");}
     finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
   };
+  const partiel=async(choix:ChoixC5["choix"])=>{
+    if(!p||!element||!disponible||enCours.current)return;
+    enCours.current=true;setOccupe(true);setAvis(null);
+    try{
+      const refus=await appliquer(p,{choix,indice:element.indice});
+      setAvis(refus??(choix==="accepter"?"appliquee":"refusee"));
+      selectionner("");
+    }catch{setAvis("indisponible");}
+    finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
+  };
   const decider=async(oui:boolean)=>{
-    if(!p||enCours.current||(oui&&raison))return;
+    if(!p||p.fractionnee||enCours.current||(oui&&raison))return;
     enCours.current=true;setOccupe(true);setAvis(null);
     try{
       if(oui){
@@ -76,7 +91,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     <h3>{t("planche.agents.proposition.titre")}</h3>
     {!liste.length&&<p>{t("planche.agents.proposition.vide")}</p>}
     {liste.map(x=><button key={x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
-      setAvis(null);setChoisie(x.id);
+      setAvis(null);selectionner("");setChoisie(x.id);
     }}>{x.demande.proposition.nom}</button>)}
     {p&&<article data-planche-agent-proposition-choisie={p.id}>
       <h4>{p.demande.proposition.nom}</h4>
@@ -84,11 +99,14 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
         <button type="button" disabled={!couche} aria-pressed={visible} onClick={()=>masquer(visible?p.empreinte:null)}>
           <Pictogramme picto={entreeOutil("intersection").pictogramme}/>{visible?"Masquer la couche proposée":"Afficher la couche proposée"}
         </button>
-        <label>Ensemble indépendant<select disabled><option>Aucun ensemble vérifié</option></select></label>
+        <label>Ensemble indépendant<select disabled={!disponible||occupe} value={element?selection:""} onChange={e=>selectionner(e.target.value)}>
+          <option value="">{p.ensembles?.length?"Choisir…":"Aucun ensemble vérifié"}</option>
+          {p.ensembles?.map(e=><option key={e.indice} value={e.indice} translate="no">{e.indice+1} · {e.elements.join(", ")}</option>)}
+        </select></label>
         <p>Une opération indivisible reste entière. Si le dessin a changé, vérifiez de nouveau la proposition avant toute décision.</p>
-        <p>Décision partielle non disponible côté serveur</p>
-        <button type="button" disabled>Accepter la sélection vérifiée</button>
-        <button type="button" disabled>Refuser la sélection</button>
+        {!p.ensembles?.length&&<p>Décision partielle non disponible côté serveur</p>}
+        <button type="button" disabled={!disponible||!element||occupe} onClick={()=>void partiel("accepter")}>Accepter la sélection vérifiée</button>
+        <button type="button" disabled={!disponible||!element||occupe} onClick={()=>void partiel("refuser")}>Refuser la sélection</button>
       </section>
       <p>{p.nomJeton} : {p.demande.demande}</p>
       <p>{t("planche.agents.proposition.version",{version:String(p.demande.versionBase)})}</p>
@@ -103,9 +121,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       </dl>}
       {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
-      {!p.indeterminee&&<button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>}
+      {!p.indeterminee&&<button type="button" disabled={occupe||p.fractionnee} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>}
       {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{t("planche.agents.proposition.reconcilier")}</button>:
-      <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
+      <button type="button" disabled={occupe||!!raison||p.fractionnee} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
     {avis&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>

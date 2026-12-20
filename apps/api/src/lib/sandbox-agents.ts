@@ -12,7 +12,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
+  ensemblesIndependantsC5,catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
   dansPorteeJeton, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
@@ -275,11 +275,38 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,scr
 }
 export async function listerPropositionsAgent(compte:string,planche:string){
   const ds=propositionsAgents.lister(compte,planche);
-  const b=await Promise.all(ds.map(d=>versionJetonPont({compte:d.compte,planche:d.planche,destinataire:d.jeton,type:"selection"})));
-  return ds.flatMap((d,i)=>b[i]?[{id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
-    demande:d.demande,bilan:d.bilan,
-    // Issue indéterminée : la version a pu avancer par cette acceptation même ; seul le serveur tranche (réconciliation).
-    ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee:b[i]!.version!==d.demande.versionBase})}]:[]);
+  const fractions=await pool.query<import("./planche-c3-c5-decisions.js").Fraction>(
+    "SELECT * FROM sandbox_agents_fractionnements WHERE proprietaire_id=$1 AND planche_id=$2 AND expiration>clock_timestamp()",[compte,planche]);
+  const deja=new Set(fractions.rows.map(f=>f.id));
+  const liste=[];
+  for(const d of ds){
+    if(deja.has(d.id))continue;
+    const b=await donnerBaseProposition(d);
+    if(!b)continue;
+    const perimee=b.version!==d.demande.versionBase||b.incarnation!==d.incarnation;
+    const m=!perimee&&!d.indeterminee&&d.demande.proposition.actions.length>1?lireModelePlanche(b.modele):null;
+    const ensembles=m&&empreintePlanche(m)===d.base?
+      ensemblesIndependantsC5(m,d.demande,d.demande.proposition.actions.map((_,i)=>i)):null;
+    liste.push({id:d.id,nomJeton:d.nomJeton,empreinte:d.empreinte,expiration:d.expiration,base:d.base,
+      demande:d.demande,bilan:d.bilan,...(ensembles?{ensembles,version:b.version,incarnation:b.incarnation}:{}),
+      ...(d.indeterminee?{indeterminee:true as const,perimee:false}:{perimee})});
+  }
+  for(const f of fractions.rows){
+    if(!f.restants.length||!f.jeton_id)continue;
+    const b=await donnerBaseProposition({compte,planche,jeton:f.jeton_id});
+    const demande=lireDemandeProposition(f.demande);
+    if(!b||b.incarnation!==f.incarnation||!demande||sha(JSON.stringify(demande))!==f.empreinte)continue;
+    const m=lireModelePlanche(b.modele);
+    const courant={...demande,versionBase:f.version};
+    const valide=m&&b.version===f.version&&empreintePlanche(m)===f.base;
+    const ensembles=valide?ensemblesIndependantsC5(m,courant,f.restants):null;
+    const reste=ensembles&&m?simulerPropositionAgent(m,f.version,{...courant,proposition:{...demande.proposition,
+      actions:demande.proposition.actions.filter((_,i)=>f.restants.includes(i))}}):null;
+    liste.push({id:f.id,nomJeton:b.nom_jeton,empreinte:f.empreinte,expiration:f.expiration.getTime(),base:f.base,
+      demande,version:f.version,incarnation:b.incarnation,fractionnee:true,perimee:!reste?.ok,
+      bilan:reste?.ok?reste.bilan:{crees:[],modifies:[],effaces:[]},...(reste?.ok?{ensembles}:{})});
+  }
+  return liste;
 }
 /** Rejouer ne donne jamais un nouvel accord : revalide les droits du jeton et dépose une nouvelle proposition. */
 export async function rejouerPropositionAgent(compte:string,planche:string,id:string):Promise<boolean>{
