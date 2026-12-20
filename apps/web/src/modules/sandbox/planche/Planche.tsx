@@ -11902,7 +11902,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const doublon = erreur instanceof Error && /^GlobalId IFC dupliqué : ([0-9A-Za-z_$]{22})$/.exec(erreur.message);
       if (!doublon) throw erreur;
       setNoteIfc(null);
-      return setErreurIfc(`Export IFC refusé. Le GlobalId ${doublon[1]} est utilisé plusieurs fois.`);
+      return setErreurIfc(t("planche.ifc.erreur.globalid-duplique", { globalId: doublon[1]! }));
     }
     const donnees = formatIfc === "ifczip" ? await ifczip(x, maintenant) : x.contenu;
     // Relu avant tout téléchargement : étages, objets, triangles, GlobalId et géoréférencement comparés.
