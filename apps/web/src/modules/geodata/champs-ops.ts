@@ -98,13 +98,23 @@ export function imageGrille(g: GrilleServie, bornes: { min: number; max: number 
 /** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */
 export type AffichageChamp = { coins: NonNullable<ReturnType<typeof coinsGrille>>; image: ReturnType<typeof imageGrille> };
 export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number): AffichageChamp | null {
+  const plan = planAffichageChamp(c, indexPas, bornesValeurs(c.pas));
+  if (!plan) return null;
+  return { coins: plan.coins, image: plan.bornes ? imageGrille(grilleDuPas(plan.pas), plan.bornes) : null };
+}
+
+/**
+ * Compute Engine, lot B8.1 : ce que la carte montre d'une couche à un pas, sans colorier la grille. `bornes` (calculées une
+ * fois par couche) est rendu seulement si le niveau permet des valeurs ; l'image se calcule alors hors du fil principal.
+ */
+export function planAffichageChamp(
+  c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number, bornesCouche: { min: number; max: number } | null,
+): { coins: AffichageChamp["coins"]; pas: PasServi; bornes: { min: number; max: number } | null } | null {
   const p = c.pas[indexPas];
   if (!p || !projetableSurCarte(c.crs)) return null;
-  const g = grilleDuPas(p);
-  const coins = coinsGrille(g);
+  const coins = coinsGrille("grille" in p ? p.grille : p.u);
   if (!coins) return null;
-  const bornes = capacitesRendu(c.niveau).valeurs ? bornesValeurs(c.pas) : null;
-  return { coins, image: bornes ? imageGrille(g, bornes) : null };
+  return { coins, pas: p, bornes: capacitesRendu(c.niveau).valeurs ? bornesCouche : null };
 }
 
 /** Animation permise : niveau E2 / E3 et au moins deux pas. */

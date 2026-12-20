@@ -27,7 +27,10 @@ describe("GeoData — module autonome (GEO 04)", () => {
     for (const f of sources) for (const i of imports(f)) {
       expect(i, `${rel(f)} → ${i}`).not.toMatch(/modules\/(atelier|studio|parcours|sandbox|projets-sources|pilotage|collaboration|programmation|analyses|documents|bibliotheque)|routes\/|lib\/api|@parcours\/(atelier-model|planche-model|sandbox-planche-model|domain-model)/);
       // Bouton « Sites » (27 novembre 2026) : seul module partagé admis, celui des sites (client `/sites/api`, sans projet).
-      if (i.startsWith(".")) expect(relative(SRC, resolve(dirname(f), i)).split(sep).join("/"), `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$)/);
+      // Compute Engine, lot B8.1 (ADR-COMPUTE-01) : primitives neutres des calculs hors du fil principal (`lib/calcul` :
+      // hôte de Worker, protocole, clé de calcul), qui n'importent elles-mêmes aucun module ni contexte de projet
+      // (règle de `scripts/frontieres.json`).
+      if (i.startsWith(".")) expect(relative(SRC, resolve(dirname(f), i)).split(sep).join("/"), `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$|lib\/calcul\/(hote-worker|protocole-worker|cle-calcul)$)/);
     }
   });
 
