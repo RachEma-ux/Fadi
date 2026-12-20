@@ -34,6 +34,7 @@ function lireProprietes(p: Brut): Record<string, Propriete> {
 export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCommande, classeForcee?: Classe): ResultatCommande {
   const classe = classeForcee ?? (p["classe"] as Classe);
   if (!estClasse(classe)) throw new ErreurCommande("invalide", "classe", `classe inconnue : ${String(p["classe"])}`);
+  if (classe === "noyau:ascenseur") throw new ErreurCommande("precondition", "classe", "Utiliser la commande dédiée du noyau d’ascenseur.");
   const description = CLASSES[classe];
   // Ontologie activable (P2-2, T01) : ses classes n'entrent dans le projet qu'une fois l'ontologie activée.
   if (!ontologiesActives(etat).includes(description.ontologie)) throw new ErreurCommande("precondition", "classe", `${description.libelle} : ontologie « ${LIBELLES_ONTOLOGIE[description.ontologie]} » non activée dans ce projet (ontologie.activer)`);
@@ -76,6 +77,7 @@ export function creerOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
 export function modifierOccurrence(etat: ModeleAtelier, p: Brut, ctx: ContexteCommande, classeAttendue?: Classe): ResultatCommande {
   const id = lire.objet(etat, p, "id");
   const existant = etat.objets[id]!;
+  if (existant.classe === "noyau:ascenseur") throw new ErreurCommande("precondition", "id", "Utiliser la commande dédiée du noyau d’ascenseur.");
   if (classeAttendue && existant.classe !== classeAttendue && !(classeAttendue === "ouverture" && estOuverture(existant.classe))) {
     throw new ErreurCommande("precondition", "id", `l'objet ${id} n'est pas de classe ${classeAttendue}`);
   }
