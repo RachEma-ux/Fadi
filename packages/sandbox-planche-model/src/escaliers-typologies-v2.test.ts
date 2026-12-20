@@ -115,3 +115,40 @@ it("V3 : la foulée explicite modifie la géométrie et ne peut sortir de la lar
  expect(modifie.arriveesM).not.toEqual(initial.arriveesM);
  expect(concevoirEscalierV2({...courbe,fouleeM:2}).ok).toBe(false);
 });
+
+describe("foulée de la confirmation native", () => {
+  const vol = { hauteurM: 3, contremarches: 14, largeurM: 1, gironM: .27, epaisseurM: .1,
+    materiau: "bois", contexte: "interieur" } as const;
+
+  it.each(["palier", "l", "u", "balance"] as const)("rejoint les deux seuils dans les deux sens · %s", type => {
+    const p = { ...vol, type, contremarchesAvantPalier: 6, profondeurPalierM: 1.3, videCentralM: .2 };
+    const gauche = etudier({ ...p, sens: "gauche" });
+    const droite = etudier({ ...p, sens: "droite" });
+    const ligne = gauche.ligneFouleeM!;
+    expect(ligne[0]).toEqual([0, 0]);
+    expect(ligne.at(-1)).toEqual([gauche.arriveesM[0]!.x, gauche.arriveesM[0]!.y]);
+    expect(ligne).toHaveLength({ palier: 2, l: 3, u: 4, balance: 6 }[type]);
+    ligne.forEach(([x,y], i) => {
+      expect(droite.ligneFouleeM![i]![0]).toBeCloseTo(x);
+      expect(droite.ligneFouleeM![i]![1]).toBeCloseTo(-y);
+    });
+    if (type === "u") expect(ligne[1]![0]).toBeCloseTo(5 * vol.gironM + .65);
+  });
+
+  it.each(["gauche", "droite"] as const)("respecte le décalage et les onglets du tracé · %s", sens => {
+    const c = etudier({ ...vol, type: "courbe", sens, fouleeM: .23, trajetM: [[0,0],[2,0],[4,.5],[6,1.5]] });
+    const ligne = c.ligneFouleeM!;
+    expect(ligne[0]![1]).toBeCloseTo(sens === "gauche" ? -.23 : .23);
+    const longueur = ligne.slice(1).reduce((s,[x,y],i) =>
+      s + Math.hypot(x-ligne[i]![0],y-ligne[i]![1]), 0);
+    expect(longueur).toBeCloseTo(c.gironFouleeM! * c.surfaces.length, 9);
+  });
+
+  it("utilise le rayon de foulée saisi et les subdivisions des marches hélicoïdales", () => {
+    const c = etudier({ ...helicoidal, fouleeM: .4 });
+    const ligne = c.ligneFouleeM!;
+    expect(ligne).toHaveLength(1 + c.surfaces.reduce((n,s) => n + s.contourM.length/2 - 1, 0));
+    for (const [x,y] of ligne) expect(Math.hypot(x, y + .85)).toBeCloseTo(.75);
+    expect(etudier(divergent).ligneFouleeM).toBeUndefined();
+  });
+});

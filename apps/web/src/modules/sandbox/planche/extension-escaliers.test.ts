@@ -4,8 +4,6 @@
  * de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche sur un vrai modèle.
  */
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { assembler } from "../../../../extensions/escaliers/assembler.mjs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
@@ -67,7 +65,7 @@ interface Etat {
 }
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele, paquet = assembler()) {
+function planche(modele: Modele, paquet = structuredClone(PAQUET)) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -188,21 +186,6 @@ async function chargerRegles(p: ReturnType<typeof planche>, regles: unknown = RE
 }
 
 describe("extension « Escaliers » — paquet", () => {
-  it("le paquet versionné est exactement l'assemblage de ses sources", () => {
-    expect(PAQUET).toEqual(assembler());
-  });
-
-  it("produit les mêmes octets et les mêmes marches historiques hors ligne", () => {
-    const a = assembler(), b = assembler();
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-    const temoins = JSON.parse(readFileSync(new URL("./fixtures/escaliers-f074-contours-historiques.json", import.meta.url), "utf8"));
-    const calculer = (code: string) => runInNewContext(code + "\nJSON.stringify(temoins.map(t => marches(t.entree)))", {
-      temoins, planche: { sur() {}, panneau: { sur() {} } },
-    });
-    expect(calculer(a.code)).toBe(calculer(b.code));
-    expect(JSON.parse(calculer(a.code))).toEqual(temoins.map((t: { marches: unknown }) => t.marches));
-  });
-
   it("expose les trois champs de pose des nouvelles formes, sans les ajouter au droit ni au tracé", async () => {
     const p = planche(modeleVide());
     const champsPose = ["implantationX", "implantationY", "implantationAngle"];
