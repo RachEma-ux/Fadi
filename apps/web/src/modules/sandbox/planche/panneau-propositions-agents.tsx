@@ -4,7 +4,7 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
 import { apiAgentsPlanche,RefusAgents,type ChoixC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
-type Refus="perimee"|"portee"|"indisponible";
+type Refus="indeterminee"|"perimee"|"portee"|"indisponible";
 export interface PropsPropositionsAgents {
   readonly planche:string;
   readonly verifier:(p:PropositionAgentLue)=>Refus|null;
@@ -16,7 +16,9 @@ export interface PropsPropositionsAgents {
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
 export function PanneauPropositionsAgents({planche,verifier,surbrillance,selectionDisponible,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
-  const [liste,setListe]=useState<readonly PropositionAgentLue[]>([]);
+  const [reprise,garder]=useState<{proposition:PropositionAgentLue;action:ChoixC5}|null>(null);
+  const [recues,setListe]=useState<readonly PropositionAgentLue[]>([]);
+  const liste=reprise?[{...reprise.proposition,indeterminee:true as const},...recues.filter(x=>x.id!==reprise.proposition.id)]:recues;
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
   const [occupe,setOccupe]=useState(false);
@@ -31,7 +33,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
       try{
         const [l,j]=await Promise.all([apiAgentsPlanche.propositions(planche,c.signal),apiAgentsPlanche.journalPropositions(planche,c.signal)]);
         if(!c.signal.aborted){
-          setListe(l);setJournal(j);setChoisie(id=>l.some(x=>x.id===id)?id:null);
+          setListe(l);setJournal(j);setChoisie(id=>id===reprise?.proposition.id||l.some(x=>x.id===id)?id:null);
         }
       }catch{if(!c.signal.aborted)setListe([]);}
       finally{occupe=false;}
@@ -39,12 +41,12 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     void charger();
     const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void charger();},8000);
     return ()=>{window.clearInterval(timer);c.abort();};
-  },[planche,tick]);
+  },[planche,tick,reprise]);
   const p=liste.find(x=>x.id===choisie);
   // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
   const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
   const [selection,selectionner]=useState("");
-  const disponible=!!p&&!raison&&!p.indeterminee&&!!p.ensembles?.length&&!!selectionDisponible?.(p);
+  const disponible=!reprise&&!!p&&!raison&&!p.indeterminee&&!!p.ensembles?.length&&!!selectionDisponible?.(p);
   const restant=p?.ensembles?.map(e=>e.indice).join(",");
   const element=p?.ensembles?.find(e=>String(e.indice)===selection);
   const empreinte=p?.empreinte,id=p?.id;
@@ -60,18 +62,30 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const verifierIssue=async()=>{
     if(!p||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
-    try{const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(null);}
+    try{
+      if(reprise?.proposition.id===p.id){
+        const r=await appliquer(reprise.proposition,{...reprise.action,relire:true});
+        if(r!=="indeterminee"&&r!=="indisponible")garder(null);
+        setAvis(r??(reprise.action.choix==="accepter"?"appliquee":"refusee"));
+        return;
+      }
+      const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(null);}
     catch{setAvis("indisponible");}
     finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
   };
   const partiel=async(choix:ChoixC5["choix"])=>{
     if(!p||!element||!disponible||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
+    const action={choix,indice:element.indice,decision:crypto.randomUUID()};
     try{
-      const refus=await appliquer(p,{choix,indice:element.indice});
+      const refus=await appliquer(p,action);
+      if(refus==="indeterminee")garder({proposition:p,action});
       setAvis(refus??(choix==="accepter"?"appliquee":"refusee"));
       selectionner("");
-    }catch{setAvis("indisponible");}
+    }catch(e){
+      if(e instanceof RefusAgents&&e.code==="indeterminee")garder({proposition:p,action});
+      setAvis("indisponible");
+    }
     finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
   };
   const decider=async(oui:boolean)=>{

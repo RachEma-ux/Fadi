@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, modeleVide, v3, lireDemandeProposition, empreintePlanche, simulerPropositionAgent } from "./index.js";
-import { simulerSelectionC5 } from "./planche-c3-c5-selection.js";
+import { modifierAnnotations, classerSelection, ajouterRectangle, modeleVide, v3, lireDemandeProposition, empreintePlanche, simulerPropositionAgent } from "./index.js";
+import { ensemblesIndependantsC5, simulerSelectionC5 } from "./planche-c3-c5-selection.js";
 
 const m = [0, 10, 20].reduce((m, x) => ajouterRectangle(m,v3(x,0,0),v3(2,0,0),v3(0,3,0)).modele, modeleVide());
 const ids = Object.keys(m.racine.faces);
@@ -25,4 +25,20 @@ describe("Décisions partielles F23",()=>{
     const a=d.proposition.actions[0]!;
     expect(simulerSelectionC5(m,{...d,proposition:{...d.proposition,actions:[a,a]}},[0,1],[1])).toBeNull();
   });
+});
+
+it("refuse avant affichage la destination commune des deux faces balisées, même si seule la troisième est demandée",()=>{
+  const balise=modifierAnnotations(m,(a,id)=>{
+    const k=id("b");
+    a.balises[k]={id:k,nom:"Essai",couleur:"#2f7bd6",visible:true};
+    return k;
+  });
+  const dessin=classerSelection(balise.modele,[...ids,...Object.keys(m.racine.aretes)],balise.extra).modele;
+  const vecteurs=[[5,0,0],[-5,0,0],[0,0,1]];
+  const lot=lireDemandeProposition({...d,portee:{genre:"balise",id:balise.extra},proposition:{...d.proposition,
+    actions:ids.map((id,i)=>({action:"deplacer",params:{elements:[id],vecteur:vecteurs[i]}}))}})!;
+  const entier=simulerPropositionAgent(dessin,1,lot);
+  expect(entier.ok&&entier.bilan.effaces).toHaveLength(5);
+  expect(ensemblesIndependantsC5(dessin,lot,tous)).toBeNull();
+  for(const indices of [[0,1],[2],[0],[1]])expect(simulerSelectionC5(dessin,lot,tous,indices)).toBeNull();
 });

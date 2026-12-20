@@ -75,6 +75,9 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
         // appliquer, au lieu d'un « indisponible » sans appel (contre-revue #767).
         rouvrir:()=>{if(e.reservation===reservation&&e.v==="indeterminee"){e.v="attente";e.echeance=Math.max(e.echeance,o.maintenant()+DUREE_PROPOSITION_AGENT_MS);}},
         courante:()=>e.reservation===reservation&&e.v==="attente"&&o.maintenant()<e.echeance,
+        // Le statut terminal d’une fraction est durable en base. Il ne doit plus
+        // occuper une place dans la file globale, même avant l’expiration.
+        cloreFraction:()=>{if(e.reservation===reservation)demandes.delete(id);},
         fermer:(v:Exclude<VerdictPropositionAgent,"indisponible">)=>{
           if(e.reservation!==reservation)return;
           e.reservation=null;

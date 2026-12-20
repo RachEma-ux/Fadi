@@ -583,7 +583,7 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
     expect(p.ensembles).toHaveLength(3);
     const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
     const d={...ref,decision:crypto.randomUUID(),versionBase:1,version:1,choix:"refuser",indices:[1]};
-    return {a,j,ref,d,liste};
+    return {a,j,ref,d,liste,lot,modele};
   }
   const decision="/sandbox/agents/propositions/decider-selection";
   it("conserve le reliquat après refus, bloque l’accord entier et réconcilie sans réécrire",async()=>{
@@ -611,5 +611,36 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
     await autre.post(decision).send(suite).expect(409);
     await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
     await a.post(decision).send(suite).expect(409);
+  });
+  for(const mixte of [false,true])it("rend les quatre places et le verdict MCP de chaque clôture "+(mixte?"mixte":"refusée"),async()=>{
+    const {a,j,lot,d,liste}=await preparer();
+    let courant=d;
+    for(let i=0;i<4;i++){
+      await a.post(decision).send(courant).expect(200);
+      const fin=await a.post(decision).send({...courant,decision:crypto.randomUUID(),indices:[0,2],choix:mixte?"accepter":"refuser"}).expect(200);
+      const statut=await outil(j.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:courant.id});
+      expect(statut.structuredContent.etat).toBe(mixte?"partielle":"refusee");
+      expect(await liste()).toEqual([]);
+      const version=fin.body.version;
+      const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot:{...lot,versionBase:version}});
+      expect(suite.structuredContent.etat).toBe("attente");
+      const p=(await liste())[0];
+      courant={...d,versionBase:version,version,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
+    }
+  });
+  for(const avant of [true,false])it("sérialise la session "+(avant?"avant":"après")+" la décision sur la même planche",async()=>{
+    const ancien=process.env["FADI_TEMPS_REEL"];
+    process.env["FADI_TEMPS_REEL"]="1";
+    try{
+      const {a,d,modele}=await preparer();
+      const projet=await a.post("/projects").send({code:"SESSION-1",name:"Session F23"}).expect(201);
+      const ouvrir=()=>a.post(`/projects/${projet.body.id}/sessions-dessin`).send({
+        plancheId:"maison",nom:"Essai",modele,version:1,requestId:"session-f23"});
+      const accepter=()=>a.post(decision).send({...d,choix:"accepter"});
+      if(avant){await ouvrir().expect(201);await accepter().expect(409);}
+      else{await accepter().expect(200);await ouvrir().expect(409);}
+    }finally{
+      if(ancien===undefined)delete process.env["FADI_TEMPS_REEL"];else process.env["FADI_TEMPS_REEL"]=ancien;
+    }
   });
 });

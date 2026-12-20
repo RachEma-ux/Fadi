@@ -47,10 +47,13 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
   if (!await actif()) return echec("indisponible");
   const m = lireModelePlanche(p.modele);
   if (!m || empreintePlanche(m) !== source.base || p.version !== (f?.version ?? demande.versionBase)) return echec("perimee");
-  const resultat = (modele: typeof m, restants: number[]) => ({
-    ok:true as const, restants, id:d.planche, version:p.version, nom:p.nom, incarnation:p.incarnation,
+  const resultat = async (modele: typeof m, restants: number[]) => {
+    const verdict = restants.length ? "attente" as const : await verdictFractionC5(c,d.id);
+    return {
+    ok:true as const, verdict, restants, id:d.planche, version:p.version, nom:p.nom, incarnation:p.incarnation,
     modifieLe:p.modifie_le.toISOString(), modele, libelle:demande.proposition.nom,
-  });
+    };
+  };
   if (relire) {
     if (!f) return echec("indisponible");
     const trouve = await c.query(
@@ -95,4 +98,11 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
     [d.id,d.decision,retenus]);
   if ((r && !r.courante()) || !await actif()) return echec("indisponible");
   return resultat(modele,suite);
+}
+
+export async function verdictFractionC5(c:Db,id:string){
+  const bilan=(await c.query<{oui:boolean;non:boolean}>(
+    "SELECT bool_or(choix='accepter') AS oui,bool_or(choix='refuser') AS non FROM sandbox_agents_decisions WHERE proposition=$1",[id])).rows[0];
+  if(!bilan?.oui&&!bilan?.non)throw Error("Décisions absentes");
+  return bilan.oui ? bilan.non ? "partielle" as const : "appliquee" as const : "refusee" as const;
 }

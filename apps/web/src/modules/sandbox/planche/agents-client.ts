@@ -14,7 +14,7 @@ export type ReponseVueAgent= {readonly type:"refus"}
   | {readonly type:"capture";readonly png:string}
   | {readonly type:"selection";readonly ids:readonly string[];readonly chemin:readonly string[]};
 
-export type ChoixC5 = { choix:"accepter"|"refuser"; indice:number };
+export type ChoixC5 = { choix:"accepter"|"refuser"; indice:number; decision:string; relire?:true };
 export interface PropositionAgentLue {
   readonly ensembles?: readonly {indice:number;elements:readonly string[]}[];
   readonly version?:number;
@@ -87,16 +87,22 @@ export const apiAgentsPlanche = {
   }),
   async deciderSelection(planche:string,p:PropositionAgentLue,selection:ChoixC5){
     const corps={planche,id:p.id,empreinte:p.empreinte,versionBase:p.demande.versionBase,version:p.version,
-      decision:crypto.randomUUID(),choix:selection.choix,indices:[selection.indice]};
+      decision:selection.decision,choix:selection.choix,indices:[selection.indice]};
     const init={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps)};
-    try{
+    if(!selection.relire)try{
       const r=await appeler<PropositionAgentAppliquee>("/propositions/decider-selection",init);
       if(r)return r;
     }catch(e){
       if(!(e instanceof RefusAgents)||!["indeterminee","hors-ligne"].includes(e.code))throw e;
     }
     // Même id et même intention. Ne jamais redonner l’ordre après perte de l’accusé.
-    return appeler<PropositionAgentAppliquee>("/propositions/relire-selection",init);
+    try{
+      const r=await appeler<PropositionAgentAppliquee>("/propositions/relire-selection",init);
+      if(r)return r;
+    }catch(e){
+      if(e instanceof RefusAgents&&["perimee","portee"].includes(e.code))throw e;
+    }
+    throw new RefusAgents("indeterminee");
   },
   accepterProposition:(planche:string,p:PropositionAgentLue,resultatScript?:string)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})}),

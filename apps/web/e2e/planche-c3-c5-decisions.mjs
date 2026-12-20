@@ -24,8 +24,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
     const page=await browser.newPage({viewport:{width,height:844}});
-    const erreurs=[],ordres=[];
-    let restants=[0,1],disponible=false,confirmation;
+    const erreurs=[],ordres=[],lectures=[];
+    let restants=[0,1],disponible=false;
     page.on("pageerror",e=>erreurs.push(e.message));
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
     await page.route("**/*",route=>{
@@ -35,7 +35,7 @@ try{
       if(req.method()==="POST"){
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
-          confirmation=d;return route.fulfill({json:{ok:true}});
+          lectures.push(d);return lectures.length===1?route.abort():route.fulfill({json:{ok:true}});
         }
         ordres.push({path,d});
         restants=restants.filter(i=>!d.indices.includes(i));
@@ -64,12 +64,17 @@ try{
     assert(await page.locator("[data-planche-agent-proposition-refuser]").isDisabled());
     await choix.selectOption("0");
     await boutons.nth(1).click();
+    const reprendre=page.locator("[data-planche-agent-proposition-reconcilier]");
+    await reprendre.waitFor();
+    assert.equal(lectures.length,1);
+    assert(await choix.isDisabled());
+    await reprendre.click();
     await couche.waitFor({state:"detached"});
     assert.deepEqual(ordres.map(({path,d})=>[path,d.choix,d.indices]),[
       ["/sandbox/agents/propositions/decider-selection","refuser",[1]],
       ["/sandbox/agents/propositions/decider-selection","accepter",[0]],
     ]);
-    assert.deepEqual(confirmation,ordres[1].d);
+    assert.deepEqual(lectures,[ordres[1].d,ordres[1].d]);
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"F23 indisponibilité, conflit, refus, reliquat et relecture sans second ordre vérifiés");
     await page.close();

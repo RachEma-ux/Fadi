@@ -86,6 +86,7 @@ for (const relire of [false,true]) {
     const r=relire?null:propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
     if(r?.indeterminee){r.fermer("indeterminee");return void res.status(409).json({error:"indeterminee"});}
     let c:PoolClient|undefined;
+    let verdict:"attente"|"appliquee"|"refusee"|"partielle"="attente";
     try {
       c=await connexionAcceptation.ouvrir();
       await c.query("BEGIN");
@@ -95,6 +96,8 @@ for (const relire of [false,true]) {
         return void res.status(resultat.motif==="limite"?413:409).json({error:resultat.motif});
       }
       await c.query("COMMIT");
+      verdict=resultat.verdict;
+      if(!r&&verdict!=="attente")propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte)?.cloreFraction();
       res.json(resultat);
     } catch {
       await c?.query("ROLLBACK").catch(()=>undefined);
@@ -102,7 +105,7 @@ for (const relire of [false,true]) {
       res.status(503).json({error:"indeterminee"});
     } finally {
       c?.release();
-      r?.fermer("attente");
+      if(verdict==="attente")r?.fermer("attente");else r?.cloreFraction();
     }
   });
 }

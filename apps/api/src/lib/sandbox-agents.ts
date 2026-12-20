@@ -9,6 +9,7 @@
  *  - **journal** `sandbox_agents_journal` : chaque appel d'outil (acteur `agent`) et chaque geste sur les jetons (acteur
  *    `humain`), relu par la personne dans la boîte « Agents ».
  */
+import { verdictFractionC5 } from "./planche-c3-c5-decisions.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -340,6 +341,21 @@ export function refuserPropositionAgent(compte:string,planche:string,id:string,e
   a.fermer("refusee");return "refusee";
 }
 
+async function statutPropositionC5(cle:ClePropositionAgent,id:string){
+  const local=propositionsAgents.statut(cle,id);
+  if(!z.string().uuid().safeParse(id).success)return local;
+  const f=(await pool.query<{restants:number[];empreinte:string}>(
+    `SELECT f.restants,f.empreinte FROM sandbox_agents_fractionnements f JOIN sandbox_planches p
+       ON p.id=f.planche_id AND p.proprietaire_id=f.proprietaire_id AND p.incarnation=f.incarnation
+     WHERE f.id=$1 AND f.proprietaire_id=$2 AND f.planche_id=$3 AND f.jeton_id=$4 AND f.expiration>clock_timestamp()`,
+    [id,cle.compte,cle.planche,cle.jeton])).rows[0];
+  if(!f)return local;
+  if(f.restants.length)return "attente";
+  const verdict=await verdictFractionC5(pool,id);
+  propositionsAgents.reserver(cle.compte,cle.planche,id,f.empreinte)?.cloreFraction();
+  return verdict;
+}
+
 export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {
   return {
     appelerOutil: async (nom: NomOutilMcpPlanche, args) => {
@@ -349,7 +365,7 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): Gestionnaire
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
         : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script")
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
-          propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
+          await statutPropositionC5({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
         : nom === "planche_selection" || nom === "planche_capture"
           ? await lireVueAgent(ctx, nom === "planche_capture" ? "capture" : "selection", String(args["plancheId"]), typeof args["demandeId"]==="string"?args["demandeId"]:undefined)
