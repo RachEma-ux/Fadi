@@ -58,7 +58,10 @@ function estTaux(observation: ObservationModeNatif): boolean {
   return observation.tauxDeclare || unite === "%" || unite === "‰";
 }
 
-export function etatObservations(observations: readonly ObservationModeNatif[]): EtatModeNatif {
+export function etatObservations(
+  observations: readonly ObservationModeNatif[],
+  { refuserNegatives = true }: { readonly refuserNegatives?: boolean } = {},
+): EtatModeNatif {
   if (!observations.some(({ valeur }) => valeur !== null && Number.isFinite(valeur))) {
     return indisponible("aucune-variable-chiffree");
   }
@@ -73,7 +76,8 @@ export function etatObservations(observations: readonly ObservationModeNatif[]):
     return indisponible("denominateurs-non-superposables");
   }
 
-  if (observations.some(({ valeur }) => valeur !== null && valeur < 0)) {
+  // Le Diagramme refuse les valeurs négatives ; une Série peut en contenir (solde, température).
+  if (refuserNegatives && observations.some(({ valeur }) => valeur !== null && valeur < 0)) {
     return indisponible("valeurs-negatives");
   }
   return disponible;
@@ -91,7 +95,7 @@ function etatSerie(
   observations: readonly ObservationModeNatif[],
   couches: ReadonlyMap<string, CoucheRelue>,
 ): EtatModeNatif {
-  const etat = etatObservations(observations);
+  const etat = etatObservations(observations, { refuserNegatives: false });
   if (!etat.disponible) return etat;
   if (new Set(observations.map(cleObservation)).size !== couches.size) return indisponible("versions-non-comparables");
 

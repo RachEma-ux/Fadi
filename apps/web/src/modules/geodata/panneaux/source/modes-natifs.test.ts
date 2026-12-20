@@ -115,6 +115,13 @@ describe("Disponibilité des modes natifs de Source", () => {
     expect(modes({ serie }).serie).toEqual({ disponible: false, motif: "periodes-non-comparables" });
   });
 
+  it("refuse les valeurs négatives au Diagramme seulement : une Série peut en contenir", () => {
+    const observations = [observation(premiere, -1), observation(seconde, 1)];
+    const etat = modes({ diagramme: observations, serie: observations });
+    expect(etat.diagramme).toEqual({ disponible: false, motif: "valeurs-negatives" });
+    expect(etat.serie).toEqual(disponible);
+  });
+
   it("accepte les dates de calendrier valides de même précision", () => {
     expect(modes({ couchesRelues: [couche(premiere, "2024-02-29"), couche(seconde, "2024-04-03")] }).serie)
       .toEqual(disponible);
@@ -125,7 +132,6 @@ describe("Disponibilité des modes natifs de Source", () => {
     [observation(premiere, 1, "%"), observation(seconde, 1, "%", "ménages"), "denominateur-non-declare"],
     [observation(premiere, 1, "%", "ménages"), observation(seconde, 1, "%", "personnes"), "denominateurs-non-superposables"],
     [observation(premiere, 1, "indice", null, true), observation(seconde, 1, "indice"), "denominateur-non-declare"],
-    [observation(premiere, -1), observation(seconde, 1), "valeurs-negatives"],
   ])("écarte les unités, les taux ou les valeurs incompatibles", (a, b, motif) => {
     const observations = [a, b];
     const etat = modes({ diagramme: observations, serie: observations });

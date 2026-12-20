@@ -27,8 +27,9 @@ interface SerieNative {
 function identiteVariable(i: IndicateurRecu): string | null {
   // L'identifiant de l'indicateur sert à lire sa valeur dans sa propre version.
   const titre = i.titre.trim();
-  return i.theme?.trim() && i.famille?.trim() && titre
-    ? JSON.stringify([i.theme, i.famille, i.modalite, i.milieu, i.sexe, i.nature, i.methode, titre, i.description.trim()])
+  // Une variable sans thème ni famille est admise (D-GD-17) : null fait partie de son identité.
+  return titre
+    ? JSON.stringify([i.theme?.trim() || null, i.famille?.trim() || null, i.modalite, i.milieu, i.sexe, i.nature, i.methode, titre, i.description.trim()])
     : null;
 }
 
@@ -103,7 +104,7 @@ export function preparerSeriesSource(
     }
     if (lignes.length !== lectures.length) continue;
     const observations = lignes.map((l) => l.observation);
-    const valeurs = etatObservations(observations);
+    const valeurs = etatObservations(observations, { refuserNegatives: false });
     if (!valeurs.disponible) { refus = valeurs; continue; }
     const etat = modesNatifsSource({ retenues, couchesRelues: couches, diagramme: [], serie: observations, profil: null }).serie;
     if (!etat.disponible) { refus = etat; continue; }

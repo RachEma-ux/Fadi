@@ -10,7 +10,7 @@ const zone = "001";
 const droits = lireDroits({ consultation: "autorise" });
 function edition(annee: string, valeur: number | null, options: {
   periode?: string | null; unite?: string; source?: string; objetAbsent?: boolean; code?: string;
-  indicateur?: Partial<Pick<IndicateurRecu, "titre" | "description">>;
+  indicateur?: Partial<Pick<IndicateurRecu, "titre" | "description" | "theme" | "famille">>;
   synthetique?: boolean;
   qualification?: VersionRecue["qualification"];
 } = {}): LectureCoucheNative {
@@ -77,11 +77,23 @@ describe("Série temporelle des versions effectivement retenues", () => {
 
   it.each([
     [edition("2024", 6, { unite: "personnes" }), "unites-non-superposables"],
-    [edition("2024", -6), "valeurs-negatives"],
     [edition("2024", 6, { source: "une-autre-source" }), "versions-non-comparables"],
     [edition("2024", 6, { code: "autre-code" }), "versions-non-comparables"],
   ] as const)("refuse les observations non superposables", (incompatible, motif) => {
     expect(preparer([edition("2023", 3), incompatible]).etat).toEqual({ disponible: false, motif });
+  });
+
+  it("garde une série dont les valeurs sont négatives (solde, température)", () => {
+    const resultat = preparer([edition("2023", 3), edition("2024", -6)]);
+    expect(resultat.etat.disponible).toBe(true);
+    expect(resultat.series[0]!.lignes.map((l) => l.observation.valeur)).toEqual([3, -6]);
+  });
+
+  it("garde une variable sans thème ni famille (D-GD-17)", () => {
+    const sansFamille = { indicateur: { theme: null, famille: null } };
+    const resultat = preparer([edition("2023", 3, sansFamille), edition("2024", 4, sansFamille)]);
+    expect(resultat.etat.disponible).toBe(true);
+    expect(resultat.series[0]!.lignes.map((l) => l.observation.valeur)).toEqual([3, 4]);
   });
 
   it("refuse une série partielle après la perte de consultation d’une version retenue", () => {
