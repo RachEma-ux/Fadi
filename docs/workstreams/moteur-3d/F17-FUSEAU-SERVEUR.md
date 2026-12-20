@@ -12,6 +12,18 @@ Le lecteur pur résout le décalage de chaque instant, le Worker reçoit la mêm
 
 Aucun retest du navigateur n'est déduit des seuls tests unitaires. Le test métier de #747 portant directement sur le navigateur ancien demeure la preuve du défaut initial, pas le contrat nouvellement fourni.
 
+## Sonde Casablanca et mise à jour de tzdata
+
+La qualification (`apps/api/src/lib/fuseau-solaire.ts`, fonction `qualifie`) lit trois instants de `Africa/Casablanca` : +60 min le 19.09.2026 à 11 h UTC, 0 le 21.09.2026 à 12 h UTC et 0 le 21.12.2026 à 12 h UTC. **Si une version de tzdata change la règle du Maroc pour ces dates, la sonde échoue et toutes les zones répondent `non-evalue` (motif `source-incoherente`)**, pas seulement Casablanca. Ce choix est volontaire : une ICU dont le témoin diverge n'est pas qualifiée.
+
+Procédure quand une nouvelle tzdata est publiée ou que l'image de l'API change :
+1. Dans l'image candidate, relever `node -p "process.versions.tz"` et lire les décalages de Casablanca aux trois instants (`new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Casablanca",timeZoneName:"longOffset"}).format(…)`).
+2. Si les valeurs diffèrent, lire l'annonce IANA (fichier `africa`, entrée Morocco) qui motive le changement. Choisir trois instants de la nouvelle règle, publiés par l'IANA, et remplacer les valeurs du canari dans `qualifie`. Relever `MIN_TZ` à la version qui les contient.
+3. Mettre à jour en même temps le test de `fuseau-solaire.test.ts` qui simule Casablanca et ce paragraphe. Puis jouer la recette d'API et de Chromium décrite plus haut avant la mise en ligne (E-19).
+4. Ne jamais adapter le canari à une image non qualifiée pour rétablir le service : tant que la nouvelle règle n'est pas vérifiée à sa source, l'heure légale reste non évaluée.
+
+La sonde de recherche des transitions avance par pas d'une heure (`SONDE`). Deux transitions espacées de plus d'une heure sont donc relevées toutes les deux, et la table est mise en cache par zone et année.
+
 ## Intégration (6.12.2026)
 
 - Image de l'API : `node:22-bookworm-slim` (étiquette flottante) résout aujourd'hui Node 22.23.5, dont `process.versions.tz` vaut `2026e` (≥ 2026c), comme le Node 22.23.5 de la CI et du poste d'intégration. Aucun épinglage n'est donc requis ; une image plus ancienne ferait répondre la route « non évaluée » (`version-perimee`) au lieu d'un temps légal faux. Vérification après déploiement (E-19) : `node -p "process.versions.tz"` dans le conteneur de l'API.

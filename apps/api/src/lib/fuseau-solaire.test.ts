@@ -17,6 +17,13 @@ describe("F17 : autorité du serveur, version vérifiée", () => {
     expect(tableFuseauSolaire("Fausse/Zone", 2026, source)).toMatchObject({ etat:"non-evalue", motif:"zone-inconnue" });
     expect(tableFuseauSolaire(casa, 2101, source)).toMatchObject({ etat:"non-evalue", motif:"periode-invalide" });
   });
+  it("relève deux transitions espacées de moins de six heures", () => {
+    const aller = Date.UTC(2026,3,5,1), retour = Date.UTC(2026,3,5,4);
+    const proche = (z: string) => z === casa ? offset(z) : z === "Test/Proche"
+      ? (instant: number) => instant >= aller && instant < retour ? 120 : 60 : null;
+    const r = tableFuseauSolaire("Test/Proche", 2026, { version:"2026c", offset:proche });
+    expect(r).toMatchObject({ etat:"qualifie", initial:60, transitions:[{ utc:aller, minutes:120 }, { utc:retour, minutes:60 }] });
+  });
   it("qualifie la source réelle ou s'abstient explicitement ; le résultat n'est jamais inventé", () => {
     const r = tableFuseauSolaire(casa, 2026);
     if (r.etat === "qualifie") {

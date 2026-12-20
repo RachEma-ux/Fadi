@@ -3,7 +3,8 @@ const FORMAT = "fuseau-solaire/1" as const;
 const MIN_TZ = "2026c";
 const JOUR = 86_400_000;
 const MIN = 60_000;
-const SONDE = 6 * 60 * MIN;
+/** Pas de sonde d'une heure : deux transitions espacées de plus d'une heure sont toutes deux relevées (table mise en cache). */
+const SONDE = 60 * MIN;
 const MAX_CACHE = 24;
 const CASABLANCA = "Africa/Casablanca";
 export type TableSolaire = {
