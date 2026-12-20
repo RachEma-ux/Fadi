@@ -151,3 +151,50 @@ it("compare la couverture native vérifiée et exporte le partage canonique sans
   expect((await owner.delete(e + "/" + estimatif)).status).toBe(204);
   expect((await reader.get(csv)).status).toBe(404);
 });
+
+it("F11.4 : exige la catégorie entière et ne reçoit ni unité, ni code, ni quantité du client", async () => {
+  const owner = await compte("f11-4-owner@example.com");
+  const reader = await compte("f11-4-reader@example.com");
+  const projet = await owner.post("/projects").send({ code: "F11-4", name: "Métré classé témoin" });
+  expect(projet.status).toBe(201);
+  expect((await partager(owner, projet.body.id, "f11-4-reader@example.com", "lecteur")).status).toBe(201);
+  const racine = `/projects/${projet.body.id}/sandbox/chiffrage`;
+  const planche = "f11-4-classee";
+  const dessin = structuredClone(modele) as { annotations: Record<string, unknown> };
+  dessin.annotations.classementMetre = {
+    version: 1,
+    categories: [{ id: "cat1", lot: "Structure", codeOuvrage: "A", libelle: "Compartiments", unite: "m³" }],
+    regles: [], affectations: ["o28", "o39"].map(id => ({ chemin: [id], categorieId: "cat1" })),
+  };
+  const s = await owner.put("/sandbox/planches/" + planche).send({ nom: "PRIVÉ", modele: dessin, versionBase: 0, operations: [] });
+  expect(s.status).toBe(200);
+  const contexte = { planche, version: s.body.version, incarnation: s.body.incarnation, portee: "metre-classe" };
+  const e = racine + "/estimatifs";
+  expect((await reader.post(e + "/lignes").send(contexte)).status).toBe(404);
+  expect((await owner.post(e + "/lignes").send({ ...contexte, version: contexte.version + 1 })).status).toBe(409);
+  const l = await owner.post(e + "/lignes").send(contexte);
+  expect(l.status).toBe(200);
+  expect(l.body.lignes.map((x: { grandeurs: { quantite: unknown }[] }) => x.grandeurs[0]?.quantite)).toEqual(["120", null]);
+  expect(l.body.lignes.every((x: Record<string, unknown>) => !Object.hasOwn(x, "chemins"))).toBe(true);
+  const b = await owner.post(racine + "/bordereaux").query({ date: "2026-12-20", devise: "CHF" })
+    .set("Content-Type", "text/csv").send("code;libellé;unité;prix_unitaire;source\nA;Montant;m³;1,15;Offre signée\n");
+  expect(b.status).toBe(201);
+  const ids = l.body.lignes.map(({ id }: { id: string }) => ({ id }));
+  const demande = { ...contexte, bordereau: b.body.bordereau.revision, affectations: ids, coefficient: null };
+  for (const intrus of [{ code: "FAUX" }, { lot: "FAUX" }, { unite: "u" }, { quantite: "0" }]) {
+    expect((await owner.post(e + "/apercu").send({ ...demande, affectations: [{ ...ids[0], ...intrus }, ids[1]] })).status).toBe(422);
+  }
+  expect((await owner.post(e + "/apercu").send({ ...demande, affectations: [ids[0]] })).status).toBe(422);
+  const a = await owner.post(e + "/apercu").send(demande);
+  expect(a.status).toBe(200);
+  expect(a.body.vue.calcul).toMatchObject({ total: "138", evalues: 1, nombre: 2 });
+  const form = { brouillon: demande, confirmation: true, empreinteApercu: a.body.empreinteApercu };
+  expect((await reader.post(e).send(form)).status).toBe(403);
+  const publie = await owner.post(e).send(form);
+  expect(publie.status).toBe(201);
+  const lu = await reader.get(e);
+  expect(lu.body.estimatifs[0].portee).toBe("metre-classe");
+  expect(lu.body.estimatifs[0].calcul.postes.map((x: { quantite: unknown }) => x.quantite)).toEqual(["120", null]);
+  expect(JSON.stringify(lu.body)).not.toContain("f11-4-classee");
+  expect((await owner.delete(`${e}/${publie.body.estimation.id}`)).status).toBe(204);
+});

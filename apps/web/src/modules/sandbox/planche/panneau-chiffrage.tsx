@@ -139,6 +139,19 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       return suivant;
     });
   };
+  const choisirClassement = (ligne: Ligne, garder: boolean) => {
+    if (!ligne.classement) return;
+    effacerApercu();
+    setAffectations(form => {
+      const suivant = { ...form };
+      for (const l of lignes) {
+        if (!l.classement || l.classement.categorie !== ligne.classement?.categorie) continue;
+        if (!garder) delete suivant[l.id];
+        else suivant[l.id] = { id: l.id, unite: l.grandeurs[0]?.unite ?? "", lot: l.classement.lot, code: l.classement.code };
+      }
+      return suivant;
+    });
+  };
   const action = async (fn: () => Promise<void>) => {
     setErreur(""); setAvis(""); setCharge(true);
     try { await fn(); } catch (e) { setErreur(messageErreur(e)); }
@@ -152,7 +165,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   });
   const brouillon = source && revision && detail?.revision === revision && a.length && a.every(x => x.lot) &&
     (coefficient === null || coefficientChiffrageValide(coefficient))
-    ? { ...source, portee, bordereau: revision, affectations: a, coefficient } : null;
+    ? { ...source, portee, bordereau: revision, affectations: portee === "metre-classe" ? a.map(({ id }) => ({ id })) : a, coefficient } : null;
   const importer = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!fichier || !date || !devise || !ecrit) return;
@@ -197,6 +210,19 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         )}</datalist>}
         {detail && lignes.map((l, i) => {
           const x = affectations[l.id];
+          if (l.classement) {
+            const g = l.grandeurs[0];
+            const evaluable = g?.quantite != null;
+            const regroupe = l.classement;
+            const ligneEvaluee = lignes.some(a => a.classement?.categorie === regroupe.categorie && !a.classement.horsQuantite);
+            return <fieldset className="chiffrage-ligne" key={l.id} data-chiffrage-classe={l.id}>
+              <legend>{l.libelle}</legend>
+              <p>{regroupe.lot} · {regroupe.code} · {g && (evaluable ? `${formatMontantChiffrage(g.quantite!, LOCALE)} ${unite(g.unite)}` : mot("non-evalue"))}</p>
+              {(!regroupe.horsQuantite || !ligneEvaluee) && <label className="chiffrage-case">
+                <input type="checkbox" checked={!!x} disabled={charge} onChange={e => choisirClassement(l, e.target.checked)}/>{mot("retenir")}
+              </label>}
+            </fieldset>;
+          }
           return <fieldset key={l.id} className="chiffrage-ligne">
             <legend>{l.libelle || mot("poste", { type: mot("origine." + l.origine), n: String(i + 1) })}</legend>
             <label className="chiffrage-case"><input type="checkbox" disabled={charge} checked={!!x} onChange={e => changer(l, e.target.checked ? { id: l.id, unite: "", lot: "", code: null } : null)} />{mot("retenir")}</label>

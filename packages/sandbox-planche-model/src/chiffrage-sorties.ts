@@ -7,7 +7,10 @@ function indexCouverture(lignes: readonly LigneChiffrable[]) {
   for (const l of lignes) {
     const chemins = l.chemins.map(p => JSON.stringify(p)).sort();
     if (!chemins.length || l.chemins.some(p => !p.length) || new Set(chemins).size !== chemins.length) return null;
-    const cle = JSON.stringify([l.origine, chemins]);
+    // Une variante ne réutilise pas un prix si elle a recouvert les mêmes objets par une autre catégorie.
+    const cle = JSON.stringify([l.origine, chemins, ...(l.classement ? [
+      l.classement.categorie, l.classement.code, l.classement.lot, l.classement.horsQuantite,
+    ] : [])]);
     if (cles.has(cle) || ids.has(l.id)) return null;
     cles.set(cle, l); ids.set(l.id, cle);
   }
