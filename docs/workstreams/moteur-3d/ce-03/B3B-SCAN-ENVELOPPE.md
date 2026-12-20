@@ -36,7 +36,7 @@ Aucune valeur nouvelle, aucune interface, aucune migration.
 
 ## 3. Preuves
 
-- `hors-fil-b3b.test.ts` (11 essais) : faux Worker qui exécute le **vrai** module du travailleur dans le processus
+- `hors-fil-b3b.test.ts` (11 essais de caractérisation, plus 2 essais des écarts voulus : construction impossible du travailleur du scan, chutes du travailleur d'enveloppe jusqu'à « indisponible ») : faux Worker qui exécute le **vrai** module du travailleur dans le processus
   d'essai ; verts sur le code d'avant (commit de caractérisation) et sur le code d'après, à l'identique (les imports des
   modules ont ensuite été rendus littéraux pour le contrôle des frontières, rejoué vert sur les deux versions).
 - Recettes `planche-murs-scan.mjs` et `planche-enveloppe.mjs` (déjà en CI, tranche `planche`) vertes en local sur la

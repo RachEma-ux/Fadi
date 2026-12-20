@@ -150,6 +150,13 @@ describe("B3-b — murs depuis un plan scanné, hors du fil principal", () => {
     expect(await calcul.issue).toBeNull();
   });
 
+  it("B3-b : travailleur impossible à construire : issue « erreur » rendue, jamais d'exception ni de calcul direct", async () => {
+    class WorkerRefuse { constructor() { throw new Error("construction du Worker refusée"); } }
+    vi.stubGlobal("Worker", WorkerRefuse);
+    const calcul = calculerMursScan(imageMur(), E, R);
+    expect(await calcul.issue).toEqual({ genre: "erreur", message: expect.any(String) });
+  });
+
   it("travailleur qui tombe : issue « erreur », travailleur arrêté", async () => {
     vi.stubGlobal("Worker", FauxWorker);
     mode = "plante";
@@ -223,6 +230,28 @@ describe("B3-b — contrôle de l'enveloppe, hors du fil principal", () => {
     await attendre(10);
     expect(instances).toHaveLength(2);
     expect(rendus).toEqual([[controlerEnveloppe(modele(1)), null]]);
+    c.arreter();
+  });
+
+  it("B3-b : travailleur qui tombe : erreur rendue ; après trois chutes, « indisponible » sans recréer de travailleur", async () => {
+    vi.useFakeTimers();
+    mode = "plante";
+    const { c, rendus } = controleur();
+    for (let i = 1; i <= 3; i++) {
+      c.demander(modele(i));
+      await attendre(10);
+      expect(rendus).toHaveLength(i);
+      expect(rendus[i - 1]![0]).toBeNull();
+      expect(rendus[i - 1]![1]).toEqual(expect.any(String));
+      expect(instances).toHaveLength(i);
+      expect(instances[i - 1]!.termine).toBe(true);
+    }
+    c.demander(modele(4));
+    await attendre(10);
+    expect(rendus).toHaveLength(4);
+    expect(rendus[3]![0]).toBeNull();
+    expect(rendus[3]![1]).toMatch(/indisponible/i);
+    expect(instances).toHaveLength(3);
     c.arreter();
   });
 
