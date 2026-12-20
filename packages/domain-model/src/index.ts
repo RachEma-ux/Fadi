@@ -19,4 +19,5 @@ export * from "./documents.js";
 export * from "./example-report.js";
 export * from "./portees.js";
 export * from "./studio-etude.js";
+export { reviserAffichageEtude } from "./studio-affichage.js";
 export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";

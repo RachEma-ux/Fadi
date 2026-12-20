@@ -58,6 +58,16 @@ Vérifier les tests `contexte-terrain.test.ts`, `independance.test.ts` et la rec
 - La mesure en mémoire garde les couples exacts utilisés. Un nouveau couple écarte le résultat précédent. La comparaison pondérée et la publication suivent les lots prévus au plan Studio 05.
 - Rejouer `ratio-spatial.test.ts`, les témoins GeoData DB-3 et la recette Studio 05. Vérifier les trous, les chevauchements, les doublons, les refus, les versions épinglées et le témoin historique 66 m² sur 96 m² avec 30 m² non classés. Le témoin synthétique sert à recetter la méthode.
 
+
+## ASP-L06 / J2 · GDE, modes et vues
+
+Le registre GDE et le contrat de représentation dépendent d’ASP-L02–L03 et des résultats disponibles. Le raccord des sous-parties 1 et 2 part de la tête intégrée d’ASP-L05, `e683ea7b`. [Plan](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877765430) · [Ordre du lot](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877827823)
+
+- Le registre, son générateur et les tests vérifient les 36 familles de la matrice. Situation et son adaptateur lisent le contour de la zone d’étude retenue dans le client commun, au couple exact. Les messages de l’interface sont dans le catalogue.
+- `studio-affichage.ts` utilise les schémas existants pour lier un résultat exact et modifier l’affichage sans changer l’identité du résultat.
+- Vérifier `registre-gde.test.ts`, `contexte-terrain.test.ts`, `independance.test.ts`, `studio-affichage.test.ts` et `studio05-analyse-sites.mjs`. La recette éprouve le contour à trous, une vue indisponible, la divergence de révision, le contrôle de l’impression et le maintien du ratio sans nouveau calcul après un changement de présentation.
+- Raccorder Présenter après les sous-parties 1 et 2, selon la maquette visée. Attendre le contrat neutre G06 pour la légende effective. [État](../../docs/workstreams/studio05/ASP-L06/STATUS.md)
+
 ## Preuves requises
 
 | ID | Vérification |

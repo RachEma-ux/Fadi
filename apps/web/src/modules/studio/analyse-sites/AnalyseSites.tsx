@@ -16,6 +16,7 @@ import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
+import { SituationEtude } from "./SituationEtude";
 import {
   configurationTravailEtude,
   declarationQualifiee,
@@ -465,7 +466,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               famille={famille}
               choisir={(i) => {
                 setFamille(i);
-                if (i === 2) setVue("Plan 2D");
+                if (i === 0 || i === 2) setVue("Plan 2D");
                 if (i === 8) setVue("Perspective");
               }}
             />
@@ -473,6 +474,9 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
+              {famille === 0 && (
+                <SituationEtude selection={contexte.selection} contexteIndisponible={contexte.indisponible} vue={vue} />
+              )}
               {famille >= 1 && famille <= 4 && (
                 <TerrainEtContexte
                   famille={famille}
@@ -488,7 +492,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
                   liaisons={liaisons}
                 />
               )}
-              {(famille < 1 || famille > 5) && (
+              {famille > 5 && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>

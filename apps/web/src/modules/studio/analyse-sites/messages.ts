@@ -70,3 +70,20 @@ export const MESSAGES_PERSISTANCE = {
   identifiant: "Identifiant",
   rayon: "Rayon",
 } as const;
+
+export const MESSAGES_GDE = {
+  situation: "Situation",
+  capacites: "Capacités GDE",
+  qualification: "Qualification documentaire",
+  statutDocumentaire: "Les qualifications proviennent de la matrice documentaire GDE.",
+  exportIndisponible: "Export indisponible pour ces vues.",
+  gabaritNonAtteste: "Gabarit non attesté.",
+  plan2dDisponible: "Plan 2D disponible.",
+  plan2d: "Plan 2D",
+  zoneAucune: "Retenez une zone d’étude pour afficher son contour.",
+  vueIndisponible: "Vue indisponible pour ce contour.",
+  planIndisponible: "Plan indisponible pour cette géométrie.",
+  contour: "Contour de la zone, nord en haut",
+  echelleIndicative: "Échelle indicative",
+  legendeNonQualifiee: "Légende analytique non qualifiée",
+} as const;
