@@ -20577,7 +20577,20 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {o.id !== "trace" && o.id !== "edition" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
               {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
               {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
-              {o.valeurs.map((v) => {
+              {o.id === "pas-objet" ? (
+                <select
+                  aria-label={libelleOption(outilId, o.id)}
+                  value={o.valeur}
+                  disabled={!o.valeurs.some(v => v.disponible)}
+                  onChange={e => configurerOutil(o.id, e.currentTarget.value)}
+                >
+                  {o.valeurs.map(v => (
+                    <option key={v.id} value={v.id} disabled={!v.disponible}>
+                      {libelleOption(outilId, o.id, v.id)}
+                    </option>
+                  ))}
+                </select>
+              ) : o.valeurs.map((v) => {
                 const nom = libelleOption(outilId, o.id, v.id);
                 const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
                 return (

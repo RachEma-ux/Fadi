@@ -1,9 +1,9 @@
-import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { appliquer, composer, contexte, deplacer, instancesEditees, inverserMatrice, matriceChemin, transformer, type Id, type Matrice4, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { cross, dot, len, scale, sub, v3, type Vec3 } from "./vecteur.js";
 
 export type RepereObjet = "modele" | "parent";
 export type ReinitialisationObjet = "echelle" | "inclinaison";
-type Motif = "absent" | "verrouille" | "partage" | "singulier" | "inchange";
+type Motif = "masque" | "absent" | "verrouille" | "partage" | "singulier" | "inchange";
 export type ResultatTransformationObjet = { ok: true; modele: Modele } | { ok: false; motif: Motif };
 const eps = 1e-8;
 const col = (m: Matrice4, i: number) => v3(m[i]!, m[4+i]!, m[8+i]!);
@@ -25,30 +25,47 @@ function decomposer(m: Matrice4) {
   return {x,y,z,sx,sy,sz,hxy,hxz,hyz};
 }
 
+function inversible(t: Matrice4): boolean {
+  return !!decomposer(t) && inverserMatrice(t)?.every(Number.isFinite) === true;
+}
+
+// Le formulaire, les commandes et les mutations vérifient le même chemin au moment de l'action.
+function refusOccurrence(m: Modele, o: Occurrence): Motif | null {
+  const balise = o.balise === undefined ? undefined : m.annotations?.balises?.[o.balise];
+  if (o.balise !== undefined && !balise) return "absent";
+  if (o.masquee || balise?.visible === false) return "masque";
+  if (o.verrouille || balise?.verrouillee) return "verrouille";
+  return inversible(o.transformation) ? null : "singulier";
+}
+
 function lireContexte(m: Modele, id: Id, chemin: readonly Id[]) {
   const dans = chemin.at(-1);
-  let c = m.racine, verrouille = false;
-  const bloque=(o: { readonly verrouille?: boolean; readonly balise?: Id }) => o.verrouille === true || (o.balise !== undefined && m.annotations?.balises?.[o.balise]?.verrouillee === true);
-  for (const parent of chemin) {
-    const o = c.occurrences[parent], d = o ? m.definitions[o.definition] : undefined;
+  let c = m.racine;
+  let motif: Motif | null = null;
+  for (const parentId of chemin) {
+    const o = c.occurrences[parentId], d = o && m.definitions[o.definition];
     if (!o || !d) return null;
-    verrouille ||= bloque(o);
+    motif ??= refusOccurrence(m, o);
     c = d.contenu;
   }
-  const o = c.occurrences[id], parent = matriceChemin(m,chemin);
-  if (!o || !parent) return null;
-  return {o,parent,dans,verrouille: verrouille || bloque(o), partage: dans !== undefined && instancesEditees(m,dans)>1};
+  const o = c.occurrences[id], parent = matriceChemin(m, chemin);
+  if (!o || !m.definitions[o.definition] || !parent) return null;
+  motif ??= refusOccurrence(m, o);
+  if (!motif && dans !== undefined && instancesEditees(m, dans) > 1) motif = "partage";
+  const monde = composer(parent, o.transformation);
+  if (!motif && (!inversible(parent) || !inversible(monde))) motif = "singulier";
+  return { o, parent, monde, dans, motif };
 }
 
 export function lireTransformationObjet(m: Modele, id: Id, chemin: readonly Id[], repere: RepereObjet) {
   const r = lireContexte(m,id,chemin); if (!r) return null;
-  const matrice = repere === "parent" ? r.o.transformation : composer(r.parent,r.o.transformation);
+  const matrice = repere === "parent" ? r.o.transformation : r.monde;
   const d = decomposer(matrice), parent = decomposer(r.o.transformation);
   const rot = d ? rotationDegres(d.x,d.y,d.z) : null;
-  const editable = !r.verrouille && !r.partage && inverserMatrice(r.parent) !== null;
+  const editable = r.motif === null;
   return {
     position:origine(matrice), rotation:rot, echelle:d ? v3(d.sx,d.sy,d.sz) : null, editable,
-    motif: !editable ? (r.verrouille ? "verrouille" : r.partage ? "partage" : "singulier") as Motif : null,
+    motif: r.motif,
     reinitialiserEchelle: !!(editable && parent && [parent.sx,parent.sy,Math.abs(parent.sz)].some(x=>Math.abs(x-1)>eps)),
     reinitialiserInclinaison: !!(editable && parent && [parent.hxy,parent.hxz,parent.hyz].some(x=>Math.abs(x)>eps)),
   };
@@ -65,7 +82,7 @@ function rotationDegres(x: Vec3,y: Vec3,z: Vec3): Vec3 {
 
 export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], repere: RepereObjet, position: Vec3): ResultatTransformationObjet {
   const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
-  if(r.verrouille || r.partage)return {ok:false,motif:r.verrouille?"verrouille":"partage"};
+  if (r.motif) return {ok:false, motif:r.motif};
   const inverse = inverserMatrice(r.parent);
   if (!inverse || ![position.x,position.y,position.z].every(Number.isFinite)) return {ok:false,motif:"singulier"};
   const cible = repere === "modele" ? appliquer(inverse,position) : position;
@@ -77,7 +94,7 @@ export function poserPositionObjet(m: Modele, id: Id, chemin: readonly Id[], rep
 
 export function reinitialiserTransformationObjet(m: Modele,id: Id,chemin: readonly Id[],genre: ReinitialisationObjet): ResultatTransformationObjet {
   const r = lireContexte(m,id,chemin); if(!r)return {ok:false,motif:"absent"};
-  if(r.verrouille || r.partage)return {ok:false,motif:r.verrouille?"verrouille":"partage"};
+  if (r.motif) return {ok:false, motif:r.motif};
   const ancien=r.o.transformation, d=decomposer(ancien), inverse=inverserMatrice(ancien);
   if(!d||!inverse||!inverserMatrice(r.parent))return {ok:false,motif:"singulier"};
   const {x,y,z,sx,sy,sz,hxy,hxz,hyz}=d;

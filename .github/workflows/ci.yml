@@ -1078,6 +1078,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-objets node apps/web/e2e/planche-objets.mjs 2>&1 | tee -a e2e.log
+      - name: Planche F05.4 — position, transformations et pas de déplacement
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-transformations-objet.mjs 2>&1 | tee -a e2e.log
       - name: Recette du clavier de la Planche (lot 9) — frappes seules des modificateurs, barres au clavier (apps/web/e2e/planche-clavier.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

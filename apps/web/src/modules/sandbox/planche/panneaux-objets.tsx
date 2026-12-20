@@ -1306,7 +1306,7 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
   const [saisie,setSaisie]=useState(valeurs);
   const [erreur,setErreur]=useState(false);
   useEffect(()=>{setSaisie([x??"",y??"",z??""]);setErreur(false);},[x,y,z,repere]);
-  if(!valeur)return null;
+  if(!valeur)return <><dt>{t("planche.f05.4.position")}</dt><dd role="status">{t("planche.f05.4.motif.absent")}</dd></>;
   const permis=!lecture&&valeur.editable&&appliquer!==undefined;
   const trois=(v:Vec3|null, suffixe: string)=>v ? AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${nombre(v[k])}${suffixe}`).join(" / ") : t("planche.f05.4.non-lisible");
   return <>
@@ -1319,7 +1319,12 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
         const [a,b,c]=l;
         if(a?.genre!=="longueur"||b?.genre!=="longueur"||c?.genre!=="longueur"){setErreur(true);return;}
         setErreur(false);
-        appliquer?.(id,repere,{x:a.valeur,y:b.valeur,z:c.valeur});
+        // Les six décimales affichées ne doivent pas remplacer les coordonnées intactes.
+        appliquer(id, repere, {
+          x: saisie[0] === x ? valeur.position.x : a.valeur,
+          y: saisie[1] === y ? valeur.position.y : b.valeur,
+          z: saisie[2] === z ? valeur.position.z : c.valeur,
+        });
       }}>
         <label>{t("planche.f05.4.repere")} <select data-planche-transformation-repere value={repere} onChange={e=>setRepere(e.currentTarget.value==="parent"?"parent":"modele")}>
           <option value="modele">{t("planche.f05.4.modele")}</option><option value="parent">{t("planche.f05.4.parent")}</option>
@@ -1331,7 +1336,7 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
         {valeur.motif&&<p role="status">{t(`planche.f05.4.motif.${valeur.motif}`)}</p>}
       </form>
     </dd>
-    <dt>{t("planche.f05.4.rotation")}</dt><dd data-planche-transformation-rotation>{trois(valeur.rotation," deg")}</dd>
+    <dt>{t("planche.f05.4.rotation")}</dt><dd data-planche-transformation-rotation>{trois(valeur.rotation,"°")}</dd>
     <dt>{t("planche.f05.4.echelle")}</dt><dd data-planche-transformation-echelle>{trois(valeur.echelle,"")}</dd>
   </>;
 }

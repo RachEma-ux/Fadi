@@ -68,3 +68,35 @@ describe("F05.4 · repères et transformations",()=>{
     expect(arrondirPasObjet(v3(.03,0,0),null)).toEqual(v3(.03,0,0));
   });
 });
+
+describe("F05.4 : mêmes gardes pour la lecture, XYZ et les deux réinitialisations", () => {
+  for (const niveau of ["parent", "enfant"]) {
+    for (const [cas, motif] of [
+      ["masqué", "masque"], ["balise masquée", "masque"], ["balise absente", "absent"],
+      ["balise verrouillée", "verrouille"], ["verrouillé", "verrouille"], ["singulier", "singulier"],
+    ] as const) {
+      it(niveau + " " + cas + " : motif explicite sans pas", () => {
+        const m = structuredClone(fixture());
+        const cible = niveau === "parent" ? m.racine.occurrences.o1! : m.definitions.d1!.contenu.occurrences.o3!;
+        if (cas === "singulier") Object.assign(cible, { transformation: ident.map((v,i) => i === 10 ? 0 : v) });
+        if (cas === "masqué") Object.assign(cible, { masquee: true });
+        if (cas === "verrouillé") Object.assign(cible, { verrouille: true });
+        if (cas.startsWith("balise")) {
+          Object.assign(cible, { balise: "b1" });
+          const b1 = { id: "b1", nom: "Test", couleur: "#008800", visible: cas !== "balise masquée", verrouillee: cas === "balise verrouillée" };
+          Object.assign(m, { annotations: { ...m.annotations, balises: cas === "balise absente" ? {} : { b1 } } });
+        }
+        const avant = structuredClone(m);
+        for (const repere of ["parent","modele"] as const) {
+          expect(lireTransformationObjet(m,"o3",["o1"],repere)).toMatchObject({
+            editable: false, motif, reinitialiserEchelle: false, reinitialiserInclinaison: false,
+          });
+          expect(poserPositionObjet(m,"o3",["o1"],repere,v3(4,5,6))).toEqual({ok:false,motif});
+        }
+        for (const action of ["echelle","inclinaison"] as const)
+          expect(reinitialiserTransformationObjet(m,"o3",["o1"],action)).toEqual({ok:false,motif});
+        expect(m).toEqual(avant);
+      });
+    }
+  }
+});
