@@ -50,8 +50,8 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Checkpoint CE-06, Voie B — B6e (7.12.2026)
 
-- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) est visée comme document et rejoint B6c sur `codex/voie-b-lot-6c` après l'intégration de B5 à `main@3b599ce1`. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
-- Prochaine action : qualifier B0e et la restauration conjointe PostgreSQL/S3, puis faire viser le choix de stockage et les règles de droits et de purge dans #692 avant toute réalisation B6e.
+- La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) a été intégrée par [#805](https://github.com/RachEma-ux/Fadi/pull/805) avec la version initiale de B6c. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
+- Reprendre le workflow manuel B0e de `1ed54181` et la preuve sur volume B6d de `358043cd`. Qualifier B0e et la restauration conjointe PostgreSQL/S3 sur des cibles isolées autorisées. Faire viser dans #825 le support retenu pour chaque famille et ses règles de droits et de purge. [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Remise intégrée B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/825)
 
 ## Checkpoint revue Codex A de #754 (7.12.2026)
 
