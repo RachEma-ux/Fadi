@@ -19067,7 +19067,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               }} />
             )}
             {panneau === "locaux" && surfacesC3 !== null && (
-              <SurfacesC3 onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+              <SurfacesC3 plancheId={indexPlanches.courante} onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t("planche.locaux.surfaces");
                 if (!readOnly) operer(message, () => ({ modele, message }));
               }} />

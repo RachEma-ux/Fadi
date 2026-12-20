@@ -1,3 +1,4 @@
+import { UrbanismeC3 } from "./planche-c3-urbanisme";
 import { COMMANDES_LOCAUX } from "./commandes-objets";
 import { useMemo, useState } from "react";
 import { lireNombreSaisi, releverSurfaces, saisirSurface, tableauLocaux, type Modele } from "@parcours/sandbox-planche-model";
@@ -85,7 +86,7 @@ function Attestation({bilan}:{bilan:Bilan}) {
   </>;
 }
 
-export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir}:{onglet:number;ouvrir:(i:number)=>void;modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void}) {
+export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir,plancheId}:{plancheId?:string;onglet:number;ouvrir:(i:number)=>void;modele:Modele;lecture:boolean;appliquer:(m:Modele)=>void}) {
 
   const [categorie,classer] = useState("");
   const [local,choisir] = useState("");
@@ -148,5 +149,6 @@ export function SurfacesC3({modele,lecture,appliquer,onglet,ouvrir}:{onglet:numb
     {onglet===2 && <PlanSurfaces parts={bilan.parts} niveaux={niveaux}/>}
     {onglet===3 && <Attestation bilan={bilan}/>}
     </section>
+    {plancheId && onglet===1 && <UrbanismeC3 key={plancheId} plancheId={plancheId} modele={modele} lecture={lecture} appliquer={appliquer}/>}
   </div>;
 }
