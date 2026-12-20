@@ -17,7 +17,7 @@ type Grandeur = LigneProgramme["grandeur"];
 const libelles = {hauteur:"Hauteur sous plafond (m)",hauteurLibre:"Hauteur libre (m)",surface:"Surface (m²)",volume:"Volume (m³)"};
 const unites = {hauteur:"m",hauteurLibre:"m",surface:"m²",volume:"m³"};
 const sensCritere = {minimum:"≥",maximum:"≤",egal:"="};
-const resultat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Écart", "non-evalue":"Non évalué"};
+const resultat:Record<EtatControleLocal,string> = {satisfait:"Satisfait",ecart:"Critère non satisfait", "non-evalue":"Non évalué"};
 const nombre = (n:number|null|undefined)=>n==null?"Non évaluée":n.toLocaleString(LOCALE,{maximumSignificantDigits:15});
 
 export function ProgrammeC3(props:Props) {

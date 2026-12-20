@@ -512,7 +512,7 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
  * Locaux (cas 4 du catalogue, étape 3) : ouvrir le panneau, créer un local sur la face de sol choisie (règle d'or :
  * icône, barre, raccourci).
  */
-export type IdCommandeLocal = "hauteurs-libres" | "fiche-programme" | "confronter-surfaces" | "plan-surfaces" | "attestation-surfaces" | "surfaces-regles" | "locaux" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
+export type IdCommandeLocal = "unite-de-vie" | "cheminement-accessible" | "hauteurs-libres" | "fiche-programme" | "confronter-surfaces" | "plan-surfaces" | "attestation-surfaces" | "surfaces-regles" | "locaux" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
 export interface CommandeLocal {
   readonly id: IdCommandeLocal;
   readonly picto: Pictogramme;
@@ -528,6 +528,8 @@ export const COMMANDES_LOCAUX: readonly CommandeLocal[] = [
   { id: "zones-thermiques", ...depuisRegistre("zones-thermiques"), libelle: "planche.zones.former.libelle", court: "planche.zones.former" },
   { id: "exporter-energie", ...depuisRegistre("exporter-energie"), libelle: "planche.zones.export.titre", court: "planche.zones.export.court" },
   { id: "surfaces-regles", ...depuisRegistre("surfaces-regles"), libelle: "planche.locaux.surfaces", court: "planche.locaux.surfaces" },
+  { id: "unite-de-vie", ...depuisRegistre("unite-de-vie"), libelle: "planche.locaux.unite-de-vie", court: "planche.locaux.unite-de-vie" },
+  { id: "cheminement-accessible", ...depuisRegistre("cheminement-accessible"), libelle: "planche.locaux.cheminement-accessible", court: "planche.locaux.cheminement-accessible" },
   { id: "hauteurs-libres", ...depuisRegistre("hauteurs-libres"), libelle: "planche.locaux.hauteurs-libres", court: "planche.locaux.hauteurs-libres" },
   { id: "fiche-programme", ...depuisRegistre("fiche-programme"), libelle: "planche.locaux.fiche-programme", court: "planche.locaux.fiche-programme" },
   { id: "confronter-surfaces", ...depuisRegistre("confronter-surfaces"), libelle: "planche.locaux.confronter-surfaces", court: "planche.locaux.confronter-surfaces" },
@@ -541,6 +543,8 @@ export const COMMANDES_BARRE_LOCAUX: readonly IdCommandeLocal[] = ["creer-local"
 export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean; readonly locauxChoisis?: number; readonly zones?: number }): Disponibilite {
   if (id === "fiche-programme") return { disponible: true, motif: null };
   if (id === "hauteurs-libres") return { disponible: true, motif: null };
+  if (id === "cheminement-accessible") return { disponible: true, motif: null };
+  if (id === "unite-de-vie") return { disponible: true, motif: null };
   if (id === "surfaces-regles" || id === "confronter-surfaces" || id === "plan-surfaces" || id === "attestation-surfaces" || id === "locaux") return { disponible: true, motif: null };
   // Exporter : ouvre la boîte (lecture permise : rien n'est écrit dans la Planche) ; il faut au moins une zone.
   if (id === "exporter-energie") return (s.zones ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.zones.motif.aucune-zone" };
