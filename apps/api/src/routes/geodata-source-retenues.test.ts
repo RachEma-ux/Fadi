@@ -54,7 +54,12 @@ async function compte(email: string) {
 }
 
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); await nettoyer(); });
-afterAll(async () => { await nettoyer(); await resetTestDatabase(pool, ["projects", "sessions", "users"]); await pool.end(); });
+// Même ordre que beforeEach : le reset DB-3 (TRUNCATE … CASCADE) emporte les versions publiées, que le déclencheur INV-07
+// interdit d'effacer ligne à ligne ; le nettoyage ne vise ensuite que le résiduel, et le pool se ferme dans tous les cas.
+afterAll(async () => {
+  try { await resetTestDatabase(pool, ["projects", "sessions", "users"]); await nettoyer(); }
+  finally { await pool.end(); }
+});
 
 describe("SRC-5b — données retenues de Source", () => {
   it("part vide, retient une version consultable, la relit et isole les espaces", async () => {
