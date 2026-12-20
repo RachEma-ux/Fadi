@@ -46,3 +46,6 @@ export * from "./champs-recit.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
+export * from "./contrat-diagramme-ce01.js";
+export * from "./cadre-diagramme.js";
+export * from "./export-zone-svg.js";
