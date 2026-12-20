@@ -28,7 +28,8 @@ const { outputFiles } = await build({
     const sol=ajouterRectangle(modeleVide(),v3(0,0,0),v3(5,0,0),v3(0,4,0)).modele;
     const l=creerLocal(sol,Object.keys(sol.racine.faces)[0],{numero:"1",nom:"Essai"});
     const m=saisirSurface(l.modele,"p",{genre:"part",local:l.id,categorie:"SU",source:"Convention",pourcentage:75});
-    window.copie=figerDossierConsultation(m,{revision:"rev",rubriques:["surfaces"]});
+    const grand=ajouterRectangle(m,v3(8,0,0),v3(1,0,0),v3(0,1,0)).modele;
+    window.copie=figerDossierConsultation(grand,{revision:"rev",rubriques:["surfaces","capacite"]});
     function Essai(){
       const [couche,poser]=useState(null);
       const [choix,changer]=useState({nom:"",rubriques:[]});
@@ -82,22 +83,25 @@ try{
     page.on("pageerror",e=>{console.error(e.message);erreurs.push(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
     await page.goto(url);
-    await page.evaluate(async()=>{
-      await navigator.serviceWorker.register("/sw.js");
-      await navigator.serviceWorker.ready;
-    });
+    await page.evaluate(()=>Promise.race([
+      navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(()=>true),
+      new Promise((_,reject)=>setTimeout(()=>reject(Error("Installation du lecteur expirée")),30000)),
+    ]));
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
     assert.equal(await page.locator('input[inputmode="decimal"]').inputValue(),"");
-    assert.match(await page.locator("[data-c5-k2]").innerText(),/20 m²/);
+    await page.getByText(langue==="fr"?"Non évaluée, aucune capture K2":"Not evaluated, no accessible K2").waitFor();
+    assert.equal(await page.locator("[data-c5-k2]").count(),0);
     const proposition=page.locator("[data-planche-agent-proposition=essai]");
     const actions=page.locator("[data-c5-couche] button");
     await proposition.click();
     await page.locator("#couche").getByText("essai").or(page.locator("#couche",{hasText:"essai"})).first().waitFor();
     assert(await actions.nth(1).isDisabled()&&await actions.nth(2).isDisabled());
+    await page.locator("[data-c5-couche]").getByText(langue==="fr"?"Décision partielle non disponible côté serveur":"Partial decision unavailable on the server").waitFor();
     await actions.first().click();
     await page.locator("#couche",{hasText:"aucune"}).waitFor();
     await page.goto(url+"/?conflit");
     await proposition.click();
+    await page.locator('[data-planche-agent-proposition-erreur="perimee"]').waitFor();
     assert(await actions.first().isDisabled());
     const modele=await page.evaluate(()=>window.copie);
     refus=false;
@@ -109,21 +113,62 @@ try{
     const indisponible=page.locator('[data-consultation="indisponible"]');
     await page.goto(lien);
     await panneau.locator("summary").click();
+    await panneau.getByText(langue==="fr"?"Aucune durée valide déclarée":"No valid duration declared").waitFor();
     assert(await sauver.isDisabled());
     await panneau.locator("summary").click();
     await page.locator(".c3-public summary").click();
     const sources=page.locator("[data-c5-sources]");
-    await sources.locator("select").selectOption("0");
+    const choisir=sources.locator("select");
+    await choisir.selectOption({index:3});
+    await sources.getByText(langue==="fr"?"Aucun objet source identifié":"No source object identified").waitFor();
+    assert(await sources.locator("button").first().isDisabled());
+    await choisir.selectOption("0");
     assert.match(await sources.innerText(),/15 m²/);
-    assert.doesNotMatch(await page.locator(".c3-public").innerText(),/Gabarit et capacité|Étude d’ombres|Shadow study|Envelope and capacity/i);
+    assert.match(await page.locator(".c3-public").innerText(),/Gabarit et capacité|Envelope and capacity/i);
+    assert.doesNotMatch(await page.locator(".c3-public").innerText(),/Étude d’ombres|Shadow study/i);
     assert(await page.locator('[data-consultation-mode="mesurer"]').isDisabled());
     await page.waitForFunction(()=>!!window.fadiConsultation);
-    const projection=()=>page.evaluate(()=>window.fadiConsultation.versEcran({x:1,y:1,z:0}));
-    const avant=await projection();
+    // Le panneau traduit change la hauteur disponible. Le canevas n'est ajusté par
+    // ResizeObserver qu'après la mise en page. Ne jamais attendre la valeur projetée attendue.
+    const projectionStable=async()=>{
+      await page.evaluate(()=>document.fonts.ready.then(()=>true));
+      const fin=Date.now()+30000;
+      const mesurer=()=>page.evaluate(async()=>{
+        const hote=document.querySelector(".consultation-vue");
+        const canevas=hote?.querySelector("canvas");
+        if(!canevas||!window.fadiConsultation)return false;
+        const taille=()=>{
+          const r=hote.getBoundingClientRect();
+          const ratio=Math.min(2,window.devicePixelRatio||1);
+          if(!r.width||!r.height||canevas.width!==Math.floor(Math.round(r.width)*ratio)||
+             canevas.height!==Math.floor(Math.round(r.height)*ratio))return null;
+          return [r.width,r.height,canevas.width,canevas.height].join("/");
+        };
+        const cadre=taille();
+        if(!cadre)return false;
+        for(let i=0;i<2;i++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          if(!canevas.isConnected||document.fonts.status!=="loaded"||taille()!==cadre)return false;
+        }
+        return {cadre,point:window.fadiConsultation.versEcran({x:1,y:1,z:0})};
+      });
+      while(Date.now()<fin){
+        const mesure=await mesurer();
+        if(mesure)return mesure;
+      }
+      throw Error("La taille du canevas ne se stabilise pas.");
+    };
+    const avant=await projectionStable();
     await sources.locator("button").first().click();
+    const cible=await projectionStable();
+    assert.equal(cible.cadre,avant.cadre);
+    assert(cible.point&&Math.hypot(avant.point.x-cible.point.x,avant.point.y-cible.point.y)>1);
     await sources.locator("button").last().click();
-    const apres=await projection();
-    assert(Math.abs(avant.x-apres.x)<0.01&&Math.abs(avant.y-apres.y)<0.01);
+    const apres=await projectionStable();
+    console.log(width,langue,"cadrage",avant,apres);
+    assert.equal(apres.cadre,avant.cadre);
+    assert(avant.point&&apres.point);
+    assert(Math.abs(avant.point.x-apres.point.x)<0.01&&Math.abs(avant.point.y-apres.point.y)<0.01);
     const enregistrer=async()=>{
       await page.goto(lien);
       await panneau.locator("summary").click();
@@ -152,10 +197,28 @@ try{
     await panneau.waitFor();
     refus=true;
     await page.context().setOffline(false);
-    await indisponible.waitFor();
+    await page.locator('[data-purge-c5="terminee"]').waitFor();
     await page.context().setOffline(true);
     await page.reload();
     await indisponible.waitFor();
+    refus=false;
+    await page.context().setOffline(false);
+    // Un échec réel de la transaction de suppression laisse les octets sur disque.
+    await enregistrer();
+    await page.evaluate(()=>{
+      const supprimer=IDBObjectStore.prototype.delete;
+      IDBObjectStore.prototype.delete=function(cle){
+        if(this.name==="copies"){this.transaction.abort();return;}
+        return supprimer.call(this,cle);
+      };
+    });
+    refus=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+    await page.locator('[data-purge-c5="echec"] [role=alert]').waitFor();
+    await page.context().setOffline(true);
+    await page.reload();
+    await indisponible.waitFor();
+    assert.equal(await panneau.count(),0);
     refus=false;
     await page.context().setOffline(false);
     await page.clock.install({time:new Date(date)});
@@ -169,4 +232,55 @@ try{
     console.log(width,langue,"020, rubriques, K2, sources, retour, révocation, expiration, couche 105 et conflit OK");
     await page.close();
   }
+  if(process.env.C5_BUILD==="1")await verifierBuild(browser,donnees.modele);
 }finally{await browser.close();serveur.close();}
+
+// C5_BUILD=1 après npm run build. Aucun remplacement du HTML, du service worker ni des modules de production.
+async function verifierBuild(browser,modele){
+  const dist=new URL("../dist/",import.meta.url);
+  const carte=JSON.parse(readFileSync(new URL("chargement.json",dist),"utf8"));
+  const maintenant=new Date().toISOString();
+  const publicTest={creeLe:maintenant,maintenant,copieJusqua:new Date(Date.now()+3600000).toISOString(),
+    nom:"Essai",mesure:false,modele};
+  const serveurBuild=createServer((req,res)=>{
+    const chemin=new URL(req.url,"http://localhost").pathname;
+    if(chemin==="/consultation/api/essai"){
+      res.setHeader("Content-Type","application/json");
+      return res.end(JSON.stringify(publicTest));
+    }
+    const fichier=chemin==="/consultation/essai"?"index.html":chemin.slice(1);
+    if(!fichier.startsWith("/")&&/^[a-zA-Z0-9_.\/-]+$/.test(fichier)&&!fichier.includes("..")){
+      try{
+        const contenu=readFileSync(new URL(fichier,dist));
+        const types={js:"application/javascript",css:"text/css",html:"text/html",json:"application/json",wasm:"application/wasm",woff2:"font/woff2"};
+        res.setHeader("Content-Type",types[fichier.split(".").at(-1)]??"application/octet-stream");
+        return res.end(contenu);
+      }catch{/* Ressource inconnue. */}
+    }
+    res.writeHead(404);res.end("{}");
+  });
+  await new Promise(resolve=>serveurBuild.listen(0,"127.0.0.1",resolve));
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  try{
+    const morceaux=[];
+    page.on("response",r=>{
+      const chemin=new URL(r.url()).pathname;
+      if(r.ok()&&/\/PageConsultation-[\w-]+\.js$/.test(chemin))morceaux.push({chemin,sw:r.fromServiceWorker()});
+    });
+    await page.goto("http://127.0.0.1:"+serveurBuild.address().port+"/consultation/essai");
+    await page.locator('[data-consultation="pret"]').waitFor();
+    assert(morceaux.length&&!carte.initial.includes(morceaux[0].chemin));
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:60000});
+    assert(await page.evaluate(async chemin=>(await caches.match(chemin))?.ok,morceaux[0].chemin));
+    const panneau=page.locator("[data-c5-copie]");
+    await panneau.locator("summary").click();
+    await panneau.locator("button").first().click();
+    await panneau.locator("button:last-of-type:enabled").waitFor();
+    await page.context().setOffline(true);
+    await page.reload();
+    await panneau.locator("summary").click();
+    await panneau.locator("[data-copie-etat]",{hasText:/Lecture de la copie locale|Reading the local copy/}).waitFor();
+    assert(morceaux.length>=2&&morceaux.at(-1).sw&&morceaux.at(-1).chemin===morceaux[0].chemin);
+    console.log("Build réel",carte.build,"module dynamique hors réseau",morceaux.at(-1));
+  }finally{await page.close();serveurBuild.close();}
+}

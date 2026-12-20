@@ -44,7 +44,7 @@ export function PageConsultation() {
   return <Lecture key={jeton} jeton={jeton}/>;
 }
 function Lecture({jeton}:{jeton:string}){
-  const {etat,panneau}=useLectureC5(jeton);
+  const {etat,panneau,purge}=useLectureC5(jeton);
   const avant=useRef<ReturnType<VuePlanche["etatCamera"]>|null>(null);
   const [mode, setMode] = useState<Mode>("orbiter");
   const [sceneActive, setSceneActive] = useState<string | null>(null);
@@ -132,7 +132,8 @@ function Lecture({jeton}:{jeton:string}){
   if (etat.genre === "chargement") return <main className="consultation consultation-attente" data-consultation="chargement"><p>{t("consultation.chargement")}</p></main>;
   if (etat.genre === "indisponible")
     return (
-      <main className="consultation consultation-attente" data-consultation="indisponible">
+      <main className="consultation consultation-attente" data-consultation="indisponible" data-purge-c5={purge}>
+        {purge==="echec"&&<p role="alert">La copie locale est bloquée. Sa suppression a échoué.</p>}
         <h1>{t("consultation.indisponible")}</h1>
         <p>{t("consultation.indisponible.aide")}</p>
       </main>

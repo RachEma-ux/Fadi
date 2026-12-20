@@ -3,13 +3,14 @@ import {entreeCommande} from "@parcours/sandbox-planche-model";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
 import {LOCALE} from "../../../lib/i18n";
 import {ErreurConsultation,lireConsultation} from "./consultations-client";
-import {cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,type CopieC5} from "./planche-c3-c5-copie";
+import {conserverC5,eligibleC5,interdireC5,cleCopieC5,lecteurDisponibleC5,preparerCopieC5,relireCopieC5,stockageC5,valideC5,type CopieC5} from "./planche-c3-c5-copie";
 import "./planche-c3-consultation.css";
 
 type Etat={genre:"chargement"}|{genre:"indisponible"}|({genre:"pret";locale:boolean;presente:boolean}&CopieC5);
 
 export function useLectureC5(jeton:string){
   const [etat,poser]=useState<Etat>({genre:"chargement"});
+  const [purge,setPurge]=useState<"attente"|"terminee"|"echec"|null>(null);
   const [erreur,signaler]=useState(false);
   const [occupe,attendre]=useState(false);
   const generation=useRef(0);
@@ -23,6 +24,7 @@ export function useLectureC5(jeton:string){
       const numero=++generation.current;
       const actuel=()=>actif&&numero===generation.current;
       attendre(false);
+      setPurge(null);
       signaler(false);
       const depart=Date.now();
       cle=await cleCopieC5(jeton).catch(()=>"");
@@ -40,15 +42,20 @@ export function useLectureC5(jeton:string){
         if(e instanceof ErreurConsultation&&e.code==="reseau"){
           const disque=await locale();
           if(!actuel())return;
-          if(disque){poser({...disque,genre:"pret",locale:true,presente:true});return;}
+          if(disque&&eligibleC5(disque)){poser({...disque,genre:"pret",locale:true,presente:true});return;}
         }
       }
       if(!actuel())return;
       if(!copie){
         poser({genre:"indisponible"});
         if(cle){
+          interdireC5(cle);
+          setPurge("attente");
           diffusion?.postMessage({cle,refus:true});
-          await stockageC5(cle,"effacer").catch(()=>signaler(true));
+          try{
+            await stockageC5(cle,"effacer");
+            if(actuel())setPurge("terminee");
+          }catch{if(actuel())setPurge("echec");}
         }
         return;
       }
@@ -57,13 +64,17 @@ export function useLectureC5(jeton:string){
       let presente=!!ancienne&&ancienne.revision===copie.revision&&ancienne.creeLe===copie.creeLe&&
         ancienne.mesure===copie.mesure&&valideC5(copie,Date.now());
       if(cle&&(!presente||ancienne?.limite!==copie.limite)){
-        if(presente && ancienne?.limite && copie.limite)copie.limite=Math.min(ancienne.limite,copie.limite);
+        if(presente && ancienne?.limite && copie.limite && ancienne.autorisation){
+          copie.limite=Math.min(ancienne.limite,copie.limite);
+          copie.autorisation=ancienne.autorisation;
+        }
         await stockageC5(cle,presente?copie:"effacer").catch(()=>{presente=false;signaler(true);});
       }
       if(actuel())poser({...copie,genre:"pret",locale:false,presente});
     };
     if(diffusion)diffusion.onmessage=e=>{
       if(cle&&e.data?.cle===cle){
+        interdireC5(cle);
         generation.current++;attendre(false);
         poser(etat=>e.data.refus||etat.genre!=="pret"||etat.locale?{genre:"indisponible"}:{...etat,presente:false});
       }
@@ -111,7 +122,7 @@ export function useLectureC5(jeton:string){
         if(!await lecteurDisponibleC5()||!valideC5(etat,Date.now()))throw Error();
         if(numero!==generation.current)return;
         const {cle,nom,creeLe,mesure,modele,revision,limite,recue}=etat;
-        await stockageC5(cle,{cle,nom,creeLe,mesure,modele,revision,limite,recue});
+        await conserverC5({cle,nom,creeLe,mesure,modele,revision,limite,recue});
         if(numero===generation.current&&valideC5(etat,Date.now()))poser({...etat,presente:true});
       }
     }catch{signaler(true);}
@@ -128,5 +139,5 @@ export function useLectureC5(jeton:string){
     <button disabled={occupe||!etat.presente} onClick={changer}>Effacer la copie</button>
     {erreur&&<p role="alert">Lecteur hors réseau ou stockage local indisponible.</p>}
   </details>;
-  return {etat,panneau};
+  return {etat,panneau,purge};
 }

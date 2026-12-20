@@ -34,11 +34,18 @@ it("R-013 repère la face du local et respecte le choix des rubriques et un zér
   const absente={...copie,annotations:{...copie.annotations!,locaux:{}}};
   expect(sourcesC5(absente)[0]).toMatchObject({ids:[],valeur:"Non évaluée"});
 });
+it("R-013 ne déduit aucune identité de la présence de maillages dans le dessin",()=>{
+  const copie=figerDossierConsultation(sol,{revision:"rev",rubriques:["capacite"]})!;
+  const lignes=sourcesC5(copie);
+  expect(lignes.length).toBeGreaterThan(0);
+  for(const ligne of lignes)expect(ligne).toMatchObject({ids:[],valeur:"Non évaluée"});
+});
 it("K2 ne lit que le métré F11 de la révision autorisée par les deux parties",()=>{
   const ref:ReferenceModele={origine:"planche",id:"p",revision:empreintePlanche(sol)};
   const brut={format:FORMAT_K2,modele:ref,variantes:[],metres:[{origine:"planche.f11",modele:ref,unites:UNITES_F11_K2,mesure:metre(sol,{portee:"tout"})}]};
   const droits={auteur:()=>ref,destinataire:()=>ref};
   expect(surfacesK2C5(brut,ref,droits)?.total.faces).toBe(20);
+  expect(surfacesK2C5(brut,ref,{...droits,auteur:()=>null})).toBeNull();
   expect(surfacesK2C5(brut,ref,null)).toBeNull();
   expect(surfacesK2C5(brut,ref,{...droits,destinataire:()=>null})).toBeNull();
   expect(surfacesK2C5(brut,{...ref,revision:"autre"},droits)).toBeNull();

@@ -13,6 +13,7 @@
 "Les textures servies par le lien ne sont pas conservées.": "Textures served through the link are not stored.",
 "Conserver une copie sur cet appareil": "Save a copy on this device",
 "Effacer la copie": "Delete copy",
+"La copie locale est bloquée. Sa suppression a échoué.": "The local copy is blocked. Deletion failed.",
 "Lecteur hors réseau ou stockage local indisponible.": "Offline viewer or local storage unavailable.",
 "Retrouver les objets sources": "Locate source objects",
 "Chiffre du dossier": "Document figure",

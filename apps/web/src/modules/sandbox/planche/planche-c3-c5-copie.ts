@@ -3,6 +3,7 @@ import type { ConsultationPublique } from "./consultations-client";
 
 export interface CopieC5 {
   cle:string;
+  autorisation?:string;
   nom:string;
   creeLe:string;
   mesure:boolean;
@@ -36,8 +37,30 @@ export function relireCopieC5(c:CopieC5|undefined,cle:string,maintenant:number){
   return modele&&empreintePlanche(modele)===c.revision?{...c,modele}:null;
 }
 
+// Un accord local distinct de la copie est obligatoire. Son retrait est synchrone,
+// avant le premier await de la purge, y compris si IndexedDB échoue ou reste bloquée.
+const marque=(cle:string)=>"fadi.c5.copie."+cle;
+const interdites=new Set<string>();
+export function eligibleC5(c:CopieC5){
+  try{return !!c.autorisation&&!interdites.has(c.cle)&&localStorage.getItem(marque(c.cle))===c.autorisation;}
+  catch{return false;}
+}
+export function interdireC5(cle:string){
+  interdites.add(cle);
+  try{localStorage.removeItem(marque(cle));}catch{/* La suppression physique reste nécessaire. */}
+}
+export async function conserverC5(c:CopieC5){
+  const autorisation=crypto.randomUUID();
+  localStorage.setItem(marque(c.cle),autorisation);
+  interdites.delete(c.cle);
+  const copie={...c,autorisation};
+  await stockageC5(c.cle,copie);
+  if(!eligibleC5(copie))throw Error();
+}
+
 /** Une seule transaction par opération, résolue après validation par IndexedDB. */
 export function stockageC5(cle:string,action:"lire"|"effacer"|CopieC5):Promise<CopieC5|undefined>{
+  if(action==="effacer")interdireC5(cle);
   return new Promise((resolve,reject)=>{
     const ouverture=indexedDB.open("fadi-consultations-c5",1);
     ouverture.onupgradeneeded=()=>ouverture.result.createObjectStore("copies");
@@ -48,7 +71,10 @@ export function stockageC5(cle:string,action:"lire"|"effacer"|CopieC5):Promise<C
         const tx=db.transaction("copies",action==="lire"?"readonly":"readwrite");
         const table=tx.objectStore("copies");
         const requete=action==="lire"?table.get(cle):action==="effacer"?table.delete(cle):table.put(action,cle);
-        tx.oncomplete=()=>resolve(action==="lire"?requete.result:undefined);
+        tx.oncomplete=()=>{
+          const copie=action==="lire"?requete.result:undefined;
+          resolve(copie&&eligibleC5(copie)?copie:undefined);
+        };
         tx.onabort=()=>reject();
       }catch(e){reject(e);}
       finally{db.close();}

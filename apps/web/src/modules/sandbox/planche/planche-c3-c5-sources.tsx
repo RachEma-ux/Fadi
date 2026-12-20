@@ -1,7 +1,7 @@
 import {useMemo,useState} from "react";
-import {boiteOccurrence,controlerEnveloppe,empreintePlanche,entreeOutil,enveloppeDe,lireDossierConsultation,
-  lireUrbanisme,maillagesPlanche,metre,NOM_BALISE_OMBRES,positionsFace,releverSurfaces,type Modele,type Vec3} from "@parcours/sandbox-planche-model";
-import {FORMAT_K2,lireContratK2,UNITES_F11_K2,type ReferenceModele,type DroitsReferencesContrat} from "./planche-c3-c5-k2";
+import {boiteOccurrence,controlerEnveloppe,empreintePlanche,entreeOutil,lireDossierConsultation,
+  lireUrbanisme,NOM_BALISE_OMBRES,positionsFace,releverSurfaces,type Modele,type Vec3} from "@parcours/sandbox-planche-model";
+import {lireContratK2,type ReferenceModele,type DroitsReferencesContrat} from "./planche-c3-c5-k2";
 import {LOCALE} from "../../../lib/i18n";
 import {Pictogramme} from "../pictogrammes/Pictogramme";
 
@@ -32,12 +32,8 @@ export function sourcesC5(m:Modele):Ligne[]{
     }
   }
   if(d.rubriques.includes("capacite")){
-    const env=enveloppeDe(m).objet;
-    const objets=maillagesPlanche(m).map(x=>x.id).filter(id=>id!=="racine"&&id!==env);
-    for(const l of controlerEnveloppe(m).lignes){
-      const contenu=l.genre==="contenu";
-      ajouter(l.libelle||l.id,valeur(l.valeur,"m"),contenu?env??"":l.source,contenu&&env?[...objets,env]:objets);
-    }
+    // Un point de contrôle ou le nom de l’enveloppe n’identifie pas le maillage mesuré.
+    for(const l of controlerEnveloppe(m).lignes)ajouter(l.libelle||l.id,absent,l.source,[]);
     // Une variante déclarative n'est pas une référence à un objet du modèle.
     for(const v of lireUrbanisme(m)?.variantes??[])ajouter(v.nom,valeur(v.mesure,v.unite),v.source,[]);
   }
@@ -92,17 +88,12 @@ export function surfacesK2C5(brut:unknown,ref:ReferenceModele,droits:DroitsRefer
   return lu.contrat.metres.find(c=>meme(c.modele))?.mesure??null;
 }
 
-/** Consultation locale seulement. Les deux lectures se limitent à la Planche déjà ouverte.
- * Un contrat venu d'un tiers exige ses propres résolveurs à la frontière d'échange. */
-export function SurfacesK2C5({modele,id}:{modele:Modele;id?:string}){
-  const capture=useMemo(()=>{
-    if(!id)return null;
-    const ref={origine:"planche" as const,id,revision:empreintePlanche(modele)};
-    const relire=(r:ReferenceModele)=>r.origine===ref.origine&&r.id===id&&r.revision===ref.revision?ref:null;
-    const brut={format:FORMAT_K2,modele:ref,variantes:[],metres:[{origine:"planche.f11",modele:ref,
-      unites:UNITES_F11_K2,mesure:metre(modele,{portee:"tout"})}]};
-    return surfacesK2C5(brut,ref,{auteur:relire,destinataire:relire});
-  },[modele,id]);
+/** La frontière d'échange fournit la capture et les deux résolveurs. Le modèle ouvert
+ * identifie la révision attendue, il ne donne aucun droit sur le métré. */
+export function SurfacesK2C5({modele,id,echange}:{modele:Modele;id?:string;
+  echange?:{brut:unknown;droits:DroitsReferencesContrat<ReferenceModele>}}){
+  const capture=id&&echange?surfacesK2C5(echange.brut,
+    {origine:"planche",id,revision:empreintePlanche(modele)},echange.droits):null;
   if(!capture?.lignes.length)return <p>Non évaluée, aucune capture K2 accessible pour cette révision.</p>;
   return <section data-c5-k2><p>Surface des faces · K2 / F11</p>
     {capture.lignes.map(l=><p key={l.cle}><span translate="no">{l.nom||l.cle}</span> · {valeur(l.faces,"m²")}</p>)}
