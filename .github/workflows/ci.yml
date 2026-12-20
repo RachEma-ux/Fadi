@@ -742,6 +742,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
+      # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
+      # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
+      - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-axes node apps/web/e2e/geodata-source-axes.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
@@ -1681,6 +1688,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-controle node apps/web/e2e/planche-controle-modele.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du contrôle avant impression 3D (F22 lot 2) — portée, profil de plateau, parois fines, objets ouverts, export STL en mm (apps/web/e2e/planche-impression-3d.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-impression-3d node apps/web/e2e/planche-impression-3d.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F22 lot 3, Déplier — développé à plat, refus motivé, export (apps/web/e2e/planche-deplier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-deplier node apps/web/e2e/planche-deplier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F22 lot 4, Patron complet — réunir et séparer une paire, repères stables, languettes, export SVG et DXF (apps/web/e2e/planche-patron-complet.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-patron-complet node apps/web/e2e/planche-patron-complet.mjs 2>&1 | tee -a e2e.log
       - name: Recette fond DAO, cote choisie et arêtes choisies (F06 Réparation et nettoyage, lot 1) — Désigner un point, cote saisie, Préparer en un pas, « Agit sur » (apps/web/e2e/planche-fond-dao-cote.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

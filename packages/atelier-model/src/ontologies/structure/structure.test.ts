@@ -222,7 +222,10 @@ describe("éléments, trame, plaque, assemblage, soudure, armature, coulage", ()
     expect(contenu).toContain(".WELDED.");
     expect(contenu).toContain("IFCGROUP(");
     expect(contenu).toContain("IFCRELASSIGNSTOGROUP(");
-    expect(rapport.classes.find((l) => l.classe === "poutre")?.cible).toBe(5);
+    expect(rapport.classes.filter((l) => l.classe === "poutre").sort((a, b) => a.ifc.localeCompare(b.ifc)).map((l) => [l.ifc, l.source, l.cible, l.representation])).toEqual([
+      ["IfcBeam", 4, 4, "Tessellation"],
+      ["IfcMember", 1, 1, "Tessellation"],
+    ]);
     // Même modèle, mêmes octets (reproductible).
     expect(exporterIfc(e, { projet: { id: "p", code: "P", nom: "Structure" }, revision: 1, horodatage: "2026-10-08T00:00:00Z" }).contenu).toBe(contenu);
   });
