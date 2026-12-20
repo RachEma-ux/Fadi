@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00 : contrat de l'étude économique
+
+Branche `claude/project-thread-3as8t1`, empilée sur la reprise S02/S03 (`claude/project-thread-1sgn9b-s02`) fusionnée avec main `465f026c`.
+
+- `packages/domain-model/src/studio06-etude.ts` : contrat `studio06.etude-economique/1` (étude autonome ou rattachée, conventions sans défaut, six états d'une valeur, postes et couverture, valorisation, résultat gelé, clé canonique, refus d'un calcul tardif). Tests `studio06-etude.test.ts` (ECO-A04, A05, A06, A09, A14, A15, A22).
+- Plan des lots ECO-L00 à L09 : [Fadi-06-Plan-Implementation.md](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md). L01 attend sa maquette visée ; migration réservée 0103.
+- Aucune interface, aucune migration, aucun statut du registre changé.
+
 ## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
 
 PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.

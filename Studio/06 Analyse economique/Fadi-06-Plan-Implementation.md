@@ -1,0 +1,61 @@
+# Studio 06 · Analyse économique · Plan d'implémentation
+
+**Version 1 · 20 décembre 2026.** Référence : [concept 06](../Fadi-Concept-Analyse-Economique.md) (§12 lots ECO-L00 à L09, §13 critères ECO-A01 à A22) et plan général, voie D, ligne S02 ([plan](../../analyses/concepts/Fadi-Plan-Implementation-Exhaustif-V1.md)).
+
+## 1. Existant
+
+| Élément | Où | État |
+|---|---|---|
+| Carte 06 de la Console, adresse `/studio/analyse-economique` | `apps/web/src/modules/studio/console/cartes.ts`, `routes-studio.ts` | Premier report S02 (voie D lot 3, Codex D), branche `claude/project-thread-1sgn9b-s02` |
+| Session temporaire VAN / TRI, aucun défaut | `apps/web/src/modules/studio/etudes/scenario-economique.ts`, `economie/AnalyseEconomique.tsx` | Idem, TRI corrigé pour les zéros terminaux |
+| Comparateur A/B dans un dossier autorisé (S03) et lien vers Studio 05 (S01) | `apps/web/src/modules/studio/etudes/scenarios/` | Idem |
+| Contrat de l'étude économique | `packages/domain-model/src/studio06-etude.ts` | ECO-L00 (ce lot) |
+
+Hors de ce plan : K5, S04 et P01 (voie D lot 4, Codex D) ; Studio 05 L07 à L09 (Codex D).
+
+## 2. Lots
+
+| Lot | Contenu | Dépend de | Preuve de sortie |
+|---|---|---|---|
+| ECO-L00 | Contrat `studio06.etude-economique/1` : étude, conventions, scénarios, postes et couverture, six états d'une valeur, résultat immuable, clé de calcul | — | Tests purs (`studio06-etude.test.ts`) |
+| ECO-L01 | Étude autonome enregistrée et rouverte : tables `studio06_etudes*` (migration 0103), routes API par compte, onglet Cadrer | L00, maquette visée | Sauvegarde, réouverture, révisions immuables, aucun projet fictif |
+| ECO-L02 | Sources et qualification : façades G23 (démographie) et G24 (prix affichés) par références autorisées | L01, façades G1-b | Provenance, période, manques et révocation restitués |
+| ECO-L03 | Programme et estimation initiale | L01 | Unités, surfaces et ratios sourcés, couverture visible |
+| ECO-L04 | Métrés, prix et couverture des postes | L01, contrat K2 (métrés F11) | Aucun double comptage silencieux |
+| ECO-L05 | Diagnostic territorial et demande | L02 | Chaîne population, segments, hypothèses, scénarios explicite |
+| ECO-L06 | Variantes, comparaisons et sensibilités | L01, S03 | Écarts attribués, différences de conventions visibles |
+| ECO-L07 | Flux et calendriers | L01 | Corpus numérique de référence VAN / TRI |
+| ECO-L08 | Rapport, publication et transmission à Parcours | L06, contrat K5 | Révision publiée figée, transmission traçable |
+| ECO-L09 | Recette transversale | L01 à L08 | Autonomie, concurrence, révocation et reprise |
+
+Un lot à la fois ; toute interface passe par une maquette visée avant le code.
+
+## 3. Critères d'acceptation rattachés
+
+| Critère | Lot | Preuve |
+|---|---|---|
+| ECO-A01 | L01 | Ouverture sans site ni projet (carte 06 déjà autonome) |
+| ECO-A02, A08 | L04 | Import de métré versionné, adoption explicite |
+| ECO-A03 | L01 | Enregistrer puis rouvrir |
+| ECO-A04 | L00 | Prix absent, nul, non applicable distincts (test) |
+| ECO-A05 | L00 | Unités incompatibles bloquées, aucune conversion implicite (test) |
+| ECO-A06 | L00 | Chevauchement signalé, total sans double comptage (test) |
+| ECO-A07 | L01 | Nouvelle révision, quantité source inchangée |
+| ECO-A09 | L00, L06 | Devise différente bloquée (test) ; harmonisation sourcée en L06 |
+| ECO-A10 à A12 | L05 | Dénominateurs, compatibilité, hypothèses de demande |
+| ECO-A13 | L06 | Représentation sans recalcul |
+| ECO-A14, A15 | L00 | Calcul tardif refusé, clé reproductible (test) |
+| ECO-A16 | L03, L04 | Origine d'un montant |
+| ECO-A17 | L02 | Révocation, cache compris |
+| ECO-A18, A19 | L08 | Publication figée, transmission sans recalcul |
+| ECO-A20 | L06 | Fourchette et simulation distinguées |
+| ECO-A21 | L07 | Calendrier de paiement |
+| ECO-A22 | L00 | Couverture partielle rendue (test) |
+
+## 4. Règles du contrat (ECO-L00)
+
+- Aucune devise, date, taxe, convention de montant, prix, taux ou ratio n'est choisi : une convention non déclarée vaut `null` et est listée par `conventionsManquantes`.
+- Une valeur est observée (avec source), hypothèse (avec justification et auteur), calculée (avec méthode), manquante, non applicable ou non accessible ; zéro est une valeur.
+- Un prix unitaire s'exprime en `<devise>/<unité>` ; l'unité doit être celle de la quantité.
+- Un poste est autonome, inclus dans un autre, remplacé par un détail ou exclu : seuls les postes autonomes valorisés entrent au total ; un poste couvert qui porte un montant est signalé.
+- Le résultat est gelé ; sa clé canonique couvre conventions, scénario et méthode versionnée ; un résultat d'une révision ou d'entrées antérieures ne s'engage pas.
