@@ -67,6 +67,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_planches_jalons",
   "public.sandbox_planches_versions",
   "public.sandbox_presentations",
+  "public.sandbox_profils_impression",
   "public.sandbox_references_fichiers",
   "public.sandbox_sessions_dessin",
   "public.sandbox_sessions_dessin_operations",
@@ -102,6 +103,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_champs", "public.geodata_recits",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
+  // ASP-L02 : études autonomes, historique et liens au registre GeoData.
+  "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
 ];
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

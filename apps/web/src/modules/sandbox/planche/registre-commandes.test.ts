@@ -3,6 +3,7 @@ import { OUTILS, normaliserRaccourci } from "@parcours/sandbox-planche-model";
 import { COMMANDES_DEUX_TEMPS, COMMANDES_TROIS_TEMPS, FAMILLES_AFFICHEES, OUTILS_TROIS_TEMPS, REGISTRE_COMMANDES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { FAMILLES_DEUX_TEMPS, secondTemps, troisTemps } from "@parcours/sandbox-planche-model";
 import { pictoOutil, raccourciOutil, type Cle } from "./outils-planche";
+import { COMMANDES_PATRON, disponibiliteFabrication } from "./commandes-objets";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
 
 /** Clé comparable d'un pictogramme (lot 3 : objets, plus des caractères). */
@@ -162,4 +163,27 @@ it("route la commande Blender depuis le registre natif", () => {
   expect(blender.libelle).toBe("planche.blender.titre");
   expect(COMMANDES_TROIS_TEMPS).toContain(blender);
   expect(troisTemps(blender.raccourci)?.touche).toBe("B");
+});
+
+
+it("route les trois commandes du patron via Échanges, avec disponibilité liée à la paire", () => {
+  const libres = { lecture: false, entites: 1, gabarit: true };
+  for (const commande of Object.values(COMMANDES_PATRON)) {
+    const raccourci = troisTemps(commande.raccourci);
+    expect(raccourci?.famille).toBe("echanges");
+    expect(commandeDuTroisiemeTemps("echanges", evenement(raccourci!.touche))?.id).toBe(commande.id);
+    expect(disponibiliteFabrication(commande.id, libres).disponible).toBe(false);
+    expect(disponibiliteFabrication(commande.id, {
+      ...libres, lecture: true, patron: { paireReunie: commande.id === "separer-patron" },
+    }).disponible).toBe(false);
+    expect(disponibiliteFabrication(commande.id, {
+      ...libres, patron: { paireReunie: null },
+    }).disponible).toBe(false);
+    expect(disponibiliteFabrication(commande.id, {
+      ...libres, patron: { paireReunie: commande.id === "separer-patron" },
+    }).disponible).toBe(true);
+    expect(disponibiliteFabrication(commande.id, {
+      ...libres, patron: { paireReunie: commande.id !== "separer-patron" },
+    }).disponible).toBe(false);
+  }
 });

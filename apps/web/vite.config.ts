@@ -218,6 +218,7 @@ export default defineConfig({
       "/presentation/api": "http://localhost:3001",
       "/geodata/api": "http://localhost:3001",
       "/sites/api": "http://localhost:3001",
+      "/studio05/api": "http://localhost:3001",
       "/health": "http://localhost:3001",
       "/version": "http://localhost:3001",
       // Temps réel (Issue #283) : canal WebSocket des sessions en direct.
@@ -258,6 +259,7 @@ export default defineConfig({
       "/presentation/api": "http://localhost:3001",
       "/geodata/api": "http://localhost:3001",
       "/sites/api": "http://localhost:3001",
+      "/studio05/api": "http://localhost:3001",
       "/health": "http://localhost:3001",
       "/version": "http://localhost:3001",
       // Temps réel (Issue #283) : canal WebSocket des sessions en direct.
