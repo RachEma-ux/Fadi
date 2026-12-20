@@ -838,6 +838,7 @@ import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } fr
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
 import { SurfacesC3, commandesSurfaces } from "./planche-c3-surfaces";
+import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -1453,6 +1454,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Panneaux exclusifs, fermés à l'ouverture (comme le Canevas, D-156) : le dessin reste dégagé.
   const [commandeC3, setCommandeC3] = useState<CommandeC3 | null>(null);
   const [surfacesC3, setSurfacesC3] = useState<number | null>(null);
+  const [programmeC3, setProgrammeC3] = useState<CommandeProgramme | null>(null);
   const [panneau, setPanneauEtat] = useState<Panneau | null>(null);
   const panneauRef = useRef<Panneau | null>(null);
   const [propositionsLocales] = useState(creerSessionPropositionsLocales);
@@ -1462,6 +1464,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const setPanneau = useCallback((p: Panneau | null) => {
     if (p !== "terrain-site") setCommandeC3(null);
     setSurfacesC3(null);
+    setProgrammeC3(null);
     if (p !== "propositions") propositionsLocales.fermer();
     panneauRef.current = p;
     setPanneauEtat(p);
@@ -7323,6 +7326,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const disponibiliteCommandeLocal = (id: IdCommandeLocal) => disponibiliteLocal(id, { face: faceDeLocal().etat, dansObjet: dans !== undefined, lecture: readOnly, choisi: localChoisi !== null, locauxChoisis: panneau === "locaux" ? choisisZone.length : locauxChoisisZone().length, zones: zonesOrdonnees.length });
   const executerLocal = (id: IdCommandeLocal) => {
+    if (id === "hauteurs-libres" || id === "fiche-programme") {
+      setPanneau("locaux");
+      return setProgrammeC3(id);
+    }
     const onglet = commandesSurfaces.findIndex(c => c === id);
     if (onglet >= 0) {
       setPanneau("locaux");
@@ -19031,13 +19038,19 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 note={noteMetres}
               />
             )}
+            {panneau === "locaux" && programmeC3 && (
+              <ProgrammeC3 commande={programmeC3} ouvrir={setProgrammeC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
+                const message = t(programmeC3 === "hauteurs-libres" ? "planche.locaux.hauteurs-libres" : "planche.locaux.fiche-programme");
+                if (!readOnly) operer(message, () => ({ modele, message }));
+              }} />
+            )}
             {panneau === "locaux" && surfacesC3 !== null && (
               <SurfacesC3 onglet={surfacesC3} ouvrir={setSurfacesC3} modele={hist.present.modele} lecture={readOnly} appliquer={modele => {
                 const message = t("planche.locaux.surfaces");
                 if (!readOnly) operer(message, () => ({ modele, message }));
               }} />
             )}
-            {panneau === "locaux" && surfacesC3 === null && (
+            {panneau === "locaux" && surfacesC3 === null && !programmeC3 && (
               <PanneauLocaux
                 lignes={tableLocaux.lignes}
                 total={tableLocaux.total}
@@ -19942,7 +19955,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             {panneau === "reseaux-electriques" && reseauMode === "trame" ? t("planche.reseaux.trame.consigne") : vue.consigne}
           </span>}
           {panneau === "feuilles" && feuilleChoisie && <span className="planche-plan-etat" data-planche-feuilles-etat>{vue.consigne ? " | " : ""}{t("planche.feuilles.etat", { numero: feuilleChoisie.numero, format: `A${feuilleChoisie.format}`, sens: t(`planche.feuilles.sens.${feuilleChoisie.sens}`), nombre: String(feuilleChoisie.fenetres.length), echelles: compositionFeuille?.echelles.length ? ` (${compositionFeuille.echelles.map(libelleEchelle).join(", ")})` : "" })}</span>}
-          {panneau === "locaux" && surfacesC3 === null && (
+          {panneau === "locaux" && surfacesC3 === null && !programmeC3 && (
             <span className="planche-plan-etat" data-planche-zones-etat={exportEnergie ? "export" : sectionZones}>
               {vue.consigne ? " | " : ""}
               {exportEnergie ? t("planche.zones.consigne.export") : sectionZones === "parois" ? t("planche.zones.consigne.parois", { numero: localChoisi ? numeroLocal(localChoisi) : "" }) : sectionZones === "constructions" ? t("planche.zones.consigne.constructions") : t("planche.zones.consigne.zones")}
