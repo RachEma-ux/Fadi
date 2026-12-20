@@ -766,6 +766,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-terrain node apps/web/e2e/geodata-terrain.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData SRC-6c sur base jetable uniquement — motif « indisponible », fiche territoriale, tableaux croisé et ventilé, copie imprimable, français et anglais (apps/web/e2e/geodata-src6c.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-src6c node apps/web/e2e/geodata-src6c.mjs 2>&1 | tee -a e2e.log
       # Source SRC-1abc (PR-S2) : quatre blocs, axes croisés Familles · Nature · Fournisseurs, preuve filtrée par le serveur,
       # révisions divergentes, retrait métier, téléphone et anglais ; lectures Source interceptées avec un jeu SYNTHÉTIQUE.
       - name: Recette GeoData — Source, axes croisés et quatre blocs (apps/web/e2e/geodata-source-axes.mjs)
