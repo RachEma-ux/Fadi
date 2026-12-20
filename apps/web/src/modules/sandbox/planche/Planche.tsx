@@ -15795,6 +15795,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const poserElement = (e: ElementLu) => {
     if (readOnly) return;
     const pose = poseDeElement(e);
+    if (pose.outil === "equipement") return; // La pose est raccordée à Fluides en F21.5.2.
     const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
     if (pose.outil === "mur") {
       const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur), couches: "", type: "" };
