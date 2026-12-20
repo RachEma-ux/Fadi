@@ -293,3 +293,32 @@ describe("GDE-L01-R · contrôles indépendants du rendu et de l’ordre", () =>
     expect(lireDefinitionDiagramme(d)).not.toBeNull();
   });
 });
+
+describe("GDE-L01-R2 · D2 distingue preuve incohérente et révision périmée", () => {
+  const refus = { etat: "indisponible", motif: "preuve incohérente", actualisationVolontaire: false };
+  it.each([null, { ...COMPOSITION_INITIALE, format: "inconnu" }])("refuse la composition %j", composition => {
+    expect(rouvrirDiagramme(exemple(), { ...contexte(), composition })).toEqual(refus);
+  });
+  it.each(["coucheId", "versionId", "empreinte"] as const)("refuse la preuve masquée modifiée sur %s", champ => {
+    const c = contexte();
+    const couches = c.couches.map(k => k.coucheId === "eau"
+      ? { ...k, source: { ...k.source, [champ]: champ === "empreinte" ? autre : "autre" } } : k);
+    expect(rouvrirDiagramme(exemple(), { ...c, couches })).toEqual(refus);
+  });
+  it("vérifie les anciennes entrées même si la zone a évolué", () => {
+    const c = contexte();
+    const demande = { ...c.demande, zone: { ...c.demande.zone, revision: 2 } };
+    expect(rouvrirDiagramme(exemple(), { ...c, demande, empreinteEntrees: () => autre })).toEqual(refus);
+  });
+  it("refuse les couches manquantes à révision de carte identique même si la zone a évolué", () => {
+    const c = contexte();
+    const demande = { ...c.demande, zone: { ...c.demande.zone, revision: 2 } };
+    expect(rouvrirDiagramme(exemple(), { ...c, demande, composition: COMPOSITION_INITIALE })).toEqual(refus);
+  });
+  it("refuse un changement d’identité ou une révision antérieure", () => {
+    const c = contexte();
+    for (const composition of [{ carteId: "autre", revision: 3 }, { carteId: "carte", revision: 1 }]) {
+      expect(rouvrirDiagramme(exemple(), { ...c, demande: { ...c.demande, composition } })).toEqual(refus);
+    }
+  });
+});
