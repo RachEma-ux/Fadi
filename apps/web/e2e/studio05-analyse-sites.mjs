@@ -1194,6 +1194,136 @@ try {
   } finally {
     await contextePage.close();
   }
+
+  const ratiosPage = await browser.newPage({ serviceWorkers: "block" });
+  let libererAncienneMesure;
+  try {
+    await servicesDeRecette(ratiosPage);
+    const etudes = "/studio05/api/studies";
+    const ratioPath = "/geodata/api/ratios-spatiaux";
+    const site = { id: "site-ratios", revision: "4" };
+    const zone = { id: "zone-ratios", revision: "2" };
+    const comparaison = { id: "zone-ratios-comparaison", revision: "3" };
+    const source = { id: "ratios-v1", revision: "7".repeat(64) };
+    const couche = "couche-ratios-v1";
+    const references = [{ id: source.id, titre: "Source polygonale épinglée", empreinte: source.revision }];
+    const cadre = { nom: "Étude des ratios", question: "", territoire: "", phase: "Opportunité", scenario: "A" };
+    const revisions = {
+      id: "82", revision: 1, sources: [source],
+      configuration: {
+        schema: "studio05-brouillon/2", cadre, formulaire: cadre, revision: 1, references, famille: 5,
+        poids: [35, 30, 20, 15], contraintes: true, mode: "Environnemental", vue: "Perspective",
+        couleurs: { Bâti: "#c8c0b4", Végétation: "#a1b59a", Eau: "#b5d3d6", Voirie: "#e5e2db" },
+        recit: [],
+        contexteSite: {
+          format: "fadi.site-context/1", site, transformations: [],
+          perimetres: [["zone-etude", zone], ["comparaison", comparaison]].map(([role, geometrie]) => ({
+            role, geometrie, repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: null,
+          })),
+        },
+      },
+    };
+    await ratiosPage.route(url => url.pathname === etudes, r => r.fulfill({
+      json: { studies: [{ id: "82", revision: 1, nom: cadre.nom }] },
+    }));
+    await ratiosPage.route(url => url.pathname === etudes + "/82", r => r.fulfill({ json: revisions }));
+
+    const lectures = [];
+    await ratiosPage.route(url => url.pathname === "/geodata/api/catalogue", r => {
+      const version = new URL(r.request().url()).searchParams.get("version");
+      lectures.push(version);
+      const native = version === source.id
+        ? { id: source.id, empreinte: source.revision, couche, titre: "Couche épinglée" }
+        : { id: "ratios-v2", empreinte: "8".repeat(64), couche: "couche-ratios-v2", titre: "Couche courante" };
+      return r.fulfill({
+        json: { couches: [{
+          id: native.couche, titre: native.titre, typeGeometrie: "polygone",
+          version: { id: native.id, empreinte: native.empreinte, etat: "publiee", qualification: { etat: "qualifiee" } },
+        }], suivant: null },
+      });
+    });
+
+    const demandes = [];
+    const reponseRetardee = new Promise(resolve => { libererAncienneMesure = resolve; });
+    const mesure = demande => ({
+      definition: {
+        id: "emprise-couche-sur-perimetre", version: 1, repere: "EPSG:6933", arrondiAffichage: 2,
+        methode: "PostGIS, projection puis intersection et union", toleranceM2: 1e-6,
+      },
+      resultat: { etat: "mesure", numerateurM2: 66, denominateurM2: 96, nonClasseM2: 30, pourcentage: 68.75 },
+      provenance: { ...demande, sourceId: "registre-ratios", periode: null, attribution: "Attribution de la recette" },
+    });
+    await ratiosPage.route(url => url.pathname === ratioPath, async r => {
+      const req = r.request();
+      assert.equal(req.method(), "POST");
+      const demande = req.postDataJSON();
+      demandes.push(demande);
+      if (demande.zoneId === comparaison.id) {
+        return r.fulfill({ status: 409, json: { error: "revision_conflict" } });
+      }
+      if (demandes.length === 2) await reponseRetardee;
+      try {
+        await r.fulfill({ json: mesure(demande) });
+      } catch (erreur) {
+        // La réponse en attente peut être libérée après l'annulation par le client.
+        if (!req.failure()) throw erreur;
+      }
+    });
+
+    await ratiosPage.goto((process.env.BASE_URL ?? "http://localhost:3001") + "/studio/analyse-sites?onglet=cadrer");
+    const studio = ratiosPage.locator(".analyse-sites");
+    const panneau = studio.locator("summary").filter({ hasText: /^Études$/ }).locator("xpath=..");
+    await panneau.locator("summary").click();
+    await panneau.getByRole("combobox", { name: "Choisir une étude", exact: true }).selectOption("82");
+    await panneau.locator(":scope > fieldset > button").filter({ hasText: /^Ouvrir$/ }).click();
+    await panneau.getByRole("status").filter({ hasText: /^Enregistré$/ }).waitFor();
+    await studio.getByRole("navigation").getByRole("link", { name: /Analyser/ }).click();
+    const panneauRatio = studio.locator(".as-page[data-onglet='analyser']");
+    await panneauRatio.getByRole("heading", { name: "Emprise d’une couche dans le périmètre" }).waitFor();
+    const perimetre = panneauRatio.getByLabel("Périmètre de mesure", { exact: true });
+    await perimetre.selectOption({ label: "Zone d’étude" });
+    await panneauRatio.getByLabel("Source retenue", { exact: true }).selectOption({
+      label: "Source polygonale épinglée / " + source.id,
+    });
+    await panneauRatio.getByLabel("Couche polygonale qualifiée", { exact: true }).selectOption(couche);
+    assert.deepEqual(lectures, [source.id]);
+    assert.deepEqual(demandes, []);
+
+    const bouton = panneauRatio.getByRole("button", { name: "Calculer l’emprise", exact: true });
+    const estMesure = r => new URL(r.url()).pathname === ratioPath && r.request().method() === "POST";
+    const [reponse] = await Promise.all([ratiosPage.waitForResponse(estMesure), bouton.click()]);
+    assert.equal(reponse.status(), 200);
+    assert.deepEqual(demandes[0], {
+      zoneId: zone.id, revisionZone: 2, coucheId: couche, versionId: source.id, empreinte: source.revision,
+    });
+    const valeur = (nom) => panneauRatio.getByText(nom, { exact: true }).locator("xpath=following-sibling::dd[1]");
+    assert.match(await valeur("Part du périmètre").textContent(), /^68[.,]75\s*%$/);
+    assert.match(await valeur("Emprise après union").textContent(), /^66\s*m2$/);
+    assert.match(await valeur("Surface du périmètre mesuré").textContent(), /^96\s*m2$/);
+    assert.match(await valeur("Surface non classée").textContent(), /^30\s*m2$/);
+    await panneauRatio.getByText("Origine de cette valeur", { exact: true }).click();
+    await panneauRatio.getByText("registre-ratios / " + couche + " / " + source.id, { exact: true }).waitFor();
+    await panneauRatio.getByText(source.revision, { exact: true }).waitFor();
+    await panneauRatio.getByText("Attribution de la recette", { exact: true }).waitFor();
+
+    const mesureEnCours = await Promise.all([
+      ratiosPage.waitForRequest(req => new URL(req.url()).pathname === ratioPath && req.method() === "POST"),
+      bouton.click(),
+    ]).then(([req]) => req);
+    const abandon = ratiosPage.waitForEvent("requestfailed", req => req === mesureEnCours);
+    await perimetre.selectOption({ label: "Zone de comparaison" });
+    await abandon;
+    libererAncienneMesure();
+    assert.equal(await panneauRatio.getByText("Part du périmètre", { exact: true }).count(), 0);
+    const [refus] = await Promise.all([ratiosPage.waitForResponse(estMesure), bouton.click()]);
+    assert.equal(refus.status(), 409);
+    assert.equal(demandes.at(-1).zoneId, comparaison.id);
+    await panneauRatio.getByRole("alert").filter({ hasText: /Une référence a changé/ }).waitFor();
+    assert.equal(await panneauRatio.getByText("Part du périmètre", { exact: true }).count(), 0);
+  } finally {
+    libererAncienneMesure?.();
+    await ratiosPage.close();
+  }
   console.log(
     "Studio 05 : Console, sept onglets, cadrage, récit et dossier vérifiés.",
   );

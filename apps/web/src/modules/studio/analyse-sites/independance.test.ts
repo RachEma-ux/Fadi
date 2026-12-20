@@ -31,3 +31,14 @@ it("limite L04a aux lectures Sites, Zones et au profil terrain en mémoire", () 
   expect(contexte + profil).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(contexte + profil).not.toMatch(/\/projects|\/studio05\/api|configuration\.references/);
 });
+
+it("lit la version GeoData retenue et garde le ratio de couverture en mémoire", () => {
+  const ratios = lire("./RatiosSpatiaux.tsx");
+  expect(ratios).toContain('from "../../../lib/api"');
+  expect(ratios).toContain('/geodata/api/catalogue');
+  expect(ratios).toContain('"/geodata/api/ratios-spatiaux"');
+  expect(ratios).toContain('cache: "no-store"');
+  expect(ratios).toContain("AbortController");
+  expect(ratios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
+  expect(ratios).not.toMatch(/\/projects|\/studio05\/api/);
+});
