@@ -177,9 +177,14 @@ async function recette(browser, profil) {
     const cadre = await visite.locator(".planche-visite-panneau").boundingBox();
     assert(cadre && cadre.x >= 0 && cadre.y >= 0 && cadre.x + cadre.width <= profil.width + 1
       && cadre.y + cadre.height <= profil.height + 1, "Panneau entièrement visible");
-    assert.equal(await visite.locator("[data-planche-visite-niveau]").inputValue(), dessin.niveau);
-    assert.equal(await visite.locator("[data-planche-visite-depart]").locator("option").count(), 3);
-    await visite.locator("[data-planche-visite-depart]").selectOption(dessin.depart);
+    const niveauVisite = visite.locator("[data-planche-visite-niveau]");
+    const departVisite = visite.locator("[data-planche-visite-depart]");
+    assert.equal(await niveauVisite.inputValue(), dessin.haut, "La visite propose d’abord le niveau le plus haut");
+    assert.equal(await departVisite.inputValue(), dessin.galerie);
+    assert.equal(await departVisite.locator("option").count(), 1);
+    await niveauVisite.selectOption(dessin.niveau);
+    assert.equal(await departVisite.locator("option").count(), 3, "Le RDC propose les trois locaux du témoin");
+    await departVisite.selectOption(dessin.depart);
     await page.screenshot({ path: OUT + "/" + profil.nom + "-preparation.png" });
     const avant = await etat(page);
     await visite.locator("[data-planche-visite-demarrer]").click();
@@ -213,7 +218,8 @@ async function recette(browser, profil) {
 
     await ouvrir();
     await visite.getByRole("button", { name: profil.guidee, exact: true }).click();
-    await visite.locator("[data-planche-visite-depart]").selectOption(dessin.depart);
+    await niveauVisite.selectOption(dessin.niveau);
+    await departVisite.selectOption(dessin.depart);
     const destination = visite.locator("[data-planche-visite-destination]");
     await destination.selectOption(dessin.isole);
     await visite.locator("[data-planche-visite-demarrer]").click();
