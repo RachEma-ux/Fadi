@@ -1,3 +1,4 @@
+import { signerGroupeMur } from "./provenance-mur.js";
 /**
  * Murs à épaisseur de la Planche (cas 4 du catalogue des extensions, étape 4 : D4-F5-003). Pur : ni React, ni DOM.
  *
@@ -344,8 +345,6 @@ export function empreinteMur(mur: MurLu, tous: readonly MurLu[] = []): Empreinte
   return { boucles, anneau: !coupe && mur.ferme, couches: parCouche, jonctions: lieux.map((l) => l.jonction), lieux, erreur };
 }
 
-const arrondi = (x: number): number => Math.round(x * 1e4);
-
 /**
  * Signature d'un groupe de mur : sommets (au dixième de millimètre), transformation de l'occurrence, matières des faces et
  * verrou. Elle détecte une modification à la main (géométrie éditée, objet déplacé / tourné / mis à l'échelle, face peinte,
@@ -356,28 +355,7 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
   const o = m.racine.occurrences[occurrence];
   const def = o ? m.definitions[o.definition] : undefined;
   if (!o || !def) return null;
-  return signer(m, o, def, 0);
-}
-
-/**
- * Sommets, transformation, matières et verrou (forme d'origine, gardée pour les murs déjà posés), puis les groupes
- * imbriqués (mur en couches : un groupe par couche) quand il y en a.
- */
-function signer(m: Modele, o: Occurrence, def: Definition, profondeur: number): string {
-  const sommets = Object.values(def.contenu.sommets)
-    .map((s) => `${arrondi(s.position.x)},${arrondi(s.position.y)},${arrondi(s.position.z)}`)
-    .sort()
-    .join(";");
-  const matieres = Object.values(def.contenu.faces)
-    .filter((f) => f.materiauRecto !== undefined || f.materiauVerso !== undefined)
-    .map((f) => `${f.materiauRecto ?? ""}/${f.materiauVerso ?? ""}`)
-    .sort()
-    .join(";");
-  const imbriques = profondeur > 2 ? [] : Object.values(def.contenu.occurrences).map((x) => {
-    const d = m.definitions[x.definition];
-    return d ? `(${signer(m, x, d, profondeur + 1)})` : "()";
-  });
-  return `${sommets}|T${o.transformation.map(arrondi).join(",")}|M${matieres}|${o.verrouille ? "V" : ""}${imbriques.length ? `|S${imbriques.sort().join("")}` : ""}`;
+  return signerGroupeMur(m, o, def, 0);
 }
 
 /** Signature sans la transformation de l'occurrence : ce qui reste quand un mur a seulement été déplacé ou tourné. */

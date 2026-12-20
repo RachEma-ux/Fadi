@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { affectationsMetreClasse, chiffrer, lignesChiffrables, type PrixChiffrage } from "./chiffrage.js";
 import { coutVarianteChiffrage, csvChiffragePublication } from "./chiffrage-sorties.js";
-import { ajouterRectangle, copier, echelle, effacerEntites, grouper, inverserFace, modeleVide, pousserTirer, rendreUnique, transformer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, collerDepuisInstantane, contexte, copier, deplacerVersContexte, echelle, eclater, effacerEntites, grouper, inverserFace, modeleVide, pousserTirer, rendreUnique, renommerOccurrence, transformer, type Modele } from "./geometrie-libre.js";
 import { calculerMetreClasse, ecrireClassementMetre, type UniteMetreClasse } from "./metre-classe.js";
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
+import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserMurs } from "./murs.js";
 import { v3 } from "./vecteur.js";
 
@@ -198,4 +198,99 @@ it("F11.4-R2 : ne tranche pas entre inclusion, cavité ou superposition non atte
   expect(devisDuTemoin(contexte, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
     { quantite: null, montant: null, motifsQuantite: ["relation-coques-non-qualifiee"] },
   ] });
+});
+
+function murDeuxCouchesR3() {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], {
+    epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }],
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const couche = Object.values(contexte(r.modele, mur).occurrences)[0]!;
+  return { modele: r.modele, mur, couche };
+}
+
+function ancienR3(m: Modele): Modele {
+  const lu = lireModelePlanche(JSON.parse(JSON.stringify({ ...m, definitions: Object.fromEntries(
+    Object.entries(m.definitions).map(([id, { provenanceMetre: _marque, ...d }]) => [id, d]),
+  ) })));
+  if (!lu) throw Error("Dessin historique illisible");
+  return lu;
+}
+
+it.each(["eclatee", "racine"] as const)("F11.4-R3 : la couche historique %s est écartée en lecture et le plateau indépendant est préservé", variante => {
+  const { modele, mur, couche } = murDeuxCouchesR3();
+  const avecPlateau = ajouterRectangle(modele, v3(15, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const plateau = grouper(avecPlateau, Object.keys(avecPlateau.racine.faces), { nom: "Plateau" });
+  // Le plateau est une occurrence partageant sa définition avec un objet placé dans le mur.
+  const alias = copier(plateau.modele, [plateau.occurrence], v3(0, 2, 0));
+  const copiePlateau = alias.rapport.crees.find(id => alias.modele.racine.occurrences[id])!;
+  const dansMur = deplacerVersContexte(alias.modele, [copiePlateau], mur).modele;
+  let depart: Modele;
+  if (variante === "eclatee") {
+    const copie = copier(dansMur, [mur], v3(8, 0, 0));
+    const copieMur = copie.rapport.crees.find(id => copie.modele.racine.occurrences[id])!;
+    depart = eclater(copie.modele, copieMur).modele;
+  } else {
+    const copie = copier(dansMur, [couche.id], v3(8, 0, 0), { copies: 1 }, { dans: mur });
+    const copieCouche = copie.rapport.crees.find(id => contexte(copie.modele, mur).occurrences[id])!;
+    depart = deplacerVersContexte(copie.modele, [copieCouche], undefined, { dans: mur }).modele;
+  }
+  depart = ancienR3(depart);
+  const id = Object.values(depart.racine.occurrences).find(o => o.definition === couche.definition)!.id;
+  const classeCouche = classerPourChiffrage(depart, [id], "m²");
+  const classePlateau = classerPourChiffrage(depart, [plateau.occurrence], "m²");
+  const empreinte = empreintePlanche(classeCouche);
+  for (const renommer of [false, true]) {
+    const modeleLu = renommer ? renommerOccurrence(classeCouche, mur, "Mur repéré").modele : classeCouche;
+    const plateauLu = renommer ? renommerOccurrence(classePlateau, mur, "Mur repéré").modele : classePlateau;
+    expect(devisDuTemoin(modeleLu, "m²").postes[0]).toMatchObject({
+      quantite: null, montant: null, motifsQuantite: ["surface-mur-non-qualifiee"],
+    });
+    expect(devisDuTemoin(plateauLu, "m²").postes[0]).toMatchObject({ quantite: "1", montant: "10" });
+  }
+  expect(empreintePlanche(classeCouche)).toBe(empreinte);
+});
+
+it.each([true, false])("F11.4-R3 : couper, pousser/tirer et renommer puis coller sans retour arrière (historique=%s)", historique => {
+  const { modele, mur, couche } = murDeuxCouchesR3();
+  const avecPlateau = ajouterRectangle(modele, v3(15, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const plateau = grouper(avecPlateau, Object.keys(avecPlateau.racine.faces), { nom: "Plateau" });
+  const source = historique ? ancienR3(plateau.modele) : plateau.modele;
+  const coupe = effacerEntites(source, [plateau.occurrence]).modele;
+  const avant = contexte(coupe, couche.id);
+  const toit = Object.values(avant.faces).find(f => f.normale.z > 0.9 && f.exterieur.every(s => avant.sommets[s]!.position.z > 2.49))!;
+  const pousse = pousserTirer(coupe, toit.id, 0.20, { dans: couche.id }).modele;
+  expect(contexte(pousse, couche.id).sommets).not.toEqual(avant.sommets);
+  const courant = renommerOccurrence(pousse, mur, "Mur modifié").modele;
+  const r = collerDepuisInstantane(courant, source, [plateau.occurrence], v3(1, 0, 0));
+  const ajout = r.rapport.crees.find(id => r.modele.racine.occurrences[id])!;
+  expect(ajout).toBeTruthy();
+  expect(r.selection).toEqual([ajout]);
+  expect(r.modele.racine.occurrences[mur]).toBe(courant.racine.occurrences[mur]);
+  expect(contexte(r.modele, couche.id).sommets).toEqual(contexte(courant, couche.id).sommets);
+  for (const [id, d] of Object.entries(courant.definitions)) expect(r.modele.definitions[id]).toBe(d);
+  expect(contexte(r.modele, ajout).faces).toEqual(contexte(source, plateau.occurrence).faces);
+  const delta = differencePlanche(courant, r.modele)!;
+  expect(Object.keys(delta.definitions ?? {}).some(d => courant.definitions[d])).toBe(false);
+  expect(empreintePlanche(appliquerDeltaPlanche(courant, delta))).toEqual(empreintePlanche(r.modele));
+});
+
+it("F11.4-R3 : collage de faces dans un groupe édité, conflit sans mutation", () => {
+  const depart = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const g = grouper(depart, Object.keys(depart.racine.faces));
+  const original = ajouterRectangle(g.modele, v3(5, 0, 0), v3(1, 0, 0), v3(0, 1, 0), { dans: g.occurrence }).modele;
+  const options = { dans: g.occurrence };
+  const liste = Object.values(contexte(original, g.occurrence).faces);
+  expect(liste).toHaveLength(2);
+  const coupe = effacerEntites(original, [liste[0]!.id], options).modele;
+  const courant = pousserTirer(coupe, liste[1]!.id, 0.20, options).modele;
+  const avant = contexte(courant, g.occurrence);
+  const collage = collerDepuisInstantane(courant, original, [liste[0]!.id], v3(2, 0, 0), options);
+  expect(collage.selection.length).toBeGreaterThan(0);
+  for (const [id, sommet] of Object.entries(avant.sommets)) expect(contexte(collage.modele, g.occurrence).sommets[id]).toEqual(sommet);
+  const conflit = collerDepuisInstantane(courant, original, [liste[0]!.id], v3(5.5, 0, 0), options);
+  expect(conflit.modele).toBe(courant);
+  expect(conflit.selection).toEqual([]);
 });

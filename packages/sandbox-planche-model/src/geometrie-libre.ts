@@ -32,6 +32,7 @@
  *    ne recalcule pas l'intersection avec la géométrie traversée (seuls les sommets confondus fusionnent) ;
  *  - `decaler` ne traite que la boucle extérieure (pas d'élagage des recouvrements, Alt non modélisé).
  */
+import { definitionsNativesMurs } from "./provenance-mur.js";
 import { suivreAnnotations } from "./cotes.js";
 import {
   type Vec3,
@@ -857,7 +858,7 @@ class Travail {
   annotations: AnnotationsMutables;
   annotationsSales = false;
 
-  constructor(private readonly modele: Modele) {
+  constructor(private readonly modele: Modele, conserverProvenances = true) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
     this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.classementMetre ? { classementMetre: a.classementMetre } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
@@ -871,33 +872,9 @@ class Travail {
     }
     // Un document antérieur ne portait le mur que dans ses annotations. Attester sa provenance
     // avant toute opération susceptible de détacher, supprimer ou rendre unique l'original.
-    this.conserverProvenanceMurs();
-  }
-
-  private conserverProvenanceMurs(): void {
-    const manquants = new Set(Object.values(this.annotations.murs).map(m => m.occurrence));
-    const pile: Id[] = [];
-    const reperer = (c: Ctx) => {
-      for (const o of c.occurrences.values()) if (manquants.delete(o.id)) {
-        if (this.definitions.get(o.definition)?.provenanceMetre !== "mur") pile.push(o.definition);
-        if (!manquants.size) break;
-      }
-    };
-    if (!manquants.size) return;
-    reperer(this.racine);
-    for (const d of this.definitions.values()) {
-      if (!manquants.size) break;
-      reperer(d.contenu);
-    }
-    const vus = new Set<Id>();
-    while (pile.length) {
-      const id = pile.pop()!;
-      if (vus.has(id)) continue;
-      vus.add(id);
+    if (conserverProvenances) for (const id of definitionsNativesMurs(modele)) {
       const d = this.definitions.get(id);
-      if (!d) continue;
-      this.definitions.set(id, { ...d, provenanceMetre: "mur" });
-      for (const o of d.contenu.occurrences.values()) pile.push(o.definition);
+      if (d && d.provenanceMetre !== "mur") this.definitions.set(id, { ...d, provenanceMetre: "mur" });
     }
   }
 
@@ -3441,37 +3418,37 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
   fusionnerSommets(c, S);
 }
 
-function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: readonly Matrice4[]): void {
-  refuserVerrouilles(c, entites);
-  const faces = entites.map((id) => c.faces.get(id)).filter((f): f is Face => f !== undefined);
+function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: readonly Matrice4[], source = c): void {
+  refuserVerrouilles(source, entites);
+  const faces = entites.map((id) => source.faces.get(id)).filter((f): f is Face => f !== undefined);
   const aretes = new Map<Id, Arete>();
   for (const id of entites) {
-    const a = c.aretes.get(id);
+    const a = source.aretes.get(id);
     if (a) aretes.set(a.id, a);
-    const k = c.courbes.get(id);
+    const k = source.courbes.get(id);
     if (k) for (const e of k.aretes) {
-      const ar = c.aretes.get(e);
+      const ar = source.aretes.get(e);
       if (ar) aretes.set(ar.id, ar);
     }
   }
   for (const f of faces) {
     for (const b of [f.exterieur, ...f.trous]) {
       for (let i = 0; i < b.length; i++) {
-        const a = areteEntre(c, b[i] as Id, b[(i + 1) % b.length] as Id);
+        const a = areteEntre(source, b[i] as Id, b[(i + 1) % b.length] as Id);
         if (a) aretes.set(a.id, a);
       }
     }
   }
-  const occs = entites.map((id) => c.occurrences.get(id)).filter((x): x is Occurrence => x !== undefined);
+  const occs = entites.map((id) => source.occurrences.get(id)).filter((x): x is Occurrence => x !== undefined);
   const lesAretes = [...aretes.values()];
-  const lesFaces = faces.map((f) => ({ f, ...positionsFaceCtx(c, f) }));
+  const lesFaces = faces.map((f) => ({ f, ...positionsFaceCtx(source, f) }));
   matrices.forEach((M, k) => {
     const echelleL = Math.cbrt(Math.abs(determinant3(M)));
     const segments: SegmentSource[] = lesAretes.map((a) => {
-      const kc = a.courbe ? c.courbes.get(a.courbe) : undefined;
+      const kc = a.courbe ? source.courbes.get(a.courbe) : undefined;
       return {
-        a: appliquer(M, pos(c, a.a)),
-        b: appliquer(M, pos(c, a.b)),
+        a: appliquer(M, pos(source, a.a)),
+        b: appliquer(M, pos(source, a.b)),
         adoucie: a.adoucie,
         masquee: a.masquee,
         ...(kc
@@ -3532,6 +3509,48 @@ export function copier(
   if ("copies" in reseau) for (let k = 1; k <= reseau.copies; k++) ms.push(translation(scale(vecteur, k)));
   else for (let k = 1; k <= reseau.divisions; k++) ms.push(translation(scale(vecteur, k / reseau.divisions)));
   return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
+}
+
+/**
+ * Après la coupe, l'instantané fournit les entités sources uniquement. Les
+ * créations sont posées sur la géométrie courante, sans rejouer une ancienne
+ * définition. Une collision qui modifierait une entité existante refuse la pose.
+ */
+export function collerDepuisInstantane(m: Modele, instantane: Modele, entites: readonly Id[], vecteur: Vec3, o: OptionsContexte = {}): Resultat & { selection: readonly Id[] } {
+  const inchange = { modele: m, rapport: { crees: [], supprimes: [], modifies: [] }, selection: [] };
+  const lecture = contexte(instantane, o.dans);
+  const avant = contexte(m, o.dans);
+  const contexteActif = o.dans === undefined ? undefined : trouverOccurrence(m, o.dans)?.definition;
+  // Ne pas changer les définitions des autres instances pour ouvrir ce groupe.
+  if (contexteActif && m.definitions[contexteActif]?.genre === "groupe" && nombreOccurrences(m, contexteActif) > 1) return inchange;
+  const t = new Travail(m, false);
+  t.prochain = Math.max(m.prochainId, instantane.prochainId);
+  const c = t.ouvrir(o.dans);
+  const attestations = definitionsNativesMurs(instantane);
+  const ajouterDefinition = (id: Id): void => {
+    if (t.definitions.has(id)) return;
+    const d = instantane.definitions[id];
+    if (!d) throw new Error("Définition du presse-papiers introuvable.");
+    t.definitions.set(id, { ...d, contenu: versCtx(d.contenu), ...(attestations.has(id) ? { provenanceMetre: "mur" } : {}) });
+    for (const enfant of Object.values(d.contenu.occurrences)) ajouterDefinition(enfant.definition);
+    for (const ref of definitionsCitees({ [id]: d }, [id])) ajouterDefinition(ref);
+  };
+  for (const id of entites) {
+    const occurrence = lecture.occurrences[id];
+    if (occurrence) ajouterDefinition(occurrence.definition);
+  }
+  copierTransforme(t, c, entites, [translation(vecteur)], versCtx(lecture));
+  const apres = versContexte(c);
+  const contient = <T>(a: Readonly<Record<Id, T>>, b: Readonly<Record<Id, T>>) =>
+    Object.entries(a).every(([id, v]) => b[id] === v || JSON.stringify(b[id]) === JSON.stringify(v));
+  if (!contient(avant.sommets, apres.sommets) || !contient(avant.aretes, apres.aretes)
+      || !contient(avant.faces, apres.faces) || !contient(avant.courbes, apres.courbes)
+      || !contient(avant.occurrences, apres.occurrences)) return inchange;
+  const resultat = t.fermer();
+  if (Object.entries(m.definitions).some(([id, d]) => id !== contexteActif && resultat.definitions[id] !== d)) return inchange;
+  const rapport = differences(m, resultat);
+  const selection = rapport.crees.filter(id => apres.sommets[id] || apres.aretes[id] || apres.faces[id] || apres.courbes[id] || apres.occurrences[id]);
+  return selection.length ? { modele: resultat, rapport, selection } : inchange;
 }
 
 /**

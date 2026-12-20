@@ -15,7 +15,6 @@ import {
   adoucirAretes,
   adoucirLisser,
   afficherTout,
-  appliquerDeltaPlanche,
   analyserSaisie,
   saisieDuProjet,
   appliquer as appliquerMatrice,
@@ -47,6 +46,7 @@ import {
   cheminOccurrence,
   detacherLiens,
   liensDesFaces,
+  collerDepuisInstantane,
   copier,
   differencePlanche,
   diviserCourbes,
@@ -3043,19 +3043,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const r = copier(m, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
           return { modele: r.modele, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
         }
-        // Entités coupées (ou effacées depuis) : copiées dans l'instantané d'origine avec des identifiants frais pour les
-        // deux modèles, puis la différence (les seules créations) est reportée dans le modèle courant.
-        const source: Modele = { ...pp.source, prochainId: Math.max(pp.source.prochainId, m.prochainId) };
-        const r = copier(source, pp.ids, { x: 1, y: 0, z: 0 }, { copies: 1 }, o());
-        const delta = differencePlanche(source, r.modele);
-        if (!delta) return { modele: m, message: t("planche.presse-papiers.vide") };
-        const defs: Record<string, (typeof m.definitions)[string]> = {};
-        for (const id of r.rapport.crees) {
-          const occ = contexteDe(r.modele, dans).occurrences[id];
-          if (occ && !m.definitions[occ.definition] && r.modele.definitions[occ.definition]) defs[occ.definition] = r.modele.definitions[occ.definition]!;
-        }
-        const colle = appliquerDeltaPlanche(m, { ...delta, definitions: { ...(delta.definitions ?? {}), ...defs } });
-        return { modele: colle, selection: r.rapport.crees, message: t("planche.presse-papiers.colle") };
+        // Le modèle avant la coupe est une source, pas une révision à réappliquer.
+        const r = collerDepuisInstantane(m, pp.source, pp.ids, { x: 1, y: 0, z: 0 }, o());
+        return { modele: r.modele, selection: r.selection, message: t(r.selection.length ? "planche.presse-papiers.colle" : "planche.presse-papiers.conflit") };
       }),
     [operer, o],
   );

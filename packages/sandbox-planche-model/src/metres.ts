@@ -17,6 +17,7 @@
  *
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
+import { definitionsNativesMurs } from "./provenance-mur.js";
 import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
@@ -656,24 +657,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   try {
     genre("mur", m.annotations?.murs);
     for (const mur of Object.values(m.annotations?.murs ?? {})) murs.add(mur.occurrence);
-    if (murs.size) {
-      // Copier/instancier une définition native de mur ne qualifie pas davantage
-      // ses faces. Chercher les seules définitions attestées, sans heuristique par nom.
-      const aTrouver = new Set(murs);
-      const relever = (contenu: Contexte) => {
-        for (const o of Object.values(contenu.occurrences)) {
-          engager(budget, 1);
-          if (aTrouver.delete(o.id)) definitionsMurs.add(o.definition);
-          if (!aTrouver.size) break;
-        }
-      };
-      relever(m.racine);
-      for (const d of Object.values(m.definitions)) {
-        if (!aTrouver.size) break;
-        engager(budget, 1);
-        relever(d.contenu);
-      }
-    }
+    for (const id of definitionsNativesMurs(m, n => engager(budget, n))) definitionsMurs.add(id);
     let parent = m.racine;
     let sousMur = false;
     for (const id of chemin) {
