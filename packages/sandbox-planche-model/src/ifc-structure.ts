@@ -13,9 +13,11 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
+import { decomposerEscalier, verifierDecomposition, type DecompositionEscalier } from "./escaliers-ifc.js";
+import type { Maillage } from "./maillage.js";
 import { ajouterNiveau } from "./niveaux.js";
-import { REGLAGES_DEFAUT } from "./annotations.js";
-import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { annotationsDe, REGLAGES_DEFAUT } from "./annotations.js";
+import { modeleVide, appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
@@ -889,6 +891,32 @@ const reel = (x: number, decimales = 6): string => {
 }
 
 export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): ExportIfcStructure {
+  return ecrireStructure(m,o);
+}
+
+/** Export isolé. Le parent, sans corps, n'est pas recompté dans les objets géométriques. */
+export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
+  options: { schema: "IFC2X3" | "IFC4"; nom: string; maintenant: Date }) {
+  const refus = (motif: string) => ({ ok: false, erreur: "non-evaluee", motif } as const);
+  if (options.schema !== "IFC2X3" && options.schema !== "IFC4") return refus("schéma non pris en charge");
+  try {
+    const r = decomposerEscalier(m,occurrence);
+    if (!r.ok) return refus(r.motif);
+    const a = r.escalier;
+    const niveaux = Object.fromEntries(Object.entries(m.annotations?.niveaux ?? {}).filter(([id]) => id === a.depart || id === a.arrivee));
+    const source = { ...modeleVide(), annotations: { ...annotationsDe(undefined), niveaux } };
+    const x = ecrireStructure(source,{ ...options, reference: null, georef: false },a);
+    const lu = lireIfcStructure(x.contenu);
+    if (!relireIfcStructure(x,options.schema,x.contenu).identique || !verifierDecomposition(x.contenu,lu,a))
+      return refus("décomposition IFC non vérifiée");
+    return { ok: true, export: x, globalId: a.globalId, limites: a.limites,
+      parties: a.parties.map(({ classe, globalId, occurrences }) => ({ classe, globalId, occurrences })) } as const;
+  } catch {
+    return refus("géométrie ou relecture IFC indisponible");
+  }
+}
+
+function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: DecompositionEscalier): ExportIfcStructure {
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
@@ -987,6 +1015,46 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   const typeDeMur = typesDesMurs(m);
   const mursParType = new Map<Id, number[]>();
   const produits = new Map<Id, number>();
+  function corpsDe(mesh: Maillage): number {
+    const nbPts = mesh.positions.length / 3;
+    triangles += mesh.triangles.length / 3;
+    if (ifc2x3) {
+      // Faces à IfcPolyLoop (IfcTriangulatedFaceSet n'existe pas en IFC2X3).
+      const p = Array.from({ length: nbPts }, (_, i) => e(`IFCCARTESIANPOINT((${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)}))`));
+      const fs: number[] = [];
+      for (let k = 0; k < mesh.triangles.length; k += 3) {
+        const b = e(`IFCPOLYLOOP((#${p[mesh.triangles[k]!]},#${p[mesh.triangles[k + 1]!]},#${p[mesh.triangles[k + 2]!]}))`);
+        const ob = e(`IFCFACEOUTERBOUND(#${b},.T.)`);
+        fs.push(e(`IFCFACE((#${ob}))`));
+      }
+      const coque = e(`IFCOPENSHELL((${fs.map((x) => `#${x}`).join(",")}))`);
+      return e(`IFCSHELLBASEDSURFACEMODEL((#${coque}))`);
+    } else {
+      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
+      const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
+      return e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
+    }
+  }
+  function formeDe(pieces: readonly Maillage[]): number {
+    const items = pieces.map(t => "#" + corpsDe(t)).join(",");
+    const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','${ifc2x3 ? "SurfaceModel" : "Tessellation"}',(${items}))`);
+    return e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+  }
+  if (escalier) {
+    const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
+    const parent = e(`IFCSTAIR('${escalier.globalId}',${hist},${chaineIfc(escalier.nom)},$,$,#${pl},$,$,.NOTDEFINED.)`);
+    classes.IfcStair = 1;
+    const enfants = escalier.parties.map(p => {
+      const forme = formeDe(p.maillages);
+      const enfant = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
+      const fin = p.classe === "IfcSlab" ? ".LANDING." : ifc2x3 ? "$,$,$,$" : "$,$,$,$,.NOTDEFINED.";
+      globalIds.push(p.globalId);
+      classes[p.classe] = (classes[p.classe] ?? 0) + 1;
+      return e(`${p.classe.toUpperCase()}('${p.globalId}',${hist},${chaineIfc(p.nom)},$,$,#${enfant},#${forme},$,${fin})`);
+    });
+    e(`IFCRELAGGREGATES('${guidIfc("parties|" + escalier.globalId)}',${hist},$,$,#${parent},(${enfants.map(id => "#" + id).join(",")}))`);
+    contenus.set(etage.get(escalier.depart)!,[parent]);
+  }
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
     const cl = classeDe(mesh.id);
@@ -999,28 +1067,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     }
     vus.add(gid);
     globalIds.push(gid);
-    const nbPts = mesh.positions.length / 3;
-    let repr: number;
-    if (ifc2x3) {
-      // Faces à IfcPolyLoop (IfcTriangulatedFaceSet n'existe pas en IFC2X3).
-      const p = Array.from({ length: nbPts }, (_, i) => e(`IFCCARTESIANPOINT((${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)}))`));
-      const fs: number[] = [];
-      for (let k = 0; k < mesh.triangles.length; k += 3) {
-        const b = e(`IFCPOLYLOOP((#${p[mesh.triangles[k]!]},#${p[mesh.triangles[k + 1]!]},#${p[mesh.triangles[k + 2]!]}))`);
-        const ob = e(`IFCFACEOUTERBOUND(#${b},.T.)`);
-        fs.push(e(`IFCFACE((#${ob}))`));
-      }
-      const coque = e(`IFCOPENSHELL((${fs.map((x) => `#${x}`).join(",")}))`);
-      const modeleSurf = e(`IFCSHELLBASEDSURFACEMODEL((#${coque}))`);
-      repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','SurfaceModel',(#${modeleSurf}))`);
-    } else {
-      const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: nbPts }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
-      const idx = Array.from({ length: mesh.triangles.length / 3 }, (_, k) => `(${mesh.triangles[k * 3]! + 1},${mesh.triangles[k * 3 + 1]! + 1},${mesh.triangles[k * 3 + 2]! + 1})`).join(",");
-      const fs = e(`IFCTRIANGULATEDFACESET(#${pts},$,$,(${idx}),$)`);
-      repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','Tessellation',(#${fs}))`);
-    }
-    triangles += mesh.triangles.length / 3;
-    const forme = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+    const forme = formeDe([mesh]);
     // Géométrie en coordonnées monde : placement absolu (identité), contenance par l'étage.
     const pl = e(`IFCLOCALPLACEMENT($,#${axes})`);
     // (F16, lot 1) Type choisi : ObjectType et PredefinedType USERDEFINED.
@@ -1167,7 +1214,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   }
 
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications, ...(limitesEspaces ? { limitesEspaces } : {}) };
+  return { contenu, nomFichier, etages: etage.size, objets: escalier?.parties.length ?? maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications, ...(limitesEspaces ? { limitesEspaces } : {}) };
 }
 
 /** `.ifczip` : l'IFC dans une archive compressée (« deflate-raw » des navigateurs, décision « 3 A » du 28.11.2026). */
