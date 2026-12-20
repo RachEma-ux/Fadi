@@ -1,0 +1,55 @@
+import { PLACEMENT_DEFAUT } from "./profiles.js";
+import { v3 } from "./vecteur.js";
+import { expect,it } from "vitest";
+import { creerFeuille } from "./feuilles.js";
+import { ajouterSegment, poserPiecesSurAretes, modeleVide } from "./geometrie-libre.js";
+import { contenuJalon, lireContenuJalon, poserJalon, poserRevision, registreVide } from "./versions-l7.js";
+import { LIMITE_ARCHIVE_C5, preparerEmissionC5, tailleArchiveC5Valide, type JeuJalonC5 } from "./lot-echange.js";
+import { lireZip } from "./zip.js";
+import { sha256Hex } from "./empreinte.js";
+
+const date="2026-12-20T09:10:00.000Z";
+const o:JeuJalonC5={date,sorties:["pdf","dxf"],jeu:"Essai",destinataire:"",schema:"IFC4",georef:false};
+const feuille=creerFeuille(modeleVide(),{numero:"A101",nom:"Plan initial"});
+if(!feuille.ok)throw Error();
+const a=poserRevision(feuille.modele,{indice:"A",statut:"Partagé"}).modele;
+const {jalon,contenu}=poserJalon(registreVide(),a,{id:"j1",nom:"Premier",date});
+it("reproduit la même archive depuis le jalon A après modification du dessin en B",()=>{
+  const b=poserRevision(a,{indice:"B",statut:"Brouillon"}).modele;
+  const avant=contenuJalon(b);
+  const r=preparerEmissionC5(jalon,lireContenuJalon(jalon,contenu),o);
+  if(!r.ok)throw Error(r.motif);
+  const fichiers=lireZip(r.lot.octets)!;
+  expect(fichiers.map(f=>f.nom)).toContain("Premier-Essai-Plan-initial.dxf");
+  expect(r.lot.manifeste).toContain("Indice : A");
+  expect(r.lot.manifeste).toContain(jalon.empreinte);
+  expect(sha256Hex(r.lot.octets)).toBe(r.sha256);
+  expect(sha256Hex(fichiers.find(f=>f.nom==="manifeste.txt")!.donnees)).toBe(r.lot.empreinteManifeste);
+  expect(preparerEmissionC5(jalon,a,o)).toMatchObject({ok:true,sha256:r.sha256});
+  expect(preparerEmissionC5(jalon,b,o)).toEqual({ok:false,motif:"jalon"});
+  expect(contenuJalon(b)).toBe(avant);
+});
+it("refuse le jeu entier si une preuve, une vue ou une sortie manque",()=>{
+  expect(preparerEmissionC5(jalon,null,o).ok).toBe(false);
+  expect(preparerEmissionC5({...jalon,indice:"B"},a,o).ok).toBe(false);
+  expect(preparerEmissionC5(jalon,a,{...o,sorties:["pdf","png"]})).toEqual({ok:false,motif:"vue"});
+  expect(preparerEmissionC5(jalon,a,{...o,sorties:["pdf","csv"]})).toEqual({ok:false,motif:"debit"});
+});
+it("applique la limite technique au ZIP complet, borne comprise",()=>{
+  expect(LIMITE_ARCHIVE_C5).toBe(5242880);
+  expect(tailleArchiveC5Valide(5242880)).toBe(true);
+  expect(tailleArchiveC5Valide(5242881)).toBe(false);
+});
+it("relit les quatre formats du même jalon et refuse une identité de contenu altérée",()=>{
+  const m=ajouterSegment(a,v3(0,0,0),v3(4,0,0)).modele;
+  const section={exterieur:[{y:0,z:0},{y:0.1,z:0},{y:0.1,z:0.05},{y:0,z:0.05}],trous:[]};
+  const piece=poserPiecesSurAretes(m,Object.keys(m.racine.aretes),section,PLACEMENT_DEFAUT,
+    {designation:"Échantillon",source:{genre:"saisie"}}).modele;
+  const j=poserJalon(registreVide(),piece,{id:"j2",nom:"Structure",date});
+  const options:JeuJalonC5={...o,sorties:["ifc","csv","pdf","dxf"]};
+  const r=preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),options);
+  if(!r.ok)throw Error(r.motif);
+  expect(lireZip(r.lot.octets)!.map(e=>e.nom.split(".").pop()).sort()).toEqual(["csv","dxf","ifc","pdf","txt","txt","txt","txt","txt"]);
+  expect(preparerEmissionC5(j.jalon,piece,options)).toMatchObject({ok:true,sha256:r.sha256});
+  expect(preparerEmissionC5({...j.jalon,empreinte:jalon.empreinte},piece,options)).toEqual({ok:false,motif:"jalon"});
+});

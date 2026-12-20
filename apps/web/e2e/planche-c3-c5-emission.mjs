@@ -1,0 +1,83 @@
+// CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-c3-c5-emission.mjs
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {build} from "esbuild";
+import {chromium} from "playwright";
+
+const {outputFiles}=await build({
+  stdin:{resolveDir:fileURLToPath(new URL("../src/",import.meta.url)),loader:"tsx",contents:`
+    import {createRoot} from "react-dom/client";
+    import {LANGUE} from "./lib/i18n";
+    import {Traducteur} from "./lib/i18n/traduire";
+    import {demarrerTraductionDom} from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    import {EmissionJalonC5} from "./modules/sandbox/planche/planche-c3-c5-emission";
+    import {creerFeuille,modeleVide,poserJalon,poserRevision,registreVide,contenuJalon,lireZip,sha256Hex} from "@parcours/sandbox-planche-model";
+    if(LANGUE==="en")demarrerTraductionDom(new Traducteur(en));
+    const date="2026-12-20T09:10:00.000Z";
+    const f=creerFeuille(modeleVide(),{numero:"A101",nom:"Plan initial"});
+    const a=poserRevision(f.modele,{indice:"A",statut:"Partagé"}).modele;
+    const {jalon,contenu}=poserJalon(registreVide(),a,{id:"j1",nom:"Premier",date});
+    const b=poserRevision(a,{indice:"B",statut:"Brouillon"}).modele;
+    const avant=contenuJalon(b);
+    window.temoin={contenu,avant,actuel:()=>contenuJalon(b),empreinte:jalon.empreinte};
+    const root=createRoot(document.querySelector("main"));
+    const telecharger=async(blob,nom)=>{
+      const zip=new Uint8Array(await blob.arrayBuffer());
+      const fichier=lireZip(zip).find(e=>e.nom==="manifeste.txt");
+      window.sortie={nom,sha256:sha256Hex(zip),manifeste:sha256Hex(fichier.donnees),texte:new TextDecoder().decode(fichier.donnees)};
+      const lien=document.createElement("a");lien.href=URL.createObjectURL(blob);lien.download=nom;lien.click();
+    };
+    window.formats=sorties=>root.render(<EmissionJalonC5 planche="p" jalons={[jalon,{...jalon,id:"j2"}]}
+      options={{jeu:"Essai",destinataire:"",schema:"IFC4",georef:false,sorties}} telecharger={telecharger}/>);
+    window.formats(["pdf","png"]);
+  `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],
+  define:{"process.env.NODE_ENV":'"production"'},
+});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+try{
+  for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
+    const page=await browser.newPage({viewport:{width,height:844}});
+    page.setDefaultTimeout(10000);
+    const erreurs=[],appels=[];
+    page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
+    await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
+    let contenu;
+    await page.route("**/*",route=>{
+      const req=route.request(),path=new URL(req.url()).pathname;
+      if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
+      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      appels.push([req.method(),path]);
+      if(path==="/sandbox/planches/p/jalons/j1")return route.fulfill({json:{contenu}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto("http://localhost/");
+    const source=page.locator("[data-jalon-source]"),preparer=page.locator("[data-preparer-jalon]");
+    await source.selectOption("j1");
+    contenu=await page.evaluate(()=>window.temoin.contenu);
+    assert(await preparer.isDisabled());
+    await page.getByRole("status").filter({hasText:langue==="fr"?/Sans vue/:/An image requires/}).waitFor();
+    await page.evaluate(()=>window.formats(["pdf","dxf"]));
+    await source.selectOption("j2");
+    await preparer.click();
+    await page.getByRole("alert").filter({hasText:langue==="fr"?/contenu du jalon/:/milestone content/}).waitFor();
+    await source.selectOption("j1");
+    await preparer.click();
+    const bouton=page.getByRole("button",{name:langue==="fr"?"Télécharger le jeu préparé":"Download prepared set"});
+    const [fichier]=await Promise.all([page.waitForEvent("download"),bouton.click()]);
+    const r=await page.evaluate(()=>window.sortie);
+    assert.equal(fichier.suggestedFilename(),r.nom);
+    assert.equal(createHash("sha256").update(await readFile(await fichier.path())).digest("hex"),r.sha256);
+    assert(r.texte.includes("Indice : A")&&r.texte.includes("Premier-Essai-Plan-initial.dxf"));
+    assert(await page.evaluate(()=>window.temoin.avant===window.temoin.actuel()&&window.sortie.texte.includes(window.temoin.empreinte)));
+    assert.deepEqual(appels,[["GET","/sandbox/planches/p/jalons/j2"],["GET","/sandbox/planches/p/jalons/j1"]]);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.evaluate(()=>window.formats(["pdf"]));
+    await bouton.waitFor({state:"detached"});
+    assert.deepEqual(erreurs,[]);
+    console.log(width,langue,"PNG sans vue et jalon absent refusés, archive A vérifiée, B intact, changement de jeu pris en compte");
+    await page.close();
+  }
+}finally{await browser.close();}
