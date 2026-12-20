@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { LOCALE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
 import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "../scenario-economique";
-import { MESSAGES_ECONOMIE as M } from "./messages";
+import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
+import { MESSAGES_CADRE as MC, MESSAGES_ECONOMIE as M } from "./messages";
 import "./analyse-economique.css";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
@@ -123,16 +124,56 @@ export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomi
 
 export default function PageAnalyseEconomique() {
   const [saisie, modifier] = useState(nouvelleSaisieEconomique);
+  const [onglet, setOnglet] = useState<"cadrer" | "analyser">("cadrer");
+  const etude = useEtudeEconomique();
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
+  const onglets = [["cadrer", MC.cadrer], ["analyser", MC.analyser]] as const;
+  const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const suivant = onglet === "cadrer" ? "analyser" : "cadrer";
+    setOnglet(suivant);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-economie-onglet="${suivant}"]`)?.focus();
+  };
   return (
     <section className="studio-welcome studio-page studio-economie" data-studio-analyse-economique>
       <header className="studio-page-entete">
         <h1 ref={titre} id="studio-analyse-economique-titre" tabIndex={-1}>{MESSAGES_ANALYSES.titreEconomique}</h1>
-        <span className="studio-badge">{M.session}</span>
+        <span className="studio-badge" data-studio-economie-mode={etude.ouverte ? "enregistree" : "session"}>
+          {etude.ouverte ? MC.enregistree.replace("{0}", String(etude.ouverte.revision)) : MC.sessionVide}
+        </span>
       </header>
-      <SourcesEconomiques />
-      <ScenarioEconomique saisie={saisie} modifier={modifier} />
+      <div className="studio-economie-actions">
+        <button type="button" className="studio-bouton-principal" disabled={etude.occupe} onClick={() => void etude.enregistrer()} data-studio-etude-enregistrer>
+          <IconeAnalyse nom="device-floppy" taille={18} />{etude.ouverte ? MC.enregistrerRevision : MC.enregistrer}
+        </button>
+        <button type="button" onClick={etude.nouvelle} data-studio-etude-nouvelle>
+          <IconeAnalyse nom="file-plus" taille={18} />{MC.nouvelle}
+        </button>
+      </div>
+      {etude.avis && (
+        <p className="studio-economie-message" role={etude.avis.ton === "erreur" ? "alert" : "status"} data-ton={etude.avis.ton} data-studio-etude-avis>
+          {etude.avis.texte}
+        </p>
+      )}
+      <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
+        {onglets.map(([id, libelle]) => (
+          <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
+            aria-selected={onglet === id} tabIndex={onglet === id ? 0 : -1} onClick={() => setOnglet(id)} data-studio-economie-onglet={id}>
+            {libelle}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
+        <div className="studio-economie-grille">
+          <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} /></div>
+          <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
+        </div>
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <SourcesEconomiques />
+        <ScenarioEconomique saisie={saisie} modifier={modifier} />
+      </div>
     </section>
   );
 }

@@ -9,7 +9,8 @@
 | Carte 06 de la Console, adresse `/studio/analyse-economique` | `apps/web/src/modules/studio/console/cartes.ts`, `routes-studio.ts` | Premier report S02 (voie D lot 3, Codex D), branche `claude/project-thread-1sgn9b-s02` |
 | Session temporaire VAN / TRI, aucun défaut | `apps/web/src/modules/studio/etudes/scenario-economique.ts`, `economie/AnalyseEconomique.tsx` | Idem, TRI corrigé pour les zéros terminaux |
 | Comparateur A/B dans un dossier autorisé (S03) et lien vers Studio 05 (S01) | `apps/web/src/modules/studio/etudes/scenarios/` | Idem |
-| Contrat de l'étude économique | `packages/domain-model/src/studio06-etude.ts` | ECO-L00 (ce lot) |
+| Contrat de l'étude économique | `packages/domain-model/src/studio06-etude.ts` | ECO-L00 |
+| Étude autonome enregistrée, onglet Cadrer | `apps/api/src/routes/analyse-economique-etudes.ts`, migration 0103, `etudes/economie/CadrerEtude.tsx` | ECO-L01 |
 
 Hors de ce plan : K5, S04 et P01 (voie D lot 4, Codex D) ; Studio 05 L07 à L09 (Codex D).
 

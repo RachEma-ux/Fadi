@@ -12,7 +12,7 @@ const projetB = "recette-s03-b";
 const captures = process.env.STUDIO_S02_S03_CAPTURES;
 const labels = {
   fr: {
-    economie: "Analyse Économique", session: "Session temporaire", sources: "Territoire et sources",
+    economie: "Analyse Économique", session: "Session temporaire : rien n’est enregistré", analyser: "Analyser", sources: "Territoire et sources",
     sourceAbsente: "Source qualifiée absente de cette étude.", groupe: "Scénario local et rentabilité",
     devise: "Devise (code à trois lettres)", periode: "Période des flux et des taux", taux: "Taux d’actualisation par période (%)",
     flux: "Flux de la période", effacer: "Effacer le scénario", nonEvaluee: "Non évaluée",
@@ -24,7 +24,7 @@ const labels = {
     siteVide: "Aucun site de projet enregistré pour ce projet.", refusProgramme: "Programme indisponible ou accès refusé.",
   },
   en: {
-    economie: "Economic Analysis", session: "Temporary session", sources: "Territory and sources",
+    economie: "Economic Analysis", session: "Temporary session: nothing is saved", analyser: "Analyse", sources: "Territory and sources",
     sourceAbsente: "This study has no qualified source.", groupe: "Local scenario and profitability",
     devise: "Currency (three-letter code)", periode: "Cash-flow and rate period", taux: "Discount rate per period (%)",
     flux: "Cash flow for period", effacer: "Clear scenario", nonEvaluee: "Not evaluated",
@@ -103,6 +103,7 @@ async function intercepter(context, appels, verdicts) {
       if (pathname === `${racine}/steps/1/site/site-projet`) return json({ site: projet === projetA ? siteA : null });
     }
     if (pathname === "/studio05/api/studies") return json({ studies: [] });
+    if (pathname === "/studio06/api/etudes") return json({ etudes: [] });
     if (pathname === "/studio05/api/catalogues/actif") return json({ catalogue: null });
     if (pathname === "/geodata/api/territoires") return json({ pays: [] });
     if (pathname === "/geodata/api/registre-sources") return json({ registre: null });
@@ -127,6 +128,8 @@ async function verifierS02(page, appels, langue) {
   await adresse(page, urlS02);
   await page.getByRole("heading", { level: 1, name: L.economie, exact: true }).waitFor();
   await page.getByText(L.session, { exact: true }).waitFor();
+  // ECO-L01 : la page s'ouvre sur Cadrer ; le scénario VAN/TRI reste dans l'onglet Analyser.
+  await page.getByRole("tab", { name: L.analyser, exact: true }).click();
 
   const sources = page.locator("details").filter({ has: page.getByText(L.sources, { exact: true }) });
   await ouvrirBloc(sources);
@@ -164,6 +167,7 @@ async function verifierS02(page, appels, langue) {
   await groupe.getByRole("button", { name: L.effacer, exact: true }).click();
   await attendreEtat("vide");
   assert.deepEqual(await Promise.all([devise, periode, taux, flux(0), flux(1)].map(champ => champ.inputValue())), ["", "", "", "", ""]);
+  console.log(JSON.stringify(appels));
   assert.deepEqual(appels.filter(({ pathname }) => /^\/projects(?:\/|$)/.test(pathname)), [], "Console et S02 lisent uniquement la session temporaire.");
 }
 

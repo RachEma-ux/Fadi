@@ -1,0 +1,169 @@
+// Recette ECO-L01 (Studio 06, onglet Cadrer) sur l'interface construite, avec un serveur d'études simulé.
+// La preuve du serveur réel est dans apps/api/src/routes/analyse-economique-etudes.test.ts (DB-3).
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+const base = new URL(process.env.BASE_URL ?? "http://localhost:3001");
+const url = "/studio/analyse-economique";
+const captures = process.env.STUDIO06_CAPTURES;
+const L = {
+  fr: {
+    session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée · révision ${n}`,
+    cadrer: "Cadrer", analyser: "Analyser", enregistrer: "Enregistrer l’étude", revision: "Enregistrer une révision", nouvelle: "Nouvelle étude",
+    question: "Question étudiée", perimetre: "Périmètre de l’étude", devise: "Devise (code à trois lettres)", date: "Date de référence",
+    taxes: "Traitement des taxes", montants: "Montants", aucune: "Aucune étude enregistrée pour ce compte.", ouvrir: "Ouvrir",
+    motifCadre: "Renseignez la question et le périmètre pour enregistrer l’étude.", complet: "Toutes les conventions requises sont déclarées.",
+    manquantes: "Conventions non déclarées :", conflit: "Une révision plus récente existe. Rouvrez l’étude avant de l’enregistrer.",
+    revisionN: (n) => `Révision ${n}`, dateSaisie: "20.12.2026", formatDate: "JJ.MM.AAAA",
+  },
+  en: {
+    session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
+    cadrer: "Fit", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
+    question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
+    taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",
+    motifCadre: "Enter the question and the scope to save the study.", complet: "All required conventions are declared.",
+    manquantes: "Undeclared conventions:", conflit: "A newer revision exists. Reopen the study before saving it.",
+    revisionN: (n) => `Revision ${n}`, dateSaisie: "20/12/2026", formatDate: "DD/MM/YYYY",
+  },
+};
+
+async function capturer(page, nom) {
+  if (!captures) return;
+  await mkdir(captures, { recursive: true });
+  await page.screenshot({ path: join(captures, `${nom}.png`), fullPage: true });
+}
+
+/** Serveur d'études en mémoire, propre au contexte : création, révision, lecture, conflit. */
+async function intercepter(context, appels, etat) {
+  await context.route("**/*", async (route) => {
+    const requete = route.request();
+    const u = new URL(requete.url());
+    if (u.origin !== base.origin) return route.abort();
+    const { pathname } = u;
+    const methode = requete.method();
+    if (methode === "GET" && ((requete.isNavigationRequest() && /^\/studio(?:\/|$)/.test(pathname)) ||
+      (/^(?:script|stylesheet|font|image|media|manifest)$/.test(requete.resourceType()) &&
+        (/^\/(?:assets|polices|images|icons)\//.test(pathname) || /^\/[^/]+\.(?:ico|svg|png|webmanifest)$/.test(pathname))))) {
+      return route.continue();
+    }
+    appels.push({ methode, pathname });
+    const json = (valeur, status = 200) => route.fulfill({ status, json: valeur });
+    if (pathname === "/auth/me") return json({ id: "compte-recette-eco-l01", email: "studio@example.invalid", displayName: "Studio", emailVerified: true });
+    if (pathname === "/notifications") return json({ seenAt: null, items: [] });
+    if (pathname === "/notifications/invitations") return json({ invitations: [], emailVerified: true });
+    if (pathname === "/health") return json({ ok: true });
+    if (pathname === "/studio06/api/etudes" && methode === "GET") {
+      return json({ etudes: etat.etudes.map((e) => ({ id: e.id, revision: e.versions.length, question: e.versions.at(-1).etude.question, enregistre_le: e.versions.at(-1).le })) });
+    }
+    if (pathname === "/studio06/api/etudes" && methode === "POST") {
+      const corps = requete.postDataJSON();
+      const e = { id: String(etat.etudes.length + 1), versions: [{ etude: { ...corps.etude, responsable: "compte-recette-eco-l01" }, le: "2026-12-20T21:30:00Z" }] };
+      etat.etudes.push(e);
+      etat.ecrits.push(corps.etude);
+      return json({ id: e.id, revision: 1 }, 201);
+    }
+    const m = /^\/studio06\/api\/etudes\/(\d+)$/.exec(pathname);
+    const e = m && etat.etudes.find((x) => x.id === m[1]);
+    if (e && methode === "GET") {
+      return json({ id: e.id, revision: e.versions.length, tete: e.versions.length, enregistreLe: e.versions.at(-1).le, etude: e.versions.at(-1).etude,
+        revisions: e.versions.map((v, i) => ({ revision: i + 1, enregistre_le: v.le })).reverse() });
+    }
+    if (e && methode === "PUT") {
+      const corps = requete.postDataJSON();
+      if (corps.expectedRevision !== e.versions.length || etat.conflit) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: e.versions.length }, 409);
+      e.versions.push({ etude: { ...corps.etude, responsable: "compte-recette-eco-l01" }, le: "2026-12-20T21:41:00Z" });
+      etat.ecrits.push(corps.etude);
+      return json({ id: e.id, revision: e.versions.length });
+    }
+    return json({ error: "not_found" }, 404);
+  });
+}
+
+async function verifier(page, appels, etat, langue) {
+  const T = L[langue];
+  await page.goto(new URL(url, base).href);
+  await page.getByText(T.session, { exact: true }).waitFor();
+  const cadrer = page.getByRole("tab", { name: T.cadrer, exact: true });
+  const panneau = page.locator("#studio-economie-panneau-cadrer");
+  assert.equal(await cadrer.getAttribute("aria-selected"), "true");
+  await page.getByText(T.aucune, { exact: true }).waitFor();
+  const avis = page.locator("[data-studio-cadre-avis]");
+  assert.equal(await avis.getAttribute("data-etat"), "manquantes");
+  assert.match(await avis.innerText(), new RegExp(T.manquantes.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await capturer(page, `eco-l01-cadrer-nouvelle-${langue}-${page.viewportSize().width}`);
+
+  // Aucune valeur par défaut, et un enregistrement incomplet est refusé sans requête.
+  for (const champ of [T.question, T.perimetre, T.devise, T.date]) assert.equal(await panneau.getByLabel(champ, { exact: true }).inputValue(), "");
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: T.motifCadre }).waitFor();
+  assert.equal(appels.filter((a) => a.methode !== "GET").length, 0);
+
+  await panneau.getByLabel(T.question, { exact: true }).fill("Comparer deux programmes sur le site de recette");
+  await panneau.getByLabel(T.perimetre, { exact: true }).fill("Investissement initial, hors foncier");
+  await panneau.getByLabel(T.devise, { exact: true }).fill("xts");
+  assert.equal(await panneau.getByLabel(T.date, { exact: true }).getAttribute("placeholder"), T.formatDate);
+  await panneau.getByLabel(T.date, { exact: true }).fill(T.dateSaisie);
+  await panneau.getByLabel(T.taxes, { exact: true }).selectOption("hors-taxes");
+  await panneau.getByLabel(T.montants, { exact: true }).selectOption("courants");
+  await page.getByText(T.complet, { exact: true }).waitFor();
+  await page.getByRole("button", { name: T.enregistrer, exact: true }).click();
+  await page.getByText(T.enregistree(1), { exact: true }).waitFor();
+  assert.deepEqual(etat.ecrits.at(-1).conventions, { devise: "XTS", dateReference: "2026-12-20", taxes: "hors-taxes", montants: "courants", definitionSurface: null, pas: null, horizon: null });
+  assert.deepEqual(etat.ecrits.at(-1).rattachement, { type: "autonome" });
+
+  // Révision 2, puis réouverture depuis Mes études après une nouvelle étude vide.
+  await panneau.getByLabel(T.perimetre, { exact: true }).fill("Investissement initial et exploitation");
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(2), { exact: true }).waitFor();
+  await page.getByText(T.revisionN(1), { exact: true }).waitFor();
+  // La date relue du serveur s'affiche au format de la langue.
+  assert.equal(await panneau.getByLabel(T.date, { exact: true }).inputValue(), T.dateSaisie);
+  await capturer(page, `eco-l01-cadrer-enregistree-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.nouvelle, exact: true }).click();
+  await page.getByText(T.session, { exact: true }).waitFor();
+  assert.equal(await panneau.getByLabel(T.question, { exact: true }).inputValue(), "");
+  await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.getByText(T.enregistree(2), { exact: true }).waitFor();
+  assert.equal(await panneau.getByLabel(T.perimetre, { exact: true }).inputValue(), "Investissement initial et exploitation");
+
+  // Conflit de révision : message, rien d'écrasé.
+  etat.conflit = true;
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
+  assert.equal(etat.etudes[0].versions.length, 2);
+
+  // Analyser garde le scénario de session ; aucune lecture de projet.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await page.locator("[data-studio-scenario-economique]").waitFor();
+  assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu.");
+}
+
+for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
+  const locale = langue === "fr" ? "fr-CH" : "en-GB";
+  const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const contexte = await navigateur.newContext({
+      viewport: { width, height: 900 }, locale, timezoneId: "Europe/Zurich", serviceWorkers: "block",
+      storageState: { cookies: [], origins: [{ origin: base.origin, localStorage: [{ name: "fadi.langue", value: langue }] }] },
+    });
+    const page = await contexte.newPage();
+    const appels = [], incidents = [];
+    page.on("pageerror", (error) => incidents.push(error.message));
+    try {
+      const etat = { etudes: [], ecrits: [], conflit: false };
+      await intercepter(contexte, appels, etat);
+      await verifier(page, appels, etat, langue);
+    } catch (cause) {
+      if (incidents.length) console.error("Erreurs de navigateur :", incidents);
+      throw cause;
+    } finally {
+      await contexte.close();
+    }
+    assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
+    console.log(`Studio 06, onglet Cadrer vérifié (${langue}, ${width} px).`);
+  } finally {
+    await navigateur.close();
+  }
+}

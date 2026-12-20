@@ -1,5 +1,15 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01 : étude autonome enregistrée, onglet Cadrer
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ce lot). Maquette visée par le coordinateur (date au format de la langue, bouton principal aux couleurs du Studio).
+
+- Migration `0103_studio06_etudes.sql` : études par compte, révisions immuables, format et rattachement autonome contrôlés par la base ; éprouvée sur PostgreSQL 16 local (refus de modification, de suppression, de changement de propriétaire, de format et de rattachement à un projet ; purge du compte).
+- API `/studio06/api/etudes` (`apps/api/src/routes/analyse-economique-etudes.ts`) : liste, lecture d'une révision, création et révision rejouables, conflit de révision, archivage ; responsable fixé au compte ; document refusé s'il renvoie à une source (raccord ECO-L02) ou s'il se contredit. Préfixe ajouté au service worker et au proxy Vite.
+- Web : onglets Cadrer et Analyser, formulaire Étude et Conventions sans valeur par défaut, avis des conventions requises non déclarées, Mes études, Révisions ; date saisie et affichée en JJ.MM.AAAA (FR) ou DD/MM/YYYY (EN).
+- Contrôles locaux : typecheck racine, vitest web complet (2 456), domain-model (152), recettes `studio06-cadrer.mjs` (FR 1 280 px, EN 390 px) et partie S02 de `studio-s02-s03.mjs`. Non joués localement : tests API sur base DB-3 (`analyse-economique-etudes.test.ts`, la CI fait foi). La recette `studio06-cadrer.mjs` n'est pas encore inscrite à `ci.yml` (créneau à obtenir).
+- Écart hérité, hors de ce lot : `studio-s02-s03.mjs` échoue en anglais à 390 px au lien S01 (lecture `GET /projects`), déjà sur la base `8f55b469` (reprise S02 fusionnée avec main).
+
 ## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00 : contrat de l'étude économique
 
 Branche `claude/project-thread-3as8t1`, empilée sur la reprise S02/S03 (`claude/project-thread-1sgn9b-s02`) fusionnée avec main `465f026c`.
