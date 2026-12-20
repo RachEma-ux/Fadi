@@ -1,5 +1,15 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 19:05) — LOD-Q11 : identités Studio P.118 à la réimportation IFC
+
+PR [#843](https://github.com/RachEma-ux/Fadi/pull/843), branche `claude/project-thread-jhk8tw-q11`, base `main` e86d3b84.
+
+- Studio : reprise des identités attestées des murs et des baies (Q11a), métré P.118 qualifié sur deux cycles (Q11b), recette `studio-p118-q11.mjs` (Q11c), preuve du vide et de son remplissage à la réimportation (Q11-R), motif natif exact et GlobalId sans collision au réexport (Q11-R2).
+- P2 Codex (#843) : un StudioId natif égal à la clé dérivée d'un produit converti par le même import (`pset|solid|ifc-…`) est refusé ; témoin `identite-studio.test.ts`.
+- `REVUE-G1-03.md` régénéré (champs StudioDocument lus par `maquette-ifc-import`).
+- Contrôles locaux : vitest atelier-model (1 479), web import Studio, revue-g1, recette `studio-p118-q11.mjs` en fr 1 280 px et en 390 px. Non joués localement : tests API sur base DB-3 (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-20 (heure suisse 08:55) — LOD-5 : sujets BCF ancrés sur les produits IFC d'une révision
 
 PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-thread-1sgn9b-lod-5`, base `main` b4e2e1dc.

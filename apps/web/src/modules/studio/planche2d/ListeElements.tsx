@@ -162,6 +162,33 @@ export function ListeElements({ doc, selection, modifiable, surSelection, surSup
  * identifiant, nom) et sa raison. Ils ne se sélectionnent pas sur la planche et ne s'éditent pas ; seuls les cases et
  * « Retirer les éléments non natifs » (Maj+F8) agissent, par la commande `studio.nonnatif.retirer`. Exclus des métrés.
  */
+/** Les détails IFC techniques et saisis restent littéraux ; seuls les diagnostics Q11 sont traduisibles. */
+const DETAILS_IDENTITE_IFC = new Set([
+  "Preuve de l’export natif Studio absente ou ambiguë.",
+  "StudioId manquant ou jeu de propriétés ambigu.",
+  "GlobalId absent, invalide ou dupliqué.",
+  "Unité explicite de mesure non compatible avec le mètre Studio.",
+  "StudioId incompatible avec un GlobalId dérivé au réexport.",
+  "Le profil du vide ne traverse pas le mur hôte à son emplacement déclaré.",
+  "Dimensions ou corps du remplissage IFC incompatibles avec le vide.",
+  "Le remplissage et le vide IFC ne partagent pas leur placement dans le mur hôte.",
+  "Le placement du remplissage IFC ne concorde pas avec celui du vide.",
+  "StudioId dupliqué dans le fichier.",
+  "StudioId déjà pris dans le document.",
+  "Relation IfcRelVoidsElement absente ou ambiguë.",
+  "HostId Studio contredit le mur de la relation IfcRelVoidsElement.",
+  "Remplissage IFC absent, dupliqué ou incompatible avec le type déclaré.",
+  "Remplissage ou type déclaré incompatible avec Studio.",
+  "Le corps du mur ne prouve pas une géométrie native Studio.",
+  "La justification native Studio ne concorde pas avec le corps IFC.",
+]);
+function detailIfcStudio(detail: string) {
+  if (DETAILS_IDENTITE_IFC.has(detail)) return <span>{detail}</span>;
+  const mesure = /^La mesure native Studio ne concorde pas avec le corps IFC : (Thickness|Height|Base|AxisLength|Position|Width|Sill)\.$/.exec(detail)?.[1];
+  if (mesure) return <><span>La mesure native Studio ne concorde pas avec le corps IFC :</span>{" "}<code translate="no">{mesure}</code></>;
+  return <code translate="no">{detail}</code>;
+}
+
 export function NonNatifs({ doc, modifiable, surRetirer }: { doc: StudioDocument; modifiable: boolean; surRetirer?: (ids: string[]) => boolean }) {
   const liste = doc.nonNatifs ?? [];
   const [coches, setCoches] = useState<string[]>([]);
@@ -183,7 +210,7 @@ export function NonNatifs({ doc, modifiable, surRetirer }: { doc: StudioDocument
           </label>
           <small>
             <span>{LIBELLES_RAISON_NON_NATIF[n.raison]}</span>
-            {n.detail && <> (<code translate="no">{n.detail}</code>)</>}
+            {n.detail && <> ({n.origine.format === "ifc" ? detailIfcStudio(n.detail) : <code translate="no">{n.detail}</code>})</>}
             {n.origine.identifiant && <> · <span>Identifiant d’origine</span> <code translate="no">{n.origine.identifiant}</code></>}
             {calque !== null && <> · <span>Calque</span> <span translate="no">{calque}</span></>}
           </small>

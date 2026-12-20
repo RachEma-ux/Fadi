@@ -500,11 +500,11 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    * Extension additive consignée (volume libre, A.3-02, fixtures inchangées) : le registre et la liste des exports du
    * paquet gardent leurs entrées de référence à l'identique, en tête ; seuls s'y ajoutent les outils `studio.solide.*`,
    * le tableau `solides` du schéma et les exports nommés ici (dont `studioIfcProduitsBcf` et
-   * `studioResoudreLienBcf`, provenance BCF de LOD-5). Tout autre écart reste un échec.
+   * `studioResoudreLienBcf`, provenance BCF de LOD-5, et `atelierIfcAncragesBcf`, motifs Q07-b). Tout autre écart reste un échec.
    */
   const AJOUTS_PAQUET = [
     "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object",
-    "aireProfil:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "profilLocal:function",
+    "aireProfil:function", "atelierIfcAncragesBcf:function", "atelierIfcProduitsBcf:function", "bcfComposantsAvecRecus:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "profilLocal:function",
     "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "validerSolide:function",
   ];

@@ -599,6 +599,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-exemple-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio P.118 Q11 (apps/web/e2e/studio-p118-q11.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-p118-q11.mjs 2>&1 | tee -a e2e.log
+
       - name: Recette des domaines Studio — quatre domaines de la référence, planches seulement dans Dessin et modélisation, domaine et planche dans l'adresse (proposition I.4-03), clavier, téléphone (apps/web/e2e/studio-domaines.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -752,6 +758,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Q07-b du BCF P.118 — référence protégée intacte, copie de travail à révision exacte (apps/web/e2e/atelier-bcf-p118-q07b.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-p118-q07b.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

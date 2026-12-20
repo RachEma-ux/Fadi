@@ -6,7 +6,7 @@
  */
 import type { Vector3 } from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { atelierIfcProduitsBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { atelierIfcAncragesBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { traduireTexteInterface } from "../../../../lib/i18n";
@@ -331,7 +331,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, contexte
       const inflate = async (brut: Uint8Array) => new Uint8Array(await new Response(new Blob([brut as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
       const fichiers = await lireZip(octets, inflate);
       const c = contexteBcf?.();
-      const preuves = c ? [{ source: c.source, produits: atelierIfcProduitsBcf(c.etat, {
+      const preuves = c ? [{ source: c.source, ...atelierIfcAncragesBcf(c.etat, {
         projet: { id: c.source.projet, nom: c.source.projet, code: c.source.projet }, revision: c.source.revision, horodatage: new Date(0).toISOString(),
       }) }] : [];
       const { vues: lues, avertissements: bruts } = importerBcf(fichiers, 10, preuves);
