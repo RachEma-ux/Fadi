@@ -40,7 +40,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // Hors du dossier, seules les bibliothèques générales de l'application sont admises.
         const c = cible(f, i);
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
-        // ADR-MOTEUR3D-01, étape 2 : seule la navigation pure du noyau est utilisée ici.
+        // ADR-MOTEUR3D-02, A6 : le lecteur autonome n'emporte que la scène commune et WebGL2.
+        if (f === join(RACINE, "planche", "lecteur-presentation.tsx")
+          && (c === "lib/moteur-3d/lecteur-scene" || c === "lib/moteur-3d/webgl2")) continue;
+        // ADR-MOTEUR3D-01, étape 2 : navigation pure du noyau.
         // ADR-COMPUTE-01, pilote B3 et B4 : l'hôte commun des Workers, son protocole et le noyau manifold partagé et sa mémoire de chargement (`lib/calcul`).
         if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites|calcul\/(hote-worker|protocole-worker|manifold|memoire))|components\/ChoixLangue)$/);
       }
@@ -60,7 +63,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Références verrouillées (cas 4, lot C4, étape 3) : fichiers rangés et relus sous /sandbox/references, seule adresse.
     const references = code(join(RACINE, "planche/references-client.ts"));
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
-    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
+    expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(references).toContain("requeteReference(ADRESSE_REFERENCES,");
+    expect(references).toContain('requeteStep(`${ADRESSE_REFERENCES}/lire-step`,');
+    expect(references).toContain('requeteStepAvecReprises(`${ADRESSE_REFERENCES}/${encodeURIComponent(id)}/scene-step`,');
     expect(references).not.toMatch(/https?:\/\//);
     // Agents de la Planche (F23, lot 1) : jetons et journal de la personne sous /sandbox/agents seulement ; le jeton
     // n'est gardé nulle part dans le navigateur.
@@ -182,7 +188,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(client).toContain('export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";');
     // Protocole des extensions 1.2 (27 novembre 2026) : archivage en base des fichiers de données ouverts par une extension.
     expect(client).toContain('export const ADRESSE_FICHIERS = "/sandbox/preferences/fichiers";');
-    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/escaliers/preuve`", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`"]);
+    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/escaliers/preuve`", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`", "`${ADRESSE_PROFILS_IMPRESSION}${requete}`"]);
+    expect(client).toContain('export const ADRESSE_PROFILS_IMPRESSION = "/sandbox/preferences/profils-impression";');
     expect(client).not.toMatch(/https?:\/\//);
   });
 

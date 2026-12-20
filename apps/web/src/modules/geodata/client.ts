@@ -6,6 +6,7 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
+import type { FiltresSelectionSource, ReferenceSelectionSource } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -281,7 +282,71 @@ const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
   const q = p.toString();
   return q ? `?${q}` : "";
 };
+/** Instantané PR-S1 : les données sont à la racine de la réponse, à côté du couple de révisions. */
+export interface RevisionRegroupements {
+  revision: string;
+  registreRevision: string;
+  chargeLe: string;
+}
+export type ReponseRegroupements<T> =
+  | { regroupements: null; motif: "regroupements_non_charges" }
+  | ({ regroupements: RevisionRegroupements } & T);
+
+export interface NatureRegroupee {
+  code: string | null;
+  libelle: string | null;
+  qualification: string | null;
+  rang: number | null;
+  references: number;
+  principales: number;
+}
+export interface DomaineMetierRegroupe {
+  code: string;
+  nom: string;
+  rang: number;
+  rattachements: { sousFamille: string; famille: string; regle: string; etat: string }[];
+}
+export type MetierRegroupe =
+  | { statut: string; domaines: DomaineMetierRegroupe[] }
+  | { statut: null; domaines: []; motif: "matrice_metier_non_disponible" };
+export interface ReferentielLogiqueRegroupe {
+  nom: string;
+  referentiel: string;
+  rang: number;
+  sousFamilles: string[];
+  pistes: { sourceId: string; rang: number; libelle: string }[];
+}
+export interface SelectionSourceRecue {
+  references: (ReferenceSelectionSource & {
+    jeuOuService: string;
+    niveauPreuve: string;
+    liensMetier: { sousFamille: string; domaine: string; statut: string; regle: string; etat: string }[];
+  })[];
+  compteurs: { references: number; fournisseurs: null; libellesProducteursDeclares: number; sousFamilles: number; produits: number | null };
+  motifs: readonly "opposabilite_non_attestee"[];
+  metier: { statut: string } | { statut: null; motif: "matrice_metier_non_disponible" };
+  pairesRecouvrement: number;
+  territoireFiltre: { libelle: string; portee: "déclaré" } | null;
+}
+export type FiltresSourceEnvoyes = Partial<FiltresSelectionSource>;
+
+function parametresSelectionSource(filtres: FiltresSourceEnvoyes): string {
+  const p = new URLSearchParams();
+  for (const champ of ["familles", "natures", "fournisseurs"] as const) {
+    // Les paramètres sont répétés ; la virgule d'un libellé producteur fait partie de sa valeur.
+    for (const valeur of filtres[champ] ?? []) p.append(champ, valeur);
+  }
+  if (filtres.territoire?.trim()) p.set("territoire", filtres.territoire.trim());
+  const q = p.toString();
+  return q ? `?${q}` : "";
+}
+
 export const api = {
+  naturesSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ natures: NatureRegroupee[] }>>("/registre/natures", signal ? { signal } : {}),
+  metierSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<MetierRegroupe>>("/registre/metier", signal ? { signal } : {}),
+  referentielsSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ referentiels: ReferentielLogiqueRegroupe[] }>>("/registre/referentiels", signal ? { signal } : {}),
+  selectionSource: (filtres: FiltresSourceEnvoyes = {}, signal?: AbortSignal) =>
+    appeler<ReponseRegroupements<SelectionSourceRecue>>(`/registre/selection${parametresSelectionSource(filtres)}`, signal ? { signal } : {}),
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
   fournisseurs: (pays: string | null, code: string | null, rang: number | null) => {
     const params = new URLSearchParams();
