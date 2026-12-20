@@ -59,6 +59,7 @@ export * from "./nomenclature-electrique.js";
 export * from "./panneaux-solaires.js";
 export * from "./escaliers.js";
 export * from "./escaliers-p118.js";
+export { sourceEscalierP118, type SourceEscalier, type DeclarationEscalier, type SupportEscalier, type LiaisonNativeEscalier } from "./escaliers-supports.js";
 export * from "./objet-escalier-v2.js";
 export { repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
 export * from "./poser-garde-etude-escalier-v2.js";
