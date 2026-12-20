@@ -1679,20 +1679,31 @@ export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrai
  * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
  * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
  * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
+ *
+ * Designer de présentation (voie A, lot A16a) : ajouter une scène exige une scène de « Mes scènes » ; retirer, monter
+ * et descendre exigent un plan choisi dans la liste (et un voisin pour monter ou descendre). Ces gestes changent le
+ * brouillon du panneau, jamais la Planche : seul « Accepter » écrit.
  */
-export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol";
+export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol" | "ajouter-scene-vol" | "retirer-plan-vol" | "monter-plan-vol" | "descendre-plan-vol";
 export interface CommandePlanDeVol {
   readonly id: IdCommandePlanDeVol;
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol", "ajouter-scene-vol", "retirer-plan-vol", "monter-plan-vol", "descendre-plan-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
 
-export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean }): Disponibilite {
+export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean; readonly courant?: number | null; readonly scenes?: number }): Disponibilite {
   if (id === "plan-de-vol") return { disponible: true, motif: null };
+  if (id === "ajouter-scene-vol") return (s.scenes ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.vol.motif.sans-scene" };
   if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
   if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  if (id === "retirer-plan-vol" || id === "monter-plan-vol" || id === "descendre-plan-vol") {
+    const i = s.courant ?? null;
+    if (i === null || i < 0 || i >= s.plans) return { disponible: false, motif: "planche.vol.motif.sans-courant" };
+    if (id === "monter-plan-vol" && i === 0) return { disponible: false, motif: "planche.vol.motif.premier" };
+    if (id === "descendre-plan-vol" && i === s.plans - 1) return { disponible: false, motif: "planche.vol.motif.dernier" };
+  }
   return { disponible: true, motif: null };
 }
 

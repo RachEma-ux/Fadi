@@ -941,7 +941,7 @@ import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
-import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, ajouterScenePlan, amortir, champSceneDifferent, deplacerPlan, lignesAjoutScenes, plansConcus, retirerPlan, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -12695,6 +12695,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [vignettesVol, setVignettesVol] = useState<readonly string[]>([]);
   const [lectureVol, setLectureVol] = useState<{ readonly pause: boolean } | null>(null);
   const [progressionVol, setProgressionVol] = useState<number | null>(null);
+  // Designer de présentation (voie A, lot A16a) : liste d'ajout ouverte et vignettes de ses scènes.
+  const [ajoutVol, setAjoutVol] = useState(false);
+  const [vignettesAjoutVol, setVignettesAjoutVol] = useState<Readonly<Record<string, string>>>({});
   const viseeVolRef = useRef(0);
   const pauseVolRef = useRef(false);
   const cameraTravailVolRef = useRef<ReturnType<VuePlanche["etatCamera"]> | null>(null);
@@ -12736,11 +12739,41 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         const n = p.ref ? a?.niveaux?.[p.ref] : undefined;
         return n ? { titre: t("planche.vol.titre.niveau", { niveau: n.nom }), detail: t("planche.vol.detail.niveau"), plage } : { titre: t("planche.vol.titre.niveau-absent"), detail: t("planche.vol.detail.absent"), plage };
       }
+      if (p.nature === "scene") {
+        const sc = p.ref ? a?.scenes?.[p.ref] : undefined;
+        return sc ? { titre: sc.nom, detail: t("planche.vol.detail.scene"), plage, scene: true } : { titre: t("planche.vol.titre.scene-absente"), detail: t("planche.vol.detail.absent"), plage, scene: true };
+      }
       if (p.nature === "entree") {
         const porte = portes.find((x) => x.mur.id === p.entree?.mur && x.baie.id === p.entree?.baie);
         return { titre: t("planche.vol.titre.entree"), detail: porte ? t("planche.vol.detail.entree", { largeur: deux(porte.baie.largeur) }) : t("planche.vol.detail.absent"), plage };
       }
       return { titre: t(`planche.vol.titre.${p.nature}`), detail: t(`planche.vol.detail.${p.nature}`), plage };
+    });
+  }, [planVol, hist.present.modele]);
+  const ajoutLignesVol = useMemo(() => {
+    if (!ajoutVol || !planVol) return null;
+    const lignes = lignesAjoutScenes(hist.present.modele, planVol).map((l) =>
+      l.genre === "dossier"
+        ? { genre: "dossier" as const, id: l.id, libelle: t("planche.vol.ajout.dossier", { nom: l.nom }) }
+        : {
+            genre: "scene" as const,
+            id: l.scene.id,
+            nom: l.scene.nom,
+            vignette: vignettesAjoutVol[l.scene.id] ?? null,
+            ajoutable: l.dans.etat === "ajoutable",
+            parallele: l.dans.etat === "projection-parallele",
+            note: l.dans.etat === "deja-present" ? t("planche.vol.ajout.deja", { n: String(l.dans.plan + 1) }) : l.dans.etat === "projection-parallele" ? t("planche.vol.ajout.parallele") : null,
+          },
+    );
+    return { titre: courantVol === null ? t("planche.vol.ajout.titre.tete") : t("planche.vol.ajout.titre", { n: String(courantVol + 1) }), lignes };
+  }, [ajoutVol, planVol, courantVol, vignettesAjoutVol, hist.present.modele]);
+  const signalementsVol = useMemo(() => {
+    if (!planVol) return [];
+    const m = hist.present.modele;
+    const deux = (x: number) => x.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
+    return planVol.plans.flatMap((_, i) => {
+      const c = champSceneDifferent(m, planVol, i);
+      return c === null ? [] : [t("planche.vol.champ-different", { n: String(i + 1), scene: deux(c), vol: deux(planVol.champDeVision) })];
     });
   }, [planVol, hist.present.modele]);
   const portesVol = useMemo(() => {
@@ -12761,7 +12794,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   }, [brouillonVol, hist.present.modele]);
   const accepteEgalVol = accepteVol !== null && planVol !== null && JSON.stringify(accepteVol) === JSON.stringify(planVol);
   const disponibiliteCommandeVol = (id: IdCommandePlanDeVol) =>
-    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : boiteDuDessin(hist.present.modele) ? 1 : 0, lecture: readOnly });
+    disponibilitePlanDeVol(id, { plans: planVol ? planVol.plans.length : accepteVol ? accepteVol.plans.length : boiteDuDessin(hist.present.modele) ? 1 : 0, lecture: readOnly, courant: planVol ? courantVol : null, scenes: Object.keys(hist.present.modele.annotations?.scenes ?? {}).length });
   const arreterLectureVol = useCallback(() => {
     setLectureVol(null);
     setProgressionVol(null);
@@ -12788,8 +12821,34 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setMessage(t("planche.vol.message.edition"));
       return;
     }
-    if (!disponibilitePlanDeVol(id, { plans: b.plan.plans.length, lecture: readOnly }).disponible) return;
+    const courant = brouillonVol ? courantVol : null;
+    if (!disponibilitePlanDeVol(id, { plans: b.plan.plans.length, lecture: readOnly, courant, scenes: Object.keys(histRef.current.present.modele.annotations?.scenes ?? {}).length }).disponible) return;
+    if (id === "ajouter-scene-vol") {
+      if (lectureVol) arreterLectureVol();
+      setAjoutVol(true);
+      return;
+    }
+    if (id === "retirer-plan-vol" && courant !== null) {
+      setBrouillonVol({ ...b, plan: retirerPlan(b.plan, courant) });
+      setCourantVol(b.plan.plans.length > 1 ? Math.min(courant, b.plan.plans.length - 2) : null);
+      setMessage(t("planche.vol.message.plan-retire", { n: String(courant + 1) }));
+      return;
+    }
+    if ((id === "monter-plan-vol" || id === "descendre-plan-vol") && courant !== null) {
+      const r = deplacerPlan(b.plan, courant, id === "monter-plan-vol" ? -1 : 1);
+      setBrouillonVol({ ...b, plan: r.plan });
+      setCourantVol(r.index);
+      setMessage(t("planche.vol.message.plan-deplace", { n: String(r.index + 1) }));
+      return;
+    }
     if (id === "recalculer-plan-de-vol") {
+      // Option visée (A16a) : les scènes ajoutées ne disparaissent qu'après confirmation ; « Accepter » reste le seul pas écrit.
+      const concus = plansConcus(b.plan);
+      if (concus > 0 && !window.confirm(t("planche.vol.recalculer.confirmer", { n: String(concus) }))) {
+        setMessage(t("planche.vol.message.recalcul-annule"));
+        return;
+      }
+      setAjoutVol(false);
       if (lectureVol) arreterLectureVol();
       setBrouillonVol(proposerVol(entreeVol));
       setCourantVol(null);
@@ -12807,6 +12866,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setBrouillonVol(null);
     setVignettesVol([]);
     setCourantVol(null);
+    setAjoutVol(false);
+    setVignettesAjoutVol({});
   }, [panneau, arreterLectureVol]);
   // Trajectoire et stations dans la vue (édition seulement).
   useEffect(() => {
@@ -12837,6 +12898,28 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }, 250);
     return () => window.clearTimeout(minuterie);
   }, [panneau, planVol, lectureVol]);
+  // Vignettes de la liste d'ajout (A16a) : une par scène en perspective, rendue comme celles du story-board.
+  useEffect(() => {
+    if (!ajoutVol) return;
+    const minuterie = window.setTimeout(() => {
+      const v = vueRef.current;
+      if (!v) return;
+      const scenes = Object.values(histRef.current.present.modele.annotations?.scenes ?? {}).filter((x) => x.projection === "perspective");
+      const images = v.vignettes(scenes.map((x) => ({ position: x.position, cible: x.cible, champDeVision: x.champDeVision })));
+      setVignettesAjoutVol(Object.fromEntries(scenes.flatMap((x, i) => (images[i] ? [[x.id, images[i]!]] : []))));
+    }, 250);
+    return () => window.clearTimeout(minuterie);
+  }, [ajoutVol]);
+  const ajouterSceneVol = (idScene: string) => {
+    const b = brouillonVol;
+    if (!b) return;
+    const r = ajouterScenePlan(histRef.current.present.modele, b.plan, idScene, courantVol);
+    if (!r.ok) return;
+    setBrouillonVol({ ...b, plan: r.plan });
+    setCourantVol(r.index);
+    setAjoutVol(false);
+    setMessage(t("planche.vol.message.scene-ajoutee", { nom: histRef.current.present.modele.annotations?.scenes?.[idScene]?.nom ?? "", n: String(r.index + 1) }));
+  };
   // Aperçu : progression lissée vers la visée ; lecture automatique (4 s par unité de durée) sauf en pause ; molette,
   // doigt, flèches et boutons déplacent la visée ; Échap arrête.
   const enLectureVol = lectureVol !== null;
@@ -13137,7 +13220,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             ? p.ref && niveaux[p.ref]
               ? t("planche.vol.titre.niveau", { niveau: niveaux[p.ref]!.nom })
               : t("planche.vol.titre.niveau-absent")
-            : t(`planche.vol.titre.${p.nature}`),
+            : p.nature === "scene"
+              ? (p.ref && m.annotations?.scenes?.[p.ref]?.nom) || t("planche.vol.titre.scene-absente")
+              : t(`planche.vol.titre.${p.nature}`),
     }));
   }, [panneau, hist.present.modele]);
   const deposerSonPlan = (cle: string, d: DepotSon) => {
@@ -18904,6 +18989,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onPleinEcran={() => void hoteRef.current?.closest<HTMLElement>(".planche-vue-cadre")?.requestFullscreen?.().catch(() => undefined)}
                 executer={executerVol}
                 disponibilite={disponibiliteCommandeVol}
+                ajout={ajoutLignesVol}
+                onAjouter={ajouterSceneVol}
+                onFermerAjout={() => setAjoutVol(false)}
+                signalements={signalementsVol}
               />
             )}
             {panneau === "scene-presentation" && (
