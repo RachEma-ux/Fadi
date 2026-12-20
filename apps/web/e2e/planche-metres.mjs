@@ -129,6 +129,82 @@ await panneau.waitFor();
 check("téléphone : tableau masqué, cartes affichées", !(await panneau.locator(".planche-metres-table").isVisible()) && (await panneau.locator(".planche-metres-carte").count()) === 3 && (await panneau.locator(".planche-metres-carte").first().isVisible()));
 await page.screenshot({ path: `${OUT}/2-telephone.png` });
 
+// --- F11.2 : onglets natifs, surbrillance et même table en CSV ---------------------------------------------------
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.locator("[data-planche-f11-onglet='matieres']").click();
+const matieres = page.locator("[data-planche-f11-nomenclature='matieres']");
+await matieres.locator("[data-planche-f11-portee]").selectOption("tout");
+// La graine peint toutes ses faces : aucune ligne « Sans matière » ne doit apparaître (le cas inverse est couvert
+// par panneau-nomenclatures.test.tsx). La surbrillance se vérifie sur la ligne Béton.
+const beton = matieres.locator("tbody tr").filter({ hasText: "Béton" });
+await beton.waitFor();
+check("F11.2 : aucune ligne « Sans matière » quand toutes les faces sont peintes", await matieres.locator("[data-planche-f11-matiere='sans']").count() === 0);
+const choixMatiere = beton.getByRole("button");
+await choixMatiere.click();
+check("F11.2 : ligne active sans changer la portée", await choixMatiere.getAttribute("aria-pressed") === "true" &&
+  await matieres.locator("[data-planche-f11-portee]").inputValue() === "tout");
+await matieres.locator("[data-planche-f11-visibles]").check();
+const surbrillanceEffacee = await page.waitForFunction(() => [...document.querySelectorAll("[data-planche-f11-nomenclature='matieres'] tbody button")].every((b) => b.getAttribute("aria-pressed") !== "true"), null, { timeout: 5000 }).then(() => true, () => false);
+check("F11.2 : le changement de filtre efface l’ancienne surbrillance", surbrillanceEffacee);
+const [csvMat] = await Promise.all([page.waitForEvent("download"), matieres.locator("[data-planche-f11-csv]").click()]);
+const texteMat = readFileSync(await csvMat.path(), "utf8");
+check("F11.2 : CSV des matières et total", csvMat.suggestedFilename() === "matieres.csv"
+  && texteMat.includes("Surface nette (m²)") && texteMat.includes("Béton") && texteMat.includes("Total"));
+await page.locator("[data-planche-f11-onglet='composants']").click();
+const composants = page.locator("[data-planche-f11-nomenclature='composants']");
+const tableLot = composants.locator("[data-planche-f11-composant]").filter({ hasText: "Table" });
+check("F11.2 : la même définition de Table a deux occurrences", (await tableLot.locator("td").first().textContent()).trim() === "2");
+await tableLot.locator("summary").click();
+check("F11.2 : deux occurrences identifiables dans la ligne", await tableLot.locator("details li button").count() === 2);
+await composants.locator("[data-planche-f11-grouper]").selectOption("description");
+check("F11.2 : description non renseignée explicitement", (await composants.innerText()).includes("Non renseigné"));
+
+
+// --- F11.4 : catégories saisies, règle, portée, CSV, coloration réversible ------------------------------
+await page.locator("[data-planche-f11-onglet='classe']").click();
+const classe = page.locator("[data-planche-metre-classe]");
+await classe.waitFor();
+check("F11.4 : aucun classement préfourni", (await classe.getByText("Non classés (4)",{exact:true}).count())===1);
+await classe.getByText("Catégories de métré",{exact:true}).click();
+const catMetre = classe.locator("details").filter({has:page.getByRole("button",{name:"Ajouter une catégorie",exact:true})}).first();
+async function ajouterCategorie(code,nom,unite) {
+  await catMetre.getByLabel("Lot",{exact:true}).fill("L-01");
+  await catMetre.getByLabel("Code d’ouvrage",{exact:true}).fill(code);
+  await catMetre.getByLabel("Libellé de l’ouvrage",{exact:true}).fill(nom);
+  // Le libellé englobe la liste : son nom accessible contient aussi les options, on vise la liste dans le libellé.
+  await catMetre.locator("label").filter({hasText:/^Unité/}).locator("select").selectOption(unite);
+  await catMetre.getByRole("button",{name:"Ajouter une catégorie",exact:true}).click();
+}
+await ajouterCategorie("T-01","Mobilier étudié","m³");
+await ajouterCategorie("T-02","Affectation imposée","u");
+const cleA = await classe.locator("[data-planche-metre-classe-categorie]").filter({hasText:"T-01"}).getAttribute("data-planche-metre-classe-categorie");
+const cleB = await classe.locator("[data-planche-metre-classe-categorie]").filter({hasText:"T-02"}).getAttribute("data-planche-metre-classe-categorie");
+await classe.getByText("Règles de classement",{exact:true}).click();
+const regleClasse = classe.locator("form").filter({has:page.getByRole("button",{name:"Ajouter une règle",exact:true})});
+await regleClasse.getByLabel("Valeur",{exact:true}).fill("Table");
+await regleClasse.locator("label").filter({hasText:/^Catégorie affectée/}).locator("select").selectOption(cleA);
+await regleClasse.getByRole("button",{name:"Ajouter une règle",exact:true}).click();
+const ligneClasse = classe.locator("tbody tr").filter({hasText:"Mobilier étudié"});
+await ligneClasse.waitFor();
+check("F11.4 : la règle classe les deux tables, au volume natif", (await ligneClasse.innerText()).includes("1,92"));
+await ligneClasse.locator("summary").click();
+await ligneClasse.locator("[data-planche-metre-classe-affectation]").first().selectOption(cleB);
+// Compter les lignes de catégorie (3e cellule), pas les listes d'affectation qui citent aussi « Affectation imposée ».
+const lignesImposees = await classe.locator("tbody tr").evaluateAll((trs) => trs.filter((tr) => tr.children[2]?.textContent?.trim() === "Affectation imposée").length);
+check("F11.4 : priorité manuelle et sous-totaux séparés", lignesImposees === 1
+  && await classe.locator("tfoot tr").count() === 2);
+const choixAvant = await page.evaluate(() => window.fadiPlanche.selection());
+await ligneClasse.getByRole("button",{name:"Mobilier étudié",exact:true}).click();
+check("F11.4 : surbrillance de ligne sans changer la sélection de mesure", JSON.stringify(await page.evaluate(() => window.fadiPlanche.selection())) === JSON.stringify(choixAvant));
+const avantCouleur = await page.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
+await classe.locator("[data-planche-metre-classe-couleurs]").check();
+await classe.locator("[data-planche-metre-classe-couleurs]").uncheck();
+check("F11.4 : activer et retirer les couleurs ne repeint aucun objet", await page.evaluate(() => JSON.stringify(window.fadiPlanche.modele())) === avantCouleur);
+const [csvClasse] = await Promise.all([page.waitForEvent("download"),classe.locator("[data-planche-metre-classe-csv]").click()]);
+const texteClasse = readFileSync(await csvClasse.path(),"utf8");
+check("F11.4 : même table en CSV français", csvClasse.suggestedFilename() === "metre-classe.csv"
+  && texteClasse.includes('"m³";"0,96"') && texteClasse.includes('"Sous-total"') && texteClasse.includes('"Non classé"'), texteClasse);
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs === 0 ? "Recette Métrés : tout est vert." : `Recette Métrés : ${echecs} échec(s).`);

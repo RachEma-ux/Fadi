@@ -1,3 +1,5 @@
+import { cleCibleRangement, DELAI_RANGEMENT_TACTILE_MS, depotRangementValide, mouvementPremature } from "./glisser-rangement";
+import type { ChoixRangement } from "@parcours/sandbox-planche-model";
 /**
  * Lot 5 — interface des objets (cahier-planche §5.6, §5.8, §6) : menu contextuel de Sélection, boîte « Créer un
  * composant », panneaux Info entité, Composants, Styles, Ombres, Scènes, Affichage, Adoucir / lisser, Info modèle et
@@ -5,8 +7,9 @@
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeEgout, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
+import { type ComponentProps, type DragEvent as EvenementGlisse, type PointerEvent as EvenementPointeur, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { analyserSaisie, lireTransformationObjet, type RepereObjet } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau, altitudeEgout } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -19,6 +22,7 @@ import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
+import { PanneauRemplacementComposants } from "./panneau-remplacement-composants";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
@@ -201,6 +205,7 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
 // Info entité
 
 export interface ActionsInfoEntite extends ActionsInfoCote {
+  poserPositionObjet?(id: Id, repere: RepereObjet, position: Vec3): boolean;
   /** (Cas 2, lot 2, n° 34) Longueur d'une arête de la racine ; coordonnées d'un sommet. */
   longueurArete?(id: Id, longueur: number): void;
   placerSommet?(id: Id, position: Vec3): void;
@@ -1300,7 +1305,50 @@ function InfoCourbeLibre({ modele, courbe, dans, separateur, lecture, actions }:
   );
 }
 
-export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
+const AXES_TRANSFORMATION_OBJET = ["x", "y", "z"] as const;
+function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}: {
+  modele: Modele; id: Id; chemin: readonly Id[]; lecture: boolean; separateur: "."|",";
+  appliquer: ActionsInfoEntite["poserPositionObjet"];
+}) {
+  const [repere,setRepere]=useState<RepereObjet>("modele");
+  const valeur=lireTransformationObjet(modele,id,chemin,repere);
+  const nombre=(x:number)=>String(Number(x.toFixed(6))).replace(".",separateur);
+  const valeurs = valeur ? AXES_TRANSFORMATION_OBJET.map(k=>nombre(valeur.position[k])) : ["","",""];
+  const [x,y,z]=valeurs;
+  const [saisie,setSaisie]=useState(valeurs);
+  const [erreur,setErreur]=useState(false);
+  useEffect(()=>{setSaisie([x??"",y??"",z??""]);setErreur(false);},[x,y,z,repere]);
+  if(!valeur)return null;
+  const permis=!lecture&&valeur.editable&&appliquer!==undefined;
+  const trois=(v:Vec3|null, suffixe: string)=>v ? AXES_TRANSFORMATION_OBJET.map(k=>`${k.toUpperCase()} ${nombre(v[k])}${suffixe}`).join(" / ") : t("planche.f05.4.non-lisible");
+  return <>
+    <dt>{t("planche.f05.4.position")}</dt>
+    <dd>
+      <form data-planche-transformation-objet onSubmit={e=>{
+        e.preventDefault();
+        if(!permis)return;
+        const l=saisie.map(v=>analyserSaisie(v,{attendu:"longueur",uniteModele:"m",separateurDecimal:separateur}));
+        const [a,b,c]=l;
+        if(a?.genre!=="longueur"||b?.genre!=="longueur"||c?.genre!=="longueur"){setErreur(true);return;}
+        setErreur(false);
+        appliquer?.(id,repere,{x:a.valeur,y:b.valeur,z:c.valeur});
+      }}>
+        <label>{t("planche.f05.4.repere")} <select data-planche-transformation-repere value={repere} onChange={e=>setRepere(e.currentTarget.value==="parent"?"parent":"modele")}>
+          <option value="modele">{t("planche.f05.4.modele")}</option><option value="parent">{t("planche.f05.4.parent")}</option>
+        </select></label>
+        {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} (m) <input disabled={!permis} data-planche-transformation-axe={k} maxLength={32}
+          value={saisie[i]??""} onChange={e=>{const texte=e.currentTarget.value;setSaisie(ancienne=>ancienne.map((s,j)=>j===i?texte:s));setErreur(false);}} /></label>)}
+        <button type="submit" data-planche-transformation-appliquer disabled={!permis||saisie.every((s,i)=>s===valeurs[i])}>{t("planche.f05.4.appliquer")}</button>
+        {erreur&&<p role="status">{t("planche.f05.4.saisie-invalide")}</p>}
+        {valeur.motif&&<p role="status">{t(`planche.f05.4.motif.${valeur.motif}`)}</p>}
+      </form>
+    </dd>
+    <dt>{t("planche.f05.4.rotation")}</dt><dd data-planche-transformation-rotation>{trois(valeur.rotation," deg")}</dd>
+    <dt>{t("planche.f05.4.echelle")}</dt><dd data-planche-transformation-echelle>{trois(valeur.echelle,"")}</dd>
+  </>;
+}
+
+export function PanneauInfoEntite({ modele, selection, dans, chemin = [], lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; chemin?: readonly Id[]; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1461,6 +1509,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>{choixMateriau(occ.materiau, (v) => actions.materiauObjet(id, v), t("planche.info.materiau"))}</dd>
         <dt>{t("planche.info.balise")}</dt>
         <dd>{choixBalise(occ.balise, (v) => actions.balise(id, v))}</dd>
+        {(dans === undefined || chemin.length > 0) && <InfoTransformationObjet key={JSON.stringify([chemin,id])} modele={modele} id={id} chemin={chemin} lecture={lecture} separateur={separateur} appliquer={actions.poserPositionObjet} />}
         {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} onNiveau={(v) => actions.niveau(id, v)} />}
         {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
         {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
@@ -1543,49 +1592,52 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
 // ---------------------------------------------------------------------------------------------------------------
 // Composants
 
-export function PanneauComposants({ modele, lecture, onModifier, onSelectionner }: { modele: Modele; lecture: boolean; onModifier: (def: Id, meta: MetadonneesDefinition & { nom?: string }) => void; onSelectionner: (def: Id) => void }) {
+export function PanneauComposants({ modele, lecture, onModifier, onSelectionner, remplacement }: { modele: Modele; lecture: boolean; onModifier: (def: Id, meta: MetadonneesDefinition & { nom?: string }) => void; onSelectionner: (def: Id) => void; remplacement: Omit<ComponentProps<typeof PanneauRemplacementComposants>, "composants"> }) {
   const composants = Object.values(modele.definitions).filter((d) => d.genre === "composant");
   const [edition, setEdition] = useState<{ id: Id; nom: string; description: string } | null>(null);
   if (composants.length === 0) return <p className="inspecteur-aide" data-planche-composants-vide>{t("planche.composants.aucun")}</p>;
   return (
-    <ul className="planche-liste-panneau planche-composants" data-planche-composants>
-      {composants.map((d) => (
-        <li key={d.id} data-planche-composant-definition={d.id}>
-          {edition?.id === d.id ? (
-            <form
-              className="planche-creation"
-              onSubmit={(e) => {
-                e.preventDefault();
-                onModifier(d.id, { nom: edition.nom, description: edition.description });
-                setEdition(null);
-              }}
-            >
-              <label>
-                {t("planche.info.nom")}
-                <input value={edition.nom} onChange={(e) => setEdition({ ...edition, nom: e.target.value })} autoComplete="off" />
-              </label>
-              <label>
-                {t("planche.composant.description")}
-                <input value={edition.description} onChange={(e) => setEdition({ ...edition, description: e.target.value })} autoComplete="off" />
-              </label>
-              <button type="submit">{t("planche.composants.enregistrer")}</button>
-            </form>
-          ) : (
-            <>
-              <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
-                <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
-                {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
-              </button>
-              {!lecture && (
-                <button type="button" className="canevas-icone" aria-label={t("planche.composants.modifier")} title={t("planche.composants.modifier")} onClick={() => setEdition({ id: d.id, nom: d.nom, description: d.description ?? "" })}>
-                  <IconeSandbox nom="actions" />
+    <>
+      <ul className="planche-liste-panneau planche-composants" data-planche-composants>
+        {composants.map((d) => (
+          <li key={d.id} data-planche-composant-definition={d.id}>
+            {edition?.id === d.id ? (
+              <form
+                className="planche-creation"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onModifier(d.id, { nom: edition.nom, description: edition.description });
+                  setEdition(null);
+                }}
+              >
+                <label>
+                  {t("planche.info.nom")}
+                  <input value={edition.nom} onChange={(e) => setEdition({ ...edition, nom: e.target.value })} autoComplete="off" />
+                </label>
+                <label>
+                  {t("planche.composant.description")}
+                  <input value={edition.description} onChange={(e) => setEdition({ ...edition, description: e.target.value })} autoComplete="off" />
+                </label>
+                <button type="submit">{t("planche.composants.enregistrer")}</button>
+              </form>
+            ) : (
+              <>
+                <button type="button" className="planche-ligne-choix" onClick={() => onSelectionner(d.id)} title={t("planche.composants.selectionner")}>
+                  <strong>{d.nom}</strong> <span className="inspecteur-aide">{t("planche.composants.occurrences", { nombre: String(nombreOccurrences(modele, d.id)) })}</span>
+                  {d.description && <span className="inspecteur-aide"> — {d.description}</span>}
                 </button>
-              )}
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+                {!lecture && (
+                  <button type="button" className="canevas-icone" aria-label={t("planche.composants.modifier")} title={t("planche.composants.modifier")} onClick={() => setEdition({ id: d.id, nom: d.nom, description: d.description ?? "" })}>
+                    <IconeSandbox nom="actions" />
+                  </button>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!lecture && composants.length > 1 && <PanneauRemplacementComposants composants={composants} {...remplacement} />}
+    </>
   );
 }
 
@@ -1775,7 +1827,8 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie, exportImages }: {
+  exportImages?: ReactNode;
   /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
   exclues?: ReadonlySet<Id>;
   onCocher?: (id: Id, coche: boolean) => void;
@@ -1831,6 +1884,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
       <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
+      {exportImages}
       {serie}
     </div>
   );
@@ -2067,12 +2121,17 @@ export function NavigateurPlanche({
   onRenommer?: (id: Id, dans: Id | undefined, nom: string) => void;
   onFinRenommage?: () => void;
   /** Ranger `id` (du contexte `de`) dans `vers` (absent : la racine). */
-  onDeplacer?: (id: Id, de: Id | undefined, vers: Id | undefined) => void;
+  onDeplacer?: (id: Id, source: readonly Id[], cible: readonly Id[]) => void;
 }) {
   const [filtre, setFiltre] = useState("");
   const [deplies, setDeplies] = useState<Set<Id>>(() => new Set());
   const [survol, setSurvol] = useState<{ id: Id | "racine"; zone: "dans" | "avant" | "apres" } | null>(null);
-  const glisse = useRef<{ id: Id; parent: Id | undefined } | null>(null);
+  const glisse = useRef<{ chemin: readonly Id[]; modele: Modele } | null>(null);
+  const zoneNavigateur = useRef<HTMLDivElement | null>(null);
+  const tactile = useRef<{ pointer: number; depart:{x:number;y:number}; chemin:readonly Id[]; modele: Modele; timer: ReturnType<typeof setTimeout>; actif:boolean } | null>(null);
+  const [tenuTactile, setTenuTactile] = useState(false);
+  useEffect(() => () => { if (tactile.current) clearTimeout(tactile.current.timer); }, []);
+
   const choisis = new Set(selection);
   const f = filtre.trim().toLowerCase();
   const nomDe = (id: Id, defNom: string, nom?: string) => nom ?? `${defNom} (${id})`;
@@ -2098,22 +2157,76 @@ export function NavigateurPlanche({
     if (!renommage || renommage.length < 2 || arbre.some((n) => n.chemin.join("/") === cleRenommage)) return;
     setDeplies((s) => new Set([...s, ...renommage.slice(0, -1)]));
   }, [renommage, cleRenommage, arbre]);
-  const parentDe = (id: Id) => arbre.find((n) => n.id === id)?.parent;
+
   /** Zone de dépôt d'une ligne : bord haut / bas = à côté (même parent), milieu = dedans. */
   const zoneDe = (e: EvenementGlisse<HTMLElement>): "dans" | "avant" | "apres" => {
     const r = e.currentTarget.getBoundingClientRect();
     const y = (e.clientY - r.top) / Math.max(1, r.height);
     return y < 0.25 ? "avant" : y > 0.75 ? "apres" : "dans";
   };
-  const deposer = (vers: Id | undefined) => {
+  const deposer = (vers: readonly Id[]) => {
     const g = glisse.current;
     glisse.current = null;
     setSurvol(null);
-    if (!g || !onDeplacer || g.id === vers || g.parent === vers) return;
-    onDeplacer(g.id, g.parent, vers);
+    if (!g || g.modele !== modele || !onDeplacer || !depotRangementValide(g.chemin,vers)) return;
+    onDeplacer(g.chemin.at(-1)!, g.chemin.slice(0,-1), vers);
+  };
+  const cibleAuPoint = (x: number,y: number) => {
+    const e = document.elementFromPoint(x,y)?.closest<HTMLElement>("[data-planche-navigateur-chemin], [data-planche-navigateur-racine]");
+    if (!e || !zoneNavigateur.current?.contains(e)) return null;
+    if (e.hasAttribute("data-planche-navigateur-racine")) return { vers: [] as readonly Id[], ligne: "racine", zone: "dans" as const };
+    const ligne = e.dataset.plancheNavigateurChemin;
+    const n = arbre.find((a)=>cleCibleRangement(a.chemin) === ligne);
+    if (!n || !ligne) return null;
+    const r=e.getBoundingClientRect();
+    const ratio=(y-r.top)/Math.max(1,r.height);
+    const zone=ratio<.25?"avant":ratio>.75?"apres":"dans";
+    if (zone === "dans" && n.verrouille) return null;
+    return { vers: zone === "dans" ? n.chemin : n.chemin.slice(0,-1), ligne, zone } as const;
+  };
+  const effacerTactile = () => {
+    if (tactile.current) clearTimeout(tactile.current.timer);
+    tactile.current=null; setTenuTactile(false); setSurvol(null);
+  };
+  const appuiTactile = (e: EvenementPointeur<HTMLElement>, chemin: readonly Id[]) => {
+    if (e.pointerType !== "touch" || !e.isPrimary || tactile.current || lecture || !onDeplacer) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const g = { pointer:e.pointerId, depart:{x:e.clientX,y:e.clientY}, chemin, modele, actif:false,
+      timer: setTimeout(() => {
+        if (tactile.current !== g) return;
+        g.actif=true; setTenuTactile(true);
+      }, DELAI_RANGEMENT_TACTILE_MS) };
+    tactile.current=g;
+  };
+  const mouvementTactile = (e: EvenementPointeur<HTMLElement>) => {
+    const g=tactile.current;
+    if (!g || g.pointer!==e.pointerId) return;
+    if (!g.actif && mouvementPremature(g.depart,{x:e.clientX,y:e.clientY})) { effacerTactile(); return; }
+    if (!g.actif) return;
+    const c=cibleAuPoint(e.clientX,e.clientY);
+    setSurvol(c && depotRangementValide(g.chemin,c.vers) ? {id:c.ligne,zone:c.zone} : null);
+  };
+  useEffect(() => {
+    if (!tenuTactile) return;
+    const echapper = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); effacerTactile(); }
+    };
+    window.addEventListener("keydown", echapper, true);
+    return () => window.removeEventListener("keydown", echapper, true);
+  }, [tenuTactile]);
+  const relacheTactile = (e: EvenementPointeur<HTMLElement>) => {
+    const g=tactile.current;
+    if (!g || g.pointer!==e.pointerId) return;
+    const c=g.actif ? cibleAuPoint(e.clientX,e.clientY) : null;
+    effacerTactile();
+    if (!c || g.modele !== modele || lecture || !depotRangementValide(g.chemin,c.vers)) return;
+    onDeplacer?.(g.chemin.at(-1)!,g.chemin.slice(0,-1),c.vers);
   };
   return (
-    <div className="planche-navigateur" data-planche-navigateur>
+    <div className="planche-navigateur" data-planche-navigateur ref={zoneNavigateur}
+      onKeyDown={(e) => { if (e.key === "Escape" && tactile.current) { e.preventDefault(); e.stopPropagation(); effacerTactile(); } }}>
+      {tenuTactile && <p role="status" data-planche-rangement-tactile-actif>{t("planche.f05.rangement.tactile-actif")}</p>}
       {commandes.length > 0 && (
         <div className="planche-navigateur-barre" role="toolbar" aria-label={t("planche.navigateur.barre")} data-planche-navigateur-barre>
           {commandes.map((c) => (
@@ -2140,21 +2253,22 @@ export function NavigateurPlanche({
           className={`${dans === undefined ? "est-actif" : ""}${survol?.id === "racine" ? " est-cible" : ""}`}
           data-planche-navigateur-racine
           onDragOver={(e) => {
-            if (!glisse.current || glisse.current.parent === undefined) return;
+            if (!glisse.current || !depotRangementValide(glisse.current.chemin, [])) return;
             e.preventDefault();
             setSurvol({ id: "racine", zone: "dans" });
           }}
           onDragLeave={() => setSurvol(null)}
           onDrop={(e) => {
             e.preventDefault();
-            deposer(undefined);
+            deposer([]);
           }}
         >
           <button type="button" className="planche-ligne-choix" onClick={() => onEntrer(undefined)}>{t("planche.navigateur.racine")}</button>
         </li>
         {arbre.length === 0 && <li className="inspecteur-aide">{t("planche.navigateur.vide")}</li>}
         {arbre.map((n) => {
-          const cible = survol?.id === n.id ? ` est-cible-${survol.zone}` : "";
+          const cle=cleCibleRangement(n.chemin);
+          const cible = survol?.id === cle ? ` est-cible-${survol.zone}` : "";
           return (
             <li
               key={n.chemin.join("/")}
@@ -2164,9 +2278,10 @@ export function NavigateurPlanche({
               className={`${choisis.has(n.id) ? "est-actif" : ""}${dans === n.id ? " est-ouvert" : ""}${cible}`}
               style={{ paddingLeft: `${n.profondeur * 0.9}rem` }}
               data-planche-navigateur-objet={n.id}
+              data-planche-navigateur-chemin={cle}
               draggable={!lecture && !n.verrouille && cleRenommage !== n.chemin.join("/") && onDeplacer !== undefined}
               onDragStart={(e) => {
-                glisse.current = { id: n.id, parent: n.parent };
+                glisse.current = { chemin:n.chemin, modele };
                 e.dataTransfer.setData(TYPE_GLISSE, n.id);
                 e.dataTransfer.effectAllowed = "move";
               }}
@@ -2176,25 +2291,28 @@ export function NavigateurPlanche({
               }}
               onDragOver={(e) => {
                 const g = glisse.current;
-                if (!g || g.id === n.id) return;
-                const zone = n.verrouille ? (zoneDe(e) === "avant" ? "avant" : "apres") : zoneDe(e);
-                // Un objet ne se range pas dans lui-même ni dans un de ses descendants.
-                let p: Id | undefined = n.id;
-                while (p !== undefined) {
-                  if (p === g.id) return;
-                  p = parentDe(p);
-                }
+                if (!g) return;
+                const zone = zoneDe(e);
+                const vers=zone === "dans" ? n.chemin : n.chemin.slice(0,-1);
+                if ((zone === "dans" && n.verrouille) || !depotRangementValide(g.chemin,vers)) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
-                setSurvol({ id: n.id, zone });
+                setSurvol({ id: cle, zone });
               }}
-              onDragLeave={() => setSurvol((s) => (s?.id === n.id ? null : s))}
+              onDragLeave={() => setSurvol((s) => (s?.id === cle ? null : s))}
               onDrop={(e) => {
                 e.preventDefault();
-                const zone = survol?.id === n.id ? survol.zone : "dans";
-                deposer(zone === "dans" ? n.id : n.parent);
+                const zone = survol?.id === cle ? survol.zone : zoneDe(e);
+                if (zone !== "dans" || !n.verrouille) deposer(zone === "dans" ? n.chemin : n.chemin.slice(0,-1));
               }}
             >
+              {!lecture && !n.verrouille && onDeplacer && cleRenommage !== n.chemin.join("/") &&
+                <span role="img" className="planche-navigateur-poignee-tactile" aria-label={t("planche.f05.rangement.tactile")}
+                  data-planche-rangement-tactile onContextMenu={(e) => e.preventDefault()}
+                  onPointerDown={(e) => appuiTactile(e,n.chemin)} onPointerMove={mouvementTactile} onPointerUp={relacheTactile}
+                  onPointerCancel={effacerTactile} onLostPointerCapture={effacerTactile}>
+                  <IconeSandbox nom="poignee" />
+                </span>}
               <button type="button" className="canevas-icone planche-deplier" aria-label={deplies.has(n.id) ? t("planche.navigateur.replier") : t("planche.navigateur.deplier")} disabled={n.enfants === 0} onClick={() => setDeplies((s) => { const d = new Set(s); if (d.has(n.id)) d.delete(n.id); else d.add(n.id); return d; })}>
                 {n.enfants === 0 ? "·" : deplies.has(n.id) ? <IconeSandbox nom="menu" /> : <IconeSandbox nom="sousMenu" />}
               </button>
@@ -2269,7 +2387,7 @@ function ChampRenommer({ nom, onValider, onAnnuler }: { nom: string; onValider: 
 }
 
 /** « Déplacer vers un groupe… » (O-4) : liste des cibles possibles, la racine en tête ; un clic range la sélection. */
-export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: readonly { id: string | undefined; nom: string; profondeur: number }[]; onChoisir: (id: string | undefined) => void; onAnnuler: () => void }) {
+export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: readonly { id: string | undefined; chemin: readonly string[]; nom: string; profondeur: number; apercu: { instances: number; effectif: number; libres: number } }[]; onChoisir: (chemin: readonly string[]) => void; onAnnuler: () => void }) {
   const premier = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     premier.current?.focus();
@@ -2292,11 +2410,12 @@ export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: rea
       >
         <h3>{t("planche.deplacer.titre")}</h3>
         <p className="inspecteur-aide">{cibles.length ? t("planche.deplacer.aide") : t("planche.deplacer.aucune")}</p>
+        {cibles[0] && cibles[0].apercu.libres>0 && <p>{t("planche.f05.rangement.libres",{nombre:String(cibles[0].apercu.libres)})}</p>}
         <ul className="planche-deplacer-liste">
           {cibles.map((c, i) => (
-            <li key={c.id ?? "racine"} style={{ paddingLeft: `${c.profondeur * 0.9}rem` }}>
-              <button type="button" ref={i === 0 ? premier : undefined} className="planche-ligne-choix" onClick={() => onChoisir(c.id)} data-planche-deplacer-cible={c.id ?? "racine"}>
-                {c.nom}
+            <li key={cleCibleRangement(c.chemin)} style={{ paddingLeft: `${c.profondeur * 0.9}rem` }}>
+              <button type="button" ref={i === 0 ? premier : undefined} className="planche-ligne-choix" onClick={() => onChoisir(c.chemin)} data-planche-deplacer-cible={c.id ?? "racine"}>
+                {c.nom} {c.apercu.instances > 1 && <span className="inspecteur-aide">({t("planche.f05.rangement.instances", { nombre: String(c.apercu.instances) })})</span>}
               </button>
             </li>
           ))}
@@ -2305,4 +2424,29 @@ export function DialogueDeplacer({ cibles, onChoisir, onAnnuler }: { cibles: rea
       </div>
     </div>
   );
+}
+
+/** Étape de confirmation commune au clavier, glisser souris et glisser tactile. */
+export function DialogueRangementPartage({ nom, effectif, instances, libres, peutToutes, peutUnique, onAnnuler, onChoisir }: {
+  nom: string; effectif: number; instances: number; libres: number; peutToutes: boolean; peutUnique: boolean;
+  onAnnuler: () => void; onChoisir: (mode: ChoixRangement) => void;
+}) {
+  const annuler=useRef<HTMLButtonElement|null>(null);
+  useEffect(()=>{ annuler.current?.focus(); },[]);
+  return <div className="planche-recherche-fond" onPointerDown={(e)=>e.target===e.currentTarget && onAnnuler()}>
+    <div className="planche-recherche planche-dialogue" role="dialog" aria-modal="true"
+      aria-label={t("planche.f05.rangement.titre-partage")} data-planche-rangement-partage onKeyDown={(e)=>{
+        if (e.key==="Escape") { e.preventDefault(); e.stopPropagation(); onAnnuler(); }
+      }}>
+      <h3>{t("planche.f05.rangement.titre-partage")}</h3>
+      <p>{t("planche.f05.rangement.apercu",{nom,objets:String(effectif),instances:String(instances)})}</p>
+      {libres>0 && <p>{t("planche.f05.rangement.libres",{nombre:String(libres)})}</p>}
+      {(!peutToutes || !peutUnique) && <p role="status">{t(!peutToutes ? "planche.f05.rangement.erreur.bim-partage" : "planche.f05.rangement.erreur.bim-unique")}</p>}
+      <div className="barre-groupe">
+        <button type="button" data-planche-rangement-mode="toutes" disabled={!peutToutes} onClick={()=>onChoisir("toutes")}>{t("planche.f05.rangement.toutes")}</button>
+        <button type="button" data-planche-rangement-mode="unique" disabled={!peutUnique} onClick={()=>onChoisir("unique")}>{t("planche.f05.rangement.unique")}</button>
+        <button ref={annuler} type="button" onClick={onAnnuler}>{t("planche.deplacer.annuler")}</button>
+      </div>
+    </div>
+  </div>;
 }

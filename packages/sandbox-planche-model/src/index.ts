@@ -1,6 +1,7 @@
 /** Planche (mode de l'Atelier) — noyau pur : géométrie libre, champ Mesures, inférences, catalogue des outils. */
 export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale, dot, cross, len, dist, normalize, lerp, egal, colineaires, tourner as tournerPoint } from "./vecteur.js";
 export * from "./geometrie-libre.js";
+export * from "./rangement-objets.js";
 export * from "./faces-coupe-liees.js";
 export * from "./grille-niveaux-faces.js";
 export * from "./courbes-libres.js";
@@ -36,6 +37,8 @@ export * from "./graphe-visite.js";
 export * from "./parcours-visite.js";
 export * from "./metres.js";
 export * from "./metre-classe.js";
+export * from "./metres-nomenclatures.js";
+export * from "./metres-parois.js";
 export * from "./murs.js";
 export * from "./types-murs.js";
 export * from "./murs-scinder.js";
@@ -74,6 +77,7 @@ export * from "./menuiseries-generees.js";
 export * from "./sols-plinthes.js";
 export * from "./variantes.js";
 export * from "./scenes-liste.js";
+export * from "./scenes-lots.js";
 export * from "./baies.js";
 export * from "./bibliotheque-elements.js";
 export * from "./origine-composant.js";
@@ -82,6 +86,7 @@ export * from "./echanges-coordonnees.js";
 export * from "./saisie-vcb.js";
 export * from "./catalogue-outils.js";
 export * from "./outils/index.js";
+export * from "./operations-rejouables.js";
 export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
@@ -202,6 +207,19 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+
+export * from "./transformations-objet.js";
+
+export * from "./images-scenes.js";
+
+
+export { lireGesteScript, MOTIFS_GESTE_SCRIPT } from "./rejouer-geste-script.js";
+
+export * from "./boucle-faces.js";
+
+export * from "./jeu-voisins.js";
+
+export * from "./numeros-macro.js";
 export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";

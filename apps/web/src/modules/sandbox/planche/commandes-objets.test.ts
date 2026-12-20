@@ -12,7 +12,7 @@ describe("Commandes d'objet (Objets O-1, D-203)", () => {
     expect(disponibiliteObjet("eclater", { ...base, entites: 3 })).toEqual({ disponible: false, motif: "planche.objets.motif.eclater" });
     expect(disponibiliteObjet("eclater", { ...base, entites: 1, objets: 1 }).disponible).toBe(true);
     expect(disponibiliteObjet("eclater", { ...base, entites: 1, objets: 1, verrouilles: true }).motif).toBe("planche.objets.motif.verrouille");
-    for (const c of COMMANDES_OBJETS.filter((x) => x.id !== "filtrer-selection")) expect(disponibiliteObjet(c.id, { ...base, lecture: true, entites: 1, objets: 1 }).motif).toBe("planche.objets.motif.lecture");
+    for (const c of COMMANDES_OBJETS.filter((x) => x.id !== "filtrer-selection" && x.id !== "boucle-faces" && x.id !== "jeu-voisins")) expect(disponibiliteObjet(c.id, { ...base, lecture: true, entites: 1, objets: 1 }).motif).toBe("planche.objets.motif.lecture");
   });
   it("F05, lot 1 (point 37) : Filtrer la sélection demande deux types au moins, même en lecture seule (le dessin ne change pas)", () => {
     expect(disponibiliteObjet("filtrer-selection", { ...base, entites: 3, types: 1 })).toEqual({ disponible: false, motif: "planche.objets.motif.filtrer" });
@@ -25,8 +25,13 @@ describe("Commandes d'objet (Objets O-1, D-203)", () => {
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1 }).motif).toBe("planche.objets.motif.courbe");
     expect(disponibiliteObjet("diviser-courbe", { ...base, entites: 1, aretes: 1, courbes: 1 }).disponible).toBe(true);
     // Les commandes d'arête et le filtre (F05) sont contextuels (barre d'actions), les commandes d'objet toujours présentes.
-    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection"]);
+    expect(COMMANDES_OBJETS.filter((c) => c.contextuelle).map((c) => c.id)).toEqual(["diviser-courbe", "filtrer-selection", "boucle-faces", "jeu-voisins", "reinitialiser-echelle", "reinitialiser-inclinaison"]);
     expect(COMMANDES_OBJETS.map((c) => c.id)).not.toContain("diviser");
+    expect(disponibiliteObjet("boucle-faces", { ...base, lecture: true, faces: 1, entites: 1 }).disponible).toBe(true);
+    expect(disponibiliteObjet("jeu-voisins", { ...base, lecture: true, objets: 1, entites: 1 }).disponible).toBe(true);
+    expect(disponibiliteObjet("jeu-voisins", { ...base, objets: 2, entites: 2 }).motif).toBe("planche.jeux-voisins.motif.absent");
+    expect(disponibiliteObjet("boucle-faces", { ...base, faces: 1, aretes: 1, entites: 2 }).disponible).toBe(true);
+    expect(disponibiliteObjet("boucle-faces", { ...base, faces: 2, entites: 2 }).motif).toBe("planche.boucle-faces.motif.depart");
   });
 
   it("grouper une surface liée à son arête rompt le lien, et le nombre de liens rompus est compté", () => {
@@ -66,10 +71,12 @@ describe("Fil d'Ariane (Objets O-2)", () => {
 });
 
 describe("Commandes du Navigateur (Objets O-4)", () => {
-  it("disponibilités : groupe vide toujours (hors lecture), déplacer des objets seuls et non verrouillés, renommer un seul objet", () => {
+  it("disponibilités : groupe vide toujours (hors lecture), déplacer les objets et la géométrie libre non verrouillés, renommer un seul objet", () => {
     expect(disponibiliteNavigateur("groupe-vide", base).disponible).toBe(true);
     expect(disponibiliteNavigateur("groupe-vide", { ...base, lecture: true }).motif).toBe("planche.objets.motif.lecture");
-    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 1 }).motif).toBe("planche.objets.motif.deplacer");
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 1 }).disponible).toBe(true);
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 1, objets: 0 }).disponible).toBe(true);
+    expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 0, objets: 0 }).motif).toBe("planche.objets.motif.deplacer");
     expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 1, objets: 1, verrouilles: true }).motif).toBe("planche.objets.motif.verrouille");
     expect(disponibiliteNavigateur("deplacer-vers", { ...base, entites: 2, objets: 2 }).disponible).toBe(true);
     expect(disponibiliteNavigateur("renommer", { ...base, entites: 2, objets: 2 }).motif).toBe("planche.objets.motif.renommer");

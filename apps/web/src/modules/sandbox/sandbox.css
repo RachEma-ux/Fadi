@@ -10631,6 +10631,59 @@
   justify-content: flex-end;
   margin-top: 0.5rem;
 }
+
+/* F05.3 : le geste tactile est réservé à la poignée, pas aux lignes qui doivent défiler. */
+.sandbox-planche .planche-navigateur-poignee-tactile {
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (any-pointer: coarse) {
+  .sandbox-planche .planche-navigateur-poignee-tactile {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    cursor: grab;
+  }
+}
+
+/* F11.7 : cotes temporaires de la vue Planche et commande à proximité, sans volet ajouté. */
+.sandbox-planche .planche-jeux-voisins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.sandbox-planche .planche-jeu-cote,
+.sandbox-planche .planche-jeu-saisie {
+  pointer-events: auto;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+  border: 1px solid var(--atelier-encre);
+  border-radius: .35rem;
+  padding: .25rem .45rem;
+}
+.sandbox-planche .planche-jeu-cote {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  visibility: hidden;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-jeu-cote[aria-pressed="true"] {
+  outline: 2px solid var(--atelier-accent);
+}
+.sandbox-planche .planche-jeu-saisie {
+  position: absolute;
+  inset: auto .75rem 1.5rem auto;
+  max-width: min(20rem, 90%);
+}
+.sandbox-planche .planche-jeu-saisie p {
+  margin: .25rem 0;
+}
+
 /* F17, lot 7 (maquettes f17-lot7a à d) : zones thermiques, parois, constructions et export, dans le panneau Locaux. */
 .sandbox-planche .planche-zones {
   display: flex;
