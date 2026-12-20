@@ -21,6 +21,10 @@ try{
   const r=await ctx.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:"Éditeur de schémas",modele:fixture.modele,versionBase:0,operations:[]}});
   assert(r.ok(),`${r.status()} ${await r.text()}`);
   async function ouvrir(plancheId=id,occurrence=fixture.source){
+    // Recharger seulement après l'écriture du brouillon local et l'envoi au serveur : la réouverture lit le brouillon,
+    // et un rechargement plus tôt rouvrirait l'état d'avant (même garde que planche-ajuster-dynamique.mjs).
+    if(await p.locator("[data-planche-brouillon]").count())
+      await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({state:"attached"});
     await p.goto(`${base}/sandbox`);
     await p.waitForFunction(()=>!!window.fadiPlanche);
     await p.locator("[data-planche-menu-ouvrir]").click();
