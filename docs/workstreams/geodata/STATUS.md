@@ -569,6 +569,7 @@ Le passage Source → Cartes restaure la caméra du moteur et la composition dan
 ### Assemblage des lots Source de la PR #790 — 9 décembre 2026
 
 Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les écrans. L1 et L7 conservent le contexte de navigation et le focus pendant la lecture d’une fiche ou du guide. L2 traite la sélection territoriale et les commandes accessibles du globe. L3 importe la matrice validée par le maître d’ouvrage, propose ses 15 domaines et conserve les 267 identifiants natifs et les 333 rattachements. L4 lit les familles et les versions consultables depuis le catalogue. L5 distingue les références documentaires des jeux qualifiés et L6 isole les plans soumis aux préférences de l’espace. L8 complète le contrôle navigateur des deux motifs fournisseur avec données de test. Les conditions et preuves de recette figurent dans le [rapport Source](../../geodata/RECETTE-SOURCE-790.md).
+
 ## Design Source · Point SRC-6ab (7 décembre 2026, UTC)
 
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)
