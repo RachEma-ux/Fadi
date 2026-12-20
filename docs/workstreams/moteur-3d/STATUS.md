@@ -10,6 +10,14 @@ Mis à jour : 2026-12-20 (UTC).
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
 
+## CE-04, Voie B · Client OCCT commun (20.12.2026)
+
+- **Tranche 2 vérifiée sur son périmètre.** Client commun sur `d62a4de3`, basé sur l’intégration `94b483c0`. Build Web/API, typecheck, 95 tests ciblés, contrôle de licence et recettes P2 14/14 et Studio 27/27 réussis. Le cycle global reste ouvert avec les échecs de délai documentés et DB-3 à attester. [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md#exécution-et-preuves-de-la-tranche-2) · [Visa client commun](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877432899)
+
+## CE-04, Voie B · Worker OCCT commun (19.12.2026)
+
+- **Tranche 1 vérifiée sur son périmètre.** [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md). Build et typecheck verts, recettes Atelier 14/14 et Studio 27/27 sur `660412f2`. Le cycle global reste ouvert après les échecs de durée. Le Worker commun a été intégré sur la branche Claude en `4f73913b`, puis main a été reportée dans `94b483c0`. [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590) [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875592251)
+
 ## CE-04, Voie B : lot B4 (7.12.2026)
 
 - B4a : `lib/calcul/gestionnaire-ressources.ts` (C05 neutre, générique sur l'identifiant de moteur, catalogue injecté) ; `modules/studio/chargement/gestionnaire-ressources.ts` garde l'API Studio et injecte `moteurs.ts`. TR-EX-032 (`manager-exact.test.ts`) contrôle les deux fichiers.
@@ -27,14 +35,24 @@ Mis à jour : 2026-12-20 (UTC).
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
 - Pilote B3 : la réduction de maillage de la Planche Sandbox passe par `HoteWorker` (un hôte par calcul, délai 5 s, arrêt garanti, annulation) au lieu de son Worker ad hoc.
 
+## CE-06, Voie B · Clés de calcul et registre B6a/B6b (20.12.2026)
+
+- **Vérifié sur son périmètre** sur `codex/voie-b-lot-6ab` depuis `f1c5e890`. `CleCalcul` sérialise le contrat neutre et produit une empreinte via Web Crypto. Le test Web vérifie 11 entrées de module dans le registre. Build, typecheck, 22 tests ciblés, suite Web et inventaire sur la fusion d’essai réussis. Le cycle global reste ouvert avec les délais hors lot documentés et DB-3 en CI. Les consommateurs gardent leur mécanisme actuel. [Fiche B6](../../../analyses/missions/voie-b-lot-6-mission.md) · [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
+
 ## CE-06, Voie B — B6c, rétention des jobs Studio (7.12.2026)
 
-- **En cours** — Catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) inscrite au registre CE-06, désactivée sans durée administrateur. Le code B6c et sa preuve de conservation sont visés. L'exécution sur base attestée relève de DB-3 en CI. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
+- **Fusionné** par [#805](https://github.com/RachEma-ux/Fadi/pull/805). La catégorie [`studio-jobs`](ce-06/REGISTRE-CACHES.md#studio-jobs--b6c) est désactivée sans durée administrateur. Le témoin de conservation a réussi sur base attestée. [CI DB-3](https://github.com/RachEma-ux/Fadi/actions/runs/50520664918/job/155885089180). [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
 
 ## CE-06, Voie B — B6e, artefacts terrain et stockage objet (7.12.2026)
 
 - **Fiche acceptée, support à décider** — La [fiche B6e](ce-06/B6E-ARTEFACTS-OBJET.md) compare volume seul, objet seul et miroir pour les exports et dérivés terrain et décrit le comportement des exports après B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753). [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928)
-- Préproduction **non évaluée** pour B6e. La qualification B0e, la preuve de restauration conjointe PostgreSQL/S3 et l'arbitrage restent à établir. Les scénarios terrain du lot B6d restent suivis séparément.
+- Le protocole manuel B0e est intégré sur la branche dédiée à `1ed54181`. Les témoins B6d sur volume sont intégrés sur la branche Compute à `358043cd`. L’exécution qualifiante B0e, la restauration conjointe PostgreSQL/S3 et le choix du support restent à établir. Préproduction non évaluée pour B6e. [B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Témoins B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Mandat documentaire](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880785502)
+
+## CE-00 / CE-07, Voie B · Référence B0d et protocole B7a (20.12.2026)
+
+- La [référence B0d](ce-00/B0D-MESURES-REFERENCE.md) et le [rejeu B7a](ce-07/B7A-PROTOCOLE-P118.md) comptent chacun cinq paires valides. Le [relevé de répétabilité](ce-07/B7A-ETAPE-3-REPETABILITE.md) compte deux séries de cinq paires valides et un geste indépendant. Ces preuves portent sur le produit `77c9e5a9`, l’exemple Studio public `p118-exemple-complet` et le banc Chromium Cloud. Les mesures de p95, de gains et de fluidité générale restent non évaluées. [Intégration B0d](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7872856498) · [Intégration B7a](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874514050)
+- Le report depuis `-b0d@3a9aa452` vers la branche Compute rattache le banc, les protocoles et les traces existantes au suivi de B7a. Le pilote CE-07 complet garde son visa propre. [Visa du report](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
+- **Recette fonctionnelle sur la cible.** Le build Web/API, le typecheck et les 20 tests ciblés passent sur `0c9a2c4a`. Le rejeu Studio P.118 sur PostgreSQL/PostGIS jetable et Chromium a réussi 53 contrôles sur 53. Le cycle global reste ouvert avec les délais documentés sur les sources hors lot et les suites DB-3 en CI. [Périmètre visé](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
 
 ## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026) — fusionnée (#752)
 

@@ -24,7 +24,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
 mkdirSync(OUT, { recursive: true });
-const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "chiffrage", "plan-vectoriel", "numerotation", "info-modele"];
+const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "metre-classe", "chiffrage", "plan-vectoriel", "numerotation", "info-modele"];
 let echecs = 0;
 const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
@@ -491,7 +491,7 @@ try {
       const fenetre = racine.locator("[data-planche-extensions]");
       await fenetre.waitFor({ state: "visible" });
       const lignes = await fenetre.locator("[data-planche-extension]").evaluateAll((l) => l.map((e) => `${e.getAttribute("data-planche-extension")}:${e.getAttribute("data-planche-extension-active")}`));
-      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication inactive par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false"]), lignes.join(", "));
+      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication et Visite virtuelle inactives par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false", "visite-virtuelle:false"]), lignes.join(", "));
       await p3.screenshot({ path: join(OUT, "sandbox-extensions-fenetre.png") });
       await fenetre.locator('[data-planche-extension-interrupteur="volumes"]').click();
       await fenetre.locator('[data-planche-extensions-etat="compte"]').waitFor();

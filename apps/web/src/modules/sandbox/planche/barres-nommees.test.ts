@@ -116,12 +116,13 @@ describe("Groupes de commandes de la liste « Outils » — « Objets et arêtes
       expect(COMMANDES_DU_REGISTRE, id).toContain(id);
       expect(groupeDeCommande(id), id).toBe(g);
     }
-    for (const id of COMMANDES_DU_REGISTRE) expect(["groupe", "reperes", "bois", "extensions", "camera"]).toContain(groupeDeCommande(id));
-    // Les commandes de patron et les commandes Bois gardent leur groupe d'objet ou de métier.
+    for (const id of COMMANDES_DU_REGISTRE) expect(["groupe", "reperes", "bois", "extensions", "camera", "matieres-rendu"]).toContain(groupeDeCommande(id));
+    // Groupe « Extensions » (après « Bois ») : toute commande d'une extension autre que « Bois et menuiserie » et « Visite
+    // virtuelle », et elles seules ; les commandes de patron gardent leur groupe d'objet.
     const patron = ["reunir-patron", "separer-patron", "editer-languette"];
     for (const id of COMMANDES_DU_REGISTRE) {
       const x = extensionDeCle(`commande:${id}`);
-      expect(groupeDeCommande(id) === "extensions", id).toBe(x !== undefined && x.id !== "bois" && !patron.includes(id));
+      expect(groupeDeCommande(id) === "extensions", id).toBe(x !== undefined && x.id !== "bois" && x.id !== "visite-virtuelle" && !patron.includes(id));
       expect(extensionDeLaCommande(id), id).toBe(x && x.id !== "bois" ? x.id : null);
     }
     for (const id of patron) {
@@ -136,7 +137,8 @@ describe("Groupes de commandes de la liste « Outils » — « Objets et arêtes
   });
 
   it("les trois groupes ont leur libellé dans les deux langues ; « Objets et arêtes » n'existe plus", () => {
-    expect(GROUPES_COMMANDES.map((g) => CATALOGUE.fr[g.cle])).toEqual(["Groupe", "Repères", "Bois"]);
+    expect(groupeDeCommande("visite-virtuelle")).toBe("matieres-rendu");
+    expect(GROUPES_COMMANDES.map((g) => CATALOGUE.fr[g.cle])).toEqual(["Groupe", "Repères", "Bois", "Matières et rendu"]);
     for (const g of GROUPES_COMMANDES) expect(CATALOGUE.en[g.cle]).toBeTruthy();
     expect(Object.keys(CATALOGUE.fr)).not.toContain("outils.famille.objets");
   });

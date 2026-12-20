@@ -1,5 +1,6 @@
 /** Voie B, B6c : éligibilité et intégrité des références sur la base jetable attestée de la CI (DB-3). */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { STUDIO_CONTRACT, type StudioEnvelope } from "@parcours/atelier-model";
 import { eq } from "drizzle-orm";
 import request from "supertest";
 import { createApp } from "../app.js";
@@ -14,7 +15,7 @@ beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", 
 afterAll(async () => { await pool.end(); });
 
 describe("B6c — rétention des jobs Studio sur base réelle", () => {
-  it("supprime seulement les essais échus sans référence après activation et peut être rejouée", async () => {
+  it("ignore un verrou occupé, puis supprime seulement les essais échus sans référence et peut être rejouée", async () => {
     const compte = request.agent(app);
     const inscription = await inscrire(compte, "b6c-retention@example.test", "correct-horse-battery");
     expect(inscription.status).toBe(201);
@@ -29,6 +30,25 @@ describe("B6c — rétention des jobs Studio sur base réelle", () => {
     const revisionId = etude.body.variant.headRevisionId as string;
 
     const ancien = new Date("2000-01-01T00:00:00.000Z");
+    const variante = `/projects/${projectId}/studio/studies/${studyId}/variants/${variantId}`;
+    const lot = (id: string, baseRevisionId: string, y: number): StudioEnvelope => ({
+      contractVersion: STUDIO_CONTRACT, requestId: id, baseRevisionId,
+      commands: [{ toolId: "studio.dessin.ligne", params: { id, type: "line", start: { x: 0, y }, end: { x: 1, y } } }],
+    });
+    const essaiHistorique = await compte.post(`${variante}/essais`).send(lot("essai-b6c-historique", revisionId, 0));
+    expect(essaiHistorique.status).toBe(201);
+    expect(essaiHistorique.body).toMatchObject({ status: "termine", sourceRevisionId: revisionId });
+    const jobHistoriqueId = essaiHistorique.body.id as string;
+    const avance = await compte.post(`${variante}/commands`).send(lot("b6c-nouvelle-tete", revisionId, 1));
+    expect(avance.status).toBe(200);
+    expect(avance.body.revision.parentRevisionId).toBe(revisionId);
+    const tete = avance.body.revision.id as string;
+    expect(tete).not.toBe(revisionId);
+    const confirmationPerimee = await compte.post(`${variante}/essais/${jobHistoriqueId}/confirmer`);
+    expect(confirmationPerimee.status).toBe(409);
+    expect(confirmationPerimee.body).toMatchObject({ error: "essai_perime", baseRevisionId: revisionId, headRevisionId: tete });
+    await db.update(studioJobs).set({ createdAt: ancien, finishedAt: ancien, updatedAt: ancien }).where(eq(studioJobs.id, jobHistoriqueId));
+
     const recent = new Date();
     const essaiAncien = {
       projectId, studyId, variantId, sourceRevisionId: revisionId, kind: "essai-commandes", status: "echec",
@@ -44,7 +64,7 @@ describe("B6c — rétention des jobs Studio sur base réelle", () => {
       { ...essaiAncien, id: "fin-recente", finishedAt: recent },
       { ...essaiAncien, id: "abandon-recent", status: "abandonne", updatedAt: recent },
       { ...essaiAncien, id: "en-calcul", status: "en-calcul" },
-      { ...essaiAncien, id: "confirmable", status: "termine" },
+      { ...essaiAncien, id: "confirmable", status: "termine", sourceRevisionId: tete, payload: lot("essai-b6c-confirmable", tete, 2) },
       { ...essaiAncien, id: "confirme", status: "confirme" },
       { ...essaiAncien, id: "simulation-echouee", kind: "simulation-migration", variantId: null },
     ]);
@@ -83,8 +103,28 @@ describe("B6c — rétention des jobs Studio sur base réelle", () => {
     expect(await lireJobs()).toEqual(avant);
 
     const active = { ...desactive, studioJobsJours: 7 }; // Durée de la fixture uniquement.
+    // Garder le verrou sur une connexion distincte de celle que le purgeur prend dans le pool.
+    const detenteur = await pool.connect();
+    try {
+      const { rows } = await detenteur.query<{ ok: boolean }>("SELECT pg_try_advisory_lock(hashtext('fadi:retention-technique')) AS ok");
+      expect(rows[0]?.ok).toBe(true);
+      expect(await runRetentionTechnique(pool, active)).toEqual({
+        sessions: 0, jetons: 0, courriels: 0, "studio-jobs": 0, ignore: "verrou-occupe",
+      });
+      expect(await lireJobs()).toEqual(avant);
+    } finally {
+      try {
+        await detenteur.query("SELECT pg_advisory_unlock(hashtext('fadi:retention-technique'))");
+      } finally {
+        detenteur.release();
+      }
+    }
+
     expect((await runRetentionTechnique(pool, active))["studio-jobs"]).toBe(2);
     expect(await lireJobs()).toEqual(avant.filter((id) => id !== "echec-echu" && id !== "abandon-echu"));
+    const [historiqueConserve] = await db.select({ status: studioJobs.status, sourceRevisionId: studioJobs.sourceRevisionId })
+      .from(studioJobs).where(eq(studioJobs.id, jobHistoriqueId));
+    expect(historiqueConserve).toEqual({ status: "termine", sourceRevisionId: revisionId });
     expect(await db.select({ jobId: studioRevisionEvents.jobId }).from(studioRevisionEvents)
       .where(eq(studioRevisionEvents.eventId, "evenement-b6c"))).toEqual([{ jobId: "avec-evenement" }]);
     expect(await db.select({ jobId: studioMigrations.jobId, rollbackPoint: studioMigrations.rollbackPoint }).from(studioMigrations)

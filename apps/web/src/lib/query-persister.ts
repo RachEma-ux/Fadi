@@ -14,7 +14,7 @@ import { demanderPersistanceStockage } from "./persistance-stockage";
 export const QUERY_CACHE_VERSION = "fadi-queries-1";
 
 /** Premières clés des requêtes jamais déshydratées dans IndexedDB. */
-export const NON_PERSISTED_QUERIES: readonly string[] = ["auth", "account", "admin", "support-grants", "journal-projet", "invitations-recues", "invitation-apercu", "controle-approbation"];
+export const NON_PERSISTED_QUERIES: readonly string[] = ["auth", "account", "admin", "support-grants", "journal-projet", "invitations-recues", "invitation-apercu", "controle-approbation", "revue-equipe"];
 
 interface QueryPersistenceState { failedProjects: readonly string[]; error: string | null; saving: boolean }
 let queryPersistenceState: QueryPersistenceState = { failedProjects: [], error: null, saving: false };
@@ -61,7 +61,21 @@ export const queryPersister = createAsyncStoragePersister({
   // persistant le temps d'un rechargement immédiat (elle serait rejouée une seconde fois).
   throttleTime: 200,
   storage: {
-    getItem: (key) => localStore.getValue(key),
+    async getItem(key) {
+      const raw = await localStore.getValue(key);
+      if (!raw || !raw.includes('"revue-equipe"')) return raw;
+      // Purger les anciennes copies sans perdre les mutations hors ligne en attente.
+      const cache = JSON.parse(raw) as { clientState: { queries: { queryKey: unknown[] }[] } };
+      const queries = cache.clientState.queries;
+      cache.clientState.queries = queries.filter(q => q.queryKey[0] !== "revue-equipe");
+      if (queries.length === cache.clientState.queries.length) return raw;
+      const clean = JSON.stringify(cache);
+      // Le rejet de getItem déclencherait removeClient dans TanStack, avec perte des
+      // mutations en pause. L'échec est déjà signalé par queryPersistenceStore.
+      // Rendre uniquement la version filtrée. La prochaine sauvegarde réessaiera.
+      await persistQueryCacheValue(key, clean).catch(() => undefined);
+      return clean;
+    },
     setItem: persistQueryCacheValue,
     removeItem: (key) => localStore.removeValue(key),
   },

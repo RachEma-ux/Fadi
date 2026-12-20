@@ -147,11 +147,12 @@ export function normaliserBarres(e: EtatBarresOutils): EtatBarresOutils {
  * Groupes de commandes de la liste « Outils » (anciennement « Objets et arêtes ») ; `camera` rejoint la famille Caméra ;
  * `extensions` (après « Bois ») réunit les commandes des extensions autres que « Bois et menuiserie ».
  */
-export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera";
+export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera" | "matieres-rendu";
 export const GROUPES_COMMANDES: readonly { id: Exclude<GroupeCommande, "camera" | "extensions">; cle: CleMessage }[] = [
   { id: "groupe", cle: "outils.famille.groupe" },
   { id: "reperes", cle: "outils.famille.reperes" },
   { id: "bois", cle: "outils.famille.bois" },
+  { id: "matieres-rendu", cle: "outils.famille.matieres-rendu" },
 ];
 /** Famille d'outils où s'affichent les commandes du groupe `camera`. */
 export const FAMILLE_DES_COMMANDES_CAMERA: FamilleOutil = "camera";
@@ -171,6 +172,7 @@ export function extensionDeLaCommande(id: string): string | null {
  */
 export function groupeDeCommande(id: string): GroupeCommande {
   if (id === "zoom-plus" || id === "zoom-moins") return "camera";
+  if (id === "visite-virtuelle") return "matieres-rendu";
   if (estCommandePatron(id)) return "groupe";
   if (extensionDeLaCommande(id)) return "extensions";
   const famille = entreeSandbox("commande", id)?.famille;
