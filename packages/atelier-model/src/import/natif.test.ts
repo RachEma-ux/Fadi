@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyseModel } from "@parcours/domain-model";
+import { exporterIfc } from "../echanges/ifc.js";
 import { objetsDeClasse, ouverturesDuMur } from "../modele.js";
 import { projeterPourAnalyse } from "../projection/analyse.js";
 import { quantites } from "../quantites.js";
@@ -156,4 +157,18 @@ describe("importeur P.118 (section 6, R7 : rien d'omis, aucun arrondi)", () => {
     }
     expect(type.floors.map((f) => [f.id, f.gross, f.slabNet, f.columns, f.stairs, f.count])).toEqual(natif.floors.map((f) => [f.id, f.gross, f.slabNet, f.columns, f.stairs, f.count]));
   });
+});
+
+it("Q08 · aucun des 120 poteaux indicatifs de P.118 n'est une section attestée", () => {
+  const source = JSON.stringify(JEU);
+  const { modele } = importerModeleNatif(JEU);
+  const avant = JSON.stringify(modele);
+  const { rapport } = exporterIfc(modele, {
+    projet: { id: "temoin", code: "Q08", nom: "Témoin" }, revision: 1, horodatage: "2026-12-20T00:00:00Z",
+  });
+  expect(rapport.poteauxQualifies).toHaveLength(120);
+  expect(rapport.poteauxQualifies?.every((p) => p.sectionM2 === null && p.volumeM3 === null
+    && p.motifs.includes("section-non-attestee"))).toBe(true);
+  expect(JSON.stringify(modele)).toBe(avant);
+  expect(JSON.stringify(JEU)).toBe(source);
 });

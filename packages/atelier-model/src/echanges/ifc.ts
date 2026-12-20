@@ -47,6 +47,8 @@ import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { Point2 } from "../unites.js";
 
+import { qualifierPoteaux, type PoteauQualifie, type SectionPoteauAttestee } from "./qualification-ifc.js";
+
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
 // --- STEP ---------------------------------------------------------------------------------------------------------
@@ -137,6 +139,8 @@ export interface RapportEchange {
   remarques: string[];
   /** Références à réparer au moment de l'échange (cotes, contraintes). */
   aReparer: number;
+  /** Qualification LOD, distincte de l’inventaire des représentations historiques. */
+  poteauxQualifies?: PoteauQualifie[];
 }
 
 export interface OptionsExportIfc {
@@ -145,6 +149,7 @@ export interface OptionsExportIfc {
   /** Horodatage ISO 8601 du fichier (instant de la révision exportée). */
   horodatage: string;
   auteur?: string | null;
+  sectionsPoteauxAttestees?: readonly SectionPoteauAttestee[];
 }
 
 // --- Export -------------------------------------------------------------------------------------------------------
@@ -1287,6 +1292,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       classes: [...lignes.values()].sort((a, b) => ordre.indexOf(a.classe) - ordre.indexOf(b.classe)),
       remarques: [...remarques],
       aReparer,
+      ...(objets.some((o) => o.classe === "poteau") ? { poteauxQualifies: qualifierPoteaux(
+        etat, contenu, cleProjet, options.revision, (cle) => guidIfc(`${cleProjet}|${cle}`), options.sectionsPoteauxAttestees ?? [],
+      ) } : {}),
     },
   };
 }
