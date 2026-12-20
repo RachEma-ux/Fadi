@@ -353,6 +353,19 @@ function parametresSelectionSource(filtres: FiltresSourceEnvoyes): string {
   return q ? `?${q}` : "";
 }
 
+/** Donnée retenue de l'onglet Source (SRC-5b) : référence versionnée réévaluée par le serveur à chaque lecture. */
+export type ReferenceRetenueSource =
+  | { type: "source"; sourceId: string }
+  | { type: "couche"; coucheId: string; versionId: string };
+export type EtatRetenueSource = "consultable" | "instruction" | "indisponible" | "obsolete" | "revoquee";
+export type MotifRetenueSource = "source_documentaire" | "source_retiree" | "reference_introuvable" | "version_retiree" | "consultation_refusee" | "version_plus_recente";
+export interface RetenueSourceRecue {
+  cle: string; reference: ReferenceRetenueSource; etat: EtatRetenueSource; motif: MotifRetenueSource | null; motifRetrait: string | null;
+  titre: string | null; fournisseur: string | null; version: string | null; territoire: string | null; periode: string | null;
+  droits: DroitsVersion | null; limites: string | null;
+}
+export interface RetenuesSourceRecues { revision: number; retenues: RetenueSourceRecue[] }
+
 export const api = {
   naturesSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ natures: NatureRegroupee[] }>>("/registre/natures", signal ? { signal } : {}),
   metierSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<MetierRegroupe>>("/registre/metier", signal ? { signal } : {}),
@@ -375,6 +388,9 @@ export const api = {
   reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
     envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
   projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
+  retenuesSource: () => appeler<RetenuesSourceRecues>("/source/retenues"),
+  ecrireRetenuesSource: (revision: number, selection: readonly ReferenceRetenueSource[]) =>
+    envoyer<RetenuesSourceRecues>("/source/retenues", "PUT", { revision, selection }),
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),

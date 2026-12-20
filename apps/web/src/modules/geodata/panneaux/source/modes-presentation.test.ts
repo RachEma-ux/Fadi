@@ -36,4 +36,14 @@ describe("Disponibilité des modes de présentation de Source", () => {
     expect(modes.tableau).toMatchObject({ disponible: false, motif: expect.stringContaining("tableau consultable") });
     expect(modesPresentationSource([], [couche], true).carte.disponible).toBe(false);
   });
+
+  it("grise Carte quand la carte native garde la même couche masquée ou dans une autre version (SRC-5b)", () => {
+    const masquee = [{ coucheId: "couche", versionId: "edition", visible: false }];
+    const autre = [{ coucheId: "couche", versionId: "edition-autre", visible: true }];
+    const visible = [{ coucheId: "couche", versionId: "edition", visible: true }];
+
+    expect(modesPresentationSource([reference], [couche], true, masquee).carte).toMatchObject({ disponible: false, motif: expect.stringContaining("autre version") });
+    expect(modesPresentationSource([reference], [couche], true, autre).carte.disponible).toBe(false);
+    expect(modesPresentationSource([reference], [couche], true, visible).carte.disponible).toBe(true);
+  });
 });

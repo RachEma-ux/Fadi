@@ -45,4 +45,13 @@ describe("Présentation des couches retenues dans Source", () => {
     expect(couchesRetenuesPourPresentation(retenues, lecture, "carte")).toEqual([lecture[2]]);
     expect(couchesRetenuesPourPresentation(retenues, lecture, "tableau")).toEqual(lecture);
   });
+
+  it("écarte un couple relu à la fois publié et retiré, quel que soit l'ordre des relectures (SRC-5b)", () => {
+    const ref = { coucheId: "c", versionId: "v" };
+    const publiee = { id: "c", version: { id: "v", etat: "publiee", droits: lireDroits({ consultation: "autorise", tuiles: "autorise" }) } };
+    const retiree = { ...publiee, version: { ...publiee.version, etat: "retiree" } };
+
+    expect(couchesRetenuesPourPresentation([ref], [publiee, retiree], "carte")).toEqual([]);
+    expect(couchesRetenuesPourPresentation([ref], [retiree, publiee], "tableau")).toEqual([]);
+  });
 });

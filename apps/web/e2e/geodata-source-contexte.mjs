@@ -41,6 +41,7 @@ const reponses = {
   "/geodata/api/catalogue": { couches: [], suivant: null }, "/geodata/api/zones": { zones: [] }, "/geodata/api/analyses": { analyses: [] },
   "/geodata/api/territoires": { pays: [] }, "/geodata/api/territoires/contours-pays": { pays: [] },
   "/geodata/api/registre-sources": { registre: null }, "/geodata/api/registre/projections": { regroupements: null },
+  "/geodata/api/source/retenues": { revision: 0, retenues: [] },
   "/geodata/api/registre/natures": { regroupements: null, natures: [] }, "/geodata/api/registre/metier": { regroupements: null, domaines: [], statut: null },
   "/geodata/api/registre/referentiels": { regroupements: null, referentiels: [] }, "/geodata/api/registre/selection": { regroupements: null },
 };

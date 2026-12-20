@@ -62,6 +62,7 @@ const references = sources.map(s => ({
 }));
 window.fixtures = {
     "registre-sources": { registre },
+    "source/retenues": { revision: 0, retenues: [] },
     "catalogue?version=v-test": { couches: [{
                 id: version.coucheId, titre: version.titre, familles: ["A01"], emprise: null,
                 version: { id: version.versionId, libelle: version.libelleVersion, droits: version.droits, attribution: version.attribution, licence: version.licence,

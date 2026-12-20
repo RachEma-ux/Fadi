@@ -9,8 +9,17 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
-- **Design Source V4.2, PR-S5 (20 décembre 2026)** — **Implémenté** : SRC-4a (bloc et stockage des retenues,
-  migration 0064), SRC-4b (modes Carte et Tableau préparés), SRC-5 (motifs à 390 px, traductions des blocs).
+- **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
+  raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.
+  **Vérifié localement** : typecheck web et API, tests web GeoData 253/253, recettes `geodata-source-retenues`
+  (retenir, relire, Tableau, Carte, déplacement sans écriture, retrait, anglais), `geodata-source-axes`,
+  `geodata-source-qualification` (4 cas, 0 erreur) et `geodata-source-contexte` (4 cas) vertes sur base neuve.
+  **Non vérifié localement** : suite DB-3 `geodata-source-retenues.test.ts` (refusée hors cible attestée, jouée en CI) ;
+  préproduction.
+
+- **Design Source V4.2, PR-S5 (20 décembre 2026)** — **Implémenté (socle)** : SRC-4a (bloc et stockage des retenues,
+  migration 0064), SRC-4b (composants Carte et Tableau), cadrage de SRC-5 (raccord SU-5) ; motifs à 390 px et
+  traductions des blocs (contre-revue).
   **Vérifié localement** : typecheck racine après report de main `b4e2e1dc` ; `db:migrate` applique 0064 sur une base
   déjà migrée jusqu'à 0063 ; `migrations.test.ts` 13/13. **Non vérifié** : suites DB-3 (CI attestée), raccord des
   fiches et montage Source complet (à venir), préproduction. PR-S4 (#826, SRC-3a/3b, migrations 0062/0063) fusionnée.

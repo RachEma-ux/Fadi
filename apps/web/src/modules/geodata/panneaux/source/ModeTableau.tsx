@@ -26,6 +26,7 @@ export function ValeurModeTableau({ recue }: { recue: ValeurRecue | undefined })
 export function IndicateurModeTableau({ indicateur }: { indicateur: Pick<IndicateurRecu, "titre" | "unite" | "periode"> }) {
   return <>
     <span translate="no">{indicateur.titre}{indicateur.unite ? ` (${indicateur.unite})` : ""}</span>
+    {!indicateur.unite && <>{" "}<small>Unité non évaluée.</small></>}
     <br />
     <small>{indicateur.periode
       ? <><span>Période de l’indicateur</span>{" "}<span translate="no">{indicateur.periode}</span></>
@@ -42,8 +43,8 @@ export function ProvenanceModeTableau({ version }: { version: ProvenanceTableau 
     <p>{version.periode
       ? <><span>Période de la version</span>{" "}<span translate="no">{version.periode}</span></>
       : "Période de la version non évaluée."}</p>
-    {version.attribution && <p><span>Attribution</span>{" "}<span translate="no">{version.attribution}</span></p>}
-    {version.licence && <p><span>Licence</span>{" "}<span translate="no">{version.licence}</span></p>}
+    {version.attribution ? <p><span>Attribution</span>{" "}<span translate="no">{version.attribution}</span></p> : <p>Attribution non évaluée.</p>}
+    {version.licence ? <p><span>Licence</span>{" "}<span translate="no">{version.licence}</span></p> : <p>Licence non qualifiée.</p>}
   </div>;
 }
 
