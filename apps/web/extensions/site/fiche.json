@@ -5,7 +5,7 @@
     "fr": "Terrain triangulé depuis des points cotés, courbes de niveau DXF posées à leur cote, unité foncière, pleine terre et coefficient de biotope, volumes du contexte à leur hauteur ; rien de fourni par défaut.",
     "en": "Terrain triangulated from spot heights, DXF contour lines laid at their elevation, land unit, open ground and biotope factor, context volumes at their height; nothing provided by default."
   },
-  "version": "1.9.0",
+  "version": "1.9.1",
   "auteur": "Fadi",
   "protocole": "1.13",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "outil", "evenements", "donnees", "fichiers"],

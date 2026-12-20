@@ -829,6 +829,7 @@ import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieO
 import { COULEUR_SANS_OMBRE, type DesignationVoisins, couleurPointVoisins, designationProjet, facesVoisinsDesignees, valeursCarteVoisins } from "./ombre-voisins-ui";
 import { type ResultatOmbreVoisins, comparerSeuilVoisins } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
+import { v3 } from "@parcours/sandbox-planche-model";
 import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
@@ -885,6 +886,7 @@ import type { PropsImpression } from "./vue-impression-3d";
 import type { CibleImpression, MaillageImpression } from "@parcours/sandbox-planche-model";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
 import { motifResteSolide } from "./motif-solide";
+import { PanneauVariation, type MarqueVariation, type ModeVariation } from "./panneau-variation";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
@@ -1450,6 +1452,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   rechercheRef.current = recherche;
   // Panneaux exclusifs, fermés à l'ouverture (comme le Canevas, D-156) : le dessin reste dégagé.
   const [panneau, setPanneauEtat] = useState<Panneau | null>(null);
+  const [modeVariation, setModeVariation] = useState<ModeVariation | null>(null);
+  const [marquesVariation, setMarquesVariation] = useState<readonly MarqueVariation[]>([]);
+  useEffect(() => { if (panneau !== "dynamique") setModeVariation(null); }, [panneau]);
+
   const panneauRef = useRef<Panneau | null>(null);
   const [propositionsLocales] = useState(creerSessionPropositionsLocales);
   /** Panneau d'une extension installée (lot 4) : exclusif des panneaux de la Planche, dans la même colonne. */
@@ -11578,6 +11584,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerDynamique = (id: IdCommandeDynamique) => {
     if (!disponibiliteCommandeDynamique(id).disponible) return;
+    if (id === "disperser-faces" || id === "varier-hasard") {
+      setModeVariation(id === "disperser-faces" ? "disperser" : "varier");
+      setPanneau("dynamique");
+      return;
+    }
+    setModeVariation(null);
     if (id === "composant-dynamique") {
       setPanneau("dynamique");
       return;
@@ -14410,6 +14422,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         } catch { /* L’export affichera son motif si un patron a été endommagé. */ }
       }
     }
+    if (panneau === "dynamique" && modeVariation) {
+      const m = hist.present.modele;
+      const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
+      const bleu: Vec3[][] = [], rouge: Vec3[][] = [];
+      for (const { position: p, retiree } of marquesVariation) {
+        const r = 0.08;
+        const q = (x: number, y: number, z: number) => appliquerMatrice(M, v3(p.x + x, p.y + y, p.z + z));
+        (retiree ? rouge : bleu).push([q(-r,0,0),q(r,0,0)], [q(0,-r,0),q(0,r,0)], [q(0,0,-r),q(0,0,r)]);
+      }
+      return v.poserApercuConge(bleu.length || rouge.length ? { bleu, rouge } : null);
+    }
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -14434,7 +14457,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent, modeVariation, marquesVariation, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -19049,7 +19072,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onArreter={() => executionScript.current?.arreter()}
               />
             )}
-            {panneau === "dynamique" && (
+            {panneau === "dynamique" && modeVariation && <PanneauVariation
+              key={modeVariation} mode={modeVariation} modele={hist.present.modele} dans={dans} ids={selectionRef.current}
+              cleContexte={JSON.stringify(chemin)} lecture={readOnly} afficher={setMarquesVariation}
+              retour={() => setModeVariation(null)}
+              appliquerResultat={(a) => operer(t(modeVariation === "disperser" ? "planche.varier.disperser" : "planche.varier.varier"), (m) => m === a.avant && JSON.stringify(cheminRef.current) === a.contexteAvant && selectionRef.current.length === a.idsAvant.length && selectionRef.current.every((id, i) => id === a.idsAvant[i]) ? { modele: a.apres, selection: a.selection } : null)}
+            />}
+            {panneau === "dynamique" && !modeVariation && (
               <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}

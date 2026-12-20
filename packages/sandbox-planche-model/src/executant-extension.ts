@@ -115,6 +115,8 @@ import { MAX_LONGUEUR_LIGNE_JOURNAL } from "./scripts.js";
 const estObjetSimple = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 import { BORNES_FICHIER } from "./fichiers-extensions.js";
 
+import { tirerSurfaceSiteLocale } from "./site-calc.js";
+
 export type ErreurDemarrageExtension = { readonly genre: "import" } | { readonly genre: "syntaxe" | "execution"; readonly texte: string };
 
 export interface ExecutantExtension {
@@ -229,6 +231,7 @@ export function creerExecutantExtension(
       lire: () => demander("site.lire"),
     }),
     geometrie: Object.freeze({
+      tirerSurfaceSite: tirerSurfaceSiteLocale,
       intersection: (objets: unknown, contre?: unknown) => demander("geometrie.intersection", { objets: typeof objets === "string" ? [objets] : objets, ...(contre === undefined || contre === null ? {} : { contre: typeof contre === "string" ? [contre] : contre }) }),
       rayon: (rayons: unknown, options?: unknown) => demander("geometrie.rayon", { rayons: Array.isArray(rayons) ? rayons : [rayons], ...(estObjetSimple(options) ? options : {}) }),
       coupe: (hauteur: unknown, objets?: unknown, sansBalises?: unknown) => demander("geometrie.coupe", { hauteur, ...(objets === undefined || objets === null ? {} : { objets: typeof objets === "string" ? [objets] : objets }), ...(sansBalises === undefined ? {} : { sansBalises }) }),
