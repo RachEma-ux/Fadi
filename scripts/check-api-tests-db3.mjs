@@ -27,6 +27,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/app.test.ts',
   'src/lib/geodata/source-retenues-stockage.test.ts',
   'src/lib/retention-technique.db3.test.ts',
+  'src/lib/studio-jobs-bail.db3.test.ts',
   'src/routes/atelier-automatisation-p2.test.ts',
   'src/routes/atelier-bois-tolerie.test.ts',
   'src/routes/atelier-commands.test.ts',
