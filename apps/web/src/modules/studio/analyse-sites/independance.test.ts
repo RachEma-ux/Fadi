@@ -42,3 +42,15 @@ it("lit la version GeoData retenue et garde le ratio de couverture en mémoire",
   expect(ratios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(ratios).not.toMatch(/\/projects|\/studio05\/api/);
 });
+
+it("lit le contour Situation par le client commun avec le couple exact en mémoire", () => {
+  const situation = lire("./SituationEtude.tsx");
+  const adaptateur = lire("./situation-etude.ts");
+  expect(situation).toContain('from "../../../lib/api"');
+  expect(situation).toContain('"/geodata/api/zones"');
+  expect(situation).toContain('cache: "no-store"');
+  expect(situation).toContain("AbortController");
+  expect(adaptateur).toContain('from "@parcours/geodata-model"');
+  expect(situation + adaptateur).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
+  expect(situation + adaptateur).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
+});

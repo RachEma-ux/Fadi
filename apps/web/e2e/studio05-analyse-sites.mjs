@@ -160,7 +160,7 @@ try {
     if (width <= 390) {
       for (const target of [
         module.locator("h1"),
-        module.locator(".as-analysis article"),
+        module.locator('.as-analysis > section > :is(article, section[aria-label="Situation"])'),
       ]) {
         const box = await target.boundingBox();
         assert.ok(
@@ -1030,7 +1030,13 @@ try {
       json: { zones: [{
         id: zone.id, revision: zoneModifiee ? 9 : 8, nom: "Zone du contexte", nature: "zone", etat: "active",
         crs: "EPSG:4326", provenance: "dessin", provenanceDetail: null, avertissement: "Zone indicative de recette",
-        geometrie: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] }, aireM2: 320,
+        geometrie: zoneModifiee
+          ? { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] }
+          : { type: "MultiPolygon", coordinates: [
+              [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]]],
+              [[[6, 0], [7, 0], [7, 1], [6, 1], [6, 0]]],
+            ] },
+        aireM2: 320,
       }] },
     }));
 
@@ -1161,7 +1167,64 @@ try {
     });
     await contextePage.emulateMedia({ media: null });
 
+    const famillesSituation = studio.locator("#as-liste-familles");
+    const situation = studio.getByRole("region", { name: "Situation", exact: true });
+    const etatSituation = situation.getByRole("status");
+    const vueSituation = studio.locator('.as-page[data-onglet="analyser"] .as-controls label')
+      .filter({ hasText: /^Vue/ }).getByRole("combobox");
+    const imageSituation = situation.getByRole("img", { name: "Zone du contexte", exact: true });
+    const contoursSituation = imageSituation.locator("g[data-zone][data-revision]");
+    const tracesSituation = () => contoursSituation.locator("path").evaluateAll(traces =>
+      traces.map(trace => trace.getAttribute("d")),
+    );
+    await famillesSituation.getByRole("button", { name: /^01\b/ }).click();
+    await imageSituation.waitFor({ state: "visible" });
+    assert.equal(await vueSituation.inputValue(), "Plan 2D");
+    assert.equal(await contoursSituation.getAttribute("data-zone"), zone.id);
+    assert.equal(await contoursSituation.getAttribute("data-revision"), zone.revision);
+    const tracesRetenues = await tracesSituation();
+    assert.deepEqual(tracesRetenues.map(trace => (trace?.match(/M/g) ?? []).length), [2, 1]);
+    await situation.getByText("Légende analytique non qualifiée", { exact: true }).waitFor();
+
+    const sommaireCapacites = situation.locator("summary").filter({ hasText: /^Capacités GDE$/ });
+    await sommaireCapacites.click();
+    const capacites = sommaireCapacites.locator("xpath=..").getByRole("listitem");
+    await capacites.first().getByText("Territoire", { exact: true }).waitFor();
+    await capacites.first().getByText("situation", { exact: true }).waitFor();
+    await capacites.first().getByText("Plan 2D disponible.", { exact: true }).waitFor();
+    assert.equal(await capacites.count(), 36);
+
+    await vueSituation.selectOption("Axonométrie");
+    await etatSituation.filter({ hasText: /^Vue indisponible pour ce contour\.$/ }).waitFor();
+    assert.equal(await imageSituation.count(), 0);
+    await vueSituation.selectOption("Plan 2D");
+    await imageSituation.waitFor({ state: "visible" });
+    assert.deepEqual(await tracesSituation(), tracesRetenues);
+
+    await contextePage.emulateMedia({ media: "print" });
+    try {
+      await contextePage.waitForFunction(({ id, revision }) => {
+        const groupe = [...document.querySelectorAll('.as-page[data-onglet="analyser"] svg g[data-zone][data-revision]')]
+          .find(element => element.dataset.zone === id && element.dataset.revision === revision);
+        return groupe && getComputedStyle(groupe).visibility === "hidden";
+      }, zone);
+    } finally {
+      await contextePage.emulateMedia({ media: null });
+    }
+    await imageSituation.waitFor({ state: "visible" });
+
     zoneModifiee = true;
+    const [lectureSituation] = await Promise.all([
+      contextePage.waitForResponse(reponse => new URL(reponse.url()).pathname === "/geodata/api/zones" &&
+        reponse.request().method() === "GET"),
+      situation.getByRole("button", { name: "Actualiser", exact: true }).click(),
+    ]);
+    assert.equal(lectureSituation.status(), 200);
+    const { zones: zonesRelues } = await lectureSituation.json();
+    assert.equal(zonesRelues.find(zoneRelue => zoneRelue.id === zone.id)?.revision, 9);
+    await etatSituation.filter({ hasText: /^Référence indisponible\.$/ }).waitFor();
+    assert.equal(await imageSituation.count(), 0);
+    await famillesSituation.getByRole("button", { name: /Parcelles et repères/ }).click();
     await onglet(/Cadrer/);
     await nom.fill("Saisie locale conservée");
     assert.equal((await sauvegarde("PUT")).status(), 422);
@@ -1201,6 +1264,14 @@ try {
     await servicesDeRecette(ratiosPage);
     const etudes = "/studio05/api/studies";
     const ratioPath = "/geodata/api/ratios-spatiaux";
+    const lancements = [];
+    ratiosPage.on("request", requete => {
+      const chemin = new URL(requete.url()).pathname;
+      if (requete.method() === "POST" && (chemin === ratioPath || chemin === "/geodata/api/analyses" ||
+          chemin === "/geodata/api/terrain/profil" || /\/compute(?:\/|$)/.test(chemin))) {
+        lancements.push(chemin);
+      }
+    });
     const site = { id: "site-ratios", revision: "4" };
     const zone = { id: "zone-ratios", revision: "2" };
     const comparaison = { id: "zone-ratios-comparaison", revision: "3" };
@@ -1306,6 +1377,19 @@ try {
     await panneauRatio.getByText(source.revision, { exact: true }).waitFor();
     await panneauRatio.getByText("Attribution de la recette", { exact: true }).waitFor();
 
+    const controles = panneauRatio.locator(".as-controls label");
+    const mode = controles.filter({ hasText: /^Mode/ }).getByRole("combobox");
+    const vue = controles.filter({ hasText: /^Vue/ }).getByRole("combobox");
+    const part = await valeur("Part du périmètre").textContent();
+    await mode.selectOption("Volumétrique");
+    await vue.selectOption("Plan 2D");
+    assert.equal(await mode.inputValue(), "Volumétrique");
+    assert.equal(await vue.inputValue(), "Plan 2D");
+    assert.equal(await valeur("Part du périmètre").textContent(), part);
+    await panneauRatio.getByText("registre-ratios / " + couche + " / " + source.id, { exact: true }).waitFor();
+    await panneauRatio.getByText(source.revision, { exact: true }).waitFor();
+    assert.deepEqual(lancements, [ratioPath]);
+
     const mesureEnCours = await Promise.all([
       ratiosPage.waitForRequest(req => new URL(req.url()).pathname === ratioPath && req.method() === "POST"),
       bouton.click(),
@@ -1320,6 +1404,7 @@ try {
     assert.equal(demandes.at(-1).zoneId, comparaison.id);
     await panneauRatio.getByRole("alert").filter({ hasText: /Une référence a changé/ }).waitFor();
     assert.equal(await panneauRatio.getByText("Part du périmètre", { exact: true }).count(), 0);
+    assert.deepEqual(lancements, [ratioPath, ratioPath, ratioPath]);
   } finally {
     libererAncienneMesure?.();
     await ratiosPage.close();
