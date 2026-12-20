@@ -3,7 +3,8 @@ import { appliquerLot, CONTRAT_COMMANDES, type Commande } from "../commandes/ind
 import { empreinteDe } from "../documents/empreinte.js";
 import { modeleVide, type ModeleAtelier, type Occurrence } from "../modele.js";
 import { m, pt } from "../unites.js";
-import { exporterIfc } from "./ifc.js";
+import { exporterIfc, guidIfc } from "./ifc.js";
+import { relireLiensIfcAtelier, type DemandeLienIfc } from "./liens-ifc.js";
 
 const rectangle = (x: number, y: number, dx: number, dy: number) =>
   [pt(x, y), pt(x + dx, y), pt(x + dx, y + dy), pt(x, y + dy)];
@@ -211,5 +212,67 @@ describe("Q06 · qualification des relations sur l’état relu", () => {
     expect(lire(contenu).type("IFCRELASSIGNSTOPRODUCT")).toHaveLength(0);
     expect(lire(contenu).type("IFCRELVOIDSELEMENT")).toHaveLength(0);
     expect(empreinteDe(etat)).toBe(avant);
+  });
+});
+
+describe("Q07 · mêmes GlobalId sur l'export IFC de la révision attendue", () => {
+  const etat = avecNoyau(base());
+  const cle = JSON.stringify(["dalle", empreinteDe(tremie)]);
+  const vide = {
+    type: "IFCRELVOIDSELEMENT", cleRelation: `trémie|r|${cle}`,
+    hote: { cle: "dalle", classe: "IFCSLAB" },
+    ouverture: { cle: `trémie|o|${cle}`, classe: "IFCOPENINGELEMENT" },
+  } as const satisfies DemandeLienIfc;
+  const contexte = {
+    type: "IFCRELASSIGNSTOPRODUCT", cleRelation: "noyau|contexte|noyau",
+    noyau: { cle: "noyau", classe: "IFCELEMENTASSEMBLY" },
+    membres: [{ cle: "gaine", classe: "IFCSPACE" }, { cle: "mur", classe: "IFCWALL" }, vide.ouverture],
+  } as const satisfies DemandeLienIfc;
+  const sortie = exporterIfc(etat, options).contenu;
+  const gid = (k: string) => guidIfc(`${options.projet.id}|${k}`);
+
+  it("relit les deux liens tels qu'émis, puis retrouve les mêmes identités au second export", () => {
+    const demandes = [vide, contexte];
+    const premiere = relireLiensIfcAtelier(sortie, options, demandes);
+    expect(exporterIfc(etat, options).rapport.liensIfcNoyaux).toEqual(premiere);
+    expect(premiere).toEqual([
+      { etat: "lie", relationGlobalId: gid(vide.cleRelation), objetGlobalIds: ["dalle", vide.ouverture.cle].map(gid) },
+      { etat: "lie", relationGlobalId: gid(contexte.cleRelation), objetGlobalIds: ["noyau", "gaine", "mur", vide.ouverture.cle].map(gid) },
+    ]);
+    const relu = JSON.parse(JSON.stringify(etat)) as ModeleAtelier;
+    const seconde = exporterIfc(relu, { ...options, auteur: "Second export" }).contenu;
+    expect(seconde).not.toBe(sortie);
+    expect(relireLiensIfcAtelier(seconde, options, demandes)).toEqual(premiere);
+  });
+
+  it("ne propose aucun lien pour un objet inconnu ou une autre révision, même si les GUID restent les mêmes", () => {
+    expect(relireLiensIfcAtelier(sortie, options, [{ ...vide, hote: { ...vide.hote, cle: "dalle-inconnue" } }]))
+      .toEqual([{ etat: "non-evalue", motif: "objet-inconnu" }]);
+    const autre = exporterIfc(etat, { ...options, revision: 2 }).contenu;
+    expect(autre).toContain(gid(vide.cleRelation));
+    expect(relireLiensIfcAtelier(autre, options, [vide])).toEqual([{ etat: "non-evalue", motif: "revision-differente" }]);
+    expect(relireLiensIfcAtelier(sortie, { ...options, projet: { ...options.projet, id: "autre-projet" } }, [vide]))
+      .toEqual([{ etat: "non-evalue", motif: "revision-differente" }]);
+  });
+
+  it("refuse une relation absente, un mauvais hôte ou un contexte incomplet", () => {
+    const absent = sortie.replace(/^#\d+=IFCRELVOIDSELEMENT\(.*\);\n/m, "");
+    expect(relireLiensIfcAtelier(absent, options, [vide])).toEqual([{ etat: "non-evalue", motif: "relation-absente" }]);
+    const mauvais = sortie.replace(/(IFCRELVOIDSELEMENT\(.*,)#\d+,(#\d+\);)/, `$1${lire(sortie).produit("IFCWALL").id},$2`);
+    expect(mauvais).not.toBe(sortie);
+    expect(relireLiensIfcAtelier(mauvais, options, [vide])).toEqual([{ etat: "non-evalue", motif: "mauvais-hote-ou-membres" }]);
+    expect(relireLiensIfcAtelier(sortie, options, [{ ...contexte, membres: [contexte.membres[0]] }]))
+      .toEqual([{ etat: "non-evalue", motif: "mauvais-hote-ou-membres" }]);
+  });
+
+  it("ne choisit pas entre des GUID dupliqués ni entre deux vides du même objet", () => {
+    const copie = (type: "IFCSLAB" | "IFCRELVOIDSELEMENT", nouveauGuid?: string) => {
+      const ligne = sortie.match(new RegExp(`^#\\d+=${type}\\(.*\\);$`, "m"))![0];
+      const variante = nouveauGuid ? ligne.replace(gid(vide.cleRelation), nouveauGuid) : ligne;
+      return sortie.replace("\nENDSEC;\nEND-ISO", `\n${variante.replace(/^#\d+/, "#900000")}\nENDSEC;\nEND-ISO`);
+    };
+    for (const ambigu of [copie("IFCSLAB"), copie("IFCRELVOIDSELEMENT", gid("different"))]) {
+      expect(relireLiensIfcAtelier(ambigu, options, [vide])).toEqual([{ etat: "non-evalue", motif: "reference-ambigue" }]);
+    }
   });
 });
