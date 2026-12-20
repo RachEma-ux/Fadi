@@ -8,7 +8,7 @@ import type { Executeur } from "./acces.js";
 import { BUDGET_GDE, intersecter } from "./intersection-gde.js";
 import { exiger, perimetre } from "./perimetre-gde.js";
 
-export const METHODE_GDE = { id: "gde-intersection-laea", version: "1" } as const;
+export const METHODE_GDE = { id: "gde-intersection-laea", version: "2" } as const;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const crs84 = new Set(["OGC:CRS84", "CRS84", "WGS 84 (CRS84)", "WGS 84 (CRS84, RFC 7946)"]);
 
@@ -48,9 +48,12 @@ async function resoudre(db: Executeur, portee: HoteGDE, d: DefinitionDiagramme, 
   const { rows } = await db.query(`SELECT c.id, c.type_geometrie, c.nombre_objets, v.id AS version_id, v.source_id, v.empreinte,
       v.droits, v.licence, v.attribution, v.crs_source FROM geodata_couches c
     JOIN geodata_versions v ON v.id=c.version_id
+    JOIN geodata_sources s ON s.id=v.source_id
     WHERE c.id=ANY($2::text[]) AND v.id=ANY($3::text[]) AND v.etat='publiee'
       AND (v.espace_id IS NULL OR v.espace_id=$1)
-    ORDER BY c.id FOR SHARE OF c,v`, [espaceId,d.sources.map(s => s.coucheId),versions]);
+      -- Registre révocable indépendamment des versions. Exclu du calcul et de la relecture.
+      AND NOT EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE s.espace_id IS NULL AND p.fiche_geodata=s.cle)
+    ORDER BY c.id FOR SHARE OF c,v,s`, [espaceId,d.sources.map(s => s.coucheId),versions]);
   exiger(rows.length === d.sources.length);
   const couches = rows.map(r => {
     const droits = lireDroits(r.droits);
@@ -112,11 +115,8 @@ export async function decouperGDE(db: Executeur, portee: HoteGDE, entree: unknow
   const { geom, projection, cercle } = await perimetre(db,espaceId,zone.zoneId,zone.revision,toleranceM);
   const calcul = await intersecter(db,geom,projection,sources.map(s => s.coucheId));
   verifier();
-  const surfacique = sources.some(s => s.type === "polygone" || s.type === "mixte");
   const resultat = { zone, composition, sources, methode: METHODE_GDE, projection, cercle, toleranceM,
-    uniteAire: "m²", uniteLongueur: "m", ...calcul,
-    aireCouverteM2: surfacique ? calcul.aireCouverteM2 : null,
-    ...(surfacique ? {} : { motifAire: "non évaluée", raison: "Aucune couche surfacique." }) };
+    uniteAire: "m²", uniteLongueur: "m", ...calcul };
   const contenu = canonique(resultat);
   exiger(Buffer.byteLength(contenu) <= BUDGET_GDE.octets, "budget");
   const empreinte = sha(contenu);

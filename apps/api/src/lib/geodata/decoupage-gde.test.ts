@@ -25,7 +25,7 @@ function definition(): DefinitionDiagramme {
 function hote() {
   const version = { id: "sol", version_id: "version", source_id: "source", empreinte, droits: { ...DROITS_IMPORT_PERSONNEL },
     attribution: "T02", licence: "T02", crs_source: "CRS84", nombre_objets: 1, type_geometrie: "polygone" };
-  const stock = { nombre: 1, sommets: 5, valides: true };
+  const stock = { couches: 1, surface: true, nombre: 1, sommets: 5, valides: true };
   const z = { valide: true, geometrie_reparee: false, lon: 0, lat: 0, geom: "zone", provenance_detail: null };
   const etat = { lectures: 0, retirer: false, ecritures: 0, ref: null as unknown, contenu: null as unknown };
   const query = vi.fn(async (sql: string, valeurs: string[]) => {

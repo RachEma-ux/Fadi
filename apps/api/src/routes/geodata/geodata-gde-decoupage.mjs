@@ -55,7 +55,7 @@ try {
   const definition = (zone, tolerance = 0) => ({
     format: "geospatial-diagram/1", id: "t02", revision: 1, gabarit: { id: "plan", version: "1" },
     demande: { format: "geospatial-diagram-reference/1", zone,
-      composition: { carteId: carte.id, revision: carte.revision }, methode: { id: "gde-intersection-laea", version: "1" } },
+      composition: { carteId: carte.id, revision: carte.revision }, methode: { id: "gde-intersection-laea", version: "2" } },
     sources: imports.map(({ coucheId,versionId,empreinte }) => ({ coucheId, versionId, empreinte, analytique: true,
       spatial: { crsSource: "OGC:CRS84", unite: "deg", vertical: { etat: "sans objet" },
         repereLocal: { id: "laea-zone", origine: [0,0,0], axes: ["E","N","Z"], unite: "m",
