@@ -109,7 +109,7 @@ function TableauCroiseFiche({ f, t, titre }: { f: FamilleIndicateurs<IndicateurF
                 const part = compte && m !== "ensemble" ? partDansEnsemble(t, i, k) : null;
                 return (
                   <td key={k} data-gd-valeur={c?.id} data-absente={c && c.valeur === null ? "" : undefined}>
-                    {!c ? "—" : c.valeur === null ? <abbr title={formaterValeur(c)}>{SIGNES_ABSENCE[c.motifAbsence ?? ""] ?? "n.d."}</abbr> : formaterValeur(c)}
+                    {!c ? <abbr title={formaterValeur(undefined)}>{libelleAbsence("non-evaluee")}</abbr> : c.valeur === null ? <abbr title={formaterValeur(c)}>{SIGNES_ABSENCE[c.motifAbsence ?? ""] ?? "n.d."}</abbr> : formaterValeur(c)}
                     {part !== null && <span className="gd-part" style={{ width: `${(part * 100).toFixed(1)}%`, background: couleurCategorie(m) }} title={`${(part * 100).toFixed(1).replace(".", ",")} % de l'ensemble`} aria-hidden="true" data-gd-part={part.toFixed(4)} />}
                   </td>
                 );
@@ -165,7 +165,7 @@ function Famille({ f }: { f: FamilleIndicateurs<IndicateurFiche> }) {
           {t.lignes.map((l) => (
             <tr key={l.modalite ?? ""}>
               <th scope="row" translate="no">{l.modalite ?? ""}</th>
-              {l.cellules.map((i, k) => <td key={k} data-gd-valeur={i?.id} data-absente={i && i.valeur === null ? "" : undefined}>{!i ? "—" : i.valeur === null ? <abbr title={formaterValeur(i)}>{SIGNES_ABSENCE[i.motifAbsence ?? ""] ?? "n.d."}</abbr> : formaterValeur(i)}</td>)}
+              {l.cellules.map((i, k) => <td key={k} data-gd-valeur={i?.id} data-absente={i && i.valeur === null ? "" : undefined}>{!i ? <abbr title={formaterValeur(undefined)}>{libelleAbsence("non-evaluee")}</abbr> : i.valeur === null ? <abbr title={formaterValeur(i)}>{SIGNES_ABSENCE[i.motifAbsence ?? ""] ?? "n.d."}</abbr> : formaterValeur(i)}</td>)}
             </tr>
           ))}
         </tbody>

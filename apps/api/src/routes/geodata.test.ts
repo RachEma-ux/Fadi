@@ -5,11 +5,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerGeoJSON, type DroitsVersion, type Qualification } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
+import { soclePourRejeu } from "../db/schema-migrations.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { ecrireVersion } from "../lib/geodata/versions.js";
@@ -935,10 +936,44 @@ it("SRC-6c lit le motif de chaque édition épinglée et garde la préparation p
   const attendues = ["indisponible", "non-publiee", null, "sans-objet", "sans-objet", "non-appariee"]
     .map((motifAbsence, i) => ({ code: `00${i + 1}`, valeur: motifAbsence === null ? 0 : null, motifAbsence }));
   expect(await lignes()).toEqual(attendues.map(({ code, valeur, motifAbsence }) => ({ code, valeur, motif_absence: motifAbsence })));
-  await expect(pool.query("UPDATE geodata_valeurs SET motif_absence = 'inconnu' WHERE indicateur_id = $1 AND code = '001'", [id]))
-    .rejects.toMatchObject({ code: "23514", constraint: "geodata_valeurs_motif_absence_check" });
-  await expect(pool.query("UPDATE geodata_valeurs SET valeur = 0 WHERE indicateur_id = $1 AND code = '001'", [id]))
-    .rejects.toMatchObject({ code: "23514", constraint: "geodata_valeurs_absence" });
+  // DB-3 ne possède pas les tables du socle. Rejouer la partie concernée sur
+  // une copie temporaire avec la contrainte et la ligne réelles, sans toucher au journal.
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const journal = await db.query<{ version: string }>("SELECT version FROM public.schema_migrations");
+    const versions = new Set(journal.rows.map(r => r.version));
+    expect(versions.has("0058")).toBe(true);
+    await db.query("CREATE TEMP TABLE geodata_valeurs (LIKE public.geodata_valeurs INCLUDING CONSTRAINTS) ON COMMIT DROP");
+    await db.query("INSERT INTO pg_temp.geodata_valeurs SELECT * FROM public.geodata_valeurs WHERE indicateur_id = $1 AND code = '001'", [id]);
+    const sql = readFileSync(new URL("../db/init.sql", import.meta.url), "utf8");
+    const extrait = (s: string) => s.match(/^CREATE TABLE IF NOT EXISTS geodata_valeurs \([^;]+;|^ALTER TABLE geodata_valeurs .*motif_absence_check.*;$/gm) ?? [];
+    expect(extrait(sql)).toHaveLength(3);
+    for (const instruction of extrait(soclePourRejeu(sql, versions))) await db.query(instruction);
+    expect((await db.query("SELECT motif_absence FROM pg_temp.geodata_valeurs")).rows).toEqual([{ motif_absence: "indisponible" }]);
+    // La garde DB-3 masque les erreurs PostgreSQL. Vérifier les deux noms côté serveur.
+    await db.query(`DO $$
+      DECLARE nom text;
+      BEGIN
+        BEGIN
+          UPDATE pg_temp.geodata_valeurs SET motif_absence = 'inconnu';
+          RAISE EXCEPTION 'Motif inconnu admis';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS nom = CONSTRAINT_NAME;
+          IF nom <> 'geodata_valeurs_motif_absence_check' THEN RAISE; END IF;
+        END;
+        BEGIN
+          UPDATE pg_temp.geodata_valeurs SET valeur = 0;
+          RAISE EXCEPTION 'Zéro avec motif admis';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS nom = CONSTRAINT_NAME;
+          IF nom <> 'geodata_valeurs_absence' THEN RAISE; END IF;
+        END;
+      END $$`);
+    await db.query("ROLLBACK");
+  } finally {
+    db.release();
+  }
   const objet = (couche: string) => client.get(`${API}/couches/${couche}/objets/001`);
   const historique = (await objet(ancienne.coucheId).expect(200)).body.indicateurs;
   expect(historique).toContainEqual(expect.objectContaining({ valeur: null, motifAbsence: "non-publiee" }));

@@ -32,11 +32,11 @@ objets.features[0].properties.nom = "Témoin " + id;
 const geo = JSON.stringify(objets);
 f.version.empreinte = sha(geo);
 f.version.fichier = "unites.geojson";
-const sexes = ["ensemble", "masculin", "feminin"];
+// Deux grilles volontairement incomplètes. Une déclinaison absente ne porte aucun motif.
 f.indicateurs = Array.from({ length: 6 }, (_, i) => ({
   ...f.indicateurs[0], propriete: "v" + i, titre: "Témoin " + i, motifSiAbsente: "non-appariee",
-  theme: "Test", famille: i < 3 ? "Croisement" : "Modalités", milieu: "ensemble",
-  sexe: i < 3 ? sexes[i] : "ensemble", modalite: i < 3 ? null : "Cas " + i,
+  theme: "Test", famille: i < 3 ? "Croisement" : "Modalités", milieu: i === 2 ? "urbain" : "ensemble",
+  sexe: i === 1 || i === 5 ? "masculin" : "ensemble", modalite: i < 3 ? null : "Cas " + i,
 }));
 async function fichier(nom, contenu, role, edition) {
   writeFileSync(join(dossier, nom), contenu);
@@ -123,10 +123,15 @@ try {
       return [document, copie].map(d => ["[data-gd-croise]", "[data-gd-ventilation]:not([data-gd-croise])"].map(sel =>
         [...d.querySelectorAll(".gd-fiche " + sel + " td")].map(td => [td.textContent.trim(), td.querySelector("abbr")?.title])));
     });
-    for (const lecture of lectures) for (const cellules of lecture) {
-      assert.deepEqual(cellules.map(c => c[0]), [indisponible, nonPubliee, "0"]);
-      assert.ok(cellules[0][1].includes(indisponible), cellules[0][1]);
-      assert.ok(cellules[1][1].includes(langue === "fr" ? "non publiée" : "not published"), cellules[1][1]);
+    const absente = langue === "fr" ? "Non évaluée" : "Not evaluated";
+    for (const [croise, ventilation] of lectures) {
+      assert.deepEqual(croise.map(c => c[0]), ["0", absente, indisponible, nonPubliee]);
+      assert.deepEqual(ventilation.map(c => c[0]), [indisponible, absente, nonPubliee, absente, absente, "0"]);
+      for (const [texte, titre] of [...croise, ...ventilation]) {
+        if (texte === indisponible) assert.ok(titre.includes(indisponible), titre);
+        if (texte === nonPubliee) assert.ok(titre.includes(langue === "fr" ? "non publiée" : "not published"), titre);
+        if (texte === absente) assert.ok(titre.includes(absente), titre);
+      }
     }
     console.log("✓ " + langue + " · tableaux croisé et ventilé, motifs, zéro et copie imprimable");
   }
