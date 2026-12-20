@@ -11,7 +11,8 @@ CREATE TABLE geodata_decoupages (
   CHECK ((reference->>'id' = id AND reference->>'version' = revision::text) IS TRUE)
 );
 
-CREATE FUNCTION geodata_decoupage_immuable() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION geodata_decoupage_immuable() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
   RAISE EXCEPTION 'Un découpage engagé ne peut pas être modifié';
 END;

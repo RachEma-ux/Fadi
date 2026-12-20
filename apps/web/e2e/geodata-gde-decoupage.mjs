@@ -1,9 +1,13 @@
-// Depuis la racine, avec l'API de recette et son schéma à jour :
-// FADI_RECETTE_JETABLE=oui FADI_T02_EMAIL=… FADI_T02_PASSWORD=… BASE_URL=… node --import tsx apps/api/src/routes/geodata/geodata-gde-decoupage.mjs
+// GDE-L02, recette T02 : découpage analytique par zone (trou, union, tangence, 5 002 objets, masque, révision,
+// multipolygone, papillon refusé, rectangle, vide et cercle). Instance locale jetable seulement.
+// CI (tranche complements) : FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs
+// Compte : FADI_T02_EMAIL et FADI_T02_PASSWORD s'ils sont fournis, sinon un compte jetable inscrit par le lien du
+// courriel (Mailpit en CI, journal de l'API en local, voir lib-inscription.mjs).
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { COMPOSITION_INITIALE } from "@parcours/geodata-model";
+import { inscrireAvecContexte } from "./lib-inscription.mjs";
 
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3001";
 assert.ok(process.env.FADI_RECETTE_JETABLE === "oui" && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(base));
@@ -11,11 +15,15 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 try {
   const page = await browser.newPage();
   const email = process.env.FADI_T02_EMAIL, password = process.env.FADI_T02_PASSWORD;
-  assert.ok(email && password, "Compte de recette jetable requis.");
-  const session = await page.request.post(base + "/auth/login", {
-    headers: { origin: base }, data: { email, password }, maxRedirects: 0,
-  });
-  assert.equal(session.status(), 200);
+  if (email && password) {
+    const session = await page.request.post(base + "/auth/login", {
+      headers: { origin: base }, data: { email, password }, maxRedirects: 0,
+    });
+    assert.equal(session.status(), 200);
+  } else {
+    const compte = { email: `t02-${randomUUID()}@example.com`, password: "gde-t02-" + randomUUID() };
+    assert.equal((await inscrireAvecContexte(page.request, base, compte)).status, 201, "Inscription du compte jetable T02");
+  }
   assert.equal((await page.goto(base + "/geodata/api/espace")).status(), 200);
   // Effectuer les appels dans Chromium, cookie réel et attente des réponses, sans minuterie.
   const post = async (path, data, attendu = 200) => {
