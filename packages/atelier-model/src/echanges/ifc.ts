@@ -15,6 +15,7 @@
  *   GlobalId d'un export à l'autre ; l'identifiant Fadi est aussi écrit en propriété (`Fadi_Identite`) ;
  * - reproductibilité : l'horodatage du fichier est fourni par l'appelant (instant de la révision exportée).
  */
+import { indexerArriveesEscaliers, lireEtatEscalierIfc, MOTIFS_ESCALIER, type LigneEtatEscalierIfc } from "./rapport-escaliers.js";
 import { referentielDu } from "../commandes/referentiels.js";
 import { altimetrieDu } from "../commandes/altimetrie.js";
 import { aireNette, facesMur, flecheCorde, hoteOuverture, intersectionSegments, normalise, perp, pointDansPolygone, projectionSurSegment, pointsPolyligne, pointsRenflement, sub, type Vec } from "../geometrie.js";
@@ -145,6 +146,8 @@ export interface RapportEchange {
   noyaux?: RapportNoyauxIfc;
   /** Liens natifs demandés et relus sur le STEP généré pour cette révision, hors BCF. */
   liensIfcNoyaux?: RelectureLienIfc[];
+  /** Diagnostic de lecture : relations natives exactes, jamais une qualification de l’IFC ou du métré. */
+  escaliers?: LigneEtatEscalierIfc[];
 }
 
 type MotifExportNoyau = MotifNoyauAscenseur | "membre-ifc-absent" | "ouverture-ifc-non-resolue";
@@ -172,6 +175,8 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   const gid = (id: string) => chaineStep(guidIfc(`${cleProjet}|${id}`));
   const lignes = new Map<string, LigneRapportEchange>();
   const remarques = new Set<string>();
+  const escaliers: LigneEtatEscalierIfc[] = [];
+  const arriveesEscaliers = indexerArriveesEscaliers(etat);
   const compter = (classe: string, ifc: string, representation: string, exporte: boolean, remarque?: string) => {
     const cle = JSON.stringify([classe, ifc, representation]);
     const l = lignes.get(cle) ?? { classe, source: 0, cible: 0, ifc, representation, remarques: [] };
@@ -573,7 +578,14 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
           ]);
         }
         const libelle = o.classe === "escalier" ? "IfcStair" : o.classe === "garde-corps" ? "IfcRailing" : "IfcBuildingElementProxy";
-        compter(o.classe, libelle, rep ? "Tessellation" : "—", true, rep ? (o.classe === "solide" ? "rôle porté par ObjectType et Fadi_Solide.Role (jamais reclassé)" : undefined) : "sans volume (hauteur non renseignée) : sans représentation");
+        if (o.classe === "escalier") {
+          const lecture = lireEtatEscalierIfc(etat, o, rep !== null, arriveesEscaliers);
+          escaliers.push(lecture);
+          compter(o.classe, libelle, rep ? "Tessellation" : "—", true,
+            lecture.motif ? MOTIFS_ESCALIER[lecture.motif] : undefined);
+        } else {
+          compter(o.classe, libelle, rep ? "Tessellation" : "—", true, rep ? (o.classe === "solide" ? "rôle porté par ObjectType et Fadi_Solide.Role (jamais reclassé)" : undefined) : "sans volume (hauteur non renseignée) : sans représentation");
+        }
         break;
       }
       case "solide-exact": {
@@ -1330,6 +1342,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         ...(!preuvesNoyaux.length ? { motif: "aucun-noyau-natif" as const } : {}),
         declares: preuvesNoyaux.length, qualifies, details: preuvesNoyaux,
       },
+      ...(escaliers.length ? { escaliers } : {}),
     },
   };
 }

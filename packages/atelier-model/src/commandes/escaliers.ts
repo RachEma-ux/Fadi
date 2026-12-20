@@ -10,6 +10,7 @@
  */
 import { distance, normalise, perp, sub, type Vec } from "../geometrie.js";
 import type { ModeleAtelier } from "../modele.js";
+import { attesterVoleeAtelier, PROPRIETE_VOLEE_ATELIER } from "../escalier-volee.js";
 import { pt } from "../unites.js";
 import { effetsVides, ErreurCommande, fusionnerEffets, lire, type ContexteCommande, type ResultatCommande } from "./base.js";
 import { creerOccurrence } from "./objets.js";
@@ -67,7 +68,9 @@ export function creerEscalierVolees(etat: ModeleAtelier, p: Brut, ctx: ContexteC
   for (let i = 0; i < k; i++) {
     const r = parVolee[i]!;
     const v = volees[i]!;
-    const res = creerOccurrence(courant, { niveauId, groupeId: gid, params: { a: pt(r6(v.a.x), r6(v.a.y)), b: pt(r6(v.b.x), r6(v.b.y)), largeur: { value: largeur, unit: "m" }, hauteurAFranchir: { value: r6(r * h), unit: "m" }, contremarches: r, decalageBase: { value: r6(cumul * h), unit: "m" }, niveauDepartId: niveauId, niveauArriveeId, groupe, referencePlanSeulement: false, nom: `${nom} · volée ${i + 1}` } }, ctx, "escalier");
+    const id = ctx.ids.nouveau("escalier");
+    const res = creerOccurrence(courant, { id, niveauId, groupeId: gid,
+      proprietes: { [PROPRIETE_VOLEE_ATELIER]: attesterVoleeAtelier(id, gid, groupe) }, params: { a: pt(r6(v.a.x), r6(v.a.y)), b: pt(r6(v.b.x), r6(v.b.y)), largeur: { value: largeur, unit: "m" }, hauteurAFranchir: { value: r6(r * h), unit: "m" }, contremarches: r, decalageBase: { value: r6(cumul * h), unit: "m" }, niveauDepartId: niveauId, niveauArriveeId, groupe, referencePlanSeulement: false, nom: `${nom} · volée ${i + 1}` } }, ctx, "escalier");
     courant = res.etat;
     effets = fusionnerEffets(effets, res.effets);
     cumul += r;
