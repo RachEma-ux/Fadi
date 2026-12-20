@@ -5,23 +5,23 @@
  * Mesurer / Cadrer. La mesure (si le lien la permet) prend deux points accrochés ; « ≈ » quand la valeur affichée est
  * arrondie. Rien n'est écrit : aucune commande d'édition, aucun appel autre que la lecture du lien.
  */
-import { geometrieVisible, inferer, lireModelePlanche, type Modele, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { geometrieVisible, inferer, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { LOCALE } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
+import { useLectureC5 } from "../planche/planche-c3-c5-lecture";
+import { boiteSourcesC5 } from "../planche/planche-c3-c5-sources";
 import { DossierPublic } from "../planche/planche-c3-consultation";
 import { versionFigee } from "../planche/panneau-consultations";
-import { adressesTexturesConsultation, lireConsultation, lireTextureConsultation } from "../planche/consultations-client";
+import { adressesTexturesConsultation, lireTextureConsultation } from "../planche/consultations-client";
 import { creerResolveurTextures } from "../planche/textures-servies";
 import { VuePlanche } from "../planche/vue-planche";
 import "../sandbox.css";
 import "./page-consultation.css";
 
 type Mode = "orbiter" | "mesurer";
-type Etat = { genre: "chargement" } | { genre: "indisponible" } | { genre: "pret"; nom: string; creeLe: string; mesure: boolean; modele: Modele };
-
 /** Longueur affichée à 2 décimales ; « ≈ » quand l'arrondi change la valeur (au-delà du micromètre). */
 export function texteMesure(d: number, locale = LOCALE): string {
   const arrondi = Math.round(d * 100) / 100;
@@ -41,7 +41,11 @@ const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.
 
 export function PageConsultation() {
   const { jeton = "" } = useParams();
-  const [etat, setEtat] = useState<Etat>({ genre: "chargement" });
+  return <Lecture key={jeton} jeton={jeton}/>;
+}
+function Lecture({jeton}:{jeton:string}){
+  const {etat,panneau}=useLectureC5(jeton);
+  const avant=useRef<ReturnType<VuePlanche["etatCamera"]>|null>(null);
   const [mode, setMode] = useState<Mode>("orbiter");
   const [sceneActive, setSceneActive] = useState<string | null>(null);
   const [points, setPoints] = useState<readonly Vec3[]>([]);
@@ -51,18 +55,6 @@ export function PageConsultation() {
   modeRef.current = mode;
   const pointsRef = useRef<readonly Vec3[]>([]);
   pointsRef.current = points;
-
-  useEffect(() => {
-    let annule = false;
-    lireConsultation(jeton)
-      .then((c) => {
-        const modele = lireModelePlanche(c.modele);
-        if (annule) return;
-        setEtat(modele ? { genre: "pret", nom: c.nom, creeLe: c.creeLe, mesure: c.mesure, modele } : { genre: "indisponible" });
-      })
-      .catch(() => { if (!annule) setEtat({ genre: "indisponible" }); });
-    return () => { annule = true; };
-  }, [jeton]);
 
   const modele = etat.genre === "pret" ? etat.modele : null;
   const geometrie = useMemo(() => (modele ? geometrieVisible(modele) : null), [modele]);
@@ -106,6 +98,21 @@ export function PageConsultation() {
     v.majSurcouche(vue, []);
   };
 
+  const reperer=(ids:string[])=>{
+    const v=vueRef.current;
+    if(!v||!modele)return;
+    if(!ids.length){
+      if(avant.current){v.appliquerScene(avant.current);v.majSurcouche(null,[]);v.rendre();avant.current=null;}
+      return;
+    }
+    const boite=boiteSourcesC5(modele,ids);
+    if(!boite)return;
+    avant.current??=v.etatCamera();
+    setMode("orbiter");setPoints([]);
+    v.cadrer(boite);
+    v.majSurcouche(null,ids);
+    v.rendre();
+  };
   const choisirMode = (m: Mode) => {
     setMode(m);
     setPoints([]);
@@ -150,7 +157,8 @@ export function PageConsultation() {
           </p>
         )}
       </div>
-      <DossierPublic key={jeton} modele={etat.modele} creeLe={etat.creeLe} />
+      {panneau}
+      <DossierPublic reperer={reperer} key={jeton} modele={etat.modele} creeLe={etat.creeLe} />
       <footer className="consultation-barre" role="toolbar">
         <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
         <button type="button" aria-pressed={mode === "mesurer"} disabled={!etat.mesure} title={etat.mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>

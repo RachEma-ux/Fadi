@@ -38,7 +38,17 @@ describe("Liens de consultation — /sandbox/consultations et /consultation/api"
     const p = await request(app).get(`/consultation/api/${jeton}`);
     expect(p.status).toBe(200);
     expect(p.headers["cache-control"]).toContain("no-store");
-    expect(p.body).toMatchObject({ nom: "Maison Rivaz", mesure: true });
+    expect(p.body).toMatchObject({ nom: "Maison Rivaz", mesure: true, copieJusqua: null });
+    const entree = { nom: "Copie", modele: m, mesure: false };
+    for (const dureeHeures of [0, -1, "1", 1e100]) {
+      expect((await a.post("/sandbox/consultations").send({ ...entree, dureeHeures })).body.champs).toEqual(["dureeHeures"]);
+    }
+    const copie = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 0.5 });
+    const hors = (await request(app).get("/consultation/api/" + copie.body.lien.jeton)).body;
+    expect(Date.parse(hors.copieJusqua) - Date.parse(hors.creeLe)).toBe(1800000);
+    const fin = await a.post("/sandbox/consultations").send({ ...entree, dureeHeures: 1000000, echeance: "2100-03-28" });
+    const plafonnee = (await request(app).get("/consultation/api/" + fin.body.lien.jeton)).body;
+    expect(plafonnee.copieJusqua).toBe("2100-03-28T22:00:00.000Z");
     expect(Object.keys(p.body.modele.racine.faces)).toHaveLength(1);
     // Révoqué : indisponible, sans dire pourquoi.
     const r = await a.post(`/sandbox/consultations/${jeton}/revoquer`).send({});

@@ -8722,10 +8722,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);
-      void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
+      const saisie = dossierC3.duree?.trim();
+      const dureeHeures = saisie ? Number(saisie.replace(",", ".")) : null;
+      if (saisie && (!/^\d+(?:[.,]\d+)?$/.test(saisie) || !Number.isFinite(dureeHeures) || !dureeHeures || dureeHeures <= 0)) {
+        setEnvoiLien(false);
+        return setErreurLien("Durée hors réseau invalide.");
+      }
+      void creerLien({ dureeHeures, nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
+          setDossierC3(x => ({...x,duree:""}));
           setNoteLien(t("planche.consultation.note.cree"));
         })
         .catch((e) => setErreurLien(messageErreurLien(e)))
@@ -18129,7 +18136,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "ifc-structure" && (
               <>
-              <EchangesC3 modele={hist.present.modele} exporter={disponibiliteCommandeIfc("exporter-ifc").disponible ? () => void executerIfc("exporter-ifc") : null} />
+              <EchangesC3 id={plancheCourante} modele={hist.present.modele} exporter={disponibiliteCommandeIfc("exporter-ifc").disponible ? () => void executerIfc("exporter-ifc") : null} />
               <PanneauIfcStructure
                 schema={schemaIfc}
                 onSchema={(x) => {

@@ -193,7 +193,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
   });
 
   it("le modèle de la Planche vient du paquet copié, jamais de l'original", () => {
-    const uses = sources.filter((f) => /\.tsx?$/.test(f)).flatMap((f) => imports(f)).filter((i) => i.startsWith("@parcours/"));
+    const k2 = join(RACINE, "planche", "planche-c3-c5-k2.ts");
+    expect(imports(k2)).toEqual(["@parcours/domain-model"]);
+    expect(code(k2)).toContain('import { FORMAT_K2, lireContratK2, UNITES_F11_K2, type ReferenceModele, type DroitsReferencesContrat } from "@parcours/domain-model";');
+    const uses = sources.filter((f) => f !== k2 && /\.tsx?$/.test(f)).flatMap((f) => imports(f)).filter((i) => i.startsWith("@parcours/"));
     expect(new Set(uses)).toEqual(new Set(["@parcours/sandbox-planche-model"]));
   });
 

@@ -1,4 +1,6 @@
 import { useEffect,useRef,useState } from "react";
+import { entreeOutil } from "@parcours/sandbox-planche-model";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
 import { apiAgentsPlanche,RefusAgents,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
@@ -41,11 +43,15 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
   // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
   const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
   const empreinte=p?.empreinte,id=p?.id;
+  const [masquee,masquer]=useState<string|null>(null);
+  const couche=!!p&&!p.indeterminee&&!raison&&p.demande.script===undefined&&
+    !!(p.bilan.crees.length||p.bilan.modifies.length||p.bilan.effaces.length);
+  const visible=couche&&masquee!==empreinte;
   useEffect(()=>{
-    if(p&&!raison&&p.demande.script===undefined)surbrillance(p);else surbrillance(null);
+    if(p&&visible)surbrillance(p);else surbrillance(null);
     return ()=>surbrillance(null);
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
-  },[id,empreinte,raison,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
+  },[id,empreinte,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
   const verifierIssue=async()=>{
     if(!p||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
@@ -74,6 +80,16 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
     }}>{x.demande.proposition.nom}</button>)}
     {p&&<article data-planche-agent-proposition-choisie={p.id}>
       <h4>{p.demande.proposition.nom}</h4>
+      <section className="c3-dossier" data-c5-couche>
+        <button type="button" disabled={!couche} aria-pressed={visible} onClick={()=>masquer(visible?p.empreinte:null)}>
+          <Pictogramme picto={entreeOutil("intersection").pictogramme}/>{visible?"Masquer la couche proposée":"Afficher la couche proposée"}
+        </button>
+        <label>Ensemble indépendant<select disabled><option>Aucun ensemble vérifié</option></select></label>
+        <p>Une opération indivisible reste entière. Si le dessin a changé, vérifiez de nouveau la proposition avant toute décision.</p>
+        <p>Décision partielle non disponible côté serveur</p>
+        <button type="button" disabled>Accepter la sélection vérifiée</button>
+        <button type="button" disabled>Refuser la sélection</button>
+      </section>
       <p>{p.nomJeton} : {p.demande.demande}</p>
       <p>{t("planche.agents.proposition.version",{version:String(p.demande.versionBase)})}</p>
       <p>{t(`planche.agents.proposition.portee.${p.demande.portee.genre}`)} :
@@ -83,7 +99,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       </details>
       {p.demande.script!==undefined?<pre data-planche-agent-script tabIndex={0} aria-label={t("planche.agents.script.source")}>{p.demande.script}</pre>:<dl>{(["crees","modifies","effaces"] as const).map(k=>
         <div key={k}><dt>{t(`planche.agents.proposition.${k}`)} : {p.bilan[k].length}</dt>
-        <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!!raison} key={id} onClick={()=>surbrillance(p,id)}>{id}</button>)}</dd></div>)}
+        <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!visible} key={id} onClick={()=>surbrillance(p,id)}>{id}</button>)}</dd></div>)}
       </dl>}
       {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
