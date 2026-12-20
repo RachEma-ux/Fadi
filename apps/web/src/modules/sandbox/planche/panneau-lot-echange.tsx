@@ -37,6 +37,7 @@ export function PanneauLotEchange({
   disponibilite,
   erreur,
   note,
+  emission,
 }: {
   jeux: readonly { readonly id: string; readonly nom: string }[];
   jeuChoisi: string;
@@ -53,6 +54,7 @@ export function PanneauLotEchange({
   disponibilite: (id: IdCommandeLot) => Disponibilite;
   erreur: string | null;
   note: string | null;
+  emission?: React.ReactNode;
 }) {
   const c = COMMANDES_LOT.find((x) => x.id === "emettre-lot")!;
   const d = disponibilite("emettre-lot");
@@ -98,6 +100,7 @@ export function PanneauLotEchange({
       </div>
       {erreur && <p className="planche-message" role="alert" data-planche-lot-erreur>{erreur}</p>}
       {note && <p className="inspecteur-aide" data-planche-lot-note>{note}</p>}
+      {emission}
       <p className="planche-statut-titre"><b>{t("planche.lot.registre")}</b></p>
       {registre.length === 0 ? (
         <p className="inspecteur-aide" data-planche-lot-registre-vide>{t("planche.lot.registre.vide")}</p>
