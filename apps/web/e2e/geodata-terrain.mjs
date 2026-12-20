@@ -146,6 +146,10 @@ check("jeux publiés : le plus fin d'abord, choisi par défaut", ordre.join(",")
 const etiquettes = await page.locator("[data-gd-terrain-etiquette]").allTextContents();
 check("étiquette « test seulement » toujours affichée avec chaque jeu et dans « Sources et précision »", etiquettes.length >= 3 && etiquettes.every((t) => t.includes("test seulement")), `${etiquettes.length}`);
 check("Sources et précision : référence verticale, RMSEz / P95, pas, attribution", /Référence fictive de test \(EPSG:5728\)/.test(await page.locator("[data-gd-terrain-rubrique-sources]").textContent()) && /RMSEz 0,080 m · P95 0,150 m · 40 points/.test(await page.locator("[data-gd-terrain-rubrique-sources]").textContent()));
+check("G09 : version et unité publiées sans inventer une couverture de zone",
+  (await page.locator("[data-gd-terrain-controle-version]").textContent()) === "ter-test-a" &&
+  (await page.locator("[data-gd-terrain-controle-unite]").textContent()) === "m" &&
+  (await page.locator("[data-gd-terrain-controle-couverture]").textContent()) === "Non évaluée pour la zone");
 await page.waitForTimeout(1500);
 check("couche Altitude : tuiles demandées pour la version choisie", appels.some((a) => /\/tuiles\/ter-test-a\/altitude\/\d+\/\d+\/\d+/.test(a)), appels.filter((a) => a.includes("tuiles")).slice(0, 2).join(" "));
 await page.waitForFunction(() => /vue courante/.test(document.querySelector("[data-gd-terrain-portee]")?.textContent ?? ""));
@@ -217,6 +221,7 @@ const corps = appels.find((a) => a.startsWith("POST /geodata/api/terrain/profil"
 check("profil : ligne envoyée au service", !!corps);
 check("profil : lacune grisée (jamais comblée), raccords entre jeux, segment interpolé en pointillé", (await page.locator("[data-gd-profil-lacune]").count()) === 1 && (await page.locator("[data-gd-profil-transition]").count()) === 2 && (await page.locator("[data-gd-profil-segment='interpole']").count()) >= 1 && (await page.locator("[data-gd-profil-segment='natif']").count()) >= 2);
 check("profil : lacunes listées et raccords nommés", /450 m – 550 m/.test(await page.locator("[data-gd-profil-lacunes]").textContent()) && /Jeu synthétique A/.test(await page.locator("[data-gd-profil-raccords]").textContent()));
+check("G09 : bilan d'échantillonnage distinct de la précision du profil", (await page.locator("[data-gd-profil-natifs]").textContent()) === "26" && (await page.locator("[data-gd-profil-interpoles]").textContent()) === "10" && (await page.locator("[data-gd-profil-sans-altitude]").textContent()) === "5");
 await page.screenshot({ path: join(OUT, "03-profil.png") });
 
 // ——— Point hors couverture : jamais chiffré ———
@@ -385,6 +390,7 @@ const textes = await en.evaluate(() => {
 const residus = [...new Set(textes.filter((t) => FR.test(t)))];
 writeFileSync(join(OUT, "residus-anglais.txt"), residus.join("\n"));
 check("interface anglaise : panneau Terrain, bouton Terrain et barre d'outils sans résidu français", residus.length === 0, residus.slice(0, 8).join(" | "));
+check("G09 : contrôle du profil traduit", /Profile quality check/.test(await en.locator("[data-gd-profil-controle] h4").textContent()));
 check("interface anglaise : titres anglais (Terrain profile, Sources and accuracy)", /Terrain profile/.test(await en.locator("[data-gd-terrain-profil-resultat] h3").textContent()) && /Sources and accuracy/.test(await en.locator("[data-gd-terrain-rubrique-sources] h3").textContent()));
 await en.screenshot({ path: join(OUT, "04-anglais.png") });
 // Fond mondial en anglais (TER-09) : messages de zoom minimal et d'accès à la demande traduits.

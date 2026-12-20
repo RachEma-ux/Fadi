@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProfilRecu, SourceTerrainRecue } from "./client";
 import {
-  decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
+  bilanControleProfil, decimalesPour, empriseGeometrie, jeuPourVue, messageCouverture, equidistancesProposees, formaterAltitude, graduations, intersectionEmprises, lignesSource, longueurApprochee, nombreFr,
   pasProfil, porteeLegende, precisionSupportee, resumeSource, texteReference, traceProfil,
 } from "./terrain-ops";
 
@@ -131,5 +131,21 @@ describe("terrain : fond mondial à la demande (TER-09)", () => {
     expect(resumeSource(source({ titre: "GEDTM30 v1.2 — MNT, fond mondial lu à la demande", niveau: "mondial", pas: { metres: 30.9, declare: { valeur: 1, unite: "arcsec" } } }))).toBe("GEDTM30 v1.2 · 31 m · précision de plusieurs mètres");
     expect(resumeSource(source({ qualite: { etat: "conforme", rmsez: 0.08, p95: 0.15, n: 40 } }))).toBe("Jeu synthétique · 0,25 m · précision mesurée 0,08 m");
     expect(resumeSource(source())).toBe("Jeu synthétique · 0,25 m · précision non évaluée");
+  });
+});
+
+describe("G09 : contrôle du profil reçu", () => {
+  const point = (altitude: number | null, interpolee = false): ProfilRecu["points"][number] =>
+    ({ chainage: 0, lon: 0, lat: 0, altitude, source: "v1", interpolee });
+
+  it("distingue altitude zéro, interpolation et lacune, sans extrapoler la couverture", () => {
+    expect(bilanControleProfil([point(0), point(4, true), point(null, true), point(Number.NaN)])).toEqual({
+      natifs: 1, interpoles: 1, sansAltitude: 2,
+    });
+  });
+
+  it("une série vide est non évaluée ; des points tous sans valeur sont des lacunes observées", () => {
+    expect(bilanControleProfil([])).toBeNull();
+    expect(bilanControleProfil([point(null)])).toEqual({ natifs: 0, interpoles: 0, sansAltitude: 1 });
   });
 });

@@ -3,6 +3,7 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useState } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
 import { api, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
@@ -272,6 +273,7 @@ function RubriqueIndicateursContenu(p: RubriqueIndicateurs) {
 
 export function PanneauCouches(p: {
   composition: Composition; couches: Map<string, CoucheRecue>; disponibilite: Record<string, Disponibilite>;
+  rangement?: RangementCatalogue | undefined;
   /** État d'affichage de chaque couche visible dans la vue (P3-4). */
   etats?: ReadonlyMap<string, "chargement" | "vide" | "ok">;
   /** Couches dont les tuiles sont refusées par le serveur (P2) : état « refusée », la carte reste utilisable. */
@@ -285,11 +287,27 @@ export function PanneauCouches(p: {
   /** Coloration selon l'indicateur actif (D-GD-55) : couches où elle est coupée. */
   colorationsCoupees?: ReadonlySet<string>; onColorerIndicateur?(id: string, colorer: boolean): void;
 }) {
+  const [groupeActif, choisirGroupe] = useState("");
   if (!p.composition.couches.length) return <p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p>;
   const ordre = [...p.composition.couches].reverse();
+  const groupes = groupesComposition(p.composition, p.couches, p.rangement);
+  const courant = groupes.find((g) => g.id === groupeActif);
+  const selection = courant ? new Set(courant.coucheIds) : null;
   return (
+    <>
+    {p.rangement ? (
+      <label className="gd-champ">Filtrer par groupe
+        <select value={courant ? `cat:${courant.id}` : ""} data-gd-groupe-composition onChange={(e) => choisirGroupe(e.target.value.slice(4))}>
+          <option value="">Toutes les couches</option>
+          {groupes.map((g) => <option key={g.id} value={`cat:${g.id}`} translate="no">{g.libelle} ({g.coucheIds.length})</option>)}
+        </select>
+      </label>
+    ) : <p className="gd-discret" role="status">Rangement des couches non évalué</p>}
+    {courant && <p className="gd-discret">L’ordre des couches reste celui de toute la carte.</p>}
     <ol className="gd-liste" data-gd-couches>
       {ordre.map((k, i) => {
+        if (selection && !selection.has(k.coucheId)) return null;
+
         const c = p.couches.get(k.coucheId);
         const d = p.disponibilite[k.coucheId];
         const indispo = d && d.etat !== "disponible";
@@ -298,6 +316,11 @@ export function PanneauCouches(p: {
             <div className="gd-ligne-titre">
               <label className="gd-case"><input type="checkbox" checked={k.visible} onChange={() => p.onVisibilite(k.coucheId)} /><span translate="no">{c?.titre ?? k.coucheId}</span></label>{c && <BadgeProvisoire version={c.version} />}
             </div>
+            <p className="gd-discret">
+              <span>Version enregistrée</span>{": "} <span translate="no" data-gd-version-composition>{k.versionId}</span>
+              {c?.version.source.titre && <> · <span translate="no">{c.version.source.titre}</span></>}
+            </p>
+            {k.filtre && <p className="gd-discret" data-gd-filtre-composition>Filtre actif</p>}
             {indispo && <p role="status" className="gd-alerte" data-gd-indisponible>{d.motif}</p>}
             {k.visible && p.refusees?.has(k.coucheId) && <p className="gd-alerte" role="status" data-gd-etat-couche="refusee">Tuiles refusées par le serveur : couche inaccessible.</p>}
             {k.visible && p.etats?.get(k.coucheId) === "chargement" && <p className="gd-discret" role="status" data-gd-etat-couche="chargement">Chargement…</p>}
@@ -341,6 +364,7 @@ export function PanneauCouches(p: {
         );
       })}
     </ol>
+    </>
   );
 }
 
