@@ -1,0 +1,177 @@
+name: Mesure validate sur runner lourd (temporaire)
+on:
+  push:
+    branches: [claude/project-thread-0hs8x4-mesure]
+permissions:
+  contents: read
+env:
+  NODE_OPTIONS: '--max-old-space-size=4096'
+jobs:
+  validate:
+    # Exceptions bornées sans base réelle : branches exactes listées ; condition avant création des services.
+    runs-on: fadi-lourd
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      # app.test.ts registers one user per authorization scenario against a
+      # single shared Express app (one in-memory rate limiter for the whole
+      # file) — see apps/api/.env.test.example for the full explanation.
+      AUTH_RATE_LIMIT: "2000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # EX-101 : le contrôle des régressions pertinentes compare le diff de la PR à sa base.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      # TR-EX-101 : une modification de Worker / registre / géométrie / projection est rattachée à ses tests pertinents ;
+      # tout affaiblissement d'assertion (skip, only, matcher plus faible, précision abaissée, test retiré) est refusé.
+      - name: Régressions pertinentes (EX-101) — tests rattachés aux Workers / registre / géométrie / projections modifiés, affaiblissement d'assertion refusé
+        if: ${{ github.event_name == 'pull_request' }}
+        run: npx tsx apps/api/src/testing/regressions-pertinentes.cli.ts --base "origin/${{ github.base_ref }}"
+      - run: npm run db:migrate
+      # BD-2 (chantier base-donnees) : montée de version du schéma — schéma de la branche cible, puis migrations du HEAD
+      # deux fois (la seconde n'applique rien), schema_migrations complet, aucun index invalide. Base jetable du job.
+      - name: Migrations versionnées — montée de version depuis la branche cible
+        env:
+          MIGRATION_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+        run: node scripts/validation/migration-montee-version.mjs
+      # Chantier bases-de-donnees (BD-5) : seconde application (verrou consultatif, journal admin.schema_applications), puis
+      # contrôle des contraintes NOT VALID sur les lignes présentes, en transactions annulées (rien n'est modifié).
+      - name: Base — seconde migration journalisée et contraintes NOT VALID respectées
+        run: |
+          npm run db:migrate
+          npm run db:verifier-contraintes -w apps/api
+      # Gestion des comptes (#253, phase 1) : init.sql rejoué deux fois, défauts des comptes historiques, contraintes
+      # CHECK, journal d'audit append-only, conversion des sessions — transactions annulées, base du job seulement.
+      - name: Schéma Gestion des comptes — idempotence, contraintes, audit append-only
+        run: node scripts/validation/users-migration-check.mjs
+      # Organisations, participation et revue externe (#262, phases 1 à 3 et lot OP-PONT) : retrait du pont op_sync_access
+      # sur une base antérieure simulée (reprise sans perte, accès effectifs identiques, vue de compatibilité
+      # `project_members` identique à l'ancienne table, plus aucun déclencheur), vue en lecture seule, contraintes, droits
+      # fadi_app ; vue `project_effective_access` (seule source de l'accès), contact / suspension / fin / sans rôle sans
+      # droit — transactions annulées, base du job seulement.
+      - name: Schéma participations — retrait du pont, reprise sans perte, vue de compatibilité, contraintes, bascule de l'accès
+        run: node scripts/validation/participations-migration-check.mjs
+      # Phase 5 (espace d'organisation) : adhésions, groupes, gabarits immuables, mandats, finalité d'invitation
+      # `organization_membership`, déclencheurs de départ et de clôture, aucun droit de projet — transactions annulées.
+      - name: Schéma organisations — adhésions, groupes, gabarits, mandats, invitations, aucun droit de projet
+        run: node scripts/validation/organisations-migration-check.mjs
+      # Phase 4 (revue externe) : paquets figés au partage (déclencheurs de gel et d'anti-suppression), affectations,
+      # constats immuables, audience `revue` liée à son paquet, finalité `review_package` dans le bloc unique des
+      # finalités, participation « revue seule » sans accès au projet, droits fadi_app — transactions annulées.
+      - name: Schéma revue externe — paquets figés, affectations, constats, invitations review_package, aucun accès au projet
+        run: node scripts/validation/revues-migration-check.mjs
+      # Phase 6 (runbook de déploiement, § 6) : contrôle après déploiement en LECTURE SEULE (transaction READ ONLY, sonde
+      # d'écriture refusée 25006) — reprise sans perte d'accès, pont op_sync_access retiré (lot OP-PONT), accès effectifs
+      # identiques à l'instantané, participations, paquets figés,
+      # organisations, journal sans adresse, droits D-7 ; instantané avant / après comparé sur la base du job.
+      - name: Contrôle après déploiement organisations-participation — lecture seule, aucune perte d'accès
+        run: |
+          node scripts/validation/organisations-participation-post-deploiement.mjs --instantane "$RUNNER_TEMP/op-acces.json"
+          node scripts/validation/organisations-participation-post-deploiement.mjs --reference "$RUNNER_TEMP/op-acces.json"
+      - name: Tests des paquets purs et du web
+        run: npm run test --workspace=@parcours/core-geometry --workspace=@parcours/domain-model --workspace=@parcours/atelier-model --workspace=@parcours/planche-model --workspace=@parcours/sandbox-planche-model --workspace=@parcours/geodata-model --workspace=@parcours/geometry-exact --workspace=@fadi/web
+      - name: Garde DB-1/2 — tests simulés sans base
+        run: npm run test:db-guard
+      # DB-3 (#157, accord du maître d'ouvrage du 22 octobre 2026) : avec la clé de signature (secret
+      # FADI_TEST_DB_SIGNING_KEY, dont la clé publique est enrôlée dans le registre relu approved-test-authorities.ts),
+      # la base PostGIS jetable de ce job est préparée et attestée (scripts/db3/preparer-base-test.mjs), et TOUTES les
+      # suites API y tournent derrière la garde. Sans le secret (PR d'un fork, clé non installée), la garde reste
+      # fermée : le contrôle historique exige que seule la liste fermée soit refusée, par la garde seule.
+      # Terrain TER-03 (TER-D6) : les tests du travailleur exigent GDAL ; installé ici (Ubuntu 24.04 : GDAL 3.8.4), le
+      # travailleur de préproduction épingle Debian bookworm 3.6.2 (essai dans le job image).
+      - name: GDAL pour les tests du travailleur terrain
+        run: |
+          # Sources Ubuntu seules (dépôts tiers du runner refusés en 403 le 27.11.2026, voir l'installation de Chromium).
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gdal-bin && gdalinfo --version
+      - name: Tests API — sur base jetable attestée (DB-3), sinon suites DB-3 déclarées non exécutées
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+        run: |
+          node --test scripts/check-api-tests-db3.test.mjs
+          if [ -n "$FADI_TEST_DB_SIGNING_KEY" ]; then
+            DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test DB3_KEY_ID=fadi-ci-db3 \
+              DB3_RUN_ID="${{ github.run_id }}-${{ github.run_attempt }}" DB3_COMMIT_SHA="${{ github.sha }}" \
+              DB3_SORTIE="$RUNNER_TEMP/db3" node scripts/db3/preparer-base-test.mjs
+            echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+            set -a; . "$RUNNER_TEMP/db3/env"; set +a
+            unset FADI_TEST_DB_SIGNING_KEY
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
+            node scripts/check-api-tests-db3.mjs --db3-actif api-vitest.json
+          else
+            echo "DB-3 non exécuté : secret FADI_TEST_DB_SIGNING_KEY absent (PR d'un fork, ou clé non installée)."
+            npx --workspace=@fadi/api vitest run --reporter=default --reporter=json --outputFile=../../api-vitest.json || true
+            node scripts/check-api-tests-db3.mjs api-vitest.json
+          fi
+      - run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+      # Licence et provenance du noyau exact (TR-EX-096, D-177) vérifiées sur l'artefact distribué (apps/web/dist).
+      - name: Licence et provenance du noyau exact distribué (TR-EX-096) — binaire non modifié, version, LGPL-2.1, notice, chargement séparé
+        run: node apps/web/scripts/controle-licence-occt.mjs apps/web/dist
+      # Le build échoue déjà sur un découpage non conforme (vite.config.ts) ; cette étape en affiche le verdict.
+      - name: Découpage des bundles (B.3-06) — carte des morceaux du build
+        run: |
+          node -e "const c=require('./apps/web/dist/chargement.json'); for (const [id, m] of Object.entries(c.moteurs)) console.log(id, m.propres.length, 'fichier(s) propre(s),', m.taille, 'octets'); console.log(JSON.stringify(c.verification)); process.exit(c.verification.ok ? 0 : 1)"
+      # Corpus IFC (lot 6, D-006 : conformité testée, jamais « certifiée ») : petit modèle comparé à sa référence,
+      # P.118 exporté, puis relu par web-ifc, importé en représentations et réexporté ; chaque fichier validé par
+      # IfcOpenShell (schéma IFC4X3_ADD2, règles EXPRESS, effectifs, géométrie d'un échantillon).
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ifcopenshell==0.9.0 pytest
+      - name: Corpus IFC validé par IfcOpenShell (apps/api/test-corpus/ifc/)
+        run: |
+          npx --workspace=@fadi/api tsx test-corpus/ifc/generer.ts ../../ifc-sortie
+          npx --workspace=@fadi/api tsx test-corpus/ifc/generer-studio.ts ../../ifc-sortie
+          for f in petit p118 p118-reimporte studio; do python3 apps/api/test-corpus/ifc/valider.py ifc-sortie/$f.ifc ifc-sortie/$f.attendus.json; done
+          # Propriétés déclarées de Studio (E.1-01) relues : jeu Fadi_ProprietesDeclarees, types, valeurs, descriptions.
+          python3 apps/api/test-corpus/ifc/valider-proprietes.py ifc-sortie/studio.ifc ifc-sortie/studio.proprietes.json
+
+  # Scénario Playwright de bout en bout (apps/web/e2e/parcours-scenario.mjs) :
+  # le parcours complet sur P.118 — import, 21 étapes, Atelier, parcelle,
+  # Harmonie, bibliothèque, liaisons, documents, collaboration, hors-ligne,
+  # partage — contre l'API construite, qui sert elle-même le build de l'application (mode de production).
+  # Les captures (docs/migration/captures/webapp/) sont publiées en artefact.
+  #
+  # Tranches parallèles (#166) : chaque tranche a son propre PostGIS, sa migration, son build et son API ; chaque
+  # recette ne tourne que dans sa tranche (`if: matrix.shard == …`), dans l'ordre relatif d'origine. Chaque recette
+  # crée son compte et importe elle-même l'exemple P.118 ; la seule dépendance d'état est la sauvegarde / restauration,
+  # qui reste dans la tranche du scénario, après lui. Répartition par durées mesurées (run 39159805146, ≈ 7 min par
+  # tranche) : parcours (accueils, scénario, Studio, restauration), complements (GeoData, Studio), organisations (comptes,
+  # collaboration, organisations-participation, simulation de migration ; séparée de complements le 25 octobre 2026 —
+  # run 40192137528), atelier (Atelier P1, interface anglaise, barre), planche et planche-suite (recettes Planche), p2
+  # (P2-0 à P2-8, Planche lot 7, boutons, détachée, barres d'outils).
+  # Rééquilibrage du 6 décembre 2026 (sept tranches, aucun job ajouté) : la tranche planche durait 31 à 38 min pour un
+  # délai de 40 min. D'après la médiane des durées par recette de sept runs verts (47642229560 à 47673306647),
+  # atelier-complements passe dans atelier et 24 recettes Planche passent dans les tranches légères (≈ 18 min de recettes
+  # par tranche, complements ≈ 15). Restent en place : les recettes de parcours, complements et organisations (ordre
+  # interne), les étapes à plusieurs commandes et les recettes qui laissent un état visible de tous les comptes
+  # (extensions déposées en base, dont une active par défaut ; bibliothèque, matières, textures, classification et
+  # exigences d'un administrateur). Une recette déplacée ne passe jamais après un de ces états qu'elle ne voyait pas
+  # dans son ancienne tranche. Une recette ajoutée va dans la tranche la plus légère, en respectant cette règle.
+  # Le job agrégé `e2e` garde le nom du contrôle requis.
