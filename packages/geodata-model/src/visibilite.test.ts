@@ -171,7 +171,7 @@ describe("G14 · contacts ponctuels", () => {
     }
   });
 
-  it.each([0, 5e-10])("ignore un bloc extérieur à %s m du disque même sans hauteur", ecart => {
+  it.each([0, 5e-10, -5e-10, 1e-6])("ignore un bloc dans la bande ou hors du disque à %s m même sans hauteur", ecart => {
     const bloc = boite("bord", 5 + ecart, -1, 6 + ecart, 1);
     for (const v of [bloc, { ...bloc, haut: null }]) {
       expect(isovisteHorizontale(scene(v), 5, 8)).toEqual(isovisteHorizontale(scene(), 5, 8));
@@ -179,9 +179,37 @@ describe("G14 · contacts ponctuels", () => {
     }
   });
 
-  it("garde une lacune pénétrant de moins d’un nanomètre dans le disque", () => {
-    const v = { ...boite("bord", 5 - 5e-10, -1, 6, 1), haut: null };
+  it("garde une lacune pénétrant au-delà de la bande dans le disque", () => {
+    const v = { ...boite("bord", 5 - 1e-8, -1, 6, 1), haut: null };
     expect(isovisteHorizontale(scene(v), 5, 8).valeur).toBeNull();
     expect(fractionCielVisible(scene(v), 5, 8).valeur).toBeNull();
   });
+});
+
+describe("G14 · tolérance locale commune", () => {
+  it.each([0, 10000, 300000, 1500000])("stabilise les contacts rasants et les longues faces à l’origine %s", t => {
+    for (const a of [2 * Math.PI / 100, 798 * Math.PI / 5000, ...Array.from({ length: 72 }, (_, i) => i * Math.PI / 36)]) {
+      const q = (x: number, y: number) => p(t + x * Math.cos(a) - y * Math.sin(a), t + x * Math.sin(a) + y * Math.cos(a));
+      const rotation = (v: VolumeG14) => ({ ...v, contour: v.contour.map(({ x, y }) => q(x, y)) });
+      const s = (...vs: VolumeG14[]) => ({ ...scene(...vs.map(rotation)), observateur: q(0, 0) });
+      const mur = s(boite("rasant", 0.1, 4, 1.1, 6));
+      expect(ligneDeVisee(mur, q(0.1, 5)).valeur?.libre).toBe(true);
+      expect(ligneDeVisee(mur, q(0.1 - 1e-6, 5)).valeur?.libre).toBe(true);
+      expect(ligneDeVisee(mur, q(0.1 + 1e-6, 5)).valeur?.obstacle).toBe("rasant");
+      const bloc = boite("long", 5, -100, 6, 150);
+      const bord = { ...bloc, haut: null };
+      for (const v of [bloc, bord]) {
+        expect(isovisteHorizontale(s(v), 5, 8)).toEqual(isovisteHorizontale(s(), 5, 8));
+        expect(fractionCielVisible(s(ecran, v), 5, 8)).toEqual(fractionCielVisible(s(ecran), 5, 8));
+      }
+      const interieur = { ...boite("long", 5 - 1e-6, -100, 6, 150), haut: null };
+      expect(isovisteHorizontale(s(interieur), 5, 8).valeur).toBeNull();
+      expect(fractionCielVisible(s(interieur), 5, 8).valeur).toBeNull();
+    }
+  });
+});
+
+it("déclare la même tolérance métrique pour une même longueur", () => {
+  for (const r of [ligneDeVisee(scene(), p(3, 4)), isovisteHorizontale(scene(), 5, 8), fractionCielVisible(scene(), 5, 8)])
+    expect(r).toMatchObject({ provenance: { epsilonM: 5e-9 } });
 });
