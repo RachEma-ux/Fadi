@@ -3,7 +3,7 @@
  * commentaire), SVG du plan affiché, CSV des quantités, modèle JSON, PNG de la vue 3D. Chaque export est téléchargé
  * ET enregistré au catalogue des documents (niveau, vue et révision stampés par le serveur).
  */
-import { atelierIfcProduitsBcf, vues3D, type PreuveAtelierBcf, type SourceBcfAtelier, csvQuantites, dxfNiveau, exporterBcf, zipStocke, type ModeleAtelier } from "@parcours/atelier-model";
+import { atelierIfcAncragesBcf, vues3D, type PreuveAtelierBcf, type SourceBcfAtelier, csvQuantites, dxfNiveau, exporterBcf, zipStocke, type ModeleAtelier } from "@parcours/atelier-model";
 import { CHAMP_DE_VISION_DEG } from "./vue3d/camera";
 import { api } from "../../../lib/api";
 
@@ -82,7 +82,7 @@ export async function exporter(type: TypeExport, contexte: { projectId: string; 
         for (const revision of demandes) {
           const lu = await api.getAtelierModelARevision(contexte.projectId, revision).catch(() => null);
           if (!lu || lu.revision !== revision || lu.nativeId !== incarnation) continue;
-          preuves.push({ source: { flux: "atelier", projet: contexte.projectId, modele: incarnation, revision }, produits: atelierIfcProduitsBcf(lu.modele, {
+          preuves.push({ source: { flux: "atelier", projet: contexte.projectId, modele: incarnation, revision }, ...atelierIfcAncragesBcf(lu.modele, {
             projet: { id: contexte.projectId, nom: contexte.code, code: contexte.code }, revision, horodatage: new Date(0).toISOString(),
           }) });
         }

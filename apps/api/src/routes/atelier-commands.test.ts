@@ -1084,6 +1084,58 @@ describe("LOD-5 · réouverture native BCF en DB-3", () => {
     expect(historique.body.modele).toEqual(modele);
   });
 
+  it("Q07-b P.118 : révision privée relue, liaison BCF conservée et écriture interdite au lecteur", async () => {
+    const { appliquerLot, atelierIfcAncragesBcf, exporterBcf, importerBcf, vues3D } = await import("@parcours/atelier-model");
+    const auteur = await registerAndLogin("q07b-auteur@example.com");
+    const lecteur = await registerAndLogin("q07b-lecteur@example.com");
+    const importe = await auteur.post("/examples/p118-exemple-complet/import");
+    expect(importe.status).toBe(201);
+    expect(importe.body.exampleMode).toBe("reference");
+    const original = `/projects/${importe.body.id}/atelier/model`;
+    const originalAvant = (await auteur.get(original)).body;
+    const cree = await auteur.post(`/projects/${importe.body.id}/copies`).send({ name: "Q07-b · copie privée" });
+    expect(cree.status).toBe(201);
+    const pid = cree.body.id as string;
+    // La réponse de création de copie ne porte que id, code et nom : le mode se lit sur le projet.
+    expect((await auteur.get(`/projects/${pid}`)).body.exampleMode).toBe("editable");
+    const base = `/projects/${pid}/atelier`;
+    expect((await partager(auteur, pid, "q07b-lecteur@example.com", "lecteur")).status).toBe(201);
+    const r1 = await auteur.get(`${base}/model?revision=1`);
+    expect(r1.status).toBe(200);
+    expect(r1.body.revision).toBe(1);
+    const { modele, nativeId } = r1.body;
+    expect(modele.objets).toEqual(originalAvant.modele.objets);
+    const source = { flux: "atelier" as const, projet: pid, modele: nativeId, revision: 1 };
+    const projet = { id: pid, nom: cree.body.name as string, code: cree.body.code as string };
+    const horodatage = "2026-12-20T00:00:00.000Z";
+    const preuve = { source, ...atelierIfcAncragesBcf(modele, { projet, revision: 1, horodatage }) };
+    const mur = "EX118-rdc-W-009", ne = "EX118-rdc-EXT-0";
+    expect(preuve.produits.has(mur)).toBe(true);
+    expect(preuve.produits.has(ne)).toBe(false);
+    const camera = { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } };
+    const vueLocale = appliquerLot(modele, { requestId: "q07b-source", baseRevision: 1, contract: CONTRAT, label: "Q07-b",
+      commands: [{ type: "vue3d.enregistrer", params: {
+        id: "q07b-source", nom: "Revue P.118", camera, liaisonBcf: { source, objets: [mur] },
+      } }],
+    }).etat;
+    const bcf = exporterBcf(vueLocale, { projet, horodatage, auteur: "Recette", champDeVision: 45, preuves: [preuve] }).fichiers;
+    const vue = importerBcf(bcf, 10, [preuve]).vues[0]!;
+    expect(vue).toMatchObject({ camera, liaisonBcf: { objets: [mur], source } });
+    expect(importerBcf(bcf, 10, [{ ...preuve, source: { ...source, revision: 2 } }]).vues[0]?.liaisonBcf?.objets).toEqual([]);
+    const commande = enveloppe("q07b-reprise", 1, [{ type: "vue3d.enregistrer", params: {
+      id: "q07b-reprise", nom: vue.nom, camera: vue.camera, liaisonBcf: vue.liaisonBcf,
+    } }]);
+    expect((await lecteur.post(`${base}/commands`).send(commande)).status).toBe(403);
+    expect((await auteur.get(`${base}/model`)).body.revision).toBe(1);
+    expect((await auteur.post(`${base}/commands`).send(commande)).status).toBe(200);
+    const relu = await auteur.get(`${base}/model`);
+    expect(relu.body.revision).toBe(2);
+    expect(relu.body.modele.objets).toEqual(modele.objets);
+    expect(vues3D(relu.body.modele).find(v => v.id === "q07b-reprise")?.params.liaisonBcf).toEqual(vue.liaisonBcf);
+    expect((await auteur.get(`${base}/model?revision=1`)).body.modele).toEqual(modele);
+    expect((await auteur.get(original)).body).toEqual(originalAvant);
+  }, 120_000);
+
   it("Studio : le sujet BCF ancre object_ids et revision_id sur le produit exact, jamais après changement de tête", async () => {
     const { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioLireBcf, studioSujetsBcf } = await import("@parcours/atelier-model");
     const client = await registerAndLogin("lod5-studio@example.com");
