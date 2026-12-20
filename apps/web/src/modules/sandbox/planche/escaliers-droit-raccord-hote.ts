@@ -28,7 +28,16 @@ export async function empreinteEscaliersActifs(p: PaquetExtension): Promise<stri
   }
 }
 
-export type ApercuConfirmationEscalier = Readonly<{ faces: FacesApercuEscalier; courant: () => boolean }>;
+export type PlanFouleeEscalier = Readonly<{
+  marches: readonly (readonly (readonly [number, number])[])[];
+  ligne: readonly (readonly [number, number])[];
+  angleRad: number;
+}>;
+export type ApercuConfirmationEscalier = Readonly<{
+  faces: FacesApercuEscalier;
+  courant: () => boolean;
+  planFoulee?: PlanFouleeEscalier;
+}>;
 
 export type ContextePose = {
   paquet: PaquetExtension; canalOfficiel: object; donnees: unknown; langue: string; lire: () => EtatHote;

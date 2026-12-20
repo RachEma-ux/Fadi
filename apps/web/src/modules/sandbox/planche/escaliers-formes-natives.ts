@@ -117,12 +117,16 @@ export async function poserOuModifierFormeNative(o: ContextePose & { selection: 
   const matiere=champ("matiere");
   const q=c.preparerEtudeV2({pose,parametres,natif:true,...(matiere?{matiere}:{}),...(sourceCourbe?{sourceCourbe}:{}),...(avant?{edition:{id:avant.id,signature:avant.signature}}:{})});
   if(!q)return refus(t("Implantation ou réédition refusée. Vérifiez les niveaux, la pose et les références.","Placement or edit declined. Check levels, placement and references."));
+  const { surfaces, ligneFouleeM } = calcul.conception;
+  const planFoulee = ligneFouleeM ? {
+    ligne: ligneFouleeM, marches: surfaces.map(s => s.contourM), angleRad: pose.angleRad,
+  } : undefined;
   const fmt=new Intl.NumberFormat(o.langue==="en"?"en":"fr",{maximumFractionDigits:3});
   try{
     const v=await o.dialoguer({titre:edition?t("Confirmer la réédition native","Confirm native edit"):t("Confirmer l’escalier natif","Confirm native stair"),
       champs:[{id:"confirme",genre:"case",libelle:edition?t("Appliquer à cet objet","Apply to this object"):t("Poser dans la Planche","Place in Planche"),valeur:false}]},
       [q.depart+" / "+q.arrivee,t("Hauteur à franchir","Rise")+": "+fmt.format(q.hauteur)+" m",
-        t("Giron sur foulée","Going on walking line")+": "+fmt.format(calcul.conception.gironFouleeM??parametres.gironM)+" m"],{faces:q.faces,courant});
+        t("Giron sur foulée","Going on walking line")+": "+fmt.format(calcul.conception.gironFouleeM??parametres.gironM)+" m"],{faces:q.faces,courant,...(planFoulee ? { planFoulee } : {})});
     if(!v)return {ok:true,resultat:{annule:true}};
     if(v.confirme!==true)return refus(t("Cochez la confirmation explicite.","Confirm explicitly."));
     if(!courant()||await o.lirePreuve()!==empreinte||!courant()||!c.confirmer(q.confirmation).ok)return contexte();

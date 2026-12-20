@@ -1,3 +1,4 @@
+import { PlanFoulee } from "./plan-foulee-escalier";
 import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote";
 import type { ImplantationEscalier } from "./capture-escalier-natif";
 /**
@@ -193,6 +194,9 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
       >
         <h3>{demande.titre}</h3>
         <p className="inspecteur-aide" data-planche-saisie-origine>{t("extensions.saisie.demandee", { extension: saisie.extension })}</p>
+        {saisie.apercuEscalier?.planFoulee && saisie.apercuEscalier.courant() && (
+          <PlanFoulee plan={saisie.apercuEscalier.planFoulee} />
+        )}
         {saisie.recapitulatifEscalier && (
           <ul data-planche-recapitulatif-escalier>
             {saisie.recapitulatifEscalier.map((ligne, i) => <li key={i}>{ligne}</li>)}

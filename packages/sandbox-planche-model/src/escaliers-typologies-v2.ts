@@ -68,6 +68,8 @@ export type ConceptionEscalierV2 = {
   readonly contexte: ContexteEscalierV2;
   readonly hauteurMarcheM: number;
   readonly gironFouleeM?: number;
+  /** Tracé orienté du bas vers le haut dans le repère des surfaces, hors étude divergente. */
+  readonly ligneFouleeM?: readonly Point2[];
   readonly surfaces: readonly SurfaceEscalierV2[];
   readonly axesGardeCorps: readonly AxeGardeCorpsEscalierV2[];
   /** Centres des seuils; ces points ne découpent jamais la dalle et ne représentent pas la trémie. */
@@ -112,6 +114,7 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
   const w = p.largeurM;
   const g = p.gironM;
   let gironFouleeM: number | undefined;
+  const ligneFouleeM: Point2[] = [];
   let departM = point([0, 0], 0);
   const ajouter = (role: SurfaceEscalierV2["role"], volee: Volee, rang: number, contourM: Point2[]) => {
     const dessusM = rang * h;
@@ -130,6 +133,17 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
     });
     if (!trajet) return echec("rayon");
     trajet.contours.forEach((c, i) => ajouter("marche", "principale", i + 1, c));
+    // Le calcul partagé découpe les deux rives aux mêmes abscisses de foulée.
+    // Chaque contour est constitué de la première rive puis du retour sur l’autre.
+    // Reprendre les paires correspondantes conserve les onglets et tous les sommets.
+    const part = p.fouleeM / w;
+    const fraction = p.sens === "gauche" ? 1 - part : part;
+    for (const contour of trajet.contours) {
+      for (let i = ligneFouleeM.length ? 1 : 0; i < contour.length / 2; i++) {
+        const [x, y] = contour[i]!, [u, v] = contour[contour.length - 1 - i]!;
+        ligneFouleeM.push([x + fraction * (u - x), y + fraction * (v - y)]);
+      }
+    }
     gironFouleeM = trajet.gironM;
     departM = point(trajet.departM, 0);
     arriveesM.push(point(trajet.arriveeM, p.hauteurM));
@@ -155,6 +169,24 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
     arriveesM.push(point(p.type === "palier" ? [Math.max(...xs), centreY]
       : p.type === "u" ? [Math.min(...xs), centreY]
         : [centreX, (signe>0?Math.max(...ys):Math.min(...ys))-trans], p.hauteurM));
+    const finM = arriveesM[0]!;
+    ligneFouleeM.push([departM.x, departM.y]);
+    if (p.type === "u") {
+      const palier = surfaces[k - 1]!.contourM;
+      const axe = palier.reduce((s, [x]) => s + x, 0) / palier.length;
+      ligneFouleeM.push([axe, departM.y], [axe, finM.y]);
+    } else if (p.type === "l") {
+      ligneFouleeM.push([finM.x, departM.y]);
+    } else if (p.type === "balance") {
+      // Les trois secteurs partagent le même pivot. Passer par les milieux
+      // des quatre nez successifs, dans l’ordre de montée.
+      for (const i of [k - 1, k + 1]) {
+        const secteur = surfaces[i]!.contourM;
+        const [pivot, a, b] = signe > 0 ? secteur : [...secteur].reverse();
+        for (const q of [a!, b!]) ligneFouleeM.push([(pivot![0]+q[0])/2, (pivot![1]+q[1])/2]);
+      }
+    }
+    ligneFouleeM.push([finM.x, finM.y]);
   } else if (p.type === "divergent") {
     const k = p.contremarchesAvantPalier;
     const profondeur = p.profondeurPalierM;
@@ -206,6 +238,7 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
     const angles = Array.from({ length: nb * subdivisions + 1 }, (_, i) => i % subdivisions === 0
       ? (i / subdivisions) * increment
       : (Math.floor(i / subdivisions) + (i % subdivisions) / subdivisions) * increment);
+    for (const angle of angles) ligneFouleeM.push(xy(r + foulee, angle));
     for (let i = 0; i < nb; i++) {
       const trajet = angles.slice(i * subdivisions, (i + 1) * subdivisions + 1);
       const contour = [...trajet.map(a => xy(r + w, a)), ...trajet.slice().reverse().map(a => xy(r, a))];
@@ -221,6 +254,6 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
   }
   return { ok: true, conception: {
     unite: "m", type: p.type, materiau: p.materiau, contexte: p.contexte, hauteurMarcheM: h, ...(gironFouleeM === undefined ? {} : { gironFouleeM }),
-    surfaces, axesGardeCorps, departM, arriveesM,
+    surfaces, axesGardeCorps, departM, arriveesM, ...(ligneFouleeM.length ? { ligneFouleeM } : {}),
   } };
 }
