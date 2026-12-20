@@ -232,6 +232,36 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     }
   });
 
+  it("LOD-5 Studio : deux projets tiers au même H/V, chaque observation est reconnue sous le GUID qu'elle a réellement exporté", async () => {
+    const h = studioGuidBcf("tiers-partage-h");
+    const vue = { guid: studioGuidBcf("tiers-partage-vue"), composants: [studioIfcGuid("tiers|partage")], camera: {
+      type: "perspective" as const, position: { x: 7, y: 8, z: 9 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 45,
+    } };
+    const archive = (projet: string, titre: string) => Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: "tiers-" + projet, guidOrigine: h, titre, description: "Projet " + projet, statut: "Open",
+      categorie: "coordination", gravite: null, creeLe: "2026-10-27T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
+    }]), { id: projet, nom: projet })).toString("base64");
+    const a = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-a", "Tiers A") }))["crees"];
+    const b = (await ok("post", `${V}/observations/bcf`, { fichierBase64: archive("tiers-b", "Tiers B") }))["crees"];
+    expect([a, b].map((c) => c.length)).toEqual([1, 1]);
+    const zip = async () => {
+      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+      return exp.body as Buffer;
+    };
+    const relu = await studioLireBcf(new Uint8Array(await zip()));
+    const guidA = relu.sujets.find((x) => x.titre === "Tiers A")?.guid;
+    const guidB = relu.sujets.find((x) => x.titre === "Tiers B")?.guid;
+    expect([guidA, guidB]).toEqual([h, studioGuidBcf(b[0]["issueId"])]);
+    const avant = relu.sujets.length;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: (await zip()).toString("base64") });
+      expect(r["crees"]).toEqual([]);
+      const reconnus = new Map((r["reconnus"] as { guid: string; issueId: string }[]).map((x) => [x.guid, x.issueId]));
+      expect([reconnus.get(guidA!), reconnus.get(guidB!)]).toEqual([a[0]["issueId"], b[0]["issueId"]]);
+      expect((await studioLireBcf(new Uint8Array(await zip()))).sujets).toHaveLength(avant);
+    }
+  });
+
   it("LOD-5 Studio : collision avec une preuve de révision valide, le sujet réexporté sous GUID dérivé garde sa provenance", async () => {
     const revision = await commande([BOITE]);
     const native = await ok("post", `${V}/observations`, { body: "Native prouvée", responsableId: "editeur", gravite: "mineure", audience: "projet" });

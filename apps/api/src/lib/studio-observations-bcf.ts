@@ -114,7 +114,7 @@ export async function importerObservationsBcf(scope: StudioScope, actorId: strin
     if (!roleAllows(variant.access.role, "write")) throw new StudioRequestError(403, { error: "forbidden", message: "Importer des observations exige le droit d'écriture (propriétaire ou éditeur)." });
     const responsable = await assignable(tx, variant.access, actorId);
     // Références BCF existantes de la variante (toutes audiences : la reconnaissance ne dépend pas de qui importe).
-    const lignes = await tx.select({ issueId: studioObservations.issueId, refs: studioObservations.bcfRefs }).from(studioObservations).where(eq(studioObservations.variantId, variant.id));
+    const lignes = await tx.select({ commentId: studioObservations.commentId, issueId: studioObservations.issueId, refs: studioObservations.bcfRefs }).from(studioObservations).where(eq(studioObservations.variantId, variant.id));
     // Identités exportées par Fadi (GUID dérivé + point de vue de notre export, contexte de notre propre ZIP) : la
     // réimportation de notre ZIP reconnaît l'observation existante, sans création ; elles priment sur une référence
     // d'import au même GUID. Un retour externe qui reprend le GUID mais pas notre point de vue reste attribué à
@@ -124,13 +124,24 @@ export async function importerObservationsBcf(scope: StudioScope, actorId: strin
     // Couple réellement exporté, même règle de collision que l'export : le GUID d'origine (H) quand aucun GUID dérivé
     // ne le réserve, sinon le GUID dérivé (D) ; toujours avec le point de vue de la référence d'origine. La référence
     // d'origine reste telle quelle ; seule notre identité (notre contexte) est ajoutée (revue Codex C #825 7884061356).
-    const derives = new Set(lignes.map((o) => studioGuidBcf(o.issueId)));
-    const natives = contexte === notreContexte ? lignes.flatMap((o) => {
-      const origine = (o.refs ?? []).find((r) => r.liaison?.version === 1);
-      const vue = origine?.liaison?.vue.guid ?? null;
-      const candidats = [studioGuidBcf(o.issueId), ...(origine && !derives.has(origine.guid) ? [origine.guid] : [])];
-      return candidats.filter((guid) => vuesLues.has(guid) && vuesLues.get(guid) === vue).map((guid) => ({ issueId: o.issueId, guid, contexte }));
-    }) : [];
+    // Attribution déterministe à usage unique, dans l'ordre de l'export (date puis identifiant de la note) : H va à la
+    // première observation qui le porte, les suivantes sortent sous leur GUID dérivé (deux contextes tiers au même H/V).
+    let natives: { issueId: string; guid: string; contexte: string }[] = [];
+    if (contexte === notreContexte && lignes.length) {
+      const dates = new Map((await tx.select({ id: studioComments.id, createdAt: studioComments.createdAt }).from(studioComments)
+        .where(inArray(studioComments.id, lignes.map((o) => o.commentId)))).map((c) => [c.id, c.createdAt]));
+      const instant = (id: string) => { const d = dates.get(id); return d ? new Date(d).getTime() : Number.POSITIVE_INFINITY; };
+      const ordre = [...lignes].sort((a, b) => instant(a.commentId) - instant(b.commentId) || (a.commentId < b.commentId ? -1 : a.commentId > b.commentId ? 1 : 0));
+      const reserves = new Set(lignes.map((o) => studioGuidBcf(o.issueId)));
+      natives = ordre.flatMap((o) => {
+        const origine = (o.refs ?? []).find((r) => r.liaison?.version === 1);
+        const vue = origine?.liaison?.vue.guid ?? null;
+        const libre = origine && !reserves.has(origine.guid) ? origine.guid : undefined;
+        if (libre) reserves.add(libre);
+        const guid = libre ?? studioGuidBcf(o.issueId);
+        return vuesLues.has(guid) && vuesLues.get(guid) === vue ? [{ issueId: o.issueId, guid, contexte }] : [];
+      });
+    }
     const existantes = [...lignes.flatMap((o) => (o.refs ?? []).map((r) => ({ issueId: o.issueId, guid: r.guid, contexte: r.contexte }))), ...natives];
     // Objets connus : ceux de la révision de tête (un objet cité absent reste une référence, jamais une clôture).
     const connus = new Set<string>();
