@@ -5,6 +5,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
+import { requeteChiffrage } from "./chiffrage-client";
 import "./panneau-chiffrage.css";
 
 type Projet = { id: string; code: string; name: string; role: string };
@@ -26,7 +27,7 @@ class RefusChiffrage extends Error {
   constructor(readonly code: string) { super(code); }
 }
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
-  const r = await fetch(url, { credentials: "include", ...options });
+  const r = await requeteChiffrage(url, options);
   if (!r.ok) {
     const b = await r.json().catch(() => ({})) as { error?: string; motif?: string };
     throw new RefusChiffrage(b.error === "bordereau_invalide" && b.motif === "doublon" ? "doublon" : b.error ?? "reseau");
@@ -235,7 +236,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
           <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
           <Calcul vue={e} />
           <button type="button" disabled={charge} data-chiffrage-export="" onClick={() => { void action(async () => {
-            const r = await fetch(base + "/estimatifs/" + encodeURIComponent(e.id) + "/csv", { credentials: "include" });
+            const r = await requeteChiffrage(base + "/estimatifs/" + encodeURIComponent(e.id) + "/csv");
             if (!r.ok || r.headers.get("Content-Type")?.split(";")[0] !== "text/csv") {
               throw new RefusChiffrage(r.status === 403 || r.status === 404 ? "export-indisponible" : "reseau");
             }
