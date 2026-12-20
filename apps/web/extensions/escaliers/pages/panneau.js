@@ -218,11 +218,46 @@
     reset.addEventListener("click",function(){appliquerExemple();synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
     sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
+  // Une notification ou le résultat de la simulation ne doit pas déplacer
+  // la cible entre l’appui et le clic, ni reconstruire le formulaire de pose.
+  var pointeur = null, poseFormeEnCours = false;
+  var etatDiffere = null, simulationDifferee = false;
+  var renduSuspendu = function () {
+    return pointeur !== null || poseEtudeEnCours || poseFormeEnCours;
+  };
+  var reprendreRendu = function () {
+    if (renduSuspendu()) return;
+    var etat = etatDiffere, simulation = simulationDifferee;
+    etatDiffere = null;
+    simulationDifferee = false;
+    if (etat && etat.onglet === onglet) montrer(etat);
+    else if (simulation && dernier && dernier.onglet === onglet) dessinerSimulation(dernier);
+  };
+  document.addEventListener("pointerdown", function (ev) {
+    if (ev.isPrimary && ev.button === 0 && ev.target.closest("#onglets button, #actions-etudes-natives button, #barre button")) {
+      pointeur = ev.pointerId;
+    }
+  }, true);
+  var finirAppui = function (ev) {
+    if (pointeur === null || (ev.type !== "blur" && ev.pointerId !== pointeur)) return;
+    pointeur = null;
+    // Laisser le clic de ce geste s’exécuter avant la prochaine peinture.
+    requestAnimationFrame(reprendreRendu);
+  };
+  document.addEventListener("pointerup", finirAppui, true);
+  document.addEventListener("pointercancel", finirAppui, true);
+  // Un relâchement hors du cadre ne lui envoie pas toujours pointerup.
+  document.addEventListener("pointermove", function (ev) {
+    if (!ev.buttons) finirAppui(ev);
+  }, true);
+  window.addEventListener("blur", finirAppui);
   var cleSimulationEtude="",resultatSimulationEtude=null;
   var dessinerSimulation = function (e) {
+    if (renduSuspendu()) { simulationDifferee = true; return; }
     var sec = el("simulation");
     var champ = e.formulaire.find(function (c) { return c.id === "type"; });
     sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
+    sec.setAttribute("aria-busy", "false");
     if (sec.hidden) return;
     synchroniserRegulateurs();
     var type = el("champ-type").value;
@@ -232,6 +267,7 @@
       if(cle!==cleSimulationEtude){cleSimulationEtude=cle;resultatSimulationEtude=null;
         fadi.action("poser-etude-native",{mode:"simulation",type:type,conception:lireValeurs()}).then(function(s){if(cle===cleSimulationEtude&&cle===JSON.stringify(lireValeurs())&&onglet==="generer"){resultatSimulationEtude=s;if(dernier)dessinerSimulation(dernier);}},function(){if(cle===cleSimulationEtude){resultatSimulationEtude={erreur:"indisponible"};if(dernier)dessinerSimulation(dernier);}});
       }
+      sec.setAttribute("aria-busy", String(!resultatSimulationEtude));
       if(resultatSimulationEtude)simulation=resultatSimulationEtude;
     }
     var apercu = el("apercu-natif");
@@ -398,7 +434,7 @@
     d.onglet = onglet;
     d.valeurs = lireValeurs();
     var id = ++requete;
-    return fadi.action(nom, d).then(function (e) { if (id === requete) montrer(e); }, function (e) { if (id === requete) erreur(e); });
+    return fadi.action(nom, d).then(function (e) { if (id === requete && e && e.onglet === onglet) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
@@ -451,14 +487,22 @@
       var natif = btn(forme === "courbe" ? t("Prévisualiser depuis la courbe sélectionnée", "Preview from selected curve") : t("Prévisualiser l’escalier natif", "Preview native stair"));
       natif.dataset.poserFormeNative = "";
       natif.addEventListener("click", function () {
+        if (poseFormeEnCours) return;
         var donnees = lireValeurs();
+        poseFormeEnCours = true;
+        barre.setAttribute("aria-busy", "true");
         natif.disabled = true;
         fadi.action("poser-forme-escalier-native", {conception: donnees}).then(function(r) {
           if (natif.isConnected) el("etat-etudes-natives").textContent = r && r.change ? t("Escalier natif implanté", "Native stair placed") : t("Pose annulée", "Placement cancelled");
           if (natif.isConnected) el("etudes-natives").hidden = false;
         }, function(e) {
           if(natif.isConnected) erreur(e);
-        }).finally(function(){natif.disabled=false;});
+        }).finally(function () {
+          poseFormeEnCours = false;
+          natif.disabled = false;
+          reprendreRendu();
+          barre.setAttribute("aria-busy", "false");
+        });
       });
       barre.appendChild(natif);
     }
@@ -519,6 +563,7 @@
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
           clearTimeout(minuterie);
+          if (onglet === "generer") el("simulation").setAttribute("aria-busy", "true");
           // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
           requete++;
           synchroniserRegulateurs();
@@ -622,15 +667,14 @@
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
     var selectionType = el("champ-type");
-    // Seule la pose dépend du type. En réouverture, conserver le bouton Lire
-    // et sa réponse en cours même si le formulaire de la sélection change.
-    var cleEtude = onglet === "generer" && selectionType ? onglet + ":" + selectionType.value : onglet;
+    // Le bouton Poser relit le type au clic. Conserver la cible, même si la
+    // notification du type précédent arrive après le choix de la courbe.
     section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
     // Une forme sans étude masque aussi les actions. À la prochaine ouverture,
     // le même onglet doit reconstruire ses actions au lieu de les laisser masquées.
     if (section.hidden) etudeOnglet = null;
-    if (section.hidden || etudeOnglet === cleEtude) { montrerPoseEtude(); return; }
-    etudeOnglet=cleEtude;
+    if (section.hidden || etudeOnglet === onglet) { montrerPoseEtude(); return; }
+    etudeOnglet = onglet;
     droitNatifRelu = false;
     el("titre-etudes-natives").textContent = t("Implantation et réouverture natives", "Native placement and reopening");
     el("aide-etudes-natives").textContent = t(
@@ -661,6 +705,7 @@
         }
         var session = sessionEtude;
         poseEtudeEnCours = true;
+        section.setAttribute("aria-busy", "true");
         recuEtude = "";
         montrerPoseEtude();
         var recevoir = function (texte) { if (session === sessionEtude) recuEtude = texte; };
@@ -672,7 +717,9 @@
           recevoir(e && e.message ? e.message : t("Étude non disponible", "Study unavailable"));
         }).finally(function () {
           poseEtudeEnCours = false;
+          reprendreRendu();
           montrerPoseEtude();
+          section.setAttribute("aria-busy", "false");
         });
         return;
       }
@@ -761,6 +808,11 @@
   };
   var montrer = function (e) {
     if (!e) return;
+    if (renduSuspendu() && !e.navigation) {
+      if (e.onglet === onglet) etatDiffere = e;
+      return;
+    }
+    etatDiffere = null;
     dernier = e;
     if (e.onglet && e.onglet !== onglet) {
       changerOngletEtude(e.onglet);
@@ -830,7 +882,7 @@
   fadi.surDonnees(function (e) {
     // Un rafraîchissement de la sélection peut arriver après un changement
     // d’onglet. Seule une commande explicite peut alors imposer un autre onglet.
-    if (e && e.actualisation && e.onglet !== onglet) return;
+    if (e && !e.navigation && e.onglet !== onglet) return;
     montrer(e);
   });
   appeler("etat");

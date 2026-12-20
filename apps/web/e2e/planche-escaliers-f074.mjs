@@ -34,7 +34,13 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   await carte.getByRole("tab",{name:"Générer"}).click();
   const rdc=avant.niveaux.find(n=>n.nom==="RDC"), r1=avant.niveaux.find(n=>n.nom==="R+1");
   assert(rdc&&r1);
-  const poser=carte.locator("[data-poser-forme-native]");
+  const barreDisponible = carte.locator('#barre:not([aria-busy="true"])');
+  const previsualiser = async () => {
+    // Le dessin de la simulation déplace la barre. Attendre le calcul de la
+    // saisie courante et le retour de la pose précédente avant le clic.
+    await carte.locator('#simulation[aria-busy="false"]').waitFor();
+    await barreDisponible.locator("[data-poser-forme-native]:enabled").click();
+  };
   const annuler=async()=>{await dialogue.locator("[data-planche-saisie-annuler]").click();await dialogue.waitFor({state:"hidden"});};
   const confirmer=async()=>{
     await dialogue.locator("[data-saisie-champ=confirme]").check();
@@ -42,19 +48,21 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     await dialogue.waitFor({state:"hidden"});
   };
   for(const type of ["palier","l","u","balance","helicoidal"]){
+    await barreDisponible.waitFor();
     await carte.locator("[data-typologie="+type+"]").click();
+    await carte.locator('[data-typologie="'+type+'"][aria-pressed="true"]').waitFor();
     await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",giron:"0,22",largeur:"0,80",epaisseurMarche:"0,10",
       implantationX:"0,60",implantationY:"0,60",implantationAngle:"0",
       ...(type==="helicoidal"?{rayon:"0,5",foulee:"0,4",echappeeCible:"1,80"}:{rangPalier:"6",profondeurPalier:"1",videCentral:"0,2"})});
     const v=await instantane();
-    await poser.click();
+    await previsualiser();
     await attendreTitre("Confirmer l’escalier natif",type);
     await page.waitForFunction(()=>window.fadiPlanche.apercuEscalier()>0);
     assert.deepEqual(await instantane(),v);
     if(type==="palier"){
       await annuler();
       assert.deepEqual(await instantane(),v,"Échap/Annuler n’ajoute pas d’occurrence ni de trémie");
-      await poser.click();
+      await previsualiser();
       await attendreTitre("Confirmer l’escalier natif",type);
     }
     await confirmer();
@@ -112,18 +120,12 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     assert.deepEqual(await instantane(),v);
     console.log("✓ F07.4 natif : "+type+" — prévisualisation sans mutation, confirmation en un pas et Undo.");
   }
+  await barreDisponible.waitFor();
   await carte.locator("[data-typologie=courbe]").click();
   await carte.locator('[data-typologie="courbe"][aria-pressed="true"]').waitFor();
-  const tracer = carte.getByRole("button",{name:"Prévisualiser depuis la courbe sélectionnée"});
-  await tracer.waitFor();
-  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10"});
-  // Repérer la barre avant la dernière saisie. Le retour différé de la carte
-  // la remplace et efface le refus si la prévisualisation est lancée trop tôt.
-  const precedent = await tracer.elementHandle();
-  await champs({foulee:"0,38"});
-  await precedent.waitForElementState("hidden");
-  await precedent.dispose();
-  await tracer.click();
+  await barreDisponible.getByRole("button",{name:"Prévisualiser depuis la courbe sélectionnée"}).waitFor();
+  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10",foulee:"0,38"});
+  await previsualiser();
   await carte.locator("#erreur:not([hidden])").filter({hasText:/courbe libre ouverte/}).waitFor();
   await carte.locator("[data-poser-forme-native]:enabled").waitFor();
   assert.deepEqual(await instantane(),avant,"absence de tracé : refus sans repli sur un arc");
@@ -157,7 +159,7 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     "Ancrage de la Bézier sur le sol fini : "+JSON.stringify(trace.controle.ancres));
   await page.evaluate(ids=>window.fadiPlanche.choisir(ids),trace.aretes);
   const avantCourbe=await instantane();
-  await poser.click();
+  await previsualiser();
   await attendreTitre("Confirmer l’escalier natif","courbe");
   await page.waitForFunction(()=>window.fadiPlanche.apercuEscalier()>0);
   assert.deepEqual(await instantane(),avantCourbe);

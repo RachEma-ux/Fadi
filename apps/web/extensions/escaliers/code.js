@@ -964,7 +964,7 @@ async function rafraichir(actualisation) {
   var depart = onglet;
   var contenu = await etat();
   if (depart !== onglet) return;
-  if (actualisation === true) contenu.actualisation = true;
+  if (actualisation !== true) contenu.navigation = true;
   await planche.panneau.envoyer(PANNEAU, contenu);
 }
 
