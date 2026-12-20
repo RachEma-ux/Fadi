@@ -190,6 +190,34 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     expect((await ok("post", `${V}/observations/bcf`, { fichierBase64: retour }))["crees"]).toEqual([]);
   });
 
+  it("LOD-5 Studio : collision avec une preuve de révision valide, le sujet réexporté sous GUID dérivé garde sa provenance", async () => {
+    const revision = await commande([BOITE]);
+    const native = await ok("post", `${V}/observations`, { body: "Native prouvée", responsableId: "editeur", gravite: "mineure", audience: "projet" });
+    const g = studioGuidBcf(native["issueId"]);
+    const guidVue = studioGuidBcf("collision-preuve-vue");
+    const vue = { guid: guidVue, composants: [studioIfcGuid("s|v|b1")], camera: {
+      type: "perspective" as const, position: { x: 4, y: 3, z: 1 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 50,
+    } };
+    const retour = Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: "retour-prouve", guidOrigine: g, titre: "Retour prouvé", description: "Retour avec preuve", statut: "Open",
+      categorie: "coordination", gravite: null, creeLe: "2026-10-25T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
+      provenance: { sujet: g, vue: guidVue, source: { flux: "studio", projet: "p", etude: "s", variante: "v", revision } },
+    }]), { id: "p", nom: "Projet" })).toString("base64");
+    const imp = await ok("post", `${V}/observations/bcf`, { fichierBase64: retour });
+    const id = imp["crees"][0]["observationId"];
+    const lue = await ok("get", `${V}/observations/${id}`);
+    expect(lue["bcfRefs"][0]).toMatchObject({ guid: g, liaison: { version: 1, provenance: { source: { revision } } } });
+    const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+    const relu = await studioLireBcf(new Uint8Array(exp.body as Buffer));
+    const b = relu.sujets.find((x) => x.titre === "Retour prouvé");
+    expect(b?.guid).not.toBe(g);
+    expect(b?.provenance).toMatchObject({ sujet: b?.guid, vue: guidVue, source: { revision } });
+    expect(relu.sujets.find((x) => x.titre.startsWith("Native prouvée"))?.guid).toBe(g);
+    // Relecture du ZIP réexporté : la preuve, liée au GUID exporté, reste valide pour la même révision.
+    const rejoue = await ok("post", `${V}/observations/bcf`, { fichierBase64: (exp.body as Buffer).toString("base64") });
+    expect(rejoue["avertissements"].join()).not.toContain("non prouvée");
+  });
+
   it("IF-010 [+] API : un .bcfzip aux entrées DEFLATE (zlib.deflateRawSync) est importé, jamais refusé « bcf_illisible »", async () => {
     const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: Buffer.from(await bcfCompresse("Compresse")).toString("base64") });
     expect(r["crees"]).toHaveLength(1);

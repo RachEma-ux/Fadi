@@ -70,8 +70,10 @@ export async function exporterObservationsBcf(scope: StudioScope, actorId: strin
     const vue = liaison ? { ...liaison.vue, composants: [...new Set([...(produits && !liaison.motif ? compos : []), ...recus])] } : undefined;
     return {
       issueId: v.issueId, ...(guidOrigine ? { guidOrigine } : {}), ...(vue ? { vue } : {}),
-      ...(guidOrigine && vue && produits && n.revisionId && liaison?.provenance && !liaison.motif
-        ? { provenance: { ...liaison.provenance, sujet: guidOrigine, vue: vue.guid, source: sourceStudioBcf(scope, n.revisionId) } } : {}),
+      // Preuve déjà vérifiée : liée au GUID réellement exporté (d'origine, ou dérivé en cas de collision avec une
+      // observation native), sans toucher au GUID d'origine gardé dans la référence d'import (revue Codex C #829).
+      ...(origine && vue && produits && n.revisionId && liaison?.provenance && !liaison.motif
+        ? { provenance: { ...liaison.provenance, sujet: guidOrigine ?? studioGuidBcf(v.issueId), vue: vue.guid, source: sourceStudioBcf(scope, n.revisionId) } } : {}),
       titre: body.split("\n")[0]!.slice(0, 200) || v.issueId, description: body, statut: v.statut, categorie: v.categorie, gravite: v.gravite,
       creeLe: n.createdAt.toISOString(), auteur: n.email ?? v.authorId, responsable: v.responsableEmail || v.responsableId, objets: n.objectIds ?? [],
       journal: v.journal.map((e) => ({ seq: e.seq, action: e.action, at: e.at, acteur: e.actorEmail || e.actorId, note: e.note })),

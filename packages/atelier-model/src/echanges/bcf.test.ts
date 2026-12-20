@@ -142,6 +142,12 @@ describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => 
     expect(reexport.vues[0]!.liaisonBcf?.importee?.vue.composants).toEqual(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants);
     expect(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants.length).toBeGreaterThan(0);
     expect(inconnu.avertissements.join()).toContain("objet IFC inconnu");
+    // Même GUID porté par deux produits : ambigu, nommé comme tel (pas « inconnu »), rien n'est rattaché.
+    const g0 = [...produits.values()][0]!;
+    const doubles = new Map([...produits, ["double-natif", g0]]);
+    const ambigu = importerBcf(r, 10, [{ source, produits: doubles }]);
+    expect(ambigu.avertissements.join()).toContain(`objet IFC ambigu, porté par plusieurs produits (${g0})`);
+    expect(ambigu.avertissements.join()).not.toContain(`objet IFC inconnu (${g0})`);
     expect(exporterBcf(e, options).fichiers.map(f => f.nom)).not.toContain("fadi/bcf-revisions.json");
   });
   it("réexport : un GUID porté par deux produits (ambigu, non résolu) reste réécrit, comme un GUID inconnu", () => {

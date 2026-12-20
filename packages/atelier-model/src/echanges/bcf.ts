@@ -302,9 +302,14 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
       const objets: string[] = [];
       if (preuve) {
         const index = bcfIndexProduits(preuve.produits);
+        // GUID porté par plusieurs produits : ambigu, non résolu, et nommé comme tel (pas « inconnu »).
+        const portes = new Set<string>();
+        for (const [, g] of preuve.produits) portes.add(g);
         for (const g of vue.composants) {
           const id = index.get(g);
-          if (id === undefined) avertissements.push(`« ${titre} » : objet IFC inconnu (${g}).`);
+          if (id === undefined) avertissements.push(portes.has(g)
+            ? `« ${titre} » : objet IFC ambigu, porté par plusieurs produits (${g}).`
+            : `« ${titre} » : objet IFC inconnu (${g}).`);
           else objets.push(id);
         }
         const exacte = provenance?.cible;
