@@ -20,6 +20,7 @@ import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
+import { diagrammesRouter } from "./diagrammes.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
@@ -75,6 +76,7 @@ geodataRouter.use(cartesRouter);
 geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
 geodataRouter.use(decoupageGdeRouter);
+geodataRouter.use(diagrammesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
 // Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.

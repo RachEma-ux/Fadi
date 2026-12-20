@@ -39,3 +39,19 @@
   .gd-diagramme-grille>section,.gd-diagramme aside{padding:10px}
   .gd-diagramme h2{font-size:16px}
 }
+.gd-diagramme .gd-edition{margin:0;padding:0;border:0}
+.gd-diagramme .gd-retablir{display:inline-flex;transform:scaleX(-1)}
+.gd-diagramme .gd-details-calque{font-size:13px}
+.gd-diagramme details{margin:8px 0}
+.gd-diagramme summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:44px}
+.gd-diagramme .gd-choix-revision{width:100%;flex-wrap:wrap;margin:6px 0}
+.gd-diagramme .gd-diagramme-grille[data-vue=apercu]{grid-template-columns:1fr}
+.gd-diagramme .gd-diagramme-grille[data-vue=apercu] aside{display:none}
+.gd-diagramme input,.gd-diagramme select,.gd-diagramme button,.gd-diagramme label{max-width:100%;min-width:0}
+.gd-diagramme nav button[aria-pressed=true]{border-bottom:3px solid var(--gd-accent)}
+.gd-diagramme .gd-revisions button{margin:3px}
+.gd-diagramme .gd-revisions .gd-diagramme-avis{display:block}
+@media(max-width:700px){
+  .gd-diagramme .gd-diagramme-grille:not([data-vue=apercu]) aside{grid-row:1}
+  .gd-diagramme footer button{flex:auto}
+}

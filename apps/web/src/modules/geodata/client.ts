@@ -16,7 +16,7 @@ export class ErreurGeoData extends Error {
   }
 }
 
-async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
+export async function appeler<T>(chemin: string, init: RequestInit = {}): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`${RACINE_API}${chemin}`, { credentials: "include", ...init, headers: { Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers ?? {}) } });
