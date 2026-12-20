@@ -126,6 +126,21 @@ describe("F15.3 — déclaration des unités STEP", () => {
     expect(uniteDansStep(step.replace("#23);", "#99);"))).toBeNull();
   });
 
+  it("décide par le lexeur quand un commentaire précède la parenthèse : même unité homogène, même refus mm/cm (revue F15.3)", () => {
+    const step = (unite36: string, commentaire: string) => `ISO-10303-21; DATA;
+      #10 = SHAPE_REPRESENTATION('',(),#23);
+      #23 = (GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#24)) REPRESENTATION_CONTEXT('',''));
+      #24 = (LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));
+      #36 = ADVANCED_BREP_SHAPE_REPRESENTATION${commentaire}('socle',(),#367);
+      #367 = (GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((#368)) REPRESENTATION_CONTEXT('',''));
+      #368 = (LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(${unite36},.METRE.));
+      ENDSEC; END-ISO-10303-21;`;
+    for (const commentaire of ["", " /* socle */ ", "/*a*//*b*/"]) {
+      expect(uniteDansStep(step(".MILLI.", commentaire)), commentaire).toEqual({ libelle: "mm", metresParUnite: 0.001 });
+      expect(uniteDansStep(step(".CENTI.", commentaire)), commentaire).toBeNull();
+    }
+  });
+
   it("lit le facteur d'une unité de longueur dérivée de la mesure liée", () => {
     const step = `ISO-10303-21; DATA;
       #10 = (REPRESENTATION('',(),#23) SHAPE_REPRESENTATION());

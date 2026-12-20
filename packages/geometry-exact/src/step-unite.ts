@@ -114,7 +114,8 @@ export function uniteDansStep(texte: string): UniteSourceStep | null {
     const tete = instruction.replace(/^(?:\s+|\/\*[\s\S]*?\*\/)+/, "");
     if (/^DATA(?:\s*\(|\s*$)/i.test(tete)) { donnees = true; continue; }
     if (/^ENDSEC\s*$/i.test(tete)) { donnees = false; continue; }
-    if (!donnees || !/\b(?:LENGTH_UNIT|(?:LENGTH_)?MEASURE_WITH_UNIT|GLOBAL_UNIT_ASSIGNED_CONTEXT|[A-Z_]*SHAPE_REPRESENTATION)\s*\(/i.test(tete)) continue;
+    // Préfiltre par mot seulement : un commentaire Part 21 peut séparer le type de sa parenthèse ; le lexeur décide.
+    if (!donnees || !/(?:LENGTH_UNIT|MEASURE_WITH_UNIT|GLOBAL_UNIT_ASSIGNED_CONTEXT|SHAPE_REPRESENTATION)/i.test(tete)) continue;
     const match = /^(#\d+)(?:\s|\/\*[\s\S]*?\*\/)*=/.exec(tete);
     if (!match) continue;
     const ref = match[1]!;
