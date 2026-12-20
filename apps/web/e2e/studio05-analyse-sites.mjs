@@ -8,12 +8,16 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ hasTouch: true });
   const projets = [];
+  const calculsPresentation = [];
   page.on("request", (r) => {
+    const chemin = new URL(r.url()).pathname;
     if (
       r.resourceType() === "fetch" &&
-      /^\/projects\//.test(new URL(r.url()).pathname)
+      /^\/projects\//.test(chemin)
     )
       projets.push(r.url());
+    if (r.method() === "POST" && (/^\/geodata\/api\/(?:analyses|ratios-spatiaux|terrain\/profil)$/.test(chemin) ||
+      /\/compute(?:\/|$)/.test(chemin))) calculsPresentation.push(chemin);
   });
   // Services de recette communs : toute requête d'API non servie ici recevrait un 401 du serveur réel,
   // qui met fin à la session (retour à la connexion). Les notifications de la barre sont donc servies vides.
@@ -62,6 +66,17 @@ try {
   };
   await servicesDeRecette(page);
   await page.route("**/projects", (r) => r.fulfill({ json: [] }));
+  const palettesRecette = [];
+  const actionsPalettes = [];
+  await page.route((url) => url.pathname === "/geodata/api/colorgram/palettes", async r => {
+    const methode = r.request().method();
+    actionsPalettes.push(methode);
+    if (methode === "GET") return r.fulfill({ json: { palettes: palettesRecette, limite: 200 } });
+    assert.equal(methode, "POST");
+    const creee = { id: "palette-recette", revision: 1, ...r.request().postDataJSON() };
+    palettesRecette.push(creee);
+    return r.fulfill({ status: 201, json: creee });
+  });
   const direct = await browser.newPage();
   const lecturesProjet = [];
   await servicesDeRecette(direct);
@@ -116,7 +131,86 @@ try {
   await tabs.getByRole("link", { name: /Comparer/ }).click();
   await module.getByText("Total : 100 points").waitFor();
   await tabs.getByRole("link", { name: /Présenter/ }).click();
-  await module.getByRole("button", { name: "Ajouter la vue au récit" }).click();
+  const presenter = module.getByRole("tablist", { name: "Présenter", exact: true });
+  const panneauModes = module.getByRole("tabpanel", { name: "Modes", exact: true });
+  await panneauModes.getByText("Aucun résultat disponible pour cette étude.", { exact: true }).waitFor();
+  assert.equal(await panneauModes.locator("li").count(), 10);
+  assert.equal(await panneauModes.getByRole("button").first().isDisabled(), true);
+  assert.deepEqual(actionsPalettes, []);
+  const modes = presenter.getByRole("tab", { name: "Modes", exact: true });
+  await modes.focus();
+  await page.keyboard.press("ArrowRight");
+  const panneauVues = module.getByRole("tabpanel", { name: "Vues", exact: true });
+  await panneauVues.waitFor();
+  assert.equal(await panneauVues.locator("li").count(), 9);
+  assert.equal(await panneauVues.getByRole("button").first().isDisabled(), true);
+  assert.equal(await presenter.getByRole("tab", { name: "Vues", exact: true }).evaluate(el => document.activeElement === el), true);
+
+  await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
+  const colorgram = module.getByRole("tabpanel", { name: "Colorgram", exact: true });
+  const champsCouleur = colorgram.locator('input[type="color"]');
+  const bati = champsCouleur.and(colorgram.getByLabel("Bâti", { exact: true }));
+  const eau = champsCouleur.and(colorgram.getByLabel("Eau", { exact: true }));
+  const voirie = champsCouleur.and(colorgram.getByLabel("Voirie", { exact: true }));
+  assert.equal(await bati.inputValue(), "#c8c0b4");
+  assert.equal(await eau.isDisabled(), true);
+  assert.equal(await eau.inputValue(), "#b5d3d6");
+  await bati.fill("#445566");
+  const verrouBati = colorgram.getByRole("checkbox", { name: "Verrouiller Bâti", exact: true });
+  await verrouBati.check();
+  assert.equal(await bati.isDisabled(), true);
+  await colorgram.getByLabel("Nom de la palette", { exact: true }).fill("Palette de recette");
+  await colorgram.getByRole("button", { name: "Enregistrer la palette", exact: true }).click();
+  await colorgram.getByText("Palette enregistrée.", { exact: true }).waitFor();
+  assert.equal(palettesRecette.length, 1);
+  const paletteRecette = palettesRecette[0].palette;
+  assert.equal(paletteRecette.colors.find(entry => entry.id === paletteRecette.bindings.buildings)?.hex, "#445566");
+  await voirie.fill("#aabbcc");
+  await colorgram.getByRole("button", { name: "Réinitialiser", exact: true }).click();
+  assert.equal(await bati.inputValue(), "#445566");
+  assert.equal(await voirie.inputValue(), "#e5e2db");
+  await colorgram.getByRole("button", { name: "Annuler", exact: true }).click();
+  assert.equal(await voirie.inputValue(), "#aabbcc");
+  await colorgram.getByRole("button", { name: "Rétablir", exact: true }).click();
+  assert.equal(await voirie.inputValue(), "#e5e2db");
+  await colorgram.getByRole("button", { name: "Appliquer à l’étude", exact: true }).click();
+  await verrouBati.uncheck();
+  await bati.fill("#778899");
+
+  await presenter.getByRole("tab", { name: "Récit", exact: true }).click();
+  const panneauRecit = module.getByRole("tabpanel", { name: "Récit", exact: true });
+  await panneauRecit.getByText("Commencez par une vue.", { exact: true }).waitFor();
+  assert.equal(await panneauRecit.getByRole("button", { name: "Ajouter la vue au récit", exact: true }).isDisabled(), true);
+
+  // Une configuration historique peut encore contenir une carte de récit, avec ses vues et couleurs.
+  await tabs.getByRole("link", { name: /Livrer/ }).click();
+  const [brouillonPresenter] = await Promise.all([
+    page.waitForEvent("download"),
+    module.getByRole("button", { name: "Exporter le brouillon JSON", exact: true }).click(),
+  ]);
+  let jsonPresenter = "";
+  for await (const morceau of await brouillonPresenter.createReadStream()) jsonPresenter += morceau.toString();
+  const configurationPresenter = JSON.parse(jsonPresenter);
+  assert.equal(configurationPresenter.couleurs.Bâti, "#445566");
+  assert.equal(configurationPresenter.couleurs.Eau, "#b5d3d6");
+  configurationPresenter.recit = [{ titre: "Trajectoires solaires", mode: "Environnemental", vue: "Perspective" }];
+  await tabs.getByRole("link", { name: /Cadrer/ }).click();
+  await module.locator('input[type="file"]').setInputFiles({
+    name: "studio05-recette.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(configurationPresenter)),
+  });
+  await module.getByRole("button", { name: "Remplacer le brouillon", exact: true }).click();
+  assert.equal(await tabs.getByRole("link", { name: /Cadrer/ }).getAttribute("aria-current"), "page");
+  await tabs.getByRole("link", { name: /Présenter/ }).click();
+  await presenter.getByRole("tab", { name: "Récit", exact: true }).click();
+  await panneauRecit.getByText(/Trajectoires solaires/).waitFor();
+  await presenter.getByRole("tab", { name: "Colorgram", exact: true }).click();
+  assert.equal(await bati.inputValue(), "#445566");
+  assert.equal(await eau.inputValue(), "#b5d3d6");
+  assert.equal(await verrouBati.isChecked(), false);
+  assert.deepEqual(calculsPresentation, []);
+
   await tabs.getByRole("link", { name: /Livrer/ }).click();
   await module
     .locator(".as-paper")

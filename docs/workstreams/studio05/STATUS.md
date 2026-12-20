@@ -4,7 +4,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## État
 
-Les sous-parties 1 et 2 d’ASP-L06 / J2 sont raccordées sur la tête d’intégration L05 `e683ea7b`. Le visa de Présenter couvre la suite de ce lot. [État ASP-L06](ASP-L06/STATUS.md)
+Les sous-parties 1 et 2 d’ASP-L06 / J2 sont remises sur la tête d’intégration L05 `e683ea7b`. Présenter est raccordé sous le visa de la maquette. [État ASP-L06](ASP-L06/STATUS.md)
 
 ## Faits vérifiés
 
@@ -12,7 +12,7 @@ Chromium a joué la recette Studio 05 avec le nouveau contour Situation, les 36 
 
 ## Points ouverts
 
-La légende effective attend le contrat neutre G06. La comparaison pixel à pixel et les validations sur matériel mobile restent ouvertes. Le témoin Terrain L04a échoue sur la base L05 dans la famille Ratios, dont l’écran a changé. [Signalement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878069189)
+La légende effective attend le contrat neutre G06. La comparaison pixel à pixel et les validations sur matériel mobile restent ouvertes. Le correctif du témoin Terrain L04a est vérifié à part sur la base L05 et remis à l’intégration. [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)
 
 ## Liens de suivi
 

@@ -12,7 +12,7 @@ La recette Studio 05 a passé en Chromium avec le contour exact et les garde-fou
 
 ## Prochaine action
 
-Raccorder Présenter après les sous-parties 1 et 2 sous le [visa du coordinateur](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877842970). Attendre le contrat de légende neutre G06.
+Vérifier le raccord Présenter sous le [visa du coordinateur](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877842970). Coordonner le [profil de réinitialisation visé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878405458) avec G2 et attendre le contrat de légende neutre G06.
 
 ## Tests et preuves
 
@@ -20,7 +20,7 @@ Voir [les preuves L06](ASP-L06/STATUS.md), ASP-L00/STATUS.md, ASP-L01/STATUS.md 
 
 ## Risques et blocages
 
-La parité visuelle complète reste à vérifier. Le témoin Terrain d’ASP-L04a attend l’ancien écran Ratios et son échec est reproduit sur la base L05. [Signalement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878069189)
+La parité visuelle complète reste à vérifier. Le correctif du témoin Terrain L04a est livré en fragment séparé pour l’intégration L05. [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)
 
 ## Arrêt sûr
 
