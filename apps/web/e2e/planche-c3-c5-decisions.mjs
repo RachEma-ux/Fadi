@@ -46,11 +46,13 @@ try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
     for(const [cas,dessin,version] of [["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
-    const erreurs=[],ordres=[],lectures=[];
+    const erreurs=[],ordres=[],lectures=[],chemins=[];
+    let liberer;
+    const attente=new Promise(resolve=>{liberer=resolve;});
     let restants=[0,1],disponible=false;
     page.on("pageerror",e=>erreurs.push(e.message));
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    await page.route("**/*",route=>{
+    await page.route("**/*",async route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
       if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
@@ -58,6 +60,8 @@ try{
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
           lectures.push(d);
+          chemins.push(path);
+          if(cas==="409"&&lectures.length===2)await attente;
           if(cas==="409")return route.fulfill({status:409,json:{error:"indisponible"}});
           return lectures.length===1?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,...(cas==="journal"?{verdictSeul:true}:{modele:"applique",nom:"Essai"})}});
         }
@@ -99,8 +103,31 @@ try{
       const motif=page.locator("[data-planche-agent-proposition-indeterminee]");
       for(let n=2;n<=3;n++){
         const reponse=page.waitForResponse(r=>r.url().endsWith("/relire-selection")&&r.status()===409);
+        assert.equal(await reprendre.innerText(),langue==="fr"?"Relire la décision":"Check decision again");
+        const requete=page.waitForRequest(r=>r.url().endsWith("/relire-selection"));
         await reprendre.click();
-        await reponse;
+        await requete;
+        let disponiblePendant=false;
+        const actualisation=page.waitForResponse(r=>r.url().endsWith("/propositions/p"));
+        if(n===2){
+          await page.locator('[data-planche-agent-proposition="autre"]').click();
+          disponiblePendant=await choix.isEnabled();
+          if(disponiblePendant){
+            await choix.selectOption("1");
+            assert(await boutons.nth(1).isEnabled());
+          }
+          liberer();
+        }
+        await Promise.all([reponse,actualisation]);
+        if(n===2){
+          // Attendre le rafraîchissement consécutif au verdict avant de contrôler B.
+          assert(disponiblePendant,"B doit être disponible pendant la relecture de A");
+          await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+          assert.equal(await choix.inputValue(),"1");
+          assert.equal(await page.locator("[data-planche-agent-proposition-avis]").count(),0);
+          assert.equal(await motif.count(),0);
+          await page.locator('[data-planche-agent-proposition="essai"]').click();
+        }
         await page.locator("[data-planche-agent-proposition-reconcilier]:enabled").waitFor();
         assert.equal(lectures.length,n);
       }
@@ -113,6 +140,10 @@ try{
       assert(await reprendre.isEnabled());
       assert(await choix.isDisabled());
       assert.deepEqual(ordres.map(x=>x.d.choix),["refuser","accepter"]);
+      assert.deepEqual(ordres.map(x=>x.path),Array(2).fill("/sandbox/agents/propositions/decider-selection"));
+      assert.deepEqual(chemins,Array(3).fill("/sandbox/agents/propositions/relire-selection"));
+      for(const {d} of ordres)assert.match(d.decision,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i);
+      assert.notEqual(ordres[0].d.decision,ordres[1].d.decision);
       assert.deepEqual(lectures,Array(3).fill(ordres[1].d));
       assert.equal(await page.evaluate(()=>window.pas),0);
       assert.deepEqual(erreurs,[]);

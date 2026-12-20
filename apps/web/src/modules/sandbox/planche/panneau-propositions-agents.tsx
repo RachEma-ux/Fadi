@@ -28,9 +28,33 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   ];
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
-  const [occupe,setOccupe]=useState(false);
-  const enCours=useRef(false);
-  const [avis,setAvis]=useState<Refus|"appliquee"|"conservee"|"refusee"|"rejeu"|"absente"|null>(null);
+  type Avis=Refus|"appliquee"|"conservee"|"refusee"|"rejeu"|"absente";
+  // Une relecture lente ne réserve que la proposition qui porte la décision.
+  const enCours=useRef(new Set<string>());
+  const [attentes,setAttentes]=useState<ReadonlySet<string>>(()=>new Set());
+  const [resultats,setResultats]=useState<ReadonlyMap<string,Avis>>(()=>new Map());
+  // Garder le verdict si la proposition disparaît au rafraîchissement.
+  const [derniere,memoriser]=useState<string|null>(null);
+  const cible=choisie??derniere;
+  const [avisJournal,noterRejeu]=useState<Avis|null>(null);
+  const avis=avisJournal??(cible?resultats.get(cible):undefined);
+  const occupe=!!choisie&&attentes.has(choisie);
+  const setAvis=(valeur:Avis|null,id=cible)=>{
+    if(!id)return;
+    setResultats(avant=>{
+      const suite=new Map(avant);
+      if(valeur)suite.set(id,valeur);else suite.delete(id);
+      return suite;
+    });
+  };
+  const commencer=(id:string)=>{
+    if(enCours.current.has(id))return false;
+    noterRejeu(null);enCours.current.add(id);setAttentes(new Set(enCours.current));setAvis(null,id);
+    return true;
+  };
+  const terminer=(id:string)=>{
+    enCours.current.delete(id);setAttentes(new Set(enCours.current));rafraichir(i=>i+1);
+  };
   const [tick,rafraichir]=useState(0);
   useEffect(()=>{
     const c=new AbortController();
@@ -68,8 +92,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
   },[id,empreinte,restant,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
   const verifierIssue=async()=>{
-    if(!p||enCours.current)return;
-    enCours.current=true;setOccupe(true);setAvis(null);
+    if(!p||!commencer(p.id))return;
     try{
       if(reprise){
         const r=await appliquer(reprise.proposition,{...reprise.action,relire:true});
@@ -79,43 +102,41 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
         setAvis(r??(reprise.action.choix==="accepter"?"appliquee":"refusee"));
         return;
       }
-      const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(null);}
+      const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(id=>id===p.id?null:id);}
     catch{setAvis("indisponible");}
-    finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
+    finally{terminer(p.id);}
   };
   const partiel=async(choix:ChoixC5["choix"])=>{
-    if(!p||!element||!disponible||enCours.current)return;
-    enCours.current=true;setOccupe(true);setAvis(null);
+    if(!p||!element||!disponible||!commencer(p.id))return;
+    selectionner("");
     const action={choix,indice:element.indice,decision:crypto.randomUUID()};
     try{
       const refus=await appliquer(p,action);
       if(refus==="indeterminee")garder(p,action);
       setAvis(refus??(choix==="accepter"?"appliquee":"refusee"));
-      selectionner("");
     }catch(e){
       if(e instanceof RefusAgents&&e.code==="indeterminee")garder(p,action);
       setAvis("indisponible");
     }
-    finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
+    finally{terminer(p.id);}
   };
   const decider=async(oui:boolean)=>{
-    if(!p||p.fractionnee||enCours.current||(oui&&raison))return;
-    enCours.current=true;setOccupe(true);setAvis(null);
+    if(!p||p.fractionnee||(oui&&raison)||!commencer(p.id))return;
     try{
       if(oui){
         const refus=await appliquer(p);setAvis(refus??"appliquee");
-        if(!refus)setChoisie(null);
+        if(!refus)setChoisie(id=>id===p.id?null:id);
       }else{
-        await apiAgentsPlanche.refuserProposition(planche,p);setAvis("refusee");setChoisie(null);
+        await apiAgentsPlanche.refuserProposition(planche,p);setAvis("refusee");setChoisie(id=>id===p.id?null:id);
       }
     }catch(e){setAvis(e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible");}
-    finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
+    finally{terminer(p.id);}
   };
   return <section className="planche-agents-propositions" data-planche-agents-propositions>
     <h3>{t("planche.agents.proposition.titre")}</h3>
     {!liste.length&&<p>{t("planche.agents.proposition.vide")}</p>}
     {liste.map(x=><button key={x.id} type="button" aria-pressed={choisie===x.id} data-planche-agent-proposition={x.id} onClick={()=>{
-      setAvis(null);selectionner("");setChoisie(x.id);
+      noterRejeu(null);memoriser(x.id);selectionner("");setChoisie(x.id);
     }}>{x.demande.proposition.nom}</button>)}
     {p&&<article data-planche-agent-proposition-choisie={p.id}>
       <h4>{p.demande.proposition.nom}</h4>
@@ -155,9 +176,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=><details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
         <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>
-        <button type="button" disabled={occupe} onClick={()=>void rejouer(x).then(ok=>{
-          setAvis(ok?"rejeu":"indisponible");rafraichir(i=>i+1);
-        }).catch(()=>setAvis("indisponible"))}>{t("planche.agents.proposition.rejouer")}</button>
+        <button type="button" disabled={attentes.has(x.id)} onClick={()=>void rejouer(x).then(ok=>{
+          noterRejeu(ok?"rejeu":"indisponible");rafraichir(i=>i+1);
+        }).catch(()=>noterRejeu("indisponible"))}>{t("planche.agents.proposition.rejouer")}</button>
       </details>)}
     </details>}
   </section>;
