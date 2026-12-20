@@ -155,7 +155,7 @@ export interface AnalyseRecue {
     unites: { code: string; nom: string | null; aireIntersectionM2: number; aireUniteM2: number; partDeLaZone: number | null; partDeLUnite: number | null }[] };
 }
 export interface ImportRecu { id: string; requestId: string; etat: "valide" | "rejete" | "confirme" | "annule" | "expire"; nomFichier: string; taille: number; rapport: RapportImport; versionId: string | null; coucheId?: string | null; expireLe: string }
-export interface ExportRecu { id: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
 export interface RangementRecu { readonly categories: readonly CategorieRecue[]; readonly affectations: Readonly<Record<string, string>>; readonly modifiable: boolean }

@@ -5,11 +5,12 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
+import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
+import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
 import { VueEnregistree } from "./VueEnregistree";
 import type { Camera, PointGeographique } from "@parcours/geodata-model";
@@ -279,6 +280,25 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   const [envoi, setEnvoi] = useState(false);
   const charger = () => { api.imports().then((r) => setImports(r.imports)).catch((e) => setErreur(message(e))); };
   useEffect(charger, []);
+  const fichier = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!envoi && (courant?.etat === "annule" || courant?.etat === "confirme")) fichier.current?.focus();
+  }, [courant, envoi]);
+  async function terminerImport(confirmer: boolean) {
+    if (!courant || envoi) return;
+    setEnvoi(true);
+    setErreur(null);
+    try {
+      const r = confirmer ? await api.confirmerImport(courant.id, titre.trim()) : await api.annulerImport(courant.id);
+      setCourant(r);
+      charger();
+      if (confirmer && r.coucheId) p.onCoucheImportee(r.coucheId);
+    } catch (e) {
+      setErreur(message(e));
+    } finally {
+      setEnvoi(false);
+    }
+  }
   const deposer = async (fichier: File) => {
     setErreur(null); setCourant(null);
     if (fichier.size > 5 * 1024 * 1024) return setErreur(`Fichier de ${formatNombre(fichier.size / 1048576, 1)} Mo : 5 Mo au plus.`);
@@ -293,18 +313,15 @@ export function Import(p: { onCoucheImportee(coucheId: string): void }) {
   return (
     <div data-gd-import>
       <p>Import personnel : fichier GeoJSON en WGS 84 (longitude puis latitude), 5 Mo, 5 000 objets et 200 000 sommets au plus. Un fichier projeté ou dans un autre système est refusé, jamais converti à l'aveugle.</p>
-      <label className="gd-champ">Fichier GeoJSON<input type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
-      {envoi && <p role="status">Réception et validation du fichier…</p>}
+      <label className="gd-champ"><span className="gd-case"><IconeTabler nom="file-upload" />Fichier GeoJSON</span><input ref={fichier} type="file" accept=".geojson,.json,application/geo+json,application/json" disabled={envoi} onChange={(e) => { const f = e.target.files?.[0]; if (f) void deposer(f); e.target.value = ""; }} data-gd-fichier /></label>
+      {envoi && <p role="status">{courant ? "Traitement de la demande…" : "Réception et validation du fichier…"}</p>}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {courant && <RapportVue imp={courant} />}
       {courant?.etat === "valide" && (
-        <form className="gd-formulaire" onSubmit={async (e) => {
-          e.preventDefault();
-          try { const r = await api.confirmerImport(courant.id, titre.trim()); setCourant(r); charger(); if (r.coucheId) p.onCoucheImportee(r.coucheId); } catch (er) { setErreur(message(er)); }
-        }}>
-          <label className="gd-champ">Titre de la couche<input value={titre} onChange={(e) => setTitre(e.target.value)} maxLength={120} required data-gd-titre-import /></label>
-          <button type="submit" data-gd-confirmer-import>Confirmer l'import (couche privée)</button>
-          <button type="button" onClick={async () => { try { setCourant(await api.annulerImport(courant.id)); charger(); } catch (er) { setErreur(message(er)); } }}>Annuler l'import</button>
+        <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void terminerImport(true); }}>
+          <label className="gd-champ">Titre de la couche<input value={titre} disabled={envoi} onChange={e => setTitre(e.target.value)} maxLength={120} required data-gd-titre-import /></label>
+          <button type="submit" disabled={envoi || !titre.trim()} data-gd-confirmer-import>Confirmer l'import (couche privée)</button>
+          <button type="button" disabled={envoi} onClick={() => void terminerImport(false)}>Annuler l'import</button>
         </form>
       )}
       {courant?.etat === "confirme" && <p role="status" className="gd-succes">Couche privée créée et ajoutée à la carte.</p>}
@@ -320,33 +337,44 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
   return (
     <section className="gd-formulaire" data-gd-rapport={imp.etat}>
       <h3>{imp.etat === "rejete" ? "Fichier refusé : rien n'a été publié" : "Aperçu du fichier"}</h3>
+      <p className="gd-qualification"><span translate="no">{imp.nomFichier}</span>{" "}{imp.taille} <span>octets</span></p>
+      <p className="gd-case"><IconeTabler nom="map-pin" />Repère attendu</p>
+      <p>WGS 84, longitude puis latitude</p>
+      {imp.etat === "valide" && <p role="status">Fichier validé par le serveur. Confirmation requise.</p>}
+      {imp.etat === "annule" && <p role="status">Import annulé.</p>}
       <p>{`${r.objets} objet(s) · ${r.sommets} sommet(s)`}</p>
+      <p><span>Types de géométrie</span>{" "}{Object.keys(r.types).length
+        ? <span translate="no">{Object.entries(r.types).map(([type, nombre]) => `${type} (${nombre})`).join(", ")}</span>
+        : <span>non évaluée</span>}</p>
+      {!r.emprise && <p><span>Emprise</span>{" "}<span>non évaluée</span></p>}
       {r.emprise && <p className="gd-discret">{`Emprise : lon ${r.emprise[0]} à ${r.emprise[2]} · lat ${r.emprise[1]} à ${r.emprise[3]}`}</p>}
       {r.proprietes.length > 0 && <p className="gd-discret" translate="no">{r.proprietes.join(", ")}</p>}
-      {r.diagnostics.length > 0 && <ul>{r.diagnostics.slice(0, 20).map((d, i) => <li key={i} className={d.niveau === "erreur" ? "gd-alerte" : "gd-discret"}>{`${d.niveau === "erreur" ? "Erreur" : "Avertissement"}${d.objet !== undefined ? ` (objet ${d.objet + 1})` : ""} : ${d.message}`}</li>)}</ul>}
+      {r.diagnostics.length > 0 && <ul>{r.diagnostics.map((d, i) => <li key={i} className={d.niveau === "erreur" ? "gd-alerte" : "gd-discret"}>{`${d.niveau === "erreur" ? "Erreur" : "Avertissement"}${d.objet !== undefined ? ` (objet ${d.objet + 1})` : ""} : ${d.message}`}</li>)}</ul>}
     </section>
   );
 }
 
-export function Export(p: { carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
+export function Export(p: { couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
   const [resultat, setResultat] = useState<ExportRecu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [inclure, setInclure] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  if (!p.carte) return <p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p>;
-  if (!p.enregistree) return <p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p>;
+  const bouton = useRef<HTMLButtonElement>(null);
+  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><EchangeVectoriel /></>;
+  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><EchangeVectoriel /></>;
   return (
     <div data-gd-export>
       <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
-      {p.analyses.length > 0 && <label className="gd-case"><input type="checkbox" checked={inclure} onChange={(e) => setInclure(e.target.checked)} />Inclure la provenance des analyses dans la fiche</label>}
-      <button type="button" disabled={envoi} onClick={async () => {
+      <SourcesCarte carte={p.carte} fond={p.fond} couches={p.couches} />
+      {p.analyses.length > 0 && <label className="gd-case"><input type="checkbox" disabled={envoi} checked={inclure} onChange={e => { setInclure(e.target.checked); setResultat(null); }} />Inclure la provenance des analyses dans la fiche</label>}
+      <button ref={bouton} type="button" className="gd-action-style" disabled={envoi} onClick={async () => {
         setEnvoi(true); setErreur(null); setResultat(null);
-        try { setResultat(await p.onExporter(inclure ? p.analyses : [])); } catch (e) { setErreur(message(e)); } finally { setEnvoi(false); }
-      }} data-gd-exporter>{envoi ? "Export en cours…" : "Exporter la carte"}</button>
+        try { setResultat(await p.onExporter(inclure ? p.analyses : [])); } catch (e) { setErreur(message(e)); } finally { setEnvoi(false); requestAnimationFrame(() => bouton.current?.focus()); }
+      }} data-gd-exporter><IconeTabler nom="file-download" />{envoi ? "Export en cours…" : "Exporter la carte"}</button>
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
       {resultat?.etat === "refuse" && (
         <div role="alert" className="gd-alerte" data-gd-export-refuse>
-          <p>Export refusé :</p>
+          <p className="gd-case"><IconeTabler nom="alert-triangle" />Export refusé :</p>
           <ul>{resultat.refus.map((r, i) => <li key={i}><span translate="no">{r.titre}</span>{` — ${r.motif}`}</li>)}</ul>
           <p>Retirez ou masquez la couche concernée (nouvelle révision de la carte), puis relancez l'export.</p>
         </div>
@@ -354,10 +382,12 @@ export function Export(p: { carte: CarteRecue | null; enregistree: boolean; anal
       {resultat?.etat === "autorise" && (
         <div role="status" className="gd-succes" data-gd-export-ok>
           <p>{`Export autorisé (révision ${resultat.carteRevision}) : image téléchargée.`}</p>
-          {resultat.fiche && <a href={resultat.fiche} download>Télécharger la fiche de sources</a>}
-          <p className="gd-discret" translate="no">{resultat.attributions.join(" · ")}</p>
+          {resultat.fiche && <a className="gd-action-style" href={resultat.fiche} download><IconeTabler nom="file-description" />Télécharger la fiche de sources</a>}
+          <p className="gd-discret" translate="no">{resultat.attributions.join(", ")}</p>
+          <SourcesExportees sources={resultat.sources} />
         </div>
       )}
+      <EchangeVectoriel />
     </div>
   );
 }

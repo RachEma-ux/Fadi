@@ -19,6 +19,7 @@ import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematiqu
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
+import { verdictImageValable } from "./etat/qualification-sorties";
 import { reprendreCadrage } from "./etat/vues-enregistrees";
 import { legendesEffectives } from "./etat/legende-effective";
 import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
@@ -723,6 +724,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   useEffect(() => { moteur.current?.afficherTerrain(terrain.affichage); }, [terrain.affichage, generation]);
 
   compositionCourante.current = composition;
+  const carteCourante = useRef(carte);
+  carteCourante.current = carte;
   const etat: EtatEnregistrement = etatForce ?? etatDepuis(composition, carte?.composition ?? null);
   // État de la carte dans l'adresse (D-GD-40) : caméra, carte ouverte, couches et indicateur actif, réécrits sans ajouter
   // d'entrée à l'historique ; seulement sur l'onglet de la carte, une fois la page initialisée (le fragment d'arrivée
@@ -1210,8 +1213,15 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const imageAutorisee = async (analyseIds: string[]) => {
     // Le globe de Source n'est pas la vue enregistrée de la carte : aucune image sous son nom (revue Codex de #790).
     if (globeSourceActif) throw new Error(AVIS_EXPORT_SOURCE);
-    const r = await api.exporter(carte!.id, carte!.revision, analyseIds);
+    if (!carte) throw new Error("Enregistrez la carte avant de l’exporter.");
+    const r = await api.exporter(carte.id, carte.revision, analyseIds);
     if (r.etat !== "autorise") return { r, png: null };
+    function verifierImage() {
+      if (!carte || !verdictImageValable(carte, carteCourante.current, compositionCourante.current, r, Date.now())) {
+        throw new Error("La carte a changé ou l’autorisation a expiré. Relancez l’export.");
+      }
+    }
+    verifierImage();
     // Moteur absent, ou présent mais sans rendu (contexte perdu, P2) : aucune image tentée.
     if (!moteur.current || etatMoteur.cas !== "pret") throw new Error("Export autorisé, mais la carte n'est pas affichée (WebGL indisponible) : seule la fiche de sources est produite.");
     // Le contour de la barre territoriale est une aide de navigation, hors de la carte enregistrée : il n'entre ni dans
@@ -1219,7 +1229,9 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     const m = moteur.current;
     await m.masquerTerritoire(true);
     try {
-      return await composer(m, r);
+      const resultat = await composer(m, r);
+      verifierImage();
+      return resultat;
     } finally {
       await m.masquerTerritoire(false);
     }
@@ -1619,7 +1631,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
             {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
-            {volet === "export" && <Export carte={carte} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
+            {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
+              carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>
         )}
       </div>

@@ -704,3 +704,14 @@
   .geodata-page .gd-vues-actions{flex-direction:column}
   .geodata-page .gd-vues-actions button{min-height:44px}
 }
+
+/* Qualification des sources et du fichier privé */
+.geodata-page .gd-qualification{overflow-wrap:anywhere}
+.geodata-page .gd-qualification details{border-top:1px solid var(--gd-ligne);margin:6px 0}
+.geodata-page .gd-qualification summary{padding:9px 0;cursor:pointer;font-weight:600}
+.geodata-page .gd-qualification dl{margin:4px 0 10px}
+.geodata-page .gd-qualification dt{font-size:12px}
+.geodata-page .gd-qualification dd{margin:0 0 6px}
+.geodata-page [data-gd-import] input[type=file]{width:100%}
+.geodata-page [data-gd-export] .gd-action-style{overflow-wrap:anywhere}
+.geodata-page [data-gd-export] svg,.geodata-page [data-gd-import] svg{flex-shrink:0}
