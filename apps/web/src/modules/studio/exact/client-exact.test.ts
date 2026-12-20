@@ -254,3 +254,21 @@ describe("TEST-015 — panne du Worker OCCT : erreur, attentes résolues, relanc
     expect(compteur.vivants[0]!.recus.map((d) => d.nature)).toEqual(["charger"]);
   });
 });
+
+describe("noyau exact de Studio : demande non transmissible (revue Codex C #837)", () => {
+  it("une DataCloneError rejette la demande et publie aussitôt enAttente à 0, le Worker reste utilisable", async () => {
+    const { noyau, compteur } = banc((d) => {
+      if (d.nature === "operation" && (d as { op?: { refus?: boolean } }).op?.refus) throw new DOMException("non clonable", "DataCloneError");
+      return d.nature === "charger" ? { pret: true } : RESULTAT;
+    });
+    await noyau.charger();
+    const vus: number[] = [];
+    noyau.abonner(() => vus.push(noyau.metriques().enAttente));
+    await expect(noyau.executer({ refus: true })).rejects.toThrow("non clonable");
+    expect(noyau.metriques().enAttente).toBe(0);
+    expect(vus.at(-1)).toBe(0);
+    expect(await noyau.executer({ type: "booleen" })).toEqual(RESULTAT);
+    expect(compteur.crees).toBe(1);
+    expect(noyau.metriques()).toMatchObject({ pannes: 0, enAttente: 0 });
+  });
+});

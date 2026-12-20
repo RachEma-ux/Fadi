@@ -21,6 +21,8 @@ interface OptionsDemande {
   surDelai: () => void;
   wasm?: () => string | undefined;
   surAttente?: (id: number) => void;
+  /** Appelé après le retrait d'une demande que le Worker n'a pas pu recevoir (ex. DataCloneError). */
+  surEchecEnvoi?: () => void;
 }
 
 export class ClientOcct<Reponse extends { id: number }> {
@@ -60,6 +62,7 @@ export class ClientOcct<Reponse extends { id: number }> {
       } catch (e) {
         // Demande non transmissible (ex. DataCloneError) : aucun minuteur ne reste armé pour la suivante (revue Codex C #837).
         this.prendre(id);
+        options.surEchecEnvoi?.();
         rejeter(e);
       }
     });

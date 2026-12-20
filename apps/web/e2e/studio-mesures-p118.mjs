@@ -167,8 +167,10 @@ async function armerObservateurs(page, urlInstallation, gesteActif) {
         && requete.responseEnd >= requete.startTime && requete.responseEnd <= m.lien;
       const premierOctetConnu = reponseDansLaFenetre && requete.responseStart > 0
         && requete.responseStart >= requete.startTime && requete.responseStart <= requete.responseEnd;
-      const envoiConnu = premierOctetConnu && requete.requestStart > 0
-        && requete.requestStart >= requete.startTime && requete.requestStart <= requete.responseStart;
+      // Chaque borne est conservée dès qu'elle est disponible ; seule la mesure exige les deux, ordonnées (revue Codex C #837).
+      const envoiDisponible = reponseDansLaFenetre && requete.requestStart > 0
+        && requete.requestStart >= requete.startTime && requete.requestStart <= requete.responseEnd;
+      const envoiConnu = premierOctetConnu && envoiDisponible && requete.requestStart <= requete.responseStart;
       let geste = null;
       if (m.geste) {
         const { clic, trame } = m.geste;
@@ -181,7 +183,7 @@ async function armerObservateurs(page, urlInstallation, gesteActif) {
           clicJusquaTrameVisibleMs: observe ? trame - clic : null,
           bornes: {
             clic, trame,
-            requeteEnvoi: envoiConnu ? requete.requestStart : null,
+            requeteEnvoi: envoiDisponible ? requete.requestStart : null,
             premierOctet: premierOctetConnu ? requete.responseStart : null,
           },
           motifNonObserve: observe ? null

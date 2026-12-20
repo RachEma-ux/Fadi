@@ -139,6 +139,8 @@ export class NoyauExactStudio {
         }, { once: true });
         this.publier();
       },
+      // Demande refusée par postMessage : la métrique enAttente redescend tout de suite (revue Codex C #837).
+      surEchecEnvoi: () => this.publier(),
     });
   }
 
