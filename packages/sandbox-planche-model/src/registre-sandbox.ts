@@ -782,7 +782,7 @@ const commandes: EntreeSandbox[] = [
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
   c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
   c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
-  c("exporter-images-scenes", "scene", "photo-down", "Ctrl+Maj+Espace, Maj+M, V", "panneau-scenes", true),
+  c("exporter-images-scenes", "scene", "photo-share", "Ctrl+Maj+Espace, Maj+M, V", "panneau-scenes", true),
   c("recalculer-vignettes-scenes", "scene", "photo-up", "Ctrl+Maj+Espace, Maj+M, Maj+V", "panneau-scenes", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
