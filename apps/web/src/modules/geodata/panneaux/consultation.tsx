@@ -3,10 +3,14 @@
  * fiche d'objet et table des attributs. Les noms et valeurs des sources sont des données : affichés tels quels
  * (`translate="no"`), arabe compris. Une valeur absente est écrite « Valeur absente » avec son motif, jamais « 0 ».
  */
+import { groupesComposition } from "../etat/groupes-composition";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { type EntreeLegende, arbreIndicateurs, categorieDe, declinaisonParDefaut, declinaisonProche, grouperIndicateurs, indicateurPourCle, type CleIndicateur, indicateursPrincipaux, LIBELLES_MILIEU, LIBELLES_SEXE, type FamilleIndicateurs, type Milieu, type Sexe, compterParType, type RangementCatalogue, degradeCss, regrouperCatalogue, type TypeCatalogue, typeCatalogue, formatNombre, libelleAbsence, LIBELLES_METHODES, PALETTES_CLASSES, type LegendeLue, LIBELLES_USAGES, USAGES, type Composition, type StyleCouche, type ValeurIndicateur } from "@parcours/geodata-model";
 import { api, type IndicateurRecu, type ValeurRasterRecue, type CoucheRecue, type Disponibilite, type LigneTable, type ValeurRecue, type VersionRecue } from "../client";
-import { entreesCategories, type Categorie } from "../composition-ops";
+import type { legendesEffectives } from "../etat/legende-effective";
+import type { Color } from "./colorgram/Colorgram";
+import { IconeTabler } from "./IconeTabler";
+import { PaletteCouche } from "./PaletteCouche";
 import { PanneauPrix } from "./PrixImmobiliers";
 import { THEME_PRIX } from "./prix-ops";
 
@@ -174,14 +178,14 @@ export function FicheVersion({ couche: c }: { couche: CoucheRecue }) {
 function ChoixColoration(p: { couche: CoucheRecue; coucheId: string; style: StyleCouche; onStyle(s: StyleCouche): void }) {
   const c = p.couche;
   return (
-    <label className="gd-champ">Coloration
-      <select value={p.style.mode === "categories" ? ENTITES : ""} onChange={(e) => {
+    <label className="gd-champ"><span>Style</span>
+      <span className="gd-choix-style"><select value={p.style.mode === "categories" ? ENTITES : ""} onChange={(e) => {
         if (e.target.value === ENTITES) return p.onStyle({ mode: "categories" });
         p.onStyle(c.styleDefaut.mode === "simple" ? c.styleDefaut : { mode: "simple", couleur: "#2b8cbe" });
       }} data-gd-coloration={p.coucheId}>
         <option value="">Couleur unie</option>
         <option value={ENTITES}>Une couleur par entité</option>
-      </select>
+      </select><IconeTabler nom="chevron-down" /></span>
     </label>
   );
 }
@@ -272,6 +276,7 @@ function RubriqueIndicateursContenu(p: RubriqueIndicateurs) {
 
 export function PanneauCouches(p: {
   composition: Composition; couches: Map<string, CoucheRecue>; disponibilite: Record<string, Disponibilite>;
+  rangement?: RangementCatalogue | undefined;
   /** État d'affichage de chaque couche visible dans la vue (P3-4). */
   etats?: ReadonlyMap<string, "chargement" | "vide" | "ok">;
   /** Couches dont les tuiles sont refusées par le serveur (P2) : état « refusée », la carte reste utilisable. */
@@ -279,25 +284,49 @@ export function PanneauCouches(p: {
   /** Objets distincts dessinés dans la vue, par couche (P3-4). */
   nombres?: ReadonlyMap<string, number>;
   onVisibilite(id: string): void; onOpacite(id: string, o: number): void; onEtiquettes(id: string): void; onRegrouper?(id: string): void; onDeplacer(id: string, s: 1 | -1): void; onRetirer(id: string): void;
+  palette: readonly Color[];
+  onPalette(id: string): void;
+  onLegende(id: string): void;
   onStyle(id: string, s: StyleCouche): void; onTable(id: string): void;
   /** Indicateur actif du catalogue (D-GD-31, D-GD-32) : par couche qui le porte ; couches où ses valeurs sont masquées. */
   indicateurs?: ReadonlyMap<string, IndicateurRecu> | undefined; masques?: ReadonlySet<string> | undefined; onAfficherIndicateur?(id: string, afficher: boolean): void;
   /** Coloration selon l'indicateur actif (D-GD-55) : couches où elle est coupée. */
   colorationsCoupees?: ReadonlySet<string>; onColorerIndicateur?(id: string, colorer: boolean): void;
 }) {
+  const [groupeActif, choisirGroupe] = useState("");
   if (!p.composition.couches.length) return <p className="gd-etat">Aucune couche active : ajoutez-en depuis le Catalogue.</p>;
   const ordre = [...p.composition.couches].reverse();
+  const groupes = groupesComposition(p.composition, p.couches, p.rangement);
+  const courant = groupes.find((g) => g.id === groupeActif);
+  const selection = courant ? new Set(courant.coucheIds) : null;
   return (
+    <>
+    {p.rangement ? (
+      <label className="gd-champ">Filtrer par groupe
+        <select value={courant ? `cat:${courant.id}` : ""} data-gd-groupe-composition onChange={(e) => choisirGroupe(e.target.value.slice(4))}>
+          <option value="">Toutes les couches</option>
+          {groupes.map((g) => <option key={g.id} value={`cat:${g.id}`} translate="no">{g.libelle} ({g.coucheIds.length})</option>)}
+        </select>
+      </label>
+    ) : <p className="gd-discret" role="status">Rangement des couches non évalué</p>}
+    {courant && <p className="gd-discret">L’ordre des couches reste celui de toute la carte.</p>}
     <ol className="gd-liste" data-gd-couches>
       {ordre.map((k, i) => {
+        if (selection && !selection.has(k.coucheId)) return null;
+
         const c = p.couches.get(k.coucheId);
         const d = p.disponibilite[k.coucheId];
         const indispo = d && d.etat !== "disponible";
         return (
           <li key={k.coucheId} className="gd-carte-couche" data-gd-couche-active={k.coucheId}>
             <div className="gd-ligne-titre">
-              <label className="gd-case"><input type="checkbox" checked={k.visible} onChange={() => p.onVisibilite(k.coucheId)} /><span translate="no">{c?.titre ?? k.coucheId}</span></label>{c && <BadgeProvisoire version={c.version} />}
+              <label className="gd-case"><input type="checkbox" checked={k.visible} onChange={() => p.onVisibilite(k.coucheId)} /><IconeTabler nom="eye" /><span translate="no">{c?.titre ?? k.coucheId}</span></label>{c && <BadgeProvisoire version={c.version} />}
             </div>
+            <p className="gd-discret">
+              <span>Version enregistrée</span>{": "} <span translate="no" data-gd-version-composition>{k.versionId}</span>
+              {c?.version.source.titre && <> · <span translate="no">{c.version.source.titre}</span></>}
+            </p>
+            {k.filtre && <p className="gd-discret" data-gd-filtre-composition>Filtre actif</p>}
             {indispo && <p role="status" className="gd-alerte" data-gd-indisponible>{d.motif}</p>}
             {k.visible && p.refusees?.has(k.coucheId) && <p className="gd-alerte" role="status" data-gd-etat-couche="refusee">Tuiles refusées par le serveur : couche inaccessible.</p>}
             {k.visible && p.etats?.get(k.coucheId) === "chargement" && <p className="gd-discret" role="status" data-gd-etat-couche="chargement">Chargement…</p>}
@@ -308,7 +337,15 @@ export function PanneauCouches(p: {
             {d?.etat === "disponible" && d.versionPlusRecente && (c?.niveau
               ? <p role="status" className="gd-alerte" data-gd-version-anterieure={k.coucheId}>Contours d'une version antérieure : leurs limites peuvent ne pas coïncider avec celles des autres niveaux administratifs. Retirez cette couche puis ajoutez-la depuis le Catalogue pour afficher la version publiée.</p>
               : <p className="gd-discret">Une version plus récente de cette source est publiée ; la carte garde la version enregistrée.</p>)}
+            {c && !c.raster && <ChoixColoration couche={c} style={k.style} onStyle={(st) => p.onStyle(k.coucheId, st)} coucheId={k.coucheId} />}
+            {k.style.mode === "simple" && <label className="gd-champ">Couleur<input type="color" value={k.style.couleur} onChange={(e) => p.onStyle(k.coucheId, { mode: "simple", couleur: e.target.value })} /></label>}
+            {!indispo && c && <PaletteCouche couleurs={p.palette} onOuvrir={() => p.onPalette(k.coucheId)}
+              {...(k.style.mode === "simple" ? { onAppliquer: (couleur: string) => p.onStyle(k.coucheId, { mode: "simple", couleur }) } : {})} />}
             <label className="gd-champ">{`Opacité : ${Math.round(k.opacite * 100)} %`}<input type="range" min={0} max={100} value={Math.round(k.opacite * 100)} onChange={(e) => p.onOpacite(k.coucheId, Number(e.target.value) / 100)} /></label>
+            <button type="button" className="gd-action-style" data-gd-voir-legende={k.coucheId}
+              disabled={!!indispo || !k.visible} onClick={() => p.onLegende(k.coucheId)}>
+              <IconeTabler nom="list-details" />Voir la légende
+            </button>
             {c && !c.raster && <label className="gd-case"><input type="checkbox" checked={!!k.etiquettes} onChange={() => p.onEtiquettes(k.coucheId)} data-gd-etiquettes={k.coucheId} />Libellés (nom)</label>}
             {c && (c.typeGeometrie === "point" || c.typeGeometrie === "mixte") && p.onRegrouper && (
               <label className="gd-case" title="Points réunis en grappes numérotées jusqu'au zoom 13 ; touchez une grappe pour vous en rapprocher. Sans effet sur une couche filtrée.">
@@ -329,8 +366,6 @@ export function PanneauCouches(p: {
                 Colorer selon l'indicateur
               </label>
             )}
-            {c && !c.raster && <ChoixColoration couche={c} style={k.style} onStyle={(st) => p.onStyle(k.coucheId, st)} coucheId={k.coucheId} />}
-            {k.style.mode === "simple" && <label className="gd-champ">Couleur<input type="color" value={k.style.couleur} onChange={(e) => p.onStyle(k.coucheId, { mode: "simple", couleur: e.target.value })} /></label>}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onDeplacer(k.coucheId, 1)} disabled={i === 0} aria-label={`Monter ${c?.titre ?? ""}`}>Monter</button>
               <button type="button" onClick={() => p.onDeplacer(k.coucheId, -1)} disabled={i === ordre.length - 1} aria-label={`Descendre ${c?.titre ?? ""}`}>Descendre</button>
@@ -341,28 +376,44 @@ export function PanneauCouches(p: {
         );
       })}
     </ol>
+    </>
   );
 }
 
-export function PanneauLegende(p: { composition: Composition; couches: Map<string, CoucheRecue>; categories: Map<string, Categorie[]>; /** Couches colorées selon l'indicateur actif (D-GD-55). */ colorations?: ReadonlyMap<string, ColorationLegende> }) {
-  const visibles = [...p.composition.couches].reverse().filter((k) => k.visible);
-  if (!visibles.length) return <p className="gd-etat">Aucune couche visible.</p>;
+function Pastille({ couleur, absente = false }: { couleur: string; absente?: boolean }) {
+  return (
+    <span className="gd-pastille" style={{ color: absente ? "currentColor" : couleur, background: absente ? PASTILLE_ABSENTE : couleur }}>
+      <IconeTabler nom={absente ? "square-half" : "square-filled"} />
+    </span>
+  );
+}
+
+export function PanneauLegende(p: {
+  legendes: ReturnType<typeof legendesEffectives<ColorationLegende>>;
+  couches: ReadonlyMap<string, CoucheRecue>;
+  onRetour(id: string): void;
+}) {
+  if (!p.legendes.length) return <p className="gd-etat">Aucune couche visible.</p>;
   return (
     <div data-gd-legende>
-      {visibles.map((k) => {
+      {p.legendes.map(k => {
         const c = p.couches.get(k.coucheId);
-        const col = p.colorations?.get(k.coucheId);
-        if (col) return <section key={k.coucheId} className="gd-legende" data-gd-legende-couche={k.coucheId}><h3 translate="no">{c?.titre ?? k.coucheId}</h3><EntreesIndicateur indicateur={col.indicateur} entrees={col.entrees} lue={col.lue ?? null} couche={c ?? null} /></section>;
-        if (k.style.mode === "simple") return <section key={k.coucheId} className="gd-legende"><h3 translate="no">{c?.titre ?? k.coucheId}</h3><p className="gd-entree"><span className="gd-pastille" style={{ background: k.style.couleur }} />Objets de la couche</p></section>;
-        if (k.style.mode === "raster") {
-          const r = c?.raster;
-          if (!r) return null;
-          return (
-            <section key={k.coucheId} className="gd-legende" data-gd-legende-couche={k.coucheId} data-gd-legende-raster>
-              <h3 translate="no">{c.titre}</h3>
+        const r = k.mode === "raster" ? k.raster : null;
+        return (
+          <section key={k.coucheId} className="gd-legende" tabIndex={-1} data-gd-legende-couche={k.coucheId}
+            data-gd-legende-raster={r ? "" : undefined}>
+            <h3 translate="no">{c?.titre ?? k.coucheId}</h3>
+            {k.mode === "version-indisponible" || (k.mode === "raster" && !r)
+              ? <p role="status">Légende non évaluée pour cette version.</p>
+              : k.mode === "indicateur"
+                ? <EntreesIndicateur indicateur={k.coloration.indicateur} entrees={k.entrees} lue={k.coloration.lue ?? null} couche={c ?? null} />
+                : k.mode === "simple" || k.mode === "ancien"
+                  ? <p className="gd-entree"><Pastille couleur={k.mode === "simple" ? k.couleur : "#2b8cbe"} />Objets de la couche</p>
+                  : null}
+            {r && <>
               <p translate="no">{`${r.grandeur}${r.unite ? ` (${r.unite})` : ""}`}</p>
               {r.classes ? (
-                <ul className="gd-entrees">{r.classes.map((cl) => <li key={cl.valeur} className="gd-entree"><span className="gd-pastille" style={{ background: cl.couleur }} /><span translate="no">{cl.libelle}</span></li>)}</ul>
+                <ul className="gd-entrees">{r.classes.map(cl => <li key={cl.valeur} className="gd-entree"><Pastille couleur={cl.couleur} /><span translate="no">{cl.libelle}</span></li>)}</ul>
               ) : (
                 <div className="gd-degrade-bloc">
                   <div className="gd-degrade" style={{ background: degradeCss(r.palette) }} role="img" aria-label={`Dégradé de ${formatNombre(r.min, 2)} à ${formatNombre(r.max, 2)}`} />
@@ -370,23 +421,21 @@ export function PanneauLegende(p: { composition: Composition; couches: Map<strin
                 </div>
               )}
               <p className="gd-discret">Cellule sans valeur : transparente (non évaluée, jamais zéro).</p>
-            </section>
-          );
-        }
-        if (k.style.mode === "categories") {
-          const cs = p.categories.get(k.coucheId);
-          return (
-            <section key={k.coucheId} className="gd-legende" data-gd-legende-couche={k.coucheId}>
-              <h3 translate="no">{c?.titre ?? k.coucheId}</h3>
+            </>}
+            {k.mode === "categories" && <>
               <p>Une couleur par entité (repère visuel, sans valeur).</p>
-              {!cs ? <p role="status" className="gd-discret">Chargement des couleurs…</p> : (
-                <ul className="gd-entrees">{entreesCategories(cs).map((e) => <li key={String(e.classe)} className="gd-entree" data-gd-entite={e.couleur ? "" : undefined}>{e.couleur && <span className="gd-pastille" style={{ background: e.couleur }} />}<span translate={e.couleur ? "no" : undefined}>{e.libelle}</span></li>)}</ul>
+              {!k.entrees ? <p role="status" className="gd-discret">Chargement des couleurs…</p> : (
+                <ul className="gd-entrees">{k.entrees.map(e => <li key={String(e.classe)} className="gd-entree" data-gd-entite={e.couleur ? "" : undefined}>{e.couleur && <Pastille couleur={e.couleur} />}<span translate={e.couleur ? "no" : undefined}>{e.libelle}</span></li>)}</ul>
               )}
-            </section>
-          );
-        }
-        // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
-        return <section key={k.coucheId} className="gd-legende"><h3 translate="no">{c?.titre ?? k.coucheId}</h3><p className="gd-entree"><span className="gd-pastille" style={{ background: "#2b8cbe" }} />Objets de la couche</p></section>;
+            </>}
+            {(k.mode !== "indicateur" || !k.coloration.lue) && (
+              <p className="gd-discret"><span>Source et version</span>{" "}<span translate="no">{c?.version.id === k.versionId ? c.version.attribution : ""} {k.versionId}</span></p>
+            )}
+            <button type="button" className="gd-action-style" onClick={() => p.onRetour(k.coucheId)}>
+              <IconeTabler nom="arrow-left" />Retour à la couche
+            </button>
+          </section>
+        );
       })}
     </div>
   );
@@ -572,7 +621,7 @@ function EntreesIndicateur({ indicateur: i, entrees, lue, couche }: { indicateur
           const courante = !!lieu && lieu.classe === e.classe;
           return [
             <li key={String(e.classe)} className={`gd-entree${courante ? " gd-entree-courante" : ""}`} aria-current={courante ? "true" : undefined} data-gd-legende-classe={String(e.classe)}>
-              <span className="gd-pastille" style={{ background: e.classe === "absente" ? PASTILLE_ABSENTE : e.couleur }} />
+              <Pastille couleur={e.couleur} absente={e.classe === "absente"} />
               {e.classe === "absente" ? <span>Valeur absente</span> : <span translate="no">{e.libelle}</span>}
               <span className="gd-discret" translate="no">{` (${e.effectif})`}</span>
             </li>,
