@@ -40,26 +40,40 @@ function cercleSite(lon: number, lat: number, rayonM: number): number[][] {
 /** Image du motif de la valeur absente (P10). */
 const IMAGE_HACHURES = "gd-hachures-absente";
 
-export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev: EvenementsMoteur): MoteurCarte {
+export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev: EvenementsMoteur,
+  cadreFixe?: readonly [number, number, number, number],
+): MoteurCarte {
   const carte = new CarteMapLibre({
     container: conteneur,
     // Glyphes des libellés servis par Fadi (D-GD-24) : demandés seulement quand un libellé est affiché.
     style: { version: 8, glyphs: adresseGlyphes(), sources: {}, layers: [{ id: "gd-fond-neutre", type: "background", paint: { "background-color": FOND_NEUTRE } }] },
     center: [composition.camera.lon, composition.camera.lat],
     zoom: composition.camera.zoom,
-    bearing: composition.camera.cap,
+    bearing: cadreFixe ? 0 : composition.camera.cap,
+    interactive: !cadreFixe,
     attributionControl: false,
     canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-    maxZoom: 18,
+    maxZoom: cadreFixe ? 24 : 18,
     // Le double-clic (et la double-tape) ne zoome jamais : les clics rapides sélectionnent les niveaux (D-GD-34) ;
     // le zoom reste possible par les boutons, la molette et le pincement.
     doubleClickZoom: false,
   });
+  if (cadreFixe) {
+    // Même cadrage Mercator que diagrammeZone, avec sa marge de 10 sur 220.
+    const ajuster = () => {
+      const [ouest, sud, est, nord] = cadreFixe;
+      carte.fitBounds([[ouest, sud], [est, nord]], {
+        padding: conteneur.clientWidth / 22, duration: 0, bearing: 0,
+      });
+    };
+    ajuster();
+    carte.on("resize", ajuster);
+  }
   const attribution = new AttributionControl({ compact: false, customAttribution: [] });
   // Zoom, nord et plein écran : barre d'outils verticale de la page (BarreOutilsCarte), pas de contrôle MapLibre.
   carte.addControl(new ScaleControl({ unit: "metric", maxWidth: 120 }), "bottom-right");
   carte.addControl(attribution, "bottom-right");
-  carte.keyboard.enable();
+  if (!cadreFixe) carte.keyboard.enable();
 
   let pret = false;
   let globeVoulu = false;
@@ -104,6 +118,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Glyphe d'une plage non livrée : le libellé perd ce caractère, la couche reste accessible (pas une erreur de couche).
     if (/\/geodata\/glyphes\//.test(m?.message ?? "")) return;
     // Tuiles d'une couche refusées (P2) : avis sur cette couche seulement, jamais une panne de toute la carte.
+    if (cadreFixe && m?.status !== 404 && m?.status !== 403) {
+      ev.surErreur("Chargement des tuiles impossible.");
+      return;
+    }
     if (m?.status === 404 || m?.status === 403) ev.surRefusTuiles?.(sid, m.status);
   });
   conteneur.addEventListener("webglcontextlost", () => {

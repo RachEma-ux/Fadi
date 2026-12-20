@@ -715,3 +715,10 @@
 .geodata-page [data-gd-import] input[type=file]{width:100%}
 .geodata-page [data-gd-export] .gd-action-style{overflow-wrap:anywhere}
 .geodata-page [data-gd-export] svg,.geodata-page [data-gd-import] svg{flex-shrink:0}
+
+.geodata-page [data-gd-contour]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;overflow-wrap:anywhere}
+.geodata-page [data-gd-contour] p,.geodata-page [data-gd-contour] h3{margin:0}
+.geodata-page [data-gd-contour] select{display:block;width:100%;margin-top:6px;min-height:44px}
+.geodata-page [data-gd-contour] [data-gd-svg]{justify-content:center;min-height:44px}
+.geodata-page [data-gd-contour] [data-gd-svg]:enabled{background:var(--gd-accent);color:white}
+.geodata-page [data-gd-contour] [role] svg{vertical-align:middle;margin-right:6px}
