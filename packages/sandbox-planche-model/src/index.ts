@@ -55,6 +55,7 @@ export * from "./deformer-f02.js";
 export * from "./projeter-face-f02.js";
 export * from "./plier-f02.js";
 export * from "./toitures.js";
+export * from "./q14-toit.js";
 export * from "./reseaux-electriques.js";
 export * from "./appareils-electriques.js";
 export * from "./trace-cables.js";
