@@ -1,11 +1,12 @@
 /** Trémies d'escalier. Aucune dalle n'est choisie par proximité ni par ordre des niveaux. */
-import { dalleIntacte, modifierDalle, nettoyerContour } from "./dalles.js";
+import { pointsCote } from "./cotes.js";
+import { dalleIntacte, modifierDalle, nettoyerContour, poserDalle, type Dalle } from "./dalles.js";
 import { trianglesSeRecouvrent, type TrianglePatron } from "./deplier-recouvrement.js";
 import { triangulerFace } from "./maillage.js";
 import { differencePlanche, empreintePlanche, serialisationStable, type DeltaPlanche } from "./delta.js";
 import { empreinteEscalier, niveauFini } from "./escaliers.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { appliquer, boiteOccurrence, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { appliquer, boiteOccurrence, contexte, estSolide, modeleVide, positionsFace, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { lireEscalierNatifParOccurrence } from "./objet-escalier-v2.js";
 import type { AdaptateurPlans, PointPlan } from "./outils/machine.js";
 import { TOL, v3, type Vec3 } from "./vecteur.js";
@@ -82,6 +83,30 @@ function recouvre(empreinte: readonly Vec3[], trace: readonly Vec3[]): boolean {
   return triangles(empreinte).some(t => cible.some(u => trianglesSeRecouvrent(t,u,TOL)));
 }
 
+/** La signature historique ne couvre pas les faces. Comparer leurs boucles orientées
+ * au solide de référence, indépendamment des identifiants alloués par le noyau. */
+function topologie(m: Modele, occurrence: Id): string[] {
+  const c = contexte(m,occurrence);
+  const boucle = (points: readonly Vec3[]) => {
+    const cles = points.map(p => JSON.stringify([p.x,p.y,p.z]));
+    const debut = cles.reduce((k,x,i) => x < cles[k]! ? i : k,0);
+    return [...cles.slice(debut),...cles.slice(0,debut)].join(";");
+  };
+  return Object.values(c.faces).map(f => {
+    const b = positionsFace(c,f);
+    return JSON.stringify([boucle(b.exterieur),b.trous.map(boucle).sort()]);
+  }).sort();
+}
+
+function topologieIntacte(m: Modele, d: Dalle): boolean {
+  if (!estSolide(m,d.occurrence)) return false;
+  const ref = poserDalle(modeleVide(),d.contour,d.tremies,{ epaisseur: d.epaisseur, usage: d.usage, decalage: 0 },null);
+  if (!ref.ok) return false;
+  const attendu = topologie(ref.modele,ref.modele.annotations!.dalles![ref.id]!.occurrence);
+  const actuel = topologie(m,d.occurrence);
+  return attendu.length === actuel.length && attendu.every((x,i) => x === actuel[i]);
+}
+
 /** Le modèle de travail reste privé, même si une cible tardive échoue. */
 function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
   Refus | { ok: true; apercu: ApercuTremies; modele: Modele } {
@@ -111,6 +136,10 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
       if (!d || d.id !== cible.dalle || !accessible(m,d.occurrence) || !dalleIntacte(m,d) ||
           Object.values(m.annotations?.dalles ?? {}).filter(x => x.occurrence === d.occurrence).length !== 1)
         return refus("dalle absente, ambiguë, protégée ou modifiée");
+      if (!topologieIntacte(m,d)) return refus("topologie des faces de la dalle modifiée");
+      // modifierDalle remplace les sommets sans fournir de correspondance persistante.
+      if (Object.values(m.annotations?.cotes ?? {}).some(c => c.chemin?.[0] === d.occurrence &&
+          pointsCote(m,c).association === "associee")) return refus("remplacement impossible sans rompre une cote associée à la dalle");
       const niveau = m.racine.occurrences[d.occurrence]?.niveau;
       const n = niveau && niveaux?.[niveau];
       const z = d.contour[0]?.z;

@@ -4,7 +4,7 @@ import { donneesFicheObjet } from "./fiche-objet-geometrie.js";
 import { boiteOccurrence, estSolide, type Id, type Modele } from "./geometrie-libre.js";
 import { lireEscalierNatifParOccurrence } from "./objet-escalier-v2.js";
 import { projeterPlan } from "./plan-vectoriel.js";
-import { dot, len, scale, TOL, v3 } from "./vecteur.js";
+import { dot, len, scale, TOL, v3, type Vec3 } from "./vecteur.js";
 
 const refus = (motif: string) => ({ ok: false, erreur: "non-evaluee", motif } as const);
 
@@ -12,7 +12,7 @@ const refus = (motif: string) => ({ ok: false, erreur: "non-evaluee", motif } as
 export function isolerEscalier(m: Modele, occurrence: Id) {
   const lu = lireEscalierNatifParOccurrence(m,occurrence);
   const o = m.racine.occurrences[occurrence];
-  if (!lu || lu.geometrie !== "intacte" || !o || o.masquee || (o.balise && !m.annotations?.balises[o.balise]?.visible))
+  if (!lu || lu.geometrie !== "intacte" || !o || o.masquee || (o.balise && !m.annotations?.balises?.[o.balise]?.visible))
     return refus("escalier absent, ambigu, masqué ou périmé");
   const d = m.definitions[o.definition];
   if (!d) return refus("définition absente");
@@ -30,9 +30,10 @@ export function isolerEscalier(m: Modele, occurrence: Id) {
     const enfants = Object.values(d.contenu.occurrences);
     for (const enfant of enfants) {
       const c = m.definitions[enfant.definition]?.contenu;
-      if (!c || enfant.masquee || (enfant.balise && !m.annotations?.balises[enfant.balise]?.visible))
-        return refus("pièce absente ou masquée");
+      if (!c) return refus("définition de pièce absente");
       if (!Object.keys(c.faces).length && !Object.keys(c.occurrences).length) continue;
+      if (enfant.masquee || (enfant.balise && !m.annotations?.balises?.[enfant.balise]?.visible))
+        return refus("pièce absente ou masquée");
       if (!estSolide(m,enfant.id)) return refus("pièce non solide");
       solides.push(enfant.id);
     }
@@ -48,8 +49,14 @@ export function isolerEscalier(m: Modele, occurrence: Id) {
 
 /** Le plan de coupe est désigné explicitement, même si une autre coupe est active. */
 export function projeterEscalierF10(m: Modele, occurrence: Id, planId: Id) {
-  const p = m.annotations?.plansDeCoupe[planId];
-  if (!p || p.id !== planId || ![p.origine.x,p.origine.y,p.origine.z].every(Number.isFinite) ||
+  const p = m.annotations?.plansDeCoupe?.[planId];
+  const fini = (a: Vec3) => a && [a.x,a.y,a.z].every(Number.isFinite);
+  if (!p || p.id !== planId) return refus("plan de coupe absent ou identité invalide");
+  if (typeof p.inverse !== "boolean") return refus("sens de coupe absent ou invalide");
+  if (p.profondeur !== undefined && (!Number.isFinite(p.profondeur) || p.profondeur < 0))
+    return refus("profondeur de coupe invalide");
+  if (p.balise && !m.annotations?.balises?.[p.balise]?.visible) return refus("balise du plan absente ou masquée");
+  if (![p.origine,p.normale,p.u,p.w].every(fini) ||
       ![p.normale,p.u,p.w].every(a => Math.abs(len(a)-1) <= TOL) ||
       [dot(p.normale,p.u),dot(p.normale,p.w),dot(p.u,p.w)].some(x => Math.abs(x) > TOL))
     return refus("plan de coupe absent ou repère invalide");
