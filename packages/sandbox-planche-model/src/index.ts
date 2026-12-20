@@ -232,3 +232,4 @@ export * from "./planche-c3-pc6.js";
 export * from "./planche-c3-c5-coordination.js";
 export * from "./planche-c3-c5-revue.js";
 export * from "./planche-c3-c5-selection.js";
+export * from "./planche-c3-c5-bcf.js";

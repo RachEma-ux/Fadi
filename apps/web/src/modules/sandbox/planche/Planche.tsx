@@ -942,6 +942,8 @@ import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPr
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
+import { RemarquesBcfC5 } from "./planche-c3-c5-bcf";
+import { recevoirBcfC5 } from "@parcours/sandbox-planche-model";
 import { DiffusionC5 } from "./planche-c3-c5-diffusion";
 import { EmissionJalonC5 } from "./planche-c3-c5-emission";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
@@ -10163,8 +10165,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteNatif(note);
     setMessage(note);
   };
+  const [bcfDemande,demanderBcf]=useState(0);
   const [diffusionDemandee,demanderDiffusion]=useState(0);
   const executerEchange = (id: IdCommandeEchange) => {
+    if (id==="remarques-bcf") {
+      if(!readOnly){setPanneau("lot-echange");demanderBcf(n=>n+1);}
+      return;
+    }
     if (id==="diffuser-paquet") {
       if(!readOnly){setPanneau("lot-echange");demanderDiffusion(n=>n+1);}
       return;
@@ -16779,7 +16786,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.gabarit.motif.choix"), executer: () => executerGabarit(c.id) };
         }),
         // Cas 2, lot 6 : panneau « Fichier natif et image ».
-        ...COMMANDES_ECHANGE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly&&c.id==="diffuser-paquet"?t("planche.lot.motif.lecture"):null, executer: () => executerEchange(c.id) })),
+        ...COMMANDES_ECHANGE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly&&(c.id==="diffuser-paquet"||c.id==="remarques-bcf")?t("planche.lot.motif.lecture"):null, executer: () => executerEchange(c.id) })),
         // Cas 2, lot 7 : versions, jalons, comparaison, brouillon, fiche du projet.
         ...COMMANDES_VERSION.map((c) => {
           const d = disponibiliteCommandeVersion(c.id);
@@ -18931,6 +18938,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 erreur={erreurLot}
                 note={noteLot}
                 emission={!readOnly && <>
+                  <RemarquesBcfC5 key={"bcf-"+plancheCourante} planche={plancheCourante} modele={hist.present.modele}
+                    telecharger={telechargerFichier} demande={bcfDemande} appliquer={s=>operer(t("planche.echange.remarques-bcf"),m=>{
+                      const r=recevoirBcfC5(m,s);
+                      return r.etat==="pret"?{modele:r.modele}:null;
+                    })}/>
                   <DiffusionC5 key={"diffusion-"+plancheCourante} telecharger={telechargerFichier} demande={diffusionDemandee}/>
                   <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
                   jalons={registre.jalons} telecharger={telechargerFichier} demande={demandeJalon} traitee={() => setDemandeJalon(null)}

@@ -70,6 +70,7 @@ describe("registre du Sandbox — contenu", () => {
       ["exporter-gltf", "Ctrl+Maj+Espace, Maj+I, B", "outils", true],
       // F15, lot 1 : ouvrir un fichier SVG avec ses groupes, famille Échanges du menu par familles.
       ["importer-svg", "Ctrl+Maj+Espace, Maj+I, S", "outils", true],
+      ["remarques-bcf", "Ctrl+Maj+Espace, Maj+I, Maj+B", "panneau-lot-echange", true],
       ["diffuser-paquet", "Ctrl+Maj+Espace, Maj+I, M", "panneau-lot-echange", true],
       ["natif-image", "Alt+F1", "panneau-natif-image", true],
     ]);

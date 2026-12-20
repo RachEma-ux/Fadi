@@ -1,0 +1,121 @@
+// Vrai codec BCF et vrai modèle. Le projet accessible et la feuille sont des témoins locaux.
+import assert from "node:assert/strict";
+import {fileURLToPath} from "node:url";
+import {build} from "esbuild";
+import {chromium} from "playwright";
+
+const {outputFiles}=await build({
+  stdin:{resolveDir:fileURLToPath(new URL("../src/",import.meta.url)),loader:"tsx",contents:`
+    import {createRoot} from "react-dom/client";
+    import {useState} from "react";
+    import {LANGUE} from "./lib/i18n";
+    import {Traducteur} from "./lib/i18n/traduire";
+    import {demarrerTraductionDom} from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    import {echangeBcf} from "./lib/bcf-planche";
+    import {RemarquesBcfC5} from "./modules/sandbox/planche/planche-c3-c5-bcf";
+    import {BcfC5} from "./modules/sandbox/planche-c3-c5-bcf-hote";
+    import {ecrireZip,lireZip,ajouterRectangle,creerFeuille,ajouterFenetre,modeleVide,v3,modifierAnnotations,
+      chantierRevueC5,grouperVide,recevoirBcfC5,revisionBcfC5,empreintePlanche} from "@parcours/sandbox-planche-model";
+    if(LANGUE==="en")demarrerTraductionDom(new Traducteur(en));
+    const sol=ajouterRectangle(modeleVide(),v3(0,0,0),v3(5,0,0),v3(0,4,0)).modele;
+    const groupe=grouperVide(sol);
+    const m=structuredClone(groupe.modele);
+    m.racine.occurrences[groupe.occurrence].ifc={classe:"IfcWall",globalId:"0abcdefghij12345678901"};
+    const scene=modifierAnnotations(m,a=>{
+      a.scenes.s1={id:"s1",nom:"Vue de coordination",position:v3(0,3,0),cible:v3(0,0,0),champDeVision:50,projection:"perspective"};
+    });
+    const f=creerFeuille(scene.modele,{numero:"D8",nom:"PRIVE"});
+    const w=ajouterFenetre(f.modele,f.id,{scene:"s1",coupe:"aucune",echelle:100,x:40,y:30});
+    const base=chantierRevueC5(w.modele,f.id,{type:"remarque",fenetre:w.id,sommet:Object.keys(m.racine.sommets)[0],texte:"Angle & mur"}).modele;
+    const adresse={projet:"projet",planche:"p1",revision:revisionBcfC5(base)};
+    const historique=[base];
+    window.etat=()=>[historique.length,empreintePlanche(historique.at(-1))];
+    function Banc(){
+      const [courant,poser]=useState(base);
+      window.annuler=()=>{historique.pop();poser(historique.at(-1));};
+      return <BcfC5.Provider value={async()=>echangeBcf}><RemarquesBcfC5 demande={1} modele={courant} planche="p1"
+        telecharger={async b=>{
+          const zip=new Uint8Array(await b.arrayBuffer());
+          const fichiers=lireZip(zip);
+          const info=fichiers.find(f=>f.nom==="fadi/bcf-revisions.json");
+          const json=JSON.parse(new TextDecoder().decode(info.donnees));
+          const refus=[];
+          for(const cle of ["revision","planche","projet"]){
+            const copie=structuredClone(json);
+            delete copie.liens[0].source[cle];
+            const brut=ecrireZip(fichiers.map(f=>f===info?{nom:f.nom,donnees:new TextEncoder().encode(JSON.stringify(copie))}:f),new Date());
+            try{await echangeBcf.lire(adresse,new Blob([brut]));refus.push(false);}catch{refus.push(true);}
+          }
+          try{await echangeBcf.lire({...adresse,revision:"autre"},b);refus.push(false);}catch{refus.push(true);}
+          for(const changer of [
+            fs=>fs.concat([info]),
+            fs=>fs.map(x=>x.nom.endsWith("markup.bcf")?{...x,donnees:new TextEncoder().encode("<Markup>")}:x),
+            fs=>fs.map(x=>x.nom.endsWith(".bcfv")?{...x,donnees:new TextEncoder().encode(new TextDecoder().decode(x.donnees).replace("0abcdefghij12345678901","invalide"))}:x),
+          ]){
+            const brut=ecrireZip(changer(fichiers),new Date());
+            try{await echangeBcf.lire(adresse,new Blob([brut]));refus.push(false);}catch{refus.push(true);}
+          }
+          window.sortie={zip:[...zip],refus,source:json.liens[0].source};
+        }}
+        appliquer={s=>{
+          const r=recevoirBcfC5(courant,s);
+          if(r.etat!=="pret")return false;
+          historique.push(r.modele);poser(r.modele);return true;
+        }}/></BcfC5.Provider>;
+    }
+    createRoot(document.querySelector("main")).render(<Banc/>);
+  `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],define:{"process.env.NODE_ENV":'"production"'},
+});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+try{
+  for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
+    const page=await browser.newPage({viewport:{width,height:844}});
+    const erreurs=[];
+    page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
+    await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
+    await page.route("**/*",route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
+      if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto("http://localhost/");
+    await page.addStyleTag({path:fileURLToPath(new URL("../src/modules/sandbox/planche/planche-c3-consultation.css",import.meta.url))});
+    const panel=page.locator("[data-c5-bcf]"),select=panel.locator("select");
+    const bouton=(fr,en)=>panel.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
+    const exporter=bouton("Exporter en BCF","Export as BCF");
+    await select.first().selectOption("projet");
+    assert(await exporter.isDisabled());
+    const avant=await page.evaluate(()=>window.etat());
+    await select.nth(1).selectOption({index:1});
+    await select.nth(2).selectOption({index:0});
+    await panel.locator("input:not([type=file])").first().fill("Essai");
+    await panel.locator("input:not([type=file])").last().fill("Coordination <A>");
+    await exporter.click();
+    await page.waitForFunction(()=>!!window.sortie);
+    const sortie=await page.evaluate(()=>window.sortie);
+    assert.deepEqual(sortie.refus,Array(7).fill(true));
+    assert.deepEqual(sortie.source,{flux:"planche",projet:"projet",planche:"p1",revision:avant[1]});
+    const buffer=Buffer.from(sortie.zip);
+    assert(!buffer.includes("PRIVE"));
+    const importer=()=>panel.locator("input[type=file]").setInputFiles({name:"essai.bcfzip",mimeType:"application/zip",buffer});
+    await importer();
+    const confirmer=bouton("Importer cette remarque","Import this comment");
+    await confirmer.waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.etat()),avant);
+    assert.match(await panel.locator("article").innerText(),/Coordination <A>/);
+    await confirmer.click();
+    await confirmer.waitFor({state:"hidden"});
+    assert.equal((await page.evaluate(()=>window.etat()))[0],2);
+    await importer();
+    await panel.getByText(langue==="fr"?"Ce sujet est déjà présent.":"This topic is already present.").waitFor();
+    assert.equal((await page.evaluate(()=>window.etat()))[0],2);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.evaluate(()=>window.annuler());
+    assert.deepEqual(await page.evaluate(()=>window.etat()),avant);
+    assert.deepEqual(erreurs,[]);await page.close();
+    console.log(width,langue,"BCF, provenance, aperçu, commentaire, réimport et annulation OK");
+  }
+}finally{await browser.close();}

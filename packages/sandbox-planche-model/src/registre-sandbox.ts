@@ -657,6 +657,7 @@ const commandes: EntreeSandbox[] = [
   // Ouvrir un fichier SVG avec ses groupes (F15 Import/export, lot 1, point 32 validé par Roch le 29.11.2026), famille
   // Échanges (Maj+I) : S comme « SVG ». Le panneau est celui de « Coller un tracé ».
   c("importer-svg", "echange", "file-code-2", "Ctrl+Maj+Espace, Maj+I, S", "outils", true),
+  c("remarques-bcf", "echange", "folder-open", "Ctrl+Maj+Espace, Maj+I, Maj+B", "panneau-lot-echange", true),
   c("diffuser-paquet", "echange", "share", "Ctrl+Maj+Espace, Maj+I, M", "panneau-lot-echange", true),
   // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
   c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
