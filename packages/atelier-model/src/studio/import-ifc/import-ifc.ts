@@ -546,17 +546,25 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const ids = new Map<number, string>();
   // Chaque prisme émet aussi un IfcPropertySet et son lien. Leurs clés peuvent
   // être des StudioId déjà présents ou attestés plus loin dans le même fichier.
-  const clesPrisme = (id: string) => [id, "pset|solid|" + id, "rel-pset|solid|" + id];
-  const idPour = (e: Ent, destination?: "prisme"): string => {
+  // Il en va de même des murs et des baies convertis (non natifs) : mêmes clés que leurs homologues natifs.
+  type Destination = "prisme" | "mur" | { baie: string | undefined };
+  const clesDe = (id: string, destination: Destination): string[] => {
+    if (destination === "prisme") return [id, "pset|solid|" + id, "rel-pset|solid|" + id];
+    if (destination === "mur") return [id, "pset|wall|" + id, "rel-pset|wall|" + id];
+    const genre = destination.baie;
+    return [id, "pset|opening|" + id, "rel-pset|opening|" + id, "rel-voids|" + id,
+      ...(genre === "porte" || genre === "fenetre" ? [genre + "|" + id, "rel-fills|" + id] : [])];
+  };
+  const idPour = (e: Ent, destination?: Destination): string => {
     const deja = ids.get(e.n);
     if (deja) return deja;
     const g = texteDe(attr(e, 0));
     const base = g ? `ifc-${g}` : `ifc-${e.n}`;
     let id = base;
-    if (destination === "prisme") {
+    if (destination !== undefined) {
       const occupee = (cle: string) => pris.has(cle) || prisNatifs.has(cle);
-      for (let k = 2; clesPrisme(id).some(occupee); k++) id = `${base}-${k}`;
-      for (const cle of clesPrisme(id)) pris.add(cle);
+      for (let k = 2; clesDe(id, destination).some(occupee); k++) id = `${base}-${k}`;
+      for (const cle of clesDe(id, destination)) pris.add(cle);
     } else {
       for (let k = 2; pris.has(id); k++) id = `${base}-${k}`;
       pris.add(id);
@@ -625,7 +633,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
           } else perte(nomIfc(e.type), "axe-decale");
         }
       }
-      const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
+      const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e, "mur"), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
       if (preuve.etat === "native") {
         if (preuve.etiquettes.get("Justification") !== mur.justification)
           throw new Refus("dimensions-non-interpretables", "La justification native Studio ne concorde pas avec le corps IFC.");
@@ -674,7 +682,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
       const sill = c.base - mur.base;
       if (debut < -tol || sill < -tol) throw new Refus("dimensions-non-interpretables", "IfcRelVoidsElement");
       const o = validerOuverture({
-        id: preuve.etat === "native" ? preuve.id : idPour(e), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
+        id: preuve.etat === "native" ? preuve.id : idPour(e, { baie: kind }), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
         height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}),
       }, "ifc.ouverture");
       if (preuve.etat === "native") {

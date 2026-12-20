@@ -378,3 +378,24 @@ it("mur triangulaire converti en prisme : vérifie à nouveau les clés dérivé
   expect(resultat.solides?.map(s => s.id)).toEqual([base + "-3"]);
   verifierGuidDuFichier(exportStudioIfc(resultat, META_IFC_Q11));
 });
+
+it("mur rectangulaire tiers converti : ses clés dérivées sont réservées, le StudioId natif reste et le mur converti prend le suffixe (P2 Codex #845)", () => {
+  const converti = "ifc-" + studioIfcGuid(META_IFC_Q11.key + "|slab1");
+  const cle = "pset|wall|" + converti;
+  const source = validateStudioDocument(JSON.parse(JSON.stringify(temoinArchitectureQ11()).replaceAll("mur-p118", cle)));
+  const doc = validateStudioDocument({ ...source, architecture: [...source.architecture ?? [],
+    { id: "slab1", type: "slab", contour: [{ x: 20, y: 0 }, { x: 26, y: 0 }, { x: 26, y: 5 }, { x: 20, y: 5 }], thickness: 0.2, base: 3 }] });
+  const ifc = exportStudioIfc(doc, META_IFC_Q11).replace("=IFCSLAB(", "=IFCWALL(");
+  verifierGuidDuFichier(ifc);
+  let copie = newStudioDocument("q11-collision-mur-converti");
+  for (const lot of lotsDeCommandes(lireIfcStudio(ifc).commandes)) copie = applyStudioCommands(copie, lot);
+  const murs = () => copie.architecture?.filter(o => o.type === "wall").map(o => o.id).sort();
+  expect(murs()).toEqual([cle, converti + "-2"].sort());
+  expect(copie.architecture?.filter(o => o.type === "opening").map(o => o.id).sort()).toEqual(["baie-p118", "porte-p118"]);
+  const sortie = exportStudioIfc(copie, META_IFC_Q11);
+  verifierGuidDuFichier(sortie);
+  let relue = newStudioDocument("q11-collision-mur-converti-relue");
+  for (const lot of lotsDeCommandes(lireIfcStudio(sortie).commandes)) relue = applyStudioCommands(relue, lot);
+  expect(relue.architecture?.filter(o => o.type === "wall")).toHaveLength(2);
+  expect(relue.nonNatifs?.filter(o => o.origine.entite === "IfcWall") ?? []).toEqual([]);
+});
