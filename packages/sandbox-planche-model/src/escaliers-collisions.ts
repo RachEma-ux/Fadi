@@ -3,7 +3,7 @@ import { dalleDeOccurrence, dalleIntacte } from "./dalles.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { couchesValides, geometrieMurIntacte, murDeOccurrence } from "./murs.js";
 import { isolerEscalier } from "./escaliers-f10.js";
-import { contexte, type Id, type Modele } from "./geometrie-libre.js";
+import { contexte, matriceChemin, type Id, type Modele } from "./geometrie-libre.js";
 import { collisionsEntreObjets, MAX_PAIRES_FACES } from "./intersections-extensions.js";
 import { maillageDuSolide } from "./maillage.js";
 import { scene } from "./outils/selection.js";
@@ -12,8 +12,11 @@ import { add, cross, dot, len, normalize, scale, sub, TOL, v3, type Vec3 } from 
 
 const refus = (motif: string) => ({ ok: false, erreur: "non-evaluee", motif } as const);
 const xyz = (p: Vec3) => [p.x,p.y,p.z] as const;
-function triangles(m: Modele, id: Id) {
-  const t = maillageDuSolide(m,id);
+function triangles(m: Modele, racine: Id, id: Id) {
+  // Une définition peut être partagée par plusieurs occurrences à des poses distinctes.
+  const matrice = matriceChemin(m,racine === id ? [id] : [racine,id]);
+  if (!matrice) throw new RangeError("chemin de solide absent");
+  const t = maillageDuSolide(m,id,matrice);
   const point = (i: number) => {
     const k = 3*t.triangles[i]!;
     return v3(t.positions[k]!,t.positions[k+1]!,t.positions[k+2]!);
@@ -30,17 +33,40 @@ const sur = (p: Vec3,t: Triangle) => distancePointTriangle(xyz(p),xyz(t.a),xyz(t
 /** maillageDuSolide duplique les sommets par face. Dans une enveloppe
  * orientée chaque arête monde est parcourue une fois dans chaque sens. */
 function orientationCoherente(corps: Triangle[]) {
-  const arcs = new Set<string>();
-  for (const { a,b,c } of corps) {
-    const [x,y,z] = [a,b,c].map(p => xyz(p).join(","));
-    for (const arc of [`${x}|${y}`,`${y}|${z}`,`${z}|${x}`]) {
-      if (arcs.has(arc)) return false;
-      arcs.add(arc);
+  const arcs = new Map<string,number>();
+  const cles = corps.map(({ a,b,c }) => {
+    const x = xyz(a).join(","), y = xyz(b).join(","), z = xyz(c).join(",");
+    return [[x,y],[y,z],[z,x]] as const;
+  });
+  for (const [i,triangle] of cles.entries()) {
+    for (const [x,y] of triangle) {
+      const arc = x+"|"+y;
+      if (x === y || arcs.has(arc)) return false;
+      arcs.set(arc,i);
     }
   }
-  for (const arc of arcs) {
-    const [x,y] = arc.split("|");
-    if (x === y || !arcs.has(`${y}|${x}`)) return false;
+  // Le maillage est réorienté globalement par maillageDuSolide. Vérifier
+  // chaque coque connexe indépendamment, avec une origine locale pour le volume.
+  const vus = new Set<number>();
+  for (const [debut,face] of corps.entries()) {
+    if (vus.has(debut)) continue;
+    const pile = [debut];
+    vus.add(debut);
+    let sixVolume = 0;
+    while (pile.length) {
+      const i = pile.pop()!;
+      const { a,b,c } = corps[i]!;
+      sixVolume += dot(sub(a,face.a),cross(sub(b,face.a),sub(c,face.a)));
+      for (const [x,y] of cles[i]!) {
+        const voisin = arcs.get(y+"|"+x);
+        if (voisin === undefined) return false;
+        if (!vus.has(voisin)) {
+          vus.add(voisin);
+          pile.push(voisin);
+        }
+      }
+    }
+    if (!Number.isFinite(sixVolume) || sixVolume <= 0) return false;
   }
   return true;
 }
@@ -138,7 +164,7 @@ export function controlerCollisionEscalier(m: Modele, escalier: Id, obstacle: Id
     const r = collisionsEntreObjets(faces,f => f.chemin[0] === escalier ? escalier : null,
       f => f.chemin[0] === obstacle ? obstacle : null);
     if (r.tronque) return refus("contrôle tronqué");
-    const corps = obstacles.map(id => triangles(m,id)), pieces = s.solides.map(id => triangles(s.isole,id));
+    const corps = obstacles.map(id => triangles(m,obstacle,id)), pieces = s.solides.map(id => triangles(s.isole,escalier,id));
     const a = pieces.flat();
     if (a.length*corps.reduce((n,t) => n+t.length,0) > MAX_PAIRES_FACES) return refus("contrôle tronqué");
     if ([...pieces,...corps].some(ts => !ts.length || ts.some(t => !(len(t.n)>0) ||

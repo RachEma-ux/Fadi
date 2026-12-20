@@ -3,7 +3,7 @@ import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { controlerCollisionEscalier } from "./escaliers-collisions.js";
-import { ajouterRectangle, contexte, estSolide, grouperVide, inverserFace, masquerEntites, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -166,4 +166,47 @@ it.each([[.6,"contact"],[.7,"separes"]] as const)("mur en couches parallèle à 
   const r = ok(poserMurs(m,[[v3(-1,y,0),v3(5,y,0)]],{ reference: "axe", epaisseur: .2, hauteur: 5, couches }));
   const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
   expect(ok(controlerCollisionEscalier(r.modele,id,mur)).etat).toBe(etat);
+});
+
+it("refuse une coque inversée même si une autre coque éloignée domine le volume signé", () => {
+  const { m,id } = jeu();
+  const d = ok(poserDalle(m,rect(.05,-.1,.22,.1,1.4),[],{ epaisseur: .2, decalage: 0, usage: null },null));
+  const obstacle = d.modele.annotations!.dalles![d.id]!.occurrence;
+  const libre = oublierDalle(d.modele,d.id);
+  const petite = Object.keys(contexte(libre,obstacle).faces);
+  const o = { dans: obstacle };
+  const plan = ajouterRectangle(libre,v3(10,10,0),v3(2,0,0),v3(0,2,0),o).modele;
+  const f = Object.values(contexte(plan,obstacle).faces).find(f => !petite.includes(f.id))!;
+  const double = pousserTirer(plan,f.id,2*Math.sign(f.normale.z),o).modele;
+  expect(ok(controlerCollisionEscalier(double,id,obstacle))).toMatchObject({ etat: "contact", traversees: [] });
+  const inverse = inverserFaces(double,petite,o).modele;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(inverse)))!;
+  expect(estSolide(relu,obstacle)).toBe(true);
+  const avant = empreintePlanche(relu);
+  expect(controlerCollisionEscalier(relu,id,obstacle)).toMatchObject({
+    erreur: "non-evaluee", motif: expect.stringContaining("orientation"),
+  });
+  expect(empreintePlanche(relu)).toBe(avant);
+});
+
+it.each([
+  { y: .6, z: 0, etat: "contact" },
+  { y: .05, z: 5, etat: "separes" },
+])("garde le chemin du mur ciblé après rangement de sa copie à +10 m (y = $y)", ({ y,z,etat }) => {
+  const { m,id } = jeu();
+  const groupe = grouperVide(m);
+  const couches = [{ nom: null, epaisseur: .1 },{ nom: null, epaisseur: .1 }];
+  const r = ok(poserMurs(groupe.modele,[[v3(-1,y,z),v3(5,y,z)]],{ reference: "axe", epaisseur: .2, hauteur: 5, couches }));
+  const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const copie = copier(r.modele,[mur],v3(0,10,0)).modele;
+  const autre = Object.keys(copie.racine.occurrences).find(k => !r.modele.racine.occurrences[k])!;
+  expect(copie.racine.occurrences[autre]!.definition).toBe(copie.racine.occurrences[mur]!.definition);
+  const reference = ok(controlerCollisionEscalier(copie,id,mur,pied));
+  expect(reference.etat).toBe(etat);
+  if (z) expect(ok(reference.echappee).hauteurM).toBeCloseTo(z-pied.z);
+  const range = deplacerVersContexte(copie,[autre],groupe.occurrence).modele;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(range)))!;
+  const avant = empreintePlanche(relu);
+  expect(controlerCollisionEscalier(relu,id,mur,pied)).toEqual(reference);
+  expect(empreintePlanche(relu)).toBe(avant);
 });
