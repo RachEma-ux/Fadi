@@ -4,7 +4,10 @@ import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
 import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "../scenario-economique";
 import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
+import { conventionsDeSaisie } from "./cadre-etude";
 import { DonneesEtude } from "./DonneesEtude";
+import { sourcesDuDocument } from "./donnees-etude";
+import { EstimationEtude } from "./EstimationEtude";
 import { MESSAGES_CADRE as MC, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
@@ -124,6 +127,8 @@ export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomi
 }
 
 const ONGLETS = ["cadrer", "donnees", "analyser"] as const;
+/** Devise déclarée dans Cadrer, seulement si c'est un code à trois lettres ; sinon aucune. */
+const deviseDeclaree = (d: string | null) => (d !== null && /^[A-Z]{3}$/.test(d) ? d : null);
 type Onglet = (typeof ONGLETS)[number];
 
 export default function PageAnalyseEconomique() {
@@ -178,6 +183,8 @@ export default function PageAnalyseEconomique() {
         <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <EstimationEtude scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
+          devise={deviseDeclaree(conventionsDeSaisie(etude.saisie, LANGUE).devise)} />
         <SourcesEconomiques />
         <ScenarioEconomique saisie={saisie} modifier={modifier} />
       </div>

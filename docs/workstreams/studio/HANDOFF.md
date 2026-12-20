@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03
+
+Branche `claude/project-thread-3as8t1`. ECO-L03 livré (scénarios et estimation initiale dans l'onglet Analyser, enregistrés avec l'étude, sans migration). Prochain lot : ECO-L04 (métrés, prix et couverture des postes ; dépend du contrat K2 des métrés F11), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
 ## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02
 
 Branche `claude/project-thread-3as8t1`. ECO-L02 livré (migration 0104, sources scellées, droits relus, onglet Données). Prochain lot : ECO-L03 (scénarios, programme et postes de coût), maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

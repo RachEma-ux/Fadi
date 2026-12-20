@@ -1,0 +1,342 @@
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, valoriserScenario, type CategoriePoste, type EtudeEconomique, type PosteEconomique,
+  type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
+} from "@parcours/domain-model";
+import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { IconeAnalyse } from "../IconeAnalyse";
+import {
+  avecPoste, avertissementsAffiches, identifiantLibre, ligneAffichee, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste,
+  type EtatSaisi, type SaisiePoste, type SaisieValeur,
+} from "./estimation";
+import { LIBELLE_MONTANT_STUDIO06, MESSAGES_ESTIMATION as M } from "./messages";
+
+const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
+
+const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
+const CATEGORIES: Record<CategoriePoste, string> = {
+  investissement: M.investissement, exploitation: M.exploitation, recette: M.recette, ajustement: M.ajustement,
+};
+const ETATS: Record<EtatSaisi, string> = { hypothese: M.hypothese, observee: M.observee, manquante: M.manquante };
+
+function Etiquette({ texte }: { texte: ReactNode }) {
+  return <span className="studio-economie-etiquette" aria-hidden="true">{texte}</span>;
+}
+
+function Valeur({ v }: { v: ValeurEconomique }) {
+  const etat: EtatSaisi = v.etat === "observee" ? "observee" : v.etat === "hypothese" || v.etat === "calculee" ? "hypothese" : "manquante";
+  return (
+    <>
+      {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
+      {"valeur" in v && <br />}
+      <span className="studio-economie-etat" data-etat={etat}>{ETATS[etat]}</span>
+    </>
+  );
+}
+
+function couvertureAffichee(p: PosteEconomique, libelles: ReadonlyMap<string, string>): string {
+  const c = p.couverture;
+  const nom = (id: string) => libelles.get(id) ?? id;
+  if (c.relation === "inclus-dans") return M.inclusDans.replace("{0}", nom(c.poste));
+  if (c.relation === "remplace-par") return M.remplacePar.replace("{0}", c.postes.map(nom).join(", "));
+  if (c.relation === "exclu") return M.exclu.replace("{0}", c.motif);
+  return M.autonome;
+}
+
+function ChampValeur({ titre, valeur, modifier, sources, forfait = false }: {
+  titre: ReactNode; valeur: SaisieValeur; modifier: (v: SaisieValeur) => void; sources: readonly SourceEconomique[]; forfait?: boolean;
+}) {
+  return (
+    <fieldset className="studio-economie-valeur">
+      <legend>{titre}</legend>
+      <label>
+        <span>{M.etat}</span>
+        <select aria-label={M.etat} value={valeur.etat} onChange={(e) => modifier({ ...valeur, etat: e.target.value as EtatSaisi })}>
+          {(Object.keys(ETATS) as EtatSaisi[]).map((k) => <option key={k} value={k}>{ETATS[k]}</option>)}
+        </select>
+      </label>
+      {valeur.etat === "manquante" ? (
+        <label className="studio-economie-large">
+          <span>{M.motif}</span>
+          <input value={valeur.motif} onChange={(e) => modifier({ ...valeur, motif: e.target.value })} />
+        </label>
+      ) : (
+        <>
+          <label>
+            <span>{M.valeur}</span>
+            <input inputMode="decimal" value={valeur.valeur} onChange={(e) => modifier({ ...valeur, valeur: e.target.value })} />
+          </label>
+          <label>
+            <span>{forfait ? M.uniteForfait : M.unite}</span>
+            <input value={valeur.unite} spellCheck={false} onChange={(e) => modifier({ ...valeur, unite: e.target.value })} />
+          </label>
+          {valeur.etat === "hypothese" ? (
+            <label className="studio-economie-large">
+              <span>{M.justification}</span>
+              <input value={valeur.justification} onChange={(e) => modifier({ ...valeur, justification: e.target.value })} />
+            </label>
+          ) : (
+            <label className="studio-economie-large">
+              <span>{M.source}</span>
+              <select aria-label={M.source} value={valeur.source} onChange={(e) => modifier({ ...valeur, source: e.target.value })}>
+                <option value="">{sources.length ? M.choisirSource : M.aucuneSourceEtude}</option>
+                {sources.map((s) => <option key={s.id} value={s.id} translate="no">{s.titre ?? s.id}</option>)}
+              </select>
+            </label>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annuler }: {
+  initiale: SaisiePoste; nouveau: boolean; autres: readonly PosteEconomique[]; sources: readonly SourceEconomique[];
+  appliquer: (p: PosteEconomique) => void; annuler: () => void;
+}) {
+  const [s, modifier] = useState(initiale);
+  const [motif, setMotif] = useState<string | null>(null);
+  const valider = () => {
+    const r = posteDeSaisie(s, sources);
+    if (!r.ok) { setMotif(r.motif); return; }
+    appliquer(r.poste);
+  };
+  return (
+    <section className="studio-economie-bloc" data-studio-poste-formulaire={s.id}>
+      <h2>{nouveau ? M.nouveauPoste : M.edition}</h2>
+      <div className="studio-economie-champs">
+        <label>
+          <span>{M.libelle}</span>
+          <input value={s.libelle} onChange={(e) => modifier({ ...s, libelle: e.target.value })} />
+        </label>
+        <label>
+          <span>{M.categorie}</span>
+          <select aria-label={M.categorie} value={s.categorie} onChange={(e) => modifier({ ...s, categorie: e.target.value as CategoriePoste | "" })}>
+            <option value="">{M.choix}</option>
+            {CATEGORIES_POSTE.map((c) => <option key={c} value={c}>{CATEGORIES[c]}</option>)}
+          </select>
+        </label>
+        <label className="studio-economie-large">
+          <span>{M.mode}</span>
+          <select aria-label={M.mode} value={s.mode} onChange={(e) => modifier({ ...s, mode: e.target.value === "forfait" ? "forfait" : "unitaire" })}>
+            <option value="unitaire">{M.unitaire}</option>
+            <option value="forfait">{M.forfait}</option>
+          </select>
+        </label>
+        {s.mode === "unitaire" ? (
+          <>
+            <ChampValeur titre={M.quantite} valeur={s.quantite} sources={sources} modifier={(quantite) => modifier({ ...s, quantite })} />
+            <ChampValeur titre={M.prixUnitaire} valeur={s.prix} sources={sources} modifier={(prix) => modifier({ ...s, prix })} />
+          </>
+        ) : (
+          <ChampValeur titre={MONTANT} valeur={s.montant} sources={sources} forfait modifier={(montant) => modifier({ ...s, montant })} />
+        )}
+        <label className="studio-economie-large">
+          <span>{M.couvertureChamp}</span>
+          <select aria-label={M.couvertureChamp} value={s.relation} onChange={(e) => modifier({ ...s, relation: e.target.value as SaisiePoste["relation"], cibles: [] })}>
+            <option value="autonome">{M.autonome}</option>
+            <option value="inclus-dans" disabled={autres.length === 0}>{M.relationInclus}</option>
+            <option value="remplace-par" disabled={autres.length === 0}>{M.relationRemplace}</option>
+            <option value="exclu">{M.relationExclu}</option>
+          </select>
+        </label>
+        {s.relation === "inclus-dans" && (
+          <label className="studio-economie-large">
+            <span>{M.posteCible}</span>
+            <select aria-label={M.posteCible} value={s.cibles[0] ?? ""} onChange={(e) => modifier({ ...s, cibles: e.target.value ? [e.target.value] : [] })}>
+              <option value="">{M.choix}</option>
+              {autres.map((p) => <option key={p.id} value={p.id} translate="no">{p.libelle}</option>)}
+            </select>
+          </label>
+        )}
+        {s.relation === "remplace-par" && (
+          <fieldset className="studio-economie-large studio-economie-cibles">
+            <legend>{M.postesCibles}</legend>
+            {autres.map((p) => (
+              <label key={p.id}>
+                <input type="checkbox" checked={s.cibles.includes(p.id)} onChange={(e) => modifier({
+                  ...s, cibles: e.target.checked ? [...s.cibles, p.id] : s.cibles.filter((x) => x !== p.id),
+                })} />
+                <span translate="no">{p.libelle}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {s.relation === "exclu" && (
+          <label className="studio-economie-large">
+            <span>{M.motifExclusionChamp}</span>
+            <input value={s.motifExclusion} onChange={(e) => modifier({ ...s, motifExclusion: e.target.value })} />
+          </label>
+        )}
+      </div>
+      {motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
+      <div className="studio-economie-actions">
+        <button type="button" className="studio-bouton-principal" onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
+        <button type="button" onClick={annuler}>{M.annuler}</button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Onglet Analyser, ECO-L03 : scénarios et estimation initiale, enregistrés avec l'étude. La valorisation est
+ * celle du contrat ; sans devise déclarée dans Cadrer, aucun montant n'est évalué.
+ */
+export function EstimationEtude({ scenarios, modifier, sources, devise }: {
+  scenarios: readonly ScenarioEconomique[];
+  modifier: (f: (courants: ScenarioEconomique[]) => ScenarioEconomique[]) => void;
+  sources: readonly SourceEconomique[];
+  devise: string | null;
+}) {
+  const [actif, setActif] = useState<string | null>(null);
+  const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
+  const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
+  const changer = (f: (s: ScenarioEconomique) => ScenarioEconomique) => {
+    if (!scenario) return;
+    modifier((c) => c.map((s) => (s.id === scenario.id ? f(s) : s)));
+  };
+  const ajouterScenario = () => {
+    const s = nouveauScenario(scenarios);
+    modifier((c) => [...c, s]);
+    setActif(s.id);
+    setEdition(null);
+  };
+  const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!scenario || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    const i = scenarios.findIndex((s) => s.id === scenario.id) + (e.key === "ArrowRight" ? 1 : scenarios.length - 1);
+    const suivant = scenarios[i % scenarios.length]!;
+    setActif(suivant.id);
+    setEdition(null);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-scenario-onglet="${suivant.id}"]`)?.focus();
+  };
+
+  if (!scenario) {
+    return (
+      <section className="studio-economie-bloc" data-studio-estimation data-etat="vide">
+        <h2>{M.titre}</h2>
+        <p>{M.intro}</p>
+        <p>{M.vide}</p>
+        <button type="button" onClick={ajouterScenario} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>
+      </section>
+    );
+  }
+
+  // Document minimal de valorisation : seules la devise, les sources et le scénario comptent pour le contrat.
+  const document: EtudeEconomique = {
+    format: FORMAT_ETUDE_ECONOMIQUE, question: "-", responsable: "-", perimetre: "-", usage: null, rattachement: { type: "autonome" },
+    conventions: { devise, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null },
+    sources: [...sources], scenarios: [scenario],
+  };
+  const v = valoriserScenario(document, scenario.id)!;
+  const libelles = new Map(scenario.postes.map((p) => [p.id, p.libelle]));
+  const lignes = new Map(v.lignes.map((l) => [l.poste, l]));
+  const avertissements = avertissementsAffiches(v, libelles);
+  return (
+    <>
+      <section className="studio-economie-bloc" data-studio-estimation data-etat="scenarios">
+        <h2>{M.titre}</h2>
+        <p>{M.intro}</p>
+        <div className="studio-economie-barre">
+          <div role="tablist" aria-label={M.scenarios} onKeyDown={clavier}>
+            {scenarios.map((s) => (
+              <button key={s.id} type="button" role="tab" aria-selected={s.id === scenario.id} tabIndex={s.id === scenario.id ? 0 : -1}
+                onClick={() => { setActif(s.id); setEdition(null); }} data-studio-scenario-onglet={s.id} translate="no">{s.id}</button>
+            ))}
+          </div>
+          <button type="button" onClick={ajouterScenario} data-studio-scenario-ajouter><IconeAnalyse nom="plus" taille={18} />{M.ajouterScenario}</button>
+        </div>
+        <div className="studio-economie-champs">
+          <label>
+            <span>{M.nomScenario}</span>
+            <input value={scenario.nom} onChange={(e) => changer((s) => ({ ...s, nom: e.target.value }))} data-studio-scenario-nom />
+          </label>
+          <div className="studio-economie-actions">
+            <button type="button" onClick={() => { modifier((c) => c.filter((s) => s.id !== scenario.id)); setActif(null); setEdition(null); }} data-studio-scenario-retirer>
+              <IconeAnalyse nom="trash" taille={18} />{M.retirerScenario}
+            </button>
+          </div>
+        </div>
+        <p>{M.programme}</p>
+        {scenario.postes.length === 0 ? <p>{M.aucunPosteScenario}</p> : (
+          <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.titre}>
+            <table className="studio-economie-table">
+              <thead>
+                <tr>
+                  <th scope="col">{M.colPoste}</th><th scope="col">{M.colCategorie}</th><th scope="col">{M.colQuantite}</th>
+                  <th scope="col">{M.colPrix}</th><th scope="col">{MONTANT}</th><th scope="col">{M.colCouverture}</th><td />
+                </tr>
+              </thead>
+              <tbody>
+                {scenario.postes.map((p) => {
+                  const ligne = lignes.get(p.id);
+                  const a = ligne ? ligneAffichee(ligne, p.couverture.relation) : null;
+                  const val = p.valorisation;
+                  return (
+                    <tr key={p.id} data-studio-poste={p.id} data-etat={a?.etat}>
+                      <td><Etiquette texte={M.colPoste} /><strong translate="no">{p.libelle}</strong></td>
+                      <td><Etiquette texte={M.colCategorie} />{CATEGORIES[p.categorie]}</td>
+                      <td><Etiquette texte={M.colQuantite} />{val.mode === "unitaire" ? <Valeur v={val.quantite} /> : <>{M.forfait}<br /><Valeur v={val.montant} /></>}</td>
+                      <td><Etiquette texte={M.colPrix} />{val.mode === "unitaire" ? <Valeur v={val.prixUnitaire} /> : null}</td>
+                      <td data-studio-poste-montant>
+                        <Etiquette texte={MONTANT} />
+                        {a?.etat === "valorise" ? <strong translate="no">{NOMBRE.format(a.montant)} {devise}</strong>
+                          : a?.etat === "non-evalue" ? <><strong>{M.nonEvaluee}</strong><small className="studio-economie-motif">{a.motif}</small></>
+                          : <span className="studio-economie-motif">{a?.etat === "hors-total" ? a.texte : ""}</span>}
+                      </td>
+                      <td><Etiquette texte={M.colCouverture} />{couvertureAffichee(p, libelles)}</td>
+                      <td>
+                        <div className="studio-economie-actions">
+                          <button type="button" onClick={() => setEdition({ saisie: saisieDePoste(p), nouveau: false })} data-studio-poste-modifier={p.id}>
+                            <IconeAnalyse nom="pencil" taille={18} />{M.modifier}
+                          </button>
+                          <button type="button" onClick={() => { changer((s) => sansPoste(s, p.id)); setEdition(null); }} data-studio-poste-retirer={p.id}>
+                            <IconeAnalyse nom="trash" taille={18} />{M.retirer}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <button type="button" onClick={() => setEdition({ saisie: nouveauPoste(identifiantLibre(scenario.postes.map((p) => p.id), "p")), nouveau: true })} data-studio-poste-ajouter>
+          <IconeAnalyse nom="plus" taille={18} />{M.ajouterPoste}
+        </button>
+      </section>
+      {edition && (
+        <FormulairePoste key={`${scenario.id}-${edition.saisie.id}`} initiale={edition.saisie} nouveau={edition.nouveau} sources={sources}
+          autres={scenario.postes.filter((p) => p.id !== edition.saisie.id)}
+          appliquer={(p) => { changer((s) => avecPoste(s, p)); setEdition(null); }} annuler={() => setEdition(null)} />
+      )}
+      <section className="studio-economie-bloc" data-studio-estimation-resultat>
+        <h2>{M.resultat.replace("{0}", scenario.nom)}</h2>
+        {devise === null && <p className="studio-economie-message" data-ton="erreur" role="alert">{M.deviseAbsente}</p>}
+        <dl className="studio-economie-resultat">
+          {CATEGORIES_POSTE.filter((c) => c !== "ajustement" || scenario.postes.some((p) => p.categorie === c)).map((c) => (
+            <div key={c} data-studio-total={c}>
+              <dt>{CATEGORIES[c]}</dt>
+              <dd>
+                {v.totaux[c] === null || devise === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(v.totaux[c])} {devise}</strong>}
+                <small>{devise === null ? M.motifDeviseNonDeclaree : v.totaux[c] === null ? M.aucunPoste : null}</small>
+              </dd>
+            </div>
+          ))}
+          <div data-studio-couverture>
+            <dt>{M.couverture}</dt>
+            <dd>
+              <strong translate="no">{v.couverture.valorises} / {v.couverture.comptes}</strong>
+              <small>{M.couvertureTexte.replace("{0}", String(v.couverture.valorises)).replace("{1}", String(v.couverture.comptes))}</small>
+            </dd>
+          </div>
+        </dl>
+        {avertissements.length > 0 && (
+          <ul className="studio-economie-avertissements" data-studio-estimation-avertissements>
+            {avertissements.map((a) => <li key={a}>{a}</li>)}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

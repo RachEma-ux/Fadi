@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
+import { lireEtudeEconomique, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -7,7 +7,8 @@ import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, saisieDeDocument, type SaisieCadre,
 } from "./cadre-etude";
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
-import { MESSAGES_CADRE as M, MESSAGES_DONNEES as MD } from "./messages";
+import { sourcesOrphelines } from "./estimation";
+import { MESSAGES_CADRE as M, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -128,6 +129,7 @@ function lireOuverte(brut: unknown): { ouverte: EtudeOuverte; etude: EtudeEconom
 export function useEtudeEconomique() {
   const [saisie, setSaisie] = useState<SaisieCadre>(nouvelleSaisieCadre);
   const [sources, setSources] = useState<SourceVue[]>([]);
+  const [scenarios, setScenarios] = useState<ScenarioEconomique[]>([]);
   const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
@@ -154,6 +156,7 @@ export function useEtudeEconomique() {
       if (c.signal.aborted) return;
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
+      setScenarios(etude.scenarios);
       setOuverte(o);
       setAvis(null);
     } catch {
@@ -167,14 +170,16 @@ export function useEtudeEconomique() {
     controleur.current?.abort();
     setSaisie(nouvelleSaisieCadre());
     setSources([]);
+    setScenarios([]);
     setOuverte(null);
     setAvis(null);
     setOccupe(false);
   }, []);
 
   const enregistrer = useCallback(async () => {
-    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources));
+    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios);
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
+    if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
     controleur.current?.abort();
     const c = new AbortController();
     controleur.current = c;
@@ -192,6 +197,7 @@ export function useEtudeEconomique() {
       setOuverte(o);
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
+      setScenarios(etude.scenarios);
       setAvis({ ton: "info", texte: M.enregistre });
       void charger();
     } catch (e) {
@@ -205,9 +211,9 @@ export function useEtudeEconomique() {
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [saisie, sources, ouverte, charger]);
+  }, [saisie, sources, scenarios, ouverte, charger]);
 
-  return { saisie, setSaisie, sources, setSources, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
 }
 
 export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {

@@ -4,7 +4,7 @@
  */
 import {
   FORMAT_ETUDE_ECONOMIQUE, conventionsManquantes, lireEtudeEconomique,
-  type ConventionsEconomiques, type EtudeEconomique, type SourceEconomique,
+  type ConventionsEconomiques, type EtudeEconomique, type ScenarioEconomique, type SourceEconomique,
 } from "@parcours/domain-model";
 import { MESSAGES_CADRE as M } from "./messages";
 
@@ -64,9 +64,11 @@ export type DocumentCadre = { ok: true; etude: EtudeEconomique } | { ok: false; 
 
 /**
  * Document à enregistrer. Le responsable est fixé par le serveur (compte connecté) ; la valeur envoyée
- * n'est qu'un repère. Les sources viennent de l'onglet Données (ECO-L02) ; les scénarios arrivent avec leurs lots.
+ * n'est qu'un repère. Les sources viennent de l'onglet Données (ECO-L02), les scénarios de l'onglet Analyser (ECO-L03).
  */
-export function documentDeSaisie(s: SaisieCadre, langue: LangueDate = "fr", sources: readonly SourceEconomique[] = []): DocumentCadre {
+export function documentDeSaisie(
+  s: SaisieCadre, langue: LangueDate = "fr", sources: readonly SourceEconomique[] = [], scenarios: readonly ScenarioEconomique[] = [],
+): DocumentCadre {
   if (!s.question.trim() || !s.perimetre.trim()) return { ok: false, motif: M.motifCadre };
   if (dateIso(s.dateReference, langue) === undefined) return { ok: false, motif: M.motifDate };
   const conventions = conventionsDeSaisie(s, langue);
@@ -76,7 +78,7 @@ export function documentDeSaisie(s: SaisieCadre, langue: LangueDate = "fr", sour
   }
   const lu = lireEtudeEconomique({
     format: FORMAT_ETUDE_ECONOMIQUE, question: s.question.trim(), responsable: "compte-connecte", perimetre: s.perimetre.trim(),
-    usage: ouNull(s.usage), rattachement: { type: "autonome" }, conventions, sources: [...sources], scenarios: [],
+    usage: ouNull(s.usage), rattachement: { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
   });
   return lu.ok ? { ok: true, etude: lu.etude } : { ok: false, motif: M.motifInvalide };
 }

@@ -130,6 +130,8 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
       [etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }), 422, "inconsistent_study"],
       [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [], hypotheses: [{
         id: "h", enonce: "h", valeur: { etat: "observee", valeur: 1, unite: "u", source: { id: "s", revision: "1" } } }] }] as unknown as EtudeEconomique["scenarios"] }),
+      422, "source_not_in_study"],
+      [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: { id: "prog", revision: "1" }, postes: [], hypotheses: [] }] }),
       422, "source_not_connected"],
       [etude("x", { scenarios: scenario([poste("a", { relation: "inclus-dans", poste: "b" }), poste("b", { relation: "inclus-dans", poste: "a" })]) as EtudeEconomique["scenarios"] }), 422, "inconsistent_study"],
     ];
@@ -175,6 +177,25 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     }]);
     expect((await pool.query("SELECT version_id, empreinte FROM studio06_etudes_sources WHERE etude_id = $1", [cree.body.id])).rows)
       .toEqual([{ version_id: V1, empreinte: e1 }]);
+
+    // ECO-L03 : un poste observé sur une source de l'étude est enregistré ; l'auteur d'une hypothèse est le compte.
+    const poste = {
+      id: "p1", libelle: "Poste de recette", categorie: "investissement", couverture: { relation: "autonome" },
+      valorisation: {
+        mode: "unitaire",
+        quantite: { etat: "hypothese", valeur: 2, unite: "u", justification: "Recette", auteur: "valeur-recue" },
+        prixUnitaire: { etat: "observee", valeur: 3, unite: "XTS/u", source: { id: V1, revision: e1 } },
+      },
+    };
+    const estimee = etude("Estimée", { sources: [{ id: V1, revision: e1 }], scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [poste], hypotheses: [] }] as EtudeEconomique["scenarios"] });
+    const cheminEstime = etudes + "/" + (await a.post(etudes).send({ creationId: randomUUID(), etude: estimee })).body.id;
+    const relue = (await a.get(cheminEstime)).body.etude;
+    const me = (await a.get("/auth/me")).body.id;
+    expect(relue.scenarios[0].postes[0].valorisation.quantite.auteur).toBe(me);
+    expect(relue.scenarios[0].postes[0].valorisation.prixUnitaire.source).toEqual({ id: V1, revision: e1 });
+    // La même valeur sans la source dans l'étude est refusée.
+    const orpheline = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...estimee, sources: [] } });
+    expect([orpheline.status, orpheline.body.error]).toEqual([422, "source_not_in_study"]);
 
     // Version retirée après l'enregistrement (INV-07 : seul le retrait reste possible) : l'étude s'ouvre, la source
     // est signalée avec son motif, et une révision qui la garde est refusée.

@@ -1,5 +1,5 @@
 /**
- * ECO-L01 et ECO-L02 (Studio 06) : études économiques autonomes du compte connecté.
+ * ECO-L01 à ECO-L03 (Studio 06) : études économiques autonomes du compte connecté.
  *
  * Le document est contrôlé par le contrat `studio06.etude-economique/1`. Le serveur fixe le
  * responsable (le compte) et le rattachement (autonome) : aucun projet n'est lu ni créé. Chaque révision
@@ -8,7 +8,8 @@
  * Sources (ECO-L02, migration 0104) : les sources de l'étude sont des versions du registre GeoData,
  * scellées par leur empreinte. Leur droit de stockage est relu à chaque enregistrement, leur droit de
  * consultation à chaque ouverture ; une source devenue indisponible reste listée avec son motif. Les
- * renvois de valeurs à une source attendent la lecture des rubriques (ECO-L05) et restent refusés.
+ * scénarios et leurs postes (ECO-L03) sont enregistrés avec l'étude ; une valeur observée ne peut renvoyer qu'à
+ * une source de l'étude ; un programme n'est pas encore lisible et reste refusé.
  *
  *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
  */
@@ -32,15 +33,28 @@ const modification = z.strictObject({ requestId: z.uuid(), expectedRevision: rev
 const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(revisionPositive);
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 
-/** Vrai si une valeur ou un programme renvoie à une source : ces renvois arrivent avec ECO-L05 et ECO-L03. */
-export function contientSource(etude: EtudeEconomique): boolean {
-  const valeurSourcee = (v: { etat: string; source?: unknown }) => v.etat === "observee" || v.source !== undefined;
-  return etude.scenarios.some((s) =>
-    s.programme !== null
-    || s.hypotheses.some((h) => valeurSourcee(h.valeur))
-    || s.postes.some((p) => (p.valorisation.mode === "unitaire"
-      ? [p.valorisation.quantite, p.valorisation.prixUnitaire]
-      : [p.valorisation.montant]).some(valeurSourcee)));
+type Valeur = EtudeEconomique["scenarios"][number]["hypotheses"][number]["valeur"];
+const valeursDe = (p: EtudeEconomique["scenarios"][number]["postes"][number]): Valeur[] =>
+  p.valorisation.mode === "unitaire" ? [p.valorisation.quantite, p.valorisation.prixUnitaire] : [p.valorisation.montant];
+
+/** Vrai si un scénario renvoie à un programme : aucun programme n'est encore lisible (ECO-L03). */
+export function contientProgramme(etude: EtudeEconomique): boolean {
+  return etude.scenarios.some((s) => s.programme !== null);
+}
+
+/**
+ * Vrai si une valeur renvoie à une source qui n'est pas une source de l'étude (même version, même empreinte) :
+ * seules les sources de l'onglet Données, dont les droits sont relus, peuvent fonder une valeur observée.
+ */
+export function valeurHorsSources(etude: EtudeEconomique): boolean {
+  const connues = new Set(etude.sources.map((s) => `${s.id}\u0000${s.revision}`));
+  const hors = (v: Valeur) => "source" in v && v.source !== undefined && !connues.has(`${v.source.id}\u0000${v.source.revision}`);
+  return etude.scenarios.some((s) => s.hypotheses.some((h) => hors(h.valeur)) || s.postes.some((p) => valeursDe(p).some(hors)));
+}
+
+/** L'auteur d'une hypothèse est le compte connecté, jamais une valeur reçue. */
+function avecAuteur(v: Valeur, utilisateur: string): Valeur {
+  return v.etat === "hypothese" ? { ...v, auteur: utilisateur } : v;
 }
 
 type Lecture = { ok: true; etude: EtudeEconomique } | { ok: false; statut: 400 | 422; code: string; message: string };
@@ -54,11 +68,24 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (lu.etude.rattachement.type !== "autonome") {
     return { ok: false, statut: 422, code: "attachment_not_available", message: "Seule une étude autonome peut être enregistrée." };
   }
-  if (contientSource(lu.etude)) {
-    return { ok: false, statut: 422, code: "source_not_connected", message: "Les valeurs ne renvoient pas encore à une source de l’étude." };
+  if (contientProgramme(lu.etude)) {
+    return { ok: false, statut: 422, code: "source_not_connected", message: "Aucun programme n’est encore lisible par l’analyse économique." };
   }
-  // Le responsable est le compte connecté, jamais une valeur reçue.
-  return { ok: true, etude: { ...lu.etude, responsable: utilisateur } };
+  if (valeurHorsSources(lu.etude)) {
+    return { ok: false, statut: 422, code: "source_not_in_study", message: "Une valeur renvoie à une source qui n’est pas une source de l’étude." };
+  }
+  // Le responsable et l'auteur des hypothèses sont le compte connecté, jamais une valeur reçue.
+  const scenarios = lu.etude.scenarios.map((s) => ({
+    ...s,
+    hypotheses: s.hypotheses.map((h) => ({ ...h, valeur: avecAuteur(h.valeur, utilisateur) })),
+    postes: s.postes.map((p) => ({
+      ...p,
+      valorisation: p.valorisation.mode === "unitaire"
+        ? { ...p.valorisation, quantite: avecAuteur(p.valorisation.quantite, utilisateur), prixUnitaire: avecAuteur(p.valorisation.prixUnitaire, utilisateur) }
+        : { ...p.valorisation, montant: avecAuteur(p.valorisation.montant, utilisateur) },
+    })),
+  }));
+  return { ok: true, etude: { ...lu.etude, responsable: utilisateur, scenarios } };
 }
 
 function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {

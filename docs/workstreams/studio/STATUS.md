@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03 : scénarios et estimation initiale
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L02, ce lot). Plan et maquette visés par le coordinateur (devise sans défaut, totaux « Non évaluée » tant qu'elle manque ; forfait aux mêmes états ; poste manquant exclu du total et compté dans la couverture ; montant d'un poste manquant affiché « Non évaluée » avec son motif).
+
+- Web : onglet Analyser, bloc « Scénarios et estimation initiale » enregistré avec l'étude (`EstimationEtude.tsx`, modèle pur `estimation.ts`) : scénarios (nom par défaut = la lettre, donnée neutre), postes quantité × prix unitaire ou forfait, valeurs hypothèse (justification), observée (source de l'étude) ou manquante (motif), couverture ; résultat par `valoriserScenario` du contrat (totaux, couverture n/m, avertissement de double comptage). « Montant » reçoit un libellé bilingue propre (la clé partagée vaut « Stud » en charpente).
+- API : valeur observée admise seulement si sa source est une source de l'étude (422 `source_not_in_study`) ; programme toujours refusé (`source_not_connected`) ; auteur des hypothèses fixé au compte. Aucune migration.
+- Contrôles locaux : typecheck racine, vitest web (2 464), domain-model (152), API hors base (1 508 ; suites DB-3 refusées sans attestation), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390. Tests DB-3 (nouveaux cas L03) : la CI fait foi.
+
 ## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02 : sources de l'étude, onglet Données
 
 Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ECO-L01, ce lot). Maquette visée par le coordinateur avec deux corrections appliquées : focus du titre retiré des captures, onglet Cadrer de Studio 06 en anglais « Scope » (libellé propre, la clé « Cadrer » de Studio 05 reste « Fit »).

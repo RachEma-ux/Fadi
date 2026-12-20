@@ -23,6 +23,10 @@ const L = {
     indisponible: "Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.",
     refus: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
     stockage: "Stockage : autorisé", exportRefuse: "Export : refusé",
+    ajouterScenario: "Ajouter un scénario", nomScenario: "Nom du scénario", scenarioA: "A", ajouterPoste: "Ajouter un poste",
+    libelle: "Libellé", categorie: "Catégorie", mode: "Mode de valorisation", forfait: "Forfait", quantite: "Quantité", prix: "Prix unitaire",
+    montant: "Montant", etat: "État", valeur: "Valeur", unite: "Unité", justification: "Justification", motif: "Motif", appliquer: "Appliquer au poste",
+    nonEvalueeF: "Non évaluée", motifManquant: "Montant manquant : devis non reçu", motifJustif: "Quantité : justifiez l’hypothèse.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
@@ -37,6 +41,10 @@ const L = {
     indisponible: "Source no longer available: version withdrawn. Remove it to save a revision.",
     refus: "Save refused: a source is not available. Remove it to save a revision.",
     stockage: "Storage: authorised", exportRefuse: "Export: refused",
+    ajouterScenario: "Add a scenario", nomScenario: "Scenario name", scenarioA: "A", ajouterPoste: "Add an item",
+    libelle: "Label", categorie: "Category", mode: "Valuation mode", forfait: "Lump sum", quantite: "Quantity", prix: "Unit price",
+    montant: "Amount", etat: "Status", valeur: "Value", unite: "Unit", justification: "Justification", motif: "Reason", appliquer: "Apply to item",
+    nonEvalueeF: "Not evaluated", motifManquant: "Amount missing: devis non reçu", motifJustif: "Quantity: justify the assumption.",
   },
 };
 
@@ -213,8 +221,50 @@ async function verifier(page, appels, etat, langue) {
   await page.getByText(T.enregistree(4), { exact: true }).waitFor();
   assert.deepEqual(etat.ecrits.at(-1).sources, []);
 
-  // Analyser garde le scénario de session ; aucune lecture de projet.
+  // ECO-L03, onglet Analyser : scénario, postes, « Non évaluée » avec motif, couverture n/m, enregistrement.
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  const analyser = page.locator("#studio-economie-panneau-analyser");
+  await analyser.getByRole("button", { name: T.ajouterScenario, exact: true }).click();
+  assert.equal(await analyser.getByLabel(T.nomScenario, { exact: true }).inputValue(), T.scenarioA);
+  const groupe = (nom) => analyser.getByRole("group", { name: nom, exact: true });
+  await analyser.getByRole("button", { name: T.ajouterPoste, exact: true }).click();
+  // Aucune valeur proposée : le formulaire part vide.
+  assert.equal(await groupe(T.quantite).getByLabel(T.valeur, { exact: true }).inputValue(), "");
+  assert.equal(await groupe(T.prix).getByLabel(T.unite, { exact: true }).inputValue(), "");
+  await analyser.getByLabel(T.libelle, { exact: true }).fill("Travaux, ratio global");
+  await analyser.getByLabel(T.categorie, { exact: true }).selectOption("investissement");
+  await groupe(T.quantite).getByLabel(T.valeur, { exact: true }).fill("1200");
+  await groupe(T.quantite).getByLabel(T.unite, { exact: true }).fill("m2");
+  await analyser.getByRole("button", { name: T.appliquer, exact: true }).click();
+  await analyser.getByRole("alert").filter({ hasText: T.motifJustif }).waitFor();
+  await groupe(T.quantite).getByLabel(T.justification, { exact: true }).fill("Surface de recette");
+  await groupe(T.prix).getByLabel(T.valeur, { exact: true }).fill("2000");
+  await groupe(T.prix).getByLabel(T.unite, { exact: true }).fill("XTS/m2");
+  await groupe(T.prix).getByLabel(T.justification, { exact: true }).fill("Ratio de recette");
+  await analyser.getByRole("button", { name: T.appliquer, exact: true }).click();
+  await analyser.locator('[data-studio-poste="p1"][data-etat="valorise"]').waitFor();
+  await analyser.getByRole("button", { name: T.ajouterPoste, exact: true }).click();
+  await analyser.getByLabel(T.libelle, { exact: true }).fill("Honoraires");
+  await analyser.getByLabel(T.categorie, { exact: true }).selectOption("investissement");
+  await analyser.getByLabel(T.mode, { exact: true }).selectOption("forfait");
+  await groupe(T.montant).getByLabel(T.etat, { exact: true }).selectOption("manquante");
+  await groupe(T.montant).getByLabel(T.motif, { exact: true }).fill("devis non reçu");
+  await analyser.getByRole("button", { name: T.appliquer, exact: true }).click();
+  const manquant = analyser.locator('[data-studio-poste="p2"] [data-studio-poste-montant]');
+  await manquant.waitFor();
+  assert.match(await manquant.innerText(), new RegExp(T.nonEvalueeF));
+  assert.match(await manquant.innerText(), new RegExp(T.motifManquant));
+  assert.equal((await analyser.locator("[data-studio-couverture] strong").innerText()).trim(), "1 / 2");
+  assert.match(await analyser.locator('[data-studio-total="investissement"] strong').innerText(), /2.400.000 XTS/);
+  await capturer(page, `eco-l03-estimation-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(5), { exact: true }).waitFor();
+  const ecrit = etat.ecrits.at(-1).scenarios;
+  assert.equal(ecrit.length, 1);
+  assert.deepEqual(ecrit[0].postes.map((p) => [p.id, p.valorisation.mode]), [["p1", "unitaire"], ["p2", "forfait"]]);
+  assert.deepEqual(ecrit[0].postes[1].valorisation.montant, { etat: "manquante", motif: "devis non reçu" });
+
+  // Analyser garde le scénario de session ; aucune lecture de projet.
   await page.locator("[data-studio-scenario-economique]").waitFor();
   assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu.");
 }
@@ -241,7 +291,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglets Cadrer et Données vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglets Cadrer, Données et estimation vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }
