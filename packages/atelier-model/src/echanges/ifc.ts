@@ -47,6 +47,8 @@ import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { Point2 } from "../unites.js";
 
+import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
+
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
 // --- STEP ---------------------------------------------------------------------------------------------------------
@@ -139,6 +141,8 @@ export interface RapportEchange {
   aReparer: number;
   /** Qualification de la déclaration native et de son export, jamais déduite d'une zone. */
   noyaux?: RapportNoyauxIfc;
+  /** Liens natifs demandés et relus sur le STEP généré pour cette révision, hors BCF. */
+  liensIfcNoyaux?: RelectureLienIfc[];
 }
 
 type MotifExportNoyau = MotifNoyauAscenseur | "membre-ifc-absent" | "ouverture-ifc-non-resolue";
@@ -1064,6 +1068,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   }
 
   const preuvesNoyaux: RapportNoyauxIfc["details"] = [];
+  const demandesIfc: DemandeLienIfc[] = [];
   const ouverturesNoyaux = new Map<string, number>();
   for (const o of objets) if (o.classe === "noyau:ascenseur") {
     const l = noyaux.get(o.id)!;
@@ -1082,6 +1087,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       continue;
     }
     const relations = new Set(membres as number[]);
+    const membresIfc: ObjetLienIfc[] = l.membres.map((cle, i) => ({ cle, classe: i === 0 ? "IFCSPACE" : "IFCWALL" }));
     let nombreTremies = 0;
     const nonEvalues = [...l.nonEvalues];
     for (const t of l.tremies) {
@@ -1107,9 +1113,17 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         ouverturesNoyaux.set(t.cle, ouverture);
       }
       relations.add(ouverture);
+      const ouvertureIfc = { cle: t.reservationId ?? `trémie|o|${t.cle}`, classe: "IFCOPENINGELEMENT" } as const;
+      demandesIfc.push({
+        type: "IFCRELVOIDSELEMENT", cleRelation: t.reservationId ? `${t.reservationId}-vide` : `trémie|r|${t.cle}`,
+        hote: { cle: t.dalle.id, classe: "IFCSLAB" }, ouverture: ouvertureIfc,
+      });
+      membresIfc.push(ouvertureIfc);
       nombreTremies++;
     }
     s.ajouter(`IFCRELASSIGNSTOPRODUCT(${gid(`noyau|contexte|${o.id}`)},$,'Context',$,${liste([...relations])},$,${ref(id)})`);
+    demandesIfc.push({ type: "IFCRELASSIGNSTOPRODUCT", cleRelation: `noyau|contexte|${o.id}`,
+      noyau: { cle: o.id, classe: "IFCELEMENTASSEMBLY" }, membres: membresIfc });
     detail.tremiesLiees = nombreTremies;
     if (nonEvalues.length || nombreTremies !== detail.tremiesDeclarees) detail.motifs.push("ouverture-ifc-non-resolue");
     else detail.etat = "qualifie";
@@ -1308,6 +1322,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       classes: [...lignes.values()].sort((a, b) => ordre.indexOf(a.classe) - ordre.indexOf(b.classe)),
       remarques: [...remarques],
       aReparer,
+      ...(demandesIfc.length ? { liensIfcNoyaux: relireLiensIfcAtelier(contenu, options, demandesIfc) } : {}),
       noyaux: {
         etat: preuvesNoyaux.length && qualifies === preuvesNoyaux.length ? "qualifie" : "non-evalue",
         ...(!preuvesNoyaux.length ? { motif: "aucun-noyau-natif" as const } : {}),
