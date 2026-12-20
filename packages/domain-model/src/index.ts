@@ -26,3 +26,5 @@ export type { ReferenceEtudeStudio } from "./reference-etude-studio.js";
 export * from "./contrat-atelier-planche-k2.js";
 export * from "./contrat-studio-atelier-planche-k3.js";
 export * from "./contrat-livrables-modele-k4.js";
+export * from "./contrat-etudes-studio-k5.js";
+export * from "./handoff-parcours-k5.js";
