@@ -66,6 +66,8 @@ export interface DetailTrousDalle {
   aireBrute: number | null;
   aireVides: number | null;
   aireNette: number | null;
+  /** Motifs observés sur le périmètre de l’hôte, sans correction des points ni du métré de référence. */
+  motifsHote?: MotifContourHote[];
   trous: {
     /** Rang à la lecture, pas identité persistante. À lire avec la dalle et l’empreinte du contour. */
     rang: number;
@@ -79,6 +81,9 @@ export interface DetailTrousDalle {
 }
 
 export type AnomalieTrouDalle = "hote-invalide" | "contour-invalide" | "hors-dalle" | "recouvrement";
+
+export type MotifContourHote = "sommets-insuffisants-ou-invalides" | "aire-invalide" | "segment-sous-tolerance"
+  | "auto-croisement" | "contact-non-adjacent";
 
 type Cote = readonly [Vec, Vec];
 const cotes = (poly: readonly Vec[]): Cote[] => poly.map((q, i) => [q, poly[(i + 1) % poly.length]!] as const);
@@ -97,6 +102,29 @@ function contourSimple(poly: readonly Vec[], segments: Cote[]): boolean {
   const a = aire(poly);
   if (!Number.isFinite(a) || a <= 0 || segments.some(([p, q]) => distance(p, q) <= TOLERANCE_REDUCTEUR)) return false;
   return segments.every((c, i) => segments.every((d, j) => j <= i + 1 || (i === 0 && j === segments.length - 1) || !cotesEnContact(c, d)));
+}
+
+/** Explicite le refus déjà décidé par contourSimple, à partir de la même tolérance et du même périmètre. */
+function motifsContourHote(contour: readonly Vec[], segments: readonly Cote[]): MotifContourHote[] {
+  if (contour.length < 3 || contour.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) {
+    return ["sommets-insuffisants-ou-invalides"];
+  }
+  const motifs = new Set<MotifContourHote>();
+  const surface = aire(contour);
+  if (!Number.isFinite(surface) || surface <= 0) motifs.add("aire-invalide");
+  if (segments.some(([a, b]) => distance(a, b) <= TOLERANCE_REDUCTEUR)) motifs.add("segment-sous-tolerance");
+  for (const [i, c] of segments.entries()) for (let j = i + 2; j < segments.length; j++) {
+    if (i === 0 && j === segments.length - 1) continue;
+    const d = segments[j]!;
+    if (!cotesEnContact(c, d)) continue;
+    const croisement = intersectionSegments(c[0], c[1], d[0], d[1]);
+    if (croisement !== null) {
+      // Une intersection à l'intérieur des deux segments est un croisement, un bout commun un contact.
+      const interieur = croisement.t > 0 && croisement.t < 1 && croisement.u > 0 && croisement.u < 1;
+      motifs.add(interieur ? "auto-croisement" : "contact-non-adjacent");
+    } else motifs.add("contact-non-adjacent");
+  }
+  return [...motifs];
 }
 
 /** Détail de lecture en plan : aucune réparation, aucun impact sur le net historique. */
@@ -145,6 +173,7 @@ export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
       aireBrute: hoteValide ? aire(contour) : null,
       aireVides: decompositionValide ? details.reduce((somme, trou) => somme + (trou.aireProjetee ?? 0), 0) : null,
       aireNette: decompositionValide ? aireNette(contour, trous) : null,
+      ...(!hoteValide ? { motifsHote: motifsContourHote(contour, exterieur) } : {}),
       trous: details,
     }];
   }));
