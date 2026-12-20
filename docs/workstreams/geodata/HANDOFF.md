@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-11-03 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -15,6 +15,27 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
+  /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
+  retenable), chaque référence réévaluée à la lecture (consultable, instruction, indisponible, obsolète, révoquée, sans
+  substitution de version). Bloc 3 raccordé (« Retenir » depuis les résultats, la fiche fournisseur, le registre et les
+  couches publiées ; retrait ; retour à la fiche), bloc 4 aux six modes (Carte sur la composition de rendu seulement,
+  Tableau natif ; Diagramme, Série temporelle, Profil / Coupe et 3D motivés). SRC-5 (raccord SU-5) : la fiche retrouvée
+  depuis une retenue ouvre les plans SU-5 existants ; aucun geste de sélection ne publie ni n'acquiert. Revue
+  complémentaire de Codex C (#825 7882248767) reprise, sauf la révision de zone du Tableau : aucune zone n'est passée
+  au Tableau de Source dans ce lot (filtre de zone non activé), à traiter avec son activation. Recette
+  `geodata-source-retenues.mjs` en CI (tranche complements) et dans E2E_DEFAUT. Prochaine action : CI verte et fusion.
+
+- **Mission Design Source V4.2, PR-S5 (20 décembre 2026)** : socle de SRC-4a (bloc et stockage des données retenues,
+  migration `0064_geodata_source_retenues.sql`), SRC-4b (présentation Carte et Tableau, composants) et SRC-5 (cadrage du
+  raccord SU-5), avec les motifs sur mobile et les blocs traduits de la contre-revue, Codex D, PR #828 fusionnée
+  (e973e427) comme jalon préparatoire. Le parcours est livré par SRC-5b.
+
+- **Mission Design Source V4.2, PR-S3 (19 décembre 2026)** : bloc 2 « Qualification » (SRC-2a à 2c, Codex C) sur
+  PR-S2 ; recette `geodata-source-qualification.mjs` en CI. Audit de périmètre SRC-0a versé dans
+  [`source-v4/AUDIT.md`](source-v4/AUDIT.md) ; ses arbitrages (réglages Fournisseurs de #799, retrait des commandes
+  parallèles, persistance SRC-4a) attendent le coordinateur. PR-S4 (niveau Bloc) fusionnée le 20.12 (#826).
+
 - **Source #687, PR #790, branche `feat/687-geodata-source` (9 décembre 2026)** : reprise du guide au SHA `cc7553a3`.
   Quatre vues, globe MapLibre alimenté par le découpage autorisé, guide FR/EN, lecture des regroupements importés
   et liens de la matrice aux fiches avec conservation des filtres. Catalogue de 13
@@ -25,6 +46,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La maquette jointe a l’empreinte validée.
   Le [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md) indique les écarts constatés et la portée des preuves locales.
 
+- Lots G00+G01 (audit de périmètre, matrice de conformité), G05+G07 (couches filtrées par rangement, saisie de repère
+  sans conversion inventée, tampon ponctuel indicatif) et G09 (topographie 2D : version publiée, unité verticale, preuve
+  de couverture, contrôle du profil) livrés par Dot (#692, 6 décembre 2026), intégrés sur
+  `claude/project-thread-38ykf3-geodata` : typecheck, tests GeoData et recettes `geodata.mjs`, `geodata-terrain.mjs`
+  verts en local. Prochaine action : PR au signal de la veille, CI verte, fusion par la file.
 - Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
   `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
   Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.

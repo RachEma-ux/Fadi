@@ -349,11 +349,11 @@
     size: A4 portrait;
     margin: 16mm;
   }
-  body:has(.as-paper) * {
-    visibility: hidden;
+  body:has(.analyse-sites) * {
+    visibility: hidden !important;
   }
-  .as-paper,
-  .as-paper * {
+  .analyse-sites .as-paper[data-impression-revision],
+  .analyse-sites .as-paper[data-impression-revision] * {
     visibility: visible !important;
   }
   .analyse-sites .as-paper {

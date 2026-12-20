@@ -31,7 +31,10 @@ const TABLES_SQL_SEULEMENT = [
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
   // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.
+  "public.sandbox_emissions", "public.sandbox_emissions_decisions",
   "public.sandbox_feuille_editions", "public.sandbox_feuille_visas",
+  // D-GD-60 (SRC-3b) : identités et révisions Bloc, en SQL brut comme le reste de GeoData.
+  "public.geodata_blocs", "public.geodata_blocs_revisions",
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
@@ -63,12 +66,15 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_textures",
   "public.sandbox_textures_derives",
   "public.sandbox_consultations",
+  "public.sandbox_chiffrage_bordereaux", "public.sandbox_chiffrage_prix",
+  "public.sandbox_chiffrage_estimatifs", "public.sandbox_chiffrage_affectations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",
   "public.sandbox_planches",
   "public.sandbox_planches_jalons",
   "public.sandbox_planches_versions",
   "public.sandbox_presentations",
+  "public.sandbox_profils_impression",
   "public.sandbox_references_fichiers",
   "public.sandbox_sessions_dessin",
   "public.sandbox_sessions_dessin_operations",
@@ -102,8 +108,12 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_disponibilite_chargements", "public.geodata_disponibilite_fiches", "public.geodata_disponibilite_territoires",
   // GeoData Source universelle, SU-6b (migration 0033) : champs environnementaux et récits chargés par l'import.
   "public.geodata_champs", "public.geodata_recits",
+  // GeoData Source, SRC-4a (migration 0054) : sélection de références de l'espace personnel.
+  "public.geodata_source_retenues",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
+  // ASP-L02 : études autonomes, historique et liens au registre GeoData.
+  "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
 ];
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

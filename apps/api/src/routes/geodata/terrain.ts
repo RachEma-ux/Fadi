@@ -109,13 +109,22 @@ terrainRouter.get("/terrain/point", service(async (req, res) => {
 }));
 
 terrainRouter.post("/terrain/profil", service(async (req, res) => {
-  const b = (req.body ?? {}) as { ligne?: unknown; pas?: unknown; produit?: unknown };
+  const b = (req.body ?? {}) as { ligne?: unknown; pas?: unknown; produit?: unknown; versionId?: unknown; empreinte?: unknown };
   if (!Array.isArray(b.ligne) || !b.ligne.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && Number.isFinite(v)) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90)) {
     throw new ServiceRefuse(400, "invalid_input", "Ligne [[lon, lat], …] en WGS 84 attendue.");
   }
-  const r = await profilTerrain(pool, stockageSiConfigure(), b.ligne as [number, number][], nombre(b.pas ?? 10, "pas", 0.05, 10_000), produitDe(b.produit));
+  let demande;
+  if (b.versionId !== undefined || b.empreinte !== undefined) {
+    if (typeof b.versionId !== "string" || !b.versionId.trim() || typeof b.empreinte !== "string" || !/^[a-f0-9]{64}$/.test(b.empreinte)) {
+      throw new ServiceRefuse(400, "invalid_input", "Version et empreinte SHA-256 du dérivé altitude requises ensemble.");
+    }
+    demande = { versionId: b.versionId, empreinte: b.empreinte };
+  }
+  const r = await profilTerrain(pool, stockageSiConfigure(), b.ligne as [number, number][], nombre(b.pas ?? 10, "pas", 0.05, 10_000), produitDe(b.produit), demande);
+  const points = r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee }));
   res.json({
-    points: r.profil.points.map((p, i) => ({ chainage: p.chainage, lon: r.lonLat[i]![0], lat: r.lonLat[i]![1], altitude: p.altitude, source: p.source, interpolee: p.interpolee })),
+    points,
+    ...(r.recu && { recu: { ...r.recu, echantillons: points.filter(p => p.altitude !== null) } }),
     transitions: r.profil.transitions, lacunes: r.profil.lacunes, sources: r.sources, referencesEcartees: r.referencesEcartees,
     chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet",
   });

@@ -12,6 +12,7 @@ import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { sourceARecreer } from "./source-couche";
 import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
 
 setWorkerUrl(urlWorker);
@@ -22,6 +23,7 @@ const FOND_NEUTRE = "#eef2f0";
 const SOURCE_ACCUEIL = "gd-accueil";
 const CALQUES_ACCUEIL = ["gd-accueil-remplissage", "gd-accueil-contour"] as const;
 /** Signes de l'analyse de site (P13) : calques hors composition. */
+const CALQUE_TAMPON = "gd-tampon-mesure-contour";
 const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
@@ -38,29 +40,44 @@ function cercleSite(lon: number, lat: number, rayonM: number): number[][] {
 /** Image du motif de la valeur absente (P10). */
 const IMAGE_HACHURES = "gd-hachures-absente";
 
-export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev: EvenementsMoteur): MoteurCarte {
+export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev: EvenementsMoteur,
+  cadreFixe?: readonly [number, number, number, number],
+): MoteurCarte {
   const carte = new CarteMapLibre({
     container: conteneur,
     // Glyphes des libellés servis par Fadi (D-GD-24) : demandés seulement quand un libellé est affiché.
     style: { version: 8, glyphs: adresseGlyphes(), sources: {}, layers: [{ id: "gd-fond-neutre", type: "background", paint: { "background-color": FOND_NEUTRE } }] },
     center: [composition.camera.lon, composition.camera.lat],
     zoom: composition.camera.zoom,
-    bearing: composition.camera.cap,
+    bearing: cadreFixe ? 0 : composition.camera.cap,
+    interactive: !cadreFixe,
     attributionControl: false,
     canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
-    maxZoom: 18,
+    maxZoom: cadreFixe ? 24 : 18,
     // Le double-clic (et la double-tape) ne zoome jamais : les clics rapides sélectionnent les niveaux (D-GD-34) ;
     // le zoom reste possible par les boutons, la molette et le pincement.
     doubleClickZoom: false,
   });
+  if (cadreFixe) {
+    // Même cadrage Mercator que diagrammeZone, avec sa marge de 10 sur 220.
+    const ajuster = () => {
+      const [ouest, sud, est, nord] = cadreFixe;
+      carte.fitBounds([[ouest, sud], [est, nord]], {
+        padding: conteneur.clientWidth / 22, duration: 0, bearing: 0,
+      });
+    };
+    ajuster();
+    carte.on("resize", ajuster);
+  }
   const attribution = new AttributionControl({ compact: false, customAttribution: [] });
   // Zoom, nord et plein écran : barre d'outils verticale de la page (BarreOutilsCarte), pas de contrôle MapLibre.
   carte.addControl(new ScaleControl({ unit: "metric", maxWidth: 120 }), "bottom-right");
   carte.addControl(attribution, "bottom-right");
-  carte.keyboard.enable();
+  if (!cadreFixe) carte.keyboard.enable();
 
   let pret = false;
   let globeVoulu = false;
+  let tamponActif: readonly (readonly [number, number])[] | null = null;
   let enAttente: (() => void) | null = null;
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
@@ -101,6 +118,10 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Glyphe d'une plage non livrée : le libellé perd ce caractère, la couche reste accessible (pas une erreur de couche).
     if (/\/geodata\/glyphes\//.test(m?.message ?? "")) return;
     // Tuiles d'une couche refusées (P2) : avis sur cette couche seulement, jamais une panne de toute la carte.
+    if (cadreFixe && m?.status !== 404 && m?.status !== 403) {
+      ev.surErreur("Chargement des tuiles impossible.");
+      return;
+    }
     if (m?.status === 404 || m?.status === 403) ev.surRefusTuiles?.(sid, m.status);
   });
   conteneur.addEventListener("webglcontextlost", () => {
@@ -256,6 +277,9 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       const id = `${PREFIXE}${k.coucheId}`;
       if (d.rasters.has(k.coucheId)) {
         // Couche raster : tuiles d'image rendues par le serveur, seule l'opacité est réglable (symbologie de la couche).
+        // Type connu après coup (couche d'une ancienne édition relue hors du catalogue courant) : une source vectorielle
+        // déjà installée sous ce nom est recréée en raster (revue Codex C #832).
+        if (sourceARecreer(carte.getSource(id)?.type, true, sourcesRegroupees.get(id), false)) retirerRendus(id);
         if (!carte.getSource(id)) {
           carte.addSource(id, { type: "raster", tiles: [adresseRaster(k.coucheId)], tileSize: 256, minzoom: 0, maxzoom: 14 });
           carte.addLayer({ id: `${id}-raster`, type: "raster", source: id, paint: { "raster-opacity": k.opacite, "raster-resampling": "nearest" } });
@@ -268,7 +292,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       // Points regroupés ou non (D-GD-40) : un changement de mode recrée la source et ses rendus. Une couche filtrée n'est
       // jamais regroupée : une grappe n'a pas de code et compterait des points écartés par le filtre.
       const regrouper = !!k.regrouper && !d.filtres.has(k.coucheId);
-      if (carte.getSource(id) && sourcesRegroupees.get(id) !== regrouper) retirerRendus(id);
+      if (sourceARecreer(carte.getSource(id)?.type, false, sourcesRegroupees.get(id), regrouper)) retirerRendus(id);
       if (!carte.getSource(id)) {
         sourcesRegroupees.set(id, regrouper);
         carte.addSource(id, { type: "vector", tiles: [adresseTuiles(k.coucheId, regrouper)], minzoom: 0, maxzoom: 14, promoteId: "code" });
@@ -653,6 +677,23 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       mini = { carte: m, conteneur: conteneurMini, coucheId };
       m.on("load", synchroniserMini);
     },
+    afficherTampon(anneau) {
+      tamponActif = anneau;
+      const f = () => {
+        if (tamponActif !== anneau) return;
+        if (!carte.getSource("gd-tampon-mesure")) {
+          if (!anneau) return;
+          carte.addSource("gd-tampon-mesure", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          carte.addLayer({ id: CALQUE_TAMPON, type: "line", source: "gd-tampon-mesure",
+            paint: { "line-color": "#185ca0", "line-width": 2, "line-dasharray": [2, 2] } });
+        }
+        (carte.getSource("gd-tampon-mesure") as GeoJSONSource).setData({ type: "FeatureCollection", features: anneau ? [
+          { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anneau.map(([lon, lat]) => [lon, lat]) } },
+        ] : [] });
+        conteneur.setAttribute("data-gd-tampon-mesure", anneau ? "1" : "");
+      };
+      if (pret) f(); else if (anneau) carte.once("load", f);
+    },
     afficherSite(site) {
       const f = () => {
         if (!carte.getSource("gd-site")) {
@@ -785,7 +826,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

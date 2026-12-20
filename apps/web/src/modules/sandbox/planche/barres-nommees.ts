@@ -15,6 +15,7 @@ import { REGISTRE_SANDBOX, entreeSandbox, extensionDeCle, type FamilleOutil, typ
 import type { CleMessage } from "../messages";
 import { BARRES, OBJET_DE, SECTIONS, type CleSection, type ObjetBarre } from "./barres-outils";
 import type { EtatBarresOutils } from "./barres-outils-disposition";
+import { estCommandePatron } from "./commandes-objets";
 
 /** Identifiant d'une barre : `premiers-pas`, `objet:<objet>` (barre livrée) ou `groupe:<id>` (barre personnelle). */
 export type IdBarre = string;
@@ -146,30 +147,33 @@ export function normaliserBarres(e: EtatBarresOutils): EtatBarresOutils {
  * Groupes de commandes de la liste « Outils » (anciennement « Objets et arêtes ») ; `camera` rejoint la famille Caméra ;
  * `extensions` (après « Bois ») réunit les commandes des extensions autres que « Bois et menuiserie ».
  */
-export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera";
+export type GroupeCommande = "groupe" | "reperes" | "bois" | "extensions" | "camera" | "matieres-rendu";
 export const GROUPES_COMMANDES: readonly { id: Exclude<GroupeCommande, "camera" | "extensions">; cle: CleMessage }[] = [
   { id: "groupe", cle: "outils.famille.groupe" },
   { id: "reperes", cle: "outils.famille.reperes" },
   { id: "bois", cle: "outils.famille.bois" },
+  { id: "matieres-rendu", cle: "outils.famille.matieres-rendu" },
 ];
 /** Famille d'outils où s'affichent les commandes du groupe `camera`. */
 export const FAMILLE_DES_COMMANDES_CAMERA: FamilleOutil = "camera";
 /** Extension dont les commandes ont déjà leur groupe (« Bois ») : elles ne vont pas dans « Extensions ». */
 export const EXTENSION_DU_GROUPE_BOIS = "bois";
 
-/** Extension (identifiant) dont une commande est rangée dans le groupe « Extensions », sinon `null`. */
+/** Extension d'une commande dans Outils, hors groupe Métier « Bois » déjà dédié. */
 export function extensionDeLaCommande(id: string): string | null {
   const x = extensionDeCle(`commande:${id}`);
   return x && x.id !== EXTENSION_DU_GROUPE_BOIS ? x.id : null;
 }
 
 /**
- * Groupe d'une commande dans la liste : commande d'une extension (hors « Bois et menuiserie ») → « Extensions » ; sinon
- * d'après sa famille au registre : repères → « Repères » ; débit et pièce → « Bois » ; Zoom avant / Zoom arrière →
- * « Caméra » ; tout le reste (objets, contexte d'édition, liens, Navigateur, Isoler, Masquer le reste) → « Groupe ».
+ * Groupe dans la liste Outils. Les commandes de patron sont des actions sur l'objet sélectionné, dans « Groupe ».
+ * Les autres extensions ont leur groupe dédié, y compris « Bois et menuiserie ». Les commandes restantes suivent
+ * leur famille au registre : « Repères », « Bois », « Caméra » ou « Groupe ».
  */
 export function groupeDeCommande(id: string): GroupeCommande {
   if (id === "zoom-plus" || id === "zoom-moins") return "camera";
+  if (id === "visite-virtuelle") return "matieres-rendu";
+  if (estCommandePatron(id)) return "groupe";
   if (extensionDeLaCommande(id)) return "extensions";
   const famille = entreeSandbox("commande", id)?.famille;
   if (famille === "repere" || famille === "emplacement" || famille === "niveau" || famille === "local" || famille === "mur" || famille === "plan" || famille === "feuille" || famille === "reserve" || famille === "enveloppe" || famille === "consultation" || famille === "fond" || famille === "reference" || famille === "pdf" || famille === "dxf" || famille === "travaux" || famille === "ifc" || famille === "fabricant" || famille === "kml" || famille === "redressement" || famille === "visionneuse" || famille === "lot" || famille === "nuage" || famille === "telemetre" || famille === "bibliotheque" || famille === "elevation" || famille === "type-mur" || famille === "menuiserie" || famille === "edition-mur" || famille === "session" || famille === "plan-de-vol" || famille === "reduction-maillage" || famille === "volume-batiment" || famille === "murs-scan" || famille === "conge" || famille === "scene-presentation" || famille === "lecteur" || famille === "publication" || famille === "metre" || famille === "reseau" || famille === "productivite") return "reperes";

@@ -3,9 +3,10 @@
  * et `f22-lot1b-exporter.png`, point 29 validé le 29.11.2026) : rubrique « Découpe » de l'Info entité d'un gabarit et
  * fenêtre « Exporter le gabarit ». Aucun nouveau panneau.
  */
-import { useEffect, useRef, useState } from "react";
-import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, tailleGabarit } from "@parcours/sandbox-planche-model";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CLASSES_DECOUPE, COULEURS_DECOUPE_DEFAUT, EPAISSEUR_TRAIT_DEFAUT, type ClasseDecoupe, type FormatGabarit, type Id, type Modele, type OptionsExportGabarit, comptesGabarit, nomFichierGabarit, plisGabarit, relireApercuPatron, tailleGabarit } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
+import { PanneauPatronComplet, type CommandesEditionPatron } from "./panneau-patron-complet";
 
 const nombreFr = (v: number, separateur: "." | ","): string => {
   const s = String(Math.round(v * 1000) / 1000);
@@ -15,8 +16,10 @@ const nombreFr = (v: number, separateur: "." | ","): string => {
 const pastille = (couleur: string) => <i className="planche-fab-pastille" style={{ background: couleur }} aria-hidden="true" />;
 
 /** Rubrique « Découpe » de l'Info entité d'un gabarit : nombre de contours par classe, puis « Exporter le gabarit… ». */
-export function SectionDecoupe({ modele, definition, separateur, onExporter }: { modele: Modele; definition: Id; separateur: "." | ","; onExporter: () => void }) {
+export function SectionDecoupe({ modele, definition, separateur, onExporter, commandesPatron }: { modele: Modele; definition: Id; separateur: "." | ","; onExporter: () => void; commandesPatron?: CommandesEditionPatron }) {
+  const patron = useMemo(()=>relireApercuPatron(modele,definition),[modele,definition]);
   const { classes, poches } = comptesGabarit(modele, definition);
+  const plis = plisGabarit(modele, definition).length;
   const mm = (m: number) => `${nombreFr(m * 1000, separateur)} mm`;
   const ligne = (classe: ClasseDecoupe, libelle: string, nombre: number, cle?: string) => (
     <div className="planche-fab-ligne" key={cle ?? classe} data-planche-decoupe-classe={classe}>
@@ -44,6 +47,8 @@ export function SectionDecoupe({ modele, definition, separateur, onExporter }: {
           ? ligne("poche", t("planche.fabrication.info.poche-sans"), 0)
           : [...parProfondeur].map(([k, n]) => ligne("poche", k ? t("planche.fabrication.info.poche", { profondeur: k }) : t("planche.fabrication.info.poche-sans"), n, `poche-${k}`))}
         {ligne("gravure", t("planche.fabrication.info.gravure"), classes.gravure)}
+        {plis>0&&<p data-planche-decoupe-plis={plis}>{t("planche.deplier.compte.plis",{nombre:String(plis)})}</p>}
+        {patron&&<PanneauPatronComplet key={definition} patron={patron} separateur={separateur} {...(commandesPatron ? { commandes: commandesPatron } : {})} />}
         <button type="button" className="planche-fab-exporter" onClick={onExporter} data-planche-decoupe-exporter>
           {t("planche.fabrication.info.exporter")}
         </button>
@@ -61,6 +66,8 @@ export function DialogueExporterGabarit({ modele, definition, chemin, nom, separ
   const premier = useRef<HTMLButtonElement | null>(null);
   useEffect(() => premier.current?.focus(), []);
   const taille = tailleGabarit(modele, definition, chemin);
+  const defonceuseIncompatible = taille?.defonceuseIncompatible ?? false;
+  const reperesOmis = taille?.reperesCollageNonPlaces ?? 0;
   const fichier = nomFichierGabarit(nom, format);
   const ep = Number(epaisseur.replace(",", ".").replace(/\s*mm$/i, ""));
   return (
@@ -80,7 +87,7 @@ export function DialogueExporterGabarit({ modele, definition, chemin, nom, separ
         }}
         onSubmit={(e) => {
           e.preventDefault();
-          onExporter(format, { couleurs, epaisseur: Number.isFinite(ep) && ep > 0 ? ep : EPAISSEUR_TRAIT_DEFAUT, defonceuse });
+          onExporter(format, { couleurs, epaisseur: Number.isFinite(ep) && ep > 0 ? ep : EPAISSEUR_TRAIT_DEFAUT, defonceuse: defonceuse && !defonceuseIncompatible });
         }}
       >
         <h3>{t("planche.fabrication.export.titre")}</h3>
@@ -118,10 +125,13 @@ export function DialogueExporterGabarit({ modele, definition, chemin, nom, separ
         </label>
         <label className="planche-fab-option">
           <span>
-            <input type="checkbox" checked={defonceuse} onChange={(e) => setDefonceuse(e.target.checked)} data-planche-gabarit-defonceuse /> {t("planche.fabrication.export.defonceuse")}
+            <input type="checkbox" checked={defonceuse && !defonceuseIncompatible} disabled={defonceuseIncompatible} onChange={(e) => setDefonceuse(e.target.checked)} data-planche-gabarit-defonceuse /> {t("planche.fabrication.export.defonceuse")}
           </span>
-          <small className="inspecteur-aide">{t("planche.fabrication.export.defonceuse-aide")}</small>
+          <small className="inspecteur-aide">{t(defonceuseIncompatible ? "planche.fabrication.motif.pli-defonceuse" : "planche.fabrication.export.defonceuse-aide")}</small>
         </label>
+        {reperesOmis > 0 && <p className="inspecteur-aide" data-planche-gabarit-reperes-omis>
+          {t("planche.fabrication.export.reperes-omis", { nombre: String(reperesOmis) })}
+        </p>}
         <p className="inspecteur-aide">{t("planche.fabrication.export.fichier", { fichier })}</p>
         <div className="planche-fab-actions">
           <button type="button" className="secondary" onClick={onAnnuler} data-planche-gabarit-annuler>

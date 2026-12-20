@@ -1,0 +1,61 @@
+.terrain-a10 {
+  margin-block-start: .75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.terrain-a10 > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-block-size: 44px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.terrain-a10 > summary::-webkit-details-marker {
+  display: none;
+}
+
+.terrain-a10 > summary svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+}
+
+.terrain-a10-chevron {
+  margin-inline-start: auto;
+}
+
+.terrain-a10[open] .terrain-a10-chevron {
+  transform: rotate(180deg);
+}
+
+.terrain-a10-contenu {
+  overflow-wrap: anywhere;
+}
+
+.terrain-a10-statut {
+  padding-inline-start: .5rem;
+  border-inline-start: 2px solid var(--gold);
+}
+
+.terrain-a10-contenu p {
+  margin-block: .35rem .5rem;
+}
+
+.terrain-a10 dl {
+  margin-block: .5rem;
+}
+
+.terrain-a10 dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: .5rem;
+  padding-block: .3rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.terrain-a10 dd {
+  margin: 0;
+}

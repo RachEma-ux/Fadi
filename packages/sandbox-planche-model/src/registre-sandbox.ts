@@ -422,6 +422,8 @@ const commandes: EntreeSandbox[] = [
   c("preparer-fond-dao", "controle", "vector-triangle", "Ctrl+Maj+F5", "panneau-controle", true),
   // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
   c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
+  // F22, lot 2 : contrôler le périmètre avant impression 3D.
+  c("controle-impression-3d", "controle", "hexagon-3d", "Ctrl+Maj+Espace, Maj+I, Maj+D", "panneau-controle", true),
   // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
@@ -469,6 +471,10 @@ const commandes: EntreeSandbox[] = [
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
   c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
   c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  c("inserer-position", "emplacement", "map-pin-share", "Ctrl+Maj+Espace, Maj+T, Maj+U", "outils", true),
+  c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
+  c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
+  c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -506,6 +512,14 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
+  c("surfaces-regles", "local", "file-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("unite-de-vie", "local", "home-move", "Ctrl+Maj+Espace, Maj+B, 0", "panneau-locaux", true),
+  c("cheminement-accessible", "local", "route-square-2", "Ctrl+Maj+Espace, Maj+B, Maj+0", "panneau-locaux", true),
+  c("hauteurs-libres", "local", "arrows-move-vertical", "Ctrl+Maj+Espace, Maj+B, Maj+W", "panneau-locaux", true),
+  c("fiche-programme", "local", "clipboard-data", "Ctrl+Maj+Espace, Maj+B, Maj+B", "panneau-locaux", true),
+  c("confronter-surfaces", "local", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+D", "panneau-locaux", true),
+  c("plan-surfaces", "local", "map-search", "Ctrl+Maj+Espace, Maj+B, Maj+K", "panneau-locaux", true),
+  c("attestation-surfaces", "local", "signature", "Ctrl+Maj+Espace, Maj+B, Maj+I", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
@@ -594,6 +608,9 @@ const commandes: EntreeSandbox[] = [
   c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
   c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
   c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Cas 4, C5 groupe 1 (056, revue Codex de #836) : écarts pour le visa et pièce de visa, porte Échanges (Maj+I, J et Q).
+  c("reperer-ecarts-visa", "reference", "viewfinder", "Ctrl+Maj+Espace, Maj+I, J", "panneau-references", true),
+  c("piece-visa", "reference", "certificate", "Ctrl+Maj+Espace, Maj+I, Q", "panneau-references", true),
   // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
   c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
   c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),
@@ -635,6 +652,11 @@ const commandes: EntreeSandbox[] = [
   // Lot d'échange daté (cas 4, lot C4, étape 7e), famille Échanges (Maj+I).
   c("lot-echange", "lot", "archive", "Ctrl+Maj+Espace, Maj+I, L", "outils", true),
   c("emettre-lot", "lot", "file-zip", "Ctrl+Maj+Espace, Maj+I, Maj+L", "panneau-lot-echange", true),
+  // Cas 4, C5 groupe 4 (D12-F16-040, D11-S-002 ; revue Codex de #838) : jeu préparé depuis un jalon figé, partagé avec le
+  // projet puis publié, porte Échanges (Maj+I, Y, Maj+Y et Z ; lettres validées par le coordinateur le 20.12).
+  c("preparer-jalon", "lot", "package", "Ctrl+Maj+Espace, Maj+I, Y", "panneau-lot-echange", true),
+  c("partager-jalon", "lot", "folder-share", "Ctrl+Maj+Espace, Maj+I, Maj+Y", "panneau-lot-echange", true),
+  c("publier-jalon", "lot", "send", "Ctrl+Maj+Espace, Maj+I, Z", "panneau-lot-echange", true),
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
@@ -704,11 +726,14 @@ const commandes: EntreeSandbox[] = [
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
-  // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
-  // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
-  // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
+  // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
   c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
+  c("deplier", "fabrication", "fold-down", "Ctrl+Maj+Espace, Maj+I, D", "outils", true),
+  // F22.4 : chaque modification du patron est accessible dans Outils et depuis l’Info entité.
+  c("reunir-patron", "fabrication", "arrows-join-2", "Ctrl+Maj+Espace, Maj+I, U", "outils", true),
+  c("separer-patron", "fabrication", "page-break", "Ctrl+Maj+Espace, Maj+I, P", "outils", true),
+  c("editer-languette", "fabrication", "sticker-2", "Ctrl+Maj+Espace, Maj+I, F", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
@@ -750,6 +775,8 @@ const commandes: EntreeSandbox[] = [
   // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
   // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
   c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  c("metre-classe", "metre", "report-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+5", "outils", true),
+  c("chiffrage", "metre", "calculator", "Ctrl+Maj+Espace, Maj+B, Maj+4", "outils", true),
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
@@ -785,6 +812,7 @@ const commandes: EntreeSandbox[] = [
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
   c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
   c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
+  c("visite-virtuelle", "scene", "navigation", "Ctrl+Maj+Espace, Maj+M, Maj+Z", "outils", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
@@ -848,7 +876,7 @@ const panneaux: EntreeSandbox[] = [
   p("balises", "tag", "colonne"),
   p("scenes", "movie", "colonne"),
   p("ombres", "sun", "colonne"),
-  p("affichage", "adjustments", "colonne"),
+  p("affichage", "eye-cog", "colonne"),
   p("adoucir", "blur", "colonne"),
   p("navigateur", "list-tree", "colonne"),
   p("debit", "fadi:debit", "colonne"),
@@ -866,6 +894,8 @@ const panneaux: EntreeSandbox[] = [
   p("locaux", "layout-board-split", "colonne", true),
   // Métrés (famille F11, point 41) : sous Locaux dans la colonne (maquette f11-lots-0-1-a).
   p("metres", "fadi:metres", "colonne", true),
+  p("metre-classe", "report-analytics", "colonne", true),
+  p("chiffrage", "calculator", "colonne", true),
   // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
   p("plan-vectoriel", "background", "colonne", true),
   // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
@@ -994,6 +1024,8 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:conge", "panneau:conge"],
   ["commande:menuiseries", "panneau:menuiseries"],
   ["commande:metres", "panneau:metres"],
+  ["commande:metre-classe", "panneau:metre-classe"],
+  ["commande:chiffrage", "panneau:chiffrage"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

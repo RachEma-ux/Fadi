@@ -7,6 +7,7 @@
  * - lot 3 : calcul (Ctrl+Maj+Espace, Maj+T, Maj+H) hors du fil principal, annulable sans résultat partiel ; toit plat le
  *   21 juin = durée du jour ; valeurs par face, légende commune, hypothèses, « Conformité : non évaluée » ; comparaison à
  *   un seuil seulement avec sa source ; CSV (Maj+T, Maj+X) ; le modèle n'est pas modifié ;
+ * - A11 : lecture d'une face et de sa provenance, zéro calculé, retour du Worker après changement de période et rejet d'une période différente ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-heures-ensoleillement node apps/web/e2e/planche-heures-ensoleillement.mjs
@@ -26,6 +27,47 @@ const check = (nom, ok, detail = "") => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true });
+await context.addInitScript(() => {
+  const WorkerNatif = window.Worker;
+  const temoin = { retenir: false, livrer: null, remplacerDates: null };
+  window.fadiRecetteRetourF17 = temoin;
+  // On retient la réponse d'un calcul réel, même si son Worker est arrêté entre-temps.
+  window.Worker = class extends WorkerNatif {
+    #travailleurF17;
+
+    constructor(url, options) {
+      super(url, options);
+      this.#travailleurF17 = options?.name === "fadi-planche-ensoleillement";
+      if (!this.#travailleurF17) return;
+      let recevoir = null;
+      Object.defineProperty(this, "onmessage", {
+        get: () => recevoir,
+        set: (rappel) => { recevoir = rappel; },
+      });
+      this.addEventListener("message", (e) => {
+        if (temoin.retenir && e.data.genre === "fini" && e.data.issue?.ok && "resultat" in e.data.issue) {
+          temoin.retenir = false;
+          temoin.livrer = () => {
+            temoin.livrer = null;
+            recevoir?.call(this, e);
+          };
+          return;
+        }
+        recevoir?.call(this, e);
+      });
+    }
+
+    postMessage(message, ...options) {
+      if (this.#travailleurF17 && message.genre === "ensoleillement" && temoin.remplacerDates) {
+        const periode = { ...message.demande.periode, ...temoin.remplacerDates };
+        temoin.remplacerDates = null;
+        super.postMessage({ ...message, demande: { ...message.demande, periode } }, ...options);
+        return;
+      }
+      super.postMessage(message, ...options);
+    }
+  };
+});
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
 const erreurs = [];
@@ -97,7 +139,8 @@ await saisir("3");
 await page.keyboard.press("Escape");
 const toit = await faceOu((p) => Math.abs(p.z - 3) < 1e-6);
 const sud = await faceOu((p) => Math.abs(p.y) < 1e-6);
-check("boîte 4 × 3 × 3 : toit et façade sud trouvés", !!toit && !!sud);
+const dessous = await faceOu((p) => Math.abs(p.z) < 1e-6);
+check("boîte de 4 par 3 par 3 m : toit, sous-face et façade sud trouvés", !!toit && !!sud && !!dessous);
 
 // 1. Faces choisies dans la vue : le toit seul ; refus sans Emplacement.
 await choisir([toit]);
@@ -165,12 +208,19 @@ await commande("Shift+H");
 await section.locator("[data-planche-heures-tableau]").waitFor({ timeout: 60000 });
 const lignes = section.locator("[data-planche-heures-face]");
 check("Lot 3 : une ligne par face", (await lignes.count()) === 2);
+const orientation = (face) => section.locator(`[data-planche-heures-face="${face}"] td`).nth(1);
+check("A11 : orientations lisibles en toutes lettres",
+  (await orientation(toit).innerText()) === "Horizontale" && (await orientation(sud).innerText()).endsWith(" degrés"));
 const moyennes = (await section.locator("[data-planche-heures-moyenne]").allTextContents()).map((v) => Number(v.replace(",", ".")));
 // Durée du jour au 21 juin par 46,2° N sans réfraction : 2·acos(−tan φ · tan δ)/15 ≈ 15,58 h. Le toit ne voit aucun masque.
 const jourLong = Math.max(...moyennes);
 check("Lot 3 : toit plat le 21 juin ≈ durée du jour (15,4 à 15,8 h/j)", jourLong > 15.4 && jourLong < 15.8, moyennes.join(" ; "));
 check("Lot 3 : façade sud moins ensoleillée que le toit", Math.min(...moyennes) < jourLong && Math.min(...moyennes) > 0, moyennes.join(" ; "));
+const hypotheses = section.locator("details").filter({ has: page.locator("[data-planche-heures-hypotheses]") });
+check("A11 : les hypothèses sont annoncées par l'icône d'information", (await hypotheses.locator('summary [data-picto="tabler:info-circle"]').count()) === 1);
+await hypotheses.locator("summary").click();
 check("Lot 3 : hypothèses écrites", (await section.locator("[data-planche-heures-hypotheses]").innerText()).includes("non évalués"));
+await hypotheses.locator("summary").click();
 check("Lot 3 : conformité non évaluée", (await section.locator("[data-planche-heures-conformite] b").innerText()).trim() === "non évaluée");
 const legende = page.locator("[data-planche-legende-analyse]");
 check("Lot 3 : légende commune à cinq classes dans la vue", (await legende.locator("[data-planche-legende-classe]").count()) === 5);
@@ -196,15 +246,62 @@ check("CSV : une ligne par face (en-tête + 2)", csv.split("\r\n").filter((l) =>
 await vue.focus();
 await page.keyboard.press("Control+z");
 await page.waitForTimeout(300);
-check("Lot 3 : modèle modifié, résultat retiré et légende enlevée", (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("résultat retiré"));
+check("Lot 3 : modèle modifié, résultat retiré et légende enlevée", (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("Résultat retiré"));
 await page.keyboard.press("Control+y");
 await page.waitForTimeout(300);
 await commande("Shift+H");
 await section.locator("[data-planche-heures-tableau]").waitFor();
 
-// 7. Effacer la carte, puis un calcul long annulé : aucun résultat partiel.
+// 7. A11 : un résultat arrivé après changement de période ne revient pas dans les vues.
 await section.locator("[data-planche-heures-effacer]").click();
 check("Lot 3 : carte effacée, légende retirée", (await legende.count()) === 0);
+await page.evaluate(() => { window.fadiRecetteRetourF17.retenir = true; });
+const boutonCalculHeures = section.locator('[data-planche-commande="heures-ensoleillement"]');
+await boutonCalculHeures.click();
+await page.waitForFunction(() => typeof window.fadiRecetteRetourF17.livrer === "function");
+await section.locator("[data-planche-heures-au]").fill("2026-06-22");
+const resultatRetire = section.locator("[data-planche-heures-refus]", { hasText: "Résultat retiré" });
+await resultatRetire.waitFor();
+await page.evaluate(() => window.fadiRecetteRetourF17.livrer());
+await resultatRetire.waitFor();
+check("A11 : le résultat tardif ne réinstalle ni tableau ni légende",
+  (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await legende.count()) === 0);
+
+// Le Worker calcule réellement le 21 décembre, pour une demande de Planche qui reste au 21 juin.
+await section.locator("[data-planche-heures-au]").fill("2026-06-21");
+await page.evaluate(() => {
+  const decembre = { mois: 12, jour: 21 };
+  window.fadiRecetteRetourF17.remplacerDates = { du: decembre, au: decembre };
+});
+await boutonCalculHeures.click();
+await section.locator("[data-planche-heures-refus]", { hasText: "Résultat indisponible pour les faces et la période actuelles." }).waitFor();
+check("A11 : le résultat de décembre est refusé pour la demande de juin",
+  (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await legende.count()) === 0);
+
+const faceEtudiee = section.locator("[data-planche-heures-faces] b", { hasText: /^1 \(/ });
+const deuxFacesEtudiees = section.locator("[data-planche-heures-faces] b", { hasText: /^2 \(/ });
+await choisir([dessous]);
+await faceEtudiee.waitFor();
+await choisir([toit, dessous]);
+await deuxFacesEtudiees.waitFor();
+await section.locator("[data-planche-heures-au]").fill("2026-06-21");
+await boutonCalculHeures.click();
+const choixFace = section.locator("[data-planche-heures-face-lue]");
+await choixFace.selectOption(dessous);
+const zero = section.locator('[data-planche-heures-valeur-lue="evalue"]');
+check("A11 : sous-face évaluée à zéro", (await zero.innerText()) === "0,0 h/j");
+check("A11 : provenance du résultat calculé",
+  (await section.locator("[data-planche-heures-provenance]").innerText()).includes("Calcul natif F17"));
+check("A11 : la lecture de la sous-face conserve cinq classes dans la vue",
+  (await legende.locator("[data-planche-legende-classe]").count()) === 5);
+await page.screenshot({ path: `${OUT}/5-surcouche-a11-zero.png` });
+await section.locator("[data-planche-heures-effacer]").click();
+await choisir([sud]);
+await faceEtudiee.waitFor();
+await choisir([toit, sud]);
+await deuxFacesEtudiees.waitFor();
+
+// 8. Calcul long annulé : aucun résultat partiel.
 await section.locator("[data-planche-heures-pas]").click();
 await vue.focus();
 await saisir("0,2");

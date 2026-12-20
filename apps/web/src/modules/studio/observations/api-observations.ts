@@ -18,7 +18,9 @@ export const CATEGORIES_OBSERVATION: readonly CategorieObservation[] = ["coordin
 export const GRAVITES_OBSERVATION: readonly GraviteObservation[] = ["bloquante", "majeure", "mineure", "information"];
 export interface PieceObservation { name: string; mime: string; size: number; sha256: string }
 export interface PieceSaisie { name: string; mime: "application/pdf" | "image/png" | "image/jpeg"; contentBase64: string }
-export interface ReferenceBcf { guid: string; contexte: string; fichierSha256: string; importeLe: string }
+/** LOD-5 : liaison reçue ; un motif dit pourquoi aucun produit IFC n'est rattaché. */
+export interface LiaisonBcfRecue { motif?: "revision_non_prouvee" | "revision_differente"; inconnus?: string[] }
+export interface ReferenceBcf { guid: string; contexte: string; fichierSha256: string; importeLe: string; liaison?: LiaisonBcfRecue }
 export interface ImportBcfLu {
   contexte: string; crees: { guid: string; observationId: string; issueId: string }[]; reconnus: { guid: string; issueId: string }[];
   homonymes: { guid: string; issueIdsAutresContextes: string[] }[]; absents: { guid: string; issueId: string }[]; objetsInconnus: { guid: string; objets: string[] }[];

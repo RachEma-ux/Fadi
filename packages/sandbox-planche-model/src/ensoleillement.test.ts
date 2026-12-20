@@ -5,7 +5,7 @@ import { calculerEnsoleillement, comparerSeuil, csvEnsoleillement, ensoleillemen
 import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
 import { boite } from "./outils/essais-modification.js";
 import { maillagesPlanche } from "./representation.js";
-import { positionSoleil } from "./soleil-l5.js";
+import { positionSoleil, type MaillageMasques } from "./soleil-l5.js";
 import { v3 } from "./vecteur.js";
 
 const LIEU = { annee: 2026, latitude: 46.2, longitude: 6.15, nord: 0 };
@@ -108,6 +108,44 @@ describe("F17, lot 3 — heures d'ensoleillement par face", () => {
     expect(f.inclinaison).toBeCloseTo(0, 6);
     expect(f.orientation).toBeNull();
     expect(r.resultat.conformite).toBe("non-evaluee");
+  });
+
+  it("garde le repère et la période du départ quand les entrées changent pendant le calcul", () => {
+    const m = boite(4, 3, 3);
+    const toiture = face(m, (f) => f.normale.z > 0.99)[0]!;
+    const exterieur = toiture.exterieur.map((p) => ({ ...p }));
+    const normale = { ...toiture.normale };
+    const geometrie = { ...toiture, exterieur, normale };
+    const periode = JOUR(6, 21);
+    const d = demande(m, [geometrie], periode);
+    const reference = ensoleillement(d);
+    const calcul = calculerEnsoleillement(d);
+    let pas = calcul.next();
+    expect(pas.done).toBe(false);
+    for (const p of exterieur) p.z += 10;
+    normale.z = -1;
+    periode.du.jour = periode.au.jour = 22;
+    while (!pas.done) pas = calcul.next();
+    expect(pas.value).toEqual(reference);
+    if (!pas.value.ok) throw new Error(pas.value.refus);
+    expect(pas.value.resultat.faces[0]!.repere.exterieur[0]!.z).toBe(3);
+    expect(pas.value.resultat.faces[0]!.repere.normale.z).toBe(1);
+    expect(pas.value.resultat.periode.du.jour).toBe(21);
+  });
+
+  it("garde les mêmes masques pour tous les points du calcul découpé", () => {
+    const m = boite(4, 3, 3);
+    const maillages: MaillageMasques[] = [];
+    const d = { ...demande(m, face(m, (f) => f.normale.z > 0.99)), maillages, periode: { ...JOUR(6, 21), de: 10, a: 14 } };
+    const reference = ensoleillement(d);
+    const calcul = calculerEnsoleillement(d);
+    let pas = calcul.next();
+    expect(pas.done).toBe(false);
+    maillages.push({ positions: [-10, -10, 5, 14, -10, 5, 14, 13, 5, -10, 13, 5], triangles: [0, 1, 2, 0, 2, 3] });
+    const apresAjout = ensoleillement(d);
+    expect(apresAjout.ok && apresAjout.resultat.faces[0]!.moyenne).toBe(0);
+    while (!pas.done) pas = calcul.next();
+    expect(pas.value).toEqual(reference);
   });
 
   it("façade sud sans masque, 21 mars : le soleil passe du plan est-ouest au plan est-ouest (formule à la main, ± 0,15 h)", () => {

@@ -43,12 +43,16 @@ import { empreintePaquet, extensionsDuDepot } from "../lib/extensions-depot.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { archiverFichierExtension, BORNES_ARCHIVE, BORNES_METEO, bornesArchive, estNomArchive, LONGUEUR_SOURCE_ARCHIVE, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
 
+import { sandboxProfilsImpressionRouter } from "./sandbox-profils-impression.js";
+
 export const sandboxPreferencesRouter = Router();
 sandboxPreferencesRouter.use(requireAuth);
 sandboxPreferencesRouter.use((_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
 });
+
+sandboxPreferencesRouter.use("/profils-impression", sandboxProfilsImpressionRouter);
 
 sandboxPreferencesRouter.get("/", async (req, res) => {
   const [ligne] = await db.select().from(sandboxToolPreferences).where(eq(sandboxToolPreferences.userId, req.user!.id)).limit(1);

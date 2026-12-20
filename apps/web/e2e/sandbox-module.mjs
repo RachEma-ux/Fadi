@@ -24,7 +24,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
 mkdirSync(OUT, { recursive: true });
-const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "plan-vectoriel", "numerotation", "info-modele"];
+const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "metre-classe", "chiffrage", "plan-vectoriel", "numerotation", "info-modele"];
 let echecs = 0;
 const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
@@ -491,7 +491,7 @@ try {
       const fenetre = racine.locator("[data-planche-extensions]");
       await fenetre.waitFor({ state: "visible" });
       const lignes = await fenetre.locator("[data-planche-extension]").evaluateAll((l) => l.map((e) => `${e.getAttribute("data-planche-extension")}:${e.getAttribute("data-planche-extension-active")}`));
-      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication inactive par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false"]), lignes.join(", "));
+      check("extensions : la fenêtre liste exactement les extensions, dont Fabrication et Visite virtuelle inactives par défaut", JSON.stringify(lignes) === JSON.stringify(["bois:true", "volumes:true", "controle:false", "dynamiques:false", "emplacement:false", "scripts:false", "fabrication:false", "visite-virtuelle:false"]), lignes.join(", "));
       await p3.screenshot({ path: join(OUT, "sandbox-extensions-fenetre.png") });
       await fenetre.locator('[data-planche-extension-interrupteur="volumes"]').click();
       await fenetre.locator('[data-planche-extensions-etat="compte"]').waitFor();
@@ -851,10 +851,26 @@ planche.mettreAEchelle([20,20,0], 2);`;
         pied: dedans("[data-planche-pied]"), mesures: dedans("[data-planche-pied] input"), colonneDedans: dedans(".planche-colonne"),
         // Barre de gauche et colonne entières, sans défilement : aucun outil ni panneau caché.
         entieres: [".planche-outils", ".planche-colonne"].every((sel) => { const e = r.querySelector(sel); return e && e.scrollHeight <= e.clientHeight + 1; }),
+        outilsEntiers: (() => { const e = r.querySelector(".planche-outils"); return !!e && e.scrollHeight <= e.clientHeight + 1; })(),
+        // Décision du coordinateur (#821, 20.12) : au-delà de 19 icônes, la colonne défile en téléphone couché (cases de
+        // 44 px, minimum tactile). On vérifie alors qu'elle défile et que sa dernière icône est atteignable.
+        colonneDefileJusquauBout: (() => {
+          const c = r.querySelector(".planche-colonne");
+          const icones = c ? [...c.querySelectorAll("[data-planche-panneau-icone]")] : [];
+          const derniere = icones[icones.length - 1];
+          if (!c || !derniere || c.scrollHeight <= c.clientHeight + 1 || getComputedStyle(c).overflowY === "hidden") return false;
+          const avant = c.scrollTop;
+          c.scrollTop = c.scrollHeight;
+          const bc = c.getBoundingClientRect(), bd = derniere.getBoundingClientRect();
+          const atteinte = bd.top >= bc.top - 1 && bd.bottom <= bc.bottom + 1;
+          c.scrollTop = avant;
+          return atteinte;
+        })(),
       };
     });
+    const couche = mesure.vue[0] > mesure.vue[1];
     check(`${nom} : la Planche remplit exactement l'écran, rien ne déborde`, Math.abs(mesure.planche[0] - mesure.vue[0]) <= 1 && Math.abs(mesure.planche[1] - mesure.vue[1]) <= 1 && !mesure.deborde, JSON.stringify(mesure));
-    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne avec libellés, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.libelles && mesure.pied && mesure.mesures && mesure.colonneDedans && mesure.entieres, JSON.stringify(mesure));
+    check(`${nom} : mise en page large — bandeau, barre de gauche, colonne avec libellés, bande du bas et Mesures`, mesure.large && mesure.bandeau && mesure.outils >= 6 && JSON.stringify(mesure.colonne) === JSON.stringify(PANNEAUX_COLONNE_ATTENDUS) && mesure.libelles && mesure.pied && mesure.mesures && mesure.colonneDedans && (couche ? mesure.outilsEntiers && (mesure.entieres || mesure.colonneDefileJusquauBout) : mesure.entieres), JSON.stringify(mesure));
     await d.page.screenshot({ path: join(OUT, `sandbox-${nom.replaceAll(" ", "-").normalize("NFD").replace(/[^\w-]/g, "")}.png`) });
     // Le chevron de la colonne se comporte comme dans la page : caché, puis paru au toucher de la colonne.
     const vuChevron = () => rd.locator("[data-planche-colonne-bascule]").evaluate((k) => getComputedStyle(k).visibility === "visible");

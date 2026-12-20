@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { relireDxf } from "./dxf-feuilles.js";
 import { ErreurFabrication, aretesOuvertesGabarit, classerContour, comptesGabarit, contourDe, contoursEnMillimetres, contoursGabarit, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, tailleGabarit } from "./fabrication.js";
-import { type Modele, aire, ajouterSegment, contexte, creerGroupeDepuisFaces, echelle, grouper, modeleVide, rotation, transformer, translation } from "./geometrie-libre.js";
+import { type Modele, aire, ajouterSegment, contexte, creerGroupeDepuisFaces, definirDonneesDefinition, deplacerSommets, echelle, grouper, modeleVide, rotation, transformer, translation } from "./geometrie-libre.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const carre = (x0: number, y0: number, z: number, cx: number, cy: number): Vec3[] => [v3(x0, y0, z), v3(x0 + cx, y0, z), v3(x0 + cx, y0 + cy, z), v3(x0, y0 + cy, z)];
@@ -169,6 +169,32 @@ describe("F22 Fabrication — exporter le gabarit (lot 1)", () => {
     expect(aretesOuvertesGabarit(m2, def)).toHaveLength(1);
     expect(() => svgGabarit(m2, def)).toThrow("fabrication:ouvert");
     expect(tailleGabarit(m2, def)).toBeNull();
+  });
+
+  it("refuse les exports d'un patron dont un sommet intérieur a quitté le plan", () => {
+    const g = creerGroupeDepuisFaces(modeleVide(), [
+      [carre(0, 0, 0, 1, 1)], [carre(1, 0, 0, 1, 1)],
+      [carre(0, 1, 0, 1, 1)], [carre(1, 1, 0, 1, 1)],
+    ]);
+    const c = contexte(g.modele, g.occurrence);
+    const centre = Object.values(c.sommets).find(({ position }) => position.x === 1 && position.y === 1)!;
+    const aretesInterieures = Object.values(c.aretes).filter((a) => a.a === centre.id || a.b === centre.id);
+    expect(aretesInterieures).toHaveLength(4);
+    const patron = definirDonneesDefinition(g.modele, g.definition, {
+      fabrication: { gabarit: true, patron: true, plis: aretesInterieures.slice(0, 2).map((a) => a.id) },
+    }).modele;
+    const plat = contoursEnMillimetres(patron, g.definition);
+    expect(plat.contours).toHaveLength(1);
+    expect(plat.plis).toHaveLength(2);
+    expect(plat.fentes).toHaveLength(2);
+
+    const releve = deplacerSommets(patron, new Map([[centre.id, v3(1, 1, 0.0001)]]), { dans: g.occurrence }).modele;
+    const bord = (modele: Modele): Vec3[] => [...contoursGabarit(modele, g.definition)[0]!.points]
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    expect(bord(releve)).toEqual(bord(patron));
+    expect(() => svgGabarit(releve, g.definition)).toThrow("fabrication:hors-plan");
+    expect(() => dxfGabarit(releve, g.definition)).toThrow("fabrication:hors-plan");
+    expect(tailleGabarit(releve, g.definition)).toBeNull();
   });
 
   it("refuse les deux exports si une pièce a été groupée dans un gabarit multi-pièces, sans omettre silencieusement cette pièce", () => {
