@@ -10,6 +10,7 @@
  * approximé.
  */
 import proj4 from "proj4";
+import { SITE_CRS_DEFINITIONS } from "@parcours/sandbox-planche-model";
 import {
   DEFAULT_SITE_OBSERVATIONS,
   siteContext,
@@ -25,10 +26,7 @@ import { db } from "../db/client.js";
 import { loadModelDomains } from "./model-context.js";
 import type { NativeParcelDomain } from "./parcel-transmission.js";
 
-export const SITE_CRS_DEFINITIONS: Record<string, string> = {
-  "EPSG:26191": "+proj=lcc +lat_1=33.3 +lat_0=33.3 +lon_0=-5.4 +k_0=0.999625769 +x_0=500000 +y_0=300000 +ellps=clrk80ign +towgs84=31,146,47,0,0,0,0 +units=m +no_defs",
-  "EPSG:2154": "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
-};
+export { SITE_CRS_DEFINITIONS };
 for (const [code, def] of Object.entries(SITE_CRS_DEFINITIONS)) proj4.defs(code, def);
 
 /** Conversion explicite CRS déclaré → WGS84 `[longitude, latitude]` ; `null` quand le CRS n'est pas défini. */

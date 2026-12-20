@@ -6,16 +6,18 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
+import { createHash } from "node:crypto";
+import { placerContexte, type DemandePlacement } from "../lib/geodata/contexte-3d.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
-import { validerDeclarationTerrain } from "@parcours/geodata-model";
+import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
+import { empreinteFichier, StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
@@ -151,6 +153,7 @@ describe("services numériques du terrain (TER-04)", () => {
     const r = await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 1 });
     expect(r.status).toBe(200);
     const p = r.body;
+    expect(p.recu).toBeUndefined();
     expect(p.transitions.map((t: { de: string | null; vers: string | null }) => [t.de, t.vers])).toEqual([[a, b], [b, null]]);
     expect(p.transitions[0].chainage).toBeGreaterThan(14);
     expect(p.transitions[0].chainage).toBeLessThan(16);
@@ -161,6 +164,31 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(pa.altitude).toBeCloseTo(zA(2662507), 2);
     expect(p.sources.map((s: { versionId: string }) => s.versionId)).toEqual([a, b]);
     expect((await u.post(`${API}/profil`).send({ ligne: [debut, fin], pas: 0.0001 })).status).toBe(400);
+  });
+
+  it("profil imposé : le reçu ne cite que les lectures du dérivé demandé, y compris zéro", async () => {
+    const u = await compte("profil-recu@example.test");
+    await jeu("test-recu-fine", A);
+    const versionId = await jeu("test-recu-grossiere", { ...B, valeur: () => 0 });
+    const { empreinte } = (await pool.query<{ empreinte: string }>(
+      "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
+      [versionId])).rows[0]!;
+    const ligne = await Promise.all([lonLat(2662505, 1210492), lonLat(2662518, 1210492)]);
+    const envoyer = (options: object) => u.post(`${API}/profil`).send({ ligne, pas: 0.5, ...options });
+    const { body } = await envoyer({ versionId, empreinte }).expect(200);
+    expect(body.sources.map((s: { versionId: string }) => s.versionId)).toEqual([versionId]);
+    expect(body.points[0]).toMatchObject({ altitude: null, source: null });
+    expect(body.lacunes).toHaveLength(1);
+    expect(body.recu).toMatchObject({ versionId, empreinte, droits: { calcul: "autorise", consultation: "autorise" } });
+    expect(body.recu.echantillons).toEqual(body.points.filter((p: { altitude: number | null }) => p.altitude !== null));
+    expect(body.recu.echantillons[0]).toMatchObject({ altitude: 0, source: versionId, interpolee: true });
+    await envoyer({ versionId }).expect(400);
+    await envoyer({ empreinte }).expect(400);
+    await envoyer({ versionId, empreinte: "incorrecte" }).expect(400);
+    await envoyer({ versionId: "absente", empreinte }).expect(404);
+    await envoyer({ versionId, empreinte: "0".repeat(64) }).expect(409);
+    await envoyer({ versionId, empreinte, produit: "MNS" }).expect(409);
+    await envoyer({ versionId, empreinte, ligne: [ligne[0], await lonLat(2662508, 1210492)] }).expect(422);
   });
 
   it("statistiques dans le polygone réel : le trou est exclu ; couverture partielle mesurée", async () => {
@@ -277,6 +305,106 @@ describe("services numériques du terrain (TER-04)", () => {
     const { rows } = await pool.query<{ resultat: string; motif: string | null }>(
       "SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [demande.body.id]);
     expect(rows.map((r) => [r.resultat, r.motif ?? null])).toEqual([["succes", null], ["succes", null], ["refus", "source_indisponible"]]);
+  });
+
+  it("exports (B6d) : restaure la référence et les octets de la prise publiée, sous les mêmes droits et échéance", async () => {
+    const demandeur = await compte("restauration-export@example.test");
+    const tiers = await compte("autre-export@example.test");
+    const versionId = await jeu("test-export-restauration", A);
+    const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
+    const demande = await demandeur.post(`${API}/exports`).send({ versionId, format: "courbes-geojson", emprise: [...sw, ...ne], equidistance: 20 });
+    expect(demande.status).toBe(202);
+    const id = demande.body.id as string;
+    const ressource = `${API}/exports/${id}`;
+    const telechargement = `${ressource}/fichier`;
+
+    // Une prise antérieure a déjà été comptée. Le travailleur produit et publie réellement la suivante.
+    await pool.query("UPDATE geodata_terrain_exports SET tentatives = 1 WHERE id = $1", [id]);
+    const c = await pool.connect();
+    try { expect(await traiterUnExport(c, stockage)).toBe(true); } finally { c.release(); }
+    const lireLigne = () => pool.query<{
+      ligne: string; etat: string; cle: string; taille: number; empreinte: string; echeance: string;
+      tentatives: number; bail_jeton: string | null; bail_expire_le: Date | null;
+    }>(`SELECT to_jsonb(e)::text AS ligne, etat, cle_stockage AS cle, taille::float8 AS taille, empreinte,
+             expire_le::text AS echeance, tentatives, bail_jeton, bail_expire_le
+        FROM geodata_terrain_exports e WHERE id = $1`, [id]);
+    const { rows: [exporte] } = await lireLigne();
+    expect(exporte).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null, bail_expire_le: null });
+    const { cle, taille, empreinte, echeance, ligne } = exporte!;
+    expect(cle.startsWith(`exports/${id}/2/`)).toBe(true);
+    const integrite = { taille, empreinte };
+    const original = stockage.chemin(cle);
+
+    const dossierSauvegarde = join(racine, "sauvegarde-export");
+    mkdirSync(dossierSauvegarde);
+    const manifeste = join(dossierSauvegarde, "export.json");
+    const sauvegarde = join(dossierSauvegarde, "courbes.geojson");
+    writeFileSync(manifeste, ligne);
+    copyFileSync(original, sauvegarde);
+    expect(await empreinteFichier(sauvegarde)).toEqual(integrite);
+    expect((await pool.query("DELETE FROM geodata_terrain_exports WHERE id = $1", [id])).rowCount).toBe(1);
+    rmSync(original);
+    expect(existsSync(original)).toBe(false);
+    expect((await demandeur.get(ressource)).status).toBe(404);
+
+    const restaure = new StockageTerrain(join(racine, "volume-restaure"));
+    await restaure.preparer();
+    const destination = restaure.chemin(cle);
+    const anciennePrise = restaure.chemin(cle.replace(`exports/${id}/2/`, `exports/${id}/1/`));
+    mkdirSync(dirname(anciennePrise), { recursive: true });
+    writeFileSync(anciennePrise, "{}\n");
+    // Contrôle du témoin de restauration sur volume jetable. La route de téléchargement ne recalcule pas le SHA.
+    const restaurer = async (archive: string) => {
+      const copie = await empreinteFichier(archive);
+      if (copie.taille !== taille || copie.empreinte !== empreinte) throw new Error("Archive export altérée.");
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(archive, destination);
+      expect(await empreinteFichier(destination)).toEqual(integrite);
+      const ligneSauvegardee = readFileSync(manifeste, "utf8");
+      const r = await pool.query(`INSERT INTO geodata_terrain_exports
+        SELECT * FROM jsonb_populate_record(NULL::geodata_terrain_exports, $1::jsonb)`, [ligneSauvegardee]);
+      expect(r.rowCount).toBe(1);
+    };
+
+    await expect(restaurer(join(dossierSauvegarde, "absent.geojson"))).rejects.toMatchObject({ code: "ENOENT" });
+    const altere = join(dossierSauvegarde, "altere.geojson");
+    const octets = readFileSync(sauvegarde);
+    const corrompus = Buffer.from(octets);
+    corrompus.writeUInt8(corrompus.readUInt8(0) ^ 1, 0);
+    writeFileSync(altere, corrompus);
+    await expect(restaurer(altere)).rejects.toThrow("Archive export altérée.");
+    expect(existsSync(destination)).toBe(false);
+    expect((await lireLigne()).rowCount).toBe(0);
+
+    await restaurer(sauvegarde);
+    expect((await lireLigne()).rows[0]?.ligne).toBe(ligne);
+    const relecture = await pool.connect();
+    try { expect(await reconcilierExports(relecture, restaure)).toBe(0); } finally { relecture.release(); }
+    expect(await empreinteFichier(destination)).toEqual(integrite);
+
+    process.env["GEODATA_TERRAIN_DIR"] = restaure.racine;
+    try {
+      expect((await demandeur.get(ressource)).body).toMatchObject({ etat: "pret", versionId, taille, empreinte });
+      expect((await tiers.get(ressource)).status).toBe(404);
+      expect((await tiers.get(telechargement)).status).toBe(404);
+      const fichier = await demandeur.get(telechargement).buffer(true).parse(binaire);
+      expect(fichier.status).toBe(200);
+      expect(fichier.headers["cache-control"]).toBe("private, no-store");
+      expect(fichier.body).toEqual(octets);
+
+      await pool.query("UPDATE geodata_terrain_exports SET expire_le = now() - interval '1 second' WHERE id = $1", [id]);
+      const expire = await demandeur.get(telechargement);
+      expect([expire.status, expire.body.error]).toEqual([410, "expire"]);
+      expect(await empreinteFichier(destination)).toEqual(integrite);
+      await pool.query("UPDATE geodata_terrain_exports SET expire_le = $2 WHERE id = $1", [id, echeance]);
+      await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [versionId]);
+      const retire = await demandeur.get(telechargement);
+      expect([retire.status, retire.body.error]).toEqual([403, "source_indisponible"]);
+      const { rows } = await pool.query("SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [id]);
+      expect(rows).toEqual([{ resultat: "succes", motif: null }, { resultat: "refus", motif: "source_indisponible" }]);
+    } finally {
+      process.env["GEODATA_TERRAIN_DIR"] = racine;
+    }
   });
 
   it("exports (B5) : prise sous bail, écriture finale dont l'accusé se perd, relecture, plafond de prises ; aucune transaction pendant la préparation", async () => {
@@ -449,4 +577,139 @@ describe("services numériques du terrain (TER-04)", () => {
     expect(etats).toEqual([{ id: v1, etat: "publie" }, { id: v2, etat: "remplace" }]);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_terrain_fichiers WHERE role = 'original'")).rows[0].n).toBe(2);
   });
+});
+
+it("G10-f : exige la fiche officielle unique du relevé avant et après la lecture MNT", async () => {
+  const versionId = await jeu("test-g10-archive", { ...B, valeur: () => 0 });
+  const { empreinte } = (await pool.query<{ empreinte: string }>(
+    "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
+    [versionId])).rows[0]!;
+  const geo = ([lon, lat]: [number, number]) => ({ repere: "geographic" as const, lon, lat });
+  const ancre = await lonLat(2662518, 1210492);
+  const finProfil = await lonLat(2662522, 1210492);
+  const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  const json = (v: unknown) => Buffer.from(JSON.stringify(v));
+  const droits = { tuiles: "autorise", consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise" };
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    for (const table of ["sources", "versions", "couches", "objets", "fichiers"]) {
+      await db.query(`CREATE TEMP TABLE geodata_${table} ON COMMIT DROP AS SELECT * FROM public.geodata_${table} WITH NO DATA`);
+    }
+    const contenu = json({ type: "Point", coordinates: ancre });
+    const h = sha(contenu);
+    const version = { libelle: "test", fichier: "donnees/test.geojson", empreinte: h, licence: "test", attribution: "test", synthetique: false, droits };
+    const fiche = { cle: "test", producteur: "Objets", theme: "bati", version };
+    const provisoire = json({ ...fiche, version: { ...version, qualification: { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" } } });
+    const controles: DemandePlacement["repere"]["controles"] = [
+      { reference: "A", point: geo([7.5, 47]), cible: { repere: "local", x: 0, y: 0 } },
+      { reference: "B", point: geo([7.5, 47.001]), cible: { repere: "local", x: 0, y: 111.17 } },
+    ];
+    const collection = {
+      type: "FeatureCollection",
+      features: controles.map(({ point, reference }) => ({
+        type: "Feature", properties: { code: reference },
+        geometry: { type: "Point", coordinates: [point.lon, point.lat] },
+      })),
+    };
+    const releve = json({ ...collection, nature: "releve-independant", cle: "mesures", producteur: "Géomètre", methode: "Station totale",
+      qualification: { etat: "qualifiee" }, unite: "m", droits, controles });
+    expect(validerGeoJSON(JSON.parse(releve.toString("utf8"))).ok).toBe(true);
+    const versionMesure = { ...version, fichier: "references/test.json", empreinte: sha(releve), qualification: { etat: "qualifiee" } };
+    const ficheMesure = { cle: "mesures", producteur: "Géomètre", theme: "points", version: versionMesure };
+    await db.query("INSERT INTO geodata_sources(id,cle,theme,producteur) VALUES ('s','test','bati','Objets'), ('r','mesures','points','Géomètre')");
+    for (const [id, source, hash] of [["v", "s", h], ["mesure", "r", sha(releve)]]) {
+      await db.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,etat,synthetique,qualification,controles,droits,licence,attribution)
+        VALUES ($1,$2,'test',$3,'publiee',false,'qualifiee',$4,$5,'test','test')`,
+        [id, source, hash, { ok: true, empreinte: { calculee: hash, conforme: true } }, lireDroits(droits)]);
+    }
+    await db.query("INSERT INTO geodata_couches(id,version_id) VALUES ('c','v')");
+    await db.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ('c','001',ST_SetSRID(ST_MakePoint($1,$2),4326))", ancre);
+    const archiver = (chemin: string, role: string, b: Buffer, cle = "test") => db.query(
+      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,$3,$4,$5)", [chemin, role, cle, b, sha(b)]);
+    await archiver("test.json", "fiche", json(fiche));
+    await archiver("provisoires/test.json", "fiche", provisoire);
+    await archiver(version.fichier, "donnees", contenu);
+    await archiver(versionMesure.fichier, "reference", releve, ficheMesure.cle);
+    await archiver("mesures.json", "fiche", json(ficheMesure), ficheMesure.cle);
+    const d: DemandePlacement = {
+      objet: { source: "test", code: "001", theme: "bati", ancre: geo(ancre), versionId: "v", empreinte: h, fiche: sha(json(fiche)) },
+      terrain: { versionId, empreinte, finProfil: geo(finProfil), pas: 10 },
+      repere: { origine: geo([7.5, 47]), nord: 0, zero: 0, systemeVertical: "EPSG:5728", axes: "lon-lat", unite: "m", toleranceM: 0.01,
+        releve: { chemin: "references/test.json", empreinte: sha(releve),
+          fiche: { chemin: "mesures.json", empreinte: sha(json(ficheMesure)) } }, controles,
+        emprise: { sudOuest: geo([7, 46]), nordEst: geo([9, 48]) } },
+    };
+    const lire = () => placerContexte(db, stockage, d);
+    expect((await lire()).valeur?.z).toBe(0);
+    // Seule la fiche officielle change. La version publiée garde l’empreinte du même GeoJSON.
+    const qualification = { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" };
+    const remplacee = json({ ...ficheMesure, version: { ...versionMesure, qualification } });
+    await db.query("SAVEPOINT rearchivage");
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='mesures.json'", [remplacee, sha(remplacee)]);
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("fiche officielle du relevé") });
+    d.repere.releve.fiche.empreinte = sha(remplacee);
+    expect(await lire()).toMatchObject({ valeur: null, motif: expect.stringContaining("non qualifiée") });
+    d.repere.releve.fiche.empreinte = sha(json(ficheMesure));
+    await db.query("ROLLBACK TO SAVEPOINT rearchivage");
+    expect((await lire()).valeur?.z).toBe(0);
+    // Même clé, même édition. L’ancienne fiche ne doit jamais remplacer la racine officielle.
+    await db.query("SAVEPOINT doublon");
+    await archiver("mesures-ancienne.json", "fiche", json(ficheMesure), ficheMesure.cle);
+    expect((await lire()).valeur).toBeNull();
+    const divergente = json({ ...ficheMesure, version: { ...versionMesure, qualification, licence: "En révision" } });
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='mesures.json'", [divergente, sha(divergente)]);
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.chemin = "mesures-ancienne.json";
+    await db.query("UPDATE geodata_fichiers SET retire_le=now() WHERE chemin='mesures.json'");
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.chemin = "mesures.json";
+    await db.query("ROLLBACK TO SAVEPOINT doublon");
+    await archiver("mesures-ancienne.json", "fiche", divergente, ficheMesure.cle);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET retire_le=now() WHERE chemin='mesures-ancienne.json'");
+    expect((await lire()).valeur?.z).toBe(0);
+    d.repere.releve.fiche.empreinte = sha(remplacee);
+    expect((await lire()).valeur).toBeNull();
+    d.repere.releve.fiche.empreinte = sha(json(ficheMesure));
+    for (const sql of [
+      "UPDATE geodata_fichiers SET retire_le = now() WHERE chemin = 'mesures.json'",
+      "UPDATE geodata_fichiers SET chemin = 'provisoires/mesures.json' WHERE chemin = 'mesures.json'",
+      "UPDATE geodata_versions SET licence = 'autre' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET attribution = 'autre' WHERE id = 'mesure'",
+      "UPDATE geodata_fichiers SET source_cle = NULL WHERE role = 'reference'",
+      "UPDATE geodata_sources SET producteur = 'Autre' WHERE id = 'r'",
+      "UPDATE geodata_versions SET qualification = 'provisoire' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET controles = '{}' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET droits = droits - 'calcul' WHERE id = 'v'",
+    ]) {
+      await db.query("SAVEPOINT temoin");
+      await db.query(sql);
+      expect(await lire(), sql).toMatchObject({ valeur: null, motif: expect.stringContaining("non évalué") });
+      await db.query("ROLLBACK TO SAVEPOINT temoin");
+    }
+    // La fiche concorde avec sa source, mais le producteur est aussi celui du relevé.
+    const commun = json({ ...fiche, producteur: " GÉOMÈTRE " });
+    await db.query("SAVEPOINT producteur");
+    await db.query("UPDATE geodata_sources SET producteur = ' GÉOMÈTRE ' WHERE id = 's'");
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [commun, sha(commun)]);
+    d.objet.fiche = sha(commun);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("ROLLBACK TO SAVEPOINT producteur");
+    d.objet.fiche = sha(provisoire);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [provisoire, sha(provisoire)]);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [json(fiche), sha(json(fiche))]);
+    d.objet.fiche = sha(json(fiche));
+    await db.query("UPDATE geodata_fichiers SET chemin='provisoires/donnees/test.geojson' WHERE role='donnees'");
+    expect((await lire()).valeur).toBeNull();
+    await db.query("UPDATE geodata_fichiers SET chemin=$1 WHERE role='donnees'", [version.fichier]);
+    expect((await lire()).valeur?.z).toBe(0);
+    controles[1]!.cible.x += 0.0001;
+    expect((await lire()).valeur).toBeNull();
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
 });

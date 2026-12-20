@@ -36,3 +36,45 @@ export function echantillonnerVecteur(g: ChampVectoriel,x:number,y:number): {u:n
   const u=echantillonnerChamp(a,x,y),v=echantillonnerChamp(b,x,y);if(u===null||v===null)return null;
   const speed=Math.hypot(u,v);return Number.isFinite(speed)?{u,v,speed}:null;
 }
+
+/** G16. Toute restitution garde la mention, y compris en cas de blocage partiel. */
+export interface BlocageEnvironnement {
+  etat: "blocage qualifié";
+  valeur: null;
+  motif: string;
+}
+
+export interface BilanEnvironnement {
+  mention: "non réglementaire";
+  longitude: number;
+  latitude: number;
+  bruit: BlocageEnvironnement;
+  risques: BlocageEnvironnement;
+  couvertureVegetale: BlocageEnvironnement;
+  occupationSol: BlocageEnvironnement | {
+    etat: "classe dominante";
+    valeur: { code: number; libelle: string };
+    source: {
+      version: string; empreinte: string; periode: string; licence: string; attribution: string;
+      precision: string; pasDegres: readonly [number, number];
+    };
+  };
+}
+
+/** Étalon LAeq en dB(A) sur des périodes disjointes consécutives au même récepteur.
+ * Durée totale exigée pour éviter de combler implicitement une lacune de mesure. */
+export function niveauEquivalent(
+  periodes: readonly { secondes: number; dBA: number | null }[], dureeSecondes: number,
+): number | null {
+  if (!Number.isSafeInteger(dureeSecondes) || dureeSecondes <= 0) return null;
+  let total = 0;
+  let maximum = -Infinity;
+  for (const { secondes, dBA } of periodes) {
+    if (!Number.isSafeInteger(secondes) || secondes <= 0 || dBA === null || !Number.isFinite(dBA)) return null;
+    total += secondes;
+    maximum = Math.max(maximum, dBA);
+  }
+  if (total !== dureeSecondes) return null;
+  const energie = periodes.reduce((s, p) => s + p.secondes * 10 ** ((p.dBA! - maximum) / 10), 0);
+  return maximum + 10 * Math.log10(energie / total);
+}

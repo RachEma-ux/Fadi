@@ -599,6 +599,12 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-exemple-p118.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio P.118 Q11 (apps/web/e2e/studio-p118-q11.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-p118-q11.mjs 2>&1 | tee -a e2e.log
+
       - name: Recette des domaines Studio — quatre domaines de la référence, planches seulement dans Dessin et modélisation, domaine et planche dans l'adresse (proposition I.4-03), clavier, téléphone (apps/web/e2e/studio-domaines.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -747,6 +753,16 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/atelier-noyau-ascenseur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-5 des observations BCF 2.1 — provenance Fadi séparée, rattachement seulement avec révision prouvée (apps/web/e2e/atelier-bcf-lod5.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Q07-b du BCF P.118 — référence protégée intacte, copie de travail à révision exacte (apps/web/e2e/atelier-bcf-p118-q07b.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-p118-q07b.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -807,6 +823,16 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
@@ -987,7 +1013,7 @@ jobs:
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
-          OUT=atelier-captures/studio-pub node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/studio-pub NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
       # Lot REND : graphismes (splines, hachures, symboles), repères et système de projet, provenance des sources, moteurs
       # de rendu qualifiés (règle des accélérations), mesures S1–S7 dans Chromium.
       - name: Lot REND — graphismes, repères, provenance des sources, moteurs qualifiés, mesures (apps/web/e2e/studio-rend.mjs)
@@ -1116,6 +1142,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-chiffrage node apps/web/e2e/planche-chiffrage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du métré classé de la Planche (F11.4) — panneau, commande et CSV, FR/EN
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-metre-classe node apps/web/e2e/planche-metre-classe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du raccord métré classé → chiffrage (F11.4) — calcul natif du modèle (tsx)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage-classe NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-chiffrage-classe.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1341,6 +1377,56 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.2 et C3.3 — fusionner un levé (Maj+T, Y), parcelle, limite et insertion géoréférencée (Maj+K, B, U), 1 280 px et 390 px (apps/web/e2e/planche-c3-site.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-site node apps/web/e2e/planche-c3-site.mjs 2>&1 | tee -a e2e.log
+      - name: Recette STEP doubles — coordonnées en double précision jusqu'au visa C5, OCCT côté Node et travailleur d'import Chromium (apps/web/e2e/planche-step-precision.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-step-precision.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.4 — surfaces citées, contrôles et documents, 1 280 px et 390 px (apps/web/e2e/planche-c3-surfaces.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-surfaces node apps/web/e2e/planche-c3-surfaces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.5 — hauteurs, fiche programme, unité de vie et cheminement, 1 280 px et 390 px (apps/web/e2e/planche-c3-programme.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-programme node apps/web/e2e/planche-c3-programme.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.5c-d — unité de vie et cheminement des logements, 1 280 px et 390 px (apps/web/e2e/planche-c3-logement.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-logement node apps/web/e2e/planche-c3-logement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.6 — consultation et décision par lien, 1 280 px et 390 px (apps/web/e2e/planche-c3-consultation.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-consultation node apps/web/e2e/planche-c3-consultation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.7 — capacité et urbanisme, 1 280 px et 390 px (apps/web/e2e/planche-c3-urbanisme.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-urbanisme node apps/web/e2e/planche-c3-urbanisme.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C3.8 — chantier, photo et échanges, 1 280 px et 390 px (apps/web/e2e/planche-c3-chantier.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-chantier node apps/web/e2e/planche-c3-chantier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 1 — écarts de visa, suivi par GlobalId et visite OPR, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-coordination.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-coordination node apps/web/e2e/planche-c3-c5-coordination.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 2 — revue externe et navigation vers le constat, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-revue.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-revue node apps/web/e2e/planche-c3-c5-revue.mjs 2>&1 | tee -a e2e.log
       - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1416,6 +1502,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-scene-presentation node apps/web/e2e/planche-scene-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la visite virtuelle A12 (1280 et 390 px, FR/EN, libre et guidée)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-visite-immersive node apps/web/e2e/planche-visite-immersive.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'Affichage du relief A10 (Planche et Atelier, FR/EN, 1280 et 390 px, pictogramme eye-cog, retrait des maillages avec un reçu synthétique) (apps/web/e2e/a10-terrain-scenes.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/a10-terrain-scenes node apps/web/e2e/a10-terrain-scenes.mjs 2>&1 | tee -a e2e.log
       - name: Recette du lecteur de présentation (cas 4, lot C2, volet P, étape 3) — Maj+M, A ; plein écran sur la scène préparée, nom et chiffres calculés, rendu Three.js, Suivant, flèches, molette, points des plans, étiquette du local, Échap sans écriture, téléphone en version allégée (apps/web/e2e/planche-lecteur-presentation.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
@@ -2034,6 +2130,11 @@ jobs:
           OUT=atelier-captures/planche-gabarits-documentaires node apps/web/e2e/planche-gabarits-documentaires.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-faces-coupe node apps/web/e2e/planche-faces-coupe.mjs 2>&1 | tee -a e2e.log
           OUT=atelier-captures/planche-facades-communes node apps/web/e2e/planche-facades-communes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette cas 4 C5 groupe 4 — émission d'un jalon (IFC, CSV, PDF, PNG), archive figée, vérification non évaluée et approbation invalidée, 1 280 px et 390 px (apps/web/e2e/planche-c3-c5-emission.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-c3-c5-emission node apps/web/e2e/planche-c3-c5-emission.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

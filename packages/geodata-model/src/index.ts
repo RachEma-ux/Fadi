@@ -1,10 +1,12 @@
 export * from "./coordonnees.js";
 export * from "./mesures.js";
 export * from "./valeurs.js";
+export * from "./statistiques-territoriales.js";
 export * from "./classification.js";
 export * from "./legende-lue.js";
 export * from "./site.js";
 export * from "./reference-site.js";
+export * from "./contrats.js";
 export * from "./composition.js";
 export * from "./geojson.js";
 export * from "./droits.js";
@@ -46,3 +48,8 @@ export * from "./champs-recit.js";
 
 export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
+export * from "./contrat-diagramme-ce01.js";
+export * from "./cadre-diagramme.js";
+export * from "./export-zone-svg.js";
+
+export type * from "./analytique-vent.js";

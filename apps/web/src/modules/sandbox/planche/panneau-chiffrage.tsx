@@ -38,7 +38,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(valeur), ...(signal ? { signal } : {}),
 });
 const MSG_ERREUR: Record<string, string> = {
-  planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible",
+  planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible", publication_classee_desactivee: "publication-classee-desactivee",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
   "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
@@ -51,19 +51,21 @@ function Calcul({ vue }: { readonly vue: Vue }) {
     <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
     <dl className="chiffrage-total">
-      {r.lots.map(l => <div key={l.lot}><dt>{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
+      {r.lots.map(l => <div key={l.lot}><dt translate="no">{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
       <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
-      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd>{r.coefficient.motif}</dd></div></>}
+      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd translate="no">{r.coefficient.motif}</dd></div></>}
       <div className="chiffrage-total-final"><dt>{mot(r.evalues === r.nombre ? "total" : "total-partiel")}</dt><dd>{montant(r.total, vue.devise)}</dd></div>
     </dl>
     <ol className="chiffrage-postes">{r.postes.map((l, i) =>
       <li key={i}>
-        <strong>{l.libelle || mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
+        <strong>{l.libelle ? <span translate="no">{l.libelle}</span> : mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
         <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, LOCALE)} ${unite(l.unite)}` })}</span>
-        {l.code && <span>{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
+        {l.code && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}
         <span>{mot("montant", { valeur: montant(l.montant, vue.devise) })}</span>
-        {l.motif && <span className="chiffrage-avis">{mot("raison." + l.motif)}</span>}
+        {l.motifsQuantite?.length ? l.motifsQuantite.map(m =>
+          <span key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</span>)
+          : l.motif && <span className="chiffrage-avis">{mot("raison." + l.motif)}</span>}
       </li>
     )}</ol>
   </>;
@@ -139,6 +141,19 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       return suivant;
     });
   };
+  const choisirClassement = (ligne: Ligne, garder: boolean) => {
+    if (!ligne.classement) return;
+    effacerApercu();
+    setAffectations(form => {
+      const suivant = { ...form };
+      for (const l of lignes) {
+        if (!l.classement || l.classement.categorie !== ligne.classement?.categorie) continue;
+        if (!garder) delete suivant[l.id];
+        else suivant[l.id] = { id: l.id, unite: l.grandeurs[0]?.unite ?? "", lot: l.classement.lot, code: l.classement.code };
+      }
+      return suivant;
+    });
+  };
   const action = async (fn: () => Promise<void>) => {
     setErreur(""); setAvis(""); setCharge(true);
     try { await fn(); } catch (e) { setErreur(messageErreur(e)); }
@@ -152,7 +167,7 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
   });
   const brouillon = source && revision && detail?.revision === revision && a.length && a.every(x => x.lot) &&
     (coefficient === null || coefficientChiffrageValide(coefficient))
-    ? { ...source, portee, bordereau: revision, affectations: a, coefficient } : null;
+    ? { ...source, portee, bordereau: revision, affectations: portee === "metre-classe" ? a.map(({ id }) => ({ id })) : a, coefficient } : null;
   const importer = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!fichier || !date || !devise || !ecrit) return;
@@ -197,6 +212,22 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
         )}</datalist>}
         {detail && lignes.map((l, i) => {
           const x = affectations[l.id];
+          if (l.classement) {
+            const g = l.grandeurs[0];
+            const evaluable = g?.quantite != null;
+            const regroupe = l.classement;
+            const ligneEvaluee = lignes.some(a => a.classement?.categorie === regroupe.categorie && !a.classement.horsQuantite);
+            return <fieldset className="chiffrage-ligne" key={l.id} data-chiffrage-classe={l.id}>
+              <legend translate="no">{l.libelle}</legend>
+              <p><span translate="no">{regroupe.lot} / {regroupe.code}</span>
+                {g && <><br />{evaluable ? `${formatMontantChiffrage(g.quantite!, LOCALE)} ${unite(g.unite)}` : mot("non-evalue")}</>}
+              </p>
+              {l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
+              {(!regroupe.horsQuantite || !ligneEvaluee) && <label className="chiffrage-case">
+                <input type="checkbox" checked={!!x} disabled={charge} onChange={e => choisirClassement(l, e.target.checked)}/>{mot("retenir")}
+              </label>}
+            </fieldset>;
+          }
           return <fieldset key={l.id} className="chiffrage-ligne">
             <legend>{l.libelle || mot("poste", { type: mot("origine." + l.origine), n: String(i + 1) })}</legend>
             <label className="chiffrage-case"><input type="checkbox" disabled={charge} checked={!!x} onChange={e => changer(l, e.target.checked ? { id: l.id, unite: "", lot: "", code: null } : null)} />{mot("retenir")}</label>
@@ -221,7 +252,11 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
       {apercu && <div className="chiffrage-carte" data-chiffrage-apercu="">
         <h3>{mot("avant-partage")}</h3><p>{mot("perimetre-partage")}</p>
         <Calcul vue={apercu.vue} />
-        {ecrit && <>
+        {ecrit && portee === "metre-classe" && <>
+          <p className="chiffrage-avis" data-chiffrage-classe-desactive="">{mot("publication-classee-desactivee")}</p>
+          <button type="button" disabled>{mot("partager")}</button>
+        </>}
+        {ecrit && portee !== "metre-classe" && <>
           <label className="chiffrage-case"><input type="checkbox" checked={confirme} disabled={charge} onChange={e => setConfirme(e.target.checked)} />{mot("confirmer")}</label>
           <button type="button" disabled={!confirme || charge || !brouillon} onClick={() => { if (!brouillon) return; void action(async () => {
             await post(base + "/estimatifs", { brouillon, confirmation: true, empreinteApercu: apercu.empreinteApercu });
