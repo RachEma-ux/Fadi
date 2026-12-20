@@ -1,0 +1,72 @@
+name: B0e — Qualification du serveur sur banc isolé
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: b0e-serveur
+  cancel-in-progress: false
+
+jobs:
+  b0e-banc-isole:
+    if: ${{ github.repository == 'RachEma-ux/Fadi' && github.ref == 'refs/heads/main' }}
+    runs-on: fadi-lourd
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: postgres
+          # Identifiant de fixture réservé au conteneur du job. Aucun secret GitHub.
+          POSTGRES_PASSWORD: fadi_b0e_fixture
+          POSTGRES_DB: fadi_b0e_${{ github.run_id }}_${{ github.run_attempt }}
+          # Le layer du conteneur survit à stop/start. Le tmpfs neutralise le VOLUME hérité de l'image.
+          PGDATA: /tmp/fadi-b0e-pgdata
+        ports:
+          - '127.0.0.1:5432:5432/tcp'
+        options: >-
+          --label fadi.b0e.run=${{ github.run_id }}
+          --label fadi.b0e.attempt=${{ github.run_attempt }}
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Construire et exercer le serveur du SHA contrôlé dans un espace jetable
+        shell: bash
+        env:
+          B0E_POSTGRES_ID: ${{ job.services.postgres.id }}
+          B0E_POSTGRES_NETWORK: ${{ job.services.postgres.network }}
+          B0E_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -euo pipefail
+          umask 077
+          banc=$(mktemp -d "$RUNNER_TEMP/fadi-b0e-code.XXXXXX")
+          nettoyer() {
+            local statut=$?
+            if [[ -e "$banc/source/.git" ]]; then
+              git worktree remove --force "$banc/source" || statut=1
+            fi
+            rm -rf -- "$banc" || statut=1
+            exit "$statut"
+          }
+          trap nettoyer EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          git worktree add --detach "$banc/source" "$GITHUB_SHA"
+          (
+            cd "$banc/source"
+            npm ci --cache "$banc/npm" --userconfig /dev/null --no-audit --no-fund
+            npm run build -w @fadi/api
+            node scripts/validation/b0e-serveur.mjs
+          )
