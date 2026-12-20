@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-19 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
@@ -9,9 +9,14 @@ Mis à jour : 2026-12-19 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-04 · Client OCCT navigateur (20.12.2026)
+
+- Branche locale `codex/voie-b-lot-4-tranche-2` sur `94b483c0`, commit de code testé `d62a4de3`. Le transport OCCT est partagé par deux instances indépendantes. Les façades conservent le STEP Atelier et le suivi Studio, ainsi que leurs politiques de reprise.
+- Prochaine action de coordination. Quittance du patch et exécution de la CI, dont DB-3. Les recettes locales et la comparaison des six délais sont consignées dans la fiche. [Fiche B4 et preuves](../../../analyses/missions/voie-b-lot-4-mission.md#exécution-et-preuves-de-la-tranche-2) · [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590)
+
 ## Checkpoint CE-04 · Worker OCCT navigateur (19.12.2026)
 
-- Branche `codex/voie-b-lot-4` depuis `main@b1c09375`, [fiche de mission](../../../analyses/missions/voie-b-lot-4-mission.md). Tranche du Worker commun avec points d’entrée préservés. Le [relevé de la fiche](../../../analyses/missions/voie-b-lot-4-mission.md#contrôles-de-la-tranche) conserve les preuves des deux adaptateurs, les recettes et le rejeu des neuf tests de durée sur main. Remettre le patch avec son verdict. [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875592251)
+- Branche `codex/voie-b-lot-4` depuis `main@b1c09375`, [fiche de mission](../../../analyses/missions/voie-b-lot-4-mission.md). Tranche du Worker commun avec points d’entrée préservés. Le [relevé de la fiche](../../../analyses/missions/voie-b-lot-4-mission.md#contrôles-de-la-tranche) conserve les preuves des deux adaptateurs, les recettes et le rejeu des neuf tests de durée sur main. Patch intégré sur la branche Claude. [Quittance d’intégration](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877498590) · [Visa](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7875592251)
 
 ## Checkpoint CE-04, Voie B (7.12.2026)
 

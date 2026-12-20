@@ -13,6 +13,7 @@
  * (`indisponible`) jusqu'à la relance explicite (`relancer`, bouton « Relancer le noyau exact »). Le document n'est
  * jamais touché ici : seul un résultat rendu peut, plus tard, être engagé par une commande explicite.
  */
+import { ClientOcct } from "../../../lib/calcul/occt-client";
 import { ErreurTache } from "../taches/ordonnanceur";
 import type { DemandeNoyauExact, ReponseNoyauExact, SuiviWasm } from "./noyau-exact.worker";
 
@@ -64,12 +65,9 @@ export const MESSAGES_NOYAU_EXACT = Object.freeze({
   annule: "Calcul exact annulé.",
 });
 
-interface Attente { resoudre: (v: unknown) => void; rejeter: (e: Error) => void; minuteur: ReturnType<typeof setTimeout> }
-
 export class NoyauExactStudio {
   private fil: WorkerExact | null = null;
-  private suivant = 1;
-  private readonly attentes = new Map<number, Attente>();
+  private readonly client = new ClientOcct<ReponseNoyauExact>(() => this.fil);
   private chargement: Promise<void> | null = null;
   private readonly abonnes = new Set<() => void>();
   private m: { -readonly [K in keyof MetriquesNoyauExact]: MetriquesNoyauExact[K] } = { etat: "absent", workersCrees: 0, workersVivants: 0, chargements: 0, pannes: 0, relances: 0, enAttente: 0, suivi: null, erreur: null };
@@ -80,7 +78,7 @@ export class NoyauExactStudio {
   readonly metriques = (): MetriquesNoyauExact => this.instantane;
   readonly abonner = (f: () => void): (() => void) => { this.abonnes.add(f); return () => { this.abonnes.delete(f); }; };
   private publier(): void {
-    this.m.enAttente = this.attentes.size;
+    this.m.enAttente = this.client.enAttente;
     this.instantane = Object.freeze({ ...this.m });
     for (const f of this.abonnes) f();
   }
@@ -92,8 +90,7 @@ export class NoyauExactStudio {
     this.chargement = null;
     try { f?.terminate(); } catch { /* déjà arrêté */ }
     if (f) this.m.workersVivants = Math.max(0, this.m.workersVivants - 1);
-    for (const [, a] of this.attentes) { clearTimeout(a.minuteur); a.rejeter(new ErreurTache(code, message)); }
-    this.attentes.clear();
+    this.client.rejeterTout(() => new ErreurTache(code, message));
     this.m.etat = etat;
     if (code !== "annulee") { this.m.pannes += 1; this.m.erreur = message; }
     this.publier();
@@ -109,20 +106,19 @@ export class NoyauExactStudio {
     }
     this.m.workersCrees += 1;
     this.m.workersVivants += 1;
-    // Un Worker arrêté ne résout ni ne rejette plus rien : chaque écouteur vérifie qu'il est toujours le Worker courant.
-    w.addEventListener("message", (e) => {
-      if (this.fil !== w) return;
-      const r = (e as MessageEvent<ReponseNoyauExact>).data;
-      const a = this.attentes.get(r.id);
-      if (r.suivi) this.m.suivi = r.suivi;
-      if (!a) { this.publier(); return; }
-      this.attentes.delete(r.id);
-      clearTimeout(a.minuteur);
-      if (r.erreur !== undefined) a.rejeter(new ErreurTache("calcul", r.erreur)); else a.resoudre(r.valeur);
-      this.publier();
+    this.client.ecouter(w, {
+      message: (r) => {
+        if (r.suivi) this.m.suivi = r.suivi;
+        const a = this.client.prendre(r.id);
+        if (a) {
+          if (r.erreur !== undefined) a.rejeter(new ErreurTache("calcul", r.erreur));
+          else a.resoudre(r.valeur);
+        }
+        this.publier();
+      },
+      error: () => this.couper("plantage", MESSAGES_NOYAU_EXACT.interrompu, "echec"),
+      messageerror: () => this.couper("plantage", MESSAGES_NOYAU_EXACT.illisible, "echec"),
     });
-    w.addEventListener("error", () => { if (this.fil === w) this.couper("plantage", MESSAGES_NOYAU_EXACT.interrompu, "echec"); });
-    w.addEventListener("messageerror", () => { if (this.fil === w) this.couper("plantage", MESSAGES_NOYAU_EXACT.illisible, "echec"); });
     this.fil = w;
     this.publier();
     return w;
@@ -132,15 +128,17 @@ export class NoyauExactStudio {
     let w: WorkerExact;
     try { w = this.obtenirFil(); } catch (e) { return Promise.reject(e); }
     if (signal?.aborted) return Promise.reject(new ErreurTache("annulee", MESSAGES_NOYAU_EXACT.annule));
-    const id = this.suivant++;
-    return new Promise<T>((resoudre, rejeter) => {
-      const minuteur = setTimeout(() => { if (this.fil === w && this.attentes.has(id)) this.couper("delai", MESSAGES_NOYAU_EXACT.delai, "echec"); }, delaiMs);
-      this.attentes.set(id, { resoudre: resoudre as (v: unknown) => void, rejeter, minuteur });
-      // OCCT calcule de façon synchrone dans le Worker : seule son arrêt libère un calcul abandonné (le noyau sera
-      // rechargé à la demande suivante, sans panne comptée).
-      signal?.addEventListener("abort", () => { if (this.fil === w && this.attentes.has(id)) this.couper("annulee", MESSAGES_NOYAU_EXACT.annule, "absent"); }, { once: true });
-      this.publier();
-      w.postMessage({ ...d, id, wasm: this.o.wasm?.() } as DemandeNoyauExact);
+    return this.client.demander<T>(w, d, {
+      delaiMs,
+      surDelai: () => this.couper("delai", MESSAGES_NOYAU_EXACT.delai, "echec"),
+      wasm: () => this.o.wasm?.(),
+      surAttente: (id) => {
+        // OCCT calcule de façon synchrone dans le Worker : seul son arrêt libère un calcul abandonné.
+        signal?.addEventListener("abort", () => {
+          if (this.client.estEnAttente(w, id)) this.couper("annulee", MESSAGES_NOYAU_EXACT.annule, "absent");
+        }, { once: true });
+        this.publier();
+      },
     });
   }
 
