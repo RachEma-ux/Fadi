@@ -92,7 +92,10 @@ export async function journal(acteurId: string | null, action: string, ressource
  */
 export const VERSION_SOURCE_PRIX_AUTORISEE = (alias: string) =>
   `NOT EXISTS (SELECT 1 FROM geodata_sources gsp JOIN geodata_prix_sources psp ON psp.fiche_geodata = gsp.cle
-     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND psp.statut NOT IN ('active', 'autorisee'))`;
+     WHERE gsp.id = ${alias}.source_id AND gsp.espace_id IS NULL AND (
+       psp.statut NOT IN ('active', 'autorisee') OR psp.licence IS NULL OR psp.empreinte_registre IS NULL
+       OR ((statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date >= psp.revue_le
+         AND (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date < psp.revue_avant) IS NOT TRUE))`;
 
 /**
  * Condition SQL « version consultable par l'espace `$n` » (alias `v`) : version commune publiée dont la consultation est

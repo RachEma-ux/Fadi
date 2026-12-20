@@ -8,13 +8,14 @@
  * « Commune synthétique ». Ces jeux ne sont jamais livrés comme des prix.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Express } from "express";
 import type { Pool } from "pg";
 import request from "supertest";
-import { COMPOSITION_INITIALE, lireDroits, validerGeoJSON } from "@parcours/geodata-model";
+import { COMPOSITION_INITIALE, lireDroits, USAGES, validerGeoJSON } from "@parcours/geodata-model";
 import { codesDesObjets, ecrireVersion } from "../lib/geodata/versions.js";
 import { empreinteAttendue } from "../lib/geodata/empreinte-fiche.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix } from "../lib/geodata/prix/agregats.js";
@@ -111,12 +112,43 @@ export async function territoiresSynthetiques(ctx: ContexteEssai) {
     ('QZ', 'QZ-A1', 'arrondissement', 'QZ-C1', 'Arrondissement synthétique', 'test synthétique') ON CONFLICT DO NOTHING`);
 }
 
+/** Preuves synthétiques DB-3 uniquement, sans lecture ni réutilisation d'une source réelle. */
+async function preuveSynthetique(ctx: ContexteEssai, cle: string, produit: string, droitsConnus = true) {
+  assert.match(cle, /^synthetique-[a-z-]+$/);
+  const licence = "Licence synthétique (test)";
+  const droits = droitsConnus ? Object.fromEntries(USAGES.map(u => [u, "autorise"])) : {};
+  async function archiver(chemin: string, role: string, objet: unknown) {
+    const contenu = Buffer.from(JSON.stringify(objet));
+    const sha = createHash("sha256").update(contenu).digest("hex");
+    await ctx.pool.query(
+      `INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu)
+       VALUES ($1, $2, $3, 'application/json', $4, $5, $6)
+       ON CONFLICT (chemin) DO UPDATE SET contenu = EXCLUDED.contenu, empreinte = EXCLUDED.empreinte,
+         taille = EXCLUDED.taille, retire_le = NULL`,
+      [chemin, role, cle, contenu.length, sha, contenu]);
+    return sha;
+  }
+  const empreinteFiche = await archiver(cle + ".json", "fiche", {
+    cle, version: { droits, licence, attribution: "Auteur synthétique (test)" },
+  });
+  const chemin = "prix/" + cle + ".json";
+  const empreinte = await archiver(chemin, "prix", {
+    dossier: "Dossier synthétique DB-3 (test)", revueLe: "2000-01-01", revueAvant: "2100-01-01",
+    sources: [{ cle, produit, statut: "active", ficheGeodata: cle, licence, empreinteFiche }],
+  });
+  await ctx.pool.query(
+    `UPDATE geodata_prix_sources SET licence = $2, fiche_geodata = $1, fichier_chemin = $3,
+       empreinte_registre = $4, revue_le = '2000-01-01', revue_avant = '2100-01-01' WHERE cle = $1`,
+    [cle, licence, chemin, empreinte]);
+}
+
 /** Source synthétique d'observations, active dans la base de test SEULEMENT. */
-export async function sourceSynthetique(ctx: ContexteEssai, cle: string, statut = "active") {
+export async function sourceSynthetique(ctx: ContexteEssai, cle: string, statut = "active", droitsConnus = true) {
   await ctx.pool.query(
     `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, derivee, motif) VALUES ($1, $2, 'annonces', 'observations', $3, 'Éditeur synthétique (test)', false, $4)`,
     [cle, `Source synthétique ${cle} (test)`, statut, statut === "active" ? null : "Source synthétique non autorisée (test)"],
   );
+  await preuveSynthetique(ctx, cle, "observations", droitsConnus);
 }
 
 const ENTETE = ["annonce_id", "observe_le", "transaction", "type_bien", "etat_bien", "prix", "monnaie", "periode", "surface", "base_surface", "localite", "precision", "empreinte"] as const;
@@ -398,6 +430,14 @@ export async function chaineObservations(ctx: ContexteEssai) {
   figerHorloge();
   const { gestion, publication, admin, lecteur } = await preparerObservations(ctx);
 
+  // Le seul statut actif ne suffit pas, même avec une licence et des archives synthétiques.
+  await sourceSynthetique(ctx, "synthetique-sans-droits", "active", false);
+  const sansDroits = await gestion.client.post(`${API}/prix/imports`).send({
+    source: "synthetique-sans-droits", pays: "QZ", edition: { libelle: "Témoin synthétique (test)" },
+    format: "csv", contenu: FICHIER_A, mode: "apercu",
+  });
+  assert.deepEqual([sansDroits.status, sansDroits.body.error], [409, "source_non_autorisee"]);
+
   // Import A : aperçu sans écriture, puis validation.
   const apercu = await gestion.client.post(`${API}/prix/imports`).send({ source: "synthetique-a", pays: "QZ", edition: { libelle: "Édition synthétique 1" }, format: "csv", contenu: FICHIER_A, mode: "apercu" });
   assert.equal(apercu.status, 200);
@@ -562,6 +602,7 @@ export async function chaineObservations(ctx: ContexteEssai) {
 
   // Source dérivée (agrégateur) : jamais combinée avec une autre source dans un instantané (Concept §2).
   await ctx.pool.query(`INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, derivee, amont) VALUES ('synthetique-agregateur', 'Agrégateur synthétique (test)', 'annonces', 'observations', 'active', 'Éditeur synthétique (test)', true, '{synthetique-a}')`);
+  await preuveSynthetique(ctx, "synthetique-agregateur", "observations");
   assert.equal((await importer(gestion.client, "synthetique-agregateur", versCsv([ligne("D1", 20, 1_000_000, 100)]))).status, 201);
   const melange = await gestion.client.post(`${API}/prix/instantanes`).send({ dateReference: DATE_ESSAI, seuil: 3 });
   assert.equal(melange.status, 409);
@@ -610,6 +651,7 @@ export async function referenceOfficielle(ctx: ContexteEssai) {
   const s = await gestion.client.post(`${API}/prix/instantanes`).send({ dateReference: DATE_ESSAI, seuil: 3 });
   assert.equal((await publication.client.post(`${API}/prix/instantanes/${s.body.id}/publier`).send({ attendu: null, motif: "Publication (essai)" })).status, 200);
   await ctx.pool.query(`INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, derivee) VALUES ('synthetique-officielle', 'Référentiel synthétique (test)', 'officielle', 'valeurs-officielles', 'active', 'Autorité synthétique (test)', false)`);
+  await preuveSynthetique(ctx, "synthetique-officielle", "valeurs-officielles");
 
   // Import refusé à la consultation seule ; aperçu sans écriture ; validation ; réimport identique sans effet.
   assert.equal((await lecteur.client.post(`${API}/prix/officielles/imports`).send({})).status, 403);

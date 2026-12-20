@@ -13,8 +13,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { estDateIso } from "@parcours/geodata-model";
+import { estDateIso, NOM_FICHE_APPROUVEE, USAGES, type Usage } from "@parcours/geodata-model";
 import type { Executeur } from "../archive-fichiers.js";
+import { qualifierPrix, refusPrix } from "./qualification.js";
 import { retablirSource, retirerSortiesDeSource, sourceAutorisee, verrouillerSourcesPrix } from "./pipeline.js";
 
 /** Chemin du registre dans le dossier des sources livrées (et dans `geodata_fichiers`). */
@@ -43,6 +44,10 @@ export interface SourceRegistre {
    */
   readonly amont: readonly string[];
   readonly ficheGeodata: string | null;
+  readonly empreinteFiche: string | null;
+  readonly restrictions: readonly Usage[];
+  readonly referenceRestrictions: string | null;
+  readonly avisJuridique: string | null;
 }
 
 export interface RegistrePrix {
@@ -83,6 +88,15 @@ export function lireRegistrePrix(contenu: unknown): RegistrePrix {
     if (!texte(s["editeur"], 300)) e("editeur");
     if (!texteOuNul(s["url"], 500) || (typeof s["url"] === "string" && !/^https:\/\//.test(s["url"]))) e("url");
     for (const k of ["licence", "motif", "prochaineAction", "ficheGeodata"]) if (!texteOuNul(s[k])) e(k);
+    const restrictions = s["restrictions"];
+    if (restrictions !== undefined && (!Array.isArray(restrictions) || !restrictions.every(u => dans(USAGES, u)) ||
+      !texte(s["referenceRestrictions"]))) e("restrictions");
+    if (s["avisJuridique"] != null && !texte(s["avisJuridique"])) e("avisJuridique");
+    if (s["statut"] === "active" || s["statut"] === "autorisee") {
+      if (!texte(s["ficheGeodata"]) || !NOM_FICHE_APPROUVEE.test(s["ficheGeodata"])) e("ficheGeodata");
+      if (!texte(s["empreinteFiche"]) || !/^[0-9a-f]{64}$/.test(s["empreinteFiche"])) e("empreinteFiche");
+      if (!texte(s["licence"])) e("licence");
+    }
     if (typeof s["derivee"] !== "boolean") e("derivee");
     const amont = s["amont"];
     if (amont !== undefined && (!Array.isArray(amont) || !amont.every((k) => typeof k === "string" && /^[a-z0-9][a-z0-9-]{1,79}$/.test(k)))) e("amont");
@@ -107,6 +121,10 @@ export function lireRegistrePrix(contenu: unknown): RegistrePrix {
       motif: (s["motif"] as string | null) ?? null, prochaineAction: (s["prochaineAction"] as string | null) ?? null, derivee: s["derivee"] as boolean,
       amont: Array.isArray(s["amont"]) ? [...(s["amont"] as string[])].sort() : [],
       ficheGeodata: (s["ficheGeodata"] as string | null) ?? null,
+      empreinteFiche: (s["empreinteFiche"] as string | undefined) ?? null,
+      restrictions: (s["restrictions"] as Usage[] | undefined) ?? [],
+      referenceRestrictions: (s["referenceRestrictions"] as string | undefined) ?? null,
+      avisJuridique: (s["avisJuridique"] as string | undefined) ?? null,
     })),
   };
 }
@@ -138,6 +156,26 @@ export async function chargerRegistrePrix(ex: Executeur, dossier: string): Promi
   const registre = lireRegistrePrix(JSON.parse(octets.toString("utf8")));
   // Ordre des verrous (voir `verrouillerSourcesPrix`) : le rechargement est sérialisé avec publications et suspensions.
   await verrouillerSourcesPrix(ex);
+  // Même un chargement autonome du registre doit conserver la preuve d'édition.
+  // Ne pas rafraîchir la date de revue par le simple fait de recharger le fichier.
+  for (const s of registre.sources) {
+    if (!sourceAutorisee(s.statut) || !s.ficheGeodata) continue;
+    const chemin = s.ficheGeodata + ".json";
+    const fiche = readFileSync(join(dossier, chemin));
+    const q = qualifierPrix({ cle: s.cle, produit: s.produit, statut: s.statut, registre: octets, fiche,
+      fiche_geodata: s.ficheGeodata, empreinte_registre: empreinte, jour: registre.revueLe }, s.produit);
+    const refus = refusPrix(q, ["consultation", "commercial"]);
+    if (refus) throw new Error(`Preuve de droits invalide pour ${s.cle} (${refus}).`);
+    await ex.query(
+      `INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu)
+       VALUES ($1, 'fiche', $2, 'application/json', $3, $4, $5)
+       ON CONFLICT (chemin) DO UPDATE SET role = 'fiche', source_cle = EXCLUDED.source_cle,
+         taille = EXCLUDED.taille, empreinte = EXCLUDED.empreinte, contenu = EXCLUDED.contenu,
+         archive_le = now(), retire_le = NULL
+       WHERE geodata_fichiers.empreinte <> EXCLUDED.empreinte OR geodata_fichiers.retire_le IS NOT NULL`,
+      [chemin, s.ficheGeodata, fiche.length, createHash("sha256").update(fiche).digest("hex"), fiche],
+    );
+  }
   // Le fichier est archivé tel quel (normalement déjà fait par l'archive des fichiers livrés, qui précède).
   await ex.query(
     `INSERT INTO geodata_fichiers (chemin, role, source_cle, type_media, taille, empreinte, contenu, archive_le, retire_le)
@@ -160,7 +198,7 @@ export async function chargerRegistrePrix(ex: Executeur, dossier: string): Promi
     const [avant] = (await ex.query<{ statut: string; statut_origine: string; empreinte_registre: string | null }>(
       "SELECT statut, statut_origine, empreinte_registre FROM geodata_prix_sources WHERE cle = $1 FOR UPDATE", [s.cle],
     )).rows;
-    const conserve = !!avant && avant.statut_origine === "administration" && avant.statut !== s.statut;
+    const conserve = !!avant && avant.statut_origine === "administration" && !sourceAutorisee(avant.statut) && avant.statut !== s.statut;
     const statut = conserve ? avant!.statut : s.statut;
     const valeurs = [s.cle, s.titre, s.couche, s.produit, statut, conserve ? "administration" : "registre", s.editeur, s.url, s.licence, s.motif, s.prochaineAction,
       s.derivee, s.ficheGeodata, registre.revueLe, registre.revueAvant, registre.responsable, registre.dossier, CHEMIN_REGISTRE_PRIX, empreinte, registre.version, s.amont];

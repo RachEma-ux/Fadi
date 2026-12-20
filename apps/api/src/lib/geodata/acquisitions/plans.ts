@@ -12,6 +12,7 @@ import {
   conditionsActivees, conditionsDeSource, droitsComplets, evaluerPlan, lireDroits, motifsActivation, transitionPlan,
   type ActionPlan, type ConditionsSource, type DemandePlan, type EtatPlan, type MotifPlan, type SaisieActivation, type TypeCible, type Usage, type VerdictPlan,
 } from "@parcours/geodata-model";
+import { preuvesPrix, qualifierPrix } from "../prix/qualification.js";
 import { lireEligibiliteFournisseur, verifierCouvertureFournisseur } from "../fournisseurs.js";
 import { newId } from "../../ids.js";
 import type { Executeur } from "../archive-fichiers.js";
@@ -90,15 +91,32 @@ export const demandeDe = (p: LignePlan): DemandePlan => ({
 
 const SOURCE_RETIREE: ConditionsSource = { sourceActive: false, versionId: null, connecteurVerifie: false, couvertureVerifiee: false, qualiteVerifiee: false, droits: {} };
 
+/** Une fiche de prix sans rattachement unique reste fermée, même après activation. */
+async function droitsDeLaFiche(ex: Executeur, nom: string, fiche: ReturnType<Resolveur>) {
+  if (!fiche.prix) return fiche;
+  const lignes = await preuvesPrix(ex, { fiche: nom });
+  const p = lignes[0];
+  const q = lignes.length === 1 && p && fiche.empreinteFiche
+    ? qualifierPrix(p, "agregat-publie", fiche.empreinteFiche) : null;
+  return { ...fiche, droits: q?.ok ? q.droits : lireDroits(null) };
+}
+
 /** Porte du plan sur les conditions réelles et la fiche relue maintenant. */
 export async function evaluerEnBase(ex: Executeur, d: DemandePlan, resoudre: Resolveur,
   espaceFournisseur?: { id: string; exige: boolean },
 ): Promise<VerdictPlan & { activationId: string | null; espaceFournisseurId: string | null }> {
   const cb = await conditionsEnBase(ex, d.sourceId);
-  const verdict = evaluerPlan(cb?.conditions ?? SOURCE_RETIREE, d, resoudre(d.cible));
+  const fiche = await droitsDeLaFiche(ex, d.cible.fiche, resoudre(d.cible));
+  const verdict = evaluerPlan(cb?.conditions ?? SOURCE_RETIREE, d, fiche);
   const offre = espaceFournisseur ? await lireEligibiliteFournisseur(ex, d, espaceFournisseur.id) : null;
   const controle = !!(offre?.liee || espaceFournisseur?.exige);
   const motifs: MotifPlan[] = [...verdict.motifs];
+  if (fiche.prix) {
+    for (const u of verdict.droitsRequis) {
+      const motif = `droit:${u}` as const;
+      if (fiche.droits[u] !== "autorise" && !motifs.includes(motif)) motifs.push(motif);
+    }
+  }
   if (controle && !offre?.autorisee) motifs.push("preference-fournisseur");
   if (controle && !(await verifierCouvertureFournisseur(ex, d))) motifs.push("couverture-fournisseur");
   return {
@@ -139,7 +157,7 @@ export async function activerSource(ex: Executeur, sourceId: string, s: SaisieAc
   if (!(await ex.query(SQL_SOURCE_EXISTE, [sourceId])).rows.length) throw new ErreurPlan(404, "source_absente", "Source inconnue.");
   await ex.query("SELECT pg_advisory_xact_lock(hashtext('geodata_acquisition_activation:' || $1))", [sourceId]);
   if ((await ex.query(SQL_ACTIVATION_COURANTE, [sourceId])).rows.length) throw new ErreurPlan(409, "deja_activee", "Source déjà activée : révoquer l'activation courante avant d'en décider une autre.");
-  const fiche = resoudre(s.cible);
+  const fiche = await droitsDeLaFiche(ex, s.cible.fiche, resoudre(s.cible));
   const motifs = motifsActivation(fiche);
   if (motifs.length) {
     // Refus consigné (la transaction de l'appelant est validée : le refus reste au journal).

@@ -16,6 +16,7 @@ import {
 import { dossierFiches as dossierFichesTerrain } from "../terrain/fiches.js";
 
 export interface FicheResolue extends FicheApprouvee {
+  readonly prix?: boolean;
   readonly empreinteFiche: string | null;
   /** Adresse construite depuis la fiche relue (`https://` seulement) ; null : aucune sortie réseau. */
   readonly adresse: string | null;
@@ -89,6 +90,7 @@ export function resoudreFicheQualifiee(nom: string, dossier: string | null = dos
   const empreinte = sha256(octets);
   return {
     trouvee: true, versionRef: `fiche-qualifiee:${nom}@${empreinte}`, methode, droits: lireDroits(version["droits"]),
+    prix: fiche["theme"] === "prix-immobiliers" || Object.hasOwn(version["annexes"] ?? {}, "prixPublies"),
     empreinteFiche: empreinte, adresse: methode === "adresse" ? https(version["url"]) : null, declarationTerrain: null,
     fichiersLivres: toutLivre ? livres : [],
   };
