@@ -116,6 +116,7 @@ function signatureNatif(m: Modele, occurrence: Id, version: 1 | 2,
     const { pose, parametres, liaison } = contrat;
     ajouter(JSON.stringify(trier({ pose, parametres, liaison })));
   }
+  const axesLibres = new Set<Id>();
   while(pile.length){
     const id=pile.pop()!;
     if(visites.has(id))return null;
@@ -126,15 +127,22 @@ function signatureNatif(m: Modele, occurrence: Id, version: 1 | 2,
     // conserve leurs arêtes, sommets, placement et toute la topologie des pièces.
     const occurrences = Object.fromEntries(Object.entries(c.occurrences).map(([cle,o]) => {
       const enfant = m.definitions[o.definition]?.contenu;
-      if (id === racine.definition && typeof o.masquee === "boolean" && enfant &&
+      if (id === racine.definition && enfant &&
           Object.keys(enfant.aretes).length && !Object.keys(enfant.faces).length &&
           !Object.keys(enfant.occurrences).length) {
+        axesLibres.add(o.definition);
+        if (typeof o.masquee !== "boolean") return [cle,o];
         const { masquee: _visibilite, ...trace } = o;
         return [cle,trace];
       }
       return [cle,o];
     }));
-    ajouter(JSON.stringify(trier({ ...c, occurrences })));
+    const aretes = !axesLibres.has(id) ? c.aretes : Object.fromEntries(Object.entries(c.aretes).map(([cle,a]) => {
+      if (typeof a.masquee !== "boolean") return [cle,a];
+      const { masquee: _visibilite, ...geometrie } = a;
+      return [cle,geometrie];
+    }));
+    ajouter(JSON.stringify(trier({ ...c, occurrences, aretes })));
     const enfants=Object.values(c.occurrences).map(x=>x.definition).sort();
     pile.push(...enfants);
   }

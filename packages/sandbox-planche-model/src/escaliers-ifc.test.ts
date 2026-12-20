@@ -93,3 +93,65 @@ describe.each(["IFC2X3","IFC4"] as const)("Escalier décomposé %s", schema => {
     expect(exporterEscalierIfcDecompose(faux,b.occurrence,o).ok).toBe(false);
   });
 });
+
+import { poserDalle } from "./dalles.js";
+import { lireModelePlanche } from "./delta.js";
+import { guidIfc } from "./echanges-ifc.js";
+import { escalierIntact } from "./escaliers.js";
+import { appliquerTremiesEscalier, previsualiserTremiesEscalier } from "./escaliers-tremies.js";
+import { contexte, identifierOccurrencesIfc, inverserFace } from "./geometrie-libre.js";
+import { exporterIfcStructure } from "./ifc-structure.js";
+import { lireStep, refDe } from "./ifc-step.js";
+
+function temoinVide() {
+  const { m,pose } = jeu();
+  const rectangle = (x: number) => [v3(x,-2,4),v3(x+8,-2,4),v3(x+8,3,4),v3(x,3,4)];
+  const dalle = (modele: typeof m,x: number) => ok(poserDalle(modele,rectangle(x),[],
+    { epaisseur: .2, decalage: 0, usage: null },m.annotations!.niveaux![pose.arrivee]!));
+  const hote = dalle(m,-1);
+  const voisine = dalle(hote.modele,10);
+  const r = ok(poserEscalier(voisine.modele,v3(0,0,0),v3(4,0,0),
+    { depart: pose.depart, arrivee: pose.arrivee, largeur: 1, contremarches: 16, paillasse: .18 }));
+  const e = r.modele.annotations!.escaliers![r.id]!;
+  const { occurrence } = e;
+  const { apercu } = ok(previsualiserTremiesEscalier(r.modele,{ occurrence,
+    cibles: [{ dalle: hote.id, action: "percer", trace: "empreinte" }] }));
+  const perce = ok(appliquerTremiesEscalier(r.modele,apercu,true)).modele;
+  const modele = lireModelePlanche(JSON.parse(JSON.stringify(perce)))!;
+  return { modele, occurrence, e, avant: r.modele };
+}
+
+describe.each(["IFC2X3","IFC4"] as const)("Vides et identité %s", schema => {
+  const options = { schema, nom: "Test", maintenant: new Date("2026-01-01T00:00:00Z"), georef: false, reference: null };
+  it("relie le vide à sa dalle après confirmation et relecture, sans exporter la voisine en isolé", () => {
+    const { modele, occurrence, avant } = temoinVide();
+    expect(ok(exporterEscalierIfcDecompose(avant,occurrence,options)).export.classes.IfcSlab).toBeUndefined();
+    const isole = ok(exporterEscalierIfcDecompose(modele,occurrence,options)).export;
+    const complet = exporterIfcStructure(modele,options);
+    expect(isole.classes.IfcSlab).toBe(1);
+    expect(complet.classes.IfcSlab).toBe(2);
+    for (const x of [isole,complet]) {
+      const entites = lireStep(x.contenu).entites;
+      const liens = [...entites.values()].filter(e => e.type === "IFCRELVOIDSELEMENT");
+      expect(liens).toHaveLength(1);
+      expect(entites.get(refDe(liens[0]!.args[4])!)?.type).toBe("IFCSLAB");
+      expect(entites.get(refDe(liens[0]!.args[5])!)?.type).toBe("IFCOPENINGELEMENT");
+    }
+  });
+  it("refuse les collisions avec un étage ou une relation", () => {
+    const { modele, occurrence, e } = temoinVide();
+    for (const globalId of [guidIfc("niveau|"+e.depart),guidIfc("agrege-site")]) {
+      const autre = identifierOccurrencesIfc(modele,{ [occurrence]: { classe: "IfcStair", globalId } }).modele;
+      expect(exporterEscalierIfcDecompose(autre,occurrence,options)).toMatchObject({
+        ok: false, motif: expect.stringContaining("GlobalId"),
+      });
+    }
+  });
+  it("refuse une volée dont une boucle a été inversée", () => {
+    const { modele, occurrence, e } = temoinVide();
+    const face = Object.keys(contexte(modele,occurrence).faces)[0]!;
+    const autre = inverserFace(modele,face,{ dans: occurrence }).modele;
+    expect(escalierIntact(autre,e)).toBe(false);
+    expect(exporterEscalierIfcDecompose(autre,occurrence,options).ok).toBe(false);
+  });
+});
