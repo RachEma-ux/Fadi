@@ -1025,6 +1025,7 @@ import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type Regl
 import { scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
+import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
 import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -6137,10 +6138,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [pasHeures, setPasHeures] = useState(PAS_GRILLE_DEFAUT);
   const [periodeHeures, setPeriodeHeures] = useState<PeriodeAnalyse>({ du: { mois: 3, jour: 1 }, au: { mois: 9, jour: 30 }, pasJours: 7, de: 0, a: 24, pasMinutes: 15 });
   const [avancementHeures, setAvancementHeures] = useState<{ faits: number; total: number } | null>(null);
-  const [resultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [dernierResultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; revision: object } | null>(null);
   const [noteHeures, setNoteHeures] = useState<string | null>(null);
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
-  const calculHeuresRef = useRef<CalculEnsoleillement | null>(null);
+  const calculHeuresRef = useRef<{ calcul: CalculEnsoleillement; revision: object } | null>(null);
   // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
   const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number } | null>(null);
   const [noteOmbre, setNoteOmbre] = useState<string | null>(null);
@@ -6157,13 +6158,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // La sélection du contexte ouvert désigne les faces (Maj pour en ajouter) ; une sélection vide garde les faces choisies.
   const designationSelection = designationFaces(hist.present.modele, cheminRef.current, dansRef.current, selectionRef.current);
   const cleDesignation = JSON.stringify(designationSelection);
-  useEffect(() => {
-    if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
-    if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures, !!resultatCumul, !!avancementCumul]);
-  // Entrées du calcul : modèle, emplacement (coordonnées, fuseau), nord, année. Un changement retire le résultat (ou
-  // annule le calcul en cours) : une carte ne montre jamais des valeurs calculées sur d'autres entrées.
+  // Entrées de site et du modèle communes aux analyses natives.
   const entreesHeures = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -6173,6 +6168,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   entreesHeuresRef.current = entreesHeures;
   const toutesFacesAnalyse = useMemo(() => (designationHeures.cles.length + designationHeures.prefixes.length > 0 ? facesAnalyse(hist.present.modele) : []), [hist.present.modele, designationHeures]);
   const facesHeures = useMemo(() => facesDesignees(toutesFacesAnalyse, designationHeures), [toutesFacesAnalyse, designationHeures]);
+  // Depuis le clavier, confirmer la sélection de secours ne change pas la désignation du calcul lancé.
+  const cleFacesHeures = facesHeures.length ? JSON.stringify(designationHeures) : cleDesignation;
+  const revisionHeures = useMemo(
+    () => ({ entrees: entreesHeures, planche: indexPlanches.courante, periode: periodeHeures, pas: pasHeures, designation: cleFacesHeures }),
+    [entreesHeures, indexPlanches.courante, periodeHeures, pasHeures, cleFacesHeures],
+  );
+  const revisionHeuresRef = useRef(revisionHeures);
+  revisionHeuresRef.current = revisionHeures;
+  // Une Planche affichée autorise la consultation, y compris dans le mode de lecture seule.
+  const lectureHeuresAutorisee = hist.present.modele === histRef.current.present.modele && indexPlanches.courante === indexRef.current.courante;
+  const lectureHeures = useMemo(() => lireSurcoucheF17(dernierResultatHeures && {
+    revision: dernierResultatHeures.revision,
+    provenance: { revision: dernierResultatHeures.revision, reference: t("planche.f17.heures.provenance-native") },
+    resultat: dernierResultatHeures.resultat,
+    faces: facesHeures,
+  }, { revision: revisionHeures, lectureAutorisee: lectureHeuresAutorisee }), [dernierResultatHeures, facesHeures, revisionHeures, lectureHeuresAutorisee]);
+  const surcoucheHeures = lectureHeures.valeur;
+  const resultatHeures = surcoucheHeures ? dernierResultatHeures : null;
+  const classesHeures = surcoucheHeures?.classes ?? null;
+  useEffect(() => {
+    if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
+    if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures, !!resultatCumul, !!avancementCumul]);
   const grilleHeures = useMemo(() => (facesHeures.length > 0 ? grilleAnalyse(facesHeures, pasHeures) : null), [facesHeures, pasHeures]);
   const lieuHeures = emplacementActif
     ? { annee: options.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord, decalage: emplacementActif.fuseau ? (mois: number, jour: number) => decalageLegal(emplacementActif.fuseau!, options.annee, mois, jour, 12) : null }
@@ -6209,6 +6228,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   })();
   const lancerHeures = () => {
     if (calculHeuresRef.current) return;
+    if (!lectureHeuresAutorisee) return setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
     // Commande lancée depuis le clavier, panneau fermé : la sélection courante désigne les faces.
     let faces: readonly FaceAnalyse[] = facesHeures;
     if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
@@ -6219,42 +6239,58 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteHeures(null);
     setAvancementHeures({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementHeures({ faits, total }));
-    calculHeuresRef.current = calcul;
-    const entrees = entreesHeures;
+    const revision = revisionHeures;
+    const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(hist.present.modele), pas: revision.pas, periode: revision.periode, lieu: lieuHeures }, (faits, total) => {
+      if (calculHeuresRef.current?.revision === revision && revisionHeuresRef.current === revision) setAvancementHeures({ faits, total });
+    });
+    const execution = { calcul, revision };
+    calculHeuresRef.current = execution;
     void calcul.issue.then((issue) => {
-      if (calculHeuresRef.current !== calcul) return;
+      if (calculHeuresRef.current !== execution) return;
       calculHeuresRef.current = null;
       setAvancementHeures(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteHeures(t("planche.f17.heures.perime"));
+      if (revisionHeuresRef.current !== revision || histRef.current.present.modele !== hist.present.modele
+        || indexRef.current.courante !== revision.planche) return setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
       if (!issue) return setNoteHeures(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteHeures(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteHeures(issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
+      const demandee = revision.periode;
+      const renvoyee = issue.resultat.periode;
+      if (!renvoyee?.du || !renvoyee.au || issue.resultat.pas !== revision.pas || issue.resultat.annee !== lieuHeures?.annee
+        || renvoyee.du.mois !== demandee.du.mois || renvoyee.du.jour !== demandee.du.jour
+        || renvoyee.au.mois !== demandee.au.mois || renvoyee.au.jour !== demandee.au.jour
+        || renvoyee.de !== demandee.de || renvoyee.a !== demandee.a
+        || renvoyee.pasJours !== demandee.pasJours || renvoyee.pasMinutes !== demandee.pasMinutes) {
+        return setNoteHeures(t("planche.f17.heures.resultat-indisponible"));
+      }
       setResultatCumul(null);
-      setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+      setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), revision });
     });
   };
   const annulerHeures = () => {
     const c = calculHeuresRef.current;
     if (!c) return;
     calculHeuresRef.current = null;
-    c.annuler();
+    c.calcul.annuler();
     setAvancementHeures(null);
     setNoteHeures(t("planche.f17.heures.annule"));
   };
-  useEffect(() => () => calculHeuresRef.current?.annuler(), []);
+  useEffect(() => () => calculHeuresRef.current?.calcul.annuler(), []);
   useEffect(() => {
     const c = calculHeuresRef.current;
-    if (c) {
+    if (c && (c.revision !== revisionHeures || !lectureHeuresAutorisee)) {
       calculHeuresRef.current = null;
-      c.annuler();
+      c.calcul.annuler();
       setAvancementHeures(null);
-      setNoteHeures(t("planche.f17.heures.perime"));
+      setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
     }
-    if (resultatHeures) {
+    if (dernierResultatHeures && lectureHeures.etat === "non-evalue") {
       setResultatHeures(null);
-      setNoteHeures(t("planche.f17.heures.perime"));
+      const perime = lectureHeures.motif === "revision-perimee" || lectureHeures.motif === "lecture-refusee";
+      setNoteHeures(t(perime ? "planche.f17.heures.surcouche-retiree" : "planche.f17.heures.resultat-indisponible"));
     }
+  }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
+  useEffect(() => {
     const cc = calculCumulRef.current;
     if (cc) {
       calculCumulRef.current = null;
@@ -6272,9 +6308,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setResultatHeures(null);
     setNoteHeures(null);
   };
-  // Valeurs par point en heures par jour, classes de la légende commune.
-  const valeursJourHeures = resultatHeures ? resultatHeures.resultat.valeurs.map((vs) => vs.map((v) => (resultatHeures.resultat.jours > 0 ? v / resultatHeures.resultat.jours : 0))) : null;
-  const classesHeures = useMemo(() => (valeursJourHeures ? classesAnalyse(valeursJourHeures.flat()) : null), [resultatHeures]); // eslint-disable-line react-hooks/exhaustive-deps
   const classesCumul = useMemo(() => (resultatCumul ? classesAnalyse(resultatCumul.resultat.parts.flat().map((v) => v * 100)) : null), [resultatCumul]);
   const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
@@ -6589,6 +6622,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     projetVoisins,
   ]);
   const derniereCarteRef = useRef<unknown>(null);
+  const carteHeuresPosee = useRef<typeof surcoucheHeures>(null);
+  useLayoutEffect(() => {
+    if (carteHeuresPosee.current && carteHeuresPosee.current !== surcoucheHeures) {
+      if (derniereCarteRef.current === carteHeuresPosee.current) {
+        vueRef.current?.poserAnalyseSolaire(null);
+        derniereCarteRef.current = null;
+      }
+      carteHeuresPosee.current = null;
+    }
+  }, [surcoucheHeures]);
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
@@ -6609,11 +6652,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
       return;
     }
-    if (resultatHeures && classesHeures && valeursJourHeures) {
-      if (derniereCarteRef.current === resultatHeures) return;
-      derniereCarteRef.current = resultatHeures;
-      const r = resultatHeures.resultat;
-      const points = r.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatHeures.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(valeursJourHeures[i]![k]!, classesHeures.min, classesHeures.pas)]! })));
+    if (surcoucheHeures) {
+      if (derniereCarteRef.current === surcoucheHeures) return;
+      derniereCarteRef.current = surcoucheHeures;
+      carteHeuresPosee.current = surcoucheHeures;
+      const points = surcoucheHeures.faces.flatMap((f) => f.etat === "evalue" ? f.points.map((p) => ({
+        position: p.position, normale: f.normale, cote: Math.sqrt(p.aire), couleur: surcoucheHeures.palette[p.classe]!,
+      })) : []);
       v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
       return;
     }
@@ -6640,7 +6685,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     v.poserAnalyseSolaire(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleAnalyseVue, resultatHeures, resultatIrr, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
+  }, [cleAnalyseVue, surcoucheHeures, resultatIrr, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
@@ -19453,7 +19498,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onAnnuler={annulerHeures}
                       resultat={resultatHeures?.resultat ?? null}
                       nomsResultat={resultatHeures?.noms ?? []}
-                      classes={classesHeures}
+                      surcouche={surcoucheHeures}
                       seuil={seuilHeures.seuil}
                       source={seuilHeures.source}
                       onSeuil={(seuil, source) => setSeuilHeures({ seuil, source })}
