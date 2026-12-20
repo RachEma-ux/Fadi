@@ -75,7 +75,16 @@ function itemUnique(e: EntiteIfcStep | undefined, indice: number): ArgStep | und
 
 export function lireExtrusionIfcQ12(graphe: GrapheIfcQ12, produit: EntiteIfcStep): Extrusion | null {
   const placement = entite(graphe, produit.args[5], "IFCLOCALPLACEMENT");
-  if (placement?.args.length !== 2 || placement.args[0] !== null || cotePlacement(graphe, placement.args[1]) !== 0) return null;
+  if (placement?.args.length !== 2 || cotePlacement(graphe, placement.args[1]) !== 0) return null;
+  if (placement.args[0] !== null) {
+    // Le placement des trémies F074 est relatif à celui de la dalle hôte.
+    // Les deux placements doivent être identitaires et le lien d’hôte doit être attesté.
+    const preuve = verifierTremieIfcQ12(graphe, produit.id);
+    if (!preuve.ok) return null;
+    const hote = entite(graphe, preuve.hote.args[5], "IFCLOCALPLACEMENT");
+    if (hote?.args.length !== 2 || hote.id !== refDe(placement.args[0]) || hote.args[0] !== null
+      || cotePlacement(graphe, hote.args[1]) !== 0) return null;
+  }
   const definition = entite(graphe, produit.args[6], "IFCPRODUCTDEFINITIONSHAPE");
   const representation = entite(graphe, itemUnique(definition, 2), "IFCSHAPEREPRESENTATION");
   if (texteDe(representation?.args[1]) !== "Body" || texteDe(representation?.args[2]) !== "SweptSolid") return null;

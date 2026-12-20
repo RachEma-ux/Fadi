@@ -126,6 +126,28 @@ describe("Admission du chemin IFC relationnel", () => {
       .toEqual({ ok: false, motif: "tremie-remplie", step: 14 });
   });
 
+  test.each(["IFC4", "IFC4X3_ADD2"])("refuse un renfoncement déclaré pour une baie ou une trémie traversante en %s", (schema) => {
+    const nominal = fichier(entites, schema);
+    expect(verifierBaieIfcQ12(graphe(nominal), 9, 7).ok).toBe(true);
+    expect(verifierTremieIfcQ12(graphe(nominal), 14, 13).ok).toBe(true);
+
+    const baieRecess = nominal.replace(entites[7]!, entites[7]!.replace(".OPENING.", ".RECESS."));
+    const tremieRecess = nominal.replace(entites[13]!, entites[13]!.replace(".OPENING.", ".RECESS."));
+    expect(verifierBaieIfcQ12(graphe(baieRecess), 9, 7)).toEqual({ ok: false, motif: "nature-vide-contradictoire", step: 8 });
+    expect(verifierTremieIfcQ12(graphe(tremieRecess), 14, 13)).toEqual({ ok: false, motif: "nature-vide-contradictoire", step: 14 });
+    expect(verifierBaieIfcQ12(graphe(baieRecess.replace(entites[10]!, "")), 9, 7))
+      .toEqual({ ok: false, motif: "relation-vide-absente", step: 8 });
+    expect(verifierBaieIfcQ12(graphe(baieRecess), 9, 13)).toEqual({ ok: false, motif: "hote-contradictoire", step: 8 });
+  });
+
+  test("n'attend aucun type prédéfini d'un IfcOpeningElement IFC2X3", () => {
+    const nominal = fichier(entites, "IFC2X3").replaceAll(",.OPENING.", "");
+    expect(verifierBaieIfcQ12(graphe(nominal), 9, 7).ok).toBe(true);
+    expect(verifierTremieIfcQ12(graphe(nominal), 14, 13).ok).toBe(true);
+    expect(verifierTremieIfcQ12(graphe(fichier(entites, "IFC2X3").replaceAll(".OPENING.", ".RECESS.")), 14, 13))
+      .toEqual({ ok: false, motif: "nature-vide-contradictoire", step: 14 });
+  });
+
   test("ne remplace pas l’étage manquant et ne passe pas outre une contenance contradictoire", () => {
     expect(verifierBaieIfcQ12(graphe(sans(10)), 9)).toEqual({ ok: false, motif: "niveau-absent", step: 7 });
     expect(verifierBaieIfcQ12(graphe(ajouter(racine(20, "IFCRELCONTAINEDINSPATIALSTRUCTURE", "(#7),#6"))), 9))

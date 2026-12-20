@@ -3,8 +3,10 @@ import { empreintePlanche } from "./delta.js";
 import { dalleIntacte } from "./dalles.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { appliquer, type Modele } from "./geometrie-libre.js";
+import { lireGrapheIfcQ12, verifierTremieIfcQ12, type GrapheIfcQ12 } from "./ifc-q12-admission.js";
+import { mesurerVideIfcQ12 } from "./ifc-q12-surfaces.js";
 import { exporterIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
-import { lireStep, listeDe, refDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
+import { listeDe, refDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
 import { geometrieMurIntacte } from "./murs.js";
 import type { reconstruireCorpusQ12 } from "./q12-corpus.js";
 import type { Vec3 } from "./vecteur.js";
@@ -120,6 +122,20 @@ function decrireProduit(e: EcritureStepQ12, produit: EntiteIfcStep, preuve: Prod
   });
 }
 
+/** Inventorie les vides déjà émis par l’export ordinaire. Seules les trémies liées à leur dalle peuvent être reprises. */
+function videsParDalle(graphe: GrapheIfcQ12): Map<number, Set<EntiteIfcStep>> {
+  const resultat = new Map<number, Set<EntiteIfcStep>>();
+  for (const vide of graphe.entites.values()) {
+    if (vide.type !== "IFCOPENINGELEMENT" && vide.type !== "IFCOPENINGSTANDARDCASE" && !graphe.relationsVides.has(vide.id)) continue;
+    const preuve = verifierTremieIfcQ12(graphe, vide.id);
+    if (!preuve.ok) throw Error(`vide de l’export de base non qualifiable : ${preuve.motif}`);
+    const enPlace = resultat.get(preuve.hote.id);
+    if (enPlace) enPlace.add(vide);
+    else resultat.set(preuve.hote.id, new Set([vide]));
+  }
+  return resultat;
+}
+
 /** Exporte uniquement le parcours explicite Q12 en enrichissant son propre artefact, après l’export ordinaire. */
 export function exporterReconstructionQ12(
   r: ReconstructionQ12,
@@ -127,7 +143,11 @@ export function exporterReconstructionQ12(
 ): { readonly contenu: string; readonly nomFichier: string; readonly produits: readonly ProduitQ12[] } {
   const modele = r.modele;
   const original = exporterIfcStructure(modele, { ...options, schema: "IFC4X3_ADD2", georef: false, reference: null });
-  const { entites } = lireStep(original.contenu);
+  const lecture = lireGrapheIfcQ12(original.contenu);
+  if (!lecture.ok) throw Error(`export IFC de base non qualifiable : ${lecture.motif}`);
+  const { graphe } = lecture;
+  const { entites } = graphe;
+  const videsExistants = videsParDalle(graphe);
   const corps = [...entites.values()].find(x =>
     x.type === "IFCGEOMETRICREPRESENTATIONSUBCONTEXT" && texteDe(x.args[0]) === "Body");
   const projet = [...entites.values()].find(x => x.type === "IFCPROJECT");
@@ -197,14 +217,27 @@ export function exporterReconstructionQ12(
         }
         formesDalles.set(forme, `#${forme}=IFCPRODUCTDEFINITIONSHAPE($,$,(${ref(formeBrute)}));`);
         representationsRemplacees.add(ancienne);
+        const videsDeLaDalle = videsExistants.get(produit.id) ?? new Set<EntiteIfcStep>();
         for (const contour of dalle.tremies) {
           const bas = basDe(contour);
+          // Apparier dans le seul hôte attesté, sur l’anneau complet, sa cote et sa hauteur à la précision STEP.
+          const source = { contour: bas, base: bas[0]!.z, hauteur };
+          const correspondances = [...videsDeLaDalle].filter(vide => mesurerVideIfcQ12(graphe, vide.id, source).ok);
+          if (correspondances.length > 1) throw Error(`plusieurs vides attestent le même contour ${objet.sourceId}`);
+          const correspondant = correspondances[0];
+          if (correspondant) {
+            videsDeLaDalle.delete(correspondant);
+            vides.push(texteDe(correspondant.args[0])!);
+            continue;
+          }
           // Identité dérivée du contour attesté dans sa dalle. Elle ne prend pas la place d’un identifiant source.
           const cleContour = [...bas.map(p => [reel(p.x), reel(p.y), reel(p.z)].join(","))].sort().join(";");
           const globalIdVide = guidIfc(`q12|vide-dalle|${globalId}|${cleContour}`);
           e.vide(produit.id, globalIdVide, bas, hauteur);
           vides.push(globalIdVide);
         }
+        if (videsDeLaDalle.size) throw Error(`vides étrangers aux contours de la dalle ${objet.sourceId}`);
+        videsExistants.delete(produit.id);
       }
       const preuve: ProduitQ12 = { sourceId: objet.sourceId, idNatif: objet.id, occurrence: objet.occurrence,
         globalId, niveau: niveauGuid, classe, vides, ...(hoteGuid ? { hote: hoteGuid } : {}) };
@@ -212,6 +245,7 @@ export function exporterReconstructionQ12(
       produits.push(preuve);
     }
   }
+  if (videsExistants.size) throw Error("vide étranger aux dalles du corpus Q12");
 
   const contenu = original.contenu.replace(/^#(\d+)=IFCPRODUCTDEFINITIONSHAPE\(.*$/gm,
     (ligne, id: string) => formesDalles.get(Number(id)) ?? ligne)

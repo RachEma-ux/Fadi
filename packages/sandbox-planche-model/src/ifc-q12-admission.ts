@@ -36,6 +36,7 @@ export type MotifIfcQ12 =
   | "niveau-absent" | "niveau-ambigu" | "niveau-invalide" | "niveau-contradictoire"
   | "objet-absent" | "objet-invalide" | "hote-contradictoire"
   | "relation-vide-absente" | "relation-vide-ambigue"
+  | "nature-vide-contradictoire"
   | "relation-remplissage-absente" | "relation-remplissage-ambigue" | "tremie-remplie";
 
 interface RefusIfcQ12 {
@@ -260,6 +261,11 @@ function verifierVideIfcQ12(
     if (!niveauVide.ok) return niveauVide;
     if (niveauVide.niveau.id !== contexte.niveau.id) return refus("niveau-contradictoire", step);
   }
+  // Q12 atteste des vides traversants. En IFC2X3, IfcOpeningElement s'arrête au Tag, sans PredefinedType.
+  const natureConforme = graphe.schema === "IFC2X3"
+    ? vide.type === "IFCOPENINGELEMENT" && vide.args.length === 8
+    : vide.args.length === 9 && enumDe(vide.args[8]) === "OPENING";
+  if (!natureConforme) return refus("nature-vide-contradictoire", step);
   return { ok: true, niveau: contexte.niveau, hote, vide, relationVide };
 }
 

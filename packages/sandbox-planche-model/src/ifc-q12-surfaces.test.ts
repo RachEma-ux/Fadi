@@ -114,4 +114,32 @@ describe("Q12 · métré de dalle extrudée et de ses vides traversants", () => 
     expect(mesurerVideIfcQ12(fichier.graphe, 15, { ...vide, contour: source.tremies[1]! }))
       .toEqual({ ok: false, motif: "geometrie", detail: "contour-vide-contradictoire", step: 15 });
   });
+
+  it("reprend le placement relatif d’une trémie F074 uniquement sur son hôte et ses axes identitaires", () => {
+    const fichier = step(source)
+      .replace("DATA;\n", `DATA;
+#80=IFCLOCALPLACEMENT(#8,#7);
+#81=IFCLOCALPLACEMENT($,#7);
+#82=IFCCARTESIANPOINT((0.,0.,0.1));
+#83=IFCAXIS2PLACEMENT3D(#82,$,$);
+`)
+      .replace(`#15=IFCOPENINGELEMENT('${guid(15)}',$,$,$,$,#8,`, `#15=IFCOPENINGELEMENT('${guid(15)}',$,$,$,$,#80,`);
+    const vide = { contour: source.tremies[0]!, base, hauteur };
+    function mesurerRelatif(texte: string, attendu = vide) {
+      const lu = lireGrapheIfcQ12(texte);
+      if (!lu.ok) throw Error(JSON.stringify(lu));
+      return mesurerVideIfcQ12(lu.graphe, 15, attendu);
+    }
+
+    expect(mesurerRelatif(fichier)).toMatchObject({ ok: true, volume: { apres: 0.4, unite: "m3" } });
+    expect(mesurer(source, fichier)).toMatchObject({ ok: true, volumeNet: { apres: 8.4, unite: "m3" } });
+    const incoherent = { ok: false, motif: "geometrie", detail: "extrusion-vide-contradictoire", step: 15 };
+    // Même repère numérique, mais un autre parent que le placement de la dalle hôte.
+    expect(mesurerRelatif(fichier.replace("#80=IFCLOCALPLACEMENT(#8,#7)", "#80=IFCLOCALPLACEMENT(#81,#7)"))).toEqual(incoherent);
+    expect(mesurerRelatif(fichier.replace("#80=IFCLOCALPLACEMENT(#8,#7)", "#80=IFCLOCALPLACEMENT(#8,#83)"))).toEqual(incoherent);
+    expect(mesurerRelatif(fichier.replace("#8=IFCLOCALPLACEMENT($,#7)", "#8=IFCLOCALPLACEMENT($,#83)"))).toEqual(incoherent);
+    const contour = vide.contour.map(p => ({ ...p, x: p.x + 2e-6 }));
+    expect(mesurerRelatif(fichier, { ...vide, contour }))
+      .toEqual({ ok: false, motif: "geometrie", detail: "contour-vide-contradictoire", step: 15 });
+  });
 });
