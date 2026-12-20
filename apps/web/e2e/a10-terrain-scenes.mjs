@@ -86,7 +86,8 @@ async function verifierAtelier(page, largeur, langue) {
     await reglages.locator("summary").click();
     await reglages.locator("[data-disposition-canevas]").click();
     await affichage.waitFor();
-    await page.keyboard.press("Escape");
+    // Le menu ⚙ reste ouvert après le choix : le refermer par son résumé (Échap ne ferme pas un <details>).
+    if (await page.locator("[data-reglages][open]").count()) await reglages.locator("summary").click();
   }
   await affichage.click();
   await verifierPanneau(page, "atelier-p118", largeur, langue, "version-numerique-non-attestee");
