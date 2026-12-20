@@ -334,6 +334,10 @@ jobs:
         run: |
           node scripts/validation/organisations-participation-post-deploiement.mjs --instantane "$RUNNER_TEMP/op-acces.json"
           node scripts/validation/organisations-participation-post-deploiement.mjs --reference "$RUNNER_TEMP/op-acces.json"
+      - name: Qualification P.118 Q01–Q03 — relevé natif agrégé, sans écriture (scripts/validation/qualification-p118.cli.ts)
+        run: |
+          node --import tsx scripts/validation/qualification-p118.cli.ts
+          node --import tsx apps/api/test-corpus/ifc/qualification-baies.ts
       - name: Tests des paquets purs et du web
         run: npm run test --workspace=@parcours/core-geometry --workspace=@parcours/domain-model --workspace=@parcours/atelier-model --workspace=@parcours/planche-model --workspace=@parcours/sandbox-planche-model --workspace=@parcours/geodata-model --workspace=@parcours/geometry-exact --workspace=@fadi/web
       - name: Garde DB-1/2 — tests simulés sans base

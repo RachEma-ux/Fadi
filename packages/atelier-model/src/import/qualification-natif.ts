@@ -1,7 +1,10 @@
+import type { ModeleAtelier } from "../modele.js";
 import { importerModeleNatif, type JeuNatif } from "./natif.js";
 
 import { lireIdentifiantNatif, lireNombreNatif, lireObjetNatif } from "./qualification-champs.js";
 import { evaluerMursNatifs, lireLignesMursEtBaies, type RapportMursQualifies } from "./qualification-murs.js";
+
+import { evaluerBaiesNatives, modeleTemoinBaies, type RapportBaiesQualifiees } from "./qualification-baies.js";
 
 type MotifNiveau = "source-absente-ou-contradictoire" | "listes-absentes" | "identifiant-invalide" | "identifiant-duplique"
   | "niveau-sans-correspondance" | "identifiant-du-plan-divergent" | "altitude-non-declaree" | "altitude-divergente";
@@ -19,7 +22,7 @@ export interface RapportNiveauxQualifies {
 type ImportNatif = ReturnType<typeof importerModeleNatif>;
 export type ImportNatifQualifie =
   | { etat: "refuse"; niveaux: RapportNiveauxQualifies }
-  | { etat: "importe"; niveaux: RapportNiveauxQualifies; murs: RapportMursQualifies; import: ImportNatif };
+  | { etat: "importe"; niveaux: RapportNiveauxQualifies; murs: RapportMursQualifies; baies: RapportBaiesQualifiees; import: ImportNatif; modeleTemoinIfc: ModeleAtelier };
 
 /**
  * Point d'entrée opt-in de qualification. Les motifs sont agrégés, jamais les identités, cotes ou coordonnées.
@@ -68,6 +71,9 @@ export function importerModeleNatifQualifie(jeu: JeuNatif): ImportNatifQualifie 
   for (const id of Object.keys(plans)) if (!comptes.has(id)) ajouter("niveau-sans-correspondance");
   if (Object.keys(motifs).length) return { etat: "refuse", niveaux: rapport };
   const importe = importerModeleNatif(jeu);
-  const murs = evaluerMursNatifs(lireLignesMursEtBaies(jeu.domains), importe.modele);
-  return { etat: "importe", niveaux: rapport, murs: murs.rapport, import: importe };
+  const lignes = lireLignesMursEtBaies(jeu.domains);
+  const murs = evaluerMursNatifs(lignes, importe.modele);
+  const baies = evaluerBaiesNatives(lignes, importe.modele, murs.geometries);
+  return { etat: "importe", niveaux: rapport, murs: murs.rapport, baies: baies.rapport, import: importe,
+    modeleTemoinIfc: modeleTemoinBaies(importe.modele, baies.admissibles) };
 }

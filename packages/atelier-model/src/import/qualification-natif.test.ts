@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verifierModele } from "../archive.js";
 import { quantites } from "../quantites.js";
+import { genererTableau } from "../documents/tableaux.js";
 import { exporterIfc, guidIfc } from "../echanges/ifc.js";
 import { convertirExempleP118 } from "../studio/exemples/p118.js";
 import { lireStep } from "../studio/import-ifc/step.js";
@@ -93,10 +94,13 @@ describe("Q01 · point d’entrée de qualification des niveaux natifs", () => {
 
 describe("Q02 · propriétés déclarées des murs, sans promotion par la forme", () => {
   it("rapproche 220 identités sans qualifier les 24 types et alignements absents sur P.118", () => {
-    expect(importerModeleNatifQualifie(chargerP118())).toMatchObject({ etat: "importe", murs: {
+    const r = importerModeleNatifQualifie(chargerP118());
+    expect(r.etat).toBe("importe");
+    if (r.etat !== "importe") return;
+    expect(r.murs).toEqual({
       source: 220, identites: 220, axes: 220, epaisseurs: 220, hauteurs: 220, alignements: 196,
       natures: 196, geometries: 196, motifs: { "alignement-NE": 24, "nature-NE": 24 },
-    } });
+    });
   });
 
   it("retrouve le mur au même niveau et la même épaisseur dans l’IFC ; mesure l’axe hors vide", () => {
@@ -134,5 +138,109 @@ describe("Q02 · propriétés déclarées des murs, sans promotion par la forme"
     expect(incomplet).toMatchObject({ etat: "importe", murs: { source: 2, identites: 1,
       epaisseurs: 0, geometries: 0, motifs: { "epaisseur-NE": 2, "identite-NE": 1 } } });
     expect(importerModeleNatif(jeu).modele.objets["mur-test"]?.classe).toBe("mur");
+  });
+});
+
+function jeuAvecBaies(): JeuNatif {
+  const jeu = synthetique(0);
+  const plan = (jeu.domains.floorDesign as { levels: Record<string, Record<string, unknown>> }).levels["niveau-test"]!;
+  plan["walls"] = [{ id: "hote-test", kind: "wall", type: "mur", lineRef: "axe", a: [0, 0], b: [8, 0], height: 3, thickness: 0.2 }];
+  plan["doors"] = [{ id: "porte-test", hostWallId: "hote-test", kind: "door", t: 0.25, width: 1, height: 2, sill: 0 }];
+  plan["windows"] = [{ id: "fenetre-test", hostWallId: "hote-test", kind: "window", t: 0.75, width: 1.5, height: 1, sill: 1.2 }];
+  return jeu;
+}
+
+function modifierBaie(jeu: JeuNatif, famille: "doors" | "windows", fn: (q: Record<string, unknown>) => void) {
+  const plan = (jeu.domains.floorDesign as { levels: Record<string, Record<string, unknown>> }).levels["niveau-test"]!;
+  fn((plan[famille] as Record<string, unknown>[])[0]!);
+}
+
+describe("Q03 · qualification des baies et export témoin sans double vide", () => {
+  it("compte 84 portes et 126 fenêtres ; l’alignement non attesté des hôtes ne qualifie pas leurs 131 baies", () => {
+    const r = importerModeleNatifQualifie(chargerP118());
+    expect(r.etat).toBe("importe");
+    if (r.etat !== "importe") return;
+    expect(r.baies).toEqual({
+      source: { portes: 84, fenetres: 126 }, admissibles: { portes: 79, fenetres: 0 },
+      motifs: { "hote-geometrie-NE": 131 }, mursAvecNetEvaluable: 72,
+    });
+    const { entites } = lireStep(exporterIfc(r.modeleTemoinIfc, options).contenu);
+    const t = [...entites.values()];
+    expect(t.filter((x) => x.type === "IFCDOOR").length).toBe(79);
+    expect(t.filter((x) => x.type === "IFCWINDOW").length).toBe(0);
+    expect(t.filter((x) => x.type === "IFCRELVOIDSELEMENT").length).toBe(79);
+    expect(t.filter((x) => x.type === "IFCRELFILLSELEMENT").length).toBe(79);
+    expect(Object.values(r.import.modele.objets).filter((x) => x.classe === "fenetre").length).toBe(126);
+  });
+
+  it("après relecture, une porte et une fenêtre ont exactement un hôte, un vide et un remplissage ; net déduit une fois", () => {
+    const r = importerModeleNatifQualifie(jeuAvecBaies());
+    expect(r).toMatchObject({ etat: "importe", baies: { admissibles: { portes: 1, fenetres: 1 }, motifs: {}, mursAvecNetEvaluable: 1 } });
+    if (r.etat !== "importe") return;
+    const relu = verifierModele(JSON.parse(JSON.stringify(r.modeleTemoinIfc)));
+    expect(relu.ok).toBe(true);
+    if (!relu.ok) return;
+    const hote = relu.modele.objets["hote-test"];
+    const fenetre = relu.modele.objets["fenetre-test"];
+    expect(fenetre?.classe === "fenetre" && fenetre.params.allege?.value === 1.2).toBe(true);
+    const net = genererTableau(relu.modele, "murs");
+    expect(net.lignes[0]?.[net.colonnes.indexOf("Surface nette d'une face")]).toBe(20.5); // 8×3 − 1×2 − 1,5×1
+    expect(hote?.niveauId).toBe("niveau-test");
+
+    const { entites } = lireStep(exporterIfc(relu.modele, options).contenu);
+    const toutes = [...entites.values()];
+    const mur = toutes.find((e) => e.type === "IFCWALL")!;
+    const vides = toutes.filter((e) => e.type === "IFCRELVOIDSELEMENT");
+    const pleins = toutes.filter((e) => e.type === "IFCRELFILLSELEMENT");
+    expect(vides.length).toBe(2);
+    expect(pleins.length).toBe(2);
+    for (const [id, classe] of [["porte-test", "IFCDOOR"], ["fenetre-test", "IFCWINDOW"]] as const) {
+      const gid = guidIfc(`${options.projet.id}|${id}`);
+      const produit = toutes.find((x) => x.type === classe && x.attrs[0]?.t === "str" && x.attrs[0].v === gid)!;
+      const liens = pleins.filter((l) => l.attrs[5]?.t === "ref" && l.attrs[5].n === produit.n);
+      expect(liens.length).toBe(1);
+      const vide = liens[0]?.attrs[4];
+      const h = vides.filter((l) => vide?.t === "ref" && l.attrs[5]?.t === "ref" && l.attrs[5].n === vide.n);
+      expect(h.length).toBe(1);
+      expect(h[0]?.attrs[4]).toEqual({ t: "ref", n: mur.n });
+    }
+  });
+
+  it("refuse hôte absent, ambigu, mauvais niveau et paramètres de repli sans modifier l’historique", () => {
+    const scenarios: [string, (q: Record<string, unknown>) => void][] = [
+      ["hote-absent", (q) => { delete q["hostWallId"]; }],
+      ["hote-absent", (q) => { q["hostWallId"] = "inconnu"; }],
+      ["parametres-NE", (q) => { delete q["t"]; }],
+      ["parametres-NE", (q) => { delete q["sill"]; }],
+      ["baie-hors-mur", (q) => { q["t"] = 0; }],
+    ];
+    for (const [motif, changer] of scenarios) {
+      const jeu = jeuAvecBaies();
+      modifierBaie(jeu, "windows", changer);
+      const r = importerModeleNatifQualifie(jeu);
+      expect(r).toMatchObject({ etat: "importe", baies: { admissibles: { portes: 1, fenetres: 0 }, motifs: { [motif]: 1 }, mursAvecNetEvaluable: 0 } });
+      if (r.etat !== "importe") continue;
+      expect(r.import.modele.objets["fenetre-test"]?.classe).toBe("fenetre");
+      expect(r.modeleTemoinIfc.objets["fenetre-test"]).toBeUndefined();
+      const { entites } = lireStep(exporterIfc(r.modeleTemoinIfc, options).contenu);
+      expect([...entites.values()].filter((e) => e.type === "IFCRELFILLSELEMENT").length).toBe(1);
+    }
+    const jeu = jeuAvecBaies();
+    const niveaux = jeu.domains.levels as Record<string, unknown>[];
+    niveaux.push({ id: "autre-niveau", elevation: 3 });
+    const plans = (jeu.domains.floorDesign as { levels: Record<string, Record<string, unknown>> }).levels;
+    plans["autre-niveau"] = { id: "autre-niveau", elevation: 3, walls: plans["niveau-test"]?.["walls"] };
+    expect(importerModeleNatifQualifie(jeu)).toMatchObject({ etat: "importe", baies: { motifs: { "hote-ambigu-ou-mauvais-niveau": 2 } } });
+    delete plans["niveau-test"]?.["walls"];
+    expect(importerModeleNatifQualifie(jeu)).toMatchObject({ etat: "importe", baies: { motifs: { "hote-ambigu-ou-mauvais-niveau": 2 } } });
+  });
+
+  it("un conflit retire les deux ouvertures, quel que soit l’ordre ; aucun vide en double", () => {
+    const jeu = jeuAvecBaies();
+    modifierBaie(jeu, "windows", (q) => { q["t"] = 0.25; q["sill"] = 0.5; });
+    const r = importerModeleNatifQualifie(jeu);
+    expect(r).toMatchObject({ etat: "importe", baies: { admissibles: { portes: 0, fenetres: 0 }, motifs: { chevauchement: 2 }, mursAvecNetEvaluable: 0 } });
+    if (r.etat !== "importe") return;
+    expect(exporterIfc(r.modeleTemoinIfc, options).contenu).not.toMatch(/=IFCREL(?:VOIDS|FILLS)ELEMENT\(/);
   });
 });
