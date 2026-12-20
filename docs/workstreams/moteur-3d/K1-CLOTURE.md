@@ -13,7 +13,7 @@
 | Exigence du plan | Fichier | Preuve (jouée pour ce lot) |
 |---|---|---|
 | Contrat versionné | `apps/web/src/lib/contrats-projet/contrat-geodata-k1.ts` : format `geodata-vers-atelier-planche/1`, unités déclarées | `contrat-geodata-k1.test.ts`, 4 verts |
-| Site, en cohérence avec G25 | même fichier : `site` est l'enveloppe `geodata.reference-site/2` relue par `lireEnveloppeSite` (`packages/geodata-model/src/contrats.ts`) | `contrats.test.ts`, 5 verts |
+| Site, en cohérence avec G25 | même fichier : `site` est l'enveloppe au format `FORMAT_ENVELOPPE_SITE` (`geodata.enveloppe-site/1` une fois G25 fusionné ; `geodata.reference-site/2` sur `main@465f026c`) relue par `lireEnveloppeSite` (`packages/geodata-model/src/contrats.ts`) | `contrats.test.ts`, 5 verts |
 | Repères | `repere` : EPSG:4326, axes lon-lat, origine = point d'entrée du site, nord vrai, zéro, système vertical ; conversions C3 dans `adaptateur-k1-terrain.ts` | `adaptateur-k1-terrain.test.ts`, 7 verts |
 | Terrain | `terrain` : version, empreinte, MNT ou MNS, profils avec couverture (plafond C3 de 40 000 points) ; tuilage dans `tuilage-k1.ts` | `tuilage-k1.test.ts`, 11 verts |
 | Contexte | `contexte` : indices des sources hors terrain, dans l'ordre | `contrat-geodata-k1.test.ts` |
