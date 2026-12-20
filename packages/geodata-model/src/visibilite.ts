@@ -252,3 +252,22 @@ export function fractionCielVisible(scene: SceneG14, porteeM: number, divisions:
   return resultat(scene.revision, tolerance(porteeM), { fraction, steradians: fraction * TOUR, porteeM,
     pasMaxDeg: 180 / divisions, ecartConvergence: Math.abs(fin - grossier) / TOUR });
 }
+
+/** Résultat d'une lecture serveur, sans transmettre les archives ni les volumes. */
+export interface LectureVisibilite {
+  reference: { lon: number; lat: number; versionId: string };
+  revision: string;
+  provenance: {
+    version: string; chemin: string; empreinte: string; fiche: { chemin: string; empreinte: string };
+    fichierTerrain: { chemin: string; empreinte: string }; terrain: string; derive: string;
+    objet: string; ficheObjet: string; empreinteObjet: string; verticale: string; interpolee: boolean;
+    couverture: string; rayonM: number; porteeM: number; attribution: string; licence: string;
+    algorithme: string; divisions: number;
+  };
+  observateur: PointG14; cible: PointG14;
+  visee: ReturnType<typeof ligneDeVisee>;
+  isoviste: ReturnType<typeof isovisteHorizontale>;
+  ciel: ReturnType<typeof fractionCielVisible>;
+}
+export type ReponseVisibilite = { etat: "non évalué"; valeur: null; motif: string }
+  | { etat: "évalué"; valeur: LectureVisibilite };

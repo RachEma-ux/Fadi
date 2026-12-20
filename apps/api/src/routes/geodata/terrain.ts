@@ -10,6 +10,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
+import { lireVisibilite } from "../../lib/geodata/visibilite.js";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
@@ -106,6 +107,14 @@ terrainRouter.get("/terrain/point", service(async (req, res) => {
   const lon = nombre(req.query["lon"], "lon", -180, 180), lat = nombre(req.query["lat"], "lat", -90, 90);
   res.setHeader("Cache-Control", "private, no-store");
   res.json(await altitudePoint(pool, stockageSiConfigure(), lon, lat, produitDe(req.query["produit"])));
+}));
+
+terrainRouter.post("/terrain/visibilite", service(async (req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  const controle = new AbortController();
+  res.once("close", () => controle.abort());
+  const lecture = await lireVisibilite(pool, stockageSiConfigure(), req.body, controle.signal);
+  if (!controle.signal.aborted) res.json(lecture);
 }));
 
 terrainRouter.post("/terrain/profil", service(async (req, res) => {
