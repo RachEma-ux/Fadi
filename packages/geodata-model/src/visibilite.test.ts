@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fractionCielVisible, isovisteHorizontale, ligneDeVisee, type SceneG14, type VolumeG14 } from "./visibilite.js";
+import { fractionCielVisible, isovisteHorizontale, ligneDeVisee, type PositionG14, type SceneG14, type VolumeG14 } from "./visibilite.js";
 
 const p = (x: number, y: number, z = 0) => ({ repere: "local" as const, x, y, z });
 const boite = (id: string, x: number, y: number, X: number, Y: number, bas = -1, haut = 1): VolumeG14 =>
@@ -111,5 +111,77 @@ describe("G14 · cohérence des mesures", () => {
     expect(isovisteHorizontale(scene({ ...ecran, haut: 0 }), 5, 32).valeur).toBeNull();
     expect(ligneDeVisee(scene(ecran), p(3, 1)).valeur?.libre).toBe(true);
     expect(ligneDeVisee(scene({ ...ecran, haut: 0 }), p(5, 0)).valeur).toBeNull();
+  });
+});
+
+describe("G14 · frontières et preuves partielles", () => {
+  it.each([9 * Math.PI / 100, Math.PI / 100])("conserve les contacts après rotation de %s rad", a => {
+    const tourner = ({ x, y }: PositionG14) => p(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a));
+    const mur = { ...ecran, contour: ecran.contour.map(tourner) };
+    expect(ligneDeVisee(scene(mur), tourner(p(3, 0))).valeur?.libre).toBe(true);
+    expect(ligneDeVisee(scene(), tourner(p(20, 0))).valeur?.libre).toBe(true);
+    const bord = tourner(p(20, 0));
+    const translatee = { ...scene(), observateur: p(10000, 20000) };
+    expect(ligneDeVisee(translatee, p(10000 + bord.x, 20000 + bord.y)).valeur?.libre).toBe(true);
+    expect(ligneDeVisee(scene(), tourner(p(20.000001, 0))).valeur).toBeNull();
+    expect(ligneDeVisee(scene(mur), tourner(p(3.000001, 0))).valeur?.obstacle).toBe("mur");
+    expect(ligneDeVisee(scene(mur), tourner(p(6, 2))).valeur).toBeNull();
+  });
+
+  it("écarte la lacune au-dessus ou au-dessous du rayon et de la coupe", () => {
+    for (const v of [{ ...lacune, bas: 2 }, { ...ecran, haut: -2, bas: null }]) {
+      expect(ligneDeVisee(scene(v), p(5, 0)).valeur?.libre).toBe(true);
+      expect(isovisteHorizontale(scene(v), 5, 8)).toEqual(isovisteHorizontale(scene(), 5, 8));
+    }
+    expect(fractionCielVisible(scene({ ...ecran, bas: null, haut: -2 }), 5, 8).valeur?.fraction).toBe(1);
+    expect(fractionCielVisible(scene({ ...lacune, bas: 2 }), 5, 8).valeur).toBeNull();
+  });
+
+  it("compare la première entrée possible à l’obstacle prouvé en montée et en descente", () => {
+    const large = boite("incertain", 1, -1, 6, 1);
+    const mur = { ...ecran, bas: -6, haut: 6 };
+    for (const signe of [1, -1]) {
+      const incertain = (z: number) => signe > 0 ? { ...large, bas: z, haut: null } : { ...large, bas: null, haut: -z };
+      const cible = p(7, 0, signe * 7);
+      expect(ligneDeVisee(scene(incertain(4), mur), cible).valeur?.obstacle).toBe("mur");
+      expect(ligneDeVisee(scene(incertain(3), mur), cible).valeur).toBeNull();
+      expect(ligneDeVisee(scene(incertain(2), mur), cible).valeur).toBeNull();
+    }
+  });
+
+  it("ne subdivise pas le balayage pour des empreintes sans effet", () => {
+    const loin = boite("loin", 6, -1, 7, 1);
+    const toit = boite("toit", 1, -2, 2, 1, 2, 3);
+    const dessous = boite("dessous", 1, -2, 2, 1, -3, -2);
+    for (const v of [loin, toit, dessous])
+      expect(isovisteHorizontale(scene(v), 5, 8)).toEqual(isovisteHorizontale(scene(), 5, 8));
+    for (const v of [loin, dessous])
+      expect(fractionCielVisible(scene(ecran, v), 5, 8)).toEqual(fractionCielVisible(scene(ecran), 5, 8));
+  });
+});
+
+describe("G14 · contacts ponctuels", () => {
+  it("exclut la cible sur la face même après rotation et translation", () => {
+    for (const a of [0, 3 * Math.PI / 100]) for (const t of [0, 10000]) {
+      const q = ({ x, y }: PositionG14) => p(t + x * Math.cos(a) - y * Math.sin(a), t + x * Math.sin(a) + y * Math.cos(a));
+      const s = { ...scene({ ...ecran, contour: ecran.contour.map(q) }), observateur: q(p(0, 0)) };
+      expect(ligneDeVisee(s, q(p(3, 0.123))).valeur?.libre).toBe(true);
+      expect(ligneDeVisee(s, q(p(3.000001, 0.123))).valeur?.obstacle).toBe("mur");
+      expect(ligneDeVisee(s, q(p(6, 2))).valeur).toBeNull();
+    }
+  });
+
+  it.each([0, 5e-10])("ignore un bloc extérieur à %s m du disque même sans hauteur", ecart => {
+    const bloc = boite("bord", 5 + ecart, -1, 6 + ecart, 1);
+    for (const v of [bloc, { ...bloc, haut: null }]) {
+      expect(isovisteHorizontale(scene(v), 5, 8)).toEqual(isovisteHorizontale(scene(), 5, 8));
+      expect(fractionCielVisible(scene(ecran, v), 5, 8)).toEqual(fractionCielVisible(scene(ecran), 5, 8));
+    }
+  });
+
+  it("garde une lacune pénétrant de moins d’un nanomètre dans le disque", () => {
+    const v = { ...boite("bord", 5 - 5e-10, -1, 6, 1), haut: null };
+    expect(isovisteHorizontale(scene(v), 5, 8).valeur).toBeNull();
+    expect(fractionCielVisible(scene(v), 5, 8).valeur).toBeNull();
   });
 });
