@@ -23,8 +23,18 @@ on:
 permissions:
   contents: read
 jobs:
+  # Job moyen (Roch, 20.12.2026) : runner auto-hébergé lourd s'il en reste un de libre, GitHub sinon.
+  aiguillage:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      github: ubuntu-latest
   deployment-sources:
-    runs-on: ubuntu-latest
+    needs: aiguillage
+    # !cancelled() : une panne de l'aiguillage retombe sur GitHub au lieu de sauter le contrôle.
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

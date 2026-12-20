@@ -1,0 +1,56 @@
+name: Aiguillage des jobs moyens
+# Jobs « moyens » (Roch, 20.12.2026) : quelques minutes chez GitHub, au plus ~10 sur le runner auto-hébergé lourd, donc
+# toujours plus courts que validate (≈ 28 min), qui fait le chemin critique des PR. Ils ne vont sur `fadi-lourd` que si
+# assez de runners lourds sont libres à cet instant ; sinon (recette de nuit en cours, autres PR), ils restent chez
+# GitHub. Aucun ralentissement possible des PR : au pire une course entre deux PR fait attendre un job quelques minutes.
+# Retombe sur GitHub sans la variable CI_RUNNER, pour une PR de fork et en cas d'erreur de lecture.
+on:
+  workflow_call:
+    inputs:
+      nombre:
+        description: Nombre de jobs moyens à placer ensemble
+        type: number
+        default: 1
+      github:
+        description: Runner GitHub de repli
+        type: string
+        default: ubuntu-24.04
+    outputs:
+      runner:
+        description: fadi-lourd ou le runner GitHub de repli
+        value: ${{ jobs.choisir.outputs.runner }}
+permissions:
+  actions: read
+jobs:
+  choisir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runner: ${{ steps.choix.outputs.runner }}
+    steps:
+      - id: choix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTIF: ${{ vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+          CAPACITE: ${{ vars.CI_LOURDS || '3' }}
+          NOMBRE: ${{ inputs.nombre }}
+          REPLI: ${{ inputs.github }}
+        run: |
+          choix="$REPLI"
+          if [ "$ACTIF" = "true" ]; then
+            # Jobs fadi-lourd en file ou en cours dans les runs actifs du dépôt (le runner auto-hébergé n'est visible
+            # que par ses jobs : la liste des runners demande un droit d'administration).
+            occupes=$(
+              for statut in queued in_progress; do
+                gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[].id'
+              done | sort -u | while read -r run; do
+                gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+                  --jq '[.jobs[] | select(.status != "completed" and (.labels | index("fadi-lourd")))] | length'
+              done | awk '{s += $1} END {print s + 0}'
+            ) || occupes=""
+            if [ -n "$occupes" ] && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then choix=fadi-lourd; fi
+            echo "runners lourds : $occupes occupé(s) sur $CAPACITE, $NOMBRE job(s) à placer"
+          fi
+          echo "runner=$choix" >> "$GITHUB_OUTPUT"
+          echo "Jobs moyens : **$choix**" >> "$GITHUB_STEP_SUMMARY"
