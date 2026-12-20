@@ -13,7 +13,7 @@ import { tsImport } from "tsx/esm/api";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { ouvrirExports } from "./lib-barre.mjs";
 
-const { appliquerLot, atelierIfcAncragesBcf, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } =
+const { appliquerLot, atelierIfcAncragesBcf, exporterBcf, exporterIfc, guidStable, importerBcf, lireZip, zipStocke } =
   await tsImport("../../../packages/atelier-model/src/index.ts", import.meta.url);
 const { lireStep } = await tsImport("../../../packages/atelier-model/src/studio/import-ifc/step.ts", import.meta.url);
 if (!process.env.BASE_URL || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(process.env.BASE_URL).hostname)) {
@@ -24,12 +24,23 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const fichierNatif = new URL("../../api/src/data/examples/p118-native-model.json", import.meta.url);
 const empreinteSource = sha256(await readFile(fichierNatif));
 assert.equal(empreinteSource, "590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+const historique = process.env.Q07B_IFC_HISTORIQUE;
+const shaHistorique = "df62dd88d37ff6a1ddccd87f26219055f60eff1326c456d048ce2cdb2cb444ce";
+async function verifierIfcHistorique() {
+  if (!historique) return;
+  const octets = await readFile(historique);
+  assert.equal(octets.length, 3496961, "taille de l’archive IFC historique");
+  assert.equal(sha256(octets), shaHistorique, "empreinte de l’archive IFC historique, en lecture seule");
+}
+await verifierIfcHistorique();
+if (!historique) console.log("Q07-b : empreinte IFC historique non évaluée ici (archive non fournie). L’export HTTP du projet et la copie sont contrôlés séparément.");
 const mur = "EX118-rdc-W-009";
 const camera = { position: { x: 2, y: -3, z: 4 }, cible: { x: 0, y: 0, z: 1 } };
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
   args: (process.env.FADI_CHROMIUM_ARGS ?? "").split(/\s+/).filter(Boolean) });
 try {
-  const ctx = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const ctx = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", acceptDownloads: true });
+  await ctx.addInitScript(() => localStorage.setItem("fadi.langue", "fr"));
   const page = await ctx.newPage();
   await inscrireDansLaPage(page, `q07b-${Date.now()}@example.com`, "atelier-p118-pass-123", base);
   await page.waitForURL(/\/(projets|accueil)/);
@@ -45,6 +56,13 @@ try {
   const api = `${base}/projects/${projet.id}/atelier`;
   const originalApi = `${base}/projects/${originale.id}/atelier/model`;
   const referenceAvant = await (await page.request.get(originalApi)).json();
+  // La route de téléchargement IFC journalise la production d'un document.
+  // Sur la référence protégée : dérivation locale et pure du modèle lu, jamais ce téléchargement.
+  const exportReference = (instantane) => sha256(exporterIfc(instantane.modele, {
+    projet: { id: originale.id, code: originale.code, nom: originale.name },
+    revision: instantane.revision, horodatage: new Date(0).toISOString(),
+  }).contenu);
+  const shaReference = exportReference(referenceAvant);
   const fige = await page.request.get(`${api}/model?revision=1`);
   assert.equal(fige.status(), 200);
   const { modele, nativeId, revision } = await fige.json();
@@ -86,7 +104,10 @@ try {
   const archive = zipStocke(exporterBcf(etat, { projet: contexte, horodatage, auteur: "Recette Q07-b",
     champDeVision: 45, preuves: [preuve] }).fichiers);
   await page.goto(`${base}/projets/${projet.id}?module=atelier`);
-  await page.locator('.barre-sync[data-etat="enregistre"]').waitFor({ timeout: 120000 });
+  const attenteEnregistree = (n) => page.locator('.barre-sync[data-etat="enregistre"]').filter({
+    hasText: new RegExp("^Enregistré\\s*·\\s*r" + n + "$"),
+  }).waitFor({ state: "visible", timeout: 120000 });
+  await attenteEnregistree(revision);
   await page.getByRole("button", { name: "3D", exact: true }).click();
   const details = page.locator("[data-vues-3d]");
   await details.locator("summary").click();
@@ -94,20 +115,31 @@ try {
   const relire = () => input.setInputFiles({ name: "p118-q07b.bcfzip", mimeType: "application/octet-stream", buffer: Buffer.from(archive) });
   await relire();
   await details.getByRole("option", { name: "Revue P.118 Q07-b", exact: true }).waitFor({ state: "attached", timeout: 120000 });
-  await page.waitForFunction(n => document.querySelector(".barre-sync")?.textContent?.includes(`r${n}`), revision + 1, { timeout: 120000 });
+  await attenteEnregistree(revision + 1);
+  const persiste = await page.request.get(`${api}/model`);
+  assert.equal(persiste.status(), 200);
+  assert.equal((await persiste.json()).revision, revision + 1);
   await page.reload();
-  await page.waitForFunction(n => document.querySelector(".barre-sync")?.textContent?.includes(`r${n}`), revision + 1, { timeout: 120000 });
+  await attenteEnregistree(revision + 1);
   if (!(await details.count())) await page.getByRole("button", { name: "3D", exact: true }).click();
   if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
   await details.getByRole("option", { name: "Revue P.118 Q07-b", exact: true }).waitFor({ state: "attached" });
+  let commandesRejeu = 0;
+  const routeCommandes = new URL(`${api}/commands`).pathname;
+  page.on("request", requete => {
+    if (requete.method() === "POST" && new URL(requete.url()).pathname === routeCommandes) commandesRejeu++;
+  });
   await relire();
   await page.getByText(/BCF : aucun sujet repris/).waitFor();
+  await attenteEnregistree(revision + 1);
   const revisionApres = await (await page.request.get(`${api}/model`)).json();
   assert.equal(revisionApres.revision, revision + 1, "rejouer le sujet ne doit pas écrire une nouvelle révision");
   const figeApres = await (await page.request.get(`${api}/model?revision=${revision}`)).json();
   assert.deepEqual(figeApres.modele, modele);
   const referenceApres = await (await page.request.get(originalApi)).json();
   assert.deepEqual(referenceApres, referenceAvant);
+  assert.equal(exportReference(referenceApres), shaReference);
+  await verifierIfcHistorique();
   assert.equal(sha256(await readFile(fichierNatif)), empreinteSource);
   await ouvrirExports(page);
   const [download] = await Promise.all([page.waitForEvent("download"), page.locator('[data-export="bcf"]').click()]);
@@ -129,6 +161,7 @@ try {
     await writeFile(resolve(dossier, "copie-p118-revision.bcfzip"), bcfServi);
     await writeFile(resolve(dossier, "recette.json"), JSON.stringify({ revision, source, sujet, vue, guid, empreinteSource, ifc: sha256(octetsIfc) }, null, 2));
   }
+  assert.equal(commandesRejeu, 0, "le rejeu BCF ne déclenche aucune requête POST de commande");
   console.log(`Q07-b : copie r${revision}, sujet et vue exacts, mur ${guid} relu dans l’IFC HTTP ; référence, natif et r${revision} intacts.`);
 } finally {
   await navigateur.close();

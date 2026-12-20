@@ -56,3 +56,19 @@ dans la description du sujet. Aucun nouveau panneau ni migration.
 - Le témoin IfcOpenShell et les tests modèle ne valent **pas** DB-3,
   ni recette Chromium sur une instance persistante, ni validation
   préproduction. Ne pas déclarer Q07-b accepté avant ces contrôles.
+
+### Renvoi Q07-b-R
+
+L'import garde une preuve technique seulement pour un mur dont Q02 confirme les données source non normalisées
+(et dont le niveau a une altitude explicite). Le doublon, le repli d'identifiant et la projection d'un axe 3D peuvent
+encore produire un IfcWall historique ; ils ne produisent pas de lien BCF qualifié. Une révision ancienne sans preuve
+ou un mur retouché qui n'a plus la géométrie attestée ne reçoit pas de qualification par défaut.
+Un sujet avec une révision explicite indisponible garde le motif, même sans composant. Une caméra seule sans
+révision déclarée ne reçoit pas ce motif.
+
+La recette attend la révision exacte en état enregistré, compare la révision lue de l'API et observe l'absence de
+POST de commande du rejeu. Le natif, une dérivation IFC pure de la référence et la révision archivée de la copie sont vérifiés
+avant et après. Le téléchargement IFC journalisé n'est utilisé que sur la copie. Le témoin IFC historique indépendant peut être fourni en lecture seule par Q07B_IFC_HISTORIQUE ;
+il a sa propre empreinte connue, qui ne doit jamais être substituée par celle de l'export de référence de la recette.
+Son absence laisse cette preuve non évaluée. La qualification connectée reste conditionnée à la recette sur base
+jetable ; ne pas la déclencher en préproduction persistante.

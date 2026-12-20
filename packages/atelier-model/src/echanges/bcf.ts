@@ -232,6 +232,7 @@ export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: Fic
     const l = Math.hypot(d.x, d.y, d.z) || 1;
     const commentaires = (p.annotations ?? []).map((a, i) => `<Comment Guid="${guidStable(`annotation|${o.projet.id}|${v.id}|${i}`)}"><Date>${o.horodatage}</Date><Author>${echapper(o.auteur)}</Author><Comment>${echapper(`${a.texte} [point ${r6(a.position.x)} ; ${r6(a.position.y)} ; ${r6(a.position.z)} m, repère local]`)}</Comment><Viewpoint Guid="${gv}"/></Comment>`).join("");
     const refuses = new Set<string>();
+    if (source && !preuve) refuses.add("révision non prouvée");
     for (const id of lie?.objets ?? []) {
       if (!preuve) refuses.add("révision non prouvée");
       else if (!preuve.produits.has(id)) refuses.add(libelleRefusObjet(refusParObjet.get(preuve)?.get(id)));

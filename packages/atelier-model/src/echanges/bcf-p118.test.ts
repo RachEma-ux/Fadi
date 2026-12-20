@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { appliquerLot } from "../commandes/index.js";
 import { importerModeleNatif, type JeuNatif } from "../import/natif.js";
-import { evaluerMursNatifs, lireLignesMursEtBaies } from "../import/qualification-murs.js";
+import { evaluerMursNatifs, lireLignesMursEtBaies, PREUVE_MUR_Q02 } from "../import/qualification-murs.js";
 import { lireStep, type StepValeur } from "../studio/import-ifc/step.js";
 import { BCF_PROVENANCE, bcfEcrireVue, bcfLireVue, bcfProvenances } from "./bcf-provenance.js";
 import { exporterBcf, guidStable, importerBcf, lireZip, zipStocke, type PreuveAtelierBcf } from "./bcf.js";
@@ -41,6 +41,7 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     expect(q02.geometries.has(ne)).toBe(false);
     const avant = JSON.stringify(modele);
     contenuIfc = exporterIfc(modele, options).contenu;
+    expect(empreinte(contenuIfc)).toBe("df59243f576e2c5e2cd8e48c5503c5320526c45dc9d26f9afa88099be07ebb37");
     preuve = { source, ...atelierIfcAncragesBcf(modele, options) };
     const lettres = preuve.refus?.find(r => r.motif === "proxy");
     expect(lettres).toBeDefined();
@@ -126,6 +127,65 @@ describe("Q07-b · copie de P.118, BCF de la révision avec relecture STEP indé
     expect(autre.vues[0]?.liaisonBcf).not.toHaveProperty("source");
     expect(autre.vues[0]?.liaisonBcf?.objets).toEqual([]);
     expect(autre.avertissements[0]).toContain("révision différente");
+  });
+
+  it.each(["doublon", "id-absent", "axe-3d"] as const)("Q07-b-R refuse la normalisation non prouvée (%s)", cas => {
+    const jeu = JSON.parse(readFileSync(temoin, "utf8")) as JeuNatif;
+    type Ligne = { id?: string; a: number[]; b: number[] };
+    const rdc = (jeu.domains.floorDesign as { levels: { rdc: { walls: Ligne[] } } }).levels.rdc.walls;
+    const i = rdc.findIndex(x => x.id === mur);
+    const objet = rdc[i]!;
+    if (cas === "doublon") rdc.push({ ...objet, a: [objet.a[0]! + 0.01, objet.a[1]!] });
+    if (cas === "id-absent") delete objet.id;
+    if (cas === "axe-3d") objet.a = [...objet.a, 0];
+    const m = JSON.parse(JSON.stringify(importerModeleNatif(jeu).modele)) as typeof modele;
+    const cible = cas === "id-absent" ? "rdc-walls-24" : mur;
+    expect(m.objets[cible]?.classe).toBe("mur");
+    expect(m.objets[cible]?.proprietes[PREUVE_MUR_Q02]).toBeUndefined();
+    expect(evaluerMursNatifs(lireLignesMursEtBaies(jeu.domains), m).geometries.has(cible)).toBe(false);
+    const e = { source, ...atelierIfcAncragesBcf(m, options) };
+    const refus = e.refus.find(r => r.objet === cible)!;
+    expect(refus).toMatchObject({ motif: "mur-importe-non-qualifie" });
+    expect(e.produits.has(cible)).toBe(false);
+    const step = lireStep(exporterIfc(m, options).contenu);
+    expect([...step.entites.values()].filter(x => str(x.attrs[0]) === refus.guid).map(x => x.type)).toEqual(["IFCWALL"]);
+    const entree = fichiers.map(f => f.nom.endsWith("/viewpoint.bcfv") ? {
+      nom: f.nom, octets: new TextEncoder().encode(bcfEcrireVue({ ...morceau, composants: [refus.guid] })),
+    } : f);
+    const r = importerBcf(entree, 10, [e]);
+    expect(r.vues[0]?.camera).toEqual(camera);
+    expect(r.vues[0]?.liaisonBcf?.objets).toEqual([]);
+    expect(r.vues[0]?.liaisonBcf?.importee?.vue.composants).toEqual([refus.guid]);
+    expect(r.avertissements[0]).toContain("mur importé non qualifié");
+  });
+
+  it("Q07-b-R refuse un mur historique sans attestation et une attestation périmée après édition", () => {
+    const ancien: typeof modele = JSON.parse(JSON.stringify(modele));
+    delete ancien.objets[mur]!.proprietes[PREUVE_MUR_Q02];
+    expect(atelierIfcAncragesBcf(ancien, options).refus.find(x => x.objet === mur)).toMatchObject({ motif: "mur-importe-non-qualifie" });
+    const modifie: typeof modele = JSON.parse(JSON.stringify(modele));
+    const o = modifie.objets[mur];
+    if (!o || o.classe !== "mur") throw new Error("mur témoin absent");
+    o.params.a = { ...o.params.a, x: o.params.a.x + 0.01 };
+    expect(atelierIfcAncragesBcf(modifie, options).refus.find(x => x.objet === mur)).toMatchObject({ motif: "mur-importe-non-qualifie" });
+    expect(preuve.produits.has(mur)).toBe(true);
+  });
+
+  it("Q07-b-R distingue révision explicite non prouvée et caméra seule sans révision ni composant", () => {
+    const dessin = appliquerLot(modele, { requestId: "q07b-cameras", baseRevision: 1, contract: "atelier-commands/3",
+      label: "Q07-b caméra", commands: [
+        { type: "vue3d.enregistrer", params: { id: "cam-source", nom: "Caméra avec source", camera, liaisonBcf: { source, objets: [] } } },
+        { type: "vue3d.enregistrer", params: { id: "cam-seule", nom: "Caméra seule", camera } },
+      ],
+    }).etat;
+    const archive = exporterBcf(dessin, { projet, horodatage, auteur: "Recette", champDeVision: 45 });
+    expect(archive.fichiers.some(x => x.nom === BCF_PROVENANCE)).toBe(false);
+    for (const [id, attendu] of [["cam-source", true], ["cam-seule", false]] as const) {
+      const s = guidStable("vue3d|" + projet.id + "|" + id);
+      const xml = ouvrir(archive.fichiers.find(f => f.nom === s + "/markup.bcf")!.octets);
+      expect(xml.includes("révision non prouvée")).toBe(attendu);
+      expect(ouvrir(archive.fichiers.find(f => f.nom === s + "/viewpoint.bcfv")!.octets)).not.toContain("<Components");
+    }
   });
 
   it("inscrit le motif d’un refus d’export, sans inscrire le mur NE parmi les composants du point de vue", () => {

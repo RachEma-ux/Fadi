@@ -47,6 +47,7 @@ import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
 import { TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { RANG_NATIF } from "../import/natif.js";
+import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js";
 
 import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
 
@@ -1341,7 +1342,10 @@ export interface RefusObjetIfcBcf {
 
 /** Un mur importé ne reçoit pas la qualification d'un mur dessiné : l'alignement de repli n'est pas une preuve. */
 function murImporteQualifiePourBcf(o: OccurrenceQuelconque, etat: ModeleAtelier): boolean {
-  if (o.classe !== "mur" || o.proprietes[RANG_NATIF]?.provenance !== "import") return true;
+  if (o.classe !== "mur") return true;
+  const importe = o.proprietes[RANG_NATIF]?.provenance === "import"
+    || Object.entries(o.proprietes).some(([k, p]) => k.startsWith("natif:") && p.provenance === "import");
+  if (!importe) return true;
   const declare = (cle: string, valeur: string) => {
     const p = o.proprietes[cle];
     return p?.provenance === "import" && p.statut === "declaree" && p.valeur === valeur;
@@ -1349,7 +1353,8 @@ function murImporteQualifiePourBcf(o: OccurrenceQuelconque, etat: ModeleAtelier)
   const { a, b, alignement, epaisseur, hauteur } = o.params;
   const niveau = o.niveauId ? etat.niveaux[o.niveauId] : undefined;
   const definition = o.definitionId ? etat.definitions[o.definitionId] : undefined;
-  return !!niveau && Number.isFinite(niveau.elevation)
+  return declare(PREUVE_MUR_Q02, signatureMurQ02(o, etat))
+    && !!niveau && Number.isFinite(niveau.elevation)
     && definition?.classe === "mur" && (definition.id === "mur" || definition.id === "cloison")
     && declare("natif:kind", "wall") && declare("natif:lineRef", "axe") && alignement === "axe"
     && a.frame === "local" && b.frame === "local" && a.unit === "m" && b.unit === "m"

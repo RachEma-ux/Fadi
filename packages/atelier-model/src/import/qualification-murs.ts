@@ -60,3 +60,16 @@ export function lireLignesMursEtBaies(domaines: unknown) {
   const plans = lireObjetNatif(lireObjetNatif(lireObjetNatif(domaines)?.["floorDesign"])?.["levels"]);
   return lignesObjetNatif(plans);
 }
+
+/** Clé réservée au résultat de qualification ; le préfixe des champs bruts est « natif: ». */
+export const PREUVE_MUR_Q02 = "preuve-import:mur-q02/1";
+
+/** Valeurs exactes que la preuve d'import rattache à l'occurrence. Une retouche ne la reconduit pas. */
+export function signatureMurQ02(mur: Occurrence<"mur">, modele: ModeleAtelier): string {
+  const { a, b, alignement, epaisseur, hauteur } = mur.params;
+  return JSON.stringify([
+    mur.id, mur.niveauId, mur.niveauId ? modele.niveaux[mur.niveauId]?.elevation : null, mur.definitionId,
+    a.x, a.y, a.frame, a.unit, b.x, b.y, b.frame, b.unit, alignement,
+    epaisseur.value, epaisseur.unit, hauteur?.value, hauteur?.unit,
+  ]);
+}
