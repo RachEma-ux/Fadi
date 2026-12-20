@@ -188,6 +188,20 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     expect((await lire()).sujets.map((x) => x.guid)).toEqual(relu.sujets.map((x) => x.guid));
     // Rejeu du retour d'origine : reconnu, aucune nouvelle observation.
     expect((await ok("post", `${V}/observations/bcf`, { fichierBase64: retour }))["crees"]).toEqual([]);
+    // Deux cycles complets export → réimport de notre propre ZIP : aucune création, nombre de sujets constant,
+    // et chaque sujet est reconnu comme sa propre observation (G = la native, jamais B).
+    const zip = async () => {
+      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+      return exp.body as Buffer;
+    };
+    const avant = (await lire()).sujets.length;
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: (await zip()).toString("base64") });
+      expect(r["crees"]).toEqual([]);
+      const reconnus = new Map((r["reconnus"] as { guid: string; issueId: string }[]).map((x) => [x.guid, x.issueId]));
+      expect(reconnus.get(g)).toBe(native["issueId"]);
+      expect((await lire()).sujets).toHaveLength(avant);
+    }
   });
 
   it("LOD-5 Studio : collision avec une preuve de révision valide, le sujet réexporté sous GUID dérivé garde sa provenance", async () => {

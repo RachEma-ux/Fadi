@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  studioContexteBcf, studioExporterBcf, studioGuidBcf, studioLireBcf, studioPlanImportBcf, studioSujetsBcf, studioResoudreLienBcf, studioIfcProduitsBcf, validateStudioDocument, type StudioObservationPourBcf, type StudioPlanImportBcf,
+  guidStable, studioContexteBcf, studioExporterBcf, studioGuidBcf, studioLireBcf, studioPlanImportBcf, studioSujetsBcf, studioResoudreLienBcf, studioIfcProduitsBcf, validateStudioDocument, type StudioObservationPourBcf, type StudioPlanImportBcf,
 } from "@parcours/atelier-model";
 import { db } from "../db/client.js";
 import { studioComments, studioObservations, studioRevisions, studioVariants, users, volumes, type StudioObservationCategorie, type StudioObservationGravite } from "../db/schema.js";
@@ -79,7 +79,7 @@ export async function exporterObservationsBcf(scope: StudioScope, actorId: strin
       journal: v.journal.map((e) => ({ seq: e.seq, action: e.action, at: e.at, acteur: e.actorEmail || e.actorId, note: e.note })),
     };
   });
-  const body = Buffer.from(studioExporterBcf(studioSujetsBcf(obs), { id: variant.access.id, nom: variant.access.name }));
+  const body = Buffer.from(studioExporterBcf(studioSujetsBcf(obs), { id: scope.projectId, nom: variant.access.name }));
   return { body, fileName: `observations-${variant.id.slice(-8)}.bcfzip`, sujets: obs.length };
 }
 
@@ -114,8 +114,19 @@ export async function importerObservationsBcf(scope: StudioScope, actorId: strin
     if (!roleAllows(variant.access.role, "write")) throw new StudioRequestError(403, { error: "forbidden", message: "Importer des observations exige le droit d'écriture (propriétaire ou éditeur)." });
     const responsable = await assignable(tx, variant.access, actorId);
     // Références BCF existantes de la variante (toutes audiences : la reconnaissance ne dépend pas de qui importe).
-    const existantes = (await tx.select({ issueId: studioObservations.issueId, refs: studioObservations.bcfRefs }).from(studioObservations).where(eq(studioObservations.variantId, variant.id)))
-      .flatMap((o) => (o.refs ?? []).map((r) => ({ issueId: o.issueId, guid: r.guid, contexte: r.contexte })));
+    const lignes = await tx.select({ issueId: studioObservations.issueId, refs: studioObservations.bcfRefs }).from(studioObservations).where(eq(studioObservations.variantId, variant.id));
+    // Identités exportées par Fadi (GUID dérivé + point de vue de notre export, contexte de notre propre ZIP) : la
+    // réimportation de notre ZIP reconnaît l'observation existante, sans création ; elles priment sur une référence
+    // d'import au même GUID. Un retour externe qui reprend le GUID mais pas notre point de vue reste attribué à
+    // l'extérieur (revue Codex C #829, #825 7883739008).
+    const notreContexte = studioContexteBcf(guidStable(`fadi-studio-projet|${scope.projectId}`), fichierSha256);
+    const vuesLues = new Map(lecture.sujets.map((s) => [s.guid, s.vue?.guid ?? null]));
+    const natives = contexte === notreContexte ? lignes.flatMap((o) => {
+      const guid = studioGuidBcf(o.issueId);
+      const vue = (o.refs ?? []).find((r) => r.liaison?.version === 1)?.liaison?.vue.guid ?? null;
+      return vuesLues.has(guid) && vuesLues.get(guid) === vue ? [{ issueId: o.issueId, guid, contexte }] : [];
+    }) : [];
+    const existantes = [...lignes.flatMap((o) => (o.refs ?? []).map((r) => ({ issueId: o.issueId, guid: r.guid, contexte: r.contexte }))), ...natives];
     // Objets connus : ceux de la révision de tête (un objet cité absent reste une référence, jamais une clôture).
     const connus = new Set<string>();
     const [tete] = await tx.select({ revisionId: studioRevisions.id, document: studioRevisions.document }).from(studioRevisions)
