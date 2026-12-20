@@ -1316,7 +1316,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "facades-tiroirs", libelle: "Façades et tiroirs", libelleSketchUp: "—", famille: "dessin",
     raccourci: null, emplacement: "grille",
-    etapes: [e("Target the cabinet or drawer box.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
+    etapes: [e("Target the unit in the view, then confirm.", "Visez l’ouvrage dans la vue, puis confirmez.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
     apresFin: "Les façades ou le tiroir sont posés dans la scène native en un seul pas.",
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 6", statutReleve: "fadi",
@@ -1342,7 +1342,7 @@ export const OUTILS: readonly Outil[] = [
   {
     id: "charpente-bois", libelle: "Charpente", libelleSketchUp: "—", famille: "dessin",
     raccourci: null, emplacement: "grille",
-    etapes: [e("Select a native roof, then preview the timber axes.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
+    etapes: [e("Select a roof, then preview its timber framing.", "Choisissez une toiture puis préparez l’aperçu de la charpente.", null, null, "aucune")],
     modificateurs: [], inferences: ["sur-face"],
     apresFin: "Les pièces de charpente rejoignent le Débit de la Planche.",
     offre: "gratuite", sourceReference: "ecarts-fadi-panneaux.md § 9", statutReleve: "fadi",
