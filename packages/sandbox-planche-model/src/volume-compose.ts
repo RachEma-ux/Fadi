@@ -21,6 +21,7 @@
 import { type Contexte, type Definition, type FacesPolygonales, type Id, type Matrice4, type Modele, type Occurrence, appliquer, creerGroupeDepuisFaces, IDENTITE, matriceChemin } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 import { type Maillage, PasUnSolide, facesDuMaillage, maillageDuSolide, motifNonSolide, volumeDuMaillage } from "./maillage.js";
+import { segmentsAretesSolide, type MotifAreteSolide } from "./reparation-solide.js";
 import { booleenRecentre, plansOrigine, recalerFaces } from "./modelisation-l8.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
 import { facesOrigine, materiauxDuResultat } from "./outils/report-matieres.js";
@@ -79,10 +80,19 @@ export function lireMotifVolume(motif: string): { readonly cle: CleVolume; reado
   }
   return null;
 }
+/** Diagnostic transitoire, transmissible par le Worker ; les segments sont dans le repère du volume. */
+export interface DiagnosticAretesVolume {
+  readonly source: Id;
+  readonly rang: number;
+  readonly nom: string;
+  readonly aretes: readonly { readonly id: Id; readonly motif: MotifAreteSolide; readonly segment: readonly [Vec3, Vec3] }[];
+}
+
 export class ErreurVolume extends Error {
   constructor(
     readonly cle: CleVolume,
     readonly args: Readonly<Record<string, string>> = {},
+    readonly diagnosticAretes?: DiagnosticAretesVolume,
   ) {
     super(Object.entries(args).reduce<string>((t, [k, v]) => t.replace(`{${k}}`, v), MESSAGES[cle]));
     this.name = "ErreurVolume";
@@ -116,9 +126,19 @@ function calculer(m: Modele, moteur: AdaptateurBooleens, sources: readonly Sourc
   if (!actives.length) throw new ErreurVolume("sans-base");
   for (const s of actives) if (!m.definitions[s.definition]) throw new ErreurVolume("source-inconnue", { source: s.id });
   const sc = scene(m, actives);
-  for (const s of actives) {
+  for (let i = 0; i < sources.length; i++) {
+    const s = sources[i]!;
+    if (!s.active) continue;
     const motif = motifNonSolide(sc, s.id);
-    if (motif) throw new ErreurVolume("non-solide", { motif });
+    if (motif) {
+      const aretes = segmentsAretesSolide(sc, s.id).map(({ id, motif, segment }) => ({
+        id, motif, segment: [appliquer(s.transformation, segment[0]), appliquer(s.transformation, segment[1])] as const,
+      }));
+      const diagnostic = aretes.length
+        ? { source: s.id, rang: i + 1, nom: m.definitions[s.definition]!.nom, aretes }
+        : undefined;
+      throw new ErreurVolume("non-solide", { motif }, diagnostic);
+    }
   }
   let mesh: Maillage | null = null;
   for (const s of actives) {
@@ -162,7 +182,7 @@ export interface RecalculVolumePrepare {
 }
 export type IssueRecalculVolume =
   | {readonly ok:true;readonly contenu:Contexte;readonly prochainId:number}
-  | {readonly ok:false;readonly motif:string};
+  | {readonly ok:false;readonly motif:string;readonly diagnosticAretes?:DiagnosticAretesVolume};
 
 /**
  * Préparation sans calcul booléen : le travailleur ne reçoit que les définitions utiles au résultat.
@@ -230,7 +250,11 @@ export function facesRecalculVolume(t:TravailRecalculVolume,plafond:number):numb
 
 export function calculerRecalculVolume(t:TravailRecalculVolume,moteur:AdaptateurBooleens):IssueRecalculVolume{
   try{return {ok:true,...calculer(t.modele,moteur,t.sources,t.nom)};}
-  catch(e){if(e instanceof ErreurVolume&&e.cle==="boucle")throw e;return {ok:false,motif:motifDe(e)};}
+  catch (e) {
+    if (e instanceof ErreurVolume && e.cle === "boucle") throw e;
+    const diagnosticAretes = e instanceof ErreurVolume ? e.diagnosticAretes : undefined;
+    return { ok: false, motif: motifDe(e), ...(diagnosticAretes ? { diagnosticAretes } : {}) };
+  }
 }
 
 /** Installe le résultat sur la base qui a été préparée. Sur refus, le contenu géométrique ne change pas. */

@@ -17476,5 +17476,16 @@
 "La sélection n’a pas été enregistrée. Réessayez.": "The selection was not saved. Try again.",
 "Seules les données retenues consultables sont présentées.": "Only selected data that can be consulted is presented.",
 "Les données retenues sont affichées sur la carte de Source.": "The selected data is shown on the Source map.",
-"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version."
+"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version.",
+"planche.volume.defauts.voir": "Show faulty edges",
+"planche.volume.defauts.masquer": "Hide faulty edges",
+"planche.volume.defauts.precedent": "Previous defect",
+"planche.volume.defauts.suivant": "Next defect",
+"planche.volume.defauts.source": "Source {rang} · {nom}",
+"planche.volume.defauts.navigation-indisponible": "Show at least two faulty edges to step through them.",
+"planche.volume.defauts.compteur": "Source {rang} · {nom} · {motif} · {index} of {total}",
+"planche.volume.defauts.bords": "open edge",
+"planche.volume.defauts.multiples": "more than two faces",
+"planche.volume.defauts.isolees": "isolated edge",
+"planche.volume.defauts.absent": "No faulty edge to show."
 }
