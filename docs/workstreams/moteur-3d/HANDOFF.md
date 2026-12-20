@@ -40,6 +40,10 @@ Mis à jour : 2026-12-21 (UTC).
 
 - Branche locale `claude/project-thread-a15-0` sur `main@497478f6`, livrée en `git format-patch`. Documentaire et garde seulement : `A15-AGENT-SPATIAL.md`, `A15-CARTOGRAPHIE.tsv`, `scripts/validation/a15-cartographie.test.mjs`, ligne `test:scripts` de `package.json` (à fusionner avec celle de V01 si V01 passe avant).
 - Prochaine action : décisions D1 à D4 de la fiche, puis A15.1 (premier outil de consultation spatiale).
+## Checkpoint GDE-L09.0 (20.12.2026)
+
+- Branche locale `claude/project-thread-gde-l09-0` sur `main@465f026c`, livrée en `git format-patch`. Documentaire et garde : `GDE-L09-0-SOURCES.md`, `GDE-L09-0-SOURCES.tsv`, `scripts/validation/gde-l09-0-sources.test.mjs`, ligne `test:scripts`.
+- Prochaine action : L09 (après L04) active d'abord les familles raccordées (situation, topographie, ensoleillement et ombres, superposition). Les modules G1 non raccordés demandent une route avant toute activation.
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 

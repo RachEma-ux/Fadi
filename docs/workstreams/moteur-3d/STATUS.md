@@ -38,6 +38,9 @@ Mis à jour : 2026-12-21 (UTC).
 ## A9, visionneuse Planche : garder (20.12.2026)
 
 - **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
+## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Fiche](GDE-L09-0-SOURCES.md) et [table](GDE-L09-0-SOURCES.tsv) relevées sur `main@465f026c` : 11 producteurs raccordés, 3 testés non raccordés, 6 blocages qualifiés, 8 imports génériques, 8 indisponibles. Comble l'écart GDE-07 de l'audit GDE-L00 (`6b296557`). **Vérifié localement** : garde `gde-l09-0-sources` 5/5. **Non vérifié** : aucune activation de gabarit (lot L09, après L04).
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 
