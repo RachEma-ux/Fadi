@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -8,6 +8,13 @@ Mis à jour : 2026-12-06 (UTC).
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
+  `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).
+  5 lignes recettées par un test vert (A02, A11, C02, T02, T05), 135 en blocage qualifié sur une liste fermée de
+  motifs ; aucun taux de parité ; parité ArchiMap **non évaluée** (INT-10). Garde `v01-matrice.test.mjs` raccordée à
+  `test:scripts`. **Vérifié localement** : typecheck, Vitest geodata-model 482/482, web GeoData 318/318.
+  **Non vérifié localement** : 14 fichiers API sur base (refusés hors cible), recettes Chromium. **V01 reste ouvert.**
 
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.

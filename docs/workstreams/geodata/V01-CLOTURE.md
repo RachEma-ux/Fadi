@@ -1,0 +1,50 @@
+# V01 — Validation de la parité ArchiMap / ArchiMap parity validation
+
+**Base / Baseline** : `main@cc22d74c` (20 décembre 2026). Référence d'exigences : [matrice G01](G01-MATRICE-CONFORMITE.tsv) (140 identifiants, audit à `743dbb78`). Lot documentaire et de contrôle : aucun changement de produit, de schéma, de données, de catalogue ni de workflow CI.
+
+Le plan (§4, voie C) demande, pour V01, que chaque exigence soit « recettée ou en blocage qualifié ». La [matrice de clôture](V01-MATRICE-CLOTURE.tsv) reprend les 140 identifiants de G01, dans le même ordre, avec le lot du plan qui les porte, un verdict, une preuve et un constat. **Aucun taux de parité n'est publié.** La parité avec ArchiMap reste **non évaluée** sur toutes les lignes : l'inventaire authentifié d'ArchiMap n'a pas été consulté (porte INT-10). La matrice ne peut donc pas être « close » au sens du plan, et V01 reste ouvert.
+
+## Règle de verdict
+
+- **recettée** : au moins un test du dépôt, joué et vert à `cc22d74c`, asserte l'essentiel de la recette de la ligne. Les limites qui restent sont écrites dans le constat.
+- **blocage qualifié** : tous les autres cas, avec un seul motif tiré de la liste fermée ci-dessous. Une preuve citée qui n'a pas été jouée ici est notée comme telle, jamais comme verte.
+
+| Motif | Sens | Lignes |
+|---|---|---:|
+| `SOURCE_DROIT` | Source, droit ou qualification externe requis (G02, G08, G12, G13, G15, G16, G23, G24 rendent un blocage motivé) | 52 |
+| `LOT_NON_LIVRE` | Lot du plan non fusionné sur main : G11, G14, G18, G21, G22 | 32 |
+| `REEMPLOI_NON_RACCORDE` | Capacité présente hors GeoData (Planche, Studio, Atelier), raccord non livré | 16 |
+| `RECETTE_NAVIGATEUR_NON_JOUEE` | Preuve par recette Chromium (`apps/web/e2e/geodata*.mjs`), non jouée pour ce lot | 12 |
+| `RECETTE_BASE_NON_JOUEE` | Preuve par test API sur PostGIS jetable, refusé sans base (`TARGET_REQUIRED`) | 8 |
+| `TEST_PROPRE_ABSENT` | Fonction présente, aucun test n'asserte la recette entière | 10 |
+| `FONCTION_ABSENTE` | Aucune fonction GeoData identifiée | 5 |
+| **Recettées** | A02, A11, C02, T02, T05 | 5 |
+| **Total** | | **140** |
+
+Les cinq lignes recettées ne valent pas parité : elles disent seulement que la recette décrite par G01 est assertée par un test vert à ce SHA.
+
+## Portes transversales rejouées à `cc22d74c`
+
+| ID | Constat à ce SHA | État |
+|---|---|---|
+| INT-01 | `independance.test.ts` (web, 13 verts) et `geodata-independance.test.ts` (API, 4 verts), `check-module-deps` vert dans le typecheck. | Recettée |
+| INT-02 | `carte/etat-moteur.test.ts` vert (8) ; navigation sans WebGL non rejouée sous Chromium. | Blocage : recette navigateur non jouée |
+| INT-03 | `reference-site.test.ts` (6) et coordonnées étiquetées verts ; aucune transformation qualifiée, la conversion reste refusée. | Blocage : source ou qualification externe |
+| INT-04 | Analyses G08 à G16 testées en blocage motivé ; aucun étalon scientifique publié. | Blocage : source ou qualification externe |
+| INT-05 | Ordonnanceur Studio inchangé, non raccordé à GeoData. | Blocage : réemploi non raccordé |
+| INT-06 | Reprise et quotas G03 testés en transport simulé (15 verts) ; pas de base ni de navigateur ici. | Blocage : recette base non jouée |
+| INT-07 | G10 place les ancres de contexte (23 verts) ; G14 non livré, pas de mesure de trame. | Blocage : lot non livré |
+| INT-08 | Aucune nouvelle mesure de performance GeoData (relève de V03). | Blocage : lot non livré (V03) |
+| INT-09 | Recette `geodata-diagramme-p118.mjs` non jouée ; V02 dépend de S04 et P01. | Blocage : recette navigateur non jouée |
+| INT-10 | Inventaire ArchiMap authentifié non consulté. | Blocage : source ou droit externe |
+| INT-11 | `npm run typecheck` complet vert ; Vitest geodata-model 482/482, web GeoData 318/318, API GeoData 330 verts hors 14 fichiers sur base. CI et préproduction non attestées ici. | Blocage : recette base non jouée |
+
+## Garde
+
+`scripts/validation/v01-matrice.test.mjs`, raccordé à `npm run test:scripts`, refuse : un identifiant ajouté, retiré ou déplacé par rapport à G01 ; un verdict ou un motif hors liste ; une ligne recettée sans test existant ; un chemin de preuve introuvable ; un pourcentage ; une parité ArchiMap autre que « non évaluée ».
+
+## Suite
+
+Lever les blocages se fait lot par lot, et non dans V01 : livrer G11, G14, G18, G21 et G22 ; jouer les recettes Chromium et les tests sur base de la tête intégrée ; qualifier les sources (G02) ; consulter l'inventaire ArchiMap par accès légitime. V01 sera rejoué ensuite sur la même règle.
+
+**English summary.** V01 re-audits the 140 G01 requirements at `main@cc22d74c`. Five are accepted by a green test that asserts their acceptance check (A02, A11, C02, T02, T05). The other 135 carry exactly one qualified blocker from a closed list: external source or rights, plan lot not merged (G11, G14, G18, G21, G22), reuse not wired, browser or database acceptance not run here, missing dedicated test, or missing function. No parity rate is published. Parity with ArchiMap stays unevaluated because the authenticated inventory was not consulted (INT-10), so V01 remains open. A `node --test` guard wired into `test:scripts` keeps the matrix aligned with G01 and its closed lists.

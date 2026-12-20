@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -46,6 +46,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La maquette jointe a l’empreinte validée.
   Le [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md) indique les écarts constatés et la portée des preuves locales.
 
+- V01 (20 décembre 2026) : matrice de clôture `V01-MATRICE-CLOTURE.tsv` et note `V01-CLOTURE.md` sur `cc22d74c`.
+  5 exigences recettées, 135 blocages qualifiés, parité ArchiMap non évaluée. Prochaine action : rejouer V01 après
+  G11, G14, G18, G21, G22, les recettes Chromium et sur base de la tête intégrée, et l'inventaire ArchiMap légitime.
 - Lots G00+G01 (audit de périmètre, matrice de conformité), G05+G07 (couches filtrées par rangement, saisie de repère
   sans conversion inventée, tampon ponctuel indicatif) et G09 (topographie 2D : version publiée, unité verticale, preuve
   de couverture, contrôle du profil) livrés par Dot (#692, 6 décembre 2026), intégrés sur
