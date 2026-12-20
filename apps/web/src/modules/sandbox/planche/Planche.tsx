@@ -910,6 +910,8 @@ import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
+import { figerDossierConsultation } from "@parcours/sandbox-planche-model";
+import type { ChoixDossier } from "./planche-c3-consultation";
 import { PanneauConsultations } from "./panneau-consultations";
 import { PanneauFonds, reduireFond } from "./panneau-fonds";
 import { ECHELLES_UNITE, PanneauReferences, type UniteReference } from "./panneau-references";
@@ -8685,6 +8687,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
    * Liens de consultation (cas 4 du catalogue, étape 7d) : copie figée de la Planche, lue sans compte par son lien ;
    * le dessin n'est jamais modifié par le lien. Liste relue à l'ouverture du panneau.
    */
+  const [dossierC3, setDossierC3] = useState<ChoixDossier>({nom:"",rubriques:[]});
   const [liensConsultation, setLiensConsultation] = useState<readonly LienConsultation[]>([]);
   const [liensCharges, setLiensCharges] = useState(false);
   const [lienChoisiEtat, setLienChoisi] = useState<string | null>(null);
@@ -8712,9 +8715,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (!disponibiliteCommandeConsultation(id).disponible) return;
     setPanneau("consultations");
     if (id === "creer-lien") {
+      const copie = figerDossierConsultation(hist.present.modele, { revision: crypto.randomUUID(), rubriques: dossierC3.rubriques });
+      if (!copie) return setErreurLien(t("planche.consultation.erreur.serveur"));
       setEnvoiLien(true);
       setErreurLien(null);
-      void creerLien({ nom: nomCourant, modele: hist.present.modele, echeance: echeanceLien || null, mesure: mesureLien })
+      void creerLien({ nom: dossierC3.nom.trim() || nomCourant, modele: copie, echeance: echeanceLien || null, mesure: mesureLien })
         .then((l) => {
           setLiensConsultation((x) => [l, ...x]);
           setLienChoisi(l.jeton);
@@ -18800,6 +18805,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             )}
             {panneau === "consultations" && (
               <PanneauConsultations
+                dossier={{ modele: hist.present.modele, choix:dossierC3, changer:setDossierC3, lecture:readOnly, appliquer:modele=>{
+                  const message = t("planche.consultation.rattacher");
+                  if (!readOnly) operer(message, () => ({ modele, message }));
+                } }}
                 liens={liensConsultation}
                 charge={liensCharges}
                 choisi={lienChoisi}
