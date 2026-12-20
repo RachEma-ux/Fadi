@@ -18,7 +18,7 @@ vi.mock("../lib/atelier-refexterne.js", () => ({ controlerRattachements: vi.fn()
 
 import express from "express";
 import request from "supertest";
-import { STUDIO_CONTRACT, studioExporterBcf, studioLireBcf, studioSujetsBcf } from "@parcours/atelier-model";
+import { STUDIO_CONTRACT, studioExporterBcf, studioGuidBcf, studioIfcGuid, studioLireBcf, studioSujetsBcf } from "@parcours/atelier-model";
 import { studioRouter } from "./studio.js";
 import { initialiserProjet, type Acteur } from "../testing/studio-base-simulee.js";
 import { bcfCompresse } from "../testing/bcf-compresse.js";
@@ -129,6 +129,33 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     const relu = await studioLireBcf(new Uint8Array(exp.body as Buffer));
     expect(relu.sujets).toHaveLength(2);
   });
+  it("LOD-5 Studio (base simulée) : lien BCF persisté, réexport identique, refus de la révision différente", async () => {
+    const revision = await commande([BOITE]);
+    const guid = studioGuidBcf("lod5-sujet"), guidVue = studioGuidBcf("lod5-vue");
+    const vue = { guid: guidVue, composants: [studioIfcGuid("s|v|b1")], camera: {
+      type: "perspective" as const, position: { x: 4, y: 3, z: 1 }, direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 50,
+    } };
+    function fichier(rev: string, sujet: string) {
+      return Buffer.from(studioExporterBcf(studioSujetsBcf([{
+        issueId: sujet, guidOrigine: sujet, titre: "Point de coordination", description: "Boîte témoin", statut: "Open",
+        categorie: "coordination", gravite: null, creeLe: "2026-10-25T08:00:00.000Z", auteur: "a@x", responsable: null, objets: [], journal: [], vue,
+        provenance: { sujet, vue: guidVue, source: { flux: "studio", projet: "p", etude: "s", variante: "v", revision: rev } },
+      }]), { id: "p", nom: "Projet" })).toString("base64");
+    }
+    const imp = await ok("post", `${V}/observations/bcf`, { fichierBase64: fichier(revision, guid) });
+    const id = imp["crees"][0]["observationId"];
+    const lue = await ok("get", `${V}/observations/${id}`);
+    expect(lue["bcfRefs"][0]).toMatchObject({ guid, liaison: { version: 1, vue, provenance: { source: { revision } }, inconnus: [] } });
+    const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+    const relu = await studioLireBcf(new Uint8Array(exp.body as Buffer));
+    expect(relu.sujets[0]).toMatchObject({ guid, vue, provenance: { source: { revision } } });
+    expect((await ok("post", `${V}/observations/bcf`, { fichierBase64: fichier(revision, guid) }))["crees"]).toEqual([]);
+    const ailleurs = await ok("post", `${V}/observations/bcf`, { fichierBase64: fichier("autre-revision", studioGuidBcf("autre")) });
+    expect(ailleurs["avertissements"].join()).toContain("révision différente");
+    const nonLie = await ok("get", `${V}/observations/${ailleurs["crees"][0]["observationId"]}`);
+    expect(nonLie["bcfRefs"][0]["liaison"]).toMatchObject({ motif: "revision_differente", inconnus: vue.composants });
+  });
+
   it("IF-010 [+] API : un .bcfzip aux entrées DEFLATE (zlib.deflateRawSync) est importé, jamais refusé « bcf_illisible »", async () => {
     const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: Buffer.from(await bcfCompresse("Compresse")).toString("base64") });
     expect(r["crees"]).toHaveLength(1);
