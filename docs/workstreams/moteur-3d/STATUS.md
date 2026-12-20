@@ -9,6 +9,11 @@ Mis à jour : 2026-12-20 (UTC).
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
+## Voie A · Contrats géométriques v1.0, préalable d'A14 (20.12.2026)
+
+- [`CONTRATS-GEOMETRIQUES.md`](CONTRATS-GEOMETRIQUES.md) : repère et unités, tolérances, entrées qualifiées, sortie éditable, reproductibilité, révision et engagement, refus, frontière du noyau 3D, appel par paquet ; chaque règle cite sa source. Adopté par le coordinateur (20.12, 22 h 34). Document seul (D1).
+- Preuves : relecture de `main@465f026c` et de la branche F18 `@bd087866` ; `node scripts/check-continuity.mjs`. Aucun code modifié.
+- Écart E1 corrigé sur la sous-branche F18 ; A14.1 et A14.2 livrés sur la même sous-branche (`74ea3d1e`) ; A14 clos à sa fusion ; A14.3 au backlog.
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 

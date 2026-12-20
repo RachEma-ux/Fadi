@@ -2,6 +2,8 @@
 
 ## À faire
 
+- [ ] A14.3 — Appel d'un schéma paramétrique enregistré par un paquet métier, au moyen d'une commande du protocole des extensions. **Nouvelle API du protocole des extensions, décision à prendre.** Sans attribution (coordinateur, 20.12.2026). Contrat : [CG v1.0](CONTRATS-GEOMETRIQUES.md), CG-9.
+
 - [ ] MOTEUR_3D-04 — Création commune du moteur WebGL2 / WebGPU avec repli déclaré. (Issue #558)
 - [ ] MOTEUR_3D-05 — Extraire le lecteur de scène de `scene3d.ts` ; `Scene3D` le compose. (Issue #558)
 - [ ] MOTEUR_3D-06 — Parcours guidé par le défilement, lecture seule, sur le lecteur. (Issue #558)
