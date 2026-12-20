@@ -504,7 +504,7 @@ describe("Studio : caractérisation du découpage (sorties identiques à la base
    */
   const AJOUTS_PAQUET = [
     "SCHEMA_BOITE:object", "SCHEMA_PRISME:object", "SCHEMA_SOLIDE:object", "STUDIO_FRAME_SOLIDES:string", "STUDIO_LIMITES_SOLIDES:object",
-    "aireProfil:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "profilLocal:function",
+    "aireProfil:function", "atelierIfcProduitsBcf:function", "cotesSolide:function", "couperStudio:function", "empriseSolide:function", "profilLocal:function",
     "studioIfcProduitsBcf:function", "studioMaillageSolide:function", "studioQuantitesSolides:function",
     "studioResoudreLienBcf:function", "studioSolideVers3d:function", "studioVolumeSolide:function", "validerSolide:function",
   ];

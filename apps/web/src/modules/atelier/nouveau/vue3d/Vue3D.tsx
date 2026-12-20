@@ -6,7 +6,7 @@
  */
 import type { Vector3 } from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
+import { atelierIfcProduitsBcf, guidStable, type SourceBcfAtelier, planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
@@ -15,6 +15,7 @@ export interface PropsVue3D {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
+  contexteBcf?: () => { source: SourceBcfAtelier; etat: ModeleAtelier } | undefined;
   onCommandes: (commandes: Commande[], label: string) => void;
   /** Références externes : traits dans le repère du projet, par niveau (DA-05-11). */
   externes?: readonly { niveauId: string; traits: readonly { a: { x: number; y: number }; b: { x: number; y: number } }[]; decalage?: number }[];
@@ -130,7 +131,7 @@ function avecValeur(o: OccurrenceQuelconque, cle: "hauteur" | "epaisseur", v: nu
 
 const SANS_EXTERNES: NonNullable<PropsVue3D["externes"]> = [];
 
-export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNES }: PropsVue3D) {
+export function Vue3D({ etat, ui, readOnly, onCommandes, contexteBcf, externes = SANS_EXTERNES }: PropsVue3D) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const conteneur = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
@@ -306,7 +307,9 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
     const nom = nomVue.trim();
     if (!s || !nom) return;
     const existante = enregistrees.find((x) => x.nom === nom);
-    onCommandes([{ type: "vue3d.enregistrer", params: { ...(existante ? { id: existante.id } : {}), nom, camera: s.pointDeVue(), vue: options.vue, presentation: options.presentation, coupeHorizontale: options.coupeHorizontale, positionCoupe: options.positionCoupe, aretes: options.aretes, niveauId: ui.niveauId, ...(options.boiteCoupe ? { boiteCoupe: options.boiteCoupe } : {}), ...(annotations.length ? { annotations } : {}) } }], `${existante ? "Mettre à jour" : "Enregistrer"} la vue 3D « ${nom} »`);
+    const c = contexteBcf?.();
+    const objets = c ? ui.selection.filter(id => c.etat.objets[id] !== undefined).slice(0, 500) : [];
+    onCommandes([{ type: "vue3d.enregistrer", params: { ...(existante ? { id: existante.id } : {}), nom, camera: s.pointDeVue(), ...(c && objets.length ? { liaisonBcf: { source: c.source, objets } } : {}), vue: options.vue, presentation: options.presentation, coupeHorizontale: options.coupeHorizontale, positionCoupe: options.positionCoupe, aretes: options.aretes, niveauId: ui.niveauId, ...(options.boiteCoupe ? { boiteCoupe: options.boiteCoupe } : {}), ...(annotations.length ? { annotations } : {}) } }], `${existante ? "Mettre à jour" : "Enregistrer"} la vue 3D « ${nom} »`);
     setNomVue("");
   };
 
@@ -315,7 +318,21 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
     try {
       const octets = new Uint8Array(await f.arrayBuffer());
       const inflate = async (brut: Uint8Array) => new Uint8Array(await new Response(new Blob([brut as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
-      const { vues, avertissements } = importerBcf(await lireZip(octets, inflate));
+      const fichiers = await lireZip(octets, inflate);
+      const c = contexteBcf?.();
+      const preuves = c ? [{ source: c.source, produits: atelierIfcProduitsBcf(c.etat, {
+        projet: { id: c.source.projet, nom: c.source.projet, code: c.source.projet }, revision: c.source.revision, horodatage: new Date(0).toISOString(),
+      }) }] : [];
+      const { vues: lues, avertissements } = importerBcf(fichiers, 10, preuves);
+      const enPlace = new Set(vues3D(c?.etat ?? etat).flatMap(v => v.params.liaisonBcf?.importee ? [v.params.liaisonBcf.importee.sujet]
+        : c ? [guidStable(`vue3d|${c.source.projet}|${v.id}`)] : []));
+      const vues = lues.filter(v => {
+        const guid = v.liaisonBcf?.importee?.sujet;
+        if (!guid) return true;
+        if (enPlace.has(guid)) return false;
+        enPlace.add(guid);
+        return true;
+      });
       if (!vues.length) {
         etatUi.set({ aide: `BCF : aucun sujet repris.${avertissements.length ? ` ${avertissements.join(" ")}` : ""}` });
         return;
@@ -325,7 +342,7 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
         let nom = v.nom;
         for (let k = 2; pris.has(nom); k++) nom = `${v.nom.slice(0, 110)} (${k})`;
         pris.add(nom);
-        return { type: "vue3d.enregistrer", params: { nom, camera: v.camera, niveauId: null, ...(v.annotations.length ? { annotations: v.annotations } : {}) } };
+        return { type: "vue3d.enregistrer", params: { nom, camera: v.camera, niveauId: null, ...(v.liaisonBcf ? { liaisonBcf: v.liaisonBcf } : {}), ...(v.annotations.length ? { annotations: v.annotations } : {}) } };
       });
       onCommandes(commandes, `Importer ${vues.length} vue(s) 3D depuis ${f.name}`);
       etatUi.set({ aide: `BCF : ${vues.length} vue(s) 3D importée(s) (repère local du projet).${avertissements.length ? ` ${avertissements.join(" ")}` : ""}` });

@@ -8,7 +8,7 @@ export type BcfCamera = { position: BcfPoint; direction: BcfPoint; haut: BcfPoin
   ({ type: "perspective"; champ: number } | { type: "orthogonale"; echelle: number });
 export interface BcfVueLiee { guid: string; camera: BcfCamera; composants: string[] }
 export type BcfRevision = { flux: "studio"; projet: string; etude: string; variante: string; revision: string } |
-  { flux: "atelier"; projet: string; revision: number };
+  { flux: "atelier"; projet: string; revision: number; modele?: string };
 export interface BcfProvenance { sujet: string; vue: string; source: BcfRevision; cible?: BcfPoint }
 
 export const blocBcf = (s: string, balise: string) =>
@@ -42,13 +42,13 @@ export function bcfProvenances(raw: string | undefined): ReadonlyMap<string, Bcf
       const id = (x: unknown): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
       if (typeof l?.sujet !== "string" || !GUID_BCF.test(l.sujet) || typeof l.vue !== "string" || !GUID_BCF.test(l.vue)
         || !s || !id(s.projet) || !(s.flux === "studio" ? id(s.etude) && id(s.variante) && id(s.revision)
-          : s.flux === "atelier" && Number.isSafeInteger(s.revision) && s.revision >= 0)
+          : s.flux === "atelier" && Number.isSafeInteger(s.revision) && s.revision >= 0 && (s.modele === undefined || id(s.modele)))
         || (l.cible !== undefined && !point(l.cible))) continue;
       const k = cle(l.sujet, l.vue);
       if (out.has(k)) return new Map();
       out.set(k, { sujet: l.sujet.toLowerCase(), vue: l.vue.toLowerCase(), source: s.flux === "studio"
         ? { flux: s.flux, projet: s.projet, etude: s.etude, variante: s.variante, revision: s.revision }
-        : { flux: s.flux, projet: s.projet, revision: s.revision }, ...(l.cible ? { cible: { x: l.cible.x, y: l.cible.y, z: l.cible.z } } : {}) });
+        : { flux: s.flux, projet: s.projet, revision: s.revision, ...(s.modele ? { modele: s.modele } : {}) }, ...(l.cible ? { cible: { x: l.cible.x, y: l.cible.y, z: l.cible.z } } : {}) });
     }
   } catch { return new Map(); }
   return out;

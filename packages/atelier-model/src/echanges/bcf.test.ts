@@ -2,6 +2,8 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "../commandes/index.js";
 import { vues3D } from "../commandes/vues3d.js";
+import { m, pt } from "../unites.js";
+import { atelierIfcProduitsBcf, exporterIfc } from "./ifc.js";
 import { modeleVide } from "../modele.js";
 import { crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
 
@@ -90,5 +92,51 @@ describe("échange BCF 2.1 (D-097, DA-17-16)", () => {
     expect(vues[0]!.annotations).toEqual([{ texte: "Déplacer la gaine", position: { x: 0, y: 0, z: 10 } }]);
     expect(avertissements.join(" | ")).toMatch(/orthogonale.*Components|Components.*orthogonale/s);
     expect(avertissements.join(" | ")).toMatch(/Sans vue.*point de vue absent/);
+  });
+});
+
+describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => {
+  const source = { flux: "atelier" as const, projet: "p1", modele: "incarnation1", revision: 12 };
+  const pos = { x: 2, y: -3, z: 5 }, cible = { x: 0, y: 0, z: 0 };
+  const base = () => appliquerLot(modeleVide(), lot([
+    { type: "niveau.creer", params: { id: "n", nom: "R", elevation: 0, hauteur: 3 } },
+    { type: "mur.tracer", params: { id: "mur", nom: "Mur", niveauId: "n", a: pt(1, 1), b: pt(3, 1), epaisseur: m(0.2), hauteur: m(3) } },
+    { type: "vue3d.enregistrer", params: { id: "v1", nom: "Vue mur", camera: { position: pos, cible }, liaisonBcf: { source, objets: ["mur"] } } },
+  ])).etat;
+
+  it("relit le GlobalId IFC exact, préserve le sujet et la cible après sauvegarde d'une vue importée", async () => {
+    const e = base();
+    const opt = { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage };
+    const ifc = exporterIfc(e, opt).contenu;
+    const g = /IFCWALL\('([^']+)'/.exec(ifc)?.[1];
+    const produits = atelierIfcProduitsBcf(e, opt);
+    expect(produits.get("mur")).toBe(g);
+    const preuves = [{ source, produits }];
+    const f = await lireZip(zipStocke(exporterBcf(e, { ...options, preuves }).fichiers));
+    const repris = importerBcf(f, 10, preuves);
+    expect(repris.avertissements).toEqual([]);
+    expect(repris.vues[0]).toMatchObject({ camera: { position: pos, cible }, liaisonBcf: { objets: ["mur"], source,
+      importee: { sujet: guidStable("vue3d|p1|v1"), vue: { composants: [g] } } } });
+    const r = appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: {
+      nom: repris.vues[0]!.nom, camera: repris.vues[0]!.camera, liaisonBcf: repris.vues[0]!.liaisonBcf,
+    } }], "r-bcf")).etat;
+    const relu = importerBcf(exporterBcf(r, { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(relu.liaisonBcf).toEqual(repris.vues[0]!.liaisonBcf);
+    expect(relu.camera.cible).toEqual(cible);
+  });
+  it("révision absente, différente ou incarnation différente : garde la vue et ne rattache rien", () => {
+    const e = base();
+    const produits = atelierIfcProduitsBcf(e, { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage });
+    const r = exporterBcf(e, { ...options, preuves: [{ source, produits }] }).fichiers;
+    for (const preuves of [[], [{ source: { ...source, revision: 13 }, produits }], [{ source: { ...source, modele: "autre" }, produits }]]) {
+      const lu = importerBcf(r, 10, preuves);
+      expect(lu.vues[0]!.liaisonBcf).toMatchObject({ objets: [] });
+      expect(lu.vues[0]!.liaisonBcf?.source).toBeUndefined();
+      expect(lu.avertissements.join()).toContain("liaison IFC non résolue");
+    }
+    const inconnu = importerBcf(r, 10, [{ source, produits: new Map() }]);
+    expect(inconnu.vues[0]!.liaisonBcf).toMatchObject({ objets: [], source });
+    expect(inconnu.avertissements.join()).toContain("objet IFC inconnu");
+    expect(exporterBcf(e, options).fichiers.map(f => f.nom)).not.toContain("fadi/bcf-revisions.json");
   });
 });
