@@ -227,7 +227,12 @@ export interface RegistreSourcesRecu {
   niveauxPreuve: { code: string; libelle: string }[];
   domaines: { code: string; nom: string }[];
   familles: { code: string; domaine: string; nom: string }[];
-  sousFamilles: { code: string; famille: string; nom: string }[];
+  sousFamilles: {
+    code: string; famille: string; nom: string;
+    exemples?: string | null; limite_specifique?: string | null; qualification?: string | null;
+    disponibilite?: string | null; action?: string | null;
+    pistes?: { source_id: string; ordre: number }[];
+  }[];
   total: number; sources: SourceRegistreRecue[];
 }
 export interface FournisseursRecus {
@@ -238,7 +243,7 @@ export interface FournisseursRecus {
   }[] }[];
 }
 export interface ProjectionsSourceRecues {
-  regroupements: { registreRevision: string } | null;
+  regroupements: { revision?: string; registreRevision: string } | null;
   references?: { id: string; natures: { code: string | null; provenance: string }[] }[];
   metier?: {
     statut: string | null;
