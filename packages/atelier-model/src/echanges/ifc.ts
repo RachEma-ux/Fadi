@@ -52,7 +52,7 @@ import { PREUVE_MUR_Q02, signatureMurQ02 } from "../import/qualification-murs.js
 
 import { relireLiensIfcAtelier, type DemandeLienIfc, type ObjetLienIfc, type RelectureLienIfc } from "./liens-ifc.js";
 
-import { qualifierEspacesPieces, qualifierPoteaux, type EspacesPiecesQualifies, type PoteauQualifie, type SectionPoteauAttestee } from "./qualification-ifc.js";
+import { qualifierEspacesPieces, qualifierPoteaux, qualifierToitures, type EspacesPiecesQualifies, type PoteauQualifie, type SectionPoteauAttestee, type ToitureQualifiee } from "./qualification-ifc.js";
 
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
@@ -153,6 +153,7 @@ export interface RapportEchange {
   /** Qualification LOD, distincte de l’inventaire des représentations historiques. */
   poteauxQualifies?: PoteauQualifie[];
   espacesPiecesQualifies?: EspacesPiecesQualifies;
+  toituresQualifiees?: ToitureQualifiee[];
 }
 
 type MotifExportNoyau = MotifNoyauAscenseur | "membre-ifc-absent" | "ouverture-ifc-non-resolue";
@@ -1353,6 +1354,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
         etat, contenu, cleProjet, options.revision, (cle) => guidIfc(`${cleProjet}|${cle}`), options.sectionsPoteauxAttestees ?? [],
       ) } : {}),
       ...(objets.some((o) => o.classe === "espace" || o.classe === "piece") ? { espacesPiecesQualifies: qualifierEspacesPieces(etat) } : {}),
+      ...(objets.some((o) => o.classe === "toiture") ? { toituresQualifiees: qualifierToitures(etat, contenu, (cle) => guidIfc(`${cleProjet}|${cle}`)) } : {}),
     },
   };
 }

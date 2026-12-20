@@ -200,3 +200,16 @@ it("Q09 · conserve les deux populations de P.118, sans volume suppléé", () =>
   expect(qualification?.rapprochements.flatMap((r) => r.piecesIds)).toHaveLength(74);
   expect(qualification?.rapprochements.every((r) => r.volumeM3 === null)).toBe(true);
 });
+
+it("Q10 · conserve les deux toitures de P.118 sans créer une trémie à partir d'un anneau", () => {
+  const { modele } = importerModeleNatif(JEU);
+  const avant = JSON.stringify(modele);
+  const { rapport, contenu } = exporterIfc(modele, {
+    projet: { id: "temoin", code: "Q10", nom: "Témoin" }, revision: 1, horodatage: "2026-12-20T00:00:00Z",
+  });
+  expect(rapport.toituresQualifiees).toHaveLength(2);
+  expect(contenu.match(/=IFCROOF\(/g)).toHaveLength(2);
+  expect(contenu).not.toContain("'Trémie du noyau'");
+  expect(rapport.toituresQualifiees?.every((t) => t.anneaux.every((a) => a.fonction === null))).toBe(true);
+  expect(JSON.stringify(modele)).toBe(avant);
+});
