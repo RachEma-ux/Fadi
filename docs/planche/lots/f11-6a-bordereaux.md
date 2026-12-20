@@ -1,0 +1,14 @@
+# F11.6a — Bordereaux de chiffrage de la Planche
+
+Premier lot visé dans GitHub #692 (7876340385). API seulement : ni affectations, ni calcul, ni panneau, ni comparaison de variantes, ni nouvel export de chiffrage dans cette tranche.
+
+## Contrat côté projet
+
+Base : `/projects/:projectId/sandbox/chiffrage/bordereaux`, sous le routeur d'authentification et de support existant. Les réponses ne sont pas stockées en cache partagé.
+
+- `POST /?date=AAAA-MM-JJ&devise=XXX` : droit **modify**, validation initiale puis relecture des droits sous transaction et verrou projet. Corps brut `Content-Type: text/csv`, UTF‑8 (BOM accepté), non compressé, 1 Mio et 2 000 lignes de prix maximum. Entête exact `code;libellé;unité;prix_unitaire;source`. Une date civile explicite et un code devise déclaré de trois caractères majuscules requis. Le code devise est une déclaration, non une validation de parité ou un taux de change. Prix fini non négatif en notation décimale, point ou virgule ; au plus 30 chiffres avant et 12 après le séparateur, reçus sans arrondi. Codes exacts et uniques, aucune déduction d'unité ou de source.
+- `201 { bordereau }` donne révision opaque publique en chaîne, date, devise, empreinte de l'original, nombre de lignes et instant d'import. Révisions croissantes selon l'ordre transactionnel des imports du même projet, non numérotées sans trous. `GET /` sert les 50 plus récentes ; passer `?avant=<curseur>` si la réponse en donne un. `GET /:revision` retourne aussi les prix qualifiés, dans l'ordre du fichier, décimaux en chaînes. Droit **read** sur les deux lectures.
+- `GET /:revision/original` : droit **export**. Téléchargement de l'original exact, sans réécriture ni normalisation des octets. Ce document fournisseur n'est pas le CSV calculé de 6c ; son contenu est celui de l'importateur et peut contenir du texte interprété comme formule par un tableur.
+- Codes stables : `400 invalid_input` pour métadonnées ou curseur, `415 format_csv_requis` si type/encodage du transport refusé, `413 bordereau_invalide` si dépassement d'octets, `422 bordereau_invalide` si qualification refusée, avec motif et si possible ligne (enregistrement logique, en-tête = 1) et champ. Le droit du projet détermine 401/403/404/423 avant l'import.
+
+Le SQL crée deux tables dédiées. Octets, SHA‑256, date et devise sont figés. Les lignes bornées et immuables sont insérées dans la même transaction ; aucune révision partielle ne peut être validée. Les suppressions directes sont refusées et la cascade de suppression du projet reste autorisée. La migration est **provisoirement nommée 0055** ; le numéro doit être attribué et vérifié par l'intégration, sans modifier la base de départ gelée. Comme dans les autres fichiers projet, la sauvegarde SQL contient les révisions ; leur transfert par une archive applicative de projet ne fait pas partie de 6a.

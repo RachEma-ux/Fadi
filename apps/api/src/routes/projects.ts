@@ -38,6 +38,7 @@ import { historyRouter } from "./history.js";
 import { studioRouter } from "./studio.js";
 import { tempsReelRouter } from "./temps-reel.js";
 import { sessionsDessinRouter } from "./sessions-dessin.js";
+import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { lockProject } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";
@@ -239,6 +240,7 @@ projectsRouter.use("/:projectId/steps", parcoursStepsRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);
+projectsRouter.use("/:projectId/sandbox/chiffrage/bordereaux", sandboxChiffrageBordereauxRouter);
 // Temps réel (Issue #283) : sessions en direct sur le Studio ; 404 sans le drapeau FADI_TEMPS_REEL.
 projectsRouter.use("/:projectId/temps-reel", tempsReelRouter);
 projectsRouter.use("/:projectId/sessions-dessin", sessionsDessinRouter);
