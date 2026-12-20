@@ -16,7 +16,7 @@ import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { applyStudioCommands, STUDIO_CONTRACT, studioElementsModifies, StudioValidationError, type StudioEnvelope } from "@parcours/atelier-model";
 import {
-  STUDIO_EXTENSION_MCP, studioEvaluerExtension, studioOutilsRegistrePourAgents,
+  STUDIO_EXTENSION_MCP, emprisesStudioPourAgent, studioEvaluerExtension, studioOutilsRegistrePourAgents,
   type StudioContexteConfianceExtension, type StudioGestionnairesMcp, type StudioPermissionExtension, type StudioResultatOutilMcp,
 } from "@parcours/atelier-model/studio-agents";
 import { db } from "../db/client.js";
@@ -250,6 +250,11 @@ export function gestionnairesMcp(ctx: ContexteAgent, env: NodeJS.ProcessEnv = pr
         case "studio_lire_variante": return resultat(async () => {
           const c = await readStudioContext(db, { projectId: ctx.projectId, studyId: String(args["studyId"]), variantId: String(args["variantId"]) }, ctx.userId, args["revisionId"] === undefined ? undefined : String(args["revisionId"]));
           return { study: c.study, variant: c.variant, revision: c.revision, canWrite: c.canWrite, archived: c.archived };
+        });
+        case "studio_emprises": return resultat(async () => {
+          const c = await readStudioContext(db, { projectId: ctx.projectId, studyId: String(args["studyId"]), variantId: String(args["variantId"]) }, ctx.userId, args["revisionId"] === undefined ? undefined : String(args["revisionId"]));
+          const objets = Array.isArray(args["objets"]) ? (args["objets"] as unknown[]).map(String) : undefined;
+          return { study: c.study, variant: c.variant, revisionId: c.revision.id, source: "revision_enregistree", ...emprisesStudioPourAgent(c.revision.document, objets) };
         });
         case "studio_outils": return resultat(async () => ({ contrat: STUDIO_CONTRACT, outils: studioOutilsRegistrePourAgents() }));
         case "studio_proposer_commandes": return resultat(() => proposerCommandes(ctx, args));

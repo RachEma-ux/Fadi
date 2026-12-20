@@ -18,13 +18,13 @@ F23.2 à F23.5 (lecture, propositions, scripts, Blender, catalogue) sont fusionn
 
 ## Cartographie
 
-La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 10 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 5 pour Studio (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
+La table complète est dans [`A15-CARTOGRAPHIE.tsv`](A15-CARTOGRAPHIE.tsv) : une ligne par outil MCP déclaré dans le code, soit 10 pour la Planche (9 en A15.0, `planche_emprises` ajouté en A15.1) (`packages/sandbox-planche-model/src/agents-mcp.ts`, route `/mcp/planche`) et 6 pour Studio (5 en A15.0, `studio_emprises` ajouté en A15.2) (`packages/atelier-model/src/studio/agents/mcp.ts`, route `/mcp/studio`). Chaque ligne donne le niveau, l'accord humain, la trace, l'aperçu, les refus, le fichier du code, un test qui le prouve et un constat. Le constat dit si ce test a été joué pour ce lot.
 
 Niveaux (liste fermée, d'après MISSION-DOT-FADI ligne 12) : `consultation`, `consultation-sur-accord`, `proposition`, `simulation`, `validation`, `ecriture`.
 
 | Niveau | Planche | Studio |
 |---|---|---|
-| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_outils`, `studio_etat_proposition` |
+| consultation | `planche_lister`, `planche_lire`, `planche_quantites`, `planche_emprises` (A15.1), `planche_catalogue`, `planche_proposition_etat` | `studio_lister_etudes`, `studio_lire_variante`, `studio_emprises` (A15.2), `studio_outils`, `studio_etat_proposition` |
 | consultation-sur-accord | `planche_selection`, `planche_capture` | — |
 | proposition | `planche_proposer`, `planche_proposer_script` | `studio_proposer_commandes` |
 | simulation | aucun outil propre : l'exécution à blanc (`simulerPropositionAgent`) se fait dans `planche_proposer`, avant dépôt | aucun outil propre |
@@ -47,7 +47,7 @@ Le noyau offre des fonctions spatiales pures ou proches : `picking.ts` (`tablePi
 
 | ID | Manque | Constat |
 |---|---|---|
-| M1 | Aucune consultation spatiale pour l'agent (**levé en partie par A15.1** : emprises) | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
+| M1 | Aucune consultation spatiale pour l'agent (**levé en partie par A15.1 et A15.2** : emprises Planche et Studio) | Les outils lisent le dessin (Planche) ou le document (Studio), pas de positions, d'emprises, de points de vue ni de trajets calculés par le noyau 3D. |
 | M2 | Pas d'outil de simulation séparé | La simulation n'existe que dans le dépôt d'une proposition Planche. Studio n'a pas d'exécution à blanc côté agent. |
 | M3 | Aperçu visuel de la proposition | L'aperçu est un bilan chiffré. Une image n'est possible que par `planche_capture`, avec l'accord de la personne, et montre la vue courante, pas la proposition. |
 | M4 | Annotation `destructiveHint` incohérente (**levé par A15.1** : `true` partout) | `planche_proposer` et `planche_proposer_script` : `false` ; `studio_proposer_commandes` : `true`. Aucune des deux n'écrit sans accord. |
@@ -70,6 +70,15 @@ Décisions du coordinateur, conformes aux recommandations : **D1** un outil Plan
 - Boîte Agents : ligne de journal « a lu les emprises de … » (FR, EN).
 - Exigences du concept V3 (ext. 12) pour ce nouvel outil : **exécution traçable** (journal, version, empreinte), **prévisualisation** sans objet (lecture seule), **refus** (hors portée, liste invalide, budget).
 
+## A15.2 — consultation spatiale côté Studio (20 décembre 2026)
+
+Plan visé par le coordinateur, empilé sur A15.1, mêmes décisions D2 et D3 : calcul serveur sur la révision enregistrée, ni pont navigateur, ni simulation, ni aperçu image.
+
+- `packages/atelier-model/src/studio/agents/emprises.ts` : `emprisesStudioPourAgent` (pur). Chaque famille passe par la fonction géométrique déjà livrée qui l'interprète : `studioShapeBoundPoints` (formes), `studioTextBox` (textes), `studioPointsInsertion` (insertions de blocs), `geometrieMur` (murs, cotes `base` à `base + height`), `geometrieEchelle` (échelles), `empriseStructurelle` et `cotesStructurelles` (poteaux, poutres, dalles), `studioBoiteEnglobante` (solides libres et exacts). Les cotes linéaires prennent leurs deux points mesurés. Les ouvertures, surfaces libres, subdivisions, cotes de faces, graphismes, occurrences et éléments non natifs répondent `non_evalue` avec leur motif : aucune emprise n'est inventée. Au plus 200 objets, le reste compté.
+- `mcp.ts` : outil `studio_emprises` (`studyId`, `variantId`, `revisionId` facultatif, `objets` facultatif de 1 à 200 identifiants), lecture seule, permission existante `lire-variante`, liste contrôlée avant le gestionnaire.
+- `apps/api/src/lib/studio-agents.ts` : lecture par `readStudioContext`, mêmes droits que `studio_lire_variante` ; réponse avec `revisionId`, unité `m`, plan (x, y) commun aux repères `local-2d` et `local-3d` comme le cadrage de la planche 2D, z en `local-3d` ; journal `outil.appeler` existant.
+- Exigences du concept V3 (ext. 12) pour cet outil : **exécution traçable** (journal, révision rendue), **prévisualisation** sans objet (lecture seule), **refus** (permission, liste invalide, révision introuvable).
+
 ## Garde
 
 `scripts/validation/a15-cartographie.test.mjs`, raccordé à `npm run test:scripts`, refuse : un outil déclaré dans le code sans ligne, ou une ligne sans outil ; un niveau hors liste ; une consultation dont l'outil n'est pas en lecture seule dans le code, ou une proposition qui l'est ; une proposition sans accord humain ; une colonne vide ; un fichier de preuve introuvable ; un intitulé de test absent de son fichier.
@@ -81,6 +90,7 @@ Décisions du coordinateur, conformes aux recommandations : **D1** un outil Plan
 - Vitest `apps/web` : `moteur-3d` `picking`, `cameras`, `navigation-immersive`, `terrain-multiechelle`, 4 fichiers, 23 tests verts.
 - A15.1 : Vitest `agents-emprises` et `agents-mcp` (16 verts), API à base simulée `sandbox-agents-emprises` et `sandbox-agents-quantites` (7 verts).
 - `node --test scripts/validation/a15-cartographie.test.mjs` : 4 verts. Trois mutations (niveau faux, ligne retirée, intitulé de test altéré) rendent chacune 1 échec.
-- **Non joués** : `apps/api/src/routes/sandbox-agents.test.ts` et `studio-agents.test.ts` (PostGIS requis), recettes Chromium `planche-agents-*.mjs` et `studio-lot-f.mjs`. Les lignes qui les citent le disent dans leur constat.
+- A15.2 : Vitest `atelier-model` `studio/agents` (`emprises.test.ts` et `agents.test.ts`, 19 verts) ; API `routes/studio-agents.test.ts` sur base simulée en mémoire (16 verts, dont 2 pour `studio_emprises`). Correction d'A15.0 : cette suite ne demande pas PostGIS, elle est jouée ici.
+- **Non joués** : `apps/api/src/routes/sandbox-agents.test.ts` (PostGIS requis), recettes Chromium `planche-agents-*.mjs` et `studio-lot-f.mjs`. Les lignes qui les citent le disent dans leur constat.
 
-**English summary.** A15.0 maps every MCP agent tool on `main@497478f6` (9 Planche, 5 Studio) to a closed set of levels: consultation, consultation on consent, proposal, simulation, validation, write. No agent tool writes. Every proposal needs the person's decision. Both servers already meet the three proofs of the 3D Engine V3 concept, extension 12: traceable execution (journals), preview (dry run or proposal preview) and refusal of unauthorized operations. Agents cannot reach the 3D kernel. The listed gaps (M1 to M5) and four decisions gate A15.1. A `node --test` guard keeps the map aligned with the code.
+**English summary.** A15.0 maps every MCP agent tool on `main@497478f6` (9 Planche, 5 Studio) to a closed set of levels: consultation, consultation on consent, proposal, simulation, validation, write. No agent tool writes. Every proposal needs the person's decision. Both servers already meet the three proofs of the 3D Engine V3 concept, extension 12: traceable execution (journals), preview (dry run or proposal preview) and refusal of unauthorized operations. Agents cannot reach the 3D kernel. The listed gaps (M1 to M5) and four decisions gate A15.1. A `node --test` guard keeps the map aligned with the code. A15.2 adds the read-only Studio tool `studio_emprises`: per-object extents in metres computed server-side on a recorded revision, using only the geometry functions already shipped; families without one answer `non_evalue` with a reason.
