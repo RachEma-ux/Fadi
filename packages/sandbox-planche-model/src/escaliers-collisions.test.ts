@@ -3,7 +3,7 @@ import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { controlerCollisionEscalier } from "./escaliers-collisions.js";
-import { ajouterRectangle, contexte, copier, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, volume } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, deplacer, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, volume } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -252,10 +252,17 @@ describe("Coques imbriquées de l’obstacle", () => {
     });
   });
 
-  it("refuse une coque qui traverse la paroi de la cavité", () => {
+  it.each([
+    { cas: "traverse", decalage: 0 },
+    { cas: "touche", decalage: -.3 },
+  ])("distingue une coque qui $cas la paroi de la cavité d’une orientation incohérente", ({ decalage }) => {
     const { id,obstacle,creux,boite } = temoin();
     const coupe = boite(creux,v3(5.2,-.1,2),.6,.2,.4);
-    expect(controlerCollisionEscalier(coupe.modele,id,obstacle)).toMatchObject({ erreur: "non-evaluee" });
+    const modele = decalage ? deplacer(coupe.modele,coupe.faces,v3(decalage,0,0),{ dans: obstacle }).modele : coupe.modele;
+    expect(estSolide(modele,obstacle)).toBe(true);
+    expect(controlerCollisionEscalier(modele,id,obstacle)).toMatchObject({
+      ok: false, erreur: "non-evaluee", motif: "contact ou intersection entre coques",
+    });
   });
 
   it("détecte la matière réintroduite dans la cavité au deuxième niveau", () => {
