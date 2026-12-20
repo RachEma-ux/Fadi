@@ -26,23 +26,61 @@
       "fiche": "docs/geodata/sources/copernicus-dem-mar-altitude.json",
       "edition": "Copernicus DEM GLO-90 (COG AWS Open Data), lu le 2026-10-25",
       "periode": "Acquisitions TanDEM-X 2011–2015",
-      "preuve_documentaire": "La fiche d'édition déclare les huit droits autorisés et l'attribution DLR, Airbus et ESA. La revue SU-2 du 5 décembre 2026 porte sur WorldDEM-30 et demande une lecture de la licence GLO-90 distincte.",
+      "preuve_documentaire": "Le GLO-90 d'origine diffusé par le canal AWS relève de la licence COP-DEM-GLO-90-F. L'altitude Fadi moyennée à 0,01° et la pente calculée à partir de cette grille sont deux produits adaptés au sens de l'article 6(b). Les deux fiches archivées déclarent les huit droits autorisés et portent un crédit abrégé. Les métadonnées des deux GeoTIFF archivés ne contiennent pas les mentions intégrales des articles 6(b) et 6(c).",
       "source_canal": "https://github.com/awslabs/open-data-registry/blob/6d5510eb8c5c5a9595015e8c04a7bec9f6c52ad3/datasets/copernicus-dem.yaml",
       "constat_canal": "Consulté le 7 décembre 2026. Le catalogue publié par AWS identifie le GLO-90 et le compartiment copernicus-dem-90m comme disponibles gratuitement au public sous les termes de la licence Copernicus. Le catalogue renvoie à cette licence pour ses conditions.",
       "renvois_primaires": [
         "https://github.com/eu-cdse/documentation/blob/a55a485f67b905a08bd30457e821887be22c813a/APIs/SentinelHub/Data/DEM.qmd#L36-L44",
         "https://github.com/eu-cdse/eometadatatool/blob/a3e88af56f5beae176562ee5c132efa4f6e889a1/eometadatatool/stac/copdem-cog/template/collection_copdem_cog_90.json#L234-L240"
       ],
-      "constat_renvois": "Consultés le 7 décembre 2026. La documentation CDSE identifie la licence COP-DEM-GLO-90-F de WorldDEM-90 et renvoie à la page 15 de l'annexe ESA du 31 octobre 2022. Le catalogue STAC CDSE de la collection GLO-90 renvoie à l'avis juridique Copernicus DEM de juin 2025. Les deux PDF restent à lire pour qualifier les clauses par usage.",
-      "preuve_manquante": "Texte primaire GLO-90 pour cette édition et son canal de diffusion. Les tentatives HTTPS depuis le poste Cloud vers les références publiques ont reçu HTTP 403 au tunnel.",
+      "constat_renvois": "La documentation CDSE identifie la licence COP-DEM-GLO-90-F et renvoie à la page 15 de l'annexe ESA du 31 octobre 2022. Le catalogue STAC CDSE de la collection GLO-90 renvoie à l'avis juridique Copernicus DEM publié en juin 2025. La licence GLO-90 y figure aux pages 19 à 21. Les articles 4 et 6 se trouvent à la page 20.",
+      "licence_glo90": {
+        "reference": "COP-DEM-GLO-90-F Global 90m Full, Free & Open",
+        "source": "https://dataspace.copernicus.eu/sites/default/files/media/files/2025-06/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf#page=19",
+        "copie_consultee": "https://raw.githubusercontent.com/seichris/open-bike-computer/c84f51bec1dec84d946f0f81d3271ed3a6a7180f/docs/licenses/copernicus_contributing_mission_data_access_v2_cop_dem_licenses.pdf",
+        "sha256_copie_consultee": "bb4a01dcd7f61acefa81c9ccd76af975e12096158169acf0d7b5c44c26c8701f",
+        "article_4": "Droits d'usage non exclusifs de reproduction, de distribution, de communication au public, et d'adaptation, de modification et de combinaison avec d'autres données et informations. L'article 3 précise leur portée mondiale et sans limite de durée. L'article 5 précise leur gratuité.",
+        "article_6a": "Lors de la distribution ou de la communication au public des données d'origine, informer le public de la source avec la mention prescrite.",
+        "mention_donnees_originales": "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.",
+        "article_6b": "Lorsque les données ont été adaptées ou modifiées, fournir la mention prescrite pour les données adaptées.",
+        "mention_donnees_adaptees": "produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved",
+        "article_6c": "En cas de distribution ou de communication au public, données modifiées ou non, informer les destinataires de l'absence de responsabilité des organismes visés. Insérer la phrase prescrite ou sa traduction dans une licence, un avertissement juridique ou une notice couvrant la diffusion.",
+        "avis_non_responsabilite": "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM™-90",
+        "article_6d": "Éviter de donner au public l'impression d'un aval officiel de l'activité de l'utilisateur par le fournisseur, le concédant ou les autres entités chargées du programme ou de la fourniture de données et d'informations Copernicus.",
+        "article_6e": "Si un destinataire reçoit le droit de distribuer ou de communiquer les données au public, données modifiées ou non, le soumettre aux mêmes obligations."
+      },
+      "produits_versionnes": [
+        {
+          "source": "copernicus-dem-mar-altitude",
+          "fiche_archivee": "docs/geodata/sources/copernicus-dem-mar-altitude.json",
+          "adaptation": "Altitude du modèle numérique de surface Copernicus GLO-90, moyennée par cellule sur la grille Fadi à 0,01°."
+        },
+        {
+          "source": "copernicus-dem-mar-pente",
+          "fiche_archivee": "docs/geodata/sources/copernicus-dem-mar-pente.json",
+          "adaptation": "Pente en degrés calculée par Fadi par différences centrées sur l'altitude GLO-90 moyennée à 0,01°. C'est un résultat lissé par la grille."
+        }
+      ],
+      "application_par_version": {
+        "decision": "https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874974151",
+        "versions_publiees": "Les versions déjà publiées restent immuables et aucune n'est republiée. Les cartes et analyses épinglées gardent leur version, les sorties déjà produites gardent leurs mentions. Le repère facultatif « antérieure à GLO-90 » est documentaire et ne modifie ni les données ni les métadonnées publiées.",
+        "nouvelles_versions": "Appliquer cette mise en œuvre aux seules nouvelles versions d'altitude et de pente. Consigner la source Copernicus GLO-90, le traitement Fadi, l'identifiant et l'empreinte de chaque version. Associer à chacune la licence COP-DEM-GLO-90-F et la mention intégrale de l'article 6(b) pour données adaptées.",
+        "fiche_et_rendu": "Pour chaque nouvelle version effectivement utilisée, présenter sa mention 6(b) dans sa fiche et dans le crédit visible du rendu qui diffuse les données. Vérifier le volet Site lorsqu'il reprend cette grille.",
+        "sorties": "Rattacher chaque sortie à la version qu'elle diffuse. Pour les nouvelles versions, porter la mention 6(b) dans la fiche HTML de sources, le PNG et l'impression correspondants, ainsi que dans toute diffusion de fichier autonome. Lors d'une distribution ou d'une communication au public, joindre pour cette version l'avis 6(c) dans une licence, un avertissement juridique ou une notice couvrant la diffusion."
+      },
+      "preuve_manquante": "Sur un banc autorisé, relever l'identifiant et l'empreinte des versions effectivement servies et vérifier leur couverture et leur aptitude par usage. Vérifier la mention 6(b) dans la fiche, le rendu et les sorties des nouvelles versions et l'avis 6(c) lors de leur distribution ou communication au public. Vérifier qu'une version déjà publiée conserve ses données, sa fiche et ses sorties, sans republication.",
       "origine": "MNS de 90 m nominal comprenant le bâti et la végétation.",
       "livraison": "Grille Fadi à 0,01° (environ 1,1 km), moyenne par cellule.",
       "aptitude_parcelle": "Grille inadaptée à l'altimétrie parcellaire. Le profil et le calcul à cette échelle demandent une source adaptée.",
-      "non_qualifie": "Droits spécifiques à GLO-90 et couverture effective sur le banc. Une lecture de l'emprise SU-4 ne suffit pas à connaître la présence de cellules valides au site.",
+      "non_qualifie": "Conformité des mentions et couverture effective sur le banc. Une lecture de l'emprise SU-4 ne suffit pas à connaître la présence de cellules valides au site.",
       "fichiers_verifies": [
         {
           "chemin": "docs/geodata/sources/donnees/copernicus-dem-mar-altitude.tif",
           "sha256": "23c459c7891f0cf3b35cd9577876f948e33ecdb630de70d92c6e8e992c88d0e7"
+        },
+        {
+          "chemin": "docs/geodata/sources/donnees/copernicus-dem-mar-pente.tif",
+          "sha256": "92c932b515af1159b9f799964bf47064437ebc7e7931b51a2f216134ae38e052"
         }
       ]
     },
