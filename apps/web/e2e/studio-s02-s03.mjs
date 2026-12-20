@@ -94,6 +94,9 @@ async function intercepter(context, appels, verdicts) {
     if (pathname === "/notifications") return json({ seenAt: null, items: [] });
     if (pathname === "/notifications/invitations") return json({ invitations: [], emailVerified: true });
     if (pathname === "/health") return json({ ok: true });
+    // La liste des dossiers lue par l'en-tête de la page projet : une réponse 404 déclenchait des relances
+    // différées de React Query qui pouvaient partir après la navigation vers Studio 05 (recette intermittente).
+    if (pathname === "/projects") return json([fixtureProjet(projetA), fixtureProjet(projetB)]);
 
     for (const projet of [projetA, projetB]) {
       const racine = `/projects/${projet}`;
