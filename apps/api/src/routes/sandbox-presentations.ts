@@ -114,14 +114,22 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
 sandboxPresentationsRouter.post("/:jeton/audience", async (req, res) => {
   const audience = (req.body as Record<string, unknown> | undefined)?.["audience"];
   if (!audienceValide(audience)) return void res.status(400).json({ error: "invalid_input", message: "Audience : « moi » ou « organisations ».", champs: ["audience"] });
-  const r = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM sandbox_presentations WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE}`, [String(req.params["jeton"]), req.user!.id]);
-  if ((r.rows[0]?.n ?? 0) === 0) return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
-  if (audience === "organisations" && (await organisationsDe(req.user!.id)) === 0) return void res.status(409).json(SANS_ORGANISATION);
+  const jeton = String(req.params["jeton"]);
+  // L'organisation est contrôlée d'abord ; la mise à jour est un seul UPDATE … RETURNING, refusé par sa condition
+  // quand l'audience « organisations » n'a aucune organisation derrière elle.
+  const permise = audience !== "organisations" || (await organisationsDe(req.user!.id)) > 0;
   const u = await pool.query<LignePresentation>(
-    `UPDATE sandbox_presentations SET audience = $3, audience_choisie_le = now() WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE} RETURNING ${COLONNES}`,
-    [String(req.params["jeton"]), req.user!.id, audience],
+    `UPDATE sandbox_presentations SET audience = $3, audience_choisie_le = now()
+      WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE} AND $4::boolean RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, audience, permise],
   );
-  if (!u.rows[0]) return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
+  if (!u.rows[0]) {
+    // Ordre des refus inchangé : présentation absente (404) avant l'organisation manquante (409). Cette lecture n'a
+    // lieu que sur le chemin du refus.
+    const r = permise ? null : await pool.query(`SELECT 1 FROM sandbox_presentations WHERE jeton = $1 AND proprietaire_id = $2 AND ${ACTIVE}`, [jeton, req.user!.id]);
+    if (r?.rows.length) return void res.status(409).json(SANS_ORGANISATION);
+    return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
+  }
   res.json({ presentation: presentation(u.rows[0]) });
 });
 

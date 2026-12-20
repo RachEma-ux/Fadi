@@ -114,6 +114,8 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     expect((await b.client.get(`/presentation/api/${jeton}`)).status).toBe(404);
     // Un autre compte ne change pas l'audience ; restreindre est effectif à l'appel suivant.
     expect((await b.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "moi" })).status).toBe(404);
+    // Ordre des refus : une présentation d'autrui reste introuvable (404) avant tout contrôle d'organisation (409).
+    expect((await b.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "organisations" })).status).toBe(404);
     expect((await a.client.post(`/sandbox/presentations/${ouverte}/audience`).send({ audience: "moi" })).body.presentation.audience).toBe("moi");
     const r = await b.client.get(`/presentation/api/${ouverte}`);
     expect(r.status).toBe(404);
