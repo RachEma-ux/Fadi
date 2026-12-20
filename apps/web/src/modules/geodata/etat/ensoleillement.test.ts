@@ -91,3 +91,12 @@ describe("G11 · qualification du bilan", () => {
       .toMatchObject({ valeur: { duree: diagnostic, diagnostics: [diagnostic], courbes: [ref] } });
   });
 });
+
+it("refuse la preuve polaire contredite par un milieu à +12 degrés", () => {
+  const calcul: SoleilSite["calcul"] = { ...lecture.calcul, position: (_, h) => h !== 12 ? pas(0, 1, "nuit").position :
+    { etat: "evaluee", valeur: { soleil: { hauteur: 12, azimut: 180 }, mode: "utc", decalageMinutes: 0,
+      visibilite: { etat: "evaluee", valeur: "visible" } } } };
+  const nuitPolaire = { ...journee, methode: "témoin", verifiee: true };
+  expect(bilanSoleil(lieu, { ...lecture, heure: 0, calcul, nuitPolaire }))
+    .toMatchObject({ valeur: { controle: null, duree: { motif: "position-incoherente" } } });
+});

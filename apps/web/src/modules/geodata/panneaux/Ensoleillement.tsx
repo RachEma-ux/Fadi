@@ -32,6 +32,11 @@ function horaire(h: number) {
 }
 const date = (a: number, m: number, j: number) => [deux(j), deux(m), a].join("/");
 const etats = { visible: "Visible", masque: "Masqué", nuit: "Nuit" };
+function InstantDefaut({ instant: i }: { instant: { annee: number; mois: number; jour: number; heure?: number } }) {
+  return <strong><span translate="no">{date(i.annee, i.mois, i.jour)}</span>{" "}
+    {typeof i.heure === "number" && Number.isFinite(i.heure) && i.heure >= 0 && i.heure <= 24
+      ? <span translate="no">{horaire(i.heure)}</span> : <span>Heure indisponible</span>}</strong>;
+}
 function Manque({ motif }: { motif: string }) {
   return <p className="gd-etat"><IconeTabler nom="alert-circle" /> <span>Non évaluée</span><br />
     <span>{motifs[motif] ?? "Données insuffisantes."}</span></p>;
@@ -79,15 +84,18 @@ function Lecture({ lieu, soleil }: Props) {
     {extrait.map(e => e.position.etat === "non-evaluee" && <div key={e.heure}>
       <span translate="no">{date(jour.annee, jour.mois, jour.jour)} {horaire(e.heure)}</span>
       <Manque motif={e.position.motif} /></div>)}
-    {erreur && !diagnostics.length && <Manque motif={erreur} />}
+    {erreur && !diagnostics.length && <div>
+      <InstantDefaut instant={erreur.instant ?? jour} /><Manque motif={erreur.motif} />
+    </div>}
     {[...courbes].sort((a, b) => Number(selection(b)) - Number(selection(a))).map(c =>
       <div key={date(jour.annee, c.mois, c.jour)}>
-        <strong translate="no">{date(jour.annee, c.mois, c.jour)}</strong>
+        {c.points.length || (selection(c) && controle) ? <strong translate="no">{date(jour.annee, c.mois, c.jour)}</strong>
+          : <InstantDefaut instant={{ annee: jour.annee, mois: c.mois, jour: c.jour }} />}
         {c.points.length ? <Table lignes={c.points.map(p => ({ ...p, etat: p.masque ? etats.masque : etats.visible }))} />
           : selection(c) && controle ? <p>Nuit polaire vérifiée</p> : <Manque motif="jour-non-verifie" />}
       </div>)}
     {diagnostics.map(({ instant: i, motif }) => <div key={date(i.annee, i.mois, i.jour)}>
-      <strong translate="no">{date(i.annee, i.mois, i.jour)} {horaire(i.heure)}</strong><Manque motif={motif} />
+      <InstantDefaut instant={i} /><Manque motif={motif} />
     </div>)}
     <h4><IconeTabler nom="shadow" /> Visibilité</h4>
     {position.etat === "non-evaluee" ? <Manque motif={position.motif} /> :

@@ -114,7 +114,7 @@ type Diagnostic = Absence & { instant: DateSite & { heure: number } };
 type Point = { heure: number; hauteur: number; azimut: number; masque: boolean };
 type Courbe = { mois: number; jour: number; points: readonly Point[] };
 type Courbes = Evaluation<{ courses: readonly Courbe[]; indisponibles?: readonly Diagnostic[] }> &
-  { indisponibles?: readonly Diagnostic[] };
+  { indisponibles?: readonly Diagnostic[]; instant?: Diagnostic["instant"] };
 
 export interface SoleilSite {
   calcul: {
@@ -161,25 +161,30 @@ export function bilanSoleil(lieu: Coordonnees, entree?: SoleilSite) {
     }
   }
   const valide = periode && memeJour(periode) && periode.annee === jour.annee && periodeValide(periode) && memeLieu(periode, { ...periode, ...lieu });
-  const controle = valide && !diagnostic && nuitPolaire?.verifiee === true && nuitPolaire.methode.trim()
+  const preuve = valide && !diagnostic && nuitPolaire?.verifiee === true && nuitPolaire.methode.trim()
     && memeLieu(periode, nuitPolaire) && nuitPolaire.debutUtc === periode.debutUtc && nuitPolaire.finUtc === periode.finUtc
     && !courbes.some(c => memeJour(c) && c.points.length) && !extrait.some(e => e.position.etat === "evaluee")
     && position.etat === "evaluee" && position.valeur.soleil.hauteur <= 0 ? nuitPolaire : null;
+  let milieuDiurne = false;
   function auMilieu(i: SoleilSite["intervalles"][number]): PasSolaire {
     const instantUtc = i.debutUtc + (i.finUtc - i.debutUtc) / 2;
     const p = calcul.position(jour, i.heure);
+    if (p.etat === "evaluee" && p.valeur.soleil.hauteur > 0) milieuDiurne = true;
     const civil = Date.UTC(jour.annee, jour.mois - 1, jour.jour) + Math.round(i.heure * 3_600_000);
     const incoherent = p.etat === "evaluee" && p.valeur.decalageMinutes !== null
       && civil - p.valeur.decalageMinutes * 60_000 !== instantUtc;
     return { ...lieu, debutUtc: i.debutUtc, finUtc: i.finUtc, instantUtc,
       position: incoherent ? absence("instant-incoherent") : p };
   }
-  const duree = !valide ? absence("periode-invalide") : diagnostic ?? (controle
+  const milieux = valide ? entree.intervalles.map(auMilieu) : [];
+  const controle = milieuDiurne ? null : preuve;
+  const duree = !valide ? absence("periode-invalide") : preuve && milieuDiurne ? absence("position-incoherente")
+    : diagnostic ?? (controle
     ? mesure({ minutes: 0, methode: controle.methode, pasMaxMinutes: null })
     : resultat.etat === "non-evaluee" ? absence(resultat.motif)
-    : dureeAuSoleil(periode, entree.intervalles.map(auMilieu)));
+    : dureeAuSoleil(periode, milieux));
   const irradiation = !entree.irradiation ? absence("source-absente")
     : valide ? irradiationPeriode(periode, entree.irradiation) : absence("periode-invalide");
   return mesure({ jour, heure, position, courbes, diagnostics, extrait, controle, duree, irradiation, periode, pasMinutes,
-    erreur: resultat.etat === "non-evaluee" ? resultat.motif : null });
+    erreur: resultat.etat === "non-evaluee" ? resultat : null });
 }

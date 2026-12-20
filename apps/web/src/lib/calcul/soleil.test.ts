@@ -145,3 +145,28 @@ describe("B9-d · singularités solaires", () => {
     expect(estMasque(couvert, 0, 10)).toBe(false);
   });
 });
+
+describe("B9-e · alignement relatif des masques", () => {
+  it.each([1, 1e-8, 1e8])("distingue le résidu décimal et une face étroite à l’échelle %s", echelle => {
+    const calcul = creerCalculSoleil(noyau, null);
+    const d = { ...jour, annee: 2026, mois: 12, jour: 21, latitude: 40, longitude: 0, horloge: { mode: "solaire" } } as const;
+    const attendu = positionSoleil({ ...d, heure: 12, decalageMinutes: null });
+    const face = (x: number, triangles: number[]) => ({ ...d, masques: { point, maillages: [{
+      positions: [0, -1, 0, x, -1.1, 1, 0, -1.2, 2].map(n => n * echelle), triangles,
+    }] } });
+    for (const indices of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+      const alignee = face(0, indices);
+      const erreur = { etat: "non-evaluee", motif: "masques-invalides" };
+      expect(calcul.position(alignee, 12)).toMatchObject({ valeur: { soleil: attendu, visibilite: erreur } });
+      expect(calcul.course(alignee)).toEqual(erreur);
+      expect(calcul.position(face(1e-8, indices), 12)).toMatchObject({ valeur: { visibilite: { etat: "evaluee" } } });
+    }
+  });
+});
+
+it("au zénith sur l’arête du plafond, la verticale ne dépend pas de l’azimut", () => {
+  const plafond = { positions: [-2, -2, 3, 2, -2, 3, 0, 2, 3], triangles: [0, 1, 2] };
+  const bord = silhouetteMasques({ x: 0, y: -2, z: 0 }, [plafond], 0);
+  for (const azimut of [0, 90, 180, 270]) expect(estMasque(bord, azimut, 90)).toBe(true);
+  expect(estMasque(bord, 180, 89)).toBe(false);
+});

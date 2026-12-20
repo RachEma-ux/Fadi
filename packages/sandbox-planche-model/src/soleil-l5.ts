@@ -281,8 +281,10 @@ export const hauteurMasque = (s: SilhouetteMasques, azimut: number): number => s
 
 /** Le soleil à (azimut vrai, hauteur) est-il caché ? Il l'est s'il tombe dans un intervalle couvert de sa tranche. */
 export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number): boolean {
+  // À la verticale, toutes les tranches désignent le même rayon, même sur une arête.
+  if (hauteur === 90) return s.intervalles.some(tranche => tranche.some(([, hi]) => hi === 90));
   const liste = s.intervalles[Math.min(s.intervalles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
-  return liste.some(([lo, hi]) => hauteur >= lo && (hauteur < hi || (hi === 90 && hauteur === 90)));
+  return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
 }
 
 export interface PointCourse {

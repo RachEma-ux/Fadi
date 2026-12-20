@@ -45,6 +45,10 @@ function verifierJour(d: JourSoleil): Absence | null {
   return null;
 }
 
+// Double aire divisée par le carré de la plus longue arête, sans unité.
+// Marge de 16 epsilon machine pour les soustractions et produits arrondis.
+const TOLERANCE_ALIGNEMENT = 16 * Number.EPSILON;
+
 function verifierMasques(m: MasquesSoleil | null): Absence | null {
   if (!m) return absence("masques-absents");
   if (![m.point.x, m.point.y, m.point.z].every(Number.isFinite)) return absence("repere-invalide");
@@ -60,7 +64,9 @@ function verifierMasques(m: MasquesSoleil | null): Absence | null {
       const ux = positions[b]! - positions[a]!, uy = positions[b + 1]! - positions[a + 1]!, uz = positions[b + 2]! - positions[a + 2]!;
       const vx = positions[c]! - positions[a]!, vy = positions[c + 1]! - positions[a + 1]!, vz = positions[c + 2]! - positions[a + 2]!;
       const doubleAire = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-      if (!Number.isFinite(doubleAire) || doubleAire === 0) return absence("masques-invalides");
+      const echelle = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(vx - ux, vy - uy, vz - uz));
+      if (!Number.isFinite(doubleAire) || !Number.isFinite(echelle) || echelle === 0
+        || doubleAire / echelle / echelle <= TOLERANCE_ALIGNEMENT) return absence("masques-invalides");
     }
   }
   return null;
