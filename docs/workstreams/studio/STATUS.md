@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+Le Portfolio se trouve dans la vue d’ensemble du Parcours après les Documents de base. La réception distingue la qualification K4 et K5. L’historique garde le numéro de version demandé et relit les preuves et les droits de chaque source. Une famille sans autorité reste non évaluée avec son motif. Une source retirée ne fournit plus ses conclusions ni son adresse.
+
+L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio est remise séparément pour l’attribution du numéro. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
+
+La recette locale `parcours-portfolio.mjs` passe ses sept scénarios Chromium avec des services synthétiques, en FR à 1 280 et 390 px et en EN à 390 px. Elle contrôle notamment le conflit et le retrait du droit d’édition. Les recettes Studio 05 et Terrain passent sur le même bundle.
+
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
 PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.
