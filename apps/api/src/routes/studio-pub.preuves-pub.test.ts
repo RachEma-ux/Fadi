@@ -204,6 +204,34 @@ describe("IF-010 — pièces justificatives et BCF (API)", () => {
     }
   });
 
+  it("LOD-5 Studio : une observation tierce H avec son point de vue V, exportée sous H, est reconnue au réimport de notre ZIP (nombre constant)", async () => {
+    const h = studioGuidBcf("tierce-h-sans-native");
+    const vue = { guid: studioGuidBcf("tierce-h-vue"), composants: [studioIfcGuid("tiers|h")], camera: {
+      type: "perspective" as const, position: { x: 4, y: 5, z: 6 }, direction: { x: 1, y: 0, z: 0 }, haut: { x: 0, y: 0, z: 1 }, champ: 45,
+    } };
+    const externe = Buffer.from(studioExporterBcf(studioSujetsBcf([{
+      issueId: "tierce", guidOrigine: h, titre: "Tierce H", description: "Projet externe", statut: "Open",
+      categorie: "coordination", gravite: null, creeLe: "2026-10-26T08:00:00.000Z", auteur: "t@x", responsable: null, objets: [], journal: [], vue,
+    }]), { id: "externe", nom: "Externe" })).toString("base64");
+    const imp = await ok("post", `${V}/observations/bcf`, { fichierBase64: externe });
+    expect(imp["crees"]).toHaveLength(1);
+    const issueId = imp["crees"][0]["issueId"];
+    const zip = async () => {
+      const exp = await appel("get", `${V}/observations/bcf`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on("data", (c: Buffer) => d.push(c)); res.on("end", () => cb(null, Buffer.concat(d))); });
+      return exp.body as Buffer;
+    };
+    const premier = studioLireBcf(new Uint8Array(await zip()));
+    expect((await premier).sujets.find((x) => x.titre === "Tierce H")?.guid).toBe(h);
+    const avant = (await premier).sujets.length;
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const r = await ok("post", `${V}/observations/bcf`, { fichierBase64: (await zip()).toString("base64") });
+      expect(r["crees"]).toEqual([]);
+      const reconnus = new Map((r["reconnus"] as { guid: string; issueId: string }[]).map((x) => [x.guid, x.issueId]));
+      expect(reconnus.get(h)).toBe(issueId);
+      expect((await studioLireBcf(new Uint8Array(await zip()))).sujets).toHaveLength(avant);
+    }
+  });
+
   it("LOD-5 Studio : collision avec une preuve de révision valide, le sujet réexporté sous GUID dérivé garde sa provenance", async () => {
     const revision = await commande([BOITE]);
     const native = await ok("post", `${V}/observations`, { body: "Native prouvée", responsableId: "editeur", gravite: "mineure", audience: "projet" });

@@ -121,10 +121,15 @@ export async function importerObservationsBcf(scope: StudioScope, actorId: strin
     // l'extérieur (revue Codex C #829, #825 7883739008).
     const notreContexte = studioContexteBcf(guidStable(`fadi-studio-projet|${scope.projectId}`), fichierSha256);
     const vuesLues = new Map(lecture.sujets.map((s) => [s.guid, s.vue?.guid ?? null]));
+    // Couple réellement exporté, même règle de collision que l'export : le GUID d'origine (H) quand aucun GUID dérivé
+    // ne le réserve, sinon le GUID dérivé (D) ; toujours avec le point de vue de la référence d'origine. La référence
+    // d'origine reste telle quelle ; seule notre identité (notre contexte) est ajoutée (revue Codex C #825 7884061356).
+    const derives = new Set(lignes.map((o) => studioGuidBcf(o.issueId)));
     const natives = contexte === notreContexte ? lignes.flatMap((o) => {
-      const guid = studioGuidBcf(o.issueId);
-      const vue = (o.refs ?? []).find((r) => r.liaison?.version === 1)?.liaison?.vue.guid ?? null;
-      return vuesLues.has(guid) && vuesLues.get(guid) === vue ? [{ issueId: o.issueId, guid, contexte }] : [];
+      const origine = (o.refs ?? []).find((r) => r.liaison?.version === 1);
+      const vue = origine?.liaison?.vue.guid ?? null;
+      const candidats = [studioGuidBcf(o.issueId), ...(origine && !derives.has(origine.guid) ? [origine.guid] : [])];
+      return candidats.filter((guid) => vuesLues.has(guid) && vuesLues.get(guid) === vue).map((guid) => ({ issueId: o.issueId, guid, contexte }));
     }) : [];
     const existantes = [...lignes.flatMap((o) => (o.refs ?? []).map((r) => ({ issueId: o.issueId, guid: r.guid, contexte: r.contexte }))), ...natives];
     // Objets connus : ceux de la révision de tête (un objet cité absent reste une référence, jamais une clôture).
