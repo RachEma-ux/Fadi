@@ -10,12 +10,14 @@ export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres", "metre-classe"] a
 export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
 export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
+type MotifQuantiteContractuelle = "surface-mur-non-qualifiee" | "orientation-incoherente";
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
   readonly libelle: string;
   readonly grandeurs: readonly GrandeurChiffrage[];
   readonly chemins: readonly (readonly string[])[];
+  readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
   /** Présent seulement pour une ligne recalculée depuis le classement de la Planche privée exacte. */
   readonly classement?: { readonly categorie: string; readonly lot: string; readonly code: string; readonly horsQuantite: boolean };
 }
@@ -28,6 +30,7 @@ export interface PosteChiffre {
   readonly unite: string; readonly quantite: string | null; readonly code: string | null;
   readonly prixUnitaire: string | null; readonly sourcePrix: string | null;
   readonly montant: string | null; readonly motif: MotifChiffrage | null;
+  readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
 }
 export interface EstimationChiffrage {
   readonly postes: readonly PosteChiffre[];
@@ -61,12 +64,15 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
       const c = l.categorie;
       // Le total évalué de l'onglet reste exactement celui du chiffrage. Les exclusions tiennent un poste distinct.
       for (const horsQuantite of [false, true]) {
-        const chemins = l.objets.filter(o => (o.quantite === null) === horsQuantite).map(o => o.chemin);
+        const objets = l.objets.filter(o => (o.quantite === null) === horsQuantite);
+        const chemins = objets.map(o => o.chemin);
+        const motifsQuantite = [...new Set(objets.flatMap(o =>
+          o.motif === "surface-mur-non-qualifiee" || o.motif === "orientation-incoherente" ? [o.motif] : []))].sort();
         if (!chemins.length) continue;
         lignes.push({
           id: `classe:${lignes.length}`, origine: "metre-classe", libelle: c.libelle,
           classement: { categorie: c.id, lot: lot.lot, code: c.codeOuvrage.trim(), horsQuantite },
-          chemins, grandeurs: [{ unite: c.unite === "u" ? "pièce" : c.unite, quantite: horsQuantite ? null : l.couverture.quantite }],
+          chemins, ...(motifsQuantite.length ? { motifsQuantite } : {}), grandeurs: [{ unite: c.unite === "u" ? "pièce" : c.unite, quantite: horsQuantite ? null : l.couverture.quantite }],
         });
       }
     }
@@ -217,7 +223,8 @@ export function chiffrer(
     }
     lots.set(a.lot, lot);
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
-      code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif };
+      code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
+      ...(motif === "quantite" && l.motifsQuantite?.length ? { motifsQuantite: l.motifsQuantite } : {}) };
   });
   return {
     postes, coefficient: facteur, sousTotal: evalues ? texte(total) : null, total: evalues ? texte(facteur ? produit(total, lire(facteur.valeur)!) : total) : null,

@@ -28,3 +28,5 @@
 
 .planche-metre-classe-puce { display: inline-block; width: .7em; height: .7em; margin-inline-end: .3em; border: 1px solid currentColor; }
 .planche-metre-classe-apercu-liste { max-height: 11rem; overflow: auto; }
+
+.planche-metre-classe-motif { display: block; }

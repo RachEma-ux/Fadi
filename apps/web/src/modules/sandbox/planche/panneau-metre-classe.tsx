@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import {
   affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, ecrireClassementMetre,
   preparerReglesMetre, supprimerCategorieMetre,
-  type ApercuReglesMetre, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type UniteMetreClasse,
+  type ApercuReglesMetre, type CategorieMetreClasse, type Contexte, type CouvertureMetreClasse, type CritereMetreClasse, type Id, type Modele, type UniteMetreClasse,
 } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -29,6 +29,7 @@ const PIC_CATEGORIES = { source: "tabler", nom: "tags", teinte: "objets" } as co
 const PIC_REGLES = { source: "tabler", nom: "filter", teinte: "objets" } as const;
 const PIC_COULEURS = { source: "tabler", nom: "palette", teinte: "objets" } as const;
 const PIC_EXPORT = { source: "tabler", nom: "file-export", teinte: "objets" } as const;
+const intituleCategorie = (c: CategorieMetreClasse) => `${c.lot} / ${c.codeOuvrage} / ${c.libelle}`;
 const nombre = (n: number) => t(n === 1 ? "planche.metre-classe.effectif-un" : "planche.metre-classe.effectif", { n: String(n) });
 const formatVue = new Intl.NumberFormat(LANGUE_INTERFACE === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 });
 const grandeur = (q: string | null, u: UniteMetreClasse) => {
@@ -106,6 +107,17 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
     return noms.join(" / ");
   };
 
+  const nomCategorie = (id: Id) => {
+    const c = d.categories.find(x => x.id === id);
+    return c ? intituleCategorie(c) : "";
+  };
+  const valeurRegle = (r: typeof d.regles[number]) => {
+    const genre = r.critere === "genre" ? GENRES.find(g => g === r.valeur) : undefined;
+    if (genre) return t(`planche.metre-classe.genre.${genre}`);
+    const nom = r.critere === "balise" ? modele.annotations?.balises[r.valeur]?.nom
+      : r.critere === "matiere" ? modele.annotations?.materiaux[r.valeur]?.nom : undefined;
+    return <span translate="no">{nom ?? r.valeur}</span>;
+  };
   const changer = (m: Modele | null) => {
     if (lecture || !m || !onModele(modele, m)) { setNote(t("planche.metre-classe.refus")); return false; }
     setNote(undefined); setApercu(null);
@@ -150,7 +162,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
       <label>{t("planche.metre-classe.categorie")}
         <select value={destination} onChange={e => setDestination(e.target.value)}>
           <option value="">{t("planche.metre-classe.choisir")}</option>
-          {d.categories.map(c => <option key={c.id} value={c.id}>{c.libelle}</option>)}
+          {d.categories.map(c => <option key={c.id} value={c.id} translate="no">{intituleCategorie(c)}</option>)}
         </select>
       </label>
       <button type="button" disabled={!destination || !selection.length} onClick={() => changer(affecterMetreClasse(modele, selection.map(id => [...chemin, id]), destination))}>{t("planche.metre-classe.affecter")}</button>
@@ -159,22 +171,22 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
     {!resultat.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <>
       {!exportable && <p role="status">{t("planche.metre-classe.vide")}</p>}
       {resultat.lots.map(l => <section key={l.lot} className="planche-metre-classe-lot">
-        <header><h3>{l.lot}</h3><ul>{l.sousTotaux.map(v => <li key={v.unite}>{grandeur(v.quantite, v.unite)} · {etatCouverture(v)}</li>)}</ul></header>
+        <header><h3 translate="no">{l.lot}</h3><ul>{l.sousTotaux.map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul></header>
         {l.lignes.map(({ categorie, objets, couverture }) => <div key={categorie.id}>
           <button type="button" className="planche-metre-classe-ligne" data-metre-classe-ligne={categorie.codeOuvrage} aria-pressed={active === categorie.id}
             disabled={!objets.length} onClick={() => selectionner(categorie.id)}>
-            <span><b>{couleurs && categorie.couleur && <i aria-hidden="true" className="planche-metre-classe-puce" style={{ backgroundColor: categorie.couleur }} />}{categorie.libelle}</b><small>{categorie.codeOuvrage}</small></span>
+            <span><b>{couleurs && categorie.couleur && <i aria-hidden="true" className="planche-metre-classe-puce" style={{ backgroundColor: categorie.couleur }} />}<span translate="no">{categorie.libelle}</span></b><small translate="no">{categorie.codeOuvrage}</small></span>
             <span>{objets.length ? grandeur(couverture.quantite, categorie.unite) : t("planche.metre-classe.sans-objet")}<small>{nombre(objets.length)}</small></span>
           </button>
           {objets.some(x => x.motif) && <p className="inspecteur-aide">{[...new Set(objets.flatMap(x => x.motif ? [x.motif] : []))]
-            .map(m => t(`planche.metre-classe.motif.${m}`)).join(" · ")}</p>}
+            .map(m => <span key={m} className="planche-metre-classe-motif">{t(`planche.metre-classe.motif.${m}`)}</span>)}</p>}
         </div>)}
       </section>)}
       <section className="planche-metre-classe-lot">
         <h3>{t("planche.metre-classe.non-classes")}</h3>
         <button type="button" className="planche-metre-classe-ligne" aria-pressed={active === NON_CLASSES}
           disabled={!resultat.nonClasses.chemins.length} onClick={() => selectionner(NON_CLASSES)}>{nombre(resultat.nonClasses.chemins.length)}</button>
-        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}>{grandeur(v.quantite, v.unite)} · {etatCouverture(v)}</li>)}</ul>
+        <ul>{resultat.nonClasses.parUnite.filter(x => x.unite !== "u").map(v => <li key={v.unite}><span>{grandeur(v.quantite, v.unite)}</span> <small>{etatCouverture(v)}</small></li>)}</ul>
       </section>
       {resultat.geometrieNue && <p className="inspecteur-aide">{t("planche.metre-classe.nue")}</p>}
       {resultat.orphelins.length > 0 && <div>
@@ -190,7 +202,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
     </>}
     {!editeur && note && <p role="status">{note}</p>}
     {editeur === "categories" && <Editeur titre={t("planche.metre-classe.categories")} fermer={fermer}>
-      <ul>{d.categories.map(c => <li key={c.id}><b>{c.libelle}</b> · {c.lot} · {c.codeOuvrage} · {c.unite}
+      <ul>{d.categories.map(c => <li key={c.id}><b translate="no">{intituleCategorie(c)}</b> <small>{c.unite}</small>
         {!lecture && <><button type="button" onClick={() => { setCategorieEditee(c.id); setRetirer(null); setNote(undefined); }}>{t("planche.metre-classe.modifier")}</button>
           <button type="button" onClick={() => { setRetirer(c.id); setNote(undefined); }}>{t("planche.metre-classe.supprimer")}</button></>}
       </li>)}</ul>
@@ -209,7 +221,7 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
       {note && <p role="status">{note}</p>}
     </Editeur>}
     {editeur === "regles" && <Editeur titre={t("planche.metre-classe.regles")} fermer={fermer}>
-      <ul>{d.regles.map(r => <li key={r.id}><b>{t(`planche.metre-classe.critere.${r.critere}`)}</b> · {r.valeur}
+      <ul>{d.regles.map(r => <li key={r.id}><b>{t(`planche.metre-classe.critere.${r.critere}`)}</b> {valeurRegle(r)}
         {!lecture && <><button type="button" onClick={() => editerRegle(r.id)}>{t("planche.metre-classe.modifier")}</button>
           <button type="button" onClick={() => changer(ecrireClassementMetre(modele, { ...d, regles: d.regles.filter(a => a.id !== r.id) }))}>{t("planche.metre-classe.supprimer")}</button></>}
       </li>)}</ul>
@@ -222,13 +234,13 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
         <label>{t("planche.metre-classe.valeur")}
           {critere === "balise" || critere === "matiere" ? <select name="valeur" key={critere} required defaultValue={rMod?.valeur ?? ""}>
             <option value="">{t("planche.metre-classe.choisir")}</option>
-            {Object.values(critere === "balise" ? modele.annotations?.balises ?? {} : modele.annotations?.materiaux ?? {}).map(x => <option key={x.id} value={x.id}>{x.nom}</option>)}
+            {Object.values(critere === "balise" ? modele.annotations?.balises ?? {} : modele.annotations?.materiaux ?? {}).map(x => <option key={x.id} value={x.id} translate="no">{x.nom}</option>)}
           </select> : critere === "genre" ? <select name="valeur" key={critere} required defaultValue={rMod?.valeur ?? ""}>
             <option value="">{t("planche.metre-classe.choisir")}</option>
             {GENRES.map(g => <option key={g} value={g}>{t(`planche.metre-classe.genre.${g}`)}</option>)}
           </select> : <input name="valeur" key={critere} required maxLength={160} defaultValue={rMod?.valeur}/>}
         </label>
-        <label>{t("planche.metre-classe.categorie")}<select name="categorie" defaultValue={rMod?.categorieId}>{d.categories.map(c => <option key={c.id} value={c.id}>{c.libelle}</option>)}</select></label>
+        <label>{t("planche.metre-classe.categorie")}<select name="categorie" defaultValue={rMod?.categorieId}>{d.categories.map(c => <option key={c.id} value={c.id} translate="no">{intituleCategorie(c)}</option>)}</select></label>
         <label><input name="active" type="checkbox" defaultChecked={rMod?.active ?? true}/>{t("planche.metre-classe.active")}</label>
         <button type="submit">{t("planche.metre-classe.enregistrer")}</button>
       </form>}
@@ -236,10 +248,10 @@ export function PanneauMetreClasse({ modele, selection, chemin, lecture, onModel
       {apercu && (!apercu.ok ? <p role="status">{t("planche.metre-classe.limite")}</p> : <div data-metre-classe-apercu>
         <p role="status">{limites ? t("planche.metre-classe.perime") : t("planche.metre-classe.apercu", { n: String(apercu.propositions.length), c: String(apercu.conflits.length) })}</p>
         {!limites && apercu.propositions.length > 0 && <ul className="planche-metre-classe-apercu-liste">
-          {apercu.propositions.map(a => <li key={JSON.stringify(a.chemin)}>{nomObjet(a.chemin)} : {d.categories.find(x => x.id === a.categorieId)?.libelle}</li>)}
+          {apercu.propositions.map(a => <li key={JSON.stringify(a.chemin)}><span translate="no">{nomObjet(a.chemin)} : {nomCategorie(a.categorieId)}</span></li>)}
         </ul>}
         {!limites && apercu.conflits.length > 0 && <ul className="planche-metre-classe-apercu-liste">
-          {apercu.conflits.map(c => <li key={JSON.stringify(c.chemin)}>{nomObjet(c.chemin)} : {c.categories.map(id => d.categories.find(x => x.id === id)?.libelle).join(" / ")}</li>)}
+          {apercu.conflits.map(c => <li key={JSON.stringify(c.chemin)}><span translate="no">{nomObjet(c.chemin)} : {c.categories.map(nomCategorie).join(" ; ")}</span></li>)}
         </ul>}
         {!lecture && <button type="button" disabled={!!limites || !apercu.propositions.length} onClick={() => {
           if (changer(confirmerReglesMetre(modele, apercu))) fermer();

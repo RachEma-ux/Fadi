@@ -42,7 +42,7 @@ type PublicationCsv = {
   readonly devise: string; readonly date: string; readonly calcul: EstimationChiffrage;
 };
 // Les champs décimaux et les champs texte restent distincts ; seul un texte pouvant être lu comme une formule est neutralisé.
-const celluleTexte = (champ: string) => /^[\s\u0000-\u001f\uFEFF]*[=+\-@＝＋－＠]/u.test(champ) || /^[\t\r\n]/.test(champ) ? "'" + champ : champ;
+export const celluleTexteCsvChiffrage = (champ: string) => /^[\s\u0000-\u001f\uFEFF]*[=+\-@＝＋－＠]/u.test(champ) || /^[\t\r\n]/.test(champ) ? "'" + champ : champ;
 const decimalCsv = (v: string | null) => v?.includes(".") ? v.replace(/0+$/, "").replace(/\.$/, "") : v;
 const ligne = (champs: readonly (string | null)[]) => champs.map(c => '"' + (c ?? "").replaceAll('"', '""') + '"').join(";");
 const entete = ["schema", "estimatif", "bordereau_revision", "bordereau_sha256", "date_source", "devise", "portee", "ordre",
@@ -53,9 +53,9 @@ export function csvChiffragePublication(x: PublicationCsv): string {
   const c = x.calcul;
   return [ligne(entete), ...c.postes.map((p, i) => ligne([
     "fadi.chiffrage/1", x.id, x.bordereau, x.empreinteBordereau, x.date, x.devise, x.portee, String(i + 1),
-    p.genre, celluleTexte(p.libelle), celluleTexte(p.lot), celluleTexte(p.unite), decimalCsv(p.quantite), p.code === null ? null : celluleTexte(p.code),
-    decimalCsv(p.prixUnitaire), p.sourcePrix === null ? null : celluleTexte(p.sourcePrix), decimalCsv(p.montant), p.motif,
-    decimalCsv(c.coefficient?.valeur ?? null), c.coefficient ? celluleTexte(c.coefficient.motif) : null,
+    p.genre, celluleTexteCsvChiffrage(p.libelle), celluleTexteCsvChiffrage(p.lot), celluleTexteCsvChiffrage(p.unite), decimalCsv(p.quantite), p.code === null ? null : celluleTexteCsvChiffrage(p.code),
+    decimalCsv(p.prixUnitaire), p.sourcePrix === null ? null : celluleTexteCsvChiffrage(p.sourcePrix), decimalCsv(p.montant), p.motifsQuantite?.length ? p.motifsQuantite.join(" / ") : p.motif,
+    decimalCsv(c.coefficient?.valeur ?? null), c.coefficient ? celluleTexteCsvChiffrage(c.coefficient.motif) : null,
     decimalCsv(c.sousTotal), decimalCsv(c.total), String(c.evalues), String(c.nombre), c.evalues === 0 ? "non_evalue" : c.evalues < c.nombre ? "partiel" : "complet",
   ]))].join("\r\n") + "\r\n";
 }

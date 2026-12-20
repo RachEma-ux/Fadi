@@ -176,7 +176,8 @@ export function supprimerCategorieMetre(m: Modele, id: Id, detacher: boolean): M
   });
 }
 
-export type MotifQuantiteClassee = "chevauchement" | "non-solide" | "grandeur-absente";
+export type MotifQuantiteClassee = "chevauchement" | "non-solide" | "grandeur-absente" |
+  "surface-mur-non-qualifiee" | "orientation-incoherente";
 export interface QuantiteMetreClasse {
   readonly chemin: readonly Id[];
   readonly unite: UniteMetreClasse;
@@ -185,12 +186,13 @@ export interface QuantiteMetreClasse {
 }
 const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
 function quantite(o: MesureOccurrenceClassee, unite: UniteMetreClasse, chevauche: boolean): QuantiteMetreClasse {
+  if (chevauche) return { chemin: o.chemin, unite, quantite: null, motif: "chevauchement" };
+  if (unite === "m²" && o.surfaceMurNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (unite === "m³" && o.orientationIncoherente) return { chemin: o.chemin, unite, quantite: null, motif: "orientation-incoherente" };
   const q = unite === "u" ? 1 : unite === "m" ? (o.aAretes ? o.aretes : null)
     : unite === "m²" ? (o.nombreFaces ? o.faces : null) : o.volume;
   const valide = q !== null && Number.isFinite(q) && q >= 0;
-  return chevauche
-    ? { chemin: o.chemin, unite, quantite: null, motif: "chevauchement" }
-    : valide ? { chemin: o.chemin, unite, quantite: q }
+  return valide ? { chemin: o.chemin, unite, quantite: q }
       : { chemin: o.chemin, unite, quantite: null, motif: unite === "m³" && o.nombreFaces > 0 && o.motifVolume ? "non-solide" : "grandeur-absente" };
 }
 
@@ -241,16 +243,20 @@ export function calculerMetreClasse(m: Modele, portee: PorteeMetre): RapportMetr
   const d = classementMetre(m);
   const categories = new Map(d.categories.map(c => [c.id, c]));
   const affectations = new Map(d.affectations.map(a => [cleChemin(a.chemin), a.categorieId]));
+  // La sélection filtre le rendu, pas les conflits du classement persistant.
+  const global = portee.portee === "tout" ? inv : inventorierOccurrencesMetrees(m, { portee: "tout" });
+  if (!global.ok) return global;
   const objets = new Map(inv.objets.map(o => [cleChemin(o.chemin), o]));
+  const objetsGlobaux = portee.portee === "tout" ? objets : new Map(global.objets.map(o => [cleChemin(o.chemin), o]));
   const enConflit = new Set<string>();
   const sousUnClasse = new Set<string>();
   const contientClasse = new Set<string>();
-  for (const [cle, o] of objets) {
+  for (const [cle, o] of objetsGlobaux) {
     const classe = affectations.has(cle);
     for (let i = 1; i < o.chemin.length; i++) {
       const parent = cleChemin(o.chemin.slice(0, i));
       if (classe) contientClasse.add(parent);
-      if (!objets.has(parent) || !affectations.has(parent)) continue;
+      if (!objetsGlobaux.has(parent) || !affectations.has(parent)) continue;
       sousUnClasse.add(cle);
       if (classe) { enConflit.add(cle); enConflit.add(parent); }
     }

@@ -13,13 +13,13 @@ const OUT = process.env.OUT ?? "atelier-captures/planche-chiffrage-classe";
 mkdirSync(OUT, { recursive: true });
 const dessin = JSON.parse(readFileSync(new URL("./donnees/planche-metres-modele.json", import.meta.url), "utf8"));
 dessin.annotations.classementMetre = {
-  version: 1, categories: [{ id: "classe-1", lot: "Structure", codeOuvrage: "STD", libelle: "Coques", unite: "m³" }],
+  version: 1, categories: [{ id: "classe-1", lot: "Bois", codeOuvrage: "Mur", libelle: "Dalle", unite: "m³" }],
   affectations: [{ chemin: ["o28"], categorieId: "classe-1" }, { chemin: ["o39"], categorieId: "classe-1" }], regles: [],
 };
 const planche = { id: "f114-chiffrage", nom: "Dessin témoin de chiffrage", version: 1, modifieLe: "2026-12-20T00:00:00Z",
   incarnation: "d0706165-f5e1-4ecc-8fa9-86886097b312", taille: 100 };
 const prix = { revision: "12", date: "2026-12-20", devise: "CHF", sha256: "a".repeat(64), prix: [
-  { code: "STD", libelle: "Prix témoin", unite: "m³", prixUnitaire: "1.15", source: "Prix témoin" },
+  { code: "Mur", libelle: "Prix témoin", unite: "m³", prixUnitaire: "1.15", source: "Prix témoin" },
 ] };
 const exact = { planche: planche.id, version: planche.version, incarnation: planche.incarnation, portee: "metre-classe" };
 const classees = lignesChiffrables(dessin, "metre-classe");
@@ -37,7 +37,7 @@ try {
   await context.addInitScript(l => localStorage.setItem("fadi.langue", l), langue);
   const page = await context.newPage(), erreurs = [];
   page.on("pageerror", e => erreurs.push(e.message));
-  let controle = 0, apercuCharge = null, publication = 0;
+  let controle = 0, apercuCharge = null, previsualisations = 0, publication = 0;
   const racine = "/projects/f114-estimation/sandbox/chiffrage";
   await page.route("**/*", route => route.abort("blockedbyclient"));
   await page.route(BASE + "/**", async route => {
@@ -57,6 +57,7 @@ try {
       return json({ lignes: classees.map(({ chemins, ...l }) => l) });
     }
     if (path === racine + "/estimatifs/apercu") {
+      previsualisations++;
       apercuCharge = r.postDataJSON();
       assert.deepEqual(apercuCharge, { ...exact, bordereau: "12", coefficient: null,
         affectations: classees.map(({ id }) => ({ id })) });
@@ -86,11 +87,21 @@ try {
   const groupes = panneau.locator("[data-chiffrage-classe]");
   await groupes.last().waitFor();
   assert.equal(await groupes.count(), 2);
+  assert.deepEqual(await groupes.locator('legend[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
+  assert.deepEqual(await groupes.locator('p > span[translate="no"]').allTextContents(), ["Bois / Mur", "Bois / Mur"]);
   assert.equal(await groupes.getByRole("checkbox").count(), 1);
   await groupes.getByRole("checkbox").check();
   await panneau.getByRole("button", { name: langue === "en" ? "Calculate preview" : "Calculer un aperçu", exact: true }).click();
-  assert.equal(controle, 1); assert.ok(apercuCharge); assert.equal(publication, 0);
-  await panneau.getByText(/138[,.]00\s*CHF/).first().waitFor();
+  const apercu = panneau.locator("[data-chiffrage-apercu]");
+  await apercu.getByText(/138[,.]00\s*CHF/).first().waitFor();
+  const partager = apercu.getByRole("button", { name: langue === "en" ? "Share this estimate" : "Partager cet estimatif", exact: true });
+  await apercu.getByRole("checkbox").waitFor();
+  assert.equal(await apercu.getByRole("checkbox").isChecked(), false);
+  assert.equal(await partager.isDisabled(), true);
+  assert.deepEqual(await apercu.locator('dt[translate="no"]').allTextContents(), ["Bois"]);
+  assert.deepEqual(await apercu.locator('strong > span[translate="no"]').allTextContents(), ["Dalle", "Dalle"]);
+  assert.equal(controle, 1); assert.equal(previsualisations, 1);
+  assert.ok(apercuCharge); assert.equal(publication, 0);
   assert.deepEqual(erreurs, []);
   await page.screenshot({ path: resolve(OUT, `${langue}-${largeur}.png`) });
   console.log(`OK ${langue} ${largeur} : lignes 120/null, IDs seuls, catégorie liée, montant 138 CHF, aucune publication.`);

@@ -90,6 +90,7 @@ interface Accumulateur {
   faces: number;
   nombreFaces: number;
   volume: number | null;
+  orientationIncoherente?: boolean;
   min: Vec3 | null;
   max: Vec3 | null;
 }
@@ -133,6 +134,29 @@ function facesFermees(c: Contexte): boolean {
   }
   for (const a of Object.values(c.aretes)) if (usages.get(cleArete(a.a, a.b)) !== 2) return false;
   return true;
+}
+
+/** Un volume classé exige deux faces différentes parcourant chaque arête en sens opposés. */
+function orientationsCoherentes(c: Contexte): boolean {
+  const usages = new Map<string, { face: Id; depart: Id; arrivee: Id; ferme: boolean }>();
+  for (const f of Object.values(c.faces)) for (const b of [f.exterieur, ...f.trous]) {
+    if (b.length < 3) return false;
+    // Le trou retranche son aire. Sa frontière induite doit avoir le sens inverse
+    // de l'extérieur, indépendamment du sens de stockage de la boucle native.
+    const inverser = b !== f.exterieur && dot(newell(b.map(id => c.sommets[id]!.position)), f.normale) > 0;
+    for (let i = 0; i < b.length; i++) {
+      const a = b[i]!, z = b[(i + 1) % b.length]!;
+      const [depart, arrivee] = inverser ? [z, a] : [a, z];
+      if (depart === arrivee) return false;
+      const cle = cleArete(depart, arrivee), usage = usages.get(cle);
+      if (!usage) usages.set(cle, { face: f.id, depart, arrivee, ferme: false });
+      else {
+        if (usage.ferme || usage.face === f.id || usage.depart !== arrivee || usage.arrivee !== depart) return false;
+        usage.ferme = true;
+      }
+    }
+  }
+  return [...usages.values()].every(usage => usage.ferme);
 }
 
 /** Volume signé des faces d'un contexte fermé, dans le repère `W`. */
@@ -179,7 +203,7 @@ function ajouterFace(a: Accumulateur, c: Contexte, f: Face, W: Matrice4): void {
 }
 
 /** Une unité par arête, face et boucle, puis une par sommet de chaque boucle (trous inclus). */
-function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre): boolean {
+function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre, classer = false): boolean {
   let present = false;
   let faces = false;
   for (const id in c.aretes) {
@@ -200,7 +224,13 @@ function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: Bu
     faces = true;
   }
   // Fermeture et volume ne repassent que sur les arêtes et les boucles déjà comptées, sans expansion.
-  if (a.volume !== null && faces) a.volume = facesFermees(c) ? a.volume + volumeFaces(c, W) : null;
+  if (a.volume !== null && faces) {
+    if (!facesFermees(c)) a.volume = null;
+    else if (classer && !orientationsCoherentes(c)) {
+      a.volume = null;
+      a.orientationIncoherente = true;
+    } else a.volume += volumeFaces(c, W);
+  }
   return present;
 }
 
@@ -228,6 +258,7 @@ function fusionner(a: Accumulateur, b: Accumulateur): void {
   a.faces += b.faces;
   a.nombreFaces += b.nombreFaces;
   a.volume = a.volume === null || b.volume === null ? null : a.volume + b.volume;
+  if (b.orientationIncoherente) a.orientationIncoherente = true;
   if (b.min) etendre(a, b.min);
   if (b.max) etendre(a, b.max);
 }
@@ -483,6 +514,8 @@ export interface MesureOccurrenceClassee extends GrandeursMetre {
   readonly matiere?: Id;
   readonly genreMetier?: string;
   readonly aAretes: boolean;
+  readonly surfaceMurNonQualifiee: boolean;
+  readonly orientationIncoherente: boolean;
 }
 export type InventaireOccurrencesMetrees =
   | { readonly ok: true; readonly objets: readonly MesureOccurrenceClassee[]; readonly geometrieNue: boolean }
@@ -511,12 +544,16 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     }
   };
 
-  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined) {
+  const murs = new Set<Id>();
+  const definitionsMurs = new Set<Id>();
+  const estMur = (o: Contexte["occurrences"][Id]) => murs.has(o.id) || definitionsMurs.has(o.definition);
+  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
     const acc = vide();
     engager(budget, 1);
     let aAretes = Object.keys(c.aretes).length > 0;
-    mesurerGeometrie(c, W, acc, budget);
+    mesurerGeometrie(c, W, acc, budget, true);
+    let surfaceMurNonQualifiee = dansMur;
     let mm: MatiereMetree;
     for (const f of Object.values(c.faces)) {
       const a = f.materiauRecto ?? matiere;
@@ -526,27 +563,29 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     // Une géométrie filaire n'autorise pas à déduire une matière de face.
     if (aAretes && acc.nombreFaces === 0) mm = "absente-ou-mixte";
     for (const o of Object.values(c.occurrences)) {
-      const enfant = occurrence(o, W, prefixe, matiere, balise);
+      const enfant = occurrence(o, W, prefixe, matiere, balise, dansMur);
       if (!enfant) continue;
       fusionner(acc, enfant.acc);
       aAretes ||= enfant.aAretes;
+      surfaceMurNonQualifiee ||= enfant.surfaceMurNonQualifiee;
       mm = joindreMatieres(mm, enfant.mm);
     }
-    return { acc, aAretes, mm };
+    return { acc, aAretes, mm, surfaceMurNonQualifiee };
   }
-  function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined) {
+  function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     engager(budget, 1);
     if (!Object.hasOwn(m.definitions, o.definition)) return null;
     const d = m.definitions[o.definition]!;
     const p = [...parent, o.id];
     const b = o.balise ?? balise;
-    const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b);
+    const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b, dansMur || estMur(o));
     const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
     // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
     const g = genres.get(o.id);
     objets.push({
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
+      surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, orientationIncoherente: !!s.acc.orientationIncoherente,
       ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),
       ...(s.mm && s.mm !== "absente-ou-mixte" && Object.hasOwn(m.annotations?.materiaux ?? {}, s.mm.id) ? { matiere: s.mm.id } : {}),
       ...(g ? { genreMetier: g } : {}),
@@ -555,6 +594,32 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   }
   try {
     genre("mur", m.annotations?.murs);
+    for (const mur of Object.values(m.annotations?.murs ?? {})) murs.add(mur.occurrence);
+    if (murs.size) {
+      // Copier/instancier une définition native de mur ne qualifie pas davantage
+      // ses faces. Chercher les seules définitions attestées, sans heuristique par nom.
+      const aTrouver = new Set(murs);
+      const relever = (contenu: Contexte) => {
+        for (const o of Object.values(contenu.occurrences)) {
+          engager(budget, 1);
+          if (aTrouver.delete(o.id)) definitionsMurs.add(o.definition);
+          if (!aTrouver.size) break;
+        }
+      };
+      relever(m.racine);
+      for (const d of Object.values(m.definitions)) {
+        if (!aTrouver.size) break;
+        engager(budget, 1);
+        relever(d.contenu);
+      }
+    }
+    let parent = m.racine;
+    let sousMur = false;
+    for (const id of chemin) {
+      const o = parent.occurrences[id]!;
+      sousMur ||= estMur(o);
+      parent = m.definitions[o.definition]!.contenu;
+    }
     genre("dalle", m.annotations?.dalles);
     genre("toiture", m.annotations?.toitures);
     genre("escalier", m.annotations?.escaliers);
@@ -564,7 +629,7 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     genre("menuiserie", m.annotations?.menuiseriesGenerees);
     for (const o of Object.values(ouvert.contenu.occurrences)) {
       engager(budget, 1);
-      if (!ids || ids.has(o.id)) occurrence(o, monde, chemin, ouvert.materiau, ouvert.balise);
+      if (!ids || ids.has(o.id)) occurrence(o, monde, chemin, ouvert.materiau, ouvert.balise, sousMur);
     }
     const geometrieNue = [ouvert.contenu.aretes, ouvert.contenu.faces].some(
       table => ids !== null ? Object.keys(table).some(id => ids.has(id)) : Object.keys(table).length > 0,

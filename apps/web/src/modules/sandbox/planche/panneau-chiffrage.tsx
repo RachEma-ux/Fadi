@@ -51,19 +51,21 @@ function Calcul({ vue }: { readonly vue: Vue }) {
     <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
     <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
     <dl className="chiffrage-total">
-      {r.lots.map(l => <div key={l.lot}><dt>{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
+      {r.lots.map(l => <div key={l.lot}><dt translate="no">{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
       <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
-      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd>{r.coefficient.motif}</dd></div></>}
+      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd translate="no">{r.coefficient.motif}</dd></div></>}
       <div className="chiffrage-total-final"><dt>{mot(r.evalues === r.nombre ? "total" : "total-partiel")}</dt><dd>{montant(r.total, vue.devise)}</dd></div>
     </dl>
     <ol className="chiffrage-postes">{r.postes.map((l, i) =>
       <li key={i}>
-        <strong>{l.libelle || mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
+        <strong>{l.libelle ? <span translate="no">{l.libelle}</span> : mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
         <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, LOCALE)} ${unite(l.unite)}` })}</span>
-        {l.code && <span>{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
+        {l.code && <span translate="no">{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
         {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}
         <span>{mot("montant", { valeur: montant(l.montant, vue.devise) })}</span>
-        {l.motif && <span className="chiffrage-avis">{mot("raison." + l.motif)}</span>}
+        {l.motifsQuantite?.length ? l.motifsQuantite.map(m =>
+          <span key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</span>)
+          : l.motif && <span className="chiffrage-avis">{mot("raison." + l.motif)}</span>}
       </li>
     )}</ol>
   </>;
@@ -216,8 +218,11 @@ export function PanneauChiffrage({ source, lecture, telecharger }: { readonly so
             const regroupe = l.classement;
             const ligneEvaluee = lignes.some(a => a.classement?.categorie === regroupe.categorie && !a.classement.horsQuantite);
             return <fieldset className="chiffrage-ligne" key={l.id} data-chiffrage-classe={l.id}>
-              <legend>{l.libelle}</legend>
-              <p>{regroupe.lot} · {regroupe.code} · {g && (evaluable ? `${formatMontantChiffrage(g.quantite!, LOCALE)} ${unite(g.unite)}` : mot("non-evalue"))}</p>
+              <legend translate="no">{l.libelle}</legend>
+              <p><span translate="no">{regroupe.lot} / {regroupe.code}</span>
+                {g && <><br />{evaluable ? `${formatMontantChiffrage(g.quantite!, LOCALE)} ${unite(g.unite)}` : mot("non-evalue")}</>}
+              </p>
+              {l.motifsQuantite?.map(m => <p key={m} className="chiffrage-avis">{t(`planche.metre-classe.motif.${m}`)}</p>)}
               {(!regroupe.horsQuantite || !ligneEvaluee) && <label className="chiffrage-case">
                 <input type="checkbox" checked={!!x} disabled={charge} onChange={e => choisirClassement(l, e.target.checked)}/>{mot("retenir")}
               </label>}

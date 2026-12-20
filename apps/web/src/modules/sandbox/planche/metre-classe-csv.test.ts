@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { RapportMetreClasse } from "@parcours/sandbox-planche-model";
+import { celluleTexteCsvChiffrage, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
 import { csvMetreClasse } from "./metre-classe-csv";
 
 it("CSV français : unités séparées, quantité absente vide, distinction non classés, injection tableur neutralisée", () => {
@@ -18,4 +18,17 @@ it("CSV français : unités séparées, quantité absente vide, distinction non 
   expect(csv).toContain('"m²";"28,4";"3";"2";"Partielle";"1 exclus"\r\n');
   expect(csv).toContain('"Non classés";"";"";"";"u";"2";"2";"";"Non classés";""\r\n');
   expect(csv).toContain('"Hors classement";"Sans identité d’occurrence"\r\n');
+});
+
+it.each(["＝A", " ＋42", "－1", "＠CALCUL"])("neutralise le préfixe pleine largeur %s comme Chiffrage", (valeur) => {
+  const couverture = { unite: "m²", quantite: null, objets: 1, evalues: 0 } as const;
+  const r = { ok: true, geometrieNue: false, orphelins: [], nonClasses: { chemins: [], parUnite: [] },
+    lots: [{ lot: valeur, sousTotaux: [couverture], lignes: [{
+      categorie: { id: "c", lot: valeur, codeOuvrage: valeur, libelle: valeur, unite: "m²" },
+      couverture, objets: [{ chemin: ["i"], unite: "m²", quantite: null, motif: "surface-mur-non-qualifiee" }],
+    }] }],
+  } as const;
+  const cell = celluleTexteCsvChiffrage(valeur);
+  expect(cell).toBe("'" + valeur);
+  expect(csvMetreClasse(r)).toContain(`"Catégorie";"${cell}";"${cell}";"${cell}";"m²";"";"1";"0";"Non évaluée";"Surface de mur non qualifiée"`);
 });

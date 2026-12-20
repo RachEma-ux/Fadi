@@ -75,8 +75,19 @@ try {
     await dialog.getByRole("button", { name: lib("Enregistrer", "Save"), exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
     assert.equal(await categories.evaluate(x => x === document.activeElement), true);
+    await categories.click();
+    for (const [c, v] of Object.entries({ lot: "Bois", code: "Mur", libelle: "Tables" })) await dialog.locator(`input[name=${c}]`).fill(v);
+    await dialog.locator("select[name=unite]").selectOption("m²");
+    await dialog.getByRole("button", { name: lib("Enregistrer", "Save"), exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const options = panneau.locator("option[translate=no]");
+    await options.getByText("Bois / Mur / Tables", { exact: true }).waitFor({ state: "attached" });
+    assert.deepEqual((await options.allTextContents()).sort(), ["Bois / Mur / Tables", "Mobilier / M1 / Tables"]);
     await panneau.getByRole("button", { name: lib("Règles", "Rules"), exact: true }).click();
     const regles = page.getByRole("dialog", { name: lib("Règles", "Rules") });
+    assert.deepEqual((await regles.locator("select[name=categorie] option[translate=no]").allTextContents()).sort(),
+      ["Bois / Mur / Tables", "Mobilier / M1 / Tables"]);
+    await regles.locator("select[name=categorie]").selectOption({ label: "Mobilier / M1 / Tables" });
     await regles.locator("input[name=valeur]").fill("Table");
     await regles.getByRole("button", { name: lib("Enregistrer", "Save"), exact: true }).click();
     await regles.getByRole("button", { name: lib("Prévisualiser les règles actives", "Preview active rules"), exact: true }).click();

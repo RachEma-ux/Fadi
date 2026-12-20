@@ -112,6 +112,16 @@ describe("métré classé par chemin natif", () => {
       { unite: "m²", quantite: null, evalues: 0, objets: 2 }, { unite: "m³", quantite: null, evalues: 0, objets: 1 },
     ]);
     expect(r.nonClasses.chemins).toEqual([[b]]);
+    const seul = calculerMetreClasse(e, { portee: "selection", chemin: [a], ids: [f] });
+    if (!seul.ok) throw Error(seul.motif);
+    expect(seul.lots[0]?.lignes[0]?.objets).toEqual([
+      { chemin: [a, f], unite: "m²", quantite: null, motif: "chevauchement" },
+    ]);
+    const regle = affecterMetreClasse(e, [[a]], null)!;
+    const resolu = calculerMetreClasse(regle, { portee: "selection", chemin: [a], ids: [f] });
+    if (!resolu.ok) throw Error(resolu.motif);
+    expect(resolu.lots[0]?.lignes[0]?.objets[0]?.quantite).toBe(6);
+
   });
 
   it("prévisualise sans écrire ; un conflit n'écrase pas une affectation et une version périmée est refusée", () => {

@@ -1,10 +1,11 @@
-import type { RapportMetreClasse } from "@parcours/sandbox-planche-model";
+import { celluleTexteCsvChiffrage as texte, type RapportMetreClasse } from "@parcours/sandbox-planche-model";
 
 // Les textes saisis ne doivent jamais devenir des formules de tableur.
 const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
-const texte = (v: string) => /^[\s\uFEFF]*[=+@-]/u.test(v) || /^[\r\t\n]/.test(v) ? "'" + v : v;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
-const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente" } as const;
+const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
+  "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
+  "orientation-incoherente": "Volume : orientation des faces incohérente" } as const;
 
 export function csvMetreClasse(r: Extract<RapportMetreClasse, { ok: true }>): string {
   const lignes: string[][] = [["Type", "Lot", "Code ouvrage", "Libellé", "Unité", "Quantité", "Objets", "Évalués", "État", "Motif"]];
