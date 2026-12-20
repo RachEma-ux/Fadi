@@ -8,6 +8,7 @@
 
 import { LIBELLE_EMPLACEMENTS } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./panneaux/SitePrive";
+import { LIBELLE_CHAMPS, RACCOURCI_CHAMPS } from "./panneaux/Champs";
 
 export type CommandeClavier =
   | "imprimer-fiche" | "mini-carte" | "imprimer" | "recherche" | "libelles" | "synthese" | "regrouper" | "lien"
@@ -20,7 +21,9 @@ export type CommandeClavier =
   /** SU-3 : site de l'étude (KML / KMZ privé, dessin, zone ou emplacement) et périmètres déclarés. */
   | "site-prive"
   /** Colorgram (#692) : palettes des rôles natifs de la carte. */
-  | "colorgram";
+  | "colorgram"
+  /** SU-6c : champs environnementaux et récits analytiques. */
+  | "champs";
 
 /**
  * Quand une commande répond : `toujours` (même dans un champ de saisie), `hors-saisie`, `hors-saisie-sauf-recherche`
@@ -65,6 +68,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
   r("site-prive", RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE),
   r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
+  r("champs", RACCOURCI_CHAMPS, LIBELLE_CHAMPS),
 ];
 
 const touche = (c: CommandeClavier) => RACCOURCIS.find((x) => x.commande === c)!.touche;

@@ -58,11 +58,14 @@ import { empreinteAttendue, suiteAnnexes } from "../lib/geodata/empreinte-fiche.
 import { lireConcepts } from "../lib/geodata/annexes.js";
 import { codesDesObjets, ecrireVersion, type IndicateurDeclare, type LigneDouar } from "../lib/geodata/versions.js";
 import { chargerTerritoires, NiveauAbsent } from "../lib/geodata/territoires.js";
+import { chargerFournisseurs } from "../lib/geodata/fournisseurs.js";
 import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fichiers.js";
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
+import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
+import { chargerRegroupements, ligneBilanRegroupements } from "../lib/geodata/registre-regroupements.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
@@ -317,6 +320,7 @@ async function archiver() {
     await catalogueColorgram(pool);
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
+    await chargerFournisseurs(pool);
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;
@@ -356,6 +360,23 @@ async function catalogueColorgram(pool: Pool) {
 }
 
 /**
+ * Champs et récits (SU-6b) : chargés en DERNIER, après la publication des fiches et l'application des retraits déclarés,
+ * car la qualification d'une couche dépend de l'état des versions qu'elle cite. Une erreur est signalée sans arrêter la
+ * chaîne d'import.
+ */
+async function champs() {
+  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  try {
+    const bilan = await chargerChamps(pool, dossierFiches());
+    if (bilan) console.log(ligneBilanChamps(bilan));
+  } catch (e) {
+    console.error(`Champs environnementaux non chargés : ${e instanceof Error ? e.message : e}`);
+  } finally {
+    await pool.end();
+  }
+}
+
+/**
  * Registre universel des sources (`registre/registre-universel-v2.json`, programme « Source universelle », SU-1) chargé
  * dans les tables `geodata_registre_*` (même empreinte que le dernier chargement : rien n'est réécrit ; aucune source
  * activée). Une erreur est signalée sans arrêter la chaîne d'import des fiches.
@@ -365,6 +386,13 @@ async function registreSources(pool: Pool) {
     console.log(ligneBilanRegistreSources(await chargerRegistreSources(pool, dossierFiches())));
   } catch (e) {
     console.error(`Registre universel des sources non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+  // Regroupements Source V4.2 (SRC-0d) : les références du lot citent le registre déjà chargé.
+  try {
+    const bilan = await chargerRegroupements(pool, dossierFiches());
+    if (bilan) console.log(ligneBilanRegroupements(bilan));
+  } catch (e) {
+    console.error(`Regroupements Source non chargés : ${e instanceof Error ? e.message : e}`);
   }
   // Correspondances de la matrice de disponibilité (SU-4) : après le registre, dont elles citent les sous-familles.
   try {
@@ -450,7 +478,7 @@ async function executer() {
   }
   if (process.argv.includes("--archiver")) {
     await archiver();
-    if (!argFiche) return;
+    if (!argFiche) { await champs(); return; }
   } else if (process.argv.includes("--prix-sources")) {
     // `--prix-sources` : archive des fichiers livrés puis registre des sources de prix seulement. Même périmètre que
     // `--archiver` (BD-8.2, constat B6) : sans l'option, les fichiers `provisoires/…` d'un environnement qui les admet
@@ -471,6 +499,7 @@ async function executer() {
     try {
       console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
       await registreSources(pool);
+      await chargerFournisseurs(pool);
     } finally {
       await pool.end();
     }
@@ -490,6 +519,8 @@ async function executer() {
   const publierPar = argument("publier-par") ?? null;
   if (retraits.length && (publierPar || LIVRAISON)) await appliquerRetraits(retraits, publierPar);
   else if (retraits.length) console.log(`${retraits.length} retrait(s) déclaré(s), non appliqué(s) sans --publier-par ni --livraison.`);
+  // Champs (SU-6b) : après publication et retraits, la qualification des versions citées est à jour.
+  await champs();
   if (echecs.length) throw new Error(`\nÉchec pour ${echecs.length} fiche(s) : ${echecs.join(", ")}.`);
   console.log("\nToutes les fiches livrées ont été traitées.");
 }

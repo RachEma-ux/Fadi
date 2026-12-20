@@ -1,8 +1,7 @@
 name: Complete authorized branch consolidation
+# Nettoyage ponctuel d'octobre, terminé : lancement manuel seulement. Un déclencheur sur push de ce
+# fichier rougissait main à chaque modification groupée des workflows (#795, #802).
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/consolidate-branches-cleanup.yml']
   workflow_dispatch:
 permissions:
   contents: write

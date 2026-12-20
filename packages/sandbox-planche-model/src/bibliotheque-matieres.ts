@@ -17,7 +17,8 @@
  *
  * Palette (`.palette.json`) : exporte les matières d'une Planche pour les réimporter dans une autre.
  * - Elle transporte : nom, couleur, opacité, épaisseur, source, provenance de bibliothèque (identifiant, version) et
- *   référence de nuancier (nuancier, code, nom, source ; F12, lot 3).
+ *   référence de nuancier (nuancier, code, nom, source ; F12, lot 3), paramètres d'une matière paramétrique (F12, lot 7a :
+ *   l'interface refait sa texture et sa hachure à l'import).
  * - Elle omet : la hachure de coupe (motif propre à chaque Planche) et l'emploi sur les faces et les objets.
  * À l'import : même nom (ou « Nom (k) » d'un import précédent) et même couleur = déjà présente (rien n'est ajouté) ; même nom et autre couleur = ajoutée sous
  * « Nom (2) » ; aucune matière existante n'est modifiée ; tout se fait en un pas.
@@ -28,6 +29,7 @@ import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
 import { cleImageTexture, COTE_ORIGINAL_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_ORIGINAL_MAX, TEXTE_TEXTURE_MAX, textureEmbarquable, type TextureMatiere } from "./textures.js";
+import { lireParametres, type ParametresMatiere } from "./matieres-parametriques.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
 export const BORNES_MATIERES = { lignes: 2000, identifiant: 64, nom: NOM_MATIERE_MAX, categorie: 40, source: 500, version: 1_000_000, palette: 2000 } as const;
@@ -348,6 +350,8 @@ export interface MatierePalette {
   readonly bibliotheque?: { readonly id: string; readonly version: number };
   /** (F12, lot 3) Référence de nuancier de la matière. */
   readonly nuancier?: ReferenceNuancier;
+  /** (F12, lot 7a) Paramètres d'une matière paramétrique : sa texture et sa hachure sont refaites à l'import. */
+  readonly parametrique?: ParametresMatiere;
 }
 export interface Palette {
   readonly format: typeof FORMAT_PALETTE;
@@ -369,6 +373,7 @@ export function exporterPalette(m: Modele): Palette {
         ...(x.source !== undefined ? { source: x.source } : {}),
         ...(x.bibliotheque ? { bibliotheque: { id: x.bibliotheque.id, version: x.bibliotheque.version } } : {}),
         ...(x.nuancier ? { nuancier: { ...x.nuancier } } : {}),
+        ...(x.parametrique ? { parametrique: x.parametrique } : {}),
       }),
     );
   return { format: FORMAT_PALETTE, version: VERSION_PALETTE, matieres };
@@ -406,8 +411,10 @@ export function lirePalette(texte: string): LecturePalette {
 function lireMatierePalette(v: unknown): MatierePalette | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !["nom", "couleur", "opacite", "epaisseur", "source", "bibliotheque", "nuancier"].includes(k))) return null;
-  const { nom, couleur, opacite, epaisseur, source, bibliotheque, nuancier } = o;
+  if (Object.keys(o).some((k) => !["nom", "couleur", "opacite", "epaisseur", "source", "bibliotheque", "nuancier", "parametrique"].includes(k))) return null;
+  const { nom, couleur, opacite, epaisseur, source, bibliotheque, nuancier, parametrique } = o;
+  const param = parametrique === undefined ? undefined : lireParametres(parametrique);
+  if (param === null) return null;
   if (!estTexte(nom, BORNES_MATIERES.nom) || typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
   if (opacite !== undefined && !(estOpacite(opacite) && opacite < 1)) return null;
   if (epaisseur !== undefined && !estEpaisseur(epaisseur)) return null;
@@ -433,6 +440,7 @@ function lireMatierePalette(v: unknown): MatierePalette | null {
     ...(source !== undefined ? { source: source.trim() } : {}),
     ...(b ? { bibliotheque: b } : {}),
     ...(ref ? { nuancier: ref } : {}),
+    ...(param ? { parametrique: param } : {}),
   };
 }
 
@@ -486,6 +494,7 @@ export function importerPalette(m: Modele, p: Palette): { readonly modele: Model
         ...(x.source !== undefined ? { source: x.source } : {}),
         ...(x.bibliotheque ? { bibliotheque: x.bibliotheque } : {}),
         ...(x.nuancier ? { nuancier: x.nuancier } : {}),
+        ...(x.parametrique ? { parametrique: x.parametrique } : {}),
       };
     }
   });

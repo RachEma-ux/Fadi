@@ -15,10 +15,11 @@ export interface PlancheServeur {
   readonly nom: string;
   readonly version: number;
   readonly modifieLe: string;
+  readonly incarnation?: string;
 }
 
 export type IssueEnvoi =
-  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string }
+  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string; readonly incarnation?: string }
   /** Enregistrée ailleurs entre-temps (`serveur`), ou retirée du serveur (`null`) : rien n'a été écrit. */
   | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null }
   /** Refus du serveur après relecture : champ fautif, ou opération d'extension refusée. */
@@ -31,8 +32,9 @@ const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 export function lireFichePlanche(v: unknown): PlancheServeur | null {
   if (!estObjet(v)) return null;
-  const { id, nom, version, modifieLe } = v;
-  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe } : null;
+  const { id, nom, version, modifieLe, incarnation } = v;
+  const edition = typeof incarnation === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(incarnation) ? { incarnation } : {};
+  return typeof id === "string" && typeof nom === "string" && typeof version === "number" && Number.isInteger(version) && version >= 1 && typeof modifieLe === "string" ? { id, nom, version, modifieLe, ...edition } : null;
 }
 
 async function appeler(adresse: string, init?: RequestInit): Promise<Response | null> {
@@ -73,7 +75,7 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
   const b = estObjet(rep) ? rep : {};
   if (r.ok) {
     const f = lireFichePlanche(rep);
-    return f ? { genre: "enregistre", version: f.version, modifieLe: f.modifieLe } : { genre: "hors-ligne" };
+    return f ? { genre: "enregistre", version: f.version, modifieLe: f.modifieLe, ...(f.incarnation ? { incarnation: f.incarnation } : {}) } : { genre: "hors-ligne" };
   }
   if (r.status === 409 && b["error"] === "conflit") return { genre: "conflit", serveur: lireFichePlanche(b["serveur"]) };
   if (r.status === 409 && b["error"] === "limite") return { genre: "limite" };
@@ -133,4 +135,29 @@ export async function lireJalonServeur(id: string, jalon: string): Promise<strin
   if (!r?.ok) return null;
   const v: unknown = await r.json().catch(() => null);
   return estObjet(v) && typeof v["contenu"] === "string" ? v["contenu"] : null;
+}
+
+export interface EditionFeuilleServeur {
+  readonly jeton: string;
+  readonly courant: string;
+  readonly nom: string;
+  readonly indice: string;
+  readonly version: number;
+  readonly sha256: string;
+  readonly creeLe: string;
+  readonly revoqueLe: string | null;
+}
+export const baseEditions = (id: string, feuille: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/feuilles/${encodeURIComponent(feuille)}`;
+export const adresseEdition = (jeton: string) => `${ADRESSE_PLANCHES}/editions/${encodeURIComponent(jeton)}`;
+export const adresseCourante = (jeton: string) => `${ADRESSE_PLANCHES}/editions-courantes/${encodeURIComponent(jeton)}`;
+export const adresseOrganisationsEdition = `${ADRESSE_PLANCHES}/editions-organisations`;
+/**
+ * (C2, D6) Requête des éditions de feuille (panneau Éditions, page de consultation) : passe par le client des planches,
+ * seul module autorisé à appeler le serveur sous /sandbox/planches. Rejette comme `fetch` si le réseau échoue.
+ */
+export async function requeteEdition(adresse: string, init?: RequestInit): Promise<Response> {
+  if (!adresse.startsWith(`${ADRESSE_PLANCHES}/`)) throw new TypeError("Adresse hors des planches.");
+  const r = await appeler(adresse, init);
+  if (!r) throw new TypeError("Échec du réseau.");
+  return r;
 }

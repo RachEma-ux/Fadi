@@ -4,11 +4,12 @@
  * ouvertures par classe, dalles (aire brute et nette), poteaux, escaliers, solides. Ordre déterministe par
  * identifiant : deux appels sur le même état donnent la même sortie.
  */
-import { aire, aireNette, longueurAxeMur } from "./geometrie.js";
+import { aire, aireNette, distance, intersectionSegments, longueurAxeMur, pointDansPolygone, projectionSurSegment, type Vec } from "./geometrie.js";
 import type { ModeleAtelier } from "./modele.js";
 import { niveauxOrdonnes, objetsDeClasse } from "./modele.js";
 import { espacesTraversant, etendueEspace, niveauxTraverses, type EspaceTraversant } from "./espaces-volume.js";
-import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL } from "./unites.js";
+import { empreinteDe } from "./documents/empreinte.js";
+import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, TOLERANCE_REDUCTEUR } from "./unites.js";
 
 export interface QuantitePiece {
   id: string;
@@ -55,6 +56,92 @@ export interface Quantites {
 
 const arrondi = (v: number) => Math.round(v * 1e6) / 1e6;
 const parId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export interface DetailTrousDalle {
+  dalleId: string;
+  dalleNom: string;
+  niveauId: string;
+  niveauNom: string;
+  aireBrute: number | null;
+  aireVides: number | null;
+  aireNette: number | null;
+  trous: {
+    /** Rang à la lecture, pas identité persistante. À lire avec la dalle et l’empreinte du contour. */
+    rang: number;
+    empreinteContour: string;
+    aireProjetee: number | null;
+    anomalies: AnomalieTrouDalle[];
+    /** LOD-4 ne qualifie aucune fonction sans preuve persistante. */
+    fonction: null;
+  }[];
+}
+
+export type AnomalieTrouDalle = "hote-invalide" | "contour-invalide" | "hors-dalle" | "recouvrement";
+
+type Cote = readonly [Vec, Vec];
+const cotes = (poly: readonly Vec[]): Cote[] => poly.map((q, i) => [q, poly[(i + 1) % poly.length]!] as const);
+
+function cotesEnContact([a, b]: Cote, [c, d]: Cote): boolean {
+  const tol = TOLERANCE_REDUCTEUR;
+  if (Math.max(a.x, b.x) + tol < Math.min(c.x, d.x) || Math.max(c.x, d.x) + tol < Math.min(a.x, b.x)
+    || Math.max(a.y, b.y) + tol < Math.min(c.y, d.y) || Math.max(c.y, d.y) + tol < Math.min(a.y, b.y)) return false;
+  return intersectionSegments(a, b, c, d) !== null
+    || projectionSurSegment(a, c, d).distance <= tol || projectionSurSegment(b, c, d).distance <= tol
+    || projectionSurSegment(c, a, b).distance <= tol || projectionSurSegment(d, a, b).distance <= tol;
+}
+
+function contourSimple(poly: readonly Vec[], segments: Cote[]): boolean {
+  if (poly.length < 3 || poly.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return false;
+  const a = aire(poly);
+  if (!Number.isFinite(a) || a <= 0 || segments.some(([p, q]) => distance(p, q) <= TOLERANCE_REDUCTEUR)) return false;
+  return segments.every((c, i) => segments.every((d, j) => j <= i + 1 || (i === 0 && j === segments.length - 1) || !cotesEnContact(c, d)));
+}
+
+/** Détail de lecture en plan : aucune qualification d’usage, aucune réparation, aucun impact sur le net historique. */
+export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
+  return niveauxOrdonnes(etat).flatMap((niveau) => objetsDeClasse(etat, "dalle", niveau.id).sort(parId).flatMap((dalle) => {
+    const { contour, trous } = dalle.params;
+    if (!trous.length) return [];
+    const exterieur = cotes(contour);
+    const hoteValide = contourSimple(contour, exterieur);
+    const candidats = trous.map((trou) => {
+      const segments = cotes(trou);
+      const valide = contourSimple(trou, segments);
+      const anomalies: AnomalieTrouDalle[] = [];
+      if (!hoteValide) anomalies.push("hote-invalide");
+      if (!valide) anomalies.push("contour-invalide");
+      else if (hoteValide && (!trou.every((p) => pointDansPolygone(p, contour))
+        || segments.some((c) => exterieur.some((d) => cotesEnContact(c, d))))) anomalies.push("hors-dalle");
+      return { trou, segments, valide, anomalies };
+    });
+    for (const [i, a] of candidats.entries()) {
+      if (!a.valide) continue;
+      for (let j = i + 1; j < candidats.length; j++) {
+        const b = candidats[j]!;
+        if (!b.valide) continue;
+        if (pointDansPolygone(a.trou[0]!, b.trou) || pointDansPolygone(b.trou[0]!, a.trou)
+          || a.segments.some((c) => b.segments.some((d) => cotesEnContact(c, d)))) {
+          if (!a.anomalies.includes("recouvrement")) a.anomalies.push("recouvrement");
+          if (!b.anomalies.includes("recouvrement")) b.anomalies.push("recouvrement");
+        }
+      }
+    }
+    const details = candidats.map(({ trou, anomalies }, i) => ({
+      rang: i + 1, empreinteContour: empreinteDe(trou), aireProjetee: anomalies.length ? null : aire(trou), anomalies, fonction: null,
+    }));
+    const decompositionValide = details.every((d) => !d.anomalies.length);
+    return [{
+      dalleId: dalle.id,
+      dalleNom: dalle.params.nom ?? dalle.id,
+      niveauId: niveau.id,
+      niveauNom: niveau.nom,
+      aireBrute: hoteValide ? aire(contour) : null,
+      aireVides: decompositionValide ? details.reduce((somme, trou) => somme + (trou.aireProjetee ?? 0), 0) : null,
+      aireNette: decompositionValide ? aireNette(contour, trous) : null,
+      trous: details,
+    }];
+  }));
+}
 
 function espacesDuNiveau(etat: ModeleAtelier, niveauId: string): Pick<QuantitesNiveau, "espaces" | "traversants"> {
   const espaces = objetsDeClasse(etat, "espace", niveauId)

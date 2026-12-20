@@ -10570,3 +10570,170 @@
 .sandbox-planche .planche-jeu-saisie p {
   margin: .25rem 0;
 }
+
+/* F17, lot 7 (maquettes f17-lot7a à d) : zones thermiques, parois, constructions et export, dans le panneau Locaux. */
+.sandbox-planche .planche-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+.sandbox-planche .planche-zones-titre {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #4b5a52;
+}
+.sandbox-planche .planche-zones-pastille {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.sandbox-planche .planche-zones-nom {
+  width: 8rem;
+}
+.sandbox-planche .planche-zones-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.sandbox-planche .planche-zones-dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.sandbox-planche .planche-zones-dl dt {
+  color: #4b5a52;
+}
+.sandbox-planche .planche-zones-dl dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.sandbox-planche .planche-zones-coche {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-zones-refus {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #9a2c1c;
+  font-size: 12.5px;
+}
+.sandbox-planche .planche-zones-motif {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.sandbox-planche .planche-zones-lettre {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border: 1.5px solid;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: center;
+}
+.sandbox-planche .planche-zones-coupe {
+  min-width: 18rem;
+}
+.sandbox-planche .planche-zones-coupe-rang {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-zones-coupe-couches {
+  display: flex;
+  flex: 1;
+  height: 6rem;
+  border: 1px solid #4b5a52;
+}
+.sandbox-planche .planche-zones-coupe-couche {
+  display: flex;
+  flex-basis: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 2.5rem;
+  padding: 2px;
+  border-right: 1px solid #4b5a52;
+  background: #e3e9e4;
+  overflow: hidden;
+}
+.sandbox-planche .planche-zones-coupe-couche:last-child {
+  border-right: 0;
+}
+/* (F12, lot 1d, maquette f12-lot1d validée le 6.12.2026) Matière d'une couche de mur : pastille et liste des matières. */
+.sandbox-planche .planche-types-murs-matiere {
+  white-space: nowrap;
+}
+.sandbox-planche .planche-types-murs-matiere .planche-types-murs-etait {
+  display: block;
+  margin: 0.1rem 0 0;
+  white-space: normal;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-types-murs-matiere select {
+  max-width: 9.5rem;
+  margin-left: 0.3rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  font: inherit;
+}
+.sandbox-planche .planche-types-murs-matiere .planche-pastille,
+.sandbox-planche [data-planche-info-mur-couche-matiere] .planche-pastille {
+  display: inline-block;
+  width: 1rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+  border: 1px solid var(--atelier-ligne);
+  vertical-align: middle;
+}
+.sandbox-planche .planche-types-murs-couches td.planche-types-murs-matiere + td button {
+  padding: 0 0.1rem;
+}
+.sandbox-planche .planche-types-murs-couches td input:not(.planche-types-murs-epaisseur) {
+  width: 6.5rem;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-types-murs-couches thead {
+    display: none;
+  }
+  .sandbox-planche .planche-types-murs-couches tr {
+    display: grid;
+    grid-template-columns: 1.5rem 1fr auto;
+    gap: 0.2rem 0.4rem;
+    padding: 0.3rem 0;
+    border-top: 1px solid var(--atelier-ligne);
+  }
+  .sandbox-planche .planche-types-murs-couches td {
+    border-top: 0;
+    padding: 0;
+  }
+  .sandbox-planche .planche-types-murs-couches td.planche-types-murs-matiere {
+    grid-column: 2 / 4;
+    white-space: normal;
+  }
+  .sandbox-planche .planche-types-murs-couches td input:not(.planche-types-murs-epaisseur) {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sandbox-planche .planche-types-murs-matiere select {
+    max-width: calc(100% - 2rem);
+  }
+}

@@ -4,6 +4,7 @@
  * seule, ouvrable sans compte sur téléphone (navigation, scènes et mesure). Échéance et mesure choisies avant de créer ;
  * liste des versions figées : copier, révoquer. Le modèle n'est jamais modifié par le lien.
  */
+import type { ReactNode } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -34,6 +35,7 @@ export function PanneauConsultations({
   disponibilite,
   erreur,
   note,
+  avisTextures,
 }: {
   liens: readonly LienConsultation[];
   charge: boolean;
@@ -49,6 +51,8 @@ export function PanneauConsultations({
   disponibilite: (id: IdCommandeConsultation) => Disponibilite;
   erreur: string | null;
   note: string | null;
+  /** (F12, lot 6) Relevé des textures manquantes avant de créer un lien (il prévient, il ne bloque rien). */
+  avisTextures?: ReactNode;
 }) {
   const bouton = (id: IdCommandeConsultation, classe = "", libre = false) => {
     const c = COMMANDES_CONSULTATION.find((x) => x.id === id)!;
@@ -76,6 +80,7 @@ export function PanneauConsultations({
           </select>
         </label>
       </div>
+      {avisTextures}
       <div className="planche-enveloppe-actions">{bouton("creer-lien", "est-principal")}</div>
       {!charge ? (
         <p className="inspecteur-aide">{t("planche.consultation.chargement")}</p>

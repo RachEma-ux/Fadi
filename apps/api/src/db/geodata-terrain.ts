@@ -18,26 +18,36 @@
  *   npm run geodata:terrain -- --distant-serveur                         service terrain-distant (fond mondial à la demande, TER-09)
  *   npm run geodata:terrain -- --distant-etat                            état du service terrain-distant (cache, budget)
  *   npm run geodata:terrain -- --distant-vider                           vide le cache distant (service arrêté)
+ *   npm run geodata:terrain -- --acquisitions [--continu-acquisitions s]  travailleur des plans d'acquisition (SU-5) : exécutions
+ *                                                                         en attente (terrain, fiches qualifiées) ; réseau sortant
+ *                                                                         requis : service terrain-import, jamais l'API
  *   (image : node apps/api/dist/geodata-terrain.js …)
  *
  * Fiches : `docs/geodata/terrain/<cle>.json` (copiées dans `dist/geodata-terrain/`). `--telecharger` n'accepte qu'une fiche
  * **livrée** (nom, jamais un chemin ni une adresse ; `--importer` aussi en production) : seules les adresses relues et
  * versées au dépôt sont lues (TER-D10). Liste fermée : `lib/geodata/terrain/fiches.ts`. Volume :
  * `GEODATA_TERRAIN_DIR` ; quota `GEODATA_TERRAIN_QUOTA_GO` (60 par défaut ; 30 en préproduction, TER-D7 révisée). Base : `DATABASE_URL`.
+ * Stockage hybride (SU-5) : `GEODATA_TERRAIN_DISTANT_TTL_S` = durée de vie d'un bloc du cache distant (secondes, 60 à
+ * 30 jours) ; absente, aucune (et un plan hybride n'est pas exécuté). Même valeur pour le service et le travailleur.
  */
 import "dotenv/config";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Pool } from "pg";
-import { LIBELLES_ETATS_TERRAIN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
+import { connexionPerdue, optionsPoolTravailleur, surveillerPool } from "./pool-options.js";
+import { avecConnexion, boucleTravailleur } from "../lib/boucle-travailleur.js";
+import { LIBELLES_ETATS_TERRAIN, LIMITES_PLAN, LIMITES_TERRAIN, type EtatTerrain } from "@parcours/geodata-model";
 import { dossierFiches, fichesLivrees, lireFiche } from "../lib/geodata/terrain/fiches.js";
 import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain, importerTerrainDistant, leverQuarantaine } from "../lib/geodata/terrain/import.js";
 import { adresseServiceDistant, BUDGET_DISTANT_DEFAUT, QUOTA_CACHE_DEFAUT, ServiceDistant, sourcesDistantes } from "../lib/geodata/terrain/distant.js";
 import { rm } from "node:fs/promises";
 import { acquerir } from "../lib/geodata/terrain/acquisition.js";
+import { dejaImporteDepuisFiche } from "../lib/geodata/terrain/import.js";
+import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
+import { adaptateurFicheQualifiee, adaptateurTerrain, lancerChaineImport, traiterUneExecution } from "../lib/geodata/acquisitions/execution.js";
 import { controlerQualite, deciderRevue, traiterVersion, versionsATraiter } from "../lib/geodata/terrain/traitement.js";
-import { expirerExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
+import { expirerExports, reconcilierExports, traiterUnExport } from "../lib/geodata/terrain/exports.js";
 import { publierVersion } from "../lib/geodata/terrain/services.js";
 import { calculerDerives } from "../lib/geodata/terrain/derives.js";
 import { ecrireFixture } from "../lib/geodata/terrain/fixtures-synthetiques.js";
@@ -62,6 +72,15 @@ function quotaOctets(): number {
   const n = Number(go);
   if (!(n > 0)) throw new Error(`GEODATA_TERRAIN_QUOTA_GO invalide : ${go}`);
   return n * 1000 ** 3;
+}
+
+/** Durée de vie du cache distant (SU-5, stockage hybride), en secondes ; null si elle n'est pas fixée. */
+function ttlCacheDistant(): number | null {
+  const v = process.env["GEODATA_TERRAIN_DISTANT_TTL_S"];
+  if (v === undefined || v === "") return null;
+  const n = Number(v);
+  if (!(Number.isSafeInteger(n) && n >= 60 && n <= LIMITES_PLAN.dureeCacheMaxSecondes)) throw new Error(`GEODATA_TERRAIN_DISTANT_TTL_S invalide : ${v} (entier de 60 à ${LIMITES_PLAN.dureeCacheMaxSecondes}).`);
+  return n;
 }
 
 async function compte(pool: Pool, email: string | undefined, role: string): Promise<string> {
@@ -107,6 +126,7 @@ async function principal(): Promise<void> {
         delaiMs: nombreEnv("GEODATA_TERRAIN_DISTANT_DELAI_MS", BUDGET_DISTANT_DEFAUT.delaiMs, 1000, 120_000),
       },
       horsCache: () => st.utilisationHorsCache(),
+      ttlMs: ((t) => (t === null ? null : t * 1000))(ttlCacheDistant()),
     });
     await st.preparer();
     await service.demarrer();
@@ -138,8 +158,33 @@ async function principal(): Promise<void> {
     console.log(`Déposé : depot/${d.fichier.nom} (${r.taille} octets, SHA-256 ${r.empreinte}).`);
     return;
   }
-  const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+  // Pool réglé et surveillé (B0e) : une coupure de la base n'arrête plus le processus sur un « error » non écouté.
+  const pool = surveillerPool(new Pool(optionsPoolTravailleur(process.env["DATABASE_URL"], "fadi-terrain")), "fadi-terrain");
   try {
+    if (process.argv.includes("--acquisitions")) {
+      // Travailleur des plans d'acquisition (SU-5) : la porte est réévaluée sur les conditions en base avant chaque exécution.
+      const pause = Number(argument("continu-acquisitions") ?? 0);
+      const st = StockageTerrain.depuisEnvironnement();
+      const adaptateurs = [
+        adaptateurFicheQualifiee({ lancer: lancerChaineImport() }),
+        ...(st ? [adaptateurTerrain({
+          stockage: st, quotaOctets: quotaOctets(), ttlServiceSecondes: ttlCacheDistant(),
+          acquerir: (s, d, o) => acquerir(s, d, o),
+          importer: (c, s, d, o) => importerTerrain(c, s, d, o),
+          dejaImporte: (c, d) => dejaImporteDepuisFiche(c, d),
+          importerDistant: (c, d, o) => importerTerrainDistant(c, d, o),
+        })] : []),
+      ];
+      // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
+      await boucleTravailleur({
+        continu: pause > 0, pauseMs: Math.max(5, pause) * 1000,
+        tour: () => avecConnexion(pool, async (client) => {
+          let issue;
+          while ((issue = await traiterUneExecution(client, { adaptateurs, resoudre: resoudreFiche, renouvellement: pool })) !== "aucune") console.log(`Exécution d'acquisition : ${issue}.`);
+        }),
+      });
+      return;
+    }
     if (argument("importer")) {
       // En production (service terrain-import), un nom de la liste fermée seulement ; un chemin en développement.
       const d = lireFiche(argument("importer")!, process.env["NODE_ENV"] === "production");
@@ -223,21 +268,34 @@ async function principal(): Promise<void> {
     if (process.argv.includes("--exports") || process.argv.includes("--continu")) {
       const pause = Number(argument("continu") ?? 30);
       const continu = process.argv.includes("--continu");
-      const client = await pool.connect();
-      try {
-        do {
+      // Une connexion par tour, rendue pendant la pause ; un tour coupé par la perte de la base est repris (B0e).
+      await boucleTravailleur({
+        continu, pauseMs: Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000,
+        tour: () => avecConnexion(pool, async (client) => {
           let n = 0;
           if (continu) for (const id of await versionsATraiter(client)) {
-            try { await traiterVersion(client, stockage(), id, null); console.log(`Traitée : ${id}`); } catch (e) { console.error(`Échec du traitement ${id} : ${(e as Error).message}`); }
+            try { await traiterVersion(client, stockage(), id, null); console.log(`Traitée : ${id}`); } catch (e) {
+              // La perte de la base interrompt le tour (repris) au lieu d'être comptée comme un échec du traitement.
+              if (connexionPerdue(e)) throw e;
+              console.error(`Échec du traitement ${id} : ${(e as Error).message}`);
+            }
           }
-          while (await traiterUnExport(client, stockage())) n++;
+          // Avant tout nouvel export : octets d'un tour interrompu relus contre l'état en base (COMMIT à l'issue inconnue).
+          // Une erreur de la relecture autre qu'une perte de la base (volume, droits) est journalisée sans arrêter les
+          // exports du tour (revue de Codex A sur #753).
+          try {
+            const orphelins = await reconcilierExports(client, stockage());
+            if (orphelins) console.log(`Répertoires d'exports interrompus effacés : ${orphelins}.`);
+          } catch (e) {
+            if (connexionPerdue(e)) throw e;
+            console.error(`Relecture des exports interrompue : ${(e as Error).message}`);
+          }
+          // Bail renouvelé sur une autre connexion du pool pendant la préparation (B5).
+          while (await traiterUnExport(client, stockage(), { renouvellement: pool })) n++;
           const expires = await expirerExports(client, stockage());
           if (n || expires) console.log(`Exports préparés : ${n} ; expirés effacés : ${expires}.`);
-          if (continu) await new Promise((r) => setTimeout(r, Math.max(5, Number.isFinite(pause) ? pause : 30) * 1000));
-        } while (continu);
-      } finally {
-        client.release();
-      }
+        }),
+      });
       return;
     }
     if (argument("decider")) {
@@ -261,7 +319,7 @@ async function principal(): Promise<void> {
       return;
     }
     const fiches = existsSync(dossierFiches()) ? fichesLivrees() : [];
-    console.log("Usage : --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | --traiter [<id>] | --controler <id> --points <csv> --methode … --par <courriel> | --decider <id> --decision … --motif … --par <courriel> | --etat | --essai-gdal | --distant-serveur | --distant-etat | --distant-vider");
+    console.log("Usage : --telecharger <fiche> | --importer <fiche> --par <courriel> | --lever <id> --par <courriel> --motif … | --traiter [<id>] | --controler <id> --points <csv> --methode … --par <courriel> | --decider <id> --decision … --motif … --par <courriel> | --etat | --essai-gdal | --distant-serveur | --distant-etat | --distant-vider | --acquisitions [--continu-acquisitions <s>]");
     console.log(`Fiches livrées : ${fiches.join(", ") || "aucune"}`);
   } finally {
     await pool.end();

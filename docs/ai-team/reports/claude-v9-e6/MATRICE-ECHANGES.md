@@ -1,12 +1,12 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 13) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 14) : ne pas éditer à la main. -->
 
-Établie le 2026-11-26 (révision 13, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-19 (révision 14, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
-Entrées : 47 — livrées : 33, non livrées : 14, renoncées : 0.
+Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 
 ## Formats × sens
 
@@ -17,6 +17,8 @@ Entrées : 47 — livrées : 33, non livrées : 14, renoncées : 0.
 | `natif-archive-import` | Archive de projet (section Studio, JSON) | fadi-studio-archive/1 (document studio-document/1) | import | natif | Restauration de la section Studio dans un nouveau projet | livré | E.6-02 | Manifeste et empreintes contrôlés (refus 422) ; sans signature vérifiée par ce serveur, auteurs et approbations ne sont pas crus ; identifiant déjà présent : partie Studio non restaurée, réserve signalée. |
 | `natif-file-locale` | File locale hors ligne (JSON) | fadi-studio-file-locale/1 | export | natif | Copie de secours d’une file locale de commandes non synchronisée | livré | E.6-02 | Export de secours seulement : Studio ne relit pas ce fichier ; la ligne exportée est relue du stockage, jamais de la mémoire. |
 | `natif-profil-outils-export` | Profil d’outils Studio (JSON) | fadi-studio-profil/1 | export | natif | Profil d’outils du compte (profileId, version, ordre, raccourcis personnels, visibilité) | livré | E.6-02 | Préférences du compte seulement : aucune donnée du projet, aucun droit (EX-033, INV-009). |
+| `natif-studio05-brouillon` | Brouillon Analyse de sites de projets (JSON) | studio05-brouillon/1 | export | natif | Configuration locale de Studio 05 : cadre, références versionnées, poids, mode, vue, couleurs et récit | livré | E.6-02 | Brouillon du navigateur seulement : aucune donnée du projet ni du serveur ; relu par l’import de Studio 05, qui refuse tout champ invalide. |
+| `natif-studio05-brouillon-import` | Brouillon Analyse de sites de projets (JSON) | studio05-brouillon/1 | import | natif | Reprise d’un brouillon Studio 05 exporté | livré | E.6-02 | Seul le schéma studio05-brouillon/1 est relu ; tout champ invalide refuse le fichier entier, rien n’est fusionné. |
 | `natif-profil-outils-import` | Profil d’outils Studio (JSON) | fadi-studio-profil/1 | import | natif | Profil d’outils importé dans le compte | livré | E.6-02 | Aucun droit conféré : une capacité exigeant un droit absent est refusée ; raccourcis en conflit refusés ou écartés sur demande explicite. |
 | `dessin-svg` | SVG | SVG (espace de noms W3C, aucune version déclarée dans le fichier) | export | dessin | Document d’une révision de variante (plan 2D) | livré | E.6-03 | Plan 2D seulement : solides et hauteurs absents ; calques masqués conservés sous display="none" ; graphismes (splines en courbes de Bézier exactes, traits de hachure, symboles) avec leur transparence (opacity) ; insertions de blocs développées (un groupe data-insertion / data-bloc par insertion, formes de la définition posées ; la définition n’est pas réutilisable dans le fichier) ; contraintes géométriques non écrites (la géométrie résolue l’est) ; aucun script ni ressource externe. |
 | `dessin-dxf` | DXF ASCII | R12 (AC1009), CRLF, $INSUNITS = 6 (mètre) | export | dessin | Document d’une révision de variante (plan 2D) | livré | E.6-03 | R12 seulement ; $INSUNITS n’appartient pas à R12 (variable introduite avec AC1015) : l’unité n’est pas garantie chez un lecteur R12 strict ; ASCII strict (texte échappé, 250 caractères) ; cotes non associatives ; noms de calque réécrits (31 caractères ASCII) ; solides absents ; splines découpées en POLYLINE (16 segments par morceau de Bézier), transparence des graphismes non portée (déclarée en commentaire 999) ; blocs définis par l’utilisateur en section BLOCKS (un BLOCK par définition, nom ASCII dérivé de 31 caractères, éléments sur le calque « 0 ») et INSERT par insertion (facteur x négatif pour la symétrie, rotation en degrés) ; contraintes géométriques non représentables (déclarées en commentaire 999). |
@@ -125,6 +127,30 @@ Entrées : 47 — livrées : 33, non livrées : 14, renoncées : 0.
 - Routes : `apps/api/src/routes/studio-preferences.ts` (`` /outils/export ``)
 - Interface : `apps/web/src/modules/studio/planche2d/CatalogueOutils.tsx` (`` lien.download = `profil-studio-${f.profileId}-v${f.version}.json` ``)
 - Sources : `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-02` — Liste d’exécution Studio V1.0
+
+### `natif-studio05-brouillon` — Brouillon Analyse de sites de projets (JSON) (export)
+
+- Version : studio05-brouillon/1
+- Objet : Configuration locale de Studio 05 : cadre, références versionnées, poids, mode, vue, couleurs et récit
+- Limite : Brouillon du navigateur seulement : aucune donnée du projet ni du serveur ; relu par l’import de Studio 05, qui refuse tout champ invalide.
+- Contrôle : Tests de la configuration Studio 05 (relecture et refus).
+- Entité Brouillon Studio 05 : portée — Cadre, références (identifiant, titre, empreinte), poids, contraintes, mode, vue, couleurs et récit.
+- Code : `apps/web/src/modules/studio/analyse-sites/configuration.ts` (`` lireConfiguration ``)
+- Tests : `apps/web/src/modules/studio/analyse-sites/configuration.test.ts` (`` relit la configuration exportée ``)
+- Interface : `apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx` (`` a.download = nom ``)
+- Sources : `Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01` — Plan d’implémentation Studio 05 ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-02` — Liste d’exécution Studio V1.0
+
+### `natif-studio05-brouillon-import` — Brouillon Analyse de sites de projets (JSON) (import)
+
+- Version : studio05-brouillon/1
+- Objet : Reprise d’un brouillon Studio 05 exporté
+- Limite : Seul le schéma studio05-brouillon/1 est relu ; tout champ invalide refuse le fichier entier, rien n’est fusionné.
+- Contrôle : Tests de la configuration Studio 05 (relecture et refus).
+- Entité Brouillon Studio 05 : portée — Cadre, références, poids, contraintes, mode, vue, couleurs et récit, contrôlés avant reprise.
+- Code : `apps/web/src/modules/studio/analyse-sites/configuration.ts` (`` lireConfiguration ``)
+- Tests : `apps/web/src/modules/studio/analyse-sites/configuration.test.ts` (`` refuse un champ invalide ``)
+- Interface : `apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx` (`` lireConfiguration(JSON.parse(await file.text())) ``)
+- Sources : `Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01` — Plan d’implémentation Studio 05 ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-02` — Liste d’exécution Studio V1.0
 
 ### `natif-profil-outils-import` — Profil d’outils Studio (JSON) (import)
 
@@ -625,6 +651,7 @@ Lecture, consultation, édition, export et aller-retour évalués séparément p
 | Enveloppe de commandes Studio (studio-commands/1) | livré — Enveloppe relue et revalidée commande par commande par le serveur. | non livré — Une enveloppe reçue est appliquée ou refusée en bloc : aucun aperçu de son contenu sans l’appliquer. | livré — Les commandes sont la seule écriture du document : ce qu’elles créent est natif et modifiable. (`apps/web/e2e/studio-persistance.mjs`) | non livré — Studio n’écrit pas d’enveloppe dans un fichier ; l’historique d’une révision se lit par l’API (revisions/:revisionId/changes). | non livré — Sans export de fichier, aucun aller-retour. |
 | Archive de projet, section Studio (fadi-studio-archive/1) | livré — Manifeste et empreintes contrôlés, section restaurée dans un nouveau projet. | non livré — Une archive est contrôlée puis restaurée : aucune consultation de son contenu sans restauration. | livré — Le projet restauré reçoit de nouvelles révisions sur la tête restaurée. (`apps/web/e2e/studio-restauration.mjs`) | livré — Section signée, empreintes de contenu conservées. | livré — Archive exportée de A puis restaurée dans une base neuve B : documents de révision identiques octet pour octet, outil de comparaison sans anomalie. (`apps/web/e2e/studio-restauration.mjs`) |
 | File locale hors ligne (fadi-studio-file-locale/1) | non livré — Studio ne relit pas ce format : export seulement. | non livré — Studio ne relit pas ce format : export seulement. | non livré — Studio ne relit pas ce format : export seulement. | livré — Copie de secours d’une file locale non synchronisée. | non livré — Sans lecteur, aucun fichier exporté n’est relu par Studio : un export valide ne prouve aucun aller-retour. |
+| Brouillon Analyse de sites de projets (studio05-brouillon/1) | livré — Brouillon relu et contrôlé champ par champ ; refusé en entier au premier champ invalide. | non livré — Le brouillon reçu est contrôlé puis repris : aucun aperçu de son contenu avant la reprise. | non livré — Le brouillon repris devient le brouillon courant, mais aucun test ne prouve encore son édition après reprise : non évaluée. | livré — Brouillon du navigateur, sans donnée du projet ni du serveur. | livré — Brouillon exporté puis relu à l’identique. (`apps/web/src/modules/studio/analyse-sites/configuration.test.ts`) |
 | Profil d’outils Studio (fadi-studio-profil/1) | livré — Profil relu et contrôlé : outils du registre, droits, conflits de raccourcis. | non livré — Le profil reçu est contrôlé puis importé : aucun aperçu de son contenu avant l’import. | livré — Le profil importé devient celui du compte, qui le modifie ensuite comme le sien (version + 1, provenance gardée). (`apps/api/src/routes/studio-profils-import.test.ts`) | livré — Profil du compte, sans donnée de projet ni droit. | livré — Profil exporté par un compte puis importé par un autre : ordre, raccourcis, favoris, liste personnelle et regroupements relus à l’identique. (`apps/api/src/routes/studio-profils-import.test.ts`) |
 | SVG | non livré — Aucun lecteur dans Studio. | non livré — Aucun lecteur dans Studio. | non livré — Aucun lecteur dans Studio. | livré — Plan 2D, feuille et feuille composée d’une révision. | non livré — Sans lecteur, aucun fichier exporté n’est relu par Studio : un export valide ne prouve aucun aller-retour. |
 | DXF ASCII | livré — R12 et suivantes, unité lue dans $INSUNITS ou choisie ; DXF binaire refusé. | livré — Aperçu de l’import avant tout ajout : unité, objets pris, entités non prises comptées par type. (`apps/web/src/modules/studio/import/import-dxf.test.ts`) | livré — Les objets lus sont ajoutés au brouillon par des commandes : natifs, modifiables comme les autres ; le reste n’est pas importé ou devient non natif. (`apps/web/src/modules/studio/import/import-dxf.test.ts`) | livré — R12 (AC1009) seulement. | livré — Partiel : lignes, rectangles et calques (masqué, verrouillé) exportés puis relus à l’identique ; les cotes reviennent en lignes, leurs textes ne sont pas repris. (`packages/atelier-model/src/studio/import-dxf.test.ts`) |

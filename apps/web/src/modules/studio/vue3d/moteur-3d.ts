@@ -9,12 +9,14 @@
  * 3. la vue sait rendre avec ce moteur (`MOTEURS_RENDUS_PAR_LA_VUE` : la vue Studio rend en WebGL2 ; le moteur WebGPU de
  *    three.js est celui de l'Atelier, non intégré à la vue Studio tant que la règle ne l'a pas qualifié).
  *
- * Pur : l'accès au GPU est injecté (`navigator.gpu` ou un double de test).
+ * Pur : l'accès au GPU est injecté (`navigator.gpu` ou un double de test). La décision vit dans le noyau partagé
+ * (`lib/moteur-3d/initialisation.ts`, ADR-MOTEUR3D-01 étape 4) ; Studio y passe sa règle F.1-01 et ses moteurs rendus.
  */
 import { STUDIO_MOTEURS_PAR_DEFAUT, STUDIO_RAPPORTS_ACCELERATION, studioEvaluerAcceleration, type StudioRapportAcceleration } from "@parcours/atelier-model";
 import { motifsVerdict } from "../planche2d/rendus/motifs-acceleration";
+import { choisirMoteur, type AccesGpu, type Moteur3d } from "../../../lib/moteur-3d/initialisation";
 
-export type Moteur3d = "webgl2" | "webgpu";
+export type { AccesGpu, Moteur3d } from "../../../lib/moteur-3d/initialisation";
 /** Moteurs que la vue 3D de Studio sait rendre aujourd'hui. */
 export const MOTEURS_RENDUS_PAR_LA_VUE: ReadonlySet<Moteur3d> = new Set<Moteur3d>(["webgl2"]);
 
@@ -26,21 +28,17 @@ export interface ChoixMoteur3d {
   repli: { raison: RaisonRepli3d; detail: string } | null;
 }
 
-/** Accès minimal à WebGPU (sous-ensemble de `navigator.gpu`). */
-export interface AccesGpu { requestAdapter(): Promise<unknown | null> }
-
+/** Choix du moteur par le noyau partagé (`lib/moteur-3d`), la règle F.1-01 de Studio passée en paramètre. */
 export async function choisirMoteur3d(demande: Moteur3d, gpu: AccesGpu | undefined | null, rapport: StudioRapportAcceleration | null = STUDIO_RAPPORTS_ACCELERATION.find((r) => r.acceleration === "webgpu-vue3d") ?? null, rendus: ReadonlySet<Moteur3d> = MOTEURS_RENDUS_PAR_LA_VUE): Promise<ChoixMoteur3d> {
-  const defaut = STUDIO_MOTEURS_PAR_DEFAUT["vue-3d"];
-  if (demande === defaut) return { demande, moteur: defaut, repli: null };
-  const repli = (raison: RaisonRepli3d, detail: string): ChoixMoteur3d => ({ demande, moteur: defaut, repli: { raison, detail } });
-  if (!gpu) return repli("webgpu-absent", "navigator.gpu absent");
-  let adaptateur: unknown = null;
-  try { adaptateur = await gpu.requestAdapter(); } catch (e) { return repli("erreur-webgpu", e instanceof Error ? e.message : String(e)); }
-  if (!adaptateur) return repli("adaptateur-absent", "requestAdapter() → null");
-  const v = studioEvaluerAcceleration("webgpu-vue3d", rapport);
-  if (!v.autorisee) return repli("regle-f101", motifsVerdict(v));
-  if (!rendus.has(demande)) return repli("moteur-non-rendu", demande);
-  return { demande, moteur: demande, repli: null };
+  const c = await choisirMoteur(demande, gpu, {
+    defaut: STUDIO_MOTEURS_PAR_DEFAUT["vue-3d"],
+    regle: () => {
+      const v = studioEvaluerAcceleration("webgpu-vue3d", rapport);
+      return { autorisee: v.autorisee, detail: v.autorisee ? "" : motifsVerdict(v) };
+    },
+    rendus,
+  });
+  return { ...c, repli: c.repli ? { raison: c.repli.raison === "regle" ? "regle-f101" : c.repli.raison, detail: c.repli.detail } : null };
 }
 
 const RAISONS: Readonly<Record<RaisonRepli3d, string>> = Object.freeze({

@@ -593,7 +593,8 @@
 
 .geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:0 0 46%;min-width:0;overflow:auto;padding:14px;background:var(--surface);border-left:1px solid var(--gd-ligne);z-index:5;overflow-wrap:anywhere}
 .geodata-page .gd-source-panel h2{margin:0 0 8px}
-.geodata-page .gd-source-panel .gd-source-filtres{display:grid;gap:8px;margin:10px 0}
+.geodata-page .gd-source-panel .gd-source-filtres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.geodata-page .gd-source-filtres label:has(input[type=search]){grid-column:1/-1}
 .geodata-page .gd-source-panel label{display:grid;gap:3px}
 .geodata-page .gd-source-panel input,.geodata-page .gd-source-panel select{width:100%;max-width:100%}
 .geodata-page .gd-source-panel details{padding:10px 0;border-bottom:1px solid var(--gd-ligne)}
@@ -601,7 +602,20 @@
 .geodata-page .gd-source-panel dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px;margin:8px 0}
 .geodata-page .gd-source-panel dt{font-weight:600}
 .geodata-page .gd-source-panel dd{margin:0;min-width:0}
-.geodata-page .gd-source-panel .gd-source-modes{display:flex;flex-wrap:wrap;gap:6px}
+.geodata-page .gd-source-panel .gd-source-modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--gd-ligne);border-radius:8px;overflow:hidden}
+.geodata-page .gd-source-modes button{border:0;border-radius:0;min-height:44px}
+.geodata-page .gd-source-modes button+button{border-inline-start:1px solid var(--gd-ligne)}
+.geodata-page .gd-source-panel .gd-source-filtres[data-gd-filtres-donnees]{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+.geodata-page .gd-source-regroupements{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.geodata-page .gd-source-regroupements button{border-radius:999px}
+.geodata-page .gd-dispo-domaines{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
+.geodata-page .gd-source-panel .gd-dispo-domaines>details{padding:8px;border:1px solid var(--gd-ligne);border-radius:8px}
+.geodata-page .gd-dispo-domaines>details[open]{grid-column:1/-1}
+.geodata-page .gd-dispo-aperçu-familles{display:block;font-size:.8rem;font-weight:400;margin:4px 0}
+@media (max-width:700px){
+.geodata-page .gd-source-modes button{padding-inline:3px;font-size:.81rem}
+.geodata-page .gd-dispo-domaines{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:700px){
 .geodata-page[data-gd-onglet-actif="source"] .gd-corps{flex-direction:column}
 .geodata-page[data-gd-onglet-actif="source"] .gd-carte{min-height:140px;flex:1 1 44%;padding-bottom:0}
@@ -621,10 +635,9 @@
 .geodata-page .gd-dispo-pastille[data-etat="aucun"]{border-style:dashed}
 .geodata-page .gd-dispo-pastille[data-etat="aucun"]::after{content:"?"}
 .geodata-page .gd-dispo-pastille[data-etat="hors-territoire"]{border-style:dotted;opacity:.6}
-.geodata-page .gd-dispo-legende{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.geodata-page .gd-dispo-legende{list-style:none;margin:10px 0;padding:0;display:flex;flex-wrap:wrap;gap:5px 12px;font-size:.8rem}
 .geodata-page .gd-dispo-legende li{display:flex;align-items:center;gap:6px}
 .geodata-page .gd-dispo-nombre{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
-.geodata-page .gd-dispo-note{font-size:12px;color:var(--muted);margin:0 0 8px}
 .geodata-page .gd-dispo-comptes{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:6px;font-weight:400;font-size:12px}
 .geodata-page .gd-dispo-compte{display:inline-flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
 .geodata-page .gd-dispo-arbre{margin-top:8px}
@@ -639,3 +652,33 @@
 .geodata-page .gd-dispo-sources{margin:6px 0;padding-left:18px}
 .geodata-page .gd-dispo-sources li{padding:6px 0;border-bottom:1px solid var(--gd-ligne)}
 .geodata-page .gd-dispo-sources [data-gd-dispo-commercial="refusee"],.geodata-page .gd-dispo-sources [data-gd-dispo-commercial="non-evaluee"]{color:var(--gd-alerte)}
+
+/* SU-6c : Champs et récits — niveau scientifique toujours visible, rampe de la légende (couleurs d'interface existantes). */
+.geodata-page .gd-champs h3{margin:.8rem 0 .4rem;font-size:.95rem}
+.geodata-page .gd-champs-liste{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.geodata-page .gd-champs-liste button{width:100%;text-align:left;display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+.geodata-page .gd-niveau-champ{display:inline-block;padding:0 .4rem;border-radius:.6rem;font-size:.75rem;border:1px solid currentColor;white-space:nowrap;color:var(--gd-encre)}
+.geodata-page .gd-niveau-champ[data-niveau="E0"]{border-style:dashed;opacity:.75}
+.geodata-page .gd-niveau-champ[data-niveau="E1"]{color:var(--gd-alerte)}
+.geodata-page .gd-niveau-champ[data-niveau="E2"]{color:var(--gd-accent)}
+.geodata-page .gd-niveau-champ[data-niveau="E3"]{color:var(--gd-succes)}
+.geodata-page .gd-champ-preuve{display:grid;grid-template-columns:max-content 1fr;gap:.2rem .6rem;font-size:.85rem}
+.geodata-page .gd-champ-preuve dd{margin:0}
+.geodata-page .gd-champ-preuve ul{margin:0;padding-left:1rem}
+.geodata-page .gd-champ-pas,.geodata-page .gd-champ-point,.geodata-page .gd-recit-navigation{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.5rem 0}
+.geodata-page .gd-champ-point input{width:7rem}
+.geodata-page .gd-champ-rampe{display:inline-block;width:6rem;height:.6rem;vertical-align:middle;background:linear-gradient(90deg,rgb(247 244 214),rgb(94 168 160),rgb(32 64 120));border:1px solid var(--gd-ligne)}
+.geodata-page .gd-recit{border-top:1px solid var(--gd-ligne);margin-top:.6rem;padding-top:.4rem}
+.geodata-page .gd-recit h4,.geodata-page .gd-recit h5{margin:.3rem 0}
+.geodata-page .gd-recit-motifs{color:var(--gd-alerte);font-size:.85rem}
+
+
+.geodata-page .gd-source-panel dl.gd-source-synthese{display:block}
+.geodata-page .gd-source-synthese>div{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px}
+.geodata-page .gd-source-fournisseur{margin:8px 0;border:1px solid var(--gd-ligne);border-radius:8px;min-width:0}
+.geodata-page .gd-source-types-fournisseur{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:4px 10px;margin-top:6px}
+.geodata-page .gd-source-fournisseur label{display:flex;align-items:center;gap:8px;min-height:32px}
+.geodata-page .gd-source-fournisseur input[type=checkbox]{width:auto}
+.geodata-page .gd-commandes-globe{display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 20px);position:absolute;left:10px;bottom:calc(var(--gd-barre-bas,0px) + 32px);z-index:3}
+
+.geodata-page .gd-attribution-source{position:absolute;bottom:6px;left:88px;max-width:50%;margin:0;padding:2px 4px;background:var(--surface);z-index:3;font-size:.75rem}

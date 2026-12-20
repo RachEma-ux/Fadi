@@ -1,14 +1,17 @@
+import { empreintePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 /**
  * Agents de la Planche (famille F23, lot 1) — intégration contre PostgreSQL : jetons de la personne (mot de passe
  * redemandé, montrés une fois, portée, révocation), serveur MCP `/mcp/planche` (jeton seulement, origine étrangère
  * refusée, lecture de la version enregistrée dans la portée), journal, isolation des comptes.
  */
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import type { PoolClient } from "pg";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { revokeUserAgentTokens } from "../lib/auth.js";
+import { connexionAcceptation } from "./sandbox-agents.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
@@ -105,7 +108,7 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await request(app).get("/mcp/planche")).status).toBe(405);
     const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
     expect(init.body.result.serverInfo.name).toBe("fadi-planche");
-    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire"]);
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
   });
 
   it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
@@ -143,6 +146,395 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await outil(toutes.jeton, "planche_lire", { plancheId: "absente" })).structuredContent.error).toBe("not_found");
     // Le dernier usage est noté.
     expect((await a.get("/sandbox/agents/jetons")).body.jetons.every((j: { dernierUsageLe: string | null }) => j.dernierUsageLe !== null)).toBe(true);
+  });
+
+  it("F23.4 lie le texte exact et le résultat canonique : refus sans preuve ou hors portée",async()=>{
+    const a=await compte("f234-script@example.com");
+    await enregistrer(a,"maison","Planche script");
+    const j=await creerJeton(a,"maison");
+    const cible={plancheId:"maison"};
+    const avant=(await outil(j.jeton,"planche_lire",cible)).structuredContent;
+    const face=Object.keys(avant.modele.racine.faces)[0]!;
+    const ids=[face,...Object.keys(avant.modele.racine.aretes)];
+    const source=`// Témoin exact
+planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
+    const lot={versionBase:1,demande:"Témoin",nom:"Script confirmé",portee:{genre:"selection",ids},script:source};
+    const proposer=async(d=lot)=>(await outil(j.jeton,"planche_proposer_script",{...cible,lot:d})).structuredContent;
+    const l=(await proposer()).propositionId;
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions.find((x:{id:string})=>x.id===l);
+    expect(p.demande.script).toBe(source);
+    expect(p.bilan).toEqual({crees:[],modifies:[],effaces:[]});
+    const adresse="/sandbox/agents/propositions/accepter";
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    expect((await a.post(adresse).send(ref)).status).toBe(409);
+    const env=(await proposer({...lot,script:source+"\n// Libellé différent"})).propositionId;
+    const q=(await a.get("/sandbox/agents/propositions/maison")).body.propositions.find((x:{id:string})=>x.id===env);
+    expect(q.empreinte).not.toBe(p.empreinte);
+    expect((await outil(j.jeton,"planche_lire",cible)).structuredContent.version).toBe(1);
+    const canon=simulerPropositionAgent(avant.modele,1,q.demande);
+    expect(canon.ok).toBe(true);
+    if(!canon.ok)throw Error("résultat attendu");
+    const ok=await a.post(adresse).send({id:q.id,planche:"maison",empreinte:q.empreinte,resultatScript:empreintePlanche(canon.modele)});
+    expect(ok.status).toBe(200);
+    expect(ok.body.version).toBe(2);
+    const hist=(await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions;
+    expect(hist[0].demande.script).toBe(q.demande.script);
+  });
+
+  it("F23.3 : accusé de COMMIT perdu, l'acceptation est réconciliée par le journal et non rouverte (revue de #767)", async()=>{
+    const a=await compte("f233-commit@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 commit");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    // Le COMMIT est réellement exécuté, puis la connexion « tombe » avant l'accusé. Le pool et ses connexions de test
+    // sont figés (garde DB-3) : l'essai passe par le point d'ouverture de la route et enveloppe la connexion réelle.
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(async()=>{
+      const c=await pool.connect();
+      return {
+        query:async(...x:unknown[])=>{
+          const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);
+          if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");
+          return r;
+        },
+        release:(e?:Error|boolean)=>c.release(e),
+      } as unknown as PoolClient;
+    });
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send({id:p.id,planche:"maison",empreinte:p.empreinte});
+    espion.mockRestore();
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({version:2,reconciliee:true,libelle:"Déplacement confirmé"});
+    // Un nouvel essai ne la dit pas « périmée » : elle n'est plus ouverte.
+    expect((await a.post("/sandbox/agents/propositions/accepter").send({id:p.id,planche:"maison",empreinte:p.empreinte})).status).toBe(404);
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+  });
+
+  it("F23.3 : COMMIT sans accusé ni relecture, l'issue reste indéterminée puis est réconciliée sous verrou (revue de #767)", async()=>{
+    const a=await compte("f233-indetermine@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 indéterminée");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const proposee=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // COMMIT appliqué, accusé perdu, puis base injoignable pour la relecture : ni « appliquée » ni « absente ».
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");return r;},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");})
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    // Gardée au panneau, marquée, pour un nouvel essai (contre-revue #767) ; vers l'agent, toujours en attente.
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions).toMatchObject([{id:p.id,indeterminee:true,perimee:false}]);
+    expect((await outil(j.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:proposee.structuredContent.propositionId})).structuredContent.etat).toBe("attente");
+    // Base toujours injoignable : l'essai suivant ne réécrit rien et le dit.
+    const encore=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(encore.status).toBe(503);
+    expect(encore.body.error).toBe("indeterminee");
+    espion.mockRestore();
+    // Base rétablie : réconciliée par le journal, sous verrou, jamais « périmée » ni rejouée.
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({version:2,reconciliee:true,libelle:"Déplacement confirmé"});
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(404);
+  });
+
+  it("F23.3 : COMMIT non appliqué et relecture impossible, puis absence attestée sous verrou : la proposition s'applique une fois", async()=>{
+    const a=await compte("f233-absente@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 absente");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // La connexion tombe au moment du COMMIT, qui n'est pas appliqué (ROLLBACK à la place).
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{if(x[0]==="COMMIT"){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}return (c.query as (...y:unknown[])=>Promise<unknown>)(...x);},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    espion.mockRestore();
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(1);
+    const ok=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(ok.status).toBe(200);
+    expect(ok.body.version).toBe(2);
+    expect(ok.body.reconciliee).toBeUndefined();
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+  });
+
+  it("F23.3 : pool d'une connexion, relecture après libération ; absence attestée après l'échéance initiale, appliquée (contre-revue #767)", async()=>{
+    const a=await compte("f233-pool@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 pool");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // Un seul jeton de connexion : une deuxième ouverture attend la libération de la première (100 ms au plus).
+    let libre=true;
+    const unique=async()=>{
+      for(let i=0;!libre;i++){if(i>=10)throw new Error("pool épuisé");await new Promise(r=>setTimeout(r,10));}
+      libre=false;const c=await pool.connect();
+      return {c,release:(e?:Error|boolean)=>{libre=true;c.release(e);}};
+    };
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const {c,release}=await unique();
+        return {query:async(...x:unknown[])=>{if(x[0]==="COMMIT"){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}return (c.query as (...y:unknown[])=>Promise<unknown>)(...x);},release} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{const {c,release}=await unique();return {query:(...x:unknown[])=>(c.query as (...y:unknown[])=>Promise<unknown>)(...x),release} as unknown as PoolClient;});
+    // Relecture possible une fois la connexion perdue rendue : absence attestée, proposition rouverte (500 de l'essai).
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    expect(espion).toHaveBeenCalledTimes(2);
+    espion.mockRestore();
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions).toMatchObject([{id:p.id}]);
+    // Issue indéterminée puis absence attestée APRÈS l'échéance initiale : le nouvel accord s'applique.
+    const ouvrir=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{if(x[0]==="COMMIT"){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}return (c.query as (...y:unknown[])=>Promise<unknown>)(...x);},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    ouvrir.mockRestore();
+    const maintenant=Date.now();
+    const horloge=vi.spyOn(Date,"now").mockReturnValue(maintenant+60*60*1000);
+    try{
+      const ok=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+      expect(ok.status).toBe(200);
+      expect(ok.body.version).toBe(2);
+    }finally{horloge.mockRestore();}
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+  });
+
+  it("F23.3 : Planche retirée puis recréée pendant une issue indéterminée : jamais rouverte, périmée (contre-revue #767)", async()=>{
+    const a=await compte("f233-incarnation@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 incarnation");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    // COMMIT appliqué, accusé perdu, relecture impossible : indéterminée.
+    const espion=vi.spyOn(connexionAcceptation,"ouvrir")
+      .mockImplementationOnce(async()=>{
+        const c=await pool.connect();
+        return {query:async(...x:unknown[])=>{const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");return r;},
+          release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+      })
+      .mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    espion.mockRestore();
+    // Retrait (le journal part avec la Planche) puis même identifiant recréé en version 1 : nouvelle incarnation.
+    expect((await a.delete("/sandbox/planches/maison?version=2")).status).toBe(204);
+    await enregistrer(a,"maison","Planche test F23.3 incarnation");
+    const r=await a.post("/sandbox/agents/propositions/accepter").send(ref);
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe("perimee");
+    // Le retrait a révoqué le jeton ciblé : la version est relue par la personne (accès encore valide).
+    const relue=await a.get("/sandbox/planches/maison");
+    expect(relue.status).toBe(200);
+    expect(relue.body.version).toBe(1);
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toEqual([]);
+  });
+
+  it("F23.3 : réconciliation seule d'une issue indéterminée, sans accord ni contrôle du dessin (contre-revue #767)", async()=>{
+    const a=await compte("f233-reconcilier@example.com");
+    await enregistrer(a,"maison","Planche test F23.3 réconcilier");
+    const j=await creerJeton(a,"maison");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids:[cible,...Object.keys(avant.modele.racine.aretes)]},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const coupe=(apresCommit:boolean)=>async()=>{
+      const c=await pool.connect();
+      return {query:async(...x:unknown[])=>{
+        if(x[0]==="COMMIT"&&!apresCommit){await c.query("ROLLBACK");throw new Error("connexion coupée avant COMMIT");}
+        const r=await (c.query as (...y:unknown[])=>Promise<unknown>)(...x);if(x[0]==="COMMIT")throw new Error("connexion coupée après COMMIT");return r;},
+        release:(e?:Error|boolean)=>c.release(e)} as unknown as PoolClient;
+    };
+    // 1) COMMIT appliqué, issue indéterminée : la réconciliation seule rend la Planche appliquée, après l'échéance.
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    expect((await a.post("/sandbox/agents/propositions/reconcilier").send(ref)).status).toBe(409);
+    let espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(coupe(true)).mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(ref)).status).toBe(500);
+    espion.mockRestore();
+    // Une issue indéterminée ne se refuse pas (contre-revue #767, point 3) : elle reste à réconcilier.
+    const refus=await a.post(`/sandbox/agents/propositions/maison/${p.id}/refuser`).send({empreinte:p.empreinte});
+    expect(refus.status).toBe(409);
+    expect(refus.body).toEqual({error:"indeterminee"});
+    expect((await a.get("/sandbox/agents/propositions/maison")).body.propositions[0]).toMatchObject({id:p.id,indeterminee:true});
+    const plusTard=Date.now()+60*60*1000;
+    let horloge=vi.spyOn(Date,"now").mockReturnValue(plusTard);
+    try{
+      const ok=await a.post("/sandbox/agents/propositions/reconcilier").send(ref);
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({etat:"appliquee",planche:{version:2,reconciliee:true}});
+    }finally{horloge.mockRestore();}
+    expect((await a.post("/sandbox/agents/propositions/reconcilier").send(ref)).status).toBe(404);
+    // 2) COMMIT non appliqué, issue indéterminée : « absente », la proposition redevient une proposition ordinaire.
+    await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot:{...lot,versionBase:2}});
+    const q=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    const refQ={id:q.id,planche:"maison",empreinte:q.empreinte};
+    espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(coupe(false)).mockImplementationOnce(async()=>{throw new Error("base injoignable");});
+    expect((await a.post("/sandbox/agents/propositions/accepter").send(refQ)).status).toBe(500);
+    espion.mockRestore();
+    horloge=vi.spyOn(Date,"now").mockReturnValue(plusTard);
+    try{
+      const abs=await a.post("/sandbox/agents/propositions/reconcilier").send(refQ);
+      expect(abs.status).toBe(200);
+      expect(abs.body).toEqual({etat:"absente"});
+      const liste=(await a.get("/sandbox/agents/propositions/maison")).body.propositions;
+      expect(liste).toHaveLength(1);
+      expect(liste[0].indeterminee).toBeUndefined();
+    }finally{horloge.mockRestore();}
+    const relue=await a.get("/sandbox/planches/maison");
+    expect(relue.body.version).toBe(2);
+    expect((await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions).toHaveLength(1);
+  });
+
+  it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{
+    const a=await compte("f233-a@example.com"),b=await compte("f233-b@example.com");
+    await enregistrer(a,"maison","Planche test F23.3");
+    await enregistrer(b,"maison","Autre compte");
+    const j=await creerJeton(a,"maison"),autre=await creerJeton(a,"maison","Deuxième agent");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const ids=[cible,...Object.keys(avant.modele.racine.aretes)];
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const q={plancheId:"maison",lot};
+    const p=await outil(j.jeton,"planche_proposer",q);
+    expect(p.structuredContent.etat).toBe("attente");
+    const id=p.structuredContent.propositionId as string;
+    expect((await outil(autre.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:id})).structuredContent.etat).toBe("indisponible");
+    expect((await b.get("/sandbox/agents/propositions/maison")).body.propositions).toEqual([]);
+    const l=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    expect(l.id).toBe(id);
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent).toEqual(avant);
+    const adresse="/sandbox/agents/propositions/accepter";
+    const reference={id,planche:"maison",empreinte:l.empreinte};
+    expect((await b.post(adresse).send(reference)).status).toBe(404);
+    const r=await a.post(adresse).send(reference);
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(2);
+    expect(r.body.libelle).toBe("Déplacement confirmé");
+    expect((await a.post(adresse).send(reference)).status).toBe(404);
+    const historique=(await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions;
+    expect(historique).toHaveLength(1);
+    expect(historique[0]).toMatchObject({acteur:"agent",empreinte:l.empreinte,demande:{demande:lot.demande}});
+    const replay=await a.post(`/sandbox/agents/propositions/maison/${id}/rejouer`);
+    expect(replay.status).toBe(200);
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(2);
+    expect((await outil(j.jeton,"planche_proposer",q)).structuredContent.motif).toBe("perimee");
+  });
+
+  it("quantités natives versionnées : surface 12 m², volume non évalué et aucun changement de Planche", async () => {
+    const a = await compte("agents-metres-a@example.com"), b = await compte("agents-metres-b@example.com");
+    await enregistrer(a, "maison", "Maison Morel");
+    await enregistrer(a, "garage", "Garage");
+    await enregistrer(b, "maison", "Maison autre");
+    const une = await creerJeton(a, "maison"), autre = await creerJeton(b, null), q = { plancheId: "maison" };
+    const avant = await outil(une.jeton, "planche_lire", q);
+    const mesure = await outil(une.jeton, "planche_quantites", q);
+    expect(mesure.isError).toBe(false);
+    expect(mesure.structuredContent).toMatchObject({ id: "maison", version: 1, source: "version_enregistree",
+      unites: { aretes: "m", faces: "m²", volume: "m³" }, total: { aretes: 14, faces: 12, volume: null, volumeEtat: "non_evalue" } });
+    expect(mesure.structuredContent).not.toHaveProperty("modele");
+    expect((await outil(autre.jeton, "planche_quantites", q)).structuredContent.nom).toBe("Maison autre");
+    expect((await outil(une.jeton, "planche_quantites", { plancheId: "garage" })).structuredContent.error).toBe("not_found");
+    const apres = await outil(une.jeton, "planche_lire", q);
+    expect(apres.structuredContent).toEqual(avant.structuredContent);
+    const e = await pool.query("SELECT outil, planche_id FROM sandbox_agents_journal WHERE jeton_id = $1 AND outil = $2 ORDER BY planche_id NULLS LAST", [une.id, "planche_quantites"]);
+    expect(e.rows).toEqual([{ outil: "planche_quantites", planche_id: "maison" }, { outil: "planche_quantites", planche_id: null }]);
+  });
+
+  it("capture : accord humain, même Planche/version et même jeton, une seule lecture", async () => {
+    const a=await compte("agents-vue-a@example.com"), b=await compte("agents-vue-b@example.com");
+    await enregistrer(a,"maison","A"); await enregistrer(b,"maison","B");
+    const jet=await creerJeton(a,"maison"), autre=await creerJeton(a,"maison","Autre"), tiers=await creerJeton(b,"maison");
+    const plancheId="maison", params={plancheId};
+    const attente=await outil(jet.jeton,"planche_capture",params);
+    expect(attente.structuredContent.etat).toBe("en_attente");
+    const demandeId=attente.structuredContent.demandeId as string, appel={plancheId,demandeId};
+    const chemin=`/sandbox/agents/vue/${demandeId}/reponse`;
+    const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/bYQAAAAASUVORK5CYII=";
+    const incarnation=(await a.get("/sandbox/planches/maison")).body.incarnation as string;
+    const incarnationTiers=(await b.get("/sandbox/planches/maison")).body.incarnation as string;
+    const don={version:1,incarnation,reponse:{type:"capture",png}};
+    expect((await request(app).post(chemin).set("Authorization",`Bearer ${jet.jeton}`).send(don)).status).toBe(401);
+    expect((await b.get(`/sandbox/agents/vue/maison?version=1&incarnation=${incarnationTiers}`)).body.demandes).toEqual([]);
+    expect((await b.post(chemin).send(don)).status).toBe(404);
+    expect((await a.post(chemin).send({...don,version:2})).status).toBe(404);
+    expect((await outil(jet.jeton,"planche_capture",appel)).structuredContent.etat).toBe("en_attente");
+    expect((await a.post(chemin).send({version:1,reponse:don.reponse})).status).toBe(404);
+    expect((await a.post(chemin).send(don)).status).toBe(200);
+    for(const j of [autre,tiers]){
+      const r=await mcp(j.jeton,"tools/call",{name:"planche_capture",arguments:appel});
+      expect(r.body.result.structuredContent.etat).toBe("non_evalue");
+      expect(r.body.result.content.some((x:{type:string})=>x.type==="image")).toBe(false);
+    }
+    const r=await mcp(jet.jeton,"tools/call",{name:"planche_capture",arguments:appel});
+    expect(r.body.result.content[1]).toEqual({type:"image",mimeType:"image/png",data:png});
+    expect((await outil(jet.jeton,"planche_capture",appel)).structuredContent.etat).toBe("non_evalue");
+    const suivante=(await outil(jet.jeton,"planche_capture",params)).structuredContent.demandeId as string;
+    expect((await a.put("/sandbox/planches/maison").send({nom:"Nouvelle version",modele:dessin(),versionBase:1,operations:[]})).status).toBe(200);
+    expect((await a.post(`/sandbox/agents/vue/${suivante}/reponse`).send(don)).status).toBe(404);
+    expect((await outil(jet.jeton,"planche_capture",{plancheId,demandeId:suivante})).structuredContent.etat).toBe("non_evalue");
+  });
+
+  it("le retrait invalide la vue et le jeton ciblé même si l'identifiant revient en version 1",async()=>{
+    const a=await compte("agents-incarnation@example.com");
+    await enregistrer(a,"maison","Première édition");
+    const avant=(await a.get("/sandbox/planches/maison")).body as {version:number;incarnation:string};
+    const scope=await creerJeton(a,"maison"), global=await creerJeton(a,null);
+    const params={plancheId:"maison"};
+    const ancienne=(await outil(global.jeton,"planche_selection",params)).structuredContent.demandeId as string;
+    const selection={type:"selection",ids:[],chemin:[]};
+    expect((await a.post(`/sandbox/agents/vue/${ancienne}/reponse`).send({
+      version:avant.version,incarnation:avant.incarnation,reponse:selection,
+    })).status).toBe(200);
+    expect((await a.delete("/sandbox/planches/maison?version=1")).status).toBe(204);
+    await enregistrer(a,"maison","Deuxième édition");
+    const apres=(await a.get("/sandbox/planches/maison")).body as {version:number;incarnation:string};
+    expect(apres.version).toBe(avant.version);
+    expect(apres.incarnation).not.toBe(avant.incarnation);
+    expect((await mcp(scope.jeton,"ping")).status).toBe(401);
+    expect((await outil(global.jeton,"planche_selection",{...params,demandeId:ancienne})).structuredContent).toMatchObject({
+      etat:"non_evalue",resultat:null,motif:"incarnation_modifiee",
+    });
+    const nouvelle=(await outil(global.jeton,"planche_selection",params)).structuredContent.demandeId as string;
+    expect((await a.get(`/sandbox/agents/vue/maison?version=1&incarnation=${avant.incarnation}`)).body.demandes).toEqual([]);
+    expect((await a.get(`/sandbox/agents/vue/maison?version=1&incarnation=${apres.incarnation}`)).body.demandes).toMatchObject([{id:nouvelle}]);
+    expect((await a.post(`/sandbox/agents/vue/${nouvelle}/reponse`).send({version:1,incarnation:avant.incarnation,reponse:selection})).status).toBe(404);
+    expect((await a.post(`/sandbox/agents/vue/${nouvelle}/reponse`).send({version:1,incarnation:apres.incarnation,reponse:selection})).status).toBe(200);
+    expect((await outil(global.jeton,"planche_selection",{...params,demandeId:nouvelle})).structuredContent.etat).toBe("evalue");
   });
 
   it("isole les comptes : le jeton d'un compte ne lit jamais les Planches d'un autre", async () => {

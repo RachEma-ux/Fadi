@@ -17,6 +17,7 @@ import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
+import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
@@ -492,11 +493,27 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dd className="planche-info-large">
         {(w.couches?.length ?? 0) > 0 && (
           <table className="planche-info-tableau" data-planche-info-mur-couches={w.couches!.length}>
-            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th></tr></thead>
+            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th><th>{t("planche.types-murs.matiere")}</th></tr></thead>
             <tbody>
-              {w.couches!.map((c, k) => (
-                <tr key={k}><td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td><td>{m(c.epaisseur)}</td></tr>
-              ))}
+              {w.couches!.map((c, k) => {
+                // (F12, lot 1d) Matière de la couche, montrée ici ; elle se choisit dans Types de murs.
+                const mat = c.materiau ? modele.annotations?.materiaux[c.materiau] : undefined;
+                return (
+                  <tr key={k}>
+                    <td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td>
+                    <td>{m(c.epaisseur)}</td>
+                    <td data-planche-info-mur-couche-matiere={c.materiau ?? ""}>
+                      {mat ? (
+                        <>
+                          <span className={mat.texture ? "planche-pastille est-texturee" : "planche-pastille"} style={fondVignette(modele, mat)} aria-hidden="true" /> {mat.nom}
+                        </>
+                      ) : (
+                        t("planche.types-murs.matiere.aucune")
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -1908,7 +1925,7 @@ function enregistrerStyle(r: ReglagesPlanche, nom: string): ReglagesPlanche {
   return { ...r, stylesCote: styles, styleCote: id };
 }
 
-export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart. */ unites?: ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode }) {
+export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme, textures }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart. */ unites?: ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode; /** (F12, lot 6) Section Textures : poids, réduction, textures manquantes. */ textures?: ReactNode }) {
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const [brouillon, setBrouillon] = useState(r);
   const [nomStyle, setNomStyle] = useState("");
@@ -2047,6 +2064,7 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       <p className="inspecteur-aide">{t("planche.infomodele.arrondi")}</p>
       <p className="inspecteur-aide">{t("planche.infomodele.police")}</p>
       <button type="submit" disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
+      {textures && <section className="planche-textures-modele-section" data-planche-info-textures>{textures}</section>}
     </form>
   );
 }

@@ -12,6 +12,8 @@ import { compterClic, COULEUR_ABSENTE, epaisseurContour, ordreAffichage, POLICE_
 import { adresseCourbes, adresseEtiquettes, adresseGlyphes, adresseRaster, adresseTuiles, adresseTuilesTerrain, type Fond } from "../client";
 import type { AffichageTerrain, DonneesAffichage, EtatCouche, EvenementsMoteur, MoteurCarte, ObjetDesigne, OutilCarte } from "./moteur";
 
+import { calqueZoneColorgram, peintureZoneColorgram } from "./colorgram-peinture";
+
 setWorkerUrl(urlWorker);
 
 const PREFIXE = "gd-couche-";
@@ -24,6 +26,7 @@ const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
 /** Site privé (SU-3) : surface, contour, point et périmètres ; masqués à l'export (jamais dans une image). */
+const CALQUES_CHAMP = ["gd-champ-image", "gd-champ-emprise"] as const;
 const CALQUES_SITE_PRIVE = ["gd-site-prive-surface", "gd-site-prive-contour", "gd-site-prive-point", "gd-site-prive-perimetres"] as const;
 
 /** Cercle géodésique approché (64 sommets) d'un rayon en mètres autour d'un point WGS 84 (signe seulement, aucune mesure). */
@@ -57,6 +60,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.keyboard.enable();
 
   let pret = false;
+  let globeVoulu = false;
   let enAttente: (() => void) | null = null;
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
@@ -66,18 +70,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   const sourcesRegroupees = new Map<string, boolean>();
   let fondCourant = "neutre";
 
-  carte.on("load", () => {
-    carte.addSource("gd-zones", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-trace", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-territoire", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-entite", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-terrain-couvertures", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-    carte.addSource("gd-terrain-repere", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const poserSourcesLocales = () => {
+    for (const id of ["gd-zones", "gd-trace", "gd-territoire", "gd-entite", "gd-terrain-couvertures", "gd-terrain-repere"]) {
+      if (!carte.getSource(id)) carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    }
+  };
+  const reprendreRendu = () => {
+    poserSourcesLocales();
     pret = true;
     enAttente?.();
     enAttente = null;
     ev.surEmprise?.();
-  });
+  };
+  carte.on("load", reprendreRendu);
   carte.on("resize", () => ev.surEmprise?.());
   let fondSignale: string | null = null;
   carte.on("error", (e) => {
@@ -98,9 +103,19 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Tuiles d'une couche refusées (P2) : avis sur cette couche seulement, jamais une panne de toute la carte.
     if (m?.status === 404 || m?.status === 403) ev.surRefusTuiles?.(sid, m.status);
   });
-  conteneur.addEventListener("webglcontextlost", () => ev.surErreur("Le rendu graphique (WebGL) a été perdu : la recherche, la table et les fiches restent disponibles."), true);
-  // Contexte rendu par le navigateur (P2) : MapLibre le recrée ; la page repose son état par la génération du moteur.
-  carte.on("webglcontextrestored", () => ev.surRestauration?.());
+  conteneur.addEventListener("webglcontextlost", () => {
+    pret = false;
+    ev.surErreur("Le rendu graphique (WebGL) a été perdu : la recherche, la table et les fiches restent disponibles.");
+  }, true);
+  // MapLibre recrée son style de manière asynchrone après la restauration du contexte.
+  carte.on("webglcontextrestored", () => {
+    const restaurer = () => {
+      reprendreRendu();
+      ev.surRestauration?.();
+    };
+    if (carte.isStyleLoaded()) restaurer();
+    else carte.once("style.load", restaurer);
+  });
   // État d'affichage par couche (P3-4) : relevé quand la carte est au repos (toutes les tuiles visibles chargées) et quand
   // une source charge ; signalé seulement s'il change. Une couche masquée n'a pas d'état.
   let etatsSignales = "";
@@ -131,7 +146,8 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.on("idle", () => { releverEtats(false); signalerTerrain(false); });
   carte.on("dataloading", (e) => { releverEtats(true); if (String((e as { sourceId?: string }).sourceId ?? "").startsWith("gd-terrain-")) signalerTerrain(true); });
   carte.on("movestart", () => { indisponiblesTerrain = 0; essaisTerrain.clear(); });
-  carte.on("moveend", () => {
+  carte.on("moveend", (e) => {
+    if ("rotationSource" in e && e.rotationSource) return;
     const c = carte.getCenter();
     ev.surDeplacement({ lon: Number(c.lng.toFixed(6)), lat: Number(c.lat.toFixed(6)), zoom: Number(carte.getZoom().toFixed(2)), cap: Number(carte.getBearing().toFixed(1)) });
   });
@@ -333,8 +349,36 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
     // Couches dont la valeur absente est hachurée sur la carte (P10) : attribut lisible par la recette, aucun rendu.
     conteneur.setAttribute("data-gd-hachures", voulues.filter((id) => carte.getLayer(`${id}-absentes`) && carte.getLayoutProperty(`${id}-absentes`, "visibility") === "visible").map((id) => id.slice(PREFIXE.length)).join(" "));
     (carte.getSource("gd-zones") as GeoJSONSource).setData(d.zones as FeatureCollection);
+    peindreColorgram(d.colorgram ?? [], d.zoneColorgram ?? null);
     attribution.options.customAttribution = [...d.attributions, ...(fond.attribution ? [fond.attribution] : [])];
     (attribution as unknown as { _updateAttributions(): void })._updateAttributions();
+  }
+
+  // Colorgram CG-E : couleur native de chaque propriété repeinte, relue avant la première peinture et rendue ensuite.
+  type ProprietePeinture = Parameters<CarteMapLibre["setPaintProperty"]>[1];
+  const natifsColorgram = new Map<string, Parameters<CarteMapLibre["setPaintProperty"]>[2]>();
+  function peindreColorgram(peintures: readonly { calque: string; propriete: string; valeur: string }[], zoneId: string | null) {
+    const voulues = new Map(peintures.filter((p) => zoneId !== null || !calqueZoneColorgram(p.calque)).map((p) => [`${p.calque}\u0000${p.propriete}`, p]));
+    for (const [cle, natif] of natifsColorgram) {
+      if (voulues.has(cle)) continue;
+      const [calque, propriete] = cle.split("\u0000") as [string, ProprietePeinture];
+      if (carte.getLayer(calque)) carte.setPaintProperty(calque, propriete, natif);
+      natifsColorgram.delete(cle);
+    }
+    for (const [cle, p] of voulues) {
+      if (!carte.getLayer(p.calque)) continue;
+      if (!natifsColorgram.has(cle)) natifsColorgram.set(cle, carte.getPaintProperty(p.calque, p.propriete as ProprietePeinture));
+      const natif = natifsColorgram.get(cle);
+      if (calqueZoneColorgram(p.calque)) {
+        // Les trois propriétés de couleur native sont des chaînes ou expressions de couleur ; conserver le style
+        // initial comme branche par défaut, jamais la peinture Colorgram du cycle précédent.
+        if (zoneId !== null && (typeof natif === "string" || Array.isArray(natif))) {
+          carte.setPaintProperty(p.calque, p.propriete as ProprietePeinture,
+            peintureZoneColorgram(zoneId, p.valeur, natif as string | ExpressionSpecification) as unknown as ExpressionSpecification);
+        }
+      } else carte.setPaintProperty(p.calque, p.propriete as ProprietePeinture, p.valeur);
+    }
+    conteneur.setAttribute("data-gd-colorgram", [...voulues.values()].map((p) => `${p.calque}:${p.propriete}=${p.valeur}`).join(" "));
   }
 
   /** Source des points d'étiquette d'une couche (un point par entité), lue seulement une fois un texte demandé. */
@@ -653,6 +697,65 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       };
       if (pret) f(); else carte.once("load", f);
     },
+    afficherChamp(champ) {
+      const f = () => {
+        for (const id of CALQUES_CHAMP) if (carte.getLayer(id)) carte.removeLayer(id);
+        for (const id of ["gd-champ-image", "gd-champ-emprise"]) if (carte.getSource(id)) carte.removeSource(id);
+        conteneur.setAttribute("data-gd-champ-carte", champ ? (champ.image ? "valeurs" : "schema") : "");
+        if (!champ || champ.coins.length !== 4) return;
+        const coins = champ.coins.map((c) => [c[0], c[1]] as [number, number]) as [[number, number], [number, number], [number, number], [number, number]];
+        if (champ.image) {
+          // Image des valeurs dessinée dans le navigateur (aucune tuile, aucun fournisseur) ; pixels nets, sans lissage.
+          const toile = document.createElement("canvas");
+          toile.width = champ.image.largeur; toile.height = champ.image.hauteur;
+          const ctx = toile.getContext("2d");
+          if (ctx) {
+            ctx.putImageData(new ImageData(new Uint8ClampedArray(champ.image.rgba), champ.image.largeur, champ.image.hauteur), 0, 0);
+            carte.addSource("gd-champ-image", { type: "image", url: toile.toDataURL("image/png"), coordinates: coins });
+            carte.addLayer({ id: CALQUES_CHAMP[0], type: "raster", source: "gd-champ-image", paint: { "raster-opacity": 0.85, "raster-resampling": "nearest" } });
+          }
+        }
+        carte.addSource("gd-champ-emprise", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...coins, coins[0]]] } } });
+        carte.addLayer({ id: CALQUES_CHAMP[1], type: "line", source: "gd-champ-emprise", paint: { "line-color": "#1a6b70", "line-width": 1.5, "line-dasharray": [2, 2] } });
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
+    definirGlobe(actif) {
+      globeVoulu = actif;
+      const f = () => {
+        if (actif !== globeVoulu) return;
+        carte.setProjection({ type: actif ? "globe" : "mercator" });
+        carte.setSky(actif ? { "sky-color": "#c6dcdf", "horizon-color": "#e8f3f3", "fog-color": "#e8f3f3", "atmosphere-blend": 0.35 } : { "atmosphere-blend": 0 });
+        if (actif) carte.jumpTo({ zoom: Math.min(carte.getZoom(), 1.5), bearing: 0, pitch: 0 });
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
+    tournerGlobe() {
+      if (!pret || carte.isMoving()) return;
+      const centre = carte.getCenter();
+      carte.easeTo({ center: [centre.lng + 0.45, centre.lat], duration: 950, easing: (t) => t }, { rotationSource: true });
+    },
+    afficherPays(contours, selection) {
+      const f = () => {
+        const id = "gd-contours-pays";
+        if (!carte.getSource(id) && !contours.length) return;
+        if (!carte.getSource(id)) {
+          carte.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          carte.addLayer({ id, type: "fill", source: id, paint: {
+            "fill-color": ["case", ["==", ["get", "selection"], true], "#4c9288", "#a6c4bb"],
+            "fill-opacity": 0.65,
+          } }, "gd-trace-ligne");
+          carte.addLayer({ id: "gd-contours-pays-trait", type: "line", source: id, paint: { "line-color": "#367b73", "line-width": 1.25 } }, "gd-trace-ligne");
+        }
+        (carte.getSource(id) as GeoJSONSource).setData({
+          type: "FeatureCollection",
+          features: contours.flatMap(({ code, geometrie }) => geometrie && typeof geometrie === "object" ? [{
+            type: "Feature", properties: { code, selection: code === selection }, geometry: geometrie as Feature["geometry"],
+          }] : []),
+        });
+      };
+      if (pret) f(); else carte.once("load", f);
+    },
     afficherEmprises(emprises) {
       const f = () => {
         if (!carte.getSource("gd-emprises")) {
@@ -682,7 +785,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", "gd-contours-pays", "gd-contours-pays-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });

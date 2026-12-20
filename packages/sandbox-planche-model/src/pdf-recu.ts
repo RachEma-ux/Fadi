@@ -15,11 +15,12 @@
  *   sans confirmation (l'insertion la demande en argument).
  * - Insertion : une page en arêtes du modèle, dans un groupe nommé d'après le fichier et la page, à l'altitude du niveau.
  */
-import { ajouterArc, ajouterCourbeControlee, ajouterPolygone, ajouterSegments, grouperVide, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterArc, ajouterCourbeControlee, ajouterPolygone, ajouterSegments, baliserEntites, baliserOccurrences, contexte, creerGroupeDepuisFaces, deplacerVersContexte, grouperVide, modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, echantillonner, segmentsMinimum, type ControleCourbe } from "./courbes-libres.js";
 import type { PoseFond } from "./fonds.js";
 import { decompresser } from "./compression.js";
 import { crc32 } from "./zip.js";
+import { regionsAplat, SOMMETS_APLAT_PDF_MAX, type RegionAplat } from "./pdf-aplats.js";
 import { pointsArc } from "./outils/commun-formes.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
@@ -30,13 +31,25 @@ export interface PointPdf {
   readonly x: number;
   readonly y: number;
 }
+export interface StyleTraitPdf {
+  readonly couleur: string | null;
+  readonly trait: "continu" | "tirets";
+  readonly calque?: { readonly id: number; readonly nom: string };
+}
+export interface AplatPdf {
+  readonly regions: readonly RegionAplat[];
+  readonly style: StyleTraitPdf;
+}
+export type MotifAplatPdf = "contour" | "transparence" | "decoupe" | "couleur" | "limite";
 /** Segment en millimètres papier. */
 export interface TraitPdf {
+  readonly style?: StyleTraitPdf;
   readonly a: PointPdf;
   readonly b: PointPdf;
 }
 /** Arc en millimètres papier : départ `debut` (radians), balayage `angle` signé (positif = sens trigonométrique). */
 export interface ArcPdf {
+  readonly style?: StyleTraitPdf;
   readonly centre: PointPdf;
   readonly rayon: number;
   readonly debut: number;
@@ -54,6 +67,7 @@ export interface ImagePdf {
 }
 /** (F03, lot 3) Courbe libre (mm papier) : morceaux de Bézier qui se suivent ; `segments` = la somme d'avant. */
 export interface CourbePdf {
+  readonly style?: StyleTraitPdf;
   readonly ancres: readonly { readonly point: PointPdf; readonly entree?: PointPdf; readonly sortie?: PointPdf }[];
   readonly fermee: boolean;
   readonly segments: number;
@@ -69,8 +83,13 @@ export interface PagePdf {
   readonly courbesEnSegments: number;
   /** (F03, lot 3) Courbes libres : suites de Bézier non circulaires. */
   readonly courbes: readonly CourbePdf[];
-  /** Chemins seulement remplis (aplats) : non repris. */
+  /** Chemins peints avec remplissage, même si la face ne peut pas être reprise. */
   readonly aplats: number;
+  readonly facesAplats?: readonly AplatPdf[];
+  readonly refusAplats?: Partial<Readonly<Record<MotifAplatPdf,number>>>;
+  readonly calquesNonLus?: number;
+  readonly couleursNonLues?: number;
+  readonly calquesMasques?: number;
   readonly textes: readonly string[];
   readonly images: readonly ImagePdf[];
   /** Images ou contenus non lus (filtre ou codage non pris en charge). */
@@ -438,7 +457,22 @@ type Decoupe = { readonly x0: number; readonly y0: number; readonly x1: number; 
 interface Etat {
   ctm: M6;
   decoupe?: Decoupe;
+  couleurTrait: string | null;
+  couleurAplat: string | null;
+  tirets: boolean;
+  alphaAplat: boolean;
+  sansMasque: boolean;
+  fusionNormale: boolean;
 }
+type MarquePdf = StyleTraitPdf["calque"] | false | null | undefined;
+const rgbPdf = (v: readonly number[], n:number):string|null => {
+  const bits=v.slice(-n);
+  if(bits.length!==n || bits.some(x=>!Number.isFinite(x)||x<0||x>1))return null;
+  const c=(n===1?[bits[0]!,bits[0]!,bits[0]!]:bits).map(x=>Math.round(x*255).toString(16).padStart(2,"0"));
+  return "#"+c.join("");
+};
+const tiretsPdf = (v: Valeur | undefined): boolean =>
+  Array.isArray(v)&&v.length>0&&v.every(x=>typeof x==="number"&&Number.isFinite(x)&&x>=0)&&v.some((x,i)=>typeof x==="number"&&x>0&&(v.length%2===1||i%2===1));
 
 /** Chemin de découpe → rectangle aligné s'il en est un (sous-chemin unique de traits horizontaux et verticaux). */
 function decoupeDuChemin(chemins: readonly (readonly Element[])[]): Decoupe {
@@ -489,7 +523,7 @@ function decouperSegment(a: PointPdf, b: PointPdf, r: Exclude<Decoupe, "autre">)
 const dedans = (p: PointPdf, r: Exclude<Decoupe, "autre">) => p.x >= r.x0 - 1e-9 && p.x <= r.x1 + 1e-9 && p.y >= r.y0 - 1e-9 && p.y <= r.y1 + 1e-9;
 
 /** Interprète une page : traits, arcs, aplats, textes et images. */
-function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
+function lirePage(doc: Document, page: Dict, numero: number, catalogue?:Dict): PagePdf | null {
   const herite = (cle: string): Valeur | undefined => {
     let d: Dict | undefined = page;
     for (let k = 0; d && k < 64; k++) {
@@ -527,16 +561,39 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
   let aplats = 0;
   let nonLus = 0;
   let trop = false;
-  const pousser = (a: PointPdf, b: PointPdf) => {
+  const facesAplats:AplatPdf[]=[];
+  const refusAplats:Partial<Record<MotifAplatPdf,number>>={};
+  let calquesNonLus=0,calquesMasques=0,couleursNonLues=0;
+  let travailAplats=0;
+  // Identité par dictionnaire PDF, pas par libellé : deux OCG de même nom restent distincts.
+  const opc=doc.resoudre(catalogue?.dict.OCProperties);
+  const def=estDict(opc)?doc.resoudre(opc.dict.D):undefined;
+  const baseOc=estDict(def)?doc.resoudre(def.dict.BaseState):undefined;
+  const off=estDict(def)?doc.resoudre(def.dict.OFF):undefined;
+  const on=estDict(def)?doc.resoudre(def.dict.ON):undefined;
+  const actifs=new Set(Array.isArray(on)?on.map(x=>doc.resoudre(x)):[]);
+  const inactifs=new Set(Array.isArray(off)?off.map(x=>doc.resoudre(x)):[]);
+  const ocg=new Map<Dict,number>();
+  const marque = (v:Valeur|undefined): MarquePdf => {
+    const d=doc.resoudre(v);
+    if(!estDict(d))return null;
+    const typ=doc.resoudre(d.dict.Type);
+    const nom=doc.resoudre(d.dict.Name);
+    if(!estNom(typ)||typ.nom!=="OCG"||!estChaine(nom)||!nom.chaine.trim())return null;
+    if(inactifs.has(d)||estNom(baseOc)&&baseOc.nom==="OFF"&&!actifs.has(d))return false;
+    if(!ocg.has(d))ocg.set(d,ocg.size+1);
+    return {id:ocg.get(d)!,nom:nom.chaine.replace(/[\0-\x1f\x7f]/g," ").trim()};
+  };
+  const pousser = (a: PointPdf, b: PointPdf, style:StyleTraitPdf) => {
     if (dist(a, b) < 1e-6) return;
     if (traits.length + segmentsCourbes >= TRAITS_PDF_MAX) {
       trop = true;
       return;
     }
-    traits.push({ a, b });
+    traits.push({ a, b, style });
   };
 
-  const peindre = (chemins: Element[][], decoupe?: Decoupe) => {
+  const peindre = (chemins: Element[][], style:StyleTraitPdf, decoupe?: Decoupe) => {
     if (!chemins.length) return;
     // Découpe d'une autre forme qu'un rectangle aligné : rien n'est importé de ce tracé, il est compté non lu.
     if (decoupe === "autre") {
@@ -554,7 +611,7 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
           if (e.k === "c") courbesEnSegments++;
           for (let i = 1; i < pts.length; i++) {
             const d = decouperSegment(pts[i - 1]!, pts[i]!, r);
-            if (d) pousser(d[0], d[1]);
+            if (d) pousser(d[0], d[1],style);
           }
         }
       }
@@ -589,10 +646,10 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
           return;
         }
         segmentsCourbes += c.segments;
-        courbes.push({ ancres: A, fermee, segments: c.segments });
+        courbes.push({ ancres: A, fermee, segments: c.segments,style });
       };
       const fermerArc = () => {
-        if (courant) arcs.push(courant);
+        if (courant) arcs.push({...courant,style});
         courant = null;
       };
       for (const e of sp) {
@@ -600,7 +657,7 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
           fermerArc();
           // Trait de fermeture nul (h après une courbe revenue à son départ) : la suite reste ouverte à la fermeture.
           if (dist(e.a, e.b) >= 1e-6) fermerSuite();
-          pousser(e.a, e.b);
+          pousser(e.a, e.b,style);
           continue;
         }
         const a = arcDeBezier(e.p);
@@ -623,7 +680,7 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
         const droite = cercle3(e.p[0]!, e.p[1]!, e.p[3]!) === null && cercle3(e.p[0]!, e.p[2]!, e.p[3]!) === null;
         if (droite) {
           fermerSuite();
-          pousser(e.p[0]!, e.p[3]!);
+          pousser(e.p[0]!, e.p[3]!,style);
           continue;
         }
         // (F03, lot 3) Morceau de Bézier : il prolonge la suite courante s'il part de sa fin, sinon il en ouvre une.
@@ -643,11 +700,51 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
     }
   };
 
-  const executer = (contenu: string, ressources: Valeur | undefined, ctm0: M6, prof: number, decoupe0?: Decoupe) => {
+  const remplir = (chemins:Element[][], style:StyleTraitPdf, etat:Etat, paire:boolean) => {
+    if(!chemins.length)return;
+    aplats++;
+    const refuser=(r:MotifAplatPdf)=>{refusAplats[r]=(refusAplats[r]??0)+1;};
+    if(!(etat.alphaAplat&&etat.sansMasque&&etat.fusionNormale))return refuser("transparence");
+    if(!style.couleur)return refuser("couleur");
+    if(chemins.some(c=>c.some(e=>e.k!=="l")))return refuser("contour");
+    const contours=chemins.map(c=>c.flatMap((e,i)=>e.k==="l"?(i===0?[e.a,e.b]:[e.b]):[]));
+    const decoupe=etat.decoupe;
+    if(decoupe==="autre"||decoupe&&contours.some(c=>c.some(p=>!dedans(p,decoupe))))return refuser("decoupe");
+    const n=contours.reduce((s,c)=>s+c.length,0);
+    if(n>SOMMETS_APLAT_PDF_MAX||travailAplats+n*n>500000||facesAplats.length>=256)return refuser("limite");
+    travailAplats+=n*n;
+    const regions=regionsAplat(contours,paire);
+    if(!regions?.length)return refuser("contour");
+    facesAplats.push({regions,style});
+  };
+  const executer = (contenu: string, ressources: Valeur | undefined, etat0: Etat, prof: number, marque0?:MarquePdf) => {
     const res = doc.resoudre(ressources);
     const l = new Lecteur(contenu, 0, false);
     const pile: Etat[] = [];
-    let etat: Etat = decoupe0 ? { ctm: ctm0, decoupe: decoupe0 } : { ctm: ctm0 };
+    let etat = etat0;
+    const marques:MarquePdf[]=[];
+    const calque=()=> {
+      const toutes=[marque0,...marques];
+      if(toutes.includes(false))return false;
+      if(toutes.includes(null))return null;
+      return toutes.filter(x=>x!==undefined).at(-1);
+    };
+    const style=(aplat:boolean, couche:StyleTraitPdf["calque"]):StyleTraitPdf=>({
+      couleur:aplat?etat.couleurAplat:etat.couleurTrait,
+      trait:!aplat&&etat.tirets?"tirets":"continu",
+      ...(couche?{calque:couche}:{}),
+    });
+    const tracer = (f:boolean, t:boolean, paire:boolean) => {
+      const couche=calque();
+      if(couche===false){if(chemins.length)calquesMasques++; return;}
+      if(couche===null){if(chemins.length)calquesNonLus++; return;}
+      if(t){
+        const s=style(false,couche);
+        if(chemins.length&&!s.couleur)couleursNonLues++;
+        peindre(chemins,s,etat.decoupe);
+      }
+      if(f)remplir(chemins,style(true,couche),etat,paire);
+    };
     // W / W* : le chemin courant devient découpe après l'opérateur de peinture qui le termine.
     let decoupeEnAttente = false;
     let ops: Valeur[] = [];
@@ -701,6 +798,38 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
         case "Q":
           etat = pile.pop() ?? etat;
           break;
+        case "BMC":
+        case "BDC": {
+          const nom=ops[op==="BDC"?ops.length-2:ops.length-1];
+          if(!estNom(nom)||nom.nom!=="OC")marques.push(undefined);
+          else {
+            const propriete=ops.at(-1);
+            const props=estDict(res)?doc.resoudre(res.dict.Properties):undefined;
+            marques.push(marque(estNom(propriete)&&estDict(props)?props.dict[propriete.nom]:propriete));
+          }
+          break;
+        }
+        case "EMC": marques.pop(); break;
+        case "G": case "RG": etat={...etat,couleurTrait:rgbPdf(n,op==="G"?1:3)}; break;
+        case "g": case "rg": etat={...etat,couleurAplat:rgbPdf(n,op==="g"?1:3)}; break;
+        case "K": case "CS": case "SC": case "SCN": etat={...etat,couleurTrait:null}; break;
+        case "k": case "cs": case "sc": case "scn": etat={...etat,couleurAplat:null}; break;
+        case "d": etat={...etat,tirets:tiretsPdf(ops.at(-2))}; break;
+        case "gs": {
+          const nom=ops.at(-1);
+          const gs=estDict(res)?doc.resoudre(res.dict.ExtGState):undefined;
+          const d=estNom(nom)&&estDict(gs)?doc.resoudre(gs.dict[nom.nom]):undefined;
+          if(estDict(d)){
+            const ca=doc.resoudre(d.dict.ca), mask=doc.resoudre(d.dict.SMask), mode=doc.resoudre(d.dict.BM);
+            const dash=doc.resoudre(d.dict.D);
+            etat={...etat,
+              alphaAplat:ca===undefined?etat.alphaAplat:ca===1,
+              sansMasque:mask===undefined?etat.sansMasque:estNom(mask)&&mask.nom==="None",
+              fusionNormale:mode===undefined?etat.fusionNormale:estNom(mode)&&mode.nom==="Normal",
+              ...(Array.isArray(dash)?{tirets:tiretsPdf(dash[0])}:{})};
+          }else etat={...etat,alphaAplat:false,sansMasque:false,fusionNormale:false};
+          break;
+        }
         case "cm": {
           const m = lireM6(ops.slice(-6));
           if (m) etat = { ...etat, ctm: mult(m, etat.ctm) };
@@ -737,29 +866,14 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
           debut = cour = c4[0]!;
           break;
         }
-        case "S":
-          finSp();
-          peindre(chemins, etat.decoupe);
-          vider();
-          break;
-        case "s":
-        case "b":
-        case "b*":
+        case "s": case "b": case "b*":
           fermer();
-          peindre(chemins, etat.decoupe);
+          tracer(op!=="s",true,op==="b*");
           vider();
           break;
-        case "B":
-        case "B*":
+        case "S": case "B": case "B*": case "f": case "F": case "f*":
           finSp();
-          peindre(chemins, etat.decoupe);
-          vider();
-          break;
-        case "f":
-        case "F":
-        case "f*":
-          finSp();
-          if (chemins.length) aplats++;
+          tracer(op!=="S",op==="S"||op==="B"||op==="B*",op.endsWith("*"));
           vider();
           break;
         case "n":
@@ -807,10 +921,12 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
               break;
             }
             const mf = lireM6(doc.resoudre(x.dict.Matrix) as Valeur) ?? ID6;
-            const avant = etat;
-            executer(latin1(o), x.dict.Resources ?? ressources, mult(mf, etat.ctm), prof + 1, etat.decoupe);
-            etat = avant;
+            const parent=calque();
+            const propre=x.dict.OC===undefined?undefined:marque(x.dict.OC);
+            const m=parent===false||propre===false ? false : parent===null||propre===null ? null : propre??parent;
+            executer(latin1(o),x.dict.Resources??ressources,{...etat,ctm:mult(mf,etat.ctm)},prof+1,m);
           } else if (estNom(st) && st.nom === "Image") {
+            if(calque()===false||calque()===null)break;
             const img = lireImage(doc, x, etat.ctm);
             if (img && images.length < IMAGES_PAGE_MAX) images.push(img);
             else nonLus++;
@@ -832,8 +948,8 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
     if (!o) nonLus++;
     else contenu += latin1(o) + "\n";
   }
-  executer(contenu, herite("Resources"), base, 0);
-  return { numero, largeur, hauteur, traits, arcs, courbesEnSegments, courbes, aplats, textes: textes.map((s) => s.replace(/[\0-\x1f]/g, " ").trim()).filter(Boolean), images, nonLus, tropDeTraits: trop };
+  executer(contenu,herite("Resources"),{ctm:base,couleurTrait:"#000000",couleurAplat:"#000000",tirets:false,alphaAplat:true,sansMasque:true,fusionNormale:true},0);
+  return { numero, largeur, hauteur, traits, arcs, courbesEnSegments, courbes, aplats, facesAplats,refusAplats,calquesNonLus,couleursNonLues,calquesMasques,textes: textes.map((s) => s.replace(/[\0-\x1f]/g, " ").trim()).filter(Boolean), images, nonLus, tropDeTraits: trop };
 }
 
 /** Image d'une page : JPEG tel quel, ou pixels 8 bits gris / RVB décompressés ; null = non prise en charge. */
@@ -897,7 +1013,7 @@ export function lirePdfRecu(octets: Uint8Array, inflate: Inflate = () => null): 
   for (let i = 0; i < pages.length; i++) {
     let p: PagePdf | null = null;
     try {
-      p = lirePage(doc, pages[i]!, i + 1);
+      p = lirePage(doc, pages[i]!, i + 1,catalogue);
     } catch {
       p = null;
     }
@@ -981,9 +1097,50 @@ export function cheminCourbesPdf(page: PagePdf, max = Infinity): string {
 
 export const estCercleComplet = (a: ArcPdf): boolean => Math.abs(Math.abs(a.angle) - 2 * Math.PI) < 1e-9;
 
-export type ErreurInsertionPdf = "echelle" | "vide" | "limite" | "position";
+export type RegroupementPdf = "aucun" | "couleur" | "calque";
+export interface OptionsFinitionsPdf {
+  readonly regrouper?:RegroupementPdf;
+  readonly reprendreAplats?:boolean;
+  readonly noms?:{
+    readonly aucunCalque:string;readonly couleurNonLue:string;readonly tirets:string;readonly aplats:string;
+  };
+}
+type GroupePdf = {nom:string;couleur:string|null;trait:StyleTraitPdf["trait"];traits:TraitPdf[];arcs:ArcPdf[];courbes:CourbePdf[];aplats:AplatPdf[]};
+const STYLE_PDF_DEFAUT:StyleTraitPdf={couleur:null,trait:"continu"};
+function groupesPdf(page:PagePdf,o:OptionsFinitionsPdf):GroupePdf[]{
+  const par=o.regrouper??"aucun";
+  if(par==="aucun")return [];
+  const groupes=new Map<string,GroupePdf>();
+  const nomSans=o.noms?.aucunCalque??"Sans calque PDF", nomCouleur=o.noms?.couleurNonLue??"Couleur non lue";
+  const trouver=(s:StyleTraitPdf|undefined,aplat:boolean)=>{
+    const style=s??STYLE_PDF_DEFAUT;
+    const cle=JSON.stringify([par==="calque"?style.calque?.id??null:style.couleur,style.trait,aplat]);
+    let g=groupes.get(cle);
+    if(!g){
+      const base=par==="calque"?style.calque?.nom??nomSans:style.couleur??nomCouleur;
+      const suffixe=aplat?(o.noms?.aplats??"Aplats"):style.trait==="tirets"?(o.noms?.tirets??"Tirets"):"";
+      g={nom:(suffixe?base+" · "+suffixe:base),couleur:style.couleur,trait:style.trait,traits:[],arcs:[],courbes:[],aplats:[]};
+      groupes.set(cle,g);
+    }else if(g.couleur!==style.couleur)g.couleur=null;
+    return g;
+  };
+  for(const t of page.traits)trouver(t.style,false).traits.push(t);
+  for(const a of page.arcs)trouver(a.style,false).arcs.push(a);
+  for(const c of page.courbes??[])trouver(c.style,false).courbes.push(c);
+  if(o.reprendreAplats)for(const a of page.facesAplats??[])trouver(a.style,true).aplats.push(a);
+  return [...groupes.values()];
+}
+export function bilanFinitionsPdf(page:PagePdf,o:OptionsFinitionsPdf){
+  const groupes=groupesPdf(page,o);
+  return {balises:groupes.length,tirets:groupes.filter(g=>g.trait==="tirets").length,
+    calquesMasques:page.calquesMasques??0,calquesNonLus:page.calquesNonLus??0,couleursNonLues:page.couleursNonLues??0,
+    groupesMixtes:groupes.filter(g=>g.couleur===null).length,
+    aplatsReprenables:page.facesAplats?.length??0,aplatsNonRepris:page.aplats-(page.facesAplats?.length??0),
+    refusAplats:page.refusAplats??{},faces:o.reprendreAplats?(page.facesAplats??[]).reduce((n,a)=>n+a.regions.length,0):0};
+}
+export type ErreurInsertionPdf = "echelle" | "vide" | "limite" | "position" | "geometrie";
 export type ResultatInsertionPdf =
-  | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly traits: number; readonly arcs: number; readonly courbes: number }
+  | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly traits: number; readonly arcs: number; readonly courbes: number; readonly facesAplats: number; readonly balises: number }
   | { readonly ok: false; readonly erreur: ErreurInsertionPdf };
 
 /**
@@ -994,49 +1151,99 @@ export type ResultatInsertionPdf =
 export function insererPagePdf(
   m: Modele,
   page: PagePdf,
-  o: { readonly echelle: number; readonly x: number; readonly y: number; readonly altitude: number; readonly nom: string; readonly description: string },
+  o: { readonly echelle: number; readonly x: number; readonly y: number; readonly altitude: number; readonly nom: string; readonly description: string } & OptionsFinitionsPdf,
 ): ResultatInsertionPdf {
   if (!estEchellePdf(o.echelle)) return { ok: false, erreur: "echelle" };
   if (![o.x, o.y, o.altitude].every(Number.isFinite)) return { ok: false, erreur: "position" };
   if (page.tropDeTraits) return { ok: false, erreur: "limite" };
   const courbes = page.courbes ?? [];
-  if (page.traits.length === 0 && page.arcs.length === 0 && courbes.length === 0) return { ok: false, erreur: "vide" };
+  const aplats=o.reprendreAplats?page.facesAplats??[]:[];
+  if (page.traits.length === 0 && page.arcs.length === 0 && courbes.length === 0 && !aplats.length) return { ok: false, erreur: "vide" };
+  const groupes=groupesPdf(page,o);
+  if(groupes.length>256)return {ok:false,erreur:"limite"};
   const k = o.echelle / 1000;
   const V = (p: PointPdf): Vec3 => v3(o.x + p.x * k, o.y + p.y * k, o.altitude);
   const g = grouperVide(m, { nom: o.nom, description: o.description });
   let modele = g.modele;
   const dans = g.occurrence;
-  if (page.traits.length) modele = ajouterSegments(modele, page.traits.map((t) => [V(t.a), V(t.b)] as const), { dans }).modele;
-  const haut = v3(0, 0, 1);
-  for (const a of page.arcs) {
-    const centre = V(a.centre);
-    const rayon = a.rayon * k;
-    if (rayon < 1e-6) continue;
-    if (estCercleComplet(a)) {
-      modele = ajouterPolygone(modele, centre, haut, rayon, 24, { dans, genre: "cercle", depart: V({ x: a.centre.x + a.rayon * Math.cos(a.debut), y: a.centre.y + a.rayon * Math.sin(a.debut) }) }).modele;
-      continue;
+  const tracer=(traits:readonly TraitPdf[],arcs:readonly ArcPdf[],courbes:readonly CourbePdf[],dans:Id)=>{
+    if (traits.length) modele = ajouterSegments(modele, traits.map((t) => [V(t.a), V(t.b)] as const), { dans }).modele;
+    const haut = v3(0, 0, 1);
+    for (const a of arcs) {
+      const centre = V(a.centre);
+      const rayon = a.rayon * k;
+      if (rayon < 1e-6) continue;
+      if (estCercleComplet(a)) {
+        modele = ajouterPolygone(modele, centre, haut, rayon, 24, { dans, genre: "cercle", depart: V({ x: a.centre.x + a.rayon * Math.cos(a.debut), y: a.centre.y + a.rayon * Math.sin(a.debut) }) }).modele;
+        continue;
+      }
+      const n = a.angle >= 0 ? haut : v3(0, 0, -1);
+      const depart = v3(Math.cos(a.debut), Math.sin(a.debut), 0);
+      const cotes = Math.max(3, Math.min(999, Math.ceil((Math.abs(a.angle) / (2 * Math.PI)) * 24)));
+      const pts = pointsArc({ centre, normale: n, rayon, depart, angle: Math.abs(a.angle) }, cotes);
+      modele = ajouterArc(modele, pts, { centre, rayon, normale: n }, { dans }).modele;
     }
-    const n = a.angle >= 0 ? haut : v3(0, 0, -1);
-    const depart = v3(Math.cos(a.debut), Math.sin(a.debut), 0);
-    const cotes = Math.max(3, Math.min(999, Math.ceil((Math.abs(a.angle) / (2 * Math.PI)) * 24)));
-    const pts = pointsArc({ centre, normale: n, rayon, depart, angle: Math.abs(a.angle) }, cotes);
-    modele = ajouterArc(modele, pts, { centre, rayon, normale: n }, { dans }).modele;
-  }
-  // (F03, lot 3) Courbes libres ; une courbe refusée telle quelle (croisement) est posée en segments, comme avant.
-  for (const c of courbes) {
-    const controle: ControleCourbe = { type: "bezier", fermee: c.fermee, ancres: c.ancres.map((a) => ({ point: V(a.point), ...(a.entree ? { entree: V(a.entree) } : {}), ...(a.sortie ? { sortie: V(a.sortie) } : {}) })) };
-    const n = Math.min(SEGMENTS_LIBRE_MAX, Math.max(segmentsMinimum(controle), c.segments));
-    try {
-      modele = ajouterCourbeControlee(modele, controle, n, { dans }).modele;
-    } catch {
-      const q = echantillonner(controle, n);
-      const segs: [Vec3, Vec3][] = [];
-      for (let i = 0; i + 1 < q.length; i++) segs.push([q[i]!, q[i + 1]!]);
-      if (controle.fermee) segs.push([q[q.length - 1]!, q[0]!]);
-      modele = ajouterSegments(modele, segs, { dans }).modele;
+    // (F03, lot 3) Courbes libres ; une courbe refusée telle quelle (croisement) est posée en segments, comme avant.
+    for (const c of courbes) {
+      const controle: ControleCourbe = { type: "bezier", fermee: c.fermee, ancres: c.ancres.map((a) => ({ point: V(a.point), ...(a.entree ? { entree: V(a.entree) } : {}), ...(a.sortie ? { sortie: V(a.sortie) } : {}) })) };
+      const n = Math.min(SEGMENTS_LIBRE_MAX, Math.max(segmentsMinimum(controle), c.segments));
+      try {
+        modele = ajouterCourbeControlee(modele, controle, n, { dans }).modele;
+      } catch {
+        const q = echantillonner(controle, n);
+        const segs: [Vec3, Vec3][] = [];
+        for (let i = 0; i + 1 < q.length; i++) segs.push([q[i]!, q[i + 1]!]);
+        if (controle.fermee) segs.push([q[q.length - 1]!, q[0]!]);
+        modele = ajouterSegments(modele, segs, { dans }).modele;
+      }
     }
+  };
+  const couleurs=new Map<string,Id>();
+  const poserAplats=(as:readonly AplatPdf[],cible:Id)=>{
+    for(const a of as){
+      const couleur=a.style.couleur;
+      if(!couleur)continue;
+      let materiau=couleurs.get(couleur);
+      if(!materiau){
+        const r=modifierAnnotations(modele,(ann,gen)=>{
+          const id=gen("m");
+          ann.materiaux[id]={id,nom:"PDF "+couleur,couleur};
+          return id;
+        });
+        modele=r.modele; materiau=r.extra; couleurs.set(couleur,materiau);
+      }
+      const r=creerGroupeDepuisFaces(modele,a.regions.map(f=>f.map(c=>c.map(V))),{materiauxFaces:a.regions.map(()=>materiau),nom:o.noms?.aplats??"Aplats"});
+      modele=deplacerVersContexte(r.modele,[r.occurrence],cible).modele;
+    }
+  };
+  try {
+    if(!groupes.length){
+      tracer(page.traits,page.arcs,courbes,dans);
+      poserAplats(aplats,dans);
+    }else for(const g of groupes){
+      // Les axes de styles différents ne doivent pas fusionner sur une arête ou un cercle confondu.
+      const rb=modifierAnnotations(modele,(ann,gen)=>{
+        const id=gen("b");
+        const base=g.nom.slice(0,72);
+        const utilises=new Set(Object.values(ann.balises).map(x=>x.nom));
+        let nom=base;
+        for(let n=2;utilises.has(nom);n++)nom=base+" ("+n+")";
+        ann.balises[id]={id,nom,couleur:g.couleur??"#767676",trait:g.trait,visible:true};
+        return id;
+      });
+      const sous=grouperVide(rb.modele,{dans,nom:g.nom.slice(0,72)});
+      modele=baliserOccurrences(sous.modele,[sous.occurrence],rb.extra,{dans}).modele;
+      tracer(g.traits,g.arcs,g.courbes,sous.occurrence);
+      const c=contexte(modele,sous.occurrence);
+      const ids=[...Object.keys(c.aretes),...Object.keys(c.faces)];
+      if(ids.length)modele=baliserEntites(modele,ids,rb.extra,{dans:sous.occurrence}).modele;
+      poserAplats(g.aplats,sous.occurrence);
+    }
+  }catch{
+    return {ok:false,erreur:"geometrie"};
   }
-  return { ok: true, modele, occurrence: dans, traits: page.traits.length, arcs: page.arcs.length, courbes: courbes.length };
+  return { ok: true, modele, occurrence: dans, traits: page.traits.length, arcs: page.arcs.length, courbes: courbes.length,
+    facesAplats:aplats.reduce((n,a)=>n+a.regions.length,0),balises:groupes.length };
 }
 
 /**

@@ -1,0 +1,23 @@
+# Studio 05 — TASKS
+
+Mis à jour : 2026-12-08 (UTC).
+
+## À faire
+
+Comparer les régions stables à la maquette et compléter les contrôles des lots suivants.
+
+## En cours
+
+Revue de la première paire L00 et L01 sous #788.
+
+## Terminé
+
+Inventaire des sept onglets et des 34 planches, vérification de la navigation clavier et des formats mobiles.
+
+## Bloqué
+
+La CI de la base 8903e129 a épuisé le tas de Node lors du contrôle TypeScript.
+
+## Critères de sortie
+
+Chaque lot fournit la preuve prévue par la section 12 et les cas associés de la section 13.2 du plan.

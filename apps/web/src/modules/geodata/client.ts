@@ -5,6 +5,8 @@
 import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale, MatriceDisponibilite } from "@parcours/geodata-model";
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
+import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
+import type { FiltresSelectionSource, ReferenceSelectionSource } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -51,6 +53,8 @@ export interface VersionRecue {
   source: { id: string; titre: string; producteur: string; theme: string; couverture: string; description: string };
 }
 export interface CoucheRecue {
+  /** Rattachements natifs de la fiche, fournis par le catalogue même sans territoire sélectionné. */
+  familles?: string[];
   id: string; titre: string; description: string; typeGeometrie: "polygone" | "ligne" | "point" | "mixte" | "raster"; niveau: string | null; proprietesExposees: string[];
   styleDefaut: StyleCouche; nombreObjets: number; emprise: { type: "Polygon"; coordinates: number[][][] } | null; indicateurs: IndicateurRecu[]; version: VersionRecue;
   /** Couche raster (D-GD-13) : grandeur, unité et symbologie ; null pour une couche d'objets. */
@@ -226,11 +230,40 @@ export interface RegistreSourcesRecu {
   sousFamilles: { code: string; famille: string; nom: string }[];
   total: number; sources: SourceRegistreRecue[];
 }
+export interface FournisseursRecus {
+  modifiable: boolean;
+  categories: { id: string; libelle: string; fournisseurs: {
+    id: string; libelle: string; actif: boolean; revision: number;
+    types: { id: string; libelle: string; selectionne: boolean; references: { id: string; producteur: string; titre: string }[]; jeux: { source: string; type: string; fiche: string; motifs: string[] }[] }[];
+  }[] }[];
+}
+export interface ProjectionsSourceRecues {
+  regroupements: { registreRevision: string } | null;
+  references?: { id: string; natures: { code: string | null; provenance: string }[] }[];
+  metier?: {
+    statut: string | null;
+    domaines: { code: string; nom: string; rattachements: { sousFamille: string; famille: string; regle: string; etat: string }[] }[];
+  };
+  natures?: { code: string | null; libelle: string | null }[];
+  referentiels?: { nom: string; referentiel: string; sousFamilles: string[] }[];
+}
 export interface FiltresRegistreEnvoyes { domaine?: string; famille?: string; sousFamille?: string; niveauPreuve?: string; texte?: string }
 export interface DiagnosticSourceRecu {
   source: string; execution: false; planEvalue: false;
   conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
   evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
+}
+/** Plan d'acquisition (SU-5) : décidé par le serveur ; motifs en code (libellés calculés par le modèle). */
+export interface PlanAcquisitionRecu {
+  id: string; source: string; cible: { type: string; fiche: string }; versionVisee: string | null; activation: string | null;
+  modalite: string; aLaDemande: boolean; portee: string; usage: string; budget: { octets: number; requetes: number }; dureeCacheSecondes: number | null;
+  etat: string; motifs: string[]; libelles: string[]; evalueLe: string | null; creeLe: string; autoriseLe: string | null; annuleLe: string | null;
+}
+export interface DemandePlanEnvoyee {
+  pays?: string;
+  unite?: { code: string; rang: number | null };
+  source: string; cible: { type: string; fiche: string }; modalite: string; aLaDemande: boolean; portee?: string; usage?: string;
+  budget: { octets: number; requetes: number }; dureeCacheSecondes?: number | null;
 }
 /** Matrice de disponibilité (SU-4) : calculée par le serveur à partir de la base ; `matrice: null` sans registre en base. */
 export interface DisponibiliteRecue {
@@ -249,11 +282,89 @@ const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
   const q = p.toString();
   return q ? `?${q}` : "";
 };
+/** Instantané PR-S1 : les données sont à la racine de la réponse, à côté du couple de révisions. */
+export interface RevisionRegroupements {
+  revision: string;
+  registreRevision: string;
+  chargeLe: string;
+}
+export type ReponseRegroupements<T> =
+  | { regroupements: null; motif: "regroupements_non_charges" }
+  | ({ regroupements: RevisionRegroupements } & T);
+
+export interface NatureRegroupee {
+  code: string | null;
+  libelle: string | null;
+  qualification: string | null;
+  rang: number | null;
+  references: number;
+  principales: number;
+}
+export interface DomaineMetierRegroupe {
+  code: string;
+  nom: string;
+  rang: number;
+  rattachements: { sousFamille: string; famille: string; regle: string; etat: string }[];
+}
+export type MetierRegroupe =
+  | { statut: string; domaines: DomaineMetierRegroupe[] }
+  | { statut: null; domaines: []; motif: "matrice_metier_non_disponible" };
+export interface ReferentielLogiqueRegroupe {
+  nom: string;
+  referentiel: string;
+  rang: number;
+  sousFamilles: string[];
+  pistes: { sourceId: string; rang: number; libelle: string }[];
+}
+export interface SelectionSourceRecue {
+  references: (ReferenceSelectionSource & {
+    jeuOuService: string;
+    niveauPreuve: string;
+    liensMetier: { sousFamille: string; domaine: string; statut: string; regle: string; etat: string }[];
+  })[];
+  compteurs: { references: number; fournisseurs: null; libellesProducteursDeclares: number; sousFamilles: number; produits: number | null };
+  motifs: readonly "opposabilite_non_attestee"[];
+  metier: { statut: string } | { statut: null; motif: "matrice_metier_non_disponible" };
+  pairesRecouvrement: number;
+  territoireFiltre: { libelle: string; portee: "déclaré" } | null;
+}
+export type FiltresSourceEnvoyes = Partial<FiltresSelectionSource>;
+
+function parametresSelectionSource(filtres: FiltresSourceEnvoyes): string {
+  const p = new URLSearchParams();
+  for (const champ of ["familles", "natures", "fournisseurs"] as const) {
+    // Les paramètres sont répétés ; la virgule d'un libellé producteur fait partie de sa valeur.
+    for (const valeur of filtres[champ] ?? []) p.append(champ, valeur);
+  }
+  if (filtres.territoire?.trim()) p.set("territoire", filtres.territoire.trim());
+  const q = p.toString();
+  return q ? `?${q}` : "";
+}
+
 export const api = {
+  naturesSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ natures: NatureRegroupee[] }>>("/registre/natures", signal ? { signal } : {}),
+  metierSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<MetierRegroupe>>("/registre/metier", signal ? { signal } : {}),
+  referentielsSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ referentiels: ReferentielLogiqueRegroupe[] }>>("/registre/referentiels", signal ? { signal } : {}),
+  selectionSource: (filtres: FiltresSourceEnvoyes = {}, signal?: AbortSignal) =>
+    appeler<ReponseRegroupements<SelectionSourceRecue>>(`/registre/selection${parametresSelectionSource(filtres)}`, signal ? { signal } : {}),
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
+  fournisseurs: (pays: string | null, code: string | null, rang: number | null) => {
+    const params = new URLSearchParams();
+    if (pays) params.set("pays", pays);
+    if (code) params.set("code", code);
+    if (rang !== null) params.set("rang", String(rang));
+    return appeler<FournisseursRecus>(`/fournisseurs${params.size ? "?" + params.toString() : ""}`);
+  },
+  reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
+    envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
+  projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
+  /** Plans d'acquisition d'une source (SU-5) et ce que ce compte peut faire ; le serveur contrôle chaque action. */
+  plansAcquisition: (source: string) => appeler<{ plans: PlanAcquisitionRecu[]; capacites: { preparer: boolean; autoriser: boolean } }>(`/acquisitions?source=${encodeURIComponent(source)}`),
+  creerPlanAcquisition: (corps: DemandePlanEnvoyee) => envoyer<{ plan: PlanAcquisitionRecu; stockage: string; droitsRequis: string[] }>("/acquisitions", "POST", corps),
+  agirPlanAcquisition: (id: string, action: "evaluer" | "autoriser" | "lancer" | "reprendre" | "annuler") => envoyer<{ plan: PlanAcquisitionRecu; execution: string | null }>(`/acquisitions/${encodeURIComponent(id)}/${action}`, "POST", {}),
   /** Matrice de disponibilité (SU-4) d'un pays ou d'une unité du découpage en base. */
   disponibilite: (pays: string, code: string | null, rang: number | null) => {
     const p = new URLSearchParams({ pays });
@@ -262,6 +373,8 @@ export const api = {
     return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
   },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
+  contoursPays: () => appeler<{ pays: { code: string; geometrie: unknown; attributions: string[]; centre: [number, number] }[] }>("/territoires/contours-pays"),
+  paysAuPoint: (lon: number, lat: number) => appeler<{ pays: string | null }>(`/territoires/point?lon=${encodeURIComponent(lon)}&lat=${encodeURIComponent(lat)}`),
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
   decoupage: (pays: string) => appeler<DecoupageRecu>(`/territoires/${encodeURIComponent(pays)}/decoupage`),
@@ -274,7 +387,21 @@ export const api = {
   espace: () => appeler<EspaceRecu>("/espace"),
   tableauDeBord: (pays: string | null) => appeler<TableauDeBordRecu>(`/tableau-de-bord${pays ? `?pays=${encodeURIComponent(pays)}` : ""}`),
   concepts: (pays: string | null, langue: "fr" | "ar") => appeler<ConceptsRecus>(`/tableau-de-bord/concepts?langue=${langue}${pays ? `&pays=${encodeURIComponent(pays)}` : ""}`),
-  catalogue: (q = "") => appeler<{ couches: CoucheRecue[] }>(`/catalogue${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  catalogue: async (q = "", version?: string) => {
+    const parametres = new URLSearchParams();
+    if (q) parametres.set("q", q);
+    if (version) parametres.set("version", version);
+    const couches = new Map<string, CoucheRecue>();
+    let suivant: number | null = 0;
+    do {
+      if (suivant) parametres.set("debut", String(suivant));
+      const page: { couches: CoucheRecue[]; suivant?: number | null } =
+        await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
+      for (const couche of page.couches) couches.set(couche.id, couche);
+      suivant = page.suivant ?? null;
+    } while (suivant !== null);
+    return { couches: [...couches.values()] };
+  },
   couche: (id: string) => appeler<CoucheRecue>(`/couches/${encodeURIComponent(id)}`),
   rechercher: (q: string) => appeler<{ resultats: ResultatRecherche[]; avertissement?: { code: string; message: string } }>(`/recherche?q=${encodeURIComponent(q)}`),
   table: (id: string, p: { page: number; taille: number; tri: "nom" | "code"; ordre: "asc" | "desc"; propriete?: string; operateur?: "egal" | "contient"; valeur?: string; zone?: string | null }) => {
@@ -436,4 +563,35 @@ export const apiColorgram = {
     }),
   /** Lecture d'une carte avec son style (null pour une ancienne carte : défauts natifs). */
   carteAvecStyle: (carteId: string) => appeler<CarteAvecStyleColorgram>(`/cartes/${encodeURIComponent(carteId)}`),
+};
+
+/* SU-6c (#687) : champs environnementaux et récits analytiques (lecture seule, chargés par la chaîne d'import). */
+export type CapacitesRenduRecues = ReturnType<typeof capacitesRendu>;
+/** Résumé d'une couche de champ courante et qualifiée (sans grilles). */
+export interface ResumeChampRecu {
+  id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; crs: string; niveau: NiveauScientifique;
+  capacites: CapacitesRenduRecues; instants: string[]; chargeLe: string; courante: boolean;
+}
+/** Grille telle que servie : `values` null quand le niveau ne permet aucune valeur (E0). */
+export type GrilleServie = Omit<ChampRegulier, "values"> & { values: readonly (number | null)[] | null };
+export type PasServi = { instant: string; grille: GrilleServie } | { instant: string; u: GrilleServie; v: GrilleServie };
+export interface CoucheServie { id: string; revision: string; sorte: "scalaire" | "vectoriel"; unite: string; repere: { crs: string; axes: string }; pas: PasServi[]; resultat: ResultatAnalytique }
+export interface ChampRecu extends ResumeChampRecu { couche: CoucheServie }
+/** Valeur en un point : `valeur` null = non évaluée (jamais zéro) ; motif dit pourquoi. */
+export interface EchantillonRecu {
+  id: string; revision: string; niveau: NiveauScientifique; mention: CapacitesRenduRecues["mention"]; crs: string; unite: string; x: number; y: number; instant: string;
+  valeur: number | { u: number; v: number; vitesse: number } | null; motif?: "niveau-illustratif" | "non-evaluee";
+}
+export interface ResumeRecitRecu { id: string; revision: string; titre: string; niveau: NiveauScientifique }
+export interface RecitRecu { recit: RecitAnalytique; courant: boolean; evaluation: RecitEvalue }
+
+export const apiChamps = {
+  champs: () => appeler<{ champs: ResumeChampRecu[] }>("/champs"),
+  /** Couche courante (ou `revision`) ; 409 `champ_non_qualifie` si une version citée n'est plus qualifiée. */
+  champ: (id: string, revision?: string) => appeler<ChampRecu>(`/champs/${encodeURIComponent(id)}${revision ? `?revision=${encodeURIComponent(revision)}` : ""}`),
+  /** x, y dans le repère de la couche (aucune conversion implicite). */
+  echantillon: (id: string, revision: string, x: number, y: number, instant: string) =>
+    appeler<EchantillonRecu>(`/champs/${encodeURIComponent(id)}/echantillon?${new URLSearchParams({ revision, x: String(x), y: String(y), instant })}`),
+  recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
+  recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };

@@ -306,6 +306,7 @@ export function PanneauNatifImage({
   onExporterImage,
   note,
   disponibilite,
+  avisTextures,
 }: {
   dernierExport: { readonly date: string; readonly empreinte: string } | null;
   reimport: "conforme" | "refuse" | null;
@@ -319,6 +320,8 @@ export function PanneauNatifImage({
   onExporterImage: () => void;
   note: string | null;
   disponibilite: (id: IdCommandeEchange) => Disponibilite;
+  /** (F12, lot 6) Relevé des textures avant l'export du fichier .planche (il prévient, il ne bloque rien). */
+  avisTextures?: ReactNode;
 }) {
   const [texte, setTexte] = useState(`${largeur} × ${hauteur}`);
   useEffect(() => setTexte(`${largeur} × ${hauteur}`), [largeur, hauteur]);
@@ -333,6 +336,7 @@ export function PanneauNatifImage({
   return (
     <div className="planche-accrochage planche-echange" data-planche-natif-image title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}>
       <h4><Pictogramme picto={c.picto} /> {t("planche.echange.natif")}</h4>
+      {avisTextures}
       <div className="planche-debit-barre planche-gabarit-barre" role="toolbar" aria-label={t("planche.echange.natif")}>
         <button type="button" className="planche-bouton-principal" onClick={onExporterNatif} data-planche-natif-exporter>{t("planche.echange.natif.exporter")}</button>
         <button type="button" onClick={onImporterNatif} data-planche-natif-importer>{t("planche.echange.natif.importer")}</button>

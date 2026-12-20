@@ -1,10 +1,17 @@
 name: Matrice des fusions
+# `pull_request` (et non `pull_request_target`) : GitHub refuse par défaut `pull_request_target` sur un dépôt public
+# (runs en startup_failure depuis le 2.12.2026). Les PR du dépôt viennent de ses propres branches, leur jeton garde
+# l'écriture des contrôles ; une PR venant d'une fourche est sautée (jeton en lecture seule).
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, edited, closed, ready_for_review, converted_to_draft]
   push:
     branches: [main]
+  # `pull_request` ne part pas quand la PR est en conflit avec main : le passage horaire republie la matrice sur
+  # chaque tête de PR ouverte, conflictuelle comprise (base de confiance main, comme le push).
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 # Each run reads the current open PRs. Serialize writers, including manual reruns.
@@ -20,7 +27,8 @@ permissions:
 jobs:
   matrice:
     name: Calcul de la matrice
-    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       # Trusted base only. PR revisions are fetched as Git objects and never checked out.

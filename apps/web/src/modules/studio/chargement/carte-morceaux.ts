@@ -122,10 +122,12 @@ export const FAMILLES_NON_DUPLIQUABLES: readonly Famille[] = Object.freeze(["thr
  * Duplications admises, chacune motivée (décision Fadi, réversible) : deux Workers ne partagent jamais un morceau
  * avec le fil principal ni entre eux (bundles séparés par Vite). Le chargeur JavaScript d'OCCT est donc présent dans le
  * Worker du noyau exact de Studio ET dans celui de l'Atelier — deux produits distincts, jamais chargés ensemble dans un
- * même écran ; le binaire `.wasm` (le noyau lui-même), lui, reste un seul fichier partagé.
+ * même écran ; le binaire `.wasm` (le noyau lui-même), lui, reste un seul fichier partagé. De même, le chargeur
+ * manifold de la Planche sert au fil principal (booléens interactifs) et au Worker de recalcul des volumes (F04.4).
  */
 export const DUPLICATIONS_ADMISES: readonly { readonly famille: Famille; readonly fichiers: RegExp; readonly motif: string }[] = Object.freeze([
   { famille: "occt", fichiers: /\/assets\/(noyau-exact\.worker|exact\.worker)-[\w-]+\.js$/, motif: "chargeur OCCT dans le Worker exact de Studio et dans celui de l'Atelier (bundles séparés, binaire .wasm partagé)" },
+  { famille: "manifold", fichiers: /\/assets\/manifold-[\w-]+\.js$/, motif: "chargeur manifold de la Planche dans le fil principal (booléens interactifs) et dans le Worker de recalcul des volumes F04.4 (bundles séparés, binaire .wasm partagé)" },
 ]);
 
 /** Identifiant de module ramené au dépôt (sans chemin absolu ni requête) ; null pour un module virtuel. */

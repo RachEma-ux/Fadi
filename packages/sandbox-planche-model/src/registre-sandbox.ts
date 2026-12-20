@@ -356,6 +356,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F04, lot 1 (maquette f04-lot1c, lettre F de la porte Modification) : Finaliser le volume composé. Sa barre est la
   // barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi dans « Outils ▾ » (groupe Objets).
   c("finaliser-volume", "volume-compose", "layers-selected", "Ctrl+Maj+Espace, Maj+Q, F", "outils", true),
+  // F04.2 (revue #761) : les gestes de la liste « Opérations du volume » sont des commandes, sur la ligne courante.
+  c("changer-operation-volume", "volume-compose", "switch-horizontal", "Ctrl+Maj+Espace, Maj+Q, Maj+O", "outils", true),
+  c("activer-operation-volume", "volume-compose", "toggle-right", "Ctrl+Maj+Espace, Maj+Q, Maj+A", "outils", true),
+  c("monter-operation-volume", "volume-compose", "arrow-bar-up", "Ctrl+Maj+Espace, Maj+Q, Maj+H", "outils", true),
+  c("descendre-operation-volume", "volume-compose", "arrow-bar-down", "Ctrl+Maj+Espace, Maj+Q, Maj+B", "outils", true),
+  c("annuler-recalcul-volume", "volume-compose", "calculator-off", "Ctrl+Maj+Espace, Maj+Q, Maj+C", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
@@ -487,11 +493,17 @@ const commandes: EntreeSandbox[] = [
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
+  // Famille F17, lot 7 (validation 107, maquettes f17-lot7) : zones thermiques dans le panneau Locaux, porte Bâtiment
+  // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
+  c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
+  c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
   c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
   c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
+  c("exporter-facades-communes", "plan", "panorama-horizontal", "Ctrl+Maj+Espace, Maj+S, F", "panneau-plan-vectoriel", true),
+  c("poser-facades-feuille", "plan", "fadi:facades-feuille", "Ctrl+Maj+Espace, Maj+S, Maj+F", "panneau-plan-vectoriel", true),
   c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
   c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
   c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
@@ -499,6 +511,8 @@ const commandes: EntreeSandbox[] = [
   c("supprimer-motif", "plan", "row-remove", "Ctrl+F12", "panneau-plan-vectoriel", true),
   // Feuilles (cas 4, étape 6) : feuilles ISO, fenêtres de vue, PDF vectoriel ; ouvert depuis le panneau Plan vectoriel.
   c("feuilles", "feuille", "files", "Ctrl+Alt+Maj+1", "panneau-plan-vectoriel", true),
+  c("fiche-objet", "feuille", "fadi:fiche-objet", "Ctrl+Maj+Espace, Maj+S, I", "panneau-feuilles", true),
+  c("habiller-feuille", "feuille", "fadi:habiller-feuille", "Ctrl+Maj+Espace, Maj+S, H", "panneau-feuilles", true),
   c("nouvelle-feuille", "feuille", "file-plus", "Ctrl+Alt+Maj+2", "panneau-feuilles", true),
   c("supprimer-feuille", "feuille", "file-minus", "Ctrl+Alt+Maj+3", "panneau-feuilles", true),
   c("ajouter-fenetre", "feuille", "browser-plus", "Ctrl+Alt+Maj+4", "panneau-feuilles", true),
@@ -615,6 +629,9 @@ const commandes: EntreeSandbox[] = [
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
+  // F15.5 (revue Codex de #775, règle d'or D-202) : poser le plan ajusté, lettres accordées par le coordinateur (7.12).
+  c("plan-travail-nuage", "nuage", "border-horizontal", "Ctrl+Maj+Espace, Maj+I, A", "panneau-nuage", true),
+  c("poser-face-nuage", "nuage", "square-dot", "Ctrl+Maj+Espace, Maj+I, Maj+A", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
   // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
@@ -661,6 +678,11 @@ const commandes: EntreeSandbox[] = [
   c("calepiner", "matiere", "grid-pattern", "Ctrl+Maj+Espace, Maj+M, Maj+R", "outils", true),
   // F12, lot 5b (validation 111) : Caler la texture d'une face (barre, poignées, Fil du bois, Pipette, projections).
   c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
+  // F12, lot 7a (maquette validée le 6.12.2026) : matière paramétrique (brique, carrelage, parquet, pierre), onglet
+  // « Paramétrique » du panneau Matériaux. Maj+W comme « wallpaper » (B reste à C2, Maj+P est Exporter la palette).
+  c("matiere-parametrique", "matiere", "wallpaper", "Ctrl+Maj+Espace, Maj+M, Maj+W", "outils", true),
+  // F12, lot 7b : décliner un coloris de la matière choisie pour la Peinture (une matière texturée). Maj+O comme « cOloris ».
+  c("decliner-coloris", "matiere", "contrast-2", "Ctrl+Maj+Espace, Maj+M, Maj+O", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -686,6 +708,7 @@ const commandes: EntreeSandbox[] = [
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
   c("propositions", "agent", "fadi:propositions", "Ctrl+Maj+Espace, Maj+L, P", "outils", true),
+  c("blender", "agent", "photo-down", "Ctrl+Maj+Espace, Maj+L, B", "outils", true),
   // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
   // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
   c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),
@@ -746,6 +769,9 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  c("creer-faces-coupe", "scene", "layers-intersect-2", "Ctrl+Maj+Espace, Maj+S, C", "panneau-info-entite", true),
+  c("actualiser-faces-coupe", "scene", "rotate-rectangle", "Ctrl+Maj+Espace, Maj+S, A", "panneau-info-entite", true),
+  c("grille-niveaux-faces-coupe", "scene", "grid-4x4", "Ctrl+Maj+Espace, Maj+S, N", "panneau-info-entite", true),
   // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
   // partagée avec F12 (règle 21a), rubrique « Scènes ».
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),

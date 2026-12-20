@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
 import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
 import { verifierBimEscalierV2 } from "./planche-escaliers-v2-bim.mjs";
 import { verifierReouvertureDroitNatif } from "./planche-escaliers-v2-rouvrir.mjs";
@@ -102,6 +103,7 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
       await droit.waitFor();
       return { carte, droit };
     };
+    await attendreSynchroAuRepos(page);
     await page.reload();
     await vue.locator("canvas").first().waitFor();
     await page.waitForFunction(() => Object.values(window.fadiPlanche?.modele().annotations?.niveaux ?? {}).filter((n) => n.solFini !== undefined).length >= 2);
@@ -253,6 +255,7 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     };
     await page.route(motif, intercepter);
     try {
+      await attendreSynchroAuRepos(page);
       await page.reload();
       await vue.locator("canvas").first().waitFor();
       await page.waitForFunction(() => !!window.fadiPlanche);

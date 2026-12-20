@@ -858,7 +858,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.metreClasse ? { metreClasse: a.metreClasse } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.metreClasse ? { metreClasse: a.metreClasse } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -997,6 +997,7 @@ class Travail {
       ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}),
       ...(a.presentation ? { presentation: a.presentation } : {}),
       ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.metreClasse ? { metreClasse: a.metreClasse } : {}),
+      ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
     });
     return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
   }
@@ -1072,6 +1073,7 @@ function aplatir(m: Modele): Map<Id, string> {
     if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
     if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
     if (a.metreClasse) r.set("metreClasse", JSON.stringify(a.metreClasse));
+    if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
   }
   return r;
 }
@@ -2166,6 +2168,31 @@ export function effacerArete(m: Modele, arete: Id, o: OptionsContexte = {}): Res
     if (!a) throw new Error(`Arête inconnue : ${arete}`);
     const k = a.courbe ? c.courbes.get(a.courbe) : undefined;
     effacerAretesInterne(t, c, k ? [...k.aretes] : [arete]);
+  });
+}
+
+/**
+ * Coupe locale du congé : conserve les tronçons restants. Une courbe interrompue
+ * ne représente plus sa définition d'origine ; ses tronçons deviennent indépendants.
+ */
+export function effacerTronconConge(m: Modele, arete: Id, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const a = c.aretes.get(arete);
+    if (!a) throw new Error(`Arête inconnue : ${arete}`);
+    const k = a.courbe ? c.courbes.get(a.courbe) : undefined;
+    // Effacer avant de délier les tronçons : ne pas changer la cicatrisation de l'effacement.
+    effacerAretesInterne(t, c, [arete]);
+    const reste = k ? c.courbes.get(k.id) : undefined;
+    if (reste) {
+      for (const id of reste.aretes) {
+        const troncon = c.aretes.get(id);
+        if (troncon) {
+          const { courbe: _courbe, ...independant } = troncon;
+          c.aretes.set(id, independant);
+        }
+      }
+      c.courbes.delete(reste.id);
+    }
   });
 }
 
@@ -4044,9 +4071,23 @@ export function effacerAretes(m: Modele, aretes: readonly Id[], o: OptionsContex
  * Effacer (touche Suppr de la Sélection) : faces seules supprimées (leurs arêtes restent), arêtes effacées avec
  * leurs courbes et leurs faces dépendantes, occurrences retirées. Ids inconnus ignorés.
  */
+/** (F10.4) Clé des données d'occurrence où la grille de niveaux d'un groupe de faces de coupe range ses cotes. */
+export const CLE_GRILLE_NIVEAUX_FACES = "f10-grille-niveaux";
+
 export function effacerEntites(m: Modele, ids: readonly Id[], o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
     refuserVerrouilles(c, ids, t);
+    // (F10.4, Codex #731) Les cotes de niveau engendrées par la grille d'un groupe de faces de coupe partent avec lui.
+    const cotesEngendrees: Id[] = [];
+    if (o.dans === undefined) {
+      for (const id of ids) {
+        const g = c.occurrences.get(id)?.donnees?.[CLE_GRILLE_NIVEAUX_FACES] as { cotes?: unknown } | undefined;
+        if (!Array.isArray(g?.cotes)) continue;
+        for (const x of g.cotes as { cote?: unknown }[]) {
+          if (typeof x?.cote === "string" && t.annotations.cotes[x.cote]?.genre === "niveau") cotesEngendrees.push(x.cote);
+        }
+      }
+    }
     for (const id of ids) {
       c.faces.delete(id);
       c.occurrences.delete(id);
@@ -4059,7 +4100,7 @@ export function effacerEntites(m: Modele, ids: readonly Id[], o: OptionsContexte
         t.annotationsSales = true;
       }
     }
-    t.effacerAnnotations(ids);
+    t.effacerAnnotations([...ids, ...cotesEngendrees]);
   });
 }
 

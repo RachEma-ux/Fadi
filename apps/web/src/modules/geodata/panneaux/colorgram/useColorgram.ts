@@ -9,7 +9,7 @@
  * - Carte non enregistrée : le panneau fonctionne en local et dit que l'enregistrement nécessite une carte enregistrée.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { appliquer, colorgramShades, COLORGRAM_DEFAULT_PROFILE, COLORGRAM_MOODS, editColorgramSession, type Mood, type SessionColorgram } from "@parcours/geodata-model";
+import { appliquer, colorgramShades, retirerApplique, COLORGRAM_DEFAULT_PROFILE, COLORGRAM_MOODS, editColorgramSession, type Mood, type SessionColorgram } from "@parcours/geodata-model";
 import { apiColorgram, type CarteAvecStyleColorgram, type CarteRecue, type PaletteColorgramRecue } from "../../client";
 import type { ColorgramProps } from "./Colorgram";
 import {
@@ -178,7 +178,8 @@ export function useColorgram({ carte, ouvert, onCarte, localeEnregistreeSous }: 
       mapStyle: carteEnregistree ? {
         saved: paletteDeCarte(carte) !== null,
         onSave: () => ecrireStyle(sessionRef.current.applied),
-        onReset: () => ecrireStyle(null),
+        // Les couleurs natives reviennent aussi à l'écran : la palette appliquée redevient l'origine (le rendu ne peint plus rien).
+        onReset: async () => { await ecrireStyle(null); await changer(retirerApplique(sessionRef.current), true); },
       } : undefined,
     };
   }, [session, catalogue, privees, favoris, notice, etats, carte, changer, onCarte, relirePalettes]);

@@ -11,6 +11,14 @@ describe("retour au dossier après renouvellement de session", () => {
     expect(safeDossierReturnTo(`/presentation/${jeton}`)).toBe(`/presentation/${jeton}`);
     for (const v of [`/presentation/${jeton}x`, `/presentation/${jeton.slice(1)}`, `/presentation/${jeton}/x`, `//presentation/${jeton}`, `/presentation/${jeton}\n`, `/presentation/../${jeton.slice(3)}`]) expect(safeDossierReturnTo(v), v).toBeNull();
   });
+  it("conserve une feuille émise ou en vigueur (jeton de 32 signes), rien d'autre (C2 D6)", () => {
+    const jeton = "Ab_-".repeat(8);
+    for (const r of ["feuille-emise", "feuille-en-vigueur"]) {
+      expect(safeDossierReturnTo(`/${r}/${jeton}`)).toBe(`/${r}/${jeton}`);
+      for (const v of [`/${r}/${jeton}x`, `/${r}/${jeton.slice(1)}`, `/${r}/${jeton}/x`, `//${r}/${jeton}`, `/${r}/${jeton}\n`]) expect(safeDossierReturnTo(v), v).toBeNull();
+    }
+    expect(safeDossierReturnTo(`/feuille-autre/${jeton}`)).toBeNull();
+  });
   it.each([
     "https://example.test/projets/303", "//example.test/projets/303", "\\\\example.test\\projets\\303",
     "/\\example.test/projets/303", "/projets/303\\other", "javascript:alert(1)",

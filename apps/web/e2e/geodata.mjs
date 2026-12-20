@@ -24,7 +24,9 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { verifierRefusSource } from "./geodata-source-refus.mjs";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreEtatCoucheAuZoom, attendreRetraitEtatCouche, empriseDemandeeVue, empriseServieVue, observerRelectureVue } from "./lib-geodata-p3-4.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -180,7 +182,19 @@ await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (24 lignes, Alt+B « Site de projet » et Alt+W « Colorgram » compris), Échap la ferme", lignesAide === 24 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (25 lignes, Alt+B « Site de projet », Alt+W « Colorgram » et Alt+F « Champs et récits » compris), Échap la ferme", lignesAide === 25 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+// SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
+// volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
+await page.keyboard.press("Alt+f");
+await page.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+const boutonChamps = page.locator("[data-gd-mini-champs]");
+check("SU-6c · Alt+F ouvre « Champs et récits » ; bouton de la mini-barre nommé, raccourci déclaré, enfoncé",
+  (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 1 && (await boutonChamps.getAttribute("aria-keyshortcuts")) === "Alt+F" && (await boutonChamps.getAttribute("aria-pressed")) === "true");
+const champsListes = await page.locator("[data-gd-champ]").count();
+check("SU-6c · sans champ en base : « Aucun champ chargé en base », aucun champ inventé ; récits : liste vide dite", champsListes > 0 || ((await page.locator("[data-gd-champs-vide]").count()) === 1 && (await page.locator("[data-gd-recits-vide], [data-gd-recit]").count()) >= 1), `${champsListes} champ(s)`);
+await page.screenshot({ path: join(OUT, "su6c-champs-recits-1440.png") });
+await boutonChamps.click();
+check("SU-6c · le bouton referme le volet ; aucune couche de champ sur la carte", (await page.locator("[data-gd-volet-ouvert='champs']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-champ-carte").catch(() => "")));
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (Colorgram, zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 18 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
@@ -225,8 +239,8 @@ const basBarre = groupes[groupes.length - 1].bottom;
 const dessous = Math.abs(boiteLoupe.y - basBarre - ecartGroupes) <= 1.5 && Math.abs(boiteLoupe.x + boiteLoupe.width - (retour.x + retour.width)) <= 1.5;
 // À côté : bas alignés, ou remontée au-dessus de la ligne des sources quand elle est haute (contour d'arrivée, P1).
 const aCote = Math.abs(retour.x - ecartGroupes - (boiteLoupe.x + boiteLoupe.width)) <= 1.5 && boiteLoupe.y + boiteLoupe.height <= basBarre + 1.5;
-check("mini-barre : séparée de la barre d'outils (qui garde ses 17 outils et Colorgram), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond (Plan et Satellite dans sa liste), Emplacements Projets, Site de projet, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
-  (await barreOutils.locator("[data-gd-loupe]").count()) === 0 && (await miniBarre.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")).join("|"))) === "Rechercher|Enregistrer|Navigation administrative|Fond de carte|Emplacements Projets|Site de projet" && (dessous || aCote),
+check("mini-barre : séparée de la barre d'outils (qui garde ses 17 outils et Colorgram), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond (Plan et Satellite dans sa liste), Emplacements Projets, Site de projet, Champs et récits, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
+  (await barreOutils.locator("[data-gd-loupe]").count()) === 0 && (await miniBarre.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")).join("|"))) === "Rechercher|Enregistrer|Navigation administrative|Fond de carte|Emplacements Projets|Site de projet|Champs et récits" && (dessous || aCote),
   `écart groupes ${ecartGroupes}, mini ${JSON.stringify(boiteLoupe)} bas barre=${basBarre} barre x=${retour.x}`);
 const styles = await page.evaluate(() => { const s = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.borderRadius, c.boxShadow].join(" | "); }; return [s("[data-gd-barre-outils] .gd-groupe-outils"), s("[data-gd-barre-recherche] .gd-groupe-outils")]; });
 const tailles = await page.evaluate(() => [document.querySelector("[data-gd-barre-outil='zoom-plus']"), document.querySelector("[data-gd-loupe]")].map((b) => `${b.offsetWidth}x${b.offsetHeight}`));
@@ -348,6 +362,7 @@ await page.locator("[data-gd-entete-categorie='test']").click();
 // --- Catalogue, couche, indicateur, légende (GEO 06) ---
 const carteCatalogue = page.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" });
 await carteCatalogue.waitFor();
+const idCoucheSynthetique = await carteCatalogue.getAttribute("data-gd-couche-catalogue");
 check("catalogue : jeu synthétique signalé comme tel", (await carteCatalogue.locator(".gd-badge-alerte").textContent())?.includes("Jeu synthétique") === true);
 await carteCatalogue.getByRole("button", { name: "Fiche de la couche" }).click();
 const ficheVersion = carteCatalogue.locator("[data-gd-fiche-version]");
@@ -404,7 +419,13 @@ const boitePanneau = await page.locator("[data-gd-panneau]").boundingBox();
 check("mini-carte : en bas de la carte, à droite du panneau ouvert (jamais dessous)", !!boiteMini && boiteMini.width >= 100 && (!boitePanneau || boiteMini.x >= boitePanneau.x + boitePanneau.width), JSON.stringify({ boiteMini, boitePanneau }));
 await page.waitForTimeout(1000);
 await page.screenshot({ path: join(OUT, "01d-mini-carte.png") });
+const cameraAvantMini = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("v");
 await page.locator("[data-gd-mini-carte]").click({ position: { x: 20, y: 20 } });
+const recentrageMini = await page.waitForFunction((avant) => {
+  const camera = new URLSearchParams(location.hash.slice(1)).get("v");
+  return camera && camera !== avant;
+}, cameraAvantMini);
+await recentrageMini.dispose();
 check("mini-carte : un clic ne provoque aucune erreur de carte", (await page.locator("[data-gd-erreur-carte]").count()) === 0);
 await (await outilBarre(page, "mini-carte")).click();
 check("mini-carte : le bouton la masque", (await page.locator("[data-gd-mini-carte]").count()) === 0 && (await boutonMini.getAttribute("aria-pressed")) === "false");
@@ -413,24 +434,81 @@ const zoomAffiche = ((await page.locator("[data-gd-zoom-affiche]").textContent()
 check("emprise : zoom courant affiché en permanence sur la carte", /^Zoom \d+,\d$/.test(zoomAffiche), zoomAffiche);
 const boutonSynthese = page.locator("[data-gd-barre-outil='synthese']");
 check("emprise : bouton « Synthèse de la vue (Alt+V) », sa propre icône et son raccourci", (await boutonSynthese.getAttribute("aria-label")) === "Synthèse de la vue (Alt+V)" && (await boutonSynthese.getAttribute("aria-keyshortcuts")) === "Alt+V" && (await boutonSynthese.getAttribute("aria-pressed")) === "false");
-const lectureVue = page.waitForResponse((r) => /\/geodata\/api\/couches\/[^/]+\/vue\?bbox=/.test(r.url()), { timeout: 15_000 }).catch(() => null);
-await page.locator("body").press("Alt+v");
-const repVue = await lectureVue;
-await page.locator("[data-gd-synthese-compte]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
-const compteVue = (await page.locator("[data-gd-synthese-compte]").first().getAttribute("data-gd-synthese-compte").catch(() => null)) ?? "";
+const compteurP34 = page.locator(`[data-gd-synthese-couche='${idCoucheSynthetique}'] [data-gd-synthese-compte]`);
+let zoomP34 = await page.locator("main.gd-carte").getAttribute("data-gd-zoom");
+const repVue = await observerRelectureVue(page, idCoucheSynthetique, null, async () => {
+  await page.locator("body").press("Alt+v");
+  return zoomP34;
+});
+await compteurP34.waitFor({ timeout: 15_000 }).catch(() => undefined);
+const compteVue = (await compteurP34.getAttribute("data-gd-synthese-compte").catch(() => null)) ?? "";
 const [dansVue, totalVue] = compteVue.split("/").map(Number);
-check("emprise : Alt+V ouvre la synthèse ; objets de la vue lus en base (/vue, 200) sur le total de la couche", repVue?.status() === 200 && (await boutonSynthese.getAttribute("aria-pressed")) === "true" && totalVue > 0 && dansVue >= 0 && dansVue <= totalVue, `${repVue?.status()} ${compteVue}`);
+const vueInitialeP34 = repVue?.status() === 200 ? await repVue.json() : null;
+check("emprise : Alt+V ouvre la synthèse ; objets de la vue lus en base (/vue, 200) sur le total de la couche", (await boutonSynthese.getAttribute("aria-pressed")) === "true" && totalVue > 0 && dansVue <= totalVue && vueInitialeP34?.total === totalVue && vueInitialeP34.codes?.length === dansVue, `${repVue?.status()} ${compteVue}`);
 // État par couche (P3-4) : aucune unité dans la vue → « vide » ; relevé par le moteur quand la carte est au repos.
-await page.waitForFunction(() => /:vide(\s|$)/.test(document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? ""), null, { timeout: 10_000 }).catch(() => undefined);
+await page.waitForFunction((id) => (document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? "")
+  .split(/\s+/).includes(`${id}:vide`), idCoucheSynthetique, { timeout: 10_000 }).catch(() => undefined);
 const etatsAvant = (await page.locator("[data-geodata-page]").getAttribute("data-gd-etats-couches")) ?? "";
-check("état par couche (P3-4) : sans objet dans la vue, la couche est « vide »", dansVue !== 0 || /:vide(\s|$)/.test(etatsAvant), etatsAvant);
+check("état par couche (P3-4) : sans objet dans la vue, la couche est « vide »", dansVue !== 0 || etatsAvant.split(/\s+/).includes(`${idCoucheSynthetique}:vide`), etatsAvant);
 // Vue élargie (zoom arrière) : toutes les unités du jeu synthétique sont dans la vue, relues en base.
-for (let i = 0; i < 4; i++) { await page.locator("[data-gd-barre-outil='zoom-moins']").click(); await page.waitForTimeout(350); }
-await page.waitForFunction((t) => document.querySelector("[data-gd-synthese-compte]")?.getAttribute("data-gd-synthese-compte") === `${t}/${t}`, totalVue, { timeout: 15_000 }).catch(() => undefined);
-check("emprise : la synthèse est relue quand la vue change (vue élargie : toutes les unités dans la vue)", (await page.locator("[data-gd-synthese-compte]").first().getAttribute("data-gd-synthese-compte")) === `${totalVue}/${totalVue}`, `${compteVue} → ${await page.locator("[data-gd-synthese-compte]").first().getAttribute("data-gd-synthese-compte")}`);
-await page.waitForFunction(() => /:ok(\s|$)/.test(document.querySelector("[data-geodata-page]")?.getAttribute("data-gd-etats-couches") ?? ""), null, { timeout: 10_000 }).catch(() => undefined);
-const etatsApres = (await page.locator("[data-geodata-page]").getAttribute("data-gd-etats-couches")) ?? "";
-check("état par couche (P3-4) : objets dans la vue → « ok », plus aucune couche « vide »", /:ok(\s|$)/.test(etatsApres) && !/:vide(\s|$)/.test(etatsApres), etatsApres);
+await onglet(page, "couches");
+const visibiliteP34 = page.locator(`[data-gd-couche-active='${idCoucheSynthetique}'] .gd-ligne-titre input[type=checkbox]`);
+const dezoomerP34 = async () => {
+  const zoomAttendu = (Number(zoomP34) - 1).toFixed(2);
+  await page.locator("[data-gd-barre-outil='zoom-moins']").click();
+  // data-gd-zoom est renseigné à la fin du mouvement par le moteur.
+  const zoomAtteint = await page.waitForFunction((attendu) =>
+    document.querySelector("main.gd-carte")?.getAttribute("data-gd-zoom") === attendu, zoomAttendu, { timeout: 5_000 });
+  await zoomAtteint.dispose();
+  zoomP34 = zoomAttendu;
+  return zoomP34;
+};
+const vueP34 = (reponse) => reponse?.ok() ? { emprise: empriseDemandeeVue(reponse.url()), zoom: zoomP34 } : null;
+const reponsesZoomP34 = [];
+let derniereVueP34 = vueP34(repVue);
+for (let i = 0; i < 3; i++) {
+  const reponse = await observerRelectureVue(page, idCoucheSynthetique, derniereVueP34, dezoomerP34);
+  reponsesZoomP34.push(reponse?.status());
+  derniereVueP34 = vueP34(reponse) ?? derniereVueP34;
+}
+// L’état et la caméra arrivent par deux callbacks distincts. Le dernier zoom part sans ancien état de la couche.
+await visibiliteP34.uncheck();
+await attendreRetraitEtatCouche(page, idCoucheSynthetique);
+await compteurP34.waitFor({ state: "detached", timeout: 10_000 });
+const zoomFinalP34 = await dezoomerP34();
+const reponseVueP34 = await observerRelectureVue(page, idCoucheSynthetique, derniereVueP34, async () => {
+  await visibiliteP34.check();
+  return zoomFinalP34;
+});
+const vueFinaleP34 = reponseVueP34?.status() === 200 ? await reponseVueP34.json() : null;
+// L’API borne l’emprise demandée (±180°, ±85,05°) avant de la renvoyer : comparer à l’emprise bornée.
+const empriseFinaleP34 = reponseVueP34 && empriseServieVue(empriseDemandeeVue(reponseVueP34.url()));
+const empriseConfirmeeP34 = empriseFinaleP34?.every((coordonnee, i) => coordonnee === vueFinaleP34?.emprise?.[i]);
+const compteObserveP34 = await page.waitForFunction(({ id, total }) => {
+  const compte = document.querySelector(`[data-gd-synthese-couche='${id}'] [data-gd-synthese-compte]`)?.getAttribute("data-gd-synthese-compte");
+  return compte === `${total}/${total}` && compte;
+}, { id: idCoucheSynthetique, total: totalVue }, { timeout: 15_000 }).catch((erreur) => {
+  if (erreur.name !== "TimeoutError") throw erreur;
+  return null;
+});
+const compteFinalP34 = await compteObserveP34?.jsonValue();
+await compteObserveP34?.dispose();
+check("emprise : la synthèse est relue quand la vue change (vue élargie : toutes les unités dans la vue)",
+  reponsesZoomP34.every((statut) => statut === 200) && empriseConfirmeeP34 && vueFinaleP34?.total === totalVue && vueFinaleP34.codes?.length === totalVue && compteFinalP34 === `${totalVue}/${totalVue}`,
+  `${compteVue} → ${compteFinalP34}, réponses aux zooms ${reponsesZoomP34.map((statut) => statut ?? "absente").join("/")}, réponse finale ${reponseVueP34?.status() ?? "absente"}`);
+let observationP34;
+try {
+  observationP34 = await attendreEtatCoucheAuZoom(page, idCoucheSynthetique, zoomFinalP34);
+} catch (erreur) {
+  if (erreur.name !== "TimeoutError") throw erreur;
+}
+const detailP34 = observationP34 ?? {
+  zoom: await page.locator("main.gd-carte").getAttribute("data-gd-zoom"),
+  etats: await page.locator("[data-geodata-page]").getAttribute("data-gd-etats-couches"),
+};
+check("état par couche (P3-4) : objets dans la vue → « ok », plus aucune couche « vide »", !!observationP34,
+  `zoom ${detailP34.zoom} (attendu ${zoomFinalP34}), couche ${idCoucheSynthetique}, états ${detailP34.etats}`);
+await onglet(page, "legende");
 await page.screenshot({ path: join(OUT, "01e-synthese-vue.png") });
 const boutonGrappes = page.locator("[data-gd-barre-outil='regrouper']");
 check("emprise : « Regrouper les points (Alt+G) » désactivé sans couche de points visible", (await boutonGrappes.isDisabled()) && (await boutonGrappes.getAttribute("aria-keyshortcuts")) === "Alt+G");
@@ -1105,12 +1183,12 @@ if (await page.locator("[data-gd-panneau]").count()) await page.locator("[data-g
 await page.waitForTimeout(1200);
 const canevas = await page.locator(".maplibregl-canvas").boundingBox();
 const xClic = canevas.x + canevas.width * 0.35, yClic = canevas.y + canevas.height * 0.5;
-const zoomAvantClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.click(xClic, yClic);
 await attendreSelection("2:1001");
 await page.locator("[data-gd-fiche='1001']").waitFor({ timeout: 10_000 }).catch(() => undefined);
 check("clics, carte vierge : 1 clic sélectionne la province (niveau le plus élémentaire en base), fiche ouverte, aucune couche ajoutée", (await selectionCourante()) === "2:1001" && (await page.locator("[data-gd-fiche='1001']").count()) === 1 && (await page.locator("[data-gd-couche-active]").filter({ hasText: "Provinces synthétiques (test)" }).count()) === 0, await selectionCourante());
-await page.waitForTimeout(500);
+await page.waitForTimeout(650);
+const zoomAvantClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 await page.mouse.dblclick(xClic, yClic);
 await attendreSelection("1:1");
 await page.locator("[data-gd-fiche='1']").waitFor({ timeout: 10_000 }).catch(() => undefined);
@@ -1120,6 +1198,18 @@ check("fiabilité déclarée (D-GD-51) : sans indice déclaré par la source, la
 const zoomApresClics = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
 check("clics : le double-clic ne zoome plus", zoomApresClics === zoomAvantClics, `${zoomAvantClics} → ${zoomApresClics}`);
 check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) === "true" && !(await page.locator("[data-gd-territoires]").isHidden()));
+
+// Repartir de la province au même point avant tout changement de taille de la carte.
+await page.waitForTimeout(650);
+await page.mouse.click(xClic, yClic);
+await attendreSelection("2:1001");
+check("clics, carte vierge : province sélectionnée avant le triple clic", (await selectionCourante()) === "2:1001");
+await page.waitForTimeout(650);
+const lectureTriple = page.waitForResponse((r) => new URL(r.url()).pathname === "/geodata/api/territoires/ZZ/point" && r.ok());
+await page.mouse.click(xClic, yClic, { clickCount: 3 });
+await lectureTriple;
+await attendreSelection("1:1");
+check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
 
 // --- Onglets (D-GD-37) : une adresse par onglet, carte conservée, zone = sélection de la carte, valeurs lues en base ---
 {
@@ -1132,11 +1222,71 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
   // Onglet Source (SU-1) : registre universel lu en base (D-GD-29) ; état vide explicite tant qu'il n'y est pas.
   {
+    let reponseMatrice;
+    const releverMatrice = (reponse) => {
+      if (reponse.ok() && new URL(reponse.url()).pathname === "/geodata/api/disponibilite") reponseMatrice = reponse;
+    };
+    page.on("response", releverMatrice);
     const panneau = page.locator("[data-gd-source-panel]");
     const compte = page.locator("[data-gd-source-compte]");
     const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
+    const zoomAvantSource = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
     await ongletPage("source", /\/geodata\/source$/);
     await panneau.waitFor();
+    const rotation = page.locator(".gd-rotation-source");
+    await rotation.waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("button", { name: "Rotation désactivée (mouvement réduit)" }).waitFor();
+    check("Source : la préférence de mouvement réduit désactive la rotation", await rotation.isDisabled());
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.getByRole("button", { name: "Mettre le globe en pause" }).waitFor();
+    await rotation.focus();
+    await rotation.press("Enter");
+    await page.getByRole("button", { name: "Reprendre la rotation du globe" }).waitFor();
+    await rotation.press("Enter");
+    check("Source : la commande de reprise conserve le focus clavier", await rotation.evaluate((b) => b === document.activeElement));
+    const recentrer = page.getByRole("button", { name: "Recentrer sur le pays" });
+    await recentrer.click();
+    check("Source : recentrer sur le pays suspend la rotation", await rotation.textContent().then((texte) => texte.includes("Reprendre la rotation du globe")));
+    const vues = panneau.locator(".gd-source-modes button");
+    check("Source : quatre vues et Données active à l’arrivée",
+      (await vues.allTextContents()).join("|") === "Données|Sources (registre)|Couches publiées|Fournisseurs"
+      && await vues.first().getAttribute("aria-pressed") === "true");
+    const guide = panneau.getByRole("button", { name: "Guide utilisateur" });
+    const navigationSource = page.locator("[data-gd-mini-navigation]");
+    const filAvantGuide = await navigationSource.getAttribute("aria-expanded");
+    for (const [index, titre] of ["Données", "Sources (registre)", "Couches publiées", "Fournisseurs"].entries()) {
+      await vues.nth(index).click();
+      await guide.focus();
+      await page.keyboard.press("Enter");
+      const dialogue = panneau.getByRole("dialog");
+      check(`Guide Source : aide contextuelle ${titre}`, (await dialogue.locator("article h3").textContent()) === titre);
+      if (index === 0) {
+        const telechargement = page.waitForEvent("download");
+        await dialogue.getByRole("button", { name: "Télécharger le guide (.md)" }).click();
+        const fichier = await telechargement;
+        const reference = join(RACINE, "apps/web/src/modules/geodata/panneaux/Fadi-GeoData-Source-Guide-Utilisateur.md");
+        const chemin = await fichier.path();
+        check("Guide Source : téléchargement du Markdown affiché",
+          fichier.suggestedFilename() === "Fadi-GeoData-Source-Guide-Utilisateur.md" && !!chemin && readFileSync(chemin).equals(readFileSync(reference)));
+      }
+      await page.keyboard.press("Escape");
+      check(`Guide Source : retour du focus ${titre}`, await guide.evaluate((element) => element === document.activeElement));
+    }
+    await guide.click();
+    const aideOuverte = panneau.getByRole("dialog");
+    await aideOuverte.getByRole("button", { name: "Prise en main" }).click();
+    check("Guide Source : le sommaire ouvre la rubrique sans changer la vue",
+      await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-prise-en-main"
+      && await vues.nth(3).getAttribute("aria-pressed") === "true");
+    await vues.nth(1).click();
+    check("Guide Source : changer de vue avec le guide ouvert affiche sa rubrique",
+      await aideOuverte.isVisible() && await aideOuverte.locator("article h3").getAttribute("id") === "guide-source-registre");
+    await page.keyboard.press("Escape");
+    check("Guide Source : Échap depuis les onglets rend le focus au guide",
+      await guide.evaluate((element) => element === document.activeElement));
+    check("Guide Source : Échap conserve l’état du fil territorial", await navigationSource.getAttribute("aria-expanded") === filAvantGuide);
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     await attendrePanneau();
     const vide = (await page.locator("[data-gd-source-vide]").count()) === 1;
     check("Source : registre absent de la base → état vide explicite, aucune donnée de repli (ou registre déjà chargé)", vide || (await compte.count()) === 1);
@@ -1146,10 +1296,75 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
     await ongletPage("cartes", /\/geodata(#.*)?$/);
     await ongletPage("source", /\/geodata\/source$/);
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     await compte.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    await panneau.getByRole("button", { name: "Couches publiées", exact: true }).click();
+    const famillePublication = panneau.getByLabel("Famille", { exact: true });
+    await famillePublication.selectOption("F03");
+    const publications = panneau.locator("[data-gd-couche-publiee]");
+    const feenway = publications.filter({ hasText: "Prix immobiliers affichés — FeenWay, Casablanca" });
+    const publicationSansFamille = panneau.locator(`[data-gd-couche-publiee='${idCoucheSynthetique}']`);
+    check("Publications : la famille F03 conserve FeenWay et exclut la couche sans rattachement",
+      (await feenway.count()) === 1 && (await publicationSansFamille.count()) === 0);
+    await famillePublication.selectOption("sans-rattachement");
+    check("Publications : le filtre sans rattachement conserve la couche autorisée sans famille",
+      (await feenway.count()) === 0 && (await publicationSansFamille.count()) === 1);
+    await famillePublication.selectOption("");
+    await panneau.locator("[data-gd-source-mode=registre]").click();
     const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
     const [n, total] = await lireCompte();
     check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
+    const ctxGestionSource = await navigateur.newContext({ serviceWorkers: "block" });
+    try {
+      const gestion = await ctxGestionSource.newPage();
+      await connecter(gestion, gestionnaire);
+      await verifierRefusSource(gestion, BASE, OUT);
+      check("Source · refus simulés : motifs distincts, préférences persistées et restaurées, aucune acquisition", true);
+      const urlFournisseurs = `${BASE}/geodata/api/fournisseurs`;
+      const lireFournisseurs = async (p) => (await p.request.get(urlFournisseurs)).json();
+      const categories = (await lireFournisseurs(gestion)).categories;
+      const fournisseurs = categories.flatMap((c) => c.fournisseurs);
+      const offreLandsat = fournisseurs.find((x) => x.id === "usgs-earthexplorer")?.types.find((t) => t.id === "imagerie-landsat");
+      check("Source · catalogue : trois catégories, treize fournisseurs et quarante types importés",
+        categories.length === 3 && fournisseurs.length === 13 && fournisseurs.flatMap((x) => x.types).length === 40);
+      check("Source · catalogue : EarthExplorer conserve le producteur du jeu Landsat et son identifiant documentaire",
+        offreLandsat?.references.some((r) => r.id === "GL-LANDSAT" && r.producteur === "USGS / NASA"));
+      const f = fournisseurs.find((x) => x.id === "opentopography");
+      const type = f.types[0].id;
+      const urlPreference = `${urlFournisseurs}/${f.id}/preference`;
+      const modifier = (p, data) => p.request.put(urlPreference, { data, headers: { Origin: BASE } });
+      const initiale = { actif: f.actif, types: f.types.filter((t) => t.selectionne).map((t) => t.id), revision: f.revision };
+      const simultanes = await Promise.all([
+        modifier(gestion, { actif: true, types: [type], revision: initiale.revision }),
+        modifier(gestion, { actif: true, types: [type], revision: initiale.revision }),
+      ]);
+      check("Source · fournisseurs : une seule écriture à révision égale",
+        simultanes.map((r) => r.status()).sort().join(",") === "200,409", simultanes.map((r) => r.status()).join("/"));
+      const succes = simultanes.find((r) => r.ok());
+      if (!succes) throw new Error("Aucune révision fournisseur enregistrée.");
+      let { preference } = await succes.json();
+      const suite = await modifier(gestion, { actif: false, types: [type], revision: preference.revision });
+      ({ preference } = await suite.json());
+      check("Source · fournisseurs : la suspension conserve le type enregistré", !preference.actif && preference.types.includes(type));
+      const reactiver = await modifier(gestion, { actif: true, types: [], revision: preference.revision });
+      ({ preference } = await reactiver.json());
+      check("Source · fournisseurs : activation et zéro type sélectionné", preference.actif && !preference.types.length);
+      const ctxTiersSource = await navigateur.newContext();
+      try {
+        const autre = await ctxTiersSource.newPage();
+        await inscrire(autre, `gd-source-tiers-${suffixe}@example.test`);
+        const lecture = await lireFournisseurs(autre);
+        const offre = lecture.categories.flatMap((c) => c.fournisseurs).find((x) => x.id === f.id);
+        const refuse = await modifier(autre, { actif: true, types: [type], revision: 0 });
+        check("Source · fournisseurs : isolation d’espace et capacité d’écriture", !lecture.modifiable && !offre.actif && offre.revision === 0 && refuse.status() === 403);
+      } finally {
+        await ctxTiersSource.close();
+        const restauree = await modifier(gestion, { ...initiale, revision: preference.revision });
+        check("Source · fournisseurs : réglages initiaux restaurés", restauree.ok());
+      }
+    } finally {
+      await ctxGestionSource.close();
+    }
     const options = await page.locator("[data-gd-source-preuve] option").allTextContents();
     check("Source : libellés des niveaux de preuve lus en base (légende du registre)", options.length > 1 && options.slice(1).every((o) => / — .+/.test(o)), options.join(" | "));
     await page.locator("[data-gd-source-preuve]").selectOption({ index: 1 });
@@ -1160,10 +1375,11 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     await page.waitForFunction((t) => document.querySelector("[data-gd-source-compte]")?.textContent?.includes(`${t} / ${t}`), total, { timeout: 15_000 }).catch(() => undefined);
     // Depuis SU-2, certaines sources ont tous leurs droits qualifiés « autorisé » : le diagnostic porte sur la première
     // source dont un droit reste non autorisé (lue en base par l'API), pour vérifier le motif de droit.
-    const idNonQualifie = await page.evaluate(async () => {
+    const sourceNonQualifiee = await page.evaluate(async () => {
       const r = await (await fetch("/geodata/api/registre-sources")).json();
-      return r.registre?.sources?.find((s) => Object.values(s.droits ?? {}).some((d) => d !== "autorise"))?.id ?? null;
+      return r.registre?.sources?.find((s) => s.taxonomie.length && Object.values(s.droits ?? {}).some((d) => d !== "autorise")) ?? null;
     });
+    const idNonQualifie = sourceNonQualifiee?.id;
     const premiere = idNonQualifie ? page.locator(`[data-gd-source-id="${idNonQualifie}"]`) : page.locator("[data-gd-source-id]").first();
     await premiere.locator("summary").click();
     await premiere.locator("[data-gd-source-diagnostic]").click();
@@ -1181,6 +1397,51 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
       const cellules = await page.locator("[data-gd-dispo-sous-famille]").count();
       check("Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de sous-familles, aucun pourcentage",
         totaux.map(([e]) => e).join(",") === "publie,verifie,declare,candidat,aucun" && somme === cellules && cellules > 0 && !((await page.locator("[data-gd-dispo]").textContent()) ?? "").includes("%"), JSON.stringify({ totaux, cellules }));
+      const sousFamilleL1 = sourceNonQualifiee?.taxonomie[0];
+      check("Source : référence et sous-famille disponibles pour la navigation", !!sousFamilleL1);
+      if (sousFamilleL1) {
+        const cellule = panneau.locator(`[data-gd-dispo-sous-famille="${sousFamilleL1}"]`);
+        const famille = cellule.locator("xpath=ancestor::details[@data-gd-dispo-famille]");
+        const domaine = cellule.locator("xpath=ancestor::details[@data-gd-dispo-domaine]");
+        await domaine.locator(":scope > summary").click();
+        await famille.locator(":scope > summary").click();
+        await cellule.click();
+        const origine = panneau.locator(`[data-gd-dispo-entree="${idNonQualifie}"] button`);
+        await origine.press("Enter");
+        await panneau.locator(`details[open][data-gd-source-id="${idNonQualifie}"]`).waitFor();
+        const retour = panneau.getByRole("button", { name: "Revenir aux résultats" });
+        check("Source : ouverture au clavier de la fiche liée", await retour.evaluate((el) => document.activeElement === el));
+        await retour.press("Enter");
+        await origine.waitFor();
+        check("Source : retour à la même sous-famille et au lien d’origine", await origine.evaluate((el) => document.activeElement === el)
+          && await cellule.getAttribute("aria-pressed") === "true");
+        await famille.locator(":scope > summary").click();
+        await domaine.locator(":scope > summary").click();
+      }
+      const classement = page.getByLabel("Classement des domaines");
+      const metier = await page.evaluate(async () => (await fetch("/geodata/api/registre/metier")).json());
+      await classement.selectOption("metier");
+      const idsMetier = await page.locator("[data-gd-dispo-metier]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-dispo-metier")));
+      const codesMetier = await page.locator("[data-gd-dispo-metier] [data-gd-dispo-sous-famille]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-dispo-sous-famille")));
+      check("Disponibilité : la projection métier validée restitue les domaines et liens de l’API sans doubler les sous-familles",
+        metier.statut === "validee" && idsMetier.length > 0 && idsMetier.join() === metier.domaines.map((d) => d.code).join()
+        && codesMetier.length === metier.domaines.reduce((n, d) => n + d.rattachements.length, 0) && new Set(codesMetier).size === cellules);
+      const domaineNatif = page.locator("[data-gd-source-domaine]");
+      const codeDomaine = await domaineNatif.locator("option").nth(1).getAttribute("value");
+      await domaineNatif.selectOption(codeDomaine);
+      const { matrice } = await reponseMatrice.json();
+      const cellulesDomaine = matrice.domaines.find((d) => d.code === codeDomaine).familles.flatMap((f) => f.cellules);
+      const entrees = cellulesDomaine.flatMap((c) => c.entrees);
+      const compteurs = [
+        new Set(entrees.filter((e) => e.type === "registre").map((e) => e.ref)).size,
+        cellulesDomaine.length,
+        new Set(entrees.filter((e) => e.type === "publication" && e.etat === "publie").map((e) => e.ref)).size,
+      ];
+      const lus = (await page.locator("[data-gd-dispo-comptes]").textContent()).match(/\d+/g)?.map(Number);
+      check("Disponibilité : compteurs distincts du filtre natif sur la projection métier conformes à la matrice de l’API",
+        JSON.stringify(lus) === JSON.stringify(compteurs), JSON.stringify({ lus, compteurs }));
+      await domaineNatif.selectOption("");
+      await classement.selectOption("natif");
       const inconnue = page.locator("[data-gd-dispo-sous-famille][data-etat='aucun']").first();
       if (await inconnue.count()) {
         await inconnue.locator("xpath=ancestor::details[1]/ancestor::details[1]/summary").click().catch(() => undefined);
@@ -1197,6 +1458,12 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     check("Source (téléphone 390 px) : carte au-dessus, catalogue dessous, aucun défilement horizontal", !!carteTel && !!boiteTel && boiteTel.y >= carteTel.y + carteTel.height - 2 && boiteTel.width <= 391 && !debordement, JSON.stringify({ carteTel, boiteTel, debordement }));
     if (taille) await page.setViewportSize(taille);
     await ongletPage("cartes", /\/geodata(#.*)?$/);
+    await page.waitForFunction((zoom) => document.querySelector("[data-gd-zoom]")?.getAttribute("data-gd-zoom") === zoom,
+      zoomAvantSource, { timeout: 5000 }).catch(() => undefined);
+    page.off("response", releverMatrice);
+    const zoomRestaure = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
+    check("Source : retour au zoom de la carte avant le globe", zoomRestaure === zoomAvantSource,
+      `avant Source : ${zoomAvantSource}, après Source : ${zoomRestaure}`);
   }
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);
@@ -1250,10 +1517,6 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   check("onglets : retour aux cartes — sélection, zoom, carte et fil déplié (D-GD-38) conservés", (await page.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) === "true" && (await page.locator("[data-gd-tableau-bord]").isHidden()) && (await selectionCourante()) === "1:1" && (await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom")) === zoomAvant && (await page.locator(".maplibregl-canvas").isVisible()), `${await selectionCourante()} ${zoomAvant}`);
   await page.screenshot({ path: join(OUT, "07c-retour-cartes.png") });
 }
-await page.waitForTimeout(500);
-await page.mouse.click(xClic, yClic); await page.mouse.click(xClic, yClic); await page.mouse.click(xClic, yClic);
-await page.waitForTimeout(600);
-check("clics, carte vierge : un 3e clic ne change rien (dernier niveau)", (await selectionCourante()) === "1:1", await selectionCourante());
 // Clic hors du découpage du pays courant (carte recentrée loin des unités synthétiques) : la sélection est effacée.
 await ouvrirRecherche(page);
 await page.locator("[data-gd-recherche]").fill("lon -7 lat 32.5");
@@ -1506,7 +1769,7 @@ const boiteMenuCartes = await page.locator("#gd-menu-liste").boundingBox();
 check("GEO 12 · téléphone : la rubrique « Cartes » dépliée reste dans l'écran", boiteMenuCartes.x >= 0 && boiteMenuCartes.x + boiteMenuCartes.width <= 391 && boiteMenuCartes.y + boiteMenuCartes.height <= 845, JSON.stringify(boiteMenuCartes));
 await page.locator("[data-gd-menu]").click();
 const barreMiniTel = await page.locator("[data-gd-barre-recherche]").boundingBox(), basTel = await page.locator(".maplibregl-ctrl-bottom-right").boundingBox();
-check("GEO 12 · téléphone : mini-barre (Loupe, Enregistrer, ≡, Fond, Emplacements Projets, Site de projet) entière, sans chevaucher l'échelle ni les sources", (await page.locator("[data-gd-barre-recherche] button").count()) === 6 && barreMiniTel.x >= 0 && barreMiniTel.x + barreMiniTel.width <= 391 && (!basTel || barreMiniTel.y + barreMiniTel.height <= basTel.y || barreMiniTel.x + barreMiniTel.width <= basTel.x), `${JSON.stringify(barreMiniTel)} / ${JSON.stringify(basTel)}`);
+check("GEO 12 · téléphone : mini-barre (Loupe, Enregistrer, ≡, Fond, Emplacements Projets, Site de projet, Champs et récits) entière, sans chevaucher l'échelle ni les sources", (await page.locator("[data-gd-barre-recherche] button").count()) === 7 && barreMiniTel.x >= 0 && barreMiniTel.x + barreMiniTel.width <= 391 && (!basTel || barreMiniTel.y + barreMiniTel.height <= basTel.y || barreMiniTel.x + barreMiniTel.width <= basTel.x), `${JSON.stringify(barreMiniTel)} / ${JSON.stringify(basTel)}`);
 // Téléphone : le panneau Données (posé en bas) est refermé avant de déplier le fil.
 if (await page.locator("[data-gd-panneau]").count()) await page.locator("[data-gd-fermer-panneau]").click();
 await deplierFil(page);
@@ -1864,6 +2127,7 @@ await en.locator("[data-gd-mini-fond]").click(); await releve(); await en.keyboa
 await deplierFil(en); await releve();
 check("interface anglaise (D-GD-38) : ≡ et son panneau nommés en anglais", (await en.locator("[data-gd-mini-navigation]").getAttribute("title")) === "Administrative navigation" && (await en.locator("[data-gd-navigation-flottante]").getAttribute("aria-label")) === "Administrative navigation");
 await en.locator("[data-gd-mini-navigation]").click();
+await en.locator("[data-gd-mini-champs]").click(); await en.locator("[data-gd-champs]").waitFor({ timeout: 10_000 }).catch(() => undefined); await releve(); await en.locator("[data-gd-mini-champs]").click();
 await menuCartes(en); await releve(); await en.locator("[data-gd-menu]").click();
 for (const o of ["chiffres-cles", "tableaux", "cee", "concepts"]) { await en.locator(`[data-gd-onglet-page="${o}"]`).click(); await en.locator(`[data-gd-tableau-bord="${o}"]`).waitFor(); await en.waitForTimeout(1200); await releve(); }
 await en.locator("[data-gd-concepts-langue='ar']").click(); await releve();
@@ -1887,6 +2151,27 @@ if (routesPrix) {
 }
 writeFileSync(join(OUT, "residus-anglais.txt"), [...residus].join("\n"));
 check("interface anglaise : aucun texte d'interface resté en français", residus.size === 0, [...residus].slice(0, 8).join(" | "));
+
+await en.setViewportSize({ width: 390, height: 844 });
+await en.goto(`${BASE}/geodata/source`);
+const boutonGuideEn = en.getByRole("button", { name: "User guide", exact: true });
+await boutonGuideEn.click();
+const guideEn = en.getByRole("dialog", { name: "User guide" });
+await en.locator("[data-gd-source-mode='registre']").click();
+const boiteGuideEn = await guideEn.boundingBox();
+check("Guide Source anglais sur téléphone : onglets accessibles et aide du registre dans la fenêtre",
+  (await guideEn.locator("article h3").textContent()) === "Sources (registry)"
+  && boiteGuideEn && boiteGuideEn.x >= 0 && boiteGuideEn.x + boiteGuideEn.width <= 391);
+const [fichierGuideEn] = await Promise.all([
+  en.waitForEvent("download"),
+  guideEn.getByRole("button", { name: "Download the guide (.md)" }).click(),
+]);
+const nomGuideEn = "Fadi-GeoData-Source-Guide-Utilisateur.en.md";
+check("Guide Source anglais : le téléchargement reprend le document livré en anglais",
+  fichierGuideEn.suggestedFilename() === nomGuideEn
+  && readFileSync(await fichierGuideEn.path()).equals(readFileSync(join(RACINE, "apps/web/src/modules/geodata/panneaux", nomGuideEn))));
+await en.keyboard.press("Escape");
+check("Guide Source anglais sur téléphone : retour du focus", await boutonGuideEn.evaluate((b) => b === document.activeElement));
 
 check("aucun appel à l'API d'un projet depuis GeoData", appelsProjet.length === 0, appelsProjet.slice(0, 3).join(", "));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.slice(0, 3).join(" | "));

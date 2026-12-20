@@ -3,7 +3,7 @@
  * connaissent que ce contrat ; l'implantation MapLibre (`moteur-maplibre.ts`) est chargée à la demande. La carte n'est
  * jamais le seul accès à l'information : recherche, table et fiches fonctionnent sans elle (repli sans WebGL, GEO 11).
  */
-import type { Composition, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
+import type { Composition, PeintureCalque, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
 import type { Fond } from "../client";
 
 /** État d'affichage d'une couche dans la vue (P3-4). */
@@ -62,6 +62,13 @@ export interface DonneesAffichage {
   readonly zones: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] };
   /** Attributions des couches affichées (toujours visibles sur la carte). */
   readonly attributions: readonly string[];
+  /**
+   * Colorgram CG-E : peintures des calques natifs issues du style appliqué (`renduColorgram2D`) ; un calque déjà peint
+   * qui n'y figure plus retrouve sa couleur native. Absent : apparence native.
+   */
+  readonly colorgram?: readonly PeintureCalque[];
+  /** Seule zone d’étude autorisée pour le rôle studyBoundary ; aucune par défaut. */
+  readonly zoneColorgram?: string | null;
 }
 
 export interface EvenementsMoteur {
@@ -144,6 +151,12 @@ export interface MoteurCarte {
    * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.
    */
   afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
+  /**
+   * Champ environnemental (SU-6c) : coins NO, NE, SE, SO en WGS 84 (repère geographic, jamais converti ici) et image RGBA
+   * des valeurs, ou image null (niveau E0 : emprise seule, schéma) ; calque hors composition, masqué à l'export ; null :
+   * retiré.
+   */
+  afficherChamp(champ: { coins: readonly (readonly [number, number])[]; image: { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
   /**
@@ -151,6 +164,9 @@ export interface MoteurCarte {
    * GeoJSON WGS 84 ; calque hors composition (jamais enregistré), masqué à l'export comme le contour territorial ; null ou
    * liste vide : retirées.
    */
+  definirGlobe(actif: boolean): void;
+  tournerGlobe(): void;
+  afficherPays(contours: readonly { code: string; geometrie: unknown }[], selection: string | null): void;
   afficherEmprises(emprises: readonly unknown[] | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;

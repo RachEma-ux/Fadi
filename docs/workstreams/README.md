@@ -38,3 +38,5 @@ Chaque **chantier** dispose d'un dossier de contexte et d'un point de reprise ; 
 6. Après chaque checkpoint, pousser `STATUS.md` et `HANDOFF.md` avec les modifications concernées.
 
 Les documents hérités restent les sources canoniques de leur sujet. Cet index sert au **routage** de la reprise, et non à recopier les décisions des cahiers.
+
+[Studio 05 — Analyse de sites de projets](studio05/CONTEXT.md)
