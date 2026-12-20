@@ -1,3 +1,4 @@
+import { LigneCoutVariantes, utiliserComparaisonChiffrage, type SourceComparaisonChiffrage } from "./chiffrage-comparaison";
 /**
  * Variantes nommées de la Planche (cas 4, lot C1, étape 5 : D3-F3-027 ; maquettes `c1-etape-5a-variantes.png` et
  * `c1-etape-5b-comparer.png`) : sélecteur posé dans la vue (réglage, sans raccourci propre), panneau « Variantes »
@@ -16,7 +17,7 @@ const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
 const nombre = (v: number, d = 1): string => v.toFixed(d).replace(".", separateur());
 
 /** Sélecteur de variante posé dans la vue : un clic change de variante (un pas d'annulation). */
-export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir }: { variantes: readonly Variante[]; active: Id | null; picto: PictogrammeSandbox; lecture: boolean; onChoisir: (id: Id | null) => void }) {
+export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir, onComparer }: { variantes: readonly Variante[]; active: Id | null; picto: PictogrammeSandbox; lecture: boolean; onChoisir: (id: Id | null) => void; onComparer: () => void }) {
   return (
     <div className="planche-variante" role="group" aria-label={t("planche.variantes.selecteur")} onPointerDown={(e) => e.stopPropagation()} onKeyDown={arreter} data-planche-variante={active ?? "base"}>
       <Pictogramme picto={picto} />
@@ -31,6 +32,10 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
           );
         })}
       </span>
+      <button type="button" className="planche-variante-comparer-tactile" onClick={onComparer}
+        title={t("planche.variantes.comparer.titre")} aria-label={t("planche.variantes.comparer.titre")} data-planche-variante-comparer-tactile="">
+        <Pictogramme picto={COMMANDES_NIVEAUX.find(c => c.id === "comparer-variantes")!.picto} />
+      </button>
     </div>
   );
 }
@@ -178,7 +183,8 @@ export function csvComparatif(colonnes: readonly ColonneComparatif[]): string {
 }
 
 /** Comparatif base / variantes (maquette c1-etape-5b) : écart avec la base en couleur, aucun classement. */
-export function ComparerVariantes({ colonnes, picto, onExporter, onFermer, visuel }: { colonnes: readonly ColonneComparatif[]; picto: PictogrammeSandbox; onExporter: () => void; onFermer: () => void; visuel?: ReactNode }) {
+export function ComparerVariantes({ colonnes, picto, onExporter, onFermer, visuel, sourceChiffrage }: { colonnes: readonly ColonneComparatif[]; picto: PictogrammeSandbox; onExporter: () => void; onFermer: () => void; visuel?: ReactNode; sourceChiffrage?: SourceComparaisonChiffrage | null }) {
+  const { controle, comparaison } = utiliserComparaisonChiffrage(sourceChiffrage ?? null);
   const base = colonnes[0];
   return (
     <section className="planche-variantes-comparer" role="dialog" aria-label={t("planche.variantes.comparer.titre")} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { arreter(e); if (e.key === "Escape") onFermer(); }} data-planche-variantes-comparatif={colonnes.length}>
@@ -190,6 +196,7 @@ export function ComparerVariantes({ colonnes, picto, onExporter, onFermer, visue
         <button type="button" className="canevas-fermer" onClick={onFermer} aria-label={t("panneau.fermer", { titre: t("planche.variantes.comparer.titre") })}><IconeSandbox nom="fermer" /></button>
       </header>
       {visuel}
+      {controle}
       <table className="planche-debit-table">
         <thead>
           <tr>
@@ -213,9 +220,10 @@ export function ComparerVariantes({ colonnes, picto, onExporter, onFermer, visue
               })}
             </tr>
           ))}
+          <LigneCoutVariantes colonnes={colonnes} comparaison={comparaison} />
         </tbody>
       </table>
-      <p className="inspecteur-aide">{t("planche.variantes.comparer.note")}</p>
+      <p className="inspecteur-aide">{t("planche.variantes.comparer.note")} {t("planche.chiffrage.comparer.csv-distinct")}</p>
       <button type="button" onClick={onExporter} data-planche-variantes-csv>{t("planche.variantes.comparer.csv")}</button>
     </section>
   );

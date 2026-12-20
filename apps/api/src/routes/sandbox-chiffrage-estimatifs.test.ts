@@ -81,3 +81,69 @@ it("calcule depuis la Planche exacte, partage seulement l’aperçu confirmé pu
   expect((await owner.delete(endpoint + "/" + e.id)).status).toBe(204);
   expect((await reader.get(endpoint)).body.estimatifs).toEqual([]);
 });
+
+it("compare la couverture native vérifiée et exporte le partage canonique sans révéler le dessin", async () => {
+  const owner = await compte("f11-6c-owner@example.com");
+  const reader = await compte("f11-6c-reader@example.com");
+  const stranger = await compte("f11-6c-stranger@example.com");
+  const projet = (await owner.post("/projects").send({ code: "F11-6C", name: "Source témoin" })).body.id as string;
+  const autre = (await owner.post("/projects").send({ code: "F11-6CX", name: "Autre projet" })).body.id as string;
+  expect((await partager(owner, projet, "f11-6c-reader@example.com", "lecteur")).status).toBe(201);
+  const racine = `/projects/${projet}/sandbox/chiffrage`, e = racine + "/estimatifs";
+  const planche = "f11-6c-privee";
+  const dessin = structuredClone(modele) as { annotations: Record<string, unknown>; prochainId: number };
+  dessin.annotations.variantes = { v69: { id: "v69", nom: "Variante sans terrasse privée", propres: [], masques: ["o39"] } };
+  dessin.prochainId = 70;
+  const enregistree = await owner.put("/sandbox/planches/" + planche).send({ nom: "PLAN PRIVE", modele: dessin, versionBase: 0, operations: [] });
+  expect(enregistree.status).toBe(200);
+  const { version, incarnation } = enregistree.body as { version: number; incarnation: string };
+  const v = { planche, version, incarnation };
+  const importPrix = async (montant: string) => {
+    const r = await owner.post(racine + "/bordereaux").query({ date: "2026-12-19", devise: "CHF" }).set("Content-Type", "text/csv")
+      .send(`code;libellé;unité;prix_unitaire;source\nA;Montant;pièce;${montant};=Source témoin\n`);
+    expect(r.status).toBe(201);
+    return r.body.bordereau.revision as string;
+  };
+  const revision = await importPrix("2.125");
+  const l = await owner.post(e + "/lignes").send({ ...v, portee: "metres" });
+  expect(l.body.lignes).toHaveLength(3);
+  const brouillon = { ...v, portee: "metres", bordereau: revision, coefficient: { valeur: "1.20", motif: "Pose" },
+    affectations: (l.body.lignes as { id: string }[]).map(({ id }) => ({ id, code: "A", unite: "pièce", lot: "=Lot témoin" })) };
+  const a = await owner.post(e + "/apercu").send(brouillon);
+  expect(a.status).toBe(200);
+  expect(a.body.vue.calcul.evalues).toBe(3);
+  const partageFige = await owner.post(e).send({ brouillon, confirmation: true, empreinteApercu: a.body.empreinteApercu });
+  expect(partageFige.status).toBe(201);
+  const estimatif = partageFige.body.estimation.id as string;
+  await expect(pool.query("UPDATE sandbox_chiffrage_estimatifs SET calcule = calcule WHERE id = $1", [estimatif])).rejects.toMatchObject({ code: "23514" });
+  await expect(pool.query("UPDATE sandbox_chiffrage_affectations SET poste = poste WHERE estimatif_id = $1", [estimatif])).rejects.toMatchObject({ code: "23514" });
+  const csv = e + "/" + estimatif + "/csv";
+  await importPrix("300");
+  const fr = await reader.get(csv).set("Accept-Language", "fr-CH");
+  const en = await reader.get(csv).set("Accept-Language", "en-US");
+  expect(fr.status).toBe(200);
+  expect(fr.headers["cache-control"]).toBe("private, no-store");
+  expect(fr.headers["content-disposition"]).toContain(`chiffrage-${estimatif}.csv`);
+  expect(Buffer.from(fr.text).equals(Buffer.from(en.text))).toBe(true);
+  expect(fr.text).toContain('"2.125"');
+  expect(fr.text).toContain(`"'=Lot témoin"`);
+  expect(fr.text).not.toMatch(/PRIVE|privée|o39|v69|Volume principal/);
+  expect((await stranger.get(csv)).status).toBe(404);
+  expect((await owner.get(`/projects/${autre}/sandbox/chiffrage/estimatifs/${estimatif}/csv`)).status).toBe(404);
+  expect((await reader.post(e + "/comparaison-sources").send(v)).status).toBe(404);
+  expect((await reader.post(e + "/comparer").send({ ...v, estimatif })).status).toBe(404);
+  expect((await owner.post(e + "/comparaison-sources").send(v)).body.sources).toEqual([{ id: estimatif, portee: "metres", bordereau: revision }]);
+  expect((await owner.post(e + "/comparer").send({ ...v, estimatif: "1".repeat(20) })).status).toBe(422);
+  const comparaison = await owner.post(e + "/comparer").send({ ...v, estimatif });
+  expect(comparaison.status).toBe(200);
+  expect(comparaison.body).toEqual({ devise: "CHF", colonnes: [
+    { variante: null, montant: a.body.vue.calcul.total, motif: null }, { variante: "v69", montant: null, motif: "couverture" },
+  ] });
+  const changee = await owner.put("/sandbox/planches/" + planche).send({ nom: "PLAN PRIVE V2", modele: dessin, versionBase: version, operations: [] });
+  expect(changee.status).toBe(200);
+  expect((await owner.post(e + "/comparer").send({ ...v, estimatif })).status).toBe(409);
+  expect((await owner.post(e + "/comparer").send({ ...v, version: changee.body.version, estimatif })).status).toBe(404);
+  expect((await reader.get(csv)).text).toBe(en.text); // export de la publication historique, pas recalcul du dessin.
+  expect((await owner.delete(e + "/" + estimatif)).status).toBe(204);
+  expect((await reader.get(csv)).status).toBe(404);
+});

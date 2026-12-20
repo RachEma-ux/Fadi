@@ -39,7 +39,7 @@ const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(
 const MSG_ERREUR: Record<string, string> = {
   planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible",
   forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
-  affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
+  "export-indisponible": "export-indisponible", affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
 };
 const messageErreur = (e: unknown) => mot(e instanceof RefusChiffrage ? (MSG_ERREUR[e.code] ?? "reseau") : "reseau");
 const estAnnule = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
@@ -68,7 +68,7 @@ function Calcul({ vue }: { readonly vue: Vue }) {
   </>;
 }
 
-export function PanneauChiffrage({ source, lecture }: { readonly source: PlancheSource | null; readonly lecture: boolean }) {
+export function PanneauChiffrage({ source, lecture, telecharger }: { readonly source: PlancheSource | null; readonly lecture: boolean; readonly telecharger: (fichier: Blob, nom: string) => void }) {
   const listeCodesId = useId();
   const [projets, setProjets] = useState<Projet[]>([]);
   const [projet, choisirProjet] = useState("");
@@ -231,9 +231,16 @@ export function PanneauChiffrage({ source, lecture }: { readonly source: Planche
       <div className="chiffrage-carte">
         <h3>{mot("partages")}</h3>
         {estimatifs.length === 0 && <p>{mot("sans-partage")}</p>}
-        {estimatifs.map(e => <details key={e.id} data-chiffrage-partage="">
+        {estimatifs.map(e => <details key={e.id} data-chiffrage-partage={e.id}>
           <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
           <Calcul vue={e} />
+          <button type="button" disabled={charge} data-chiffrage-export="" onClick={() => { void action(async () => {
+            const r = await fetch(base + "/estimatifs/" + encodeURIComponent(e.id) + "/csv", { credentials: "include" });
+            if (!r.ok || r.headers.get("Content-Type")?.split(";")[0] !== "text/csv") {
+              throw new RefusChiffrage(r.status === 403 || r.status === 404 ? "export-indisponible" : "reseau");
+            }
+            telecharger(await r.blob(), `chiffrage-${e.id}.csv`);
+          }); }}>{mot("export-csv")}</button>
           {ecrit && e.peutRetirer && (retirer !== e.id
             ? <button type="button" disabled={charge} onClick={() => setRetirer(e.id)}>{mot("retirer")}</button>
             : <div><p>{mot("retirer-note")}</p>

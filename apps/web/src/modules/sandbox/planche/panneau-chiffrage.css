@@ -21,3 +21,44 @@
 @media (max-width: 760px) {
   .sandbox-planche .panneau-chiffrage { padding-inline-end:1.35rem; }
 }
+
+.sandbox-planche .planche-variantes-comparer[data-planche-variantes-comparatif] {
+  z-index: 61;
+  max-block-size: calc(100% - 1.6rem);
+  overflow: auto;
+}
+.sandbox-planche .planche-variantes-comparer fieldset[data-chiffrage-comparaison] {
+  min-inline-size: 0;
+}
+.sandbox-planche .planche-variantes-comparer [data-chiffrage-comparaison] select {
+  max-inline-size: 100%;
+}
+
+.sandbox-planche .planche-variante-comparer-tactile {
+  display: none;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-variante-comparer-tactile {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    min-block-size: 44px;
+    background: transparent;
+    border: 1px solid var(--atelier-ligne);
+    border-radius: 8px;
+    color: inherit;
+  }
+  .sandbox-planche .planche-variantes-comparer[data-planche-variantes-comparatif] {
+    left: 0.65rem;
+    right: 0.65rem;
+    width: auto;
+  }
+  .sandbox-planche .planche-variantes-comparer .planche-debit-table {
+    inline-size: 100%;
+    table-layout: fixed;
+  }
+  .sandbox-planche .planche-variantes-comparer .planche-debit-table :is(th, td) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

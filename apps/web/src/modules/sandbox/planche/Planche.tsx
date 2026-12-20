@@ -1812,6 +1812,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
   const synchroRef = useRef<ReturnType<typeof creerSynchroServeur> | null>(null);
+  const empreinteEnCoursRef = useRef(new Map<string, Promise<void>>());
   /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
   const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
   const [synchro] = useState(() => {
@@ -1827,7 +1828,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
       envoye: (id, nom, modele) => {
-        void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        const preuve = empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        empreinteEnCoursRef.current.set(id, preuve);
+        const fini = () => { if (empreinteEnCoursRef.current.get(id) === preuve) empreinteEnCoursRef.current.delete(id); };
+        void preuve.then(fini, fini);
         // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
         versionsCompteRef.current?.signaler(id);
       },
@@ -6901,7 +6905,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const varianteCourante = variantes.find((v) => v.active) ?? null;
   const [erreurVariante, setErreurVariante] = useState<string | null>(null);
   const [apercuVariante, setApercuVariante] = useState<ApercuRetenir | null>(null);
+  const modeleCompareRef = useRef<Modele | null>(null);
   const [comparatifVariantes, setComparatifVariantes] = useState<readonly ColonneComparatif[] | null>(null);
+  const [sourceComparaisonVerifiee, setSourceComparaisonVerifiee] = useState<{ planche: string; version: number; incarnation: string } | null>(null);
+  const modeleCompare = modeleCompareRef.current;
+  const versionCompare = etatServeur.genre === "enregistre" ? etatServeur.version : null;
+  const incarnationCompare = etatServeur.genre === "enregistre" ? etatServeur.incarnation : null;
+  useEffect(() => {
+    setSourceComparaisonVerifiee(null);
+    if (!comparatifVariantes || !modeleCompare || !versionCompare || !incarnationCompare || readOnly || sessionUi !== null) return;
+    const planche = indexPlanches.courante, nom = nomAffiche(plancheDe(indexRef.current, planche)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
+    let annule = false;
+    void (async () => {
+      const [empreinte] = await Promise.all([empreinteDessin(modeleCompare, nom), empreinteEnCoursRef.current.get(planche)]);
+      const suivi = await lireSuivi();
+      if (suivi.versions[planche] === versionCompare && suivi.empreintes?.[planche] === empreinte &&
+        !annule && histRef.current.present.modele === modeleCompare && indexRef.current.courante === planche) {
+        setSourceComparaisonVerifiee({ planche, version: versionCompare, incarnation: incarnationCompare });
+      }
+    })().catch(() => undefined);
+    return () => { annule = true; };
+  // lireSuivi s'appuie sur une ref stable ; la preuve est revérifiée sur tout changement de version/l'état d'enregistrement.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comparatifVariantes, modeleCompare, versionCompare, incarnationCompare, indexPlanches.courante, readOnly, sessionUi]);
+
   const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id]).length])), [variantes, hist.present.modele]);
   const operationVariante = (nom: string, r: { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: string }) => {
     if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}` as "planche.variantes.erreur.nom"));
@@ -9295,7 +9322,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       setPanneau("variantes");
       return operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)));
     }
-    if (id === "comparer-variantes") return setComparatifVariantes(comparerVariantes(histRef.current.present.modele));
+    if (id === "comparer-variantes") {
+      modeleCompareRef.current = histRef.current.present.modele;
+      return setComparatifVariantes(comparerVariantes(modeleCompareRef.current));
+    }
     if (id === "supprimer-variante" || id === "retenir-variante") {
       const v = varianteActive(histRef.current.present.modele);
       if (!v) return setErreurVariante(t("planche.variantes.erreur.base"));
@@ -16733,10 +16763,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           </aside>}
           {!fermetureVolumeProvisoire && dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
           {outilId === "rampe" && <ProfilRampe modele={hist.present.modele} calcul={vue.rampe?.calcul ?? null} pente={vue.rampe?.pente ?? 0} arrivee={arriveeRampe} ecrire={ecrireMetres} />}
-          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
+          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} onComparer={() => executerNiveau("comparer-variantes")} />}
           {comparatifVariantes && (
             <ComparerVariantes
               colonnes={comparatifVariantes}
+              sourceChiffrage={!readOnly && sessionUi === null && modeleCompare === hist.present.modele &&
+                sourceComparaisonVerifiee?.planche === indexPlanches.courante && sourceComparaisonVerifiee.version === versionCompare &&
+                sourceComparaisonVerifiee.incarnation === incarnationCompare ? sourceComparaisonVerifiee : null}
               visuel={<ComparaisonDocumentaireUi modele={hist.present.modele} variantes={variantes}/>}
               picto={COMMANDE_VARIANTES.picto}
               onExporter={() => telechargerFichier(new Blob([csvComparatif(comparatifVariantes)], { type: "text/csv;charset=utf-8" }), t("planche.variantes.comparer.fichier"))}
@@ -18793,7 +18826,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               </>
             )}
             {panneau === "chiffrage" && (
-              <PanneauChiffrage key={indexPlanches.courante} lecture={readOnly || sessionUi !== null}
+              <PanneauChiffrage key={indexPlanches.courante} telecharger={telechargerFichier} lecture={readOnly || sessionUi !== null}
                 source={!readOnly && sessionUi === null ? sourceChiffrageRef.current : null} />
             )}
             {panneau === "metres" && metreCourant && (

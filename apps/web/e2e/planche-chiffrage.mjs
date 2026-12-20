@@ -10,6 +10,9 @@ const BASE = (DIST ? "http://localhost:31999" : process.env.BASE_URL ?? "http://
 const OUT = process.env.OUT ?? "atelier-captures/planche-chiffrage";
 mkdirSync(OUT, { recursive: true });
 const dessin = JSON.parse(readFileSync(new URL("./donnees/planche-metres-modele.json", import.meta.url), "utf8"));
+dessin.annotations.variantes = { v69: { id: "v69", nom: "Sans terrasse", propres: [], masques: ["o39"] } };
+dessin.prochainId = 70;
+const csvPublie = Buffer.from('"schema";"estimatif";"montant"\r\n"fadi.chiffrage/1";"5";"158.4"\r\n', "utf8");
 const planche = { id: "chiffrage-temoin", nom: "Dessin privé témoin", version: 1, modifieLe: "2026-12-20T00:00:00Z", incarnation: "972486e2-895a-463e-bbc1-fa03d08a38ae", taille: 100 };
 const prix = { revision: "12", date: "2026-12-19", devise: "CHF", sha256: "a".repeat(64), prix: [
   { code: "A", libelle: "Profil", unite: "m", prixUnitaire: "12", source: "Offre témoin" },
@@ -28,8 +31,16 @@ const vue = { portee: "debit", bordereau: "12", date: prix.date, devise: prix.de
       { genre: "bois", libelle: "", lot: "Menuiserie", unite: "m", quantite: "12", code: "B", prixUnitaire: "12", sourcePrix: "Offre témoin", montant: null, motif: "unite" },
     ] },
 };
+const complet = { ...vue, id: "4", partageLe: "2026-12-19T21:00:00Z", peutRetirer: true,
+  calcul: { ...vue.calcul, evalues: 3, sousTotal: "438", total: "481.8",
+    lots: [{ lot: "Menuiserie", montant: "438", evalues: 3, nombre: 3 }],
+    postes: ["144", "144", "150"].map((montant, i) => ({ ...vue.calcul.postes[0], code: "A", quantite: i === 2 ? "12.5" : "12", montant })),
+  },
+};
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 let pageCourante;
+let dernieresErreurs;
+let csvTemoin;
 try {
   for (const largeur of [1280, 390]) for (const langue of ["fr", "en"]) {
     const en = langue === "en";
@@ -39,7 +50,9 @@ try {
     const page = await context.newPage();
     pageCourante = page;
     const erreurs = [];
-    page.on("pageerror", e => erreurs.push(e.message));
+    dernieresErreurs = [];
+    page.on("console", m => { if (m.type() === "error") dernieresErreurs.push(m.text()); });
+    page.on("pageerror", e => { erreurs.push(e.message); dernieresErreurs.push(e.message); });
     let partage = null, demandesApercu = 0, demandesPartage = 0, demandesRetrait = 0;
     const racine = "/projects/f11-recette/sandbox/chiffrage";
     await page.route("**/*", route => route.abort("blockedbyclient"));
@@ -72,12 +85,31 @@ try {
         return json({ vue, empreinteApercu: "abcdef" });
       }
       if (chemin === racine + "/estimatifs") {
-        if (req.method() === "GET") return json({ estimatifs: partage ? [partage] : [] });
+        if (req.method() === "GET") return json({ estimatifs: partage ? [partage, complet] : [complet] });
         demandesPartage++;
         assert.equal(req.postDataJSON().confirmation, true);
         assert.equal(req.postDataJSON().empreinteApercu, "abcdef");
         partage = { ...vue, id: "5", partageLe: "2026-12-20T00:00:00Z", peutRetirer: true };
         return json({ estimation: partage }, 201);
+      }
+      if (chemin === racine + "/estimatifs/5/csv") {
+        assert.ok(partage, "Seul un estimatif publié est téléchargeable.");
+        return route.fulfill({ status: 200, contentType: "text/csv", body: csvPublie, headers: { "Content-Disposition": 'attachment; filename="chiffrage-5.csv"' } });
+      }
+      if (chemin === racine + "/estimatifs/comparaison-sources" || chemin === racine + "/estimatifs/comparer") {
+        const params = { planche: planche.id, version: planche.version, incarnation: planche.incarnation };
+        if (chemin.endsWith("-sources")) {
+          assert.deepEqual(req.postDataJSON(), params);
+          const plein = { id: "4", portee: "debit", bordereau: "12" };
+          return json({ sources: partage ? [{ ...plein, id: "5" }, plein] : [plein] });
+        }
+        const entree = req.postDataJSON();
+        assert.ok(["4", "5"].includes(entree.estimatif));
+        assert.deepEqual(entree, { ...params, estimatif: entree.estimatif });
+        return json({ devise: "CHF", colonnes: [
+          { variante: null, montant: entree.estimatif === "4" ? complet.calcul.total : null, motif: entree.estimatif === "4" ? null : "couverture" },
+          { variante: "v69", montant: null, motif: "couverture" },
+        ] });
       }
       if (chemin === racine + "/estimatifs/5" && req.method() === "DELETE") {
         demandesRetrait++; partage = null; return route.fulfill({ status: 204 });
@@ -120,6 +152,19 @@ try {
     }
     await panneau.getByLabel(en ? "Declared factor" : "Coefficient déclaré").fill(en ? "1.1" : "1,1");
     await panneau.getByLabel(en ? "Reason for the factor" : "Motif du coefficient").fill("Pose");
+    if (largeur === 1280) {
+      // Le comparatif reste au-dessus sans démonter un formulaire de chiffrage en cours.
+      await canevas.focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.keyboard.press("Shift+B");
+      await page.locator("[data-planche-deux-temps-commande='comparer-variantes']").waitFor();
+      await page.keyboard.press("Shift+Q");
+      const comparaison = page.locator("[data-planche-variantes-comparatif]");
+      await comparaison.getByRole("button", { name: en ? /Close/ : /Fermer/ }).click();
+      assert.equal(await panneau.getByLabel(en ? "Declared factor" : "Coefficient déclaré").inputValue(), en ? "1.1" : "1,1");
+      assert.equal(await panneau.getByLabel(en ? "Reason for the factor" : "Motif du coefficient").inputValue(), "Pose");
+      assert.equal(await postes.first().getByLabel(en ? "Imported unit price" : "Prix unitaire importé").inputValue(), "A");
+    }
     await panneau.getByRole("button", { name: en ? "Calculate preview" : "Calculer un aperçu" }).click();
     const apercu = panneau.locator("[data-chiffrage-apercu]");
     await apercu.getByText(en ? "158.40 CHF" : "158,40 CHF", { exact: true }).waitFor();
@@ -132,14 +177,64 @@ try {
     await page.screenshot({ path: `${OUT}/${langue}-${largeur}.png` });
     await apercu.getByRole("checkbox").check();
     await apercu.getByRole("button", { name: en ? "Share this estimate" : "Partager cet estimatif" }).click();
-    const visible = panneau.locator("[data-chiffrage-partage]");
+    const visible = panneau.locator("[data-chiffrage-partage='5']");
+    await visible.locator("summary").click();
+    const [fichier] = await Promise.all([page.waitForEvent("download"), visible.locator("[data-chiffrage-export]").click()]);
+    assert.equal(fichier.suggestedFilename(), "chiffrage-5.csv");
+    const octets = readFileSync(await fichier.path());
+    csvTemoin ??= octets;
+    assert.ok(octets.equals(csvTemoin) && octets.equals(csvPublie), "Téléchargement canonique inchangé entre desktop/mobile et FR/EN.");
+    if (largeur === 1280) {
+      await canevas.focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.keyboard.press("Shift+B");
+      await page.keyboard.press("Shift+V");
+      await page.locator("[data-planche-variantes-comparer]").click({ timeout: 12000 });
+    } else {
+      await page.locator("[data-planche-panneau-icone='chiffrage']").tap();
+      await page.locator("[data-planche-variante-comparer-tactile]").tap();
+    }
+    const comparatif = page.locator("[data-planche-variantes-comparatif]");
+    await comparatif.locator("[data-chiffrage-comparaison-projet]").selectOption("f11-recette");
+    const choixEstimatif = comparatif.locator("[data-chiffrage-comparaison-estimatif]");
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/estimatifs/comparer") && r.request().postDataJSON()?.estimatif === "5"),
+      choixEstimatif.selectOption("5"),
+    ]);
+    const cout = comparatif.locator("[data-planche-comparatif-ligne='cout']");
+    assert.equal(await cout.locator("[data-chiffrage-cout='']").count(), 2);
+    await choixEstimatif.selectOption("4");
+    await cout.getByText(en ? "481.80 CHF" : "481,80 CHF", { exact: true }).waitFor();
+    await cout.getByText(en ? "Not evaluated" : "Non évalué", { exact: true }).waitFor();
+    assert.equal(await cout.locator("[data-chiffrage-cout='']").count(), 1);
+    if (largeur === 390) {
+      assert.ok(await comparatif.evaluate(dialogue => {
+        const b = dialogue.getBoundingClientRect(), cells = [...dialogue.querySelectorAll("[data-chiffrage-cout]")];
+        return dialogue.scrollWidth <= dialogue.clientWidth + 2 && cells.every(c => c.getBoundingClientRect().right <= b.right);
+      }), "Le comparatif compact laisse visibles toutes les colonnes de coût sans débordement horizontal.");
+    }
+    const [ancienCsv] = await Promise.all([page.waitForEvent("download"), comparatif.locator("[data-planche-variantes-csv]").click()]);
+    const historique = readFileSync(await ancienCsv.path(), "utf8");
+    assert.equal(ancienCsv.suggestedFilename(), en ? "variants.csv" : "variantes.csv");
+    assert.equal(historique.trimEnd().split("\n").length, 6);
+    assert.ok(!historique.includes(";481.8") && !historique.includes("fadi.chiffrage"));
+    await page.screenshot({ path: `${OUT}/comparaison-${langue}-${largeur}.png` });
+    await choixEstimatif.selectOption("5");
+    await cout.getByText(en ? "Not evaluated" : "Non évalué", { exact: true }).first().waitFor();
+    const explication = en ? "Coverage is not comparable or the estimate is incomplete." : "Couverture non comparable ou estimatif incomplet.";
+    await cout.locator("td").nth(1).locator(`span[title="${explication}"]`).waitFor();
+    assert.equal(await cout.locator("[data-chiffrage-cout='']").count(), 2);
+    await comparatif.getByRole("button", { name: en ? /Close/ : /Fermer/ }).click();
+    // Rouvrir Chiffrage par la barre de contexte, puis retirer la publication.
+    if (!(await panneau.isVisible())) await page.locator("[data-planche-panneau-icone='chiffrage']").click();
+    await panneau.locator("[data-chiffrage-projet]").selectOption("f11-recette");
     await visible.locator("summary").click();
     await visible.getByRole("button", { name: en ? "Remove from project" : "Retirer du projet" }).click();
     await visible.getByRole("button", { name: en ? "Confirm removal" : "Confirmer le retrait" }).click();
     await visible.waitFor({ state: "detached" });
     assert.deepEqual([demandesApercu, demandesPartage, demandesRetrait], [1, 1, 1]);
     assert.deepEqual(erreurs, []);
-    console.log(`Planche Chiffrage ${langue} ${largeur} px : ouverture, données non évaluées, locale, partage confirmé et retrait OK`);
+    console.log(`Planche Chiffrage ${langue} ${largeur} px : ouverture, données non évaluées, locale, partage, CSV FR/EN, comparaison native, CSV historique et retrait OK`);
     await context.close();
   }
 } catch (e) {
@@ -147,6 +242,7 @@ try {
     await pageCourante.screenshot({ path: `${OUT}/echec.png` }).catch(() => undefined);
     const etat = await pageCourante.locator("[data-planche-chiffrage]").first().innerText({ timeout: 1000 }).catch(() => "panneau absent");
     console.error(etat.slice(0, 2400));
+    console.error("Erreurs navigateur :", dernieresErreurs);
   }
   throw e;
 } finally { await browser.close(); }
