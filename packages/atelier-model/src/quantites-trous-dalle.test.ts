@@ -121,3 +121,41 @@ describe("LOD-4, projection des trous de dalle", () => {
     expect(quantites(etat).totaux.aireDalles).toBe(3558.957057);
   });
 });
+
+describe("Q04 · qualification du périmètre, sans corriger la source", () => {
+  it("un témoin d’hôte explicite relu conserve quatre trous et les déduit une seule fois", () => {
+    const modele = dalle(rect(.5, .5, 1, 1), rect(2, .5, 1, 1), rect(.5, 2, 1, 1), rect(2, 2, 1, 1));
+    const copie = JSON.parse(JSON.stringify(modele)) as ModeleAtelier;
+    const r = detailsTrousDalles(copie);
+    expect(r[0]).toMatchObject({ aireBrute: 20, aireVides: 4, aireNette: 16 });
+    expect(r[0]?.motifsHote).toBeUndefined();
+    expect(r[0]?.trous.map((t) => [t.aireProjetee, t.fonction])).toEqual([[1, null], [1, null], [1, null], [1, null]]);
+  });
+
+  it("P.118 : refuse le seul hôte invalide, sans refaire son tracé, attribuer de fonction, modifier les seize autres trous ou réécrire les métrés", () => {
+    const jeu = JSON.parse(readFileSync(new URL("../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url), "utf8")) as JeuNatif;
+    const modele = importerModeleNatif(jeu).modele;
+    const avant = JSON.stringify(modele);
+    const csvAvant = csvQuantites(modele);
+    const tableauAvant = csvTableau(genererTableau(modele, "synthese"));
+    const r = detailsTrousDalles(modele);
+    const hotesNE = r.filter((d) => d.motifsHote);
+    expect(hotesNE.length).toBe(1);
+    const hote = hotesNE[0]!;
+    expect(hote.motifsHote).toEqual(["segment-sous-tolerance", "contact-non-adjacent"]);
+    expect(hote.aireBrute).toBeNull();
+    expect(hote.aireVides).toBeNull();
+    expect(hote.aireNette).toBeNull();
+    expect(hote.trous.length).toBe(4);
+    expect(hote.trous.every((t) => t.fonction === null && t.aireProjetee === null
+      && t.anomalies.length === 1 && t.anomalies[0] === "hote-invalide")).toBe(true);
+    const autres = r.filter((d) => !d.motifsHote);
+    expect(autres.flatMap((d) => d.trous).length).toBe(16);
+    expect(autres.every((d) => d.aireNette !== null && d.trous.every((t) => t.fonction === null && t.anomalies.length === 0))).toBe(true);
+    const rapport = rapportQuantitesHtml(modele, { nom: "Témoin", code: "T" }, 1);
+    expect(rapport.includes("Contour d’hôte approuvé et révision de la source requis.")).toBe(true);
+    expect(JSON.stringify(modele) === avant).toBe(true);
+    expect(csvQuantites(modele) === csvAvant).toBe(true);
+    expect(csvTableau(genererTableau(modele, "synthese")) === tableauAvant).toBe(true);
+  });
+});

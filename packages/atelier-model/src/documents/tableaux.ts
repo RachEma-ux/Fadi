@@ -48,6 +48,14 @@ export const TABLEAUX: Record<TypeTableau, string> = {
 };
 
 export const NON_EVALUEE = "non évaluée";
+const MOTIFS_CONTOUR_HOTE = {
+  "sommets-insuffisants-ou-invalides": "sommets insuffisants ou invalides",
+  "aire-invalide": "aire du périmètre non valide",
+  "segment-sous-tolerance": "segment à ou sous la tolérance",
+  "auto-croisement": "auto-croisement du périmètre",
+  "contact-non-adjacent": "contact entre côtés non adjacents",
+};
+
 const ANOMALIES_TROUS_DALLE: Record<AnomalieTrouDalle, string> = {
   "hote-invalide": "Contour de dalle non fiable",
   "contour-invalide": "Contour de trou non fiable",
@@ -383,7 +391,8 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
         lignes: details.flatMap((d): Cellule[][] => {
           const dalle = d.dalleNom === d.dalleId ? d.dalleId : `${d.dalleNom} (${d.dalleId})`;
           return [
-            [d.niveauNom, dalle, "", d.aireBrute, d.aireVides, d.aireNette, "", "", ""],
+            [d.niveauNom, dalle, "", d.aireBrute, d.aireVides, d.aireNette, "", "",
+              d.motifsHote ? `Hôte non validé : ${d.motifsHote.map((motif) => MOTIFS_CONTOUR_HOTE[motif]).join(" ; ")}. Contour d’hôte approuvé et révision de la source requis.` : ""],
             ...d.trous.map((t): Cellule[] => [d.niveauNom, dalle, `${t.rang} · ${t.empreinteContour}`, "", "", "", t.aireProjetee, t.fonction === "tremie-escalier" ? "trémie d’escalier" : null, [...t.anomalies.map((a) => ANOMALIES_TROUS_DALLE[a]), ...(t.escalierRetire ? ["escalier retiré"] : [])].join(" ; ")]),
           ];
         }),
