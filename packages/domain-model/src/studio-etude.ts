@@ -70,6 +70,7 @@ export type DefinitionEtude = z.infer<typeof DefinitionEtudeSchema>;
 export type ResultatEtude = z.infer<typeof ResultatEtudeSchema>;
 export type RepresentationEtude = z.infer<typeof RepresentationEtudeSchema>;
 export type TransfertPrive = z.infer<typeof TransfertPriveSchema>;
+export type HandoffEtude = z.infer<typeof HandoffEtudeSchema>;
 
 /** Le serveur injecte la session et les décisions actuelles pour la ressource et le destinataire. */
 export interface AutoriteTransfert {
