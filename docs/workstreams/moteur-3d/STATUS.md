@@ -6,6 +6,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-L10a, timeline et narration, modèle pur (20.12.2026)
+
+- **Livré en patch, non fusionné.** Base `e56eae57` (contrat L01). [Fiche](GDE-L10-TIMELINE.md) : `timeline-diagramme.ts` dans `geodata-model`, sans migration ni interface. **Vérifié localement** : `geodata-model` 544/544 tests (dont 15 L10a), tsc, `check-module-deps`. **Non vérifié** : aucune recette Chromium (L10b). Champs de contrat à trancher avant L10b : titre, caméra, espacement d'éclaté.
+
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
 
 - **Livré en patch, non fusionné.** [Fiche](GDE-L09-0-SOURCES.md) et [table](GDE-L09-0-SOURCES.tsv) relevées sur `main@465f026c` : 11 producteurs raccordés, 3 testés non raccordés, 6 blocages qualifiés, 8 imports génériques, 8 indisponibles. Comble l'écart GDE-07 de l'audit GDE-L00 (`6b296557`). **Vérifié localement** : garde `gde-l09-0-sources` 5/5. **Non vérifié** : aucune activation de gabarit (lot L09, après L04).
