@@ -149,12 +149,14 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
     if (services.exporterJsonV2 && services.relireJsonV2) formats.push("json");
     if (natif && services.exporterIfcNatifProuve && rubriqueBim(cible.modele, cible.occurrence)?.origine === "escalier") formats.push("ifc");
   }
+  const lu = lireEscalierNatifParOccurrence(cible.modele, cible.occurrence);
+  const formeNative = lu?.genre === "v2-etude" && lu.objet.version === 2 && lu.geometrie === "intacte";
   const diagrammeNatif = natif ? projeterEscalierBimNatif(cible.modele, cible.occurrence) : null;
   const motifs: Record<IdBimEscalier, string | undefined> = {
     "modele-3d": services.cadrerDansVueNative ? undefined : libelles.motifs.vue,
     "plans-coupes": diagrammeNatif || services.lirePlansCoupes ? undefined : libelles.motifs.mesures,
     quantitatifs: services.quantifier ? undefined : libelles.motifs.mesures,
-    tremies: natif && services.proposerTremie ? undefined : libelles.motifs.tremie,
+    tremies: (natif || formeNative) && services.proposerTremie ? undefined : libelles.motifs.tremie,
     "ifc-json": formats.length ? undefined : libelles.motifs.export,
     controles: services.controler ? undefined : libelles.motifs.controle,
   };

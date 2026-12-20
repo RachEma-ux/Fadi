@@ -1,10 +1,13 @@
 /** Contrat local Escaliers BIM / Planche. Aucune dépendance UI, aucune écriture sur la Planche ni règle réglementaire. */
 import { annotationsDe } from "./annotations.js";
-import { dalleIntacte, modifierDalle } from "./dalles.js";
+import { dalleIntacte, dallesDuModele, modifierDalle } from "./dalles.js";
 import { EXPOSITIONS_ESCALIER_DROIT, USAGES_ESCALIER_DROIT, type lireContexteEscalierDroit, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, tremiePercee } from "./escaliers.js";
-import { modeleVide, volume, type Id, type Modele } from "./geometrie-libre.js";
+import { appliquer, modeleVide, volume, type Id, type Modele } from "./geometrie-libre.js";
 import { exporterIfcStructure, lireIfcStructure, relireIfcStructure, rubriqueBim, type ExportIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
-import type { Vec3 } from "./vecteur.js";
+import { v3, type Vec3 } from "./vecteur.js";
+import { concevoirEscalierV2 } from "./escaliers-typologies-v2.js";
+import { ouvrirObjetEscalierV2 } from "./objet-escalier-v2.js";
+import type { AdaptateurPlans, PointPlan } from "./outils/machine.js";
 
 export const FORMAT_ESCALIER_BIM_V2 = "fadi-escalier/2" as const;
 export const MAX_OCTETS_ESCALIER_BIM = 16 * 1024;
@@ -208,6 +211,37 @@ export function proposerTremieEscalierBim(m: Modele, occurrence: Id): Propositio
   // Rejoue le validateur natif sur modèle immuable ; écarte le résultat plutôt que de le poser.
   if (!modifierDalle(m, d.id, { tremies: [...d.tremies, contour] }).ok) return { etat: "indisponible", raison: "tremie-invalide" };
   return { etat: "a-confirmer", dalle: d.id, escalier: e.id, contour };
+}
+
+/** Parcours F07.4 : union native des contours de marches attestés, jamais une boîte englobante. */
+export function proposerTremieFormeEscalier(m: Modele, occurrence: Id, plans: Pick<AdaptateurPlans,"union">): PropositionTremieEscalierBim {
+  const lu=ouvrirObjetEscalierV2(m,occurrence);
+  const cible=m.racine.occurrences[occurrence];
+  if(!lu||lu.objet.version!==2||!cible)return {etat:"indisponible",raison:"escalier-non-natif"};
+  if(lu.geometrie!=="intacte"||cible.masquee)return {etat:"indisponible",raison:"geometrie-modifiee"};
+  const dalles=dallesDuModele(m).filter(d=>m.racine.occurrences[d.occurrence]?.niveau===lu.objet.pose.arrivee);
+  if(dalles.length!==1)return {etat:"indisponible",raison:dalles.length?"tremie-invalide":"dalle-absente"};
+  const d=dalles[0]!;
+  if(!dalleIntacte(m,d))return {etat:"indisponible",raison:"dalle-modifiee"};
+  const plan=concevoirEscalierV2(lu.objet.parametres);
+  if(!plan.ok)return {etat:"indisponible",raison:"tremie-invalide"};
+  try{
+    const formes=plan.conception.surfaces.map(s=>({trous:[],exterieur:s.contourM.map(([x,y])=>{
+      const p=appliquer(cible.transformation,v3(x,y,0));
+      return [p.x,p.y] as PointPlan;
+    })}));
+    // Recentrage de précision uniquement ; aucun décalage n'est laissé dans le modèle.
+    const [x0,y0]=formes[0]!.exterieur[0]!;
+    const unions=plans.union(formes.map(f=>({...f,exterieur:f.exterieur.map(([x,y])=>[x-x0,y-y0] as PointPlan)})));
+    if(unions.length!==1||unions[0]!.trous.length||unions[0]!.exterieur.length<3)return {etat:"indisponible",raison:"tremie-invalide"};
+    const contour=unions[0]!.exterieur.map(([x,y])=>v3(x+x0,y+y0,d.contour[0]!.z));
+    const proche=(a:Vec3,b:Vec3)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<1e-6;
+    const meme=(r:readonly Vec3[])=> r.length===contour.length&&r.some((p,k)=>proche(p,contour[0]!)
+      && [1,-1].some(s=>contour.every((q,i)=>proche(q,r[(k+s*i+r.length)%r.length]!))));
+    if(d.tremies.some(meme))return {etat:"deja-percee",dalle:d.id};
+    if(!modifierDalle(m,d.id,{tremies:[...d.tremies,contour]}).ok)return {etat:"indisponible",raison:"tremie-invalide"};
+    return {etat:"a-confirmer",dalle:d.id,escalier:lu.objet.id,contour};
+  }catch{return {etat:"indisponible",raison:"tremie-invalide"};}
 }
 
 type ExportEscalierBim =

@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
 import { attendreSynchroAuRepos } from "./lib-synchro-planche.mjs";
+import { verifierFormesEscalierNatif } from "./planche-escaliers-f074.mjs";
 import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
 import { verifierBimEscalierV2 } from "./planche-escaliers-v2-bim.mjs";
 import { verifierReouvertureDroitNatif } from "./planche-escaliers-v2-rouvrir.mjs";
@@ -22,7 +23,7 @@ const canonique = (v) => Array.isArray(v) ? `[${v.map(canonique).join(",")}]`
 const EMPREINTE = createHash("sha256").update(canonique(PAQUET), "utf8").digest("hex");
 const BOUCLE = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-async function avecPaquetLivré(base, page, verifier) {
+export async function avecPaquetLivré(base, page, verifier) {
   assert(BOUCLE.has(new URL(base).hostname), "La recette modifie exclusivement un compte de test sur boucle locale.");
   const url = (p) => new URL(p, base).href;
   const lireCatalogue = () => page.request.get(url(PREF + "/catalogue"));
@@ -243,6 +244,7 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await lancer("ouvrir-panneau");
     await page.frameLocator("iframe[data-planche-panneau-cadre]").getByRole("tab", { name: "Générer" }).click();
     await verifierEtudeEscalierV2({ page });
+    await verifierFormesEscalierNatif({ page });
 
     // Ne jamais corrompre la base : seule la copie GET consommée par ce navigateur est altérée.
     const motif = `**${PREF}`;

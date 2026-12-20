@@ -440,6 +440,22 @@
       });
       barre.appendChild(x);
     });
+    var forme = el("champ-type") && el("champ-type").value;
+    if (onglet === "generer" && ["palier", "l", "u", "balance", "helicoidal", "courbe"].indexOf(forme) >= 0) {
+      var natif = btn(forme === "courbe" ? t("Prévisualiser depuis la courbe sélectionnée", "Preview from selected curve") : t("Prévisualiser l’escalier natif", "Preview native stair"));
+      natif.dataset.poserFormeNative = "";
+      natif.addEventListener("click", function () {
+        var donnees = lireValeurs();
+        natif.disabled = true;
+        fadi.action("poser-forme-escalier-native", {conception: donnees}).then(function(r) {
+          if (natif.isConnected) el("etat-etudes-natives").textContent = r && r.change ? t("Escalier natif implanté", "Native stair placed") : t("Pose annulée", "Placement cancelled");
+          if (natif.isConnected) el("etudes-natives").hidden = false;
+        }, function(e) {
+          if(natif.isConnected) erreur(e);
+        }).finally(function(){natif.disabled=false;});
+      });
+      barre.appendChild(natif);
+    }
     if(onglet==="generer"||onglet==="rouvrir"){
       [["importer-conception",t("Importer JSON","Import JSON")],["exporter-conception",t("Exporter JSON","Export JSON")],["exporter-marches",t("Exporter CSV des marches","Export tread CSV")]].forEach(function(a){var b=btn(a[1]);b.addEventListener("click",function(){if(a[0]==="importer-conception")formulaireDe=null;appeler(a[0]);});barre.appendChild(b);});
     }
@@ -694,6 +710,22 @@
             });
             actions.appendChild(modifierDroit);
           }
+        } else if (r && r.formeParametrable) {
+          statut.textContent = t("Escalier natif", "Native stair") + " · " + r.type + " · " + r.contremarches + " " + t("contremarches", "risers");
+          if (r.cibleEditionForme) {
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit.dataset.modifierFormeNative = "";
+            modifierDroit.addEventListener("click", function () {
+              var action=modifierDroit;
+              action.disabled=true;
+              fadi.action("modifier-forme-escalier-native",r.cibleEditionForme).then(function(reponse){
+                if(action.isConnected&&reponse&&reponse.change)bouton.click();
+              },function(e){
+                if(action.isConnected)statut.textContent=e&&e.message?e.message:t("Modification refusée","Edit declined");
+              }).finally(function(){if(action.isConnected)action.disabled=false;});
+            });
+            actions.appendChild(modifierDroit);
+          } else statut.textContent += " · " + t("Géométrie modifiée ou édition indisponible", "Geometry changed or edit unavailable");
         } else if (r && Object.hasOwn(typesEtude, r.type)) {
           statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
             + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))

@@ -3,7 +3,9 @@
  * maquette validée le 27 novembre 2026) : le paquet livré dans `apps/web/extensions/escaliers/` passe l'import
  * de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche sur un vrai modèle.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { assembler } from "../../../../extensions/escaliers/assembler.mjs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
@@ -14,13 +16,6 @@ const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(DOSSIER + ch
 const PAQUET = JSON.parse(lire("escaliers.fadi-addon.json")) as PaquetExtension;
 // Paquet d’origine archivé sans modification depuis befecb9d ; ce n’est pas une reconstruction V2.
 const LEGACY = JSON.parse(readFileSync(new URL("./fixtures/escaliers-1.0.0-protocole-1.2.json", import.meta.url), "utf8")) as PaquetExtension;
-
-/** Le même assemblage que `assembler.mjs`, refait ici à partir des sources. */
-function assembler(): PaquetExtension {
-  const pages: Record<string, string> = {};
-  for (const nom of readdirSync(fileURLToPath(new URL(DOSSIER + "pages/", import.meta.url))).sort()) pages[nom] = lire(`pages/${nom}`);
-  return { format: "fadi-addon/1", fiche: JSON.parse(lire("fiche.json")), code: lire("code.js"), pages } as PaquetExtension;
-}
 
 /** Worker de remplacement : le vrai exécutant, dans le même fil, avec des messages différés comme entre deux fils. */
 function creerFaux(): WorkerExtension {
@@ -195,6 +190,29 @@ async function chargerRegles(p: ReturnType<typeof planche>, regles: unknown = RE
 describe("extension « Escaliers » — paquet", () => {
   it("le paquet versionné est exactement l'assemblage de ses sources", () => {
     expect(PAQUET).toEqual(assembler());
+  });
+
+  it("produit les mêmes octets et les mêmes marches historiques hors ligne", () => {
+    const a = assembler(), b = assembler();
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    const temoins = JSON.parse(readFileSync(new URL("./fixtures/escaliers-f074-contours-historiques.json", import.meta.url), "utf8"));
+    const calculer = (code: string) => runInNewContext(code + "\nJSON.stringify(temoins.map(t => marches(t.entree)))", {
+      temoins, planche: { sur() {}, panneau: { sur() {} } },
+    });
+    expect(calculer(a.code)).toBe(calculer(b.code));
+    expect(JSON.parse(calculer(a.code))).toEqual(temoins.map((t: { marches: unknown }) => t.marches));
+  });
+
+  it("expose les trois champs de pose des nouvelles formes, sans les ajouter au droit ni au tracé", async () => {
+    const p = planche(modeleVide());
+    const champsPose = ["implantationX", "implantationY", "implantationAngle"];
+    for (const type of ["droit", "palier", "l", "u", "balance", "helicoidal", "courbe", "divergent"]) {
+      const e = await p.action("etat", { onglet: "generer", valeurs: { ...VALEURS, type } });
+      const ids = e.formulaire.map(c => c.id);
+      const attendu = ["palier", "l", "u", "balance", "helicoidal"].includes(type);
+      expect(champsPose.every(id => ids.includes(id) === attendu)).toBe(true);
+      expect(ids.includes("inverserTrajet")).toBe(type === "courbe");
+    }
   });
 
   it("passe l'import de l'administrateur : forme, une icône et un raccourci par commande (règle d'or)", () => {
