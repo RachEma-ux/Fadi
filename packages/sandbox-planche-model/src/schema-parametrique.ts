@@ -7,7 +7,7 @@ import { lireNoeudSchemaNatif, refsSchemaNatif, typeSchemaNatif, type NoeudSchem
 export type NoeudSchema = { readonly id: string } & (
   | { readonly type: "parametre"; readonly valeur: number }
   | { readonly type: "lecture"; readonly parametre: string }
-  | { readonly type: "calcul"; readonly operation: "addition"|"soustraction"|"produit"|"division"|"sinus"|"cosinus"; readonly a: string; readonly b?: string }
+  | { readonly type: "calcul"; readonly operation: "addition"|"soustraction"|"produit"|"division"|"sinus"|"cosinus"|"radians"; readonly a: string; readonly b?: string }
   | { readonly type: "serie"; readonly nombre: string; readonly debut: string; readonly pas: string }
   | { readonly type: "geometrie"; readonly forme: "boite"|"segment"; readonly origine: readonly [string,string,string]; readonly mesure: readonly [string,string,string] }
 ) | NoeudSchemaNatif;
@@ -30,7 +30,7 @@ const objet=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!
 const exact=(o:Record<string,unknown>,k:readonly string[])=>Object.keys(o).length===k.length&&k.every(p=>Object.hasOwn(o,p));
 const triplet=(v:unknown):v is readonly [string,string,string]=>Array.isArray(v)&&v.length===3&&v.every(idValide);
 const binaire:Readonly<Record<string,string>>={addition:"+",soustraction:"-",produit:"*",division:"/"};
-const erreur=(raison:"forme"|"reference"|"cycle"|"type"|"limite",noeud?:string)=>({ok:false as const,raison,...(noeud?{noeud}:{})});
+const erreur=(raison:"forme"|"reference"|"cycle"|"type"|"limite"|"unite",noeud?:string)=>({ok:false as const,raison,...(noeud?{noeud}:{})});
 type ErreurSchema=ReturnType<typeof erreur>;
 export const refsSchema=(n:NoeudSchema):readonly string[]=>n.type==="calcul"?n.b?[n.a,n.b]:[n.a]
   :n.type==="serie"?[n.nombre,n.debut,n.pas]:n.type==="geometrie"?[...n.origine,...n.mesure]
@@ -43,7 +43,7 @@ function lireNoeud(v:unknown,version:1|2):NoeudSchema|null{
     case "lecture":return exact(v,["id","type","parametre"])&&nomValide(v.parametre)?{id,type:v.type,parametre:v.parametre}:null;
     case "calcul":
       if(!idValide(v.a))return null;
-      if(v.operation==="sinus"||v.operation==="cosinus")return exact(v,["id","type","operation","a"])?{id,type:v.type,operation:v.operation,a:v.a}:null;
+      if(v.operation==="sinus"||v.operation==="cosinus"||v.operation==="radians")return exact(v,["id","type","operation","a"])?{id,type:v.type,operation:v.operation,a:v.a}:null;
       return (v.operation==="addition"||v.operation==="soustraction"||v.operation==="produit"||v.operation==="division")&&idValide(v.b)&&exact(v,["id","type","operation","a","b"])?{id,type:v.type,operation:v.operation,a:v.a,b:v.b}:null;
     case "serie":return exact(v,["id","type","nombre","debut","pas"])&&idValide(v.nombre)&&idValide(v.debut)&&idValide(v.pas)?{id,type:v.type,nombre:v.nombre,debut:v.debut,pas:v.pas}:null;
     case "geometrie":return exact(v,["id","type","forme","origine","mesure"])&&(v.forme==="boite"||v.forme==="segment")&&triplet(v.origine)&&triplet(v.mesure)?{id,type:v.type,forme:v.forme,origine:[...v.origine],mesure:[...v.mesure]}:null;
@@ -68,6 +68,12 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
     }
   }
   const ordre:NoeudSchema[]=[], etats=new Map<string,1|2>(), types=new Map<string,TypeSchema>();
+  // CG v1.0, CG-1.4 et D5 : un angle déclaré en degrés garde cette unité à travers addition, soustraction, produit,
+  // division et série ; sinus et cosinus lisent des radians et n'acceptent un tel angle qu'après le nœud « radians ».
+  const degres=new Set<string>();
+  const enDegres=(n:NoeudSchema):boolean=>n.type==="parametre"?controles[n.id]?.unite==="degres"
+    :n.type==="calcul"?n.operation!=="sinus"&&n.operation!=="cosinus"&&n.operation!=="radians"&&refsSchema(n).some(r=>degres.has(r))
+    :n.type==="serie"?degres.has(n.debut)||degres.has(n.pas):false;
   function trier(n:NoeudSchema):ErreurSchema|null{
     if(etats.get(n.id)===2)return null;
     if(etats.get(n.id)===1)return erreur("cycle",n.id);
@@ -89,6 +95,8 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
       default:type=typeSchemaNatif(n,types);
     }
     if(type===null)return erreur("type",n.id);
+    if(n.type==="calcul"&&(n.operation==="sinus"||n.operation==="cosinus")&&degres.has(n.a))return erreur("unite",n.id);
+    if(enDegres(n))degres.add(n.id);
     types.set(n.id,type);
     etats.set(n.id,2);ordre.push(n);return null;
   }
@@ -135,7 +143,7 @@ export function compilerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonl
     if(n.type==="lecture")lignes.push(`const ${k} = fini(planche.parametre(${JSON.stringify(n.parametre)}));`);
     if(n.type==="calcul"){
       const x=e(n.a);
-      const op=n.operation==="sinus"?"a => Math.sin(a)":n.operation==="cosinus"?"a => Math.cos(a)":`(a,b) => a ${binaire[n.operation]} b`;
+      const op=n.operation==="sinus"?"a => Math.sin(a)":n.operation==="cosinus"?"a => Math.cos(a)":n.operation==="radians"?"a => a * Math.PI / 180":`(a,b) => a ${binaire[n.operation]} b`;
       lignes.push(`const ${k} = calc(${op}, ${x}${n.b?`, ${e(n.b)}`:""});`);
     }
     if(n.type==="serie")lignes.push(`const ${k} = serie(${refsSchema(n).map(e).join(", ")});`);

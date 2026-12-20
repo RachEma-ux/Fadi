@@ -27,6 +27,11 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   en une opération d'historique. Quand le groupe existe, son identité et
   son placement sont conservés. Les groupes partagés ou verrouillés ne
   sont pas remplacés. L'édition d'un schéma est réservée au contexte racine.
+- Unité des angles (contrats géométriques CG v1.0, décision D5) : `sin` et `cos`
+  lisent des radians. Un paramètre déclaré en degrés garde son unité à travers
+  `+`, `-`, `*`, `/` et les séries ; il n'atteint `sin` ou `cos` qu'après le
+  nœud de conversion `rad`, sinon le schéma est refusé (`unite`). Un paramètre
+  sans unité déclarée est lu tel quel, comme avant.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 
