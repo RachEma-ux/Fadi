@@ -15,6 +15,7 @@ try {
   const ctx = await navigateur.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   await inscrireDansLaPage(page, `lod5-${stamp}@example.com`, "atelier-pass-123", base);
+  await page.waitForURL(/\/(projets|accueil)/);
   const cree = await page.request.post(`${base}/projects`, { data: { code: "LOD5", name: "Témoin temporaire BCF" } });
   assert.equal(cree.status(), 201);
   const pid = (await cree.json()).id;

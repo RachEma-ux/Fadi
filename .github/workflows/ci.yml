@@ -736,6 +736,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/atelier-noyau-ascenseur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-5 des observations BCF 2.1 — provenance Fadi séparée, rattachement seulement avec révision prouvée (apps/web/e2e/atelier-bcf-lod5.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
