@@ -39,7 +39,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const [avisJournal,noterRejeu]=useState<ReadonlyMap<string,"rejeu"|"indisponible"|"attente">>(()=>new Map());
   // Une relecture terminée peut retirer la proposition de la liste. Conserver
   // son libellé avec le verdict, sans rattacher celui-ci à la sélection courante.
-  const [verdicts,noterVerdicts]=useState<ReadonlyMap<string,{nom:string;etat:Avis|"partielle"|"ensembleAccepte"|"ensembleRefuse"}>>(()=>new Map());
+  const [verdicts,noterVerdicts]=useState<ReadonlyMap<string,{nom:string;dessinConserve:boolean;etat:Avis|"partielle"|"ensembleAccepte"|"ensembleRefuse"}>>(()=>new Map());
   const avis=cible?resultats.get(cible):undefined;
   const rejouerEntree=async(x:JournalPropositionAgent)=>{
     const noter=(etat:"rejeu"|"indisponible"|"attente")=>noterRejeu(avant=>new Map(avant).set(x.id,etat));
@@ -107,9 +107,14 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     let verdict:VerdictC5|undefined;
     const r=await appliquer(proposition,{...action,surVerdict:v=>{verdict=v;}});
     if(r&&r!=="conservee"){setAvis(r,proposition.id);return r;}
-    const etat=r??(verdict==="attente"?(action.choix==="accepter"?"ensembleAccepte":"ensembleRefuse"):
-      verdict??(action.choix==="accepter"?"appliquee":"refusee"));
-    noterVerdicts(avant=>new Map(avant).set(proposition.id,{nom:proposition.demande.proposition.nom,etat}));
+    // Le résultat du serveur et la conservation locale peuvent coexister.
+    const accepte=action.choix==="accepter";
+    const etat=verdict==="partielle" ? verdict
+      : r ?? (verdict==="attente" ? (accepte?"ensembleAccepte":"ensembleRefuse")
+        : verdict ?? (accepte?"appliquee":"refusee"));
+    noterVerdicts(avant=>new Map(avant).set(proposition.id,{
+      nom:proposition.demande.proposition.nom,etat,dessinConserve:r==="conservee"&&etat==="partielle",
+    }));
     return r;
   };
   const verifierIssue=async()=>{
@@ -196,8 +201,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     {Array.from(verdicts,([identifiant,v])=><div key={identifiant} data-planche-verdict={identifiant}>
       <strong translate="no">{v.nom}</strong>
       {v.etat==="ensembleRefuse"||v.etat==="ensembleAccepte"
-        ?<p role="status" data-avis-ensemble={identifiant}>{v.etat==="ensembleRefuse"?"Ensemble refusé. Décision en attente.":"Ensemble accepté. Décision en attente."}</p>
-        :<p role="status" data-planche-agent-proposition-avis={v.etat}>{v.etat==="partielle"?"Proposition partiellement appliquée.":t(`planche.agents.proposition.etat.${v.etat}`)}</p>}
+        ?<p role="status" data-avis-ensemble={identifiant}>{t(`planche.agents.proposition.etat.${v.etat}`)}</p>
+        :<p role="status" data-planche-agent-proposition-avis={v.etat}>{t(`planche.agents.proposition.etat.${v.etat}`)}</p>}
+      {v.dessinConserve&&<p role="status" data-planche-agent-proposition-avis="conservee">{t("planche.agents.proposition.etat.conservee")}</p>}
     </div>)}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=>{
