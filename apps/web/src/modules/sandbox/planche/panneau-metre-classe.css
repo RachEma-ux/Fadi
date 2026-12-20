@@ -16,12 +16,12 @@
   color: #183d32; background: #fbfcfa; border: 1px solid #dce5df; border-radius: .75rem;
   width: min(30rem, calc(100vw - 1.2rem)); max-height: min(85vh, 46rem); overflow: auto;
 }
-.planche-metre-classe-editeur::backdrop { background: #183d3270; }
+.planche-metre-classe-editeur::backdrop { background: #102b2480; }
 .planche-metre-classe-editeur header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .planche-metre-classe-editeur form { display: grid; gap: .5rem; }
 .planche-metre-classe-editeur label { display: grid; gap: .2rem; }
 .planche-metre-classe-editeur input, .planche-metre-classe-editeur select { max-width: 100%; }
-@media (max-width: 560px) {
+@media (max-width: 600px) {
   .planche-metre-classe-ligne { display: grid; gap: .25rem; }
   .planche-metre-classe-ligne span { display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; }
 }
