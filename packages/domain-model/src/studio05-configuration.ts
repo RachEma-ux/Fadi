@@ -1,0 +1,164 @@
+import { familles, modes, vues } from "./studio05-choix.js";
+import { SiteContextSchema, type ContexteSiteStudio05 } from "./studio-etude.js";
+
+interface ReferenceBrouillonStudio05 {
+  id: string;
+  titre: string;
+  empreinte: string;
+}
+
+interface CadreBrouillonStudio05 {
+  nom: string;
+  question: string;
+  territoire: string;
+  phase: string;
+  scenario: string;
+}
+
+interface EtatGlobeStudio05 {
+  camera: { lon: number; lat: number; zoom: number };
+  code: string;
+  marqueur: string;
+  categorie: "bld" | "geo" | "env";
+  pays: string;
+  notice: string;
+  catalogue: { id: string; revision: string } | null;
+}
+
+/** Présentation et saisie d'un brouillon historique. Les droits et la révision serveur relèvent du contrat d'étude. */
+export interface ConfigurationStudio05 {
+  schema: "studio05-brouillon/1" | "studio05-brouillon/2";
+  contexteSite?: ContexteSiteStudio05;
+  cadre: CadreBrouillonStudio05;
+  revision: number;
+  references: ReferenceBrouillonStudio05[];
+  poids: number[];
+  contraintes: boolean;
+  mode: string;
+  vue: string;
+  couleurs: Record<"Bâti" | "Végétation" | "Eau" | "Voirie", string>;
+  recit: { titre: string; mode: string; vue: string }[];
+  globe?: EtatGlobeStudio05;
+  famille?: number;
+  formulaire?: CadreBrouillonStudio05;
+  onglet?: string;
+}
+
+const objet = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+const texte = (v: unknown, max: number): v is string =>
+  typeof v === "string" && v.length <= max;
+const contient = (liste: readonly string[], v: unknown) =>
+  typeof v === "string" && liste.includes(v);
+const dansIntervalle = (v: unknown, min: number, max: number) =>
+  typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+
+function estCadre(raw: unknown): raw is CadreBrouillonStudio05 {
+  return objet(raw) &&
+    texte(raw.nom, 150) &&
+    texte(raw.territoire, 150) &&
+    texte(raw.question, 1500) &&
+    contient(["Opportunité", "Faisabilité", "Conception", "Évaluation"], raw.phase) &&
+    contient(["A", "B", "C"], raw.scenario);
+}
+
+function estGlobe(raw: unknown): raw is EtatGlobeStudio05 {
+  return objet(raw) &&
+    objet(raw.camera) &&
+    dansIntervalle(raw.camera.lon, -180, 180) &&
+    dansIntervalle(raw.camera.lat, -85, 85) &&
+    dansIntervalle(raw.camera.zoom, 0.72, 5) &&
+    [raw.pays, raw.notice, raw.code, raw.marqueur].every((v) => texte(v, 200)) &&
+    contient(["bld", "geo", "env"], raw.categorie) &&
+    (raw.catalogue === null ||
+      (objet(raw.catalogue) &&
+        texte(raw.catalogue.id, 200) &&
+        raw.catalogue.id.length > 0 &&
+        texte(raw.catalogue.revision, 200) &&
+        raw.catalogue.revision.length > 0));
+}
+
+function verifierAbsenceProjet(document: object): void {
+  const reste: unknown[] = [document];
+  const vus = new WeakSet<object>();
+  while (reste.length) {
+    const valeur = reste.pop();
+    if (valeur === null || typeof valeur !== "object" || vus.has(valeur)) continue;
+    vus.add(valeur);
+    if (Object.hasOwn(valeur, "projectId")) {
+      throw new Error("Clé réservée : projectId.");
+    }
+    for (const enfant of Object.values(valeur)) reste.push(enfant);
+  }
+}
+
+export function lireConfigurationStudio05(raw: unknown): ConfigurationStudio05 {
+  if (!objet(raw) || (raw.schema !== "studio05-brouillon/1" && raw.schema !== "studio05-brouillon/2")) {
+    throw new Error("Format de configuration inconnu.");
+  }
+  verifierAbsenceProjet(raw);
+  if (raw.schema === "studio05-brouillon/2") {
+    const contexte = SiteContextSchema.safeParse(raw.contexteSite);
+    if (!contexte.success ||
+        new Set(contexte.data.perimetres.map(perimetre => perimetre.role)).size !== contexte.data.perimetres.length) {
+      throw new Error("Contexte de site invalide.");
+    }
+  }
+  if (!estCadre(raw.cadre) || !Number.isSafeInteger(raw.revision) || Number(raw.revision) < 0) {
+    throw new Error("Cadrage invalide.");
+  }
+  if (
+    !Array.isArray(raw.references) ||
+    raw.references.length > 10000 ||
+    !raw.references.every((r) => objet(r) && texte(r.id, 120) && r.id && texte(r.titre, 2000) && texte(r.empreinte, 256)) ||
+    new Set(raw.references.map((r) => r.id)).size !== raw.references.length
+  ) {
+    throw new Error("Références invalides.");
+  }
+  if (
+    !Array.isArray(raw.poids) ||
+    raw.poids.length !== 4 ||
+    !raw.poids.every((n) => Number.isInteger(n) && n >= 0 && n <= 100) ||
+    typeof raw.contraintes !== "boolean"
+  ) {
+    throw new Error("Critères invalides.");
+  }
+  const couleurs = raw.couleurs;
+  if (
+    !objet(couleurs) ||
+    Object.keys(couleurs).length !== 4 ||
+    !["Bâti", "Végétation", "Eau", "Voirie"].every(
+      (k) => typeof couleurs[k] === "string" && /^#[0-9a-f]{6}$/i.test(couleurs[k] as string),
+    ) ||
+    !contient(modes, raw.mode) ||
+    !contient(vues, raw.vue)
+  ) {
+    throw new Error("Présentation invalide.");
+  }
+  if (
+    !Array.isArray(raw.recit) ||
+    raw.recit.length > 24 ||
+    !raw.recit.every((r) => objet(r) && contient(familles, r.titre) && contient(modes, r.mode) && contient(vues, r.vue))
+  ) {
+    throw new Error("Récit invalide.");
+  }
+  if (raw.globe !== undefined && !estGlobe(raw.globe)) {
+    throw new Error("Globe invalide.");
+  }
+  if (
+    raw.famille !== undefined &&
+    (!Number.isInteger(raw.famille) || !dansIntervalle(raw.famille, 0, familles.length - 1))
+  ) {
+    throw new Error("Famille invalide.");
+  }
+  if (raw.formulaire !== undefined && !estCadre(raw.formulaire)) {
+    throw new Error("Formulaire invalide.");
+  }
+  if (
+    raw.onglet !== undefined &&
+    !contient(["globe-map", "cadrer", "donnees", "analyser", "comparer", "presenter", "livrer"], raw.onglet)
+  ) {
+    throw new Error("Onglet invalide.");
+  }
+  return raw as unknown as ConfigurationStudio05;
+}

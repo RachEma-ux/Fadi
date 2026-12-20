@@ -15,6 +15,18 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- **Mission Design Source V4.2, PR-S5 (20 décembre 2026)** : SRC-4a (bloc et stockage des données retenues,
+  migration `0064_geodata_source_retenues.sql`), SRC-4b (présentation Carte et Tableau, préparée) et SRC-5 (motifs sur
+  mobile, blocs traduits), Codex D, PR #828 sur main après PR-S3 (#823) et PR-S4 (#826, niveau Bloc et Contexte
+  territorial, migrations 0062/0063). Intégration différée : le raccord aux fiches (au-delà du point d'étape SRC-4a) et
+  le montage Source complet de SRC-4b restent à livrer par Codex D. Prochaine action : CI verte et fusion de #828, puis
+  les preuves DB-3 de SRC-4a et le raccord des fiches.
+
+- **Mission Design Source V4.2, PR-S3 (19 décembre 2026)** : bloc 2 « Qualification » (SRC-2a à 2c, Codex C) sur
+  PR-S2 ; recette `geodata-source-qualification.mjs` en CI. Audit de périmètre SRC-0a versé dans
+  [`source-v4/AUDIT.md`](source-v4/AUDIT.md) ; ses arbitrages (réglages Fournisseurs de #799, retrait des commandes
+  parallèles, persistance SRC-4a) attendent le coordinateur. PR-S4 (niveau Bloc) fusionnée le 20.12 (#826).
+
 - **Source #687, PR #790, branche `feat/687-geodata-source` (9 décembre 2026)** : reprise du guide au SHA `cc7553a3`.
   Quatre vues, globe MapLibre alimenté par le découpage autorisé, guide FR/EN, lecture des regroupements importés
   et liens de la matrice aux fiches avec conservation des filtres. Catalogue de 13

@@ -165,6 +165,16 @@ it("route la commande Blender depuis le registre natif", () => {
   expect(troisTemps(blender.raccourci)?.touche).toBe("B");
 });
 
+it("F11.6b : Chiffrage est réservé dans Bâtiment avec la touche physique Maj+4", () => {
+  const commande = REGISTRE_COMMANDES.find(x => x.id === "chiffrage");
+  expect(commande).toMatchObject({ raccourci: "Ctrl+Maj+Espace, Maj+B, Maj+4", picto: { source: "tabler", nom: "calculator" } });
+  for (const key of ["4", "$"]) {
+    const e = { key, code: "Digit4", shiftKey: true, ctrlKey: false, altKey: false };
+    expect(commandeDuTroisiemeTemps("batiment", e)?.id).toBe("chiffrage");
+    expect(commandeDuTroisiemeTemps("batiment", { ...e, shiftKey: false })?.id).not.toBe("chiffrage");
+    expect(commandeDuTroisiemeTemps("echanges", e)?.id).not.toBe("chiffrage");
+  }
+});
 
 it("route les trois commandes du patron via Échanges, avec disponibilité liée à la paire", () => {
   const libres = { lecture: false, entites: 1, gabarit: true };
