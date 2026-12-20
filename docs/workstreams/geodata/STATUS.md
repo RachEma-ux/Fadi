@@ -9,6 +9,12 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
+- **Design Source V4.2, PR-S3 (19 décembre 2026)** — **Implémenté** : bloc 2 « Qualification » (fiches donnée et
+  fournisseur, pistes comparées, droits par usage), 37 traductions. **Vérifié localement** : vitest GeoData et i18n
+  30 fichiers / 198 tests, recettes `geodata-source-qualification` (116 contrôles par passe, 0 erreur),
+  `geodata-source-axes` et `geodata.mjs` (380 contrôles). Audit SRC-0a : [`source-v4/AUDIT.md`](source-v4/AUDIT.md).
+  **Non vérifié** : suites DB-3 (CI attestée), préproduction.
+
 - **Source #687, PR #790 (9 décembre 2026)** — **Implémenté** : navigation, guide contextuel, globe sur le moteur
   existant, regroupements documentaires, liens vers le registre et les versions, catalogue fournisseurs et réglages
   isolés. Import local de 13 entrées, 109 références, 15 référentiels et 141 correspondances de disponibilité.
