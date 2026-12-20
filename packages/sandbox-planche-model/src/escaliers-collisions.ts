@@ -3,7 +3,7 @@ import { dalleDeOccurrence, dalleIntacte } from "./dalles.js";
 import { topologieIntacte } from "./escaliers-tremies.js";
 import { couchesValides, geometrieMurIntacte, murDeOccurrence } from "./murs.js";
 import { isolerEscalier } from "./escaliers-f10.js";
-import { contexte, matriceChemin, type Id, type Modele } from "./geometrie-libre.js";
+import { contexte, matriceChemin, type Face, type Id, type Modele } from "./geometrie-libre.js";
 import { collisionsEntreObjets, MAX_PAIRES_FACES } from "./intersections-extensions.js";
 import { maillageDuSolide } from "./maillage.js";
 import { scene } from "./outils/selection.js";
@@ -17,6 +17,7 @@ function triangles(m: Modele, racine: Id, id: Id) {
   const matrice = matriceChemin(m,racine === id ? [id] : [racine,id]);
   if (!matrice) throw new RangeError("chemin de solide absent");
   const t = maillageDuSolide(m,id,matrice);
+  const faces = Object.values(contexte(m,id).faces);
   const point = (i: number) => {
     const k = 3*t.triangles[i]!;
     return v3(t.positions[k]!,t.positions[k+1]!,t.positions[k+2]!);
@@ -24,11 +25,42 @@ function triangles(m: Modele, racine: Id, id: Id) {
   return Array.from({ length: t.triangles.length/3 }, (_,i) => {
     const a = point(3*i), b = point(3*i+1), c = point(3*i+2);
     const e = [sub(b,a),sub(c,b),sub(a,c)];
-    return { a,b,c, e, n: normalize(cross(e[0]!,e[1]!)) };
+    const face = faces[t.facesParTriangle![i]!]!;
+    return { face, a,b,c, e, n: normalize(cross(e[0]!,e[1]!)) };
   });
 }
 type Triangle = ReturnType<typeof triangles>[number];
 const sur = (p: Vec3,t: Triangle) => distancePointTriangle(xyz(p),xyz(t.a),xyz(t.b),xyz(t.c)) <= TOL;
+
+/** Sur un arc monde en double seulement, retrouver la connexité des faces
+ * par les arêtes de l’import, indépendamment de leur sens et de leur position. */
+function memeCoque(corps: Triangle[], depart: Face, cible: Face) {
+  const premiere = new Map<string,Face>();
+  const voisines = new Map<Face,Face[]>();
+  for (const { face } of corps) {
+    if (voisines.has(face)) continue;
+    const liste: Face[] = [];
+    voisines.set(face,liste);
+    for (const boucle of [face.exterieur,...face.trous]) {
+      for (const [i,a] of boucle.entries()) {
+        const b = boucle[(i+1)%boucle.length]!;
+        const cle = JSON.stringify(a < b ? [a,b] : [b,a]);
+        const autre = premiere.get(cle);
+        if (!autre) premiere.set(cle,face);
+        else {
+          liste.push(autre);
+          voisines.get(autre)!.push(face);
+        }
+      }
+    }
+  }
+  const vues = new Set([depart]);
+  for (const face of vues) {
+    if (face === cible) return true;
+    for (const voisine of voisines.get(face)!) vues.add(voisine);
+  }
+  return false;
+}
 
 /** maillageDuSolide duplique les sommets par face. Dans une enveloppe
  * orientée chaque arête monde est parcourue une fois dans chaque sens. */
@@ -43,7 +75,10 @@ function motifRefusCoques(corps: Triangle[]): string | null {
   for (const [i,triangle] of cles.entries()) {
     for (const [x,y] of triangle) {
       const arc = x+"|"+y;
-      if (x === y || arcs.has(arc)) return orientation;
+      if (x === y) return orientation;
+      const precedent = arcs.get(arc);
+      if (precedent !== undefined)
+        return memeCoque(corps,corps[precedent]!.face,corps[i]!.face) ? orientation : contact;
       arcs.set(arc,i);
     }
   }
