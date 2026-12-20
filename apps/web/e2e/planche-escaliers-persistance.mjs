@@ -97,4 +97,5 @@ export async function verifierPersistance({ page, base, angle, lancer }) {
   assert.deepEqual((await refus.json()).champs, ["modele"]);
   assert.deepEqual(await relire(page, url), seconde);
   console.log("✓ LOD-1.09 · droit et L réédités après rechargement, versions", premiere.version, seconde.version);
+  return seconde;
 }
