@@ -1,6 +1,22 @@
 /** Étude C : réutilise le compte, le paquet officiel et les niveaux finis de la recette du droit. */
 import assert from "node:assert/strict";
 
+export async function rouvrirEscalierSelectionne(page, carte, occurrence) {
+  // Le reçu de pose précède parfois la publication de la sélection dans la Planche.
+  const attendreSelection = () => page.waitForFunction(id => {
+    const ids = window.fadiPlanche.selection();
+    return ids.length === 1 && ids[0] === id;
+  }, occurrence);
+  await attendreSelection();
+  // Une notification peut remplacer l’onglet entre l’appui et le relâchement
+  // de la souris. Activer le bouton au clavier en un seul geste.
+  await carte.getByRole("tab", { name:"Rouvrir" }).press("Enter");
+  await carte.getByRole("tab", { name:"Rouvrir", selected:true }).waitFor();
+  await carte.locator("#etudes-natives:not([hidden]) #actions-etudes-natives:not([hidden])").waitFor();
+  await attendreSelection();
+  await carte.locator("#etudes-natives").getByRole("button", { name:"Lire l’escalier natif sélectionné" }).click();
+}
+
 export async function verifierEtudeEscalierV2({ page }) {
   const vue = page.locator("[data-planche-vue]");
   const carte = page.frameLocator("iframe[data-planche-panneau-cadre]");
@@ -143,8 +159,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   }, { esc:e11.occurrence, id:e11.gardeEtude.occurrence });
   assert.equal(rail.racine, false);
   assert(rail.faces > 0);
-  await carte.getByRole("tab", { name:"Rouvrir" }).click();
-  await section.getByRole("button", { name:"Lire l’escalier natif sélectionné" }).click();
+  await rouvrirEscalierSelectionne(page, carte, e11.occurrence);
   await statut.getByText(/main courante d’étude, sans remplissage/).waitFor();
   await vue.focus();
   await page.keyboard.press("Control+z");
