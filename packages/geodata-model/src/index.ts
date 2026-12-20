@@ -53,3 +53,4 @@ export * from "./cadre-diagramme.js";
 export * from "./export-zone-svg.js";
 
 export type * from "./analytique-vent.js";
+export * from "./contrats-diagramme.js";
