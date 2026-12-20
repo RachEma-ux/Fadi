@@ -836,6 +836,7 @@ import { DialogueFiltre } from "./dialogue-filtre";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
+import { PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -1449,6 +1450,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const rechercheRef = useRef(false);
   rechercheRef.current = recherche;
   // Panneaux exclusifs, fermés à l'ouverture (comme le Canevas, D-156) : le dessin reste dégagé.
+  const [commandeC3, setCommandeC3] = useState<CommandeC3 | null>(null);
   const [panneau, setPanneauEtat] = useState<Panneau | null>(null);
   const panneauRef = useRef<Panneau | null>(null);
   const [propositionsLocales] = useState(creerSessionPropositionsLocales);
@@ -1456,6 +1458,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [panneauExtension, setPanneauExtensionEtat] = useState<{ readonly extension: string; readonly panneau: string } | null>(null);
   const panneauExtensionRef = useRef<{ readonly extension: string; readonly panneau: string } | null>(null);
   const setPanneau = useCallback((p: Panneau | null) => {
+    if (p !== "terrain-site") setCommandeC3(null);
     if (p !== "propositions") propositionsLocales.fermer();
     panneauRef.current = p;
     setPanneauEtat(p);
@@ -5642,7 +5645,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [mnsSeulCentre, setMnsSeulCentre] = useState(false);
   // Source au centre de l'emprise, lue à l'ouverture du panneau (et quand le produit change) pour la montrer avant le chargement.
   useEffect(() => {
-    if (panneau !== "terrain-site" || !emplacement) return;
+    if (commandeC3 || panneau !== "terrain-site" || !emplacement) return;
     let vivant = true;
     setMnsSeulCentre(false);
     lireAltitudeGeoData(emplacement.longitude, emplacement.latitude, saisieTerrain.produit)
@@ -5658,14 +5661,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return () => {
       vivant = false;
     };
-  }, [panneau, emplacement?.latitude, emplacement?.longitude, saisieTerrain.produit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [commandeC3, panneau, emplacement?.latitude, emplacement?.longitude, saisieTerrain.produit]); // eslint-disable-line react-hooks/exhaustive-deps
   // Emprise dessinée dans la vue tant que le panneau est ouvert.
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
     const p = parametresTerrain();
-    v.poserEmpriseTerrain(panneau === "terrain-site" && planTerrain.ok ? { largeur: p.largeur, profondeur: p.profondeur } : null);
-  }, [panneau, saisieTerrain.largeur, saisieTerrain.profondeur, saisieTerrain.pas, planTerrain.ok]); // eslint-disable-line react-hooks/exhaustive-deps
+    v.poserEmpriseTerrain(!commandeC3 && panneau === "terrain-site" && planTerrain.ok ? { largeur: p.largeur, profondeur: p.profondeur } : null);
+  }, [commandeC3, panneau, saisieTerrain.largeur, saisieTerrain.profondeur, saisieTerrain.pas, planTerrain.ok]); // eslint-disable-line react-hooks/exhaustive-deps
   const chargerTerrain = async () => {
     if (readOnly || progressionTerrain) return;
     const p = parametresTerrain();
@@ -5728,7 +5731,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const zero = zeroTerrain();
     const a = altitudeTerrainSite(m, point.x, point.y);
     let z: number | null = a?.z ?? null;
-    let source = a ? t("planche.terrain.altitude.terrain", { version: a.info.sources.map((s) => s.titre ?? s.versionId).join(", "), ref: a.info.referenceVerticale }) : "";
+    let source = a ? t("planche.terrain.altitude.terrain", { version: a.sourceLeve ?? a.info.sources.map((s) => s.titre ?? s.versionId).join(", "), ref: a.info.referenceVerticale }) : "";
     const demandeur = indexRef.current.courante;
     if (z === null && emplacement && zero !== null) {
       try {
@@ -5766,8 +5769,15 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerTerrain = (id: IdCommandeTerrain) => {
     const d = disponibiliteTerrain(id, { terrain: !!terrainSiteDe(histRef.current.present.modele), lecture: readOnly });
+    if (estCommandeC3(id)) {
+      if (!d.disponible) return;
+      setCommandeC3(id);
+      setPanneau("terrain-site");
+      return;
+    }
+    setCommandeC3(null);
     if (id === "terrain-site") {
-      if (panneau === "terrain-site") return setPanneau(null);
+      if (!commandeC3 && panneau === "terrain-site") return setPanneau(null);
       setErreurTerrain(null);
       setNoteTerrain(null);
       setPanneau("terrain-site");
@@ -5788,7 +5798,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // Ctrl+molette dans la vue : pas de la grille (×1,25 ou ÷1,25), tant que le panneau est ouvert.
   useEffect(() => {
     const h = hoteRef.current;
-    if (!h || panneau !== "terrain-site") return;
+    if (!h || commandeC3 || panneau !== "terrain-site") return;
     const molette = (e: WheelEvent) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -5802,7 +5812,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     };
     h.addEventListener("wheel", molette, { capture: true, passive: false });
     return () => h.removeEventListener("wheel", molette, { capture: true });
-  }, [panneau]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [commandeC3, panneau]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     majOptions(emplacementActif ? { latitude: emplacementActif.latitude, nord: emplacementActif.nord } : { nord: 0 });
   }, [emplacementActif?.latitude, emplacementActif?.nord, emplacementActif === null, majOptions]);
@@ -16121,7 +16131,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     else if (c.famille === "controle") executerControle(c.id as IdCommandeControle);
     else if (c.famille === "dynamique") executerDynamique(c.id as IdCommandeDynamique);
     else if (c.famille === "emplacement" && COMMANDES_SOLEIL.some((x) => x.id === c.id)) executerSoleil(c.id as IdCommandeSoleil);
-    else if (c.famille === "emplacement" && (c.id === "terrain-site" || c.id === "altitude-terrain" || c.id === "grille-cotes-terrain")) executerTerrain(c.id);
+    else if (c.famille === "emplacement" && (c.id === "terrain-site" || c.id === "altitude-terrain" || c.id === "fusionner-leve" || c.id === "grille-cotes-terrain")) executerTerrain(c.id);
     else if (c.famille === "emplacement") executerEmplacement(c.id as IdCommandeEmplacement);
     else if (c.famille === "scripts") executerScripts(c.id as IdCommandeScripts);
     else if (c.famille === "numerotation") executerNumerotation(c.id as IdCommandeNumerotation);
@@ -16959,9 +16969,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             <p className="planche-terrain-lecture" aria-live="off" style={ecranVise ? { left: ecranVise.x, top: ecranVise.y } : undefined} data-planche-terrain-lecture={a ? a.z : "hors"}>
               {a && zero != null ? (
                 <>
-                  <b>{t("planche.terrain.altitude.etiquette", { produit: t(`planche.terrain.altitude.produit.${a.info.produit}`), ngf: motTerrain(zero + a.z), systeme, rel: (a.z >= 0 ? "+" : "") + motTerrain(a.z) })}</b>
+                  <b>{t("planche.terrain.altitude.etiquette", { produit: a.sourceLeve ?? t(`planche.terrain.altitude.produit.${a.info.produit}`), ngf: motTerrain(zero + a.z), systeme, rel: (a.z >= 0 ? "+" : "") + motTerrain(a.z) })}</b>
                   <br />
-                  <span>{t("planche.terrain.altitude.terrain", { version: a.info.sources.map((x) => x.titre ?? x.versionId).join(", "), ref: a.info.referenceVerticale })}</span>
+                  <span>{t("planche.terrain.altitude.terrain", { version: a.sourceLeve ?? a.info.sources.map((x) => x.titre ?? x.versionId).join(", "), ref: a.info.referenceVerticale })}</span>
                 </>
               ) : (
                 t("planche.terrain.altitude.consigne")
@@ -18263,7 +18273,12 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                   />
                 );
               })()}
-            {panneau === "terrain-site" && (
+            {panneau === "terrain-site" && commandeC3 && (
+              <PanneauC3 commande={commandeC3} modele={hist.present.modele} lecture={readOnly}
+                choisir={executerTerrain} appliquer={(avant, apres, titre) =>
+                  operer(titre, m => m === avant ? { modele: apres, message: titre } : null)} />
+            )}
+            {panneau === "terrain-site" && !commandeC3 && (
               <PanneauTerrain
                 saisie={saisieTerrain}
                 centre={emplacement ? { latitude: emplacement.latitude, longitude: emplacement.longitude } : null}

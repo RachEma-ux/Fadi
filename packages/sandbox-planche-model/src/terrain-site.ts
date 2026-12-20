@@ -152,6 +152,9 @@ export function controlerReferences(sources: readonly SourceTerrainLue[], system
 
 /** Résumé gardé sur le groupe du terrain (et affiché) : d'où vient chaque point. */
 export interface InfoTerrainSite {
+  readonly leve?: import("./planche-c3-leve.js").LeveSite;
+  /** Les faces du levé précèdent les faces publiques dans le groupe fusionné. */
+  readonly trianglesLeve?: number;
   readonly produit: ProduitTerrainSite;
   readonly largeur: number;
   readonly profondeur: number;
@@ -268,7 +271,7 @@ function retirerCotes(m: Modele, ids: readonly Id[]): Modele {
 }
 
 /** Triangles du terrain chargé, dans le repère du dessin (le groupe est posé sans transformation). */
-function trianglesDuTerrain(m: Modele, occurrence: Id): readonly (readonly [Vec3, Vec3, Vec3])[] {
+export function trianglesDuTerrain(m: Modele, occurrence: Id): readonly (readonly [Vec3, Vec3, Vec3])[] {
   const o = m.racine.occurrences[occurrence];
   const def = o ? m.definitions[o.definition] : undefined;
   if (!o || !def) return [];
@@ -287,16 +290,19 @@ function trianglesDuTerrain(m: Modele, occurrence: Id): readonly (readonly [Vec3
  * Altitude du terrain chargé au point (x, y) du dessin : z interpolé dans le triangle qui contient le point (plan du
  * triangle, pas d'autre lissage), avec la source du chargement ; `null` hors du terrain ou dans une lacune.
  */
-export function altitudeTerrainSite(m: Modele, x: number, y: number): { readonly z: number; readonly info: InfoTerrainSite } | null {
+export function altitudeTerrainSite(m: Modele, x: number, y: number): { readonly z: number; readonly info: InfoTerrainSite; readonly sourceLeve?: string } | null {
   const t = terrainSiteDe(m);
   if (!t) return null;
-  for (const [a, b, c] of trianglesDuTerrain(m, t.occurrence)) {
+  for (const [index, [a, b, c]] of trianglesDuTerrain(m, t.occurrence).entries()) {
     const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
     if (Math.abs(d) < 1e-12) continue;
     const l1 = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d;
     const l2 = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d;
     const l3 = 1 - l1 - l2;
-    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return { z: l1 * a.z + l2 * b.z + l3 * c.z, info: t.info };
+    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) {
+      const leve = index < (t.info.trianglesLeve ?? 0) ? t.info.leve : undefined;
+      return { z: l1 * a.z + l2 * b.z + l3 * c.z, info: t.info, ...(leve ? { sourceLeve: leve.source } : {}) };
+    }
   }
   return null;
 }

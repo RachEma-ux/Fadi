@@ -1,0 +1,108 @@
+import { readFileSync } from "node:fs";
+// Recette autonome, sans compte ni réseau. La vraie Planche est montée dans une page éphémère.
+// CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-c3-site.mjs
+import { build } from "esbuild";
+import { chromium } from "playwright";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+
+const { outputFiles } = await build({
+  absWorkingDir: fileURLToPath(new URL("../", import.meta.url)),
+  stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), loader: "tsx", contents: `
+    import { createRoot } from "react-dom/client";
+    import SandboxPlanche from "./modules/sandbox/SandboxPlanche";
+    import "./modules/sandbox/sandbox.css";
+    import { LANGUE } from "./lib/i18n";
+    import { Traducteur } from "./lib/i18n/traduire";
+    import { demarrerTraductionDom } from "./lib/i18n/dom";
+    import en from "./lib/i18n/en.json";
+    if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
+    createRoot(document.querySelector("#root")).render(<SandboxPlanche/>);
+  ` },
+  external: ["node:module"],
+  plugins: [{name:"assets", setup(b) { b.onLoad({filter:/.*/}, args => args.suffix === "?url" ? { contents:readFileSync(args.path), loader:"file" } : undefined); }}],
+  jsx: "automatic", outfile: "recette.js", format: "esm", bundle: true, write: false,
+  define: { "process.env.NODE_ENV": '"production"' },
+});
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
+try {
+  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    const erreurs = [];
+    page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
+    await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
+    await page.route("**/*", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
+      const fichier = outputFiles.find(f=>f.path.endsWith(path));
+      if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
+      const source = {versionId:"test",titre:"Essai",produit:"MNT",referenceVerticale:{statut:"declaree",code:"EPSG:5720",libelle:"NGF-IGN69"}};
+      if (path === "/geodata/api/terrain/point") return route.fulfill({json:{altitude:412,source,motif:null}});
+      if (path === "/geodata/api/terrain/profil") {
+        const {ligne:[a,b]} = route.request().postDataJSON();
+        const points = Array.from({length:61},(_,i)=>({lon:a[0]+(b[0]-a[0])*i/60,lat:a[1]+(b[1]-a[1])*i/60,altitude:412,source:"test",interpolee:false}));
+        return route.fulfill({json:{points,sources:[source]}});
+      }
+      return route.fulfill({status:404, body:""});
+    });
+    await page.goto("http://localhost/");
+    await page.waitForFunction(()=>!!window.fadiPlanche);
+    const racine = page.locator("[data-sandbox-planche]");
+    const vue = page.locator("[data-planche-vue]");
+    const accord = async (lettre) => {
+      await vue.focus();
+      await page.keyboard.press("Control+Shift+Space");
+      await page.keyboard.press("Shift+T");
+      await page.keyboard.press(lettre);
+    };
+    const icone = id => racine.locator(`[data-planche-panneau-icone="${id}"]`).click();
+    await racine.locator("[data-planche-menu-ouvrir]").click();
+    await racine.locator('[data-planche-menu-item="extensions"]').click();
+    await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await icone("emplacement");
+    const lieu = racine.locator("[data-planche-lieu]");
+    for (const [champ, valeur] of [["lieu", "Site d'essai"], ["latitude", "46,5191"], ["longitude", "6,6323"], ["nord", "0"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
+    await lieu.locator("[data-planche-lieu-enregistrer]").click();
+    await page.waitForTimeout(400);
+    const zero = racine.locator("[data-planche-zero]");
+    await zero.locator("[data-planche-zero-valeur]").click();
+    await zero.locator("[data-planche-zero-saisie]").fill("410,00");
+    await zero.locator("[data-planche-zero-saisie]").press("Enter");
+    await page.waitForTimeout(300);
+    for (const [champ, valeur] of [["e", "2537000"], ["n", "1152000"], ["systeme", "EPSG:2056"], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
+    await racine.locator("[data-planche-point-de-base-enregistrer]").click();
+    await page.waitForTimeout(300);
+    await accord("g");
+    await page.locator("[data-planche-terrain-charger]").click();
+    await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["terrain-site"]));
+    const pas = () => page.evaluate(()=>window.fadiPlanche.pas());
+    const avant = await pas();
+    await accord("y");
+    const panneau = page.locator('[data-planche-c3="fusionner-leve"]');
+    await panneau.waitFor();
+    assert.equal(await panneau.locator("kbd").first().innerText(),"Y");
+    const charger = data => panneau.locator("input[type=file]").setInputFiles({name:"leve.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
+    const leve = {repere:"local",source:"Essai",systemeVertical:"NGF-IGN69",contour:[[0,0],[6,0],[0,6]].map(([x,y])=>({x,y,altitude:414})),interieurs:[]};
+    await charger({...leve,systemeVertical:"autre"});
+    await panneau.locator("[role=alert]").waitFor();
+    assert(await panneau.locator("button.est-principal").isDisabled());
+    await charger(leve);
+    await panneau.locator("tbody tr").nth(2).waitFor();
+    assert.equal(await panneau.locator("tbody td").nth(3).innerText(),"2");
+    assert.equal(await pas(),avant);
+    assert.ok(await panneau.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    assert.equal(await panneau.locator("h4").innerText(),langue==="en"?"Merge survey":"Fusionner le levé");
+    await panneau.locator("button.est-principal").click();
+    await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1,avant);
+    assert.ok(await page.evaluate(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.verrouille && o.donnees?.["terrain-site"]?.leve?.source==="Essai")));
+    await vue.focus();
+    await page.keyboard.press("Control+z");
+    await page.waitForFunction(n=>window.fadiPlanche.pas()===n,avant);
+    assert.deepEqual(erreurs,[]);
+    console.log(width,langue,"Y · référence, écarts, fusion, annulation OK");
+    await page.close();
+  }
+} finally { await browser.close(); }
