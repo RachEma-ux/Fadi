@@ -41,14 +41,21 @@ jobs:
           if [ "$ACTIF" = "true" ]; then
             # Jobs fadi-lourd en file ou en cours dans les runs actifs du dépôt (le runner auto-hébergé n'est visible
             # que par ses jobs : la liste des runners demande un droit d'administration).
-            occupes=$(
+            # Toute requête en échec rend le compte incomplet : on reste alors chez GitHub.
+            compter() {
+              local statut run ids n total=0
               for statut in queued in_progress; do
-                gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[].id'
-              done | sort -u | while read -r run; do
-                gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
-                  --jq '[.jobs[] | select(.status != "completed" and (.labels | index("fadi-lourd")))] | length'
-              done | awk '{s += $1} END {print s + 0}'
-            ) || occupes=""
+                ids+=$(gh api "repos/$REPO/actions/runs?status=$statut&per_page=100" --jq '.workflow_runs[].id') || return 1
+                ids+=$'\n'
+              done
+              for run in $(printf '%s\n' "$ids" | sort -u); do
+                n=$(gh api "repos/$REPO/actions/runs/$run/jobs?filter=latest&per_page=100" \
+                  --jq '[.jobs[] | select(.status != "completed" and (.labels | index("fadi-lourd")))] | length') || return 1
+                total=$((total + n))
+              done
+              echo "$total"
+            }
+            occupes=$(compter) || occupes=""
             if [ -n "$occupes" ] && [ $((CAPACITE - occupes)) -ge "$NOMBRE" ]; then choix=fadi-lourd; fi
             echo "runners lourds : $occupes occupé(s) sur $CAPACITE, $NOMBRE job(s) à placer"
           fi
