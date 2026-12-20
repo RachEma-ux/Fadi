@@ -38,6 +38,8 @@ interface LigneArchive {
   periode: string | null;
   precision: string | null;
   couverture: string | null;
+  /** Fiches de source actives, de rôle fiche, à empreinte vérifiée, telles qu'archivées (texte brut). */
+  fiches: string[] | null;
 }
 
 /** Lecture seule. Un registre attesté renseigne la documentation, pas la version ni le droit d'un produit dérivé. */
@@ -67,7 +69,10 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
       f.retire_le IS NOT NULL AS archive_retiree,
       COALESCE(encode(sha256(f.contenu), 'hex') = f.empreinte AND f.empreinte = $3, false) AS empreinte_conforme,
       COALESCE(v.controles->>'ok' = 'true' AND v.controles->'empreinte'->>'calculee' = f.empreinte, false) AS controle_conforme,
-      s.titre AS produit, v.libelle AS edition, v.periode, v.precision_donnees AS precision, s.couverture
+      s.titre AS produit, v.libelle AS edition, v.periode, v.precision_donnees AS precision, s.couverture,
+      (SELECT array_agg(convert_from(fi.contenu, 'UTF8') ORDER BY fi.chemin) FROM geodata_fichiers fi
+        WHERE fi.source_cle = s.cle AND fi.role = 'fiche' AND fi.retire_le IS NULL
+          AND encode(sha256(fi.contenu), 'hex') = fi.empreinte) AS fiches
     FROM geodata_sources s
     JOIN geodata_versions v ON v.source_id = s.id
     LEFT JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.chemin = $2 AND f.role = 'donnees'
@@ -75,13 +80,13 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
 
   const candidats = archives.filter(a => a.empreinte === EMPREINTE_ATLAS && a.empreinte_conforme && a.controle_conforme && !a.archive_retiree);
   const scalaire = candidats.length === 1 ? preuveScalaire(candidats[0]!) : null;
-  const descriptionIncomplete = candidats.length === 1 && !descriptionScalaire(candidats[0]!);
+  const lecture = candidats.length === 1 ? descriptionScalaire(candidats[0]!) : null;
   const manqueScalaire = archives.length === 0 || archives.every(a => a.empreinte === null)
     ? "Version scalaire ou fichier d’archive absent"
     : archives.some(a => a.archive_retiree) ? "Archive de la vitesse moyenne retirée"
     : candidats.length === 0 ? "Empreinte de l’archive ou de la version scalaire divergente"
     : candidats.length > 1 ? "Version scalaire ambiguë : aucune substitution"
-    : descriptionIncomplete ? "Produit, édition, période, précision ou couverture de la version scalaire non renseignés en base"
+    : lecture && "manque" in lecture ? lecture.manque
     : "Droits ou qualification SU-6b de la version scalaire non établis";
   const zones = (["MA-DGM", "GL-ERA5"] as const).map(id => {
     const preuve = fiches.get(id) ?? null;
@@ -101,7 +106,7 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
   return {
     roseDesVents: {
       ...BLOCAGE,
-      motif: "Une vitesse moyenne modélisée à 100 m ne fournit ni directions ni fréquences.",
+      motif: "Une vitesse moyenne modélisée ne fournit ni directions ni fréquences.",
       preuves: { registre: fiches.get("GL-GWA") ?? null, vitesseMoyenne: scalaire },
       piecesManquantes: [
         ...(fiches.has("GL-GWA") ? [] : ["Fiche active GL-GWA et archive du registre vérifiable"]),
@@ -114,7 +119,7 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
     },
     zonesExposees: {
       ...BLOCAGE,
-      motif: "Une station ponctuelle ou une réanalyse à 0,25° ne qualifie pas l’exposition d’une rue.",
+      motif: "Une station ponctuelle ou une réanalyse à maille régionale ne qualifie pas l’exposition d’une rue.",
       sources: zones,
       piecesManquantes: ["Séries directionnelles attribuées séparément ; qualification de la résolution, de l’emprise, des droits et validation Q"],
     },
@@ -136,17 +141,35 @@ function preuveScalaire(r: LigneArchive): ArchiveVentScalaire | null {
   if (!r.empreinte) return null;
   const input = { datasetId: r.source_id, versionId: r.version_id, artifactId: r.empreinte, rightsDecisionIds: [] };
   if (!r.licence.trim() || motifsQualification({ resultat: { inputs: [input] } }, new Map([[r.version_id, v]])).length) return null;
-  const description = descriptionScalaire(r);
-  if (!description) return null;
+  const lecture = descriptionScalaire(r);
+  if ("manque" in lecture) return null;
   return {
-    versionId: r.version_id, empreinte: r.empreinte, ...description,
+    versionId: r.version_id, empreinte: r.empreinte, ...lecture.description,
     licenceDeclaree: r.licence, droitsDeCetteVersion: lireDroits(r.droits),
   };
 }
 
-/** Métadonnées lues en base pour la version scalaire ; une seule absente suffit à refuser la preuve (aucune valeur par défaut). */
-function descriptionScalaire(r: LigneArchive) {
-  const lu = (v: string | null) => (v && v.trim() ? v.trim() : null);
-  const produit = lu(r.produit), edition = lu(r.edition), periode = lu(r.periode), precision = lu(r.precision), couverture = lu(r.couverture);
-  return produit && edition && periode && precision && couverture ? { produit, edition, periode, precision, couverture } : null;
+const CHAMPS = { produit: "produit", edition: "édition", periode: "période", precision: "précision", couverture: "couverture" } as const;
+type Champ = keyof typeof CHAMPS;
+
+/** Provenance de la version scalaire : une seule fiche de source archivée active, concordante avec l'artefact et avec chacun
+ * des cinq champs lus en base. Aucune valeur par défaut ; seuls les champs absents ou discordants sont nommés. */
+function descriptionScalaire(r: LigneArchive): { description: Record<Champ, string> } | { manque: string } {
+  const fiches = r.fiches ?? [];
+  if (fiches.length !== 1) return { manque: fiches.length ? "Fiche de source archivée ambiguë : aucune substitution" : "Fiche de source archivée absente ou retirée" };
+  let fiche: { cle?: unknown; titre?: unknown; couverture?: unknown; version?: Record<string, unknown> };
+  try { fiche = JSON.parse(fiches[0]!) as typeof fiche; } catch { return { manque: "Fiche de source archivée illisible" }; }
+  const v = fiche.version ?? {};
+  if (fiche.cle !== CLE_ATLAS || v.empreinte !== r.empreinte || v.fichier !== CHEMIN_ATLAS) return { manque: "Fiche de source archivée sans concordance avec l’artefact scalaire" };
+  const texte = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
+  const base: Record<Champ, string | null> = { produit: texte(r.produit), edition: texte(r.edition), periode: texte(r.periode), precision: texte(r.precision), couverture: texte(r.couverture) };
+  const archive: Record<Champ, string | null> = { produit: texte(fiche.titre), edition: texte(v.libelle), periode: texte(v.periode), precision: texte(v.precision), couverture: texte(fiche.couverture) };
+  const absents = (Object.keys(CHAMPS) as Champ[]).filter((c) => !base[c] || !archive[c]);
+  const discordants = (Object.keys(CHAMPS) as Champ[]).filter((c) => base[c] && archive[c] && base[c] !== archive[c]);
+  if (absents.length || discordants.length) {
+    const nommer = (cs: Champ[]) => cs.map((c) => CHAMPS[c]).join(", ");
+    return { manque: [absents.length ? `Non renseigné en base ou dans la fiche archivée : ${nommer(absents)}` : "",
+      discordants.length ? `Discordance entre la base et la fiche archivée : ${nommer(discordants)}` : ""].filter(Boolean).join(" ; ") };
+  }
+  return { description: base as Record<Champ, string> };
 }

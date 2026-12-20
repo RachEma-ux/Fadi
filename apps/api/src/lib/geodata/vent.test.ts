@@ -9,7 +9,15 @@ const arch = { version_id: "v-atlas", source_id: "s-atlas", etat: "publiee", qua
   archive_retiree: false, empreinte_conforme: true, controle_conforme: true,
   // Métadonnées de témoin, telles que la base les fournirait : le code ne doit en inventer aucune.
   produit: "Produit témoin", edition: "Édition témoin lue le 2026-10-25", periode: "Période témoin",
-  precision: "Précision témoin", couverture: "Couverture témoin" };
+  precision: "Précision témoin", couverture: "Couverture témoin",
+  fiches: [JSON.stringify({ cle: "gwa-mar-vent-100m", titre: "Produit témoin", couverture: "Couverture témoin",
+    version: { libelle: "Édition témoin lue le 2026-10-25", fichier: "donnees/gwa-mar-vent-100m.tif", empreinte,
+      periode: "Période témoin", precision: "Précision témoin" } })] };
+const ficheArchivee = (modif: (f: { titre?: string; couverture?: string; version: Record<string, unknown> }) => void) => {
+  const f = JSON.parse(arch.fiches[0]!) as { titre?: string; couverture?: string; version: Record<string, unknown> };
+  modif(f);
+  return [JSON.stringify(f)];
+};
 const fiche = (id: string, d: object = {}) => ({ id, empreinte: "a".repeat(64), niveau_preuve: "D",
   produit: id, territoire: "déclaré", couverture: "inconnue", droits: d, limites: "documentation seulement" });
 const api = (fiches: object[], archives: object[]) => {
@@ -51,16 +59,35 @@ describe("G12 : qualification documentaire du vent", () => {
     expect(r.simulationLbmCfd.valeur).toBeNull();
   });
 
-  it.each(["produit", "edition", "periode", "precision", "couverture"])("bloque la preuve scalaire si %s manque en base, sans valeur fournie par le code", async (champ) => {
+  it.each([["produit", "produit"], ["edition", "édition"], ["periode", "période"], ["precision", "précision"], ["couverture", "couverture"]])(
+    "bloque la preuve scalaire si %s manque en base et ne nomme que ce champ", async (champ, nom) => {
     for (const vide of [null, "  "]) {
       const { ex, query } = api([fiche("GL-GWA", droits)], [{ ...arch, [champ]: vide }]);
       const r = await bilanVentG12(ex);
       expect(r.roseDesVents.preuves.vitesseMoyenne).toBeNull();
-      expect(r.roseDesVents.piecesManquantes.join()).toMatch(/non renseignés en base/);
-      expect(JSON.stringify(r)).not.toMatch(/2008|250 m|0,01°/);
-      expect(query.mock.calls[1]![0]).toMatch(/v\.periode/);
+      const manque = r.roseDesVents.piecesManquantes.find((p) => p.startsWith("Non renseigné"));
+      expect(manque).toBe(`Non renseigné en base ou dans la fiche archivée : ${nom}`);
+      expect(JSON.stringify(r)).not.toMatch(/2008|250 m|0,01°|0,25°|100 m/);
       expect(query.mock.calls[1]![0]).toMatch(/v\.precision_donnees/);
+      expect(query.mock.calls[1]![0]).toMatch(/fi\.role = 'fiche' AND fi\.retire_le IS NULL/);
     }
+  });
+
+  it.each([
+    [{ fiches: null }, "Fiche de source archivée absente ou retirée"],
+    [{ fiches: [] }, "Fiche de source archivée absente ou retirée"],
+    [{ fiches: [arch.fiches[0]!, arch.fiches[0]!] }, "Fiche de source archivée ambiguë : aucune substitution"],
+    [{ fiches: ["{"] }, "Fiche de source archivée illisible"],
+    [{ fiches: ficheArchivee((f) => { f.version.empreinte = "c".repeat(64); }) }, "Fiche de source archivée sans concordance avec l’artefact scalaire"],
+    [{ fiches: ficheArchivee((f) => { delete f.version.periode; }) }, "Non renseigné en base ou dans la fiche archivée : période"],
+    [{ couverture: "Couverture modifiée dans la seule ligne source" }, "Discordance entre la base et la fiche archivée : couverture"],
+    [{ fiches: ficheArchivee((f) => { f.version.libelle = "Autre édition"; }) }, "Discordance entre la base et la fiche archivée : édition"],
+  ])("exige une seule fiche archivée concordante (%j)", async (variation, motif) => {
+    const { ex } = api([fiche("GL-GWA", droits)], [{ ...arch, ...variation }]);
+    const r = await bilanVentG12(ex);
+    expect(r.roseDesVents.preuves.vitesseMoyenne).toBeNull();
+    expect(r.roseDesVents.piecesManquantes).toContain(motif);
+    expect(r.roseDesVents.valeur).toBeNull();
   });
 
   it.each([
