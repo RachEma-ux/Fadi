@@ -47,3 +47,16 @@ test("B8.0 : la fiche ne cite que des fichiers présents", () => {
   expect(tous.length).toBeGreaterThan(0);
   expect(tous.filter((f) => !existsSync(join(RACINE, f)))).toEqual([]);
 });
+
+test("B8.0 : la colonne « Protocole commun » suit la présence de brancher( dans chaque Worker", () => {
+  const lignes = section(fiche, SECTION_WORKERS).split("\n").filter((l) => /^\| `apps\//.test(l));
+  expect(lignes.length).toBeGreaterThan(0);
+  const ecarts = lignes.flatMap((l) => {
+    const colonnes = l.split("|").map((c) => c.trim());
+    const fichier = /`([^`]+)`/.exec(colonnes[1] ?? "")?.[1] ?? "";
+    const declare = /^(oui|non)\b/.exec(colonnes[3] ?? "")?.[1];
+    const reel = readFileSync(join(RACINE, fichier), "utf8").includes("brancher(") ? "oui" : "non";
+    return declare === reel ? [] : [`${fichier} : fiche « ${declare ?? "?"} », code « ${reel} »`];
+  });
+  expect(ecarts).toEqual([]);
+});
