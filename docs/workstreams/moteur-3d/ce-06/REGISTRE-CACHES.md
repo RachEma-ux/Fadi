@@ -30,6 +30,7 @@ La table indexe les `Map` et `WeakMap` déclarés au niveau module dont l’iden
 
 | Chemin | Identifiant | Clé, portée et invalidation |
 | --- | --- | --- |
+| `apps/api/src/lib/fuseau-solaire.ts` | `cache` | Table UTC du fuseau solaire (F17) par zone IANA et année, calculée sur la base de fuseaux locale qualifiée du serveur ; aucune coordonnée ni donnée de projet. Une source injectée (tests) n'est jamais mise en cache. Retrait de la plus ancienne insertion à partir de 24 entrées (`MAX_CACHE`). |
 | `apps/api/src/lib/geodata/terrain/services.ts` | `cacheTuiles` | PNG par identifiant de version source, style, plage effective et coordonnées `z/x/y`. La route vérifie la source publiée et le droit `tuiles` avant la lecture. Retrait de la plus ancienne insertion à partir de 512 entrées et remise à zéro par `invaliderCaches`. |
 | `apps/api/src/routes/geodata/consultation.ts` | `cacheCategories` | Rangs de couleur par identifiant de couche au contenu figé. La route vérifie la consultation dans l’espace avant la lecture. Retrait de la plus ancienne insertion à partir de 50 couches. |
 | `apps/api/src/routes/geodata/sites.ts` | `cache` | Booléen « site privé actif » calculé sur l’espace personnel par identifiant du compte. L’intergiciel utilise le compte authentifié. Relecture après 5 secondes, suppression de l’entrée via `oublier` lors des mutations concernées et remise à zéro si la taille dépasse 10 000 avant insertion. |
