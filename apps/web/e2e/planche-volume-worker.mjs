@@ -27,7 +27,8 @@ import {Worker as Fil} from "node:worker_threads";
 import {ajouterRectangle,pousserTirer,grouper,modeleVide,v3,volume,volumeDe,empreintePlanche,composerVolume,
   preparerRecalculVolume,preparerFermetureVolume,calculerRecalculVolume,poserRecalculVolume,ouvrirVolume,
   preparerEditionSourceVolume} from "@parcours/sandbox-planche-model";
-import {recalculerVolumeHorsFil} from ${JSON.stringify(join(rep,"reduction-hors-fil.ts"))};
+import {recalculVolumeHorsFilRequis,recalculerVolumeHorsFil} from ${JSON.stringify(join(rep,"reduction-hors-fil.ts"))};
+import {casVolumeMesure} from ${JSON.stringify(join(racine,"apps/web/e2e/fixtures/volume-compose-synthetique.ts"))};
 import {chargerBooleens} from ${JSON.stringify(join(rep,"booleens-manifold.ts"))};
 let tues=0;
 // Worker de navigateur simulé sur un fil Node : propriétés onmessage/onerror et écouteurs (hôte commun lib/calcul).
@@ -75,6 +76,35 @@ assert.equal(await abandon.issue,null);
 assert.equal(tues,3);
 assert(volumeDe(cache,r.occurrence).volume.ouvert);
 console.log("F04.4 : vrai fil Manifold, même résultat et même fermeture, abandon sans écriture.");
+// Témoin F04.3 : le transport natif distingue succès, refus ordinaire et refus qualifié.
+async function retourLourd(f,sources){
+  const prep=preparerRecalculVolume(f.modele,f.occ,sources);
+  assert(recalculVolumeHorsFilRequis(prep.travail),"le chemin natif doit choisir le Worker");
+  const avant=empreintePlanche(f.modele);
+  const issue=await recalculerVolumeHorsFil(prep.travail).issue;
+  assert.equal(empreintePlanche(f.modele),avant);
+  assert(issue?.genre==="fini",JSON.stringify(issue));
+  return issue.resultat;
+}
+for(const [ecart,succes] of [[0.743,true],[3,false]]){
+  const f=casVolumeMesure(3,ecart);
+  const sources=volumeDe(f.modele,f.occ).volume.sources.map((s,i)=>i===0?s:{...s,operation:"intersection"});
+  const resultat=await retourLourd(f,sources);
+  assert.equal(resultat.ok,succes);
+  if(!succes)assert.equal(resultat.diagnosticAretes,undefined);
+}
+const brut=casVolumeMesure(3);
+const ouvert=structuredClone(brut.modele);
+const sources=volumeDe(ouvert,brut.occ).volume.sources;
+const def=structuredClone(ouvert.definitions[sources[1].definition]);
+def.id="d-f043-worker-c";def.nom="Témoin C ouvert";
+delete def.contenu.faces[Object.keys(def.contenu.faces)[0]];
+ouvert.definitions[def.id]=def;
+const resultat=await retourLourd({modele:ouvert,occ:brut.occ},[...sources,{...sources[1],id:"o-f043-worker-c",definition:def.id}]);
+assert.equal(resultat.ok,false);
+assert.deepEqual([resultat.diagnosticAretes?.rang,resultat.diagnosticAretes?.nom,resultat.diagnosticAretes?.aretes.length],[3,"Témoin C ouvert",3]);
+console.log("F04.3 : le vrai Worker distingue succès, refus sans arêtes et refus avec trois arêtes sur la troisième source.");
+
 `}});
   await import(pathToFileURL(jeu).href);
 }finally{await rm(tmp,{recursive:true,force:true});}

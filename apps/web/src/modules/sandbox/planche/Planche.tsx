@@ -1120,7 +1120,7 @@ import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
 import { chargerBooleens } from "./booleens-manifold";
-import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
+import { cheminVolumeOuvert, finaliserVolume, MOTIF_RETOUCHE_VOLUME, OUTILS_VOLUME_MODIFIABLE, ouvrirVolume, sourcesAffichees, volumeDe, lireListeOperationsVolume, preparerEditionSourceVolume, preparerRecalculVolume, preparerFermetureVolume, calculerRecalculVolume, poserRecalculVolume, type DiagnosticAretesVolume, type IssueRecalculVolume, type EditionSourceVolume, type OperationVolume } from "@parcours/sandbox-planche-model";
 import { EncartVolumeOuvert, ListeOperationsVolume, motifVolumeAffiche, OptionVolumesModifiables, RecoursRetoucheVolume } from "./volume-compose-ui";
 import "../sandbox.css";
 
@@ -1187,6 +1187,7 @@ interface CrochetRecette {
       reseaux: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
       defautsSolide: () => Readonly<Record<string, number>> | null;
+      defautVolumeCourant: () => readonly number[] | null;
       consultation: () => string | null;
       /** Cas 2, lot 8 : choisir des entités (recette), projection rendue (caméra) et modèle affiché par la vue. */
       choisir: (ids: readonly string[]) => void;
@@ -1385,6 +1386,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const outilRef = useRef(OUTIL_INITIAL());
   const precedentRef = useRef(outilRef.current);
   const [outilId, setOutilId] = useState(outilRef.current);
+  const revisionOutilVolumeRef = useRef(0);
   const etatMachineRef = useRef<unknown>(machineParId(outilRef.current)?.initial() ?? null);
   // Contexte d'édition (groupe / composant ouvert, §5.6) : état d'interface, jamais une donnée (R10).
   const dansRef = useRef<string | undefined>(undefined);
@@ -2394,6 +2396,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if (id !== avant && !options.garderPrecedent) precedentRef.current = avant;
         const reprise = outilEnPauseRef.current?.cle === id ? outilEnPauseRef.current.etat : null;
         if (attenteFabRef.current) setAttenteFab(null);
+        if (outilRef.current !== id) revisionOutilVolumeRef.current++;
         outilRef.current = id;
         etatMachineRef.current = reprise ?? machineParId(id)?.initial() ?? null;
         setOutilId(id);
@@ -2410,6 +2413,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
         if (attenteFabRef.current) setAttenteFab(null);
+        if (outilRef.current !== id) revisionOutilVolumeRef.current++;
         outilRef.current = id;
         etatMachineRef.current = machineParId(id)?.initial() ?? null;
         setOutilId(id);
@@ -2462,6 +2466,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       const etatQuitte = etatMachineRef.current;
       const quitte = outilRef.current;
       if (attenteFabRef.current) setAttenteFab(null);
+      if (outilRef.current !== id) revisionOutilVolumeRef.current++;
       outilRef.current = id;
       etatMachineRef.current = machineParId(id)?.initial() ?? null;
       passerOutilExtensionRef.current(quitte, id, etatQuitte);
@@ -3974,6 +3979,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       poigneesCalage: () => vueRef.current?.poigneesCalageAffichees() ?? [],
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
+      defautVolumeCourant: () => vueRef.current?.defautVolumeCourantAffiche() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
@@ -5324,37 +5330,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       return e instanceof ReparationRefusee ? e.reste : diagnosticSolide;
     }
   }, [vueSolide, cibleSolide, motifsSolide, hist.present.modele, diagnosticSolide]);
-  useEffect(() => {
-    const v = vueRef.current;
-    if (!v) return;
-    if (panneau === "controle" && vueControle === "impression") {
-      const m = hist.present.modele;
-      const segments: [Vec3, Vec3][] = [];
-      for (const { mesh, ids } of contoursImpression) {
-        const M = matriceChemin(m, mesh.chemin);
-        if (!M) continue;
-        const contenu = contexteDe(m, mesh.chemin.at(-1));
-        for (const id of ids) {
-          const face = contenu.faces[id];
-          if (!face) continue;
-          const a = positionsFace(contenu, face);
-          for (const boucle of [a.exterieur, ...a.trous]) {
-            for (let i = 0; i < boucle.length; i++) segments.push([appliquerMatrice(M, boucle[i]!), appliquerMatrice(M, boucle[(i + 1) % boucle.length]!)]);
-          }
-        }
-      }
-      v.poserDefautsSolide(segments.length ? { bords: segments, proches: [], multiples: [], isolees: [], retournees: [] } : null);
-      return;
-    }
-    if (!vueSolide || !surlignerSolide || cibleSolide === undefined || !diagnosticSolide) {
-      v.poserDefautsSolide(null);
-      return;
-    }
-    const segs = segmentsDiagnostic(hist.present.modele, cibleSolide, diagnosticSolide);
-    const M = matriceMonde(hist.present.modele, cibleSolide);
-    const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
-    v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
-  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele, panneau, vueControle, contoursImpression]);
+  // F04.3 : le surlignage des défauts (impression, volume composé, solide) est posé par un seul effet, plus bas.
   // (F16, lot 5, point 87) Exigences BIM : la liste des ensembles est relue à chaque ouverture du Contrôle ; la
   // vérification lit l'ensemble copié dans la Planche, jamais le serveur.
   const controleOuvert = panneau === "controle";
@@ -10737,6 +10713,51 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const calculVolumeCompose=useRef<{occ:string; modele:Modele; planche:string; annuler:()=>void}|null>(null);
   const [volumeProvisoire,setVolumeProvisoire]=useState(false);
   const [erreurRecalculVolume,setErreurRecalculVolume]=useState<string|null>(null);
+  const revisionLigneDefaut=useRef(0);
+  const [defautVolume,setDefautVolume]=useState<{ modele:Modele; planche:string; chemin:string; diagnostic:DiagnosticAretesVolume; index:number|null }|null>(null);
+  const cheminVolumeCourant=JSON.stringify([...chemin,occVolumeCompose]);
+  const defautVolumeCourant=defautVolume?.modele===hist.present.modele&&
+    defautVolume.planche===indexPlanches.courante&&defautVolume.chemin===cheminVolumeCourant&&!lectureVolumeCompose&&sessionUi===null
+    ?defautVolume:null;
+  useEffect(()=>{
+    const v=vueRef.current;
+    if(!v)return;
+    // Contrôle, vue impression : contours des faces à imprimer (prioritaire).
+    if (panneau === "controle" && vueControle === "impression") {
+      const m = hist.present.modele;
+      const segments: [Vec3, Vec3][] = [];
+      for (const { mesh, ids } of contoursImpression) {
+        const M = matriceChemin(m, mesh.chemin);
+        if (!M) continue;
+        const contenu = contexteDe(m, mesh.chemin.at(-1));
+        for (const id of ids) {
+          const face = contenu.faces[id];
+          if (!face) continue;
+          const a = positionsFace(contenu, face);
+          for (const boucle of [a.exterieur, ...a.trous]) {
+            for (let i = 0; i < boucle.length; i++) segments.push([appliquerMatrice(M, boucle[i]!), appliquerMatrice(M, boucle[(i + 1) % boucle.length]!)]);
+          }
+        }
+      }
+      v.poserDefautsSolide(segments.length ? { bords: segments, proches: [], multiples: [], isolees: [], retournees: [] } : null);
+      return;
+    }
+    if(defautVolumeCourant&&occVolumeCompose!==undefined&&defautVolumeCourant.index!==null){
+      const M=matriceChemin(hist.present.modele,[...chemin,occVolumeCompose]);
+      if(!M){v.poserDefautsSolide(null);return;}
+      const monde=([a,b]:readonly[Vec3,Vec3])=>[appliquerMatrice(M,a),appliquerMatrice(M,b)] as const;
+      const segments={bords:[] as (readonly[Vec3,Vec3])[],multiples:[] as (readonly[Vec3,Vec3])[],isolees:[] as (readonly[Vec3,Vec3])[]};
+      for(const a of defautVolumeCourant.diagnostic.aretes)segments[a.motif].push(monde(a.segment));
+      const active=defautVolumeCourant.diagnostic.aretes[defautVolumeCourant.index];
+      v.poserDefautsSolide(segments,active?monde(active.segment):undefined);
+      return;
+    }
+    if(!vueSolide||!surlignerSolide||cibleSolide===undefined||!diagnosticSolide){v.poserDefautsSolide(null);return;}
+    const segs=segmentsDiagnostic(hist.present.modele,cibleSolide,diagnosticSolide);
+    const M=matriceMonde(hist.present.modele,cibleSolide);
+    const monde=(l:[Vec3,Vec3][])=>M?l.map(([a,b])=>[appliquerMatrice(M,a),appliquerMatrice(M,b)] as [Vec3,Vec3]):l;
+    v.poserDefautsSolide({bords:monde(segs.bords),proches:monde(segs.proches),multiples:monde(segs.multiples),isolees:monde(segs.isolees),retournees:monde(segs.retournees)});
+  },[defautVolumeCourant,occVolumeCompose,chemin,vueSolide,surlignerSolide,cibleSolide,diagnosticSolide,hist.present.modele,panneau,vueControle,contoursImpression]);
   /** Contre-revue #761 : gestes faits pendant un recalcul, rejoués dans l'ordre à son issue (aucun n'est perdu). */
   const fileGestesVolume=useRef<{occ:string;id:IdCommandeListeVolume;ligne?:string;operation?:OperationVolume}[]>([]);
   const [gestesVolumeEnFile,setGestesVolumeEnFile]=useState(0);
@@ -10748,6 +10769,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     calculVolumeCompose.current=null;
     precedent?.annuler();
     setVolumeProvisoire(false);
+    setDefautVolume(null);
   },[]);
   useEffect(()=>{
     const c=calculVolumeCompose.current;
@@ -10755,7 +10777,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       annulerRecalculVolume();
     else if(fileGestesVolume.current.some(g=>g.occ!==occVolumeCompose)||lectureVolumeCompose)viderGestesVolume();
     setErreurRecalculVolume(null);
-  },[occVolumeCompose,hist.present.modele,indexPlanches.courante,lectureVolumeCompose,annulerRecalculVolume,viderGestesVolume]);
+    setDefautVolume(null);
+  },[occVolumeCompose,cheminVolumeCourant,hist.present.modele,indexPlanches.courante,lectureVolumeCompose,sessionUi,outilId,annulerRecalculVolume,viderGestesVolume]);
   useEffect(()=>()=>{const c=calculVolumeCompose.current;calculVolumeCompose.current=null;c?.annuler();},[]);
   const editerListeVolumeCompose=(occ:string,action:EditionSourceVolume)=>{
     if(lectureVolumeCompose||sessionUiRef.current!==null||calculVolumeCompose.current)return;
@@ -10765,14 +10788,33 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const choix=preparerEditionSourceVolume(c.volume.sources,action);
     if(!choix.ok)return;
     setErreurRecalculVolume(null);
+    setDefautVolume(null);
     const id=indexRef.current.courante, contexteActuel=dansRef.current;
-    const courant=()=>histRef.current.present.modele===m&&indexRef.current.courante===id&&dansRef.current===contexteActuel&&
+    const cheminDemande=JSON.stringify([...cheminRef.current,occ]);
+    const revisionOutilDemande=revisionOutilVolumeRef.current;
+    const revisionLigneDemande=revisionLigneDefaut.current;
+    const poseCourante=()=>histRef.current.present.modele===m&&indexRef.current.courante===id&&dansRef.current===contexteActuel&&
       panneauRef.current==="info-entite"&&selectionRef.current.length===1&&selectionRef.current[0]===occ&&
-      !readOnlyRef.current&&sessionUiRef.current===null;
+      JSON.stringify([...cheminRef.current,occ])===cheminDemande&&!readOnlyRef.current&&sessionUiRef.current===null;
+    const outilCourant=()=>revisionOutilVolumeRef.current===revisionOutilDemande;
+    const diagnosticCourant=()=>poseCourante()&&outilCourant()&&revisionLigneDefaut.current===revisionLigneDemande;
     try{
       const p=preparerRecalculVolume(m,occ,choix.sources,{composantPartage:true});
       const poser=(resultat:IssueRecalculVolume)=>{
-        if(!courant()){viderGestesVolume();return;}
+        if(!poseCourante()){viderGestesVolume();return;}
+        if(!resultat.ok){
+          // Aucune action en attente ne doit prendre la suite d'une opération refusée.
+          viderGestesVolume();
+          if(!diagnosticCourant())return;
+          if(resultat.diagnosticAretes){
+            setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(resultat.motif)}));
+            setDefautVolume({modele:m,planche:id,chemin:cheminDemande,diagnostic:resultat.diagnosticAretes,index:null});
+            return;
+          }
+          // Sans arête qualifiée, conserver le motif historique posé par le modèle.
+        }
+        // Un changement d'outil invalide le diagnostic et les gestes en file, pas une pose encore viable.
+        if(!outilCourant())viderGestesVolume();
         // Contre-revue #761 (Codex E) : un refus géométrique (ou une pose impossible) clôt la file. Les gestes en attente
         // partaient de la liste refusée ; les rejouer effacerait le motif affiché et poserait un état que l'utilisateur
         // n'a pas vu.
@@ -10797,14 +10839,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if(annule||calculVolumeCompose.current!==cle)return false;
           calculVolumeCompose.current=null;
           setVolumeProvisoire(false);
-          return courant();
+          return true;
         };
         avecBooleens(moteur=>{
           if(!clore())return;
           try{poser(calculerRecalculVolume(p.travail,moteur));}
-          catch(e){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
+          catch(e){viderGestesVolume();if(diagnosticCourant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));}
         },err=>{
-          if(clore()){viderGestesVolume();setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));}
+          if(clore()){viderGestesVolume();if(diagnosticCourant())setErreurRecalculVolume(t("planche.volume.liste.echec",{motif:err instanceof Error?err.message:String(err)}));}
         });
         return;
       }
@@ -10816,20 +10858,33 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         if(calculVolumeCompose.current!==cle)return;
         calculVolumeCompose.current=null;
         setVolumeProvisoire(false);
-        if(!courant()||!issue)return;
+        if(!poseCourante()||!issue){viderGestesVolume();return;}
         if(issue.genre==="fini")poser(issue.resultat);
-        else{viderGestesVolume();setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));}
+        else{viderGestesVolume();if(diagnosticCourant())setErreurRecalculVolume(t(issue.genre==="trop-long"?"planche.volume.liste.trop-long":"planche.volume.liste.worker"));}
       });
     }catch(e){
       viderGestesVolume();
-      if(courant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
+      if(diagnosticCourant())setErreurRecalculVolume(t("planche.volume.liste.dernier",{motif:motifVolumeAffiche(e instanceof Error?e.message:String(e))}));
     }
   };
   /** Revue #761 : ligne courante de la liste « Opérations du volume », sur laquelle agissent ses commandes. */
   const [ligneVolume,setLigneVolume]=useState<string|null>(null);
   const ligneVolumeCourante=listeVolumeCompose?(listeVolumeCompose.sources.find(x=>x.id===ligneVolume&&!x.base)??listeVolumeCompose.sources.find(x=>!x.base)??null):null;
+  const ligneVolumeEffectiveRef=useRef(ligneVolumeCourante?.id??null);
+  useLayoutEffect(()=>{ligneVolumeEffectiveRef.current=ligneVolumeCourante?.id??null;},[ligneVolumeCourante?.id]);
+  const choisirLigneVolume=(id:string)=>{
+    if(id===ligneVolumeEffectiveRef.current)return;
+    ligneVolumeEffectiveRef.current=id;
+    revisionLigneDefaut.current++;
+    setDefautVolume(null);
+    setLigneVolume(id);
+  };
   const disponibiliteListeVolume=(id:IdCommandeListeVolume):CleMessage|null=>{
     if(id==="annuler-recalcul-volume")return volumeProvisoire?null:"planche.volume.commande.motif-calcul";
+    if(id==="voir-aretes-volume")return defautVolumeCourant?null:"planche.volume.defauts.absent";
+    if(id==="defaut-volume-precedent"||id==="defaut-volume-suivant")
+      return defautVolumeCourant&&defautVolumeCourant.index!==null&&defautVolumeCourant.diagnostic.aretes.length>=2
+        ?null:"planche.volume.defauts.navigation-indisponible";
     if(readOnly)return "planche.objets.motif.lecture";
     if(!listeVolumeCompose||!ligneVolumeCourante||listeVolumeCompose.ouvert)return "planche.volume.commande.motif";
     if(lectureVolumeCompose)return "planche.volume.liste.lecture";
@@ -10849,9 +10904,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   });
   const executerListeVolume=(id:IdCommandeListeVolume,ligne?:string,operation?:OperationVolume)=>{
     if(id==="annuler-recalcul-volume")return annulerRecalculVolume();
+    if(id==="voir-aretes-volume"){
+      if(defautVolumeCourant)setDefautVolume({...defautVolumeCourant,index:defautVolumeCourant.index===null?0:null});
+      return;
+    }
+    if(id==="defaut-volume-precedent"||id==="defaut-volume-suivant"){
+      if(disponibiliteListeVolume(id)!==null)return;
+      const sens=id==="defaut-volume-precedent"?-1:1;
+      setDefautVolume(d=>{
+        if(!d||d.index===null||d.diagnostic.aretes.length<2||d.diagnostic!==defautVolumeCourant?.diagnostic)return d;
+        const n=d.diagnostic.aretes.length;
+        return {...d,index:(d.index+sens+n)%n};
+      });
+      return;
+    }
     const x=ligne!==undefined?listeVolumeCompose?.sources.find(y=>y.id===ligne):ligneVolumeCourante;
     if(!occVolumeCompose||!x||x.base)return;
-    setLigneVolume(x.id);
+    choisirLigneVolume(x.id);
     if(calculVolumeCompose.current){
       // Recalcul en cours : le geste attend son tour, il sera rejoué sur la liste à jour.
       fileGestesVolume.current.push({occ:occVolumeCompose,id,ligne:x.id,...(operation?{operation}:{})});
@@ -19728,8 +19797,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <ListeOperationsVolume liste={listeVolumeCompose} lecture={lectureVolumeCompose||sessionUi!==null}
                 provisoire={volumeProvisoire} erreur={erreurRecalculVolume}
                 motifEdition={sessionUi!==null?t("planche.volume.liste.session"):lectureVolumeCompose?t("planche.volume.liste.lecture"):null}
-                courante={ligneVolumeCourante?.id??null} choisir={setLigneVolume} enAttente={gestesVolumeEnFile}
-                executer={executerListeVolume} disponibilite={disponibiliteListeVolume}/>
+                courante={ligneVolumeCourante?.id??null}
+                choisir={choisirLigneVolume}
+                enAttente={gestesVolumeEnFile} executer={executerListeVolume} disponibilite={disponibiliteListeVolume}
+                defauts={defautVolumeCourant?.diagnostic} indexDefaut={defautVolumeCourant?.index}/>
             )}
             {panneau === "info-entite" && calepinageChoisi && (
               <SectionCalepinage
