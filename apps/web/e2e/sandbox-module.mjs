@@ -24,7 +24,7 @@ import { inscrireDansLaPage } from "./lib-inscription.mjs";
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox";
 mkdirSync(OUT, { recursive: true });
-const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "chiffrage", "plan-vectoriel", "numerotation", "info-modele"];
+const PANNEAUX_COLONNE_ATTENDUS = ["instructeur", "info-entite", "materiaux", "composants", "styles", "balises", "scenes", "ombres", "affichage", "adoucir", "navigateur", "debit", "reperes", "niveaux", "locaux", "metres", "metre-classe", "chiffrage", "plan-vectoriel", "numerotation", "info-modele"];
 let echecs = 0;
 const check = (nom, ok, detail = "") => {
   console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);

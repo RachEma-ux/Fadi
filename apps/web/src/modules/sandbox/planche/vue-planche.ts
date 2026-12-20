@@ -11,7 +11,8 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Id,
+  type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
@@ -431,6 +432,9 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  private readonly groupeMetreClasse = new THREE.Group();
+  private metreClasseActifs = "";
+  private metreClasse: ReadonlyMap<string, { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }> = new Map();
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
   /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
@@ -596,7 +600,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1194,6 +1198,39 @@ export class VuePlanche {
     return n;
   }
 
+  /** Couleurs et surbrillance locales au panneau : un chemin complet désigne une seule instance. */
+  poserMetreClasse(marques: readonly { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }[],
+    marges: { gauche: number; droite: number; haut: number; bas: number }): void {
+    if (!this.metreClasse.size && !marques.length) return;
+    this.metreClasse = new Map(marques.map(m => [JSON.stringify(m.chemin), m]));
+    if (this.modele) this.majModele(this.modele);
+    const actifs = JSON.stringify(marques.filter(m => m.actif).map(m => m.chemin));
+    if (actifs !== this.metreClasseActifs && actifs !== "[]" && this.geometrie) {
+      const boite = new THREE.Box3();
+      for (const a of this.geometrie.aretes) {
+        if (!a.horsContexte && this.marqueMetreClasse(a.cheminOccurrence)?.actif) {
+          boite.expandByPoint(v3(a.a)); boite.expandByPoint(v3(a.b));
+        }
+      }
+      for (const f of this.geometrie.faces) {
+        if (!f.horsContexte && this.marqueMetreClasse(f.cheminOccurrence)?.actif) {
+          for (const pt of f.exterieur) boite.expandByPoint(v3(pt));
+        }
+      }
+      if (!boite.isEmpty()) this.cadrer(boite, marges);
+    }
+    this.metreClasseActifs = actifs;
+  }
+
+  private marqueMetreClasse(chemin: readonly Id[] | undefined) {
+    if (!chemin?.length) return undefined;
+    for (let i = chemin.length; i > 0; i--) {
+      const marque = this.metreClasse.get(JSON.stringify(chemin.slice(0, i)));
+      if (marque && (!marque.exact || i === chemin.length)) return marque;
+    }
+    return undefined;
+  }
+
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
   majModele(modele: Modele): void {
     vider(this.groupeModele);
@@ -1203,10 +1240,18 @@ export class VuePlanche {
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
     const etage = this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: this.metreClasse.size > 0, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
+    const marquesFaces = new Map<FaceVisible, ReturnType<VuePlanche["marqueMetreClasse"]>>();
+    const marque = (f: FaceVisible) => {
+      if (!this.metreClasse.size) return undefined;
+      if (!marquesFaces.has(f)) marquesFaces.set(f, this.marqueMetreClasse(f.cheminOccurrence));
+      return marquesFaces.get(f);
+    };
     const couleurDe = (f: FaceVisible): string => {
+      const couleur = marque(f)?.couleur;
+      if (couleur) return couleur;
       if (o.modeFace === "monochrome" || o.modeFace === "lignes-cachees") return COULEUR_RECTO;
       if (o.couleurParBalise) return f.balise ? balises[f.balise]?.couleur ?? COULEUR_RECTO : COULEUR_RECTO;
       return f.materiau ? materiaux[f.materiau]?.couleur ?? COULEUR_MATERIAU_DEFAUT : COULEUR_RECTO;
@@ -1214,7 +1259,7 @@ export class VuePlanche {
     // (Protocole 1.6) Une matière translucide (`opacite` < 1, posée par une extension : gabarit, servitude) se rend à part,
     // sans écrire la profondeur ; en monochrome, par balise ou en rayons X, toutes les faces restent ensemble.
     const opaciteDe = (f: FaceVisible): number => {
-      if (o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
+      if (marque(f)?.couleur || o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
       const a = materiaux[f.materiau]?.opacite;
       return typeof a === "number" && a > 0 && a < 1 ? a : 1;
     };
@@ -1231,7 +1276,7 @@ export class VuePlanche {
     const servies = !!this.rappels.resoudreTexture;
     // (F12, lot 7b) Le coloris d'une matière (réglages sur l'image partagée) suit sa texture jusqu'au rendu.
     const textureDe = (f: FaceVisible): { t: TextureMatiere; image: string | null; couleur: string; coloris: Coloris | null } | null => {
-      if (o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
+      if (marque(f)?.couleur || o.rayonsX || o.modeFace !== "ombre" || o.couleurParBalise || !f.materiau) return null;
       const mat = materiaux[f.materiau];
       const t = mat?.texture;
       const image = t ? textures[cleImageTexture(t.empreinte)]?.image ?? null : null;
@@ -1364,6 +1409,23 @@ export class VuePlanche {
         const l = new THREE.LineSegments(geometrieSegments(masquees.map((s) => [s.a, s.b] as const)), new THREE.LineDashedMaterial({ color: "#8a8a8a", dashSize: 0.15, gapSize: 0.1 }));
         l.computeLineDistances();
         this.groupeModele.add(l);
+      }
+    }
+    vider(this.groupeMetreClasse);
+    if (this.metreClasse.size) {
+      const lots = new Map<string, (readonly [Vec3, Vec3])[]>();
+      for (const a of this.geometrie.aretes) {
+        const m = this.marqueMetreClasse(a.cheminOccurrence);
+        const couleur = m?.actif ? "#b97816" : m?.couleur;
+        if (!couleur || a.horsContexte) continue;
+        const l = lots.get(couleur) ?? [];
+        l.push([a.a, a.b]);
+        lots.set(couleur, l);
+      }
+      for (const [couleur, l] of lots) {
+        const surbrillance = new THREE.LineSegments(geometrieSegments(l), new THREE.LineBasicMaterial({ color: couleur, depthWrite: false }));
+        surbrillance.renderOrder = 6;
+        this.groupeMetreClasse.add(surbrillance);
       }
     }
     this.sol.visible = o.sol;

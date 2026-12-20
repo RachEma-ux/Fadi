@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  chiffrer, coutVarianteChiffrage, csvChiffragePublication, IDENTIFIANT_PLANCHE, lignesChiffrables, lireModelePlanche,
+  affectationsMetreClasse, chiffrer, coutVarianteChiffrage, csvChiffragePublication, IDENTIFIANT_PLANCHE, lignesChiffrables, lireModelePlanche,
   modeleDeVariante, PORTEES_CHIFFRAGE, variantesDuModele,
   type EstimationChiffrage, type PorteeChiffrage, type PrixChiffrage,
 } from "@parcours/sandbox-planche-model";
@@ -22,7 +22,8 @@ const sourceExacte = z.object({
 const contexte = sourceExacte.extend({ portee: z.enum(PORTEES_CHIFFRAGE) });
 const demandeComparaison = sourceExacte.extend({ estimatif: revision });
 const texte = (n: number) => z.string().trim().min(1).max(n).regex(/^[^\u0000-\u001f\u007f]+$/u);
-const brouillon = contexte.extend({
+const brouillonHistorique = contexte.extend({
+  portee: z.enum(["debit", "locaux", "metres"]),
   bordereau: revision,
   coefficient: z.object({ valeur: z.string().max(25), motif: texte(240) }).strict().nullable(),
   affectations: z.array(z.object({
@@ -31,6 +32,13 @@ const brouillon = contexte.extend({
     libellePartage: texte(200).optional(),
   }).strict()).min(1).max(300),
 }).strict();
+const brouillonClasse = contexte.extend({
+  portee: z.literal("metre-classe"),
+  bordereau: revision,
+  coefficient: z.object({ valeur: z.string().max(25), motif: texte(240) }).strict().nullable(),
+  affectations: z.array(z.object({ id: z.string().regex(/^classe:[0-9]{1,3}$/) }).strict()).min(1).max(300),
+}).strict();
+const brouillon = z.discriminatedUnion("portee", [brouillonHistorique, brouillonClasse]);
 const partage = z.object({ brouillon, confirmation: z.literal(true), empreinteApercu: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
 
 type Contexte = z.infer<typeof contexte>;
@@ -77,7 +85,10 @@ async function calculer(q: Execute, acteur: string, projetId: string, b: Brouill
   if (!prix) return { erreur: { status: 404, error: "not_found" } } as const;
   const mesure = await mesurer(q, acteur, b, verrouiller);
   if (mesure.erreur) return { erreur: mesure.erreur } as const;
-  const choix = b.affectations.map(({ libellePartage, ...a }) => libellePartage === undefined ? a : { ...a, libellePartage });
+  const choix = b.portee === "metre-classe"
+    ? affectationsMetreClasse(mesure.lignes, b.affectations.map(a => a.id))
+    : b.affectations.map(({ libellePartage, ...a }) => libellePartage === undefined ? a : { ...a, libellePartage });
+  if (!choix) return { erreur: { status: 422, error: "affectations_invalides" } } as const;
   const calcul = chiffrer(mesure.lignes, prix.prix, choix, b.coefficient);
   if (!calcul) return { erreur: { status: 422, error: "affectations_invalides" } } as const;
   const vue = { portee: b.portee, bordereau: b.bordereau, devise: prix.devise, date: prix.date, empreinteBordereau: prix.sha256, calcul };
@@ -112,6 +123,9 @@ sandboxChiffrageEstimatifsRouter.post("/", async (req, res) => {
   if (!(await projectOr404(req, res, "modify"))) return;
   const form = partage.safeParse(req.body);
   if (!form.success) return invalide(res);
+  // F11.4 : le chiffrage classé se calcule et s'aperçoit, mais sa publication reste fermée jusqu'à la décision
+  // d'activation (revue Codex C #835) ; refus avec motif, rien n'est écrit.
+  if (form.data.brouillon.portee === "metre-classe") return void res.status(409).json({ error: "publication_classee_desactivee" });
   const auteur = req.user!.id;
   const p = identifiantProjet(req);
   const b = form.data.brouillon;
