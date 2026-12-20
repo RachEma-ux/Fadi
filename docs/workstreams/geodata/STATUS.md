@@ -9,6 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Faits vérifiés
 
+- **G25, contrat GeoData → Studio (20 décembre 2026)** — **Corrigé** : `geodata.reference-site/2` désignait deux
+  contrats. La référence d'étude Studio 05 (persistée) le garde ; l'enveloppe G25, ni produite ni stockée, passe à
+  `geodata.enveloppe-site/1`. Garde `formats-contrats.test.ts` (un module par format). **Vérifié localement** : vitest
+  geodata-model 485/485, web contrats-projet et analyse-sites 64/64, tsc geodata-model, api, web. **Non vérifié** :
+  suite DB-3 `analyse-sites-etudes.test.ts`. K1 à aligner à l'intégration. [Fiche](G25-CONTRAT-SITE.md)
+
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.
   **Vérifié localement** : typecheck web et API, tests web GeoData 253/253, recettes `geodata-source-retenues`
