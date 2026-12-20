@@ -858,7 +858,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, escaliersV2: { ...(a.escaliersV2 ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, rampes: { ...(a.rampes ?? {}) }, menuiseriesGenerees: { ...(a.menuiseriesGenerees ?? {}) }, solsPlinthes: { ...(a.solsPlinthes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, textures: { ...(a.textures ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}), ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}), ...(a.fluides ? { fluides: a.fluides } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -999,6 +999,7 @@ class Travail {
       ...(a.presentation ? { presentation: a.presentation } : {}),
       ...(a.exigencesBim ? { exigencesBim: a.exigencesBim } : {}),
       ...(a.zonesThermiques ? { zonesThermiques: a.zonesThermiques } : {}),
+      ...(a.fluides ? { fluides: a.fluides } : {}),
     });
     return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
   }
@@ -1074,6 +1075,7 @@ function aplatir(m: Modele): Map<Id, string> {
     if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
     if (a.exigencesBim) r.set("exigencesBim", JSON.stringify(a.exigencesBim));
     if (a.zonesThermiques) r.set("zonesThermiques", JSON.stringify(a.zonesThermiques));
+    if (a.fluides) r.set("fluides", JSON.stringify(a.fluides));
   }
   return r;
 }

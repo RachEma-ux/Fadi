@@ -1,4 +1,8 @@
 {
+"ports absents, répétés ou invalides": "missing, duplicate or invalid ports",
+"profondeur absente ou invalide": "missing or invalid depth",
+"{l} × {p} × {h} m · Ports ({n})": "{l} × {p} × {h} m · Ports ({n})",
+"Équipement": "Equipment",
 "Objets de volume nul, non imprimables": "Zero-volume objects, unsuitable for printing",
 "STL refusé : le périmètre contient un objet de volume nul.": "STL refused: the scope contains a zero-volume object.",
 "STL refusé : après arrondi, au moins un triangle s’écrase. Réduisez le dénominateur de l’échelle 1:N.": "STL refused: rounding collapses at least one triangle. Lower the denominator of the 1:N scale.",
