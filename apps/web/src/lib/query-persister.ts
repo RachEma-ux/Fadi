@@ -70,7 +70,10 @@ export const queryPersister = createAsyncStoragePersister({
       cache.clientState.queries = queries.filter(q => q.queryKey[0] !== "revue-equipe");
       if (queries.length === cache.clientState.queries.length) return raw;
       const clean = JSON.stringify(cache);
-      await persistQueryCacheValue(key, clean);
+      // Le rejet de getItem déclencherait removeClient dans TanStack, avec perte des
+      // mutations en pause. L'échec est déjà signalé par queryPersistenceStore.
+      // Rendre uniquement la version filtrée. La prochaine sauvegarde réessaiera.
+      await persistQueryCacheValue(key, clean).catch(() => undefined);
       return clean;
     },
     setItem: persistQueryCacheValue,

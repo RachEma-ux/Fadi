@@ -217,24 +217,28 @@ function RevuesNavigation({ projectId, search }: { projectId: string; search: st
   const paquet = params.get("paquet");
   const constat = params.get("constat");
   const [choix, setOpen] = useState<string | null | undefined>(undefined);
+  // Lors d’une coupure, garder seulement les données déjà lues pour cette navigation.
+  // Un refus HTTP reste prioritaire sur toute saisie en cours.
+  const echecListe = q.isError && !(q.data && q.error instanceof TypeError);
   const demande = choix === undefined && !!paquet && !!constat && params.getAll("paquet").length === 1
-    && params.getAll("constat").length === 1 && q.isSuccess && q.data.packages.some(p => p.id === paquet);
+    && params.getAll("constat").length === 1 && !echecListe && !!q.data?.packages.some(p => p.id === paquet);
   const id = demande ? paquet : choix;
   const cible = useQuery({
     queryKey: ["revue-equipe", projectId, id, navigation, demande ? constat : null],
     queryFn: () => revuesApi.teamGet(projectId, id!),
-    enabled: !!id && online && !q.isError, retry: false, gcTime: 0,
+    enabled: !!id && online && !echecListe, retry: false, gcTime: 0,
   });
+  const echecDetail = cible.isError && !(cible.data && cible.error instanceof TypeError);
   useEffect(() => {
-    if (q.isError || cible.isError) {
+    if (echecListe || echecDetail) {
       setOpen(null);
-      qc.removeQueries({ queryKey: ["revue-equipe", projectId, ...(q.isError ? [] : [id])] });
+      qc.removeQueries({ queryKey: ["revue-equipe", projectId, ...(echecListe ? [] : [id])] });
     }
-  }, [qc, projectId, id, q.isError, cible.isError]);
-  const detail = online && !q.isError && cible.isSuccess && cible.data.package.id === id ? cible.data : undefined;
+  }, [qc, projectId, id, echecListe, echecDetail]);
+  const detail = !echecListe && !echecDetail && cible.data?.package.id === id ? cible.data : undefined;
   const trouve = demande && detail?.findings.filter(f => f.packageId === paquet && f.id === constat).length === 1;
   const open = choix === undefined ? (trouve ? paquet : null) : choix;
-  const attente = online && (q.isFetching || (!!id && cible.isPending && !q.isError));
+  const attente = online && (q.isFetching || (!!id && cible.isPending && !echecListe));
   const [msg, setMsg] = useState<Msg>(null);
   const [form, setForm] = useState(false);
   const [publicationId, setPublicationId] = useState("");

@@ -109,10 +109,9 @@ try {
     let barriere;
     let retenir=false,liberer,demarrer;
     const attente=new Promise(resolve=>{liberer=resolve;});
-    const debut=new Promise(resolve=>{demarrer=resolve;});
     const paquet={id:"paquet",version:1,title:"Essai",status:"partage",coordinator:{label:null},correctionsOwner:{label:null},
       followUp:{recipients:1,responses:{constats:1,satisfaisante:0},openFindings:0,overdue:0}};
-    await page.route("**/projects/projet/reviews",route=>route.fulfill({json:{canSend:false,packages:[paquet]}}));
+    await page.route("**/projects/projet/reviews",route=>route.fulfill({json:{canSend:true,packages:[paquet]}}));
     await page.route("**/projects/projet/reviews/paquet",async route=>{
       const f={id:"constat",packageId:"paquet",revisionId:"rev",responsable:"Essai privé",statut,body:"Secret",replies:[]};
       const bloque=refus;
@@ -134,9 +133,13 @@ try {
     assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(window.dessin)),/Secret|Essai privé/);
     const actualiser=()=>page.evaluate(()=>window.dispatchEvent(new Event("focus")));
     // Le succès tardif d’une lecture plus ancienne ne doit pas rétablir le droit refusé.
+    // Le routage doit avoir figé la réponse autorisée avant le passage au refus.
+    const debut=new Promise((resolve,reject)=>{
+      const delai=setTimeout(()=>reject(Error("La lecture retardée n’a pas démarré")),15000);
+      demarrer=()=>{clearTimeout(delai);resolve();};
+    });
     retenir=true;
-    await actualiser();
-    await debut;
+    await Promise.all([actualiser(),debut]);
     refus=true;
     await ouvrir.click();
     await verifier(absent);
@@ -185,6 +188,16 @@ try {
     await ouvrir.click();
     await page.waitForURL("**/projets/projet?module=collaboration&paquet=paquet&constat=constat");
     await page.locator('[data-revue-constat="constat"]:focus').waitFor();
+    await page.locator("[data-revue-detail] .revue-commande").first().click();
+    const saisies=[["#revue-inv-email","essai@example.invalid"],["#revue-note-interne","Note locale"],["#revue-rep-constat","Réponse locale"]];
+    for(const [champ,texte] of saisies)await page.locator(champ).fill(texte);
+    const envoi=page.locator("[data-revue-constat=constat] button[type=submit]");
+    for(const horsLigne of [true,false]){
+      await page.context().setOffline(horsLigne);
+      await page.locator("[data-revue-constat=constat] button[type=submit]"+(horsLigne?":disabled":":enabled")).waitFor();
+      assert.equal(await envoi.isDisabled(),horsLigne);
+      for(const [champ,texte] of saisies)assert.equal(await page.locator(champ).inputValue(),texte);
+    }
     const cache=await page.evaluate(()=>window.cache());
     assert.match(cache,/revues-equipe/);
     assert.doesNotMatch(cache,/revue-equipe|Secret|Essai privé/);
