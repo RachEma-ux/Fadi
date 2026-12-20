@@ -15,6 +15,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 - **Livré en patch, non fusionné.** [Cartographie A15.0](A15-AGENT-SPATIAL.md) et [table](A15-CARTOGRAPHIE.tsv) : 14 outils MCP (9 Planche, 5 Studio) classés par niveau, aucun outil d'agent n'écrit. Les trois preuves du concept V3 (ext. 12 : traçabilité, prévisualisation, refus) sont présentes sur les deux serveurs ; aucun outil n'atteint le noyau 3D (manques M1 à M5). Garde `a15-cartographie.test.mjs` dans `test:scripts`. Vitest ciblés 65 + 15 + 23 verts ; suites API sur base et recettes Chromium non jouées. A15.1 attend les décisions listées.
 
+## A9, visionneuse Planche : garder (20.12.2026)
+
+- **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
+
 ## G17, diagramme multicouche des Études (20.12.2026)
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
