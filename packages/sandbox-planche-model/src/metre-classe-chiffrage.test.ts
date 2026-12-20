@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import { affectationsMetreClasse, chiffrer, lignesChiffrables, type PrixChiffrage } from "./chiffrage.js";
 import { coutVarianteChiffrage, csvChiffragePublication } from "./chiffrage-sorties.js";
-import { ajouterRectangle, copier, echelle, grouper, inverserFace, modeleVide, pousserTirer, transformer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, copier, echelle, effacerEntites, grouper, inverserFace, modeleVide, pousserTirer, rendreUnique, transformer, type Modele } from "./geometrie-libre.js";
 import { calculerMetreClasse, ecrireClassementMetre, type UniteMetreClasse } from "./metre-classe.js";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { poserMurs } from "./murs.js";
 import { v3 } from "./vecteur.js";
 
@@ -120,4 +121,81 @@ it("écarte un volume incohérent après une inversion de face, sans prendre 1 m
       { quantite: null, montant: null, motifsQuantite: ["orientation-incoherente"] },
     ] });
   }
+});
+
+it.each([false, true])("F11.4-R2 : la provenance du mur survit à suppression, unicité et relecture (couches=%s)", couches => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    ...(couches ? { couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }] } : {}),
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const original = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const auMoins = copier(r.modele, [original], v3(8, 0, 0)).modele;
+  const alias = Object.keys(auMoins.racine.occurrences).find(x => x !== original)!;
+  const sansMarque = lireModelePlanche(JSON.parse(JSON.stringify({ ...auMoins,
+    definitions: Object.fromEntries(Object.entries(auMoins.definitions).map(([id, { provenanceMetre: _ancien, ...d }]) => [id, d])),
+  })))!;
+  // Courant et ancien, avec un alias déjà posé avant mise à jour : ni le chemin ni le prix ne changent.
+  for (const depart of [auMoins, sansMarque]) {
+    const classe = classerPourChiffrage(depart, [alias], "m²");
+    for (const operation of [
+      (m: Modele) => effacerEntites(m, [original]).modele,
+      (m: Modele) => rendreUnique(m, alias).modele,
+      (m: Modele) => rendreUnique(m, original).modele,
+      (m: Modele) => effacerEntites(rendreUnique(m, alias).modele, [original]).modele,
+    ]) {
+      const modifie = operation(classe);
+      const revision = lireModelePlanche(JSON.parse(JSON.stringify(modifie)))!;
+      expect(revision).not.toBeNull();
+      const def = revision.definitions[revision.racine.occurrences[alias]!.definition]!;
+      expect(def.provenanceMetre).toBe("mur");
+      const delta = differencePlanche(classe, revision)!;
+      const rejoue = appliquerDeltaPlanche(classe, JSON.parse(JSON.stringify(delta)));
+      // Le contrat JSON ne distingue pas 0 et -0 ; relire aussi le modèle obtenu par le delta.
+      expect(lireModelePlanche(JSON.parse(JSON.stringify(rejoue)))).toEqual(revision);
+      const chiffrage = devisDuTemoin(revision, "m²");
+      expect(chiffrage).toMatchObject({ evalues: 0, total: null, postes: [
+        { quantite: null, montant: null, motifsQuantite: ["surface-mur-non-qualifiee"] },
+      ] });
+    }
+  }
+});
+
+function deuxCoques(ha: number, hb: number, inverser: "aucune" | "seconde" | "deux", imbriquees = false) {
+  function cube(m: Modele, origine: ReturnType<typeof v3>, cote: number, haut: number) {
+    const r = ajouterRectangle(m, origine, v3(cote, 0, 0), v3(0, cote, 0)).modele;
+    const id = Object.keys(r.racine.faces).find(f => !m.racine.faces[f])!;
+    const resultat = pousserTirer(r, id, haut).modele;
+    return { modele: resultat, faces: Object.keys(resultat.racine.faces).filter(f => !m.racine.faces[f]) };
+  }
+  const a = cube(modeleVide(), v3(0, 0, 0), 1, ha);
+  const b = cube(a.modele, imbriquees ? v3(.25, .25, .25) : v3(4, 0, 0), imbriquees ? .5 : 1, hb);
+  expect(a.faces).toHaveLength(6);
+  expect(b.faces).toHaveLength(6);
+  let modele = b.modele;
+  for (const f of inverser === "deux" ? [...a.faces, ...b.faces] : inverser === "seconde" ? b.faces : []) {
+    modele = inverserFace(modele, f).modele;
+  }
+  const groupe = grouper(modele, [...a.faces, ...b.faces], { nom: "Deux coques d'un même contexte" });
+  return classerPourChiffrage(groupe.modele, [groupe.occurrence], "m³");
+}
+
+it("F11.4-R2 : aucune annulation de coques, même avec volumes inégaux ; positifs disjoints cohérents", () => {
+  for (const [a, b] of [[3, 3], [1, 2]] as const) {
+    for (const positif of ["aucune", "deux"] as const) {
+      const r = devisDuTemoin(deuxCoques(a, b, positif), "m³");
+      expect(r.evalues).toBe(1);
+      expect(Number(r.total)).toBeCloseTo(10 * (a + b), 9);
+    }
+    const opposees = lireModelePlanche(JSON.parse(JSON.stringify(deuxCoques(a, b, "seconde"))))!;
+    expect(devisDuTemoin(opposees, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
+      { quantite: null, montant: null, motifsQuantite: ["relation-coques-non-qualifiee"] },
+    ] });
+  }
+});
+
+it("F11.4-R2 : ne tranche pas entre inclusion, cavité ou superposition non attestée", () => {
+  const contexte = deuxCoques(3, .5, "aucune", true);
+  expect(devisDuTemoin(contexte, "m³")).toMatchObject({ evalues: 0, total: null, postes: [
+    { quantite: null, montant: null, motifsQuantite: ["relation-coques-non-qualifiee"] },
+  ] });
 });

@@ -5,7 +5,8 @@ const citer = (v: string) => `"${v.replace(/"/g, '""')}"`;
 const quantite = (v: string | null) => v?.replace(".", ",") ?? "";
 const motif = { "non-solide": "Volume : support non solide", chevauchement: "Chevauchement parent-enfant", "grandeur-absente": "Grandeur absente",
   "surface-mur-non-qualifiee": "Surface de mur non qualifiée",
-  "orientation-incoherente": "Volume : orientation des faces incohérente" } as const;
+  "orientation-incoherente": "Volume : orientation des faces incohérente",
+  "relation-coques-non-qualifiee": "Volume : relation entre les coques non qualifiée" } as const;
 
 export function csvMetreClasse(r: Extract<RapportMetreClasse, { ok: true }>): string {
   const lignes: string[][] = [["Type", "Lot", "Code ouvrage", "Libellé", "Unité", "Quantité", "Objets", "Évalués", "État", "Motif"]];

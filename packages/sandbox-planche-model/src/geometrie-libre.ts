@@ -208,6 +208,8 @@ export type DonneesExtensions = Readonly<Record<string, Readonly<Record<string, 
 
 export interface MetadonneesDefinition {
   readonly description?: string;
+  /** Provenance native du support : ces faces ne constituent pas une surface contractuelle de mur. */
+  readonly provenanceMetre?: "mur";
   /** (Protocole des extensions, lot 5) Données attachées au composant par les extensions. */
   readonly donnees?: DonneesExtensions;
   readonly collerA?: "aucun" | "tout" | "horizontal" | "vertical" | "incline";
@@ -814,7 +816,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications", "calepinage"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications", "calepinage", "provenanceMetre"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -866,6 +868,36 @@ class Travail {
       const contenu = versCtx(d.contenu);
       this.origines.set(contenu, d.contenu);
       this.definitions.set(d.id, { id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
+    }
+    // Un document antérieur ne portait le mur que dans ses annotations. Attester sa provenance
+    // avant toute opération susceptible de détacher, supprimer ou rendre unique l'original.
+    this.conserverProvenanceMurs();
+  }
+
+  private conserverProvenanceMurs(): void {
+    const manquants = new Set(Object.values(this.annotations.murs).map(m => m.occurrence));
+    const pile: Id[] = [];
+    const reperer = (c: Ctx) => {
+      for (const o of c.occurrences.values()) if (manquants.delete(o.id)) {
+        if (this.definitions.get(o.definition)?.provenanceMetre !== "mur") pile.push(o.definition);
+        if (!manquants.size) break;
+      }
+    };
+    if (!manquants.size) return;
+    reperer(this.racine);
+    for (const d of this.definitions.values()) {
+      if (!manquants.size) break;
+      reperer(d.contenu);
+    }
+    const vus = new Set<Id>();
+    while (pile.length) {
+      const id = pile.pop()!;
+      if (vus.has(id)) continue;
+      vus.add(id);
+      const d = this.definitions.get(id);
+      if (!d) continue;
+      this.definitions.set(id, { ...d, provenanceMetre: "mur" });
+      for (const o of d.contenu.occurrences.values()) pile.push(o.definition);
     }
   }
 
@@ -4627,12 +4659,12 @@ export function entitesConnectees(m: Modele, id: Id, o: OptionsContexte = {}): I
  * l'origine du contexte `o.dans`. Elle n'est jamais purgée tant qu'elle a une occurrence (seules les définitions sans
  * occurrence le sont, `Travail.fermer`).
  */
-export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: GenreDefinition; readonly nom?: string; readonly description?: string } = {}): ResultatGroupe {
+export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: GenreDefinition; readonly nom?: string; readonly description?: string; readonly provenanceMetre?: "mur" } = {}): ResultatGroupe {
   const r = operer(m, o.dans, (t, c) => {
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : {}) });
     const occ = t.id("o");
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
     return { occ, def };

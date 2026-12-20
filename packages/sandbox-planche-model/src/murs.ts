@@ -514,7 +514,7 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
 
 /** Trace des boucles dans un groupe vide (créé dans `parent`, sinon à la racine) et extrude chaque face de la hauteur. */
 function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: boolean, hauteur: number, nom: string, parent?: Id): { modele: Modele; occurrence: Id } {
-  const g = grouperVide(m, { nom, ...(parent ? { dans: parent } : {}) });
+  const g = grouperVide(m, { nom, provenanceMetre: "mur", ...(parent ? { dans: parent } : {}) });
   let modele = g.modele;
   const occ = g.occurrence;
   // Segments de chaque boucle, dans le groupe : les faces (et le trou d'un mur fermé) naissent de la fermeture.
@@ -543,7 +543,7 @@ function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: bool
  */
 function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: readonly CoucheMur[]): { modele: Modele; occurrence: Id; couches: Id[] } {
   if (!couches?.length || emp.couches.length !== couches.length) return { ...extruder(m, emp.boucles, emp.anneau, hauteur, "Mur"), couches: [] };
-  const g = grouperVide(m, { nom: "Mur" });
+  const g = grouperVide(m, { nom: "Mur", provenanceMetre: "mur" });
   let modele = g.modele;
   const ids: Id[] = [];
   for (const [k, c] of couches.entries()) {
