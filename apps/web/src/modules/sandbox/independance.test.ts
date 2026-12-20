@@ -39,6 +39,11 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         expect(i, f).not.toMatch(/modules\/(atelier|studio)|@parcours\/atelier-model|@parcours\/planche-model|lib\/api(\/|$)|\/api"/);
         // Hors du dossier, seules les bibliothèques générales de l'application sont admises.
         const c = cible(f, i);
+        // A10 : même entrée de relief et même panneau de lecture dans les deux scènes. Aucun client HTTP.
+        if (f === join(RACINE, "planche", "Planche.tsx")
+          && (c === "lib/contrats-projet/terrain-scene-a10" || c === "components/terrain-a10/PanneauRelief")) continue;
+        if (f === join(RACINE, "planche", "vue-planche.ts")
+          && (c === "lib/moteur-3d/calque-relief" || c === "lib/moteur-3d/terrain-multiechelle")) continue;
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
         // ADR-MOTEUR3D-02, A6 : le lecteur autonome n'emporte que la scène commune et WebGL2.
         if (f === join(RACINE, "planche", "lecteur-presentation.tsx")

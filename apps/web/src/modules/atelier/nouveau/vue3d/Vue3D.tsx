@@ -8,6 +8,7 @@ import type { Vector3 } from "three";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planches as planchesDe, CLASSES, areteLaPlusProche, etendueDalle, etendueMur, importerBcf, lireZip, maillageObjet, normaleExterieure, pousserArete, vues3D, type Commande, type ModeleAtelier, type OccurrenceQuelconque } from "@parcours/atelier-model";
 import { maillagesPlanche } from "@parcours/planche-model";
+import type { TuileTerrainMaillee } from "../../../../lib/moteur-3d/terrain-multiechelle";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { type MaillagePlanche3D, Scene3D, type OptionsScene, type Presentation, type VueTechnique } from "./scene3d";
 
@@ -15,6 +16,7 @@ export interface PropsVue3D {
   etat: ModeleAtelier;
   ui: EtatUi;
   readOnly: boolean;
+  relief?: readonly TuileTerrainMaillee[] | null;
   onCommandes: (commandes: Commande[], label: string) => void;
   /** Références externes : traits dans le repère du projet, par niveau (DA-05-11). */
   externes?: readonly { niveauId: string; traits: readonly { a: { x: number; y: number }; b: { x: number; y: number } }[]; decalage?: number }[];
@@ -130,7 +132,7 @@ function avecValeur(o: OccurrenceQuelconque, cle: "hauteur" | "epaisseur", v: nu
 
 const SANS_EXTERNES: NonNullable<PropsVue3D["externes"]> = [];
 
-export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNES }: PropsVue3D) {
+export function Vue3D({ etat, ui, readOnly, onCommandes, relief = null, externes = SANS_EXTERNES }: PropsVue3D) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const conteneur = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<Scene3D | null>(null);
@@ -257,6 +259,10 @@ export function Vue3D({ etat, ui, readOnly, onCommandes, externes = SANS_EXTERNE
   useEffect(() => {
     if (pret) sceneRef.current?.majOmbres(ui.ombres);
   }, [ui.ombres, pret]);
+
+  useEffect(() => {
+    if (pret) sceneRef.current?.poserRelief(relief);
+  }, [relief, pret]);
 
   useEffect(() => {
     if (pret) sceneRef.current?.majExternes(externes);

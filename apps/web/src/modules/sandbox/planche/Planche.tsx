@@ -1024,6 +1024,8 @@ import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerot
 import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type ReglagesMetre, SectionParametres, SectionRemiseEchelle, SectionUnites, lireNombre, resultatRepartition } from "./panneau-accrochage";
 import { scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
+import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
+import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1192,6 +1194,8 @@ const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown
 
 export interface PropsPlanche {
   readonly compteImagesBlender?: string | null;
+  /** Terrain qualifié pour la révision et l’emplacement courants. */
+  readonly terrainA10?: TerrainSceneA10;
   /** Lecture seule (jamais en Sandbox : la Planche y est entièrement à soi). */
   readOnly?: boolean;
 }
@@ -1323,7 +1327,7 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
 
-export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null }: PropsPlanche) {
+export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
   const [consultation, setConsultation] = useState<{ readonly jalon: Jalon | null; readonly retour: Historique | null } | null>(null);
@@ -5628,6 +5632,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacement: Emplacement | null = annotationsDe(hist.present.modele.annotations).reglages?.emplacement ?? null;
   // L'emplacement ne pilote les ombres que si son extension est active ; la réactiver réapplique latitude et nord.
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
+  const terrainScene = (consultation?.jalon ? undefined : terrainA10) ?? terrainSceneSansRecu(emplacement !== null);
+  const reliefA10 = terrainScene.tuiles;
+  useEffect(() => {
+    vueRef.current?.poserRelief(reliefA10);
+  }, [reliefA10, envoyer, rafraichir, setTexte]);
   const [noteEmplacement, setNoteEmplacement] = useState<string | null>(null);
   // --- Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50) ---------------
   // Réglages et lecture : état d'interface ; le terrain posé (un pas) garde sa source sur son groupe verrouillé.
@@ -18029,7 +18038,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
             {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
-            <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t(`panneau.${panneau}` as "panneau.info-entite") })}><IconeSandbox nom="fermer" /></button>
+            <button type="button" className="canevas-fermer" onClick={() => {
+              setPanneau(null);
+              if (panneau === "affichage") racineRef.current?.querySelector<HTMLButtonElement>('[data-planche-panneau-icone="affichage"]')?.focus({ preventScroll: true });
+            }} aria-label={t("panneau.fermer", { titre: t(`panneau.${panneau}` as "panneau.info-entite") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
@@ -19593,13 +19605,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "affichage" && (
-              <PanneauAffichage
-                options={options}
-                onOptions={majOptions}
-                onReafficher={reafficher}
-                onSupprimerGuides={() => operer(t("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
-                lecture={readOnly}
-              />
+              <>
+                <PanneauAffichage
+                  options={options}
+                  onOptions={majOptions}
+                  onReafficher={reafficher}
+                  onSupprimerGuides={() => operer(t("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
+                  lecture={readOnly}
+                />
+                <PanneauRelief terrain={terrainScene} />
+              </>
             )}
             {panneau === "scenes" && (
               <SectionScenesL4

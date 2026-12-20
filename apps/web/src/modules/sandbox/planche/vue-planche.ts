@@ -15,6 +15,8 @@ import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtre
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
+import { CalqueRelief } from "../../../lib/moteur-3d/calque-relief";
+import type { TuileTerrainMaillee } from "../../../lib/moteur-3d/terrain-multiechelle";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
@@ -412,6 +414,7 @@ export class VuePlanche {
   private readonly contourDepart: SVGRectElement;
   private readonly moteur: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly relief = new CalqueRelief(this.scene);
   private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, 0.02, 20000);
   /**
    * Cas 2, lot 8 (n° 12) : projection parallèle exacte. La caméra perspective reste le pilote (orbite, zoom, scènes,
@@ -1072,6 +1075,7 @@ export class VuePlanche {
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
     this.viderPoche();
+    this.relief.liberer();
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();
@@ -1169,6 +1173,10 @@ export class VuePlanche {
       this.groupeTerrain.add(pts);
     }
     this.rendre();
+  }
+
+  poserRelief(tuiles: readonly TuileTerrainMaillee[] | null): void {
+    if (this.relief.poser(tuiles)) this.rendre();
   }
 
   /** Emprise affichée (recette) : dimensions, ou `null`. */

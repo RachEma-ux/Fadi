@@ -5,6 +5,7 @@ import type { DemandeWorker, ReponseWorker } from "../calcul/hote-worker";
 import { brancher, type PorteeWorker } from "../calcul/protocole-worker";
 import { FORMAT_K1, UNITES_K1, type ContratK1 } from "./contrat-geodata-k1";
 import { HoteTuilageK1, type DemandeTuilageK1, type OptionsTuilageK1 } from "./tuilage-k1";
+import { preparerTerrainSceneA10, terrainSceneSansRecu } from "./terrain-scene-a10";
 import { TRAITEMENTS_TUILAGE_K1, type RecuTerrainNumeriqueK1 } from "./tuilage-k1-traitements";
 
 class FilTemoin {
@@ -175,6 +176,51 @@ describe("A10 · hôte B2 du tuilage K1", () => {
       arret.abort();
       expect(await annulee).toEqual(nonEvalue("annulee"));
       expect(fils[1]?.ferme).toBe(true);
+    } finally {
+      hote.arreter();
+    }
+  });
+});
+
+describe("A10 · entrée de relief commune", () => {
+  it("distingue le site absent de la version non attestée et ne prépare aucun relief dans ces états", async () => {
+    expect(terrainSceneSansRecu(false)).toEqual({ etat: "site-non-renseigne", tuiles: null, positionnement: null });
+    const { requete } = dossier();
+    const { hote, fils } = banc();
+    const r = await preparerTerrainSceneA10(hote, requete, { domaineQualifie: null }, null);
+    expect(r.etat).toBe("version-numerique-non-attestee");
+    expect(r.tuiles).toBe(null);
+    expect(fils).toHaveLength(0);
+  });
+
+  it("relie l'état indisponible à l'absence du terrain dans K1", async () => {
+    const { requete } = dossier();
+    const { hote, fils } = banc();
+    const contrat = { ...(requete.contrat as ContratK1), terrain: null };
+    const r = await preparerTerrainSceneA10(hote, { ...requete, contrat }, { domaineQualifie: null }, null);
+    if (r.etat !== "relief-indisponible") throw new Error(r.etat);
+    expect(r.motif).toBe("terrain-absent");
+    expect(r.tuiles).toBe(null);
+    expect(fils).toHaveLength(0);
+  });
+
+  it("conserve le tuilage attesté et refuse des métadonnées d'une autre version", async () => {
+    const { requete, recu } = dossier();
+    const { hote, fils } = banc(lireTemoin);
+    try {
+      const qualification = {
+        empreinteSite: recu.empreinteSite, versionId: recu.versionId, empreinteVersion: recu.empreinteVersion,
+        source: "Terrain témoin", couverture: null, pasNatifMetres: null, precisionMetres: null, attribution: null,
+      };
+      for (const preuve of [qualification, { ...qualification, versionId: "autre" }]) {
+        const attente = preparerTerrainSceneA10(hote, requete, { domaineQualifie: null }, preuve);
+        await fils[0]!.traiter();
+        const r = await attente;
+        if (r.etat !== "evalue") throw new Error(r.etat);
+        expect(r.tuiles[0]?.indices.length).toBeGreaterThan(0);
+        expect(r.qualification).toEqual(preuve === qualification ? qualification : null);
+        expect(r.positionnement?.etat).toBe("non-evalue");
+      }
     } finally {
       hote.arreter();
     }
