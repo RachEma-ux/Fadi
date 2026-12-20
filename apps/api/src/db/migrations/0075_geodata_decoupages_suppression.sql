@@ -1,4 +1,4 @@
--- GDE-L02-R. Seules les cascades depuis les deux parents sont admises.
+-- GDE-L02-R (migration 0075). Seules les cascades depuis les deux parents sont admises.
 CREATE FUNCTION geodata_decoupage_garder_suppression() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
