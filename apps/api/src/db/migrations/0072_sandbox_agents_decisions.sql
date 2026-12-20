@@ -1,4 +1,4 @@
--- F23. La demande d'origine est conservée, même si la première décision est un refus.
+-- C5 groupe 3b (F23) : décisions de revue des propositions d’agents. La demande d'origine est conservée, même si la première décision est un refus.
 CREATE TABLE sandbox_agents_fractionnements (
   id uuid PRIMARY KEY,
   proprietaire_id text NOT NULL,
