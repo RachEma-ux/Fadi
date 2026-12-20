@@ -312,10 +312,12 @@ export interface ComposantAgenceDefinition {
   readonly texte: string;
 }
 
-/** Option montrée à l'utilisateur pour un paramètre : zone de texte, ou liste quand `choix` est donné. */
+export interface PlageOptionDynamique { readonly minimum:number; readonly maximum:number; readonly pas:number }
+/** Option montrée à l'utilisateur : texte, liste de choix ou curseur borné numérique. */
 export interface OptionDynamique {
   readonly libelle: string;
   readonly choix?: readonly { readonly libelle: string; readonly valeur: string }[];
+  readonly plage?: PlageOptionDynamique;
 }
 /** Paramètre d'un composant dynamique : un nom, une valeur ou une formule (« =… »), exposé ou non comme option. */
 export interface ParametreDynamique {

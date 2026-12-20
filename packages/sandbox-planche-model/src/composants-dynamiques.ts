@@ -18,7 +18,7 @@
  */
 import { annotationsDe } from "./annotations.js";
 import { saisieDuProjet } from "./saisie-projet.js";
-import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type RegleDynamique, appliquer } from "./geometrie-libre.js";
+import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type PlageOptionDynamique, type RegleDynamique, appliquer } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
 export type ValeurDynamique = number | string;
@@ -47,6 +47,7 @@ export const MESSAGES_ERREUR_DYNAMIQUE = {
   logarithme: "Logarithme d'un nombre négatif ou nul.",
   choose: "CHOOSE : rang hors de la liste.",
   option: "{fonction} : « {nom} » n'est pas un paramètre à liste.",
+  "option-hors-plage": "« {nom} » : la valeur doit être comprise entre {min} et {max}, par pas de {pas}.",
   "option-groupe": "« {valeur} » n’est pas un choix commun pour « {nom} ».",
   incomplete: "Formule incomplète.",
   parenthese: "Parenthèse non fermée.",
@@ -353,6 +354,28 @@ const RESERVES: ReadonlySet<string> = new Set(["copy", "parent", ...Object.keys(
 /** Nom de paramètre admis : commence par une lettre, sans espace (règle de SketchUp), ni mot réservé. */
 export const nomParametreValide = (nom: string): boolean => NOM_PARAMETRE.test(nom) && !RESERVES.has(nom.toLowerCase());
 
+export function estPlageOptionDynamique(x:unknown):x is PlageOptionDynamique {
+  if(typeof x!=="object"||x===null||Array.isArray(x))return false;
+  const {minimum,maximum,pas}=x as Partial<PlageOptionDynamique>;
+  return typeof minimum==="number"&&typeof maximum==="number"&&typeof pas==="number"
+    &&Number.isFinite(minimum)&&Number.isFinite(maximum)&&Number.isFinite(pas)
+    &&maximum>minimum&&pas>0&&pas<=maximum-minimum&&Number.isFinite((maximum-minimum)/pas)
+    &&Number.isSafeInteger(Math.floor((maximum-minimum)/pas));
+}
+
+export function positionOptionDynamique(v:number,p:PlageOptionDynamique):number|null {
+  if(!Number.isFinite(v)||!estPlageOptionDynamique(p))return null;
+  const u=(v-p.minimum)/p.pas,k=Math.round(u);
+  const precis=Math.min(1e-6,8*Number.EPSILON*Math.max(1,Math.abs(u)));
+  if(k<0||!Number.isSafeInteger(k)||Math.abs(u-k)>precis||v>p.maximum+p.pas*precis)return null;
+  return k;
+}
+function verifierPlageOption(p:ParametreDynamique,v:ValeurDynamique):void {
+  const plage=p.option?.plage;
+  if(plage&&(typeof v!=="number"||positionOptionDynamique(v,plage)===null))refus("option-hors-plage",{
+    nom:p.nom,min:String(plage.minimum),max:String(plage.maximum),pas:String(plage.pas),
+  });
+}
 /** Évalue tous les paramètres (dans l'ordre de leurs dépendances) ; une boucle ou une erreur est rapportée, jamais devinée. */
 export function evaluerParametres(dyn: ComposantDynamique, contexte: ContexteFormule = {}): { readonly env: EnvironnementFormule; readonly valeurs: Readonly<Record<string, ValeurDynamique>>; readonly erreurs: ErreurDynamique[] } {
   const parNom = new Map(dyn.parametres.map((p) => [p.nom.toLowerCase(), p]));
@@ -375,6 +398,7 @@ export function evaluerParametres(dyn: ComposantDynamique, contexte: ContexteFor
     enCours.add(cle);
     try {
       const v = evaluerSaisie(p.valeur, { valeur, option, projet });
+      verifierPlageOption(p,v);
       connues.set(cle, v);
       return v;
     } finally {
@@ -658,14 +682,21 @@ export function definirDynamique(m: Modele, definition: Id, dyn: ComposantDynami
   if (!estComposantDynamique(dyn)) return { modele: m, erreurs: [erreur(def.nom, "limites")] };
   const copies = def.dynamique?.copies;
   const pose = { ...m, definitions: { ...m.definitions, [definition]: { ...def, dynamique: copies && !dyn.copies ? { ...dyn, copies } : dyn } } };
-  return redessinerDynamique(pose, definition);
+  const r=redessinerDynamique(pose, definition);
+  return r.erreurs.some(e=>e.cle==="option-hors-plage")?{modele:m,erreurs:r.erreurs}:r;
 }
 
 /** Change la valeur d'un paramètre (une option choisie par l'utilisateur), puis redessine. */
 export function definirParametre(m: Modele, definition: Id, nom: string, valeur: string): ResultatDynamique {
   const dyn = m.definitions[definition]?.dynamique;
   if (!dyn) return { modele: m, erreurs: [erreur(nom, "pas-dynamique")] };
-  return definirDynamique(m, definition, { ...dyn, parametres: dyn.parametres.map((p): ParametreDynamique => (p.nom === nom ? { ...p, valeur } : p)) });
+  const prochain={ ...dyn, parametres: dyn.parametres.map((p): ParametreDynamique => (p.nom === nom ? { ...p, valeur } : p)) };
+  const q=prochain.parametres.find(p=>p.nom===nom);
+  if(q?.option?.plage){
+    const essai=evaluerParametres(prochain,contexteFormule(m,definition));
+    if(essai.erreurs.length)return {modele:m,erreurs:essai.erreurs};
+  }
+  return definirDynamique(m, definition, prochain);
 }
 
 /**
@@ -690,6 +721,12 @@ export function definirParametreGroupe(m: Modele, definitions: readonly Id[], no
   const choix = choixOptionGroupe(presents.map(({ p }) => p));
   if (choix && !choix.some((c) => c.valeur === valeur)) {
     return { modele: m, erreurs: [erreur(nom, "option-groupe", { nom, valeur })], modifies: [] };
+  }
+  for(const {d,p} of presents)if(p.option?.plage){
+    const dyn=m.definitions[d]!.dynamique!;
+    const candidat={...dyn,parametres:dyn.parametres.map(q=>q.nom===p.nom?{...q,valeur}:q)};
+    const r=evaluerParametres(candidat,contexteFormule(m,d));
+    if(r.erreurs.length)return {modele:m,erreurs:r.erreurs,modifies:[]};
   }
   let modele = m;
   const erreurs: ErreurDynamique[] = [];
@@ -851,6 +888,7 @@ export function estComposantDynamique(v: unknown): v is ComposantDynamique {
     const o = p["option"];
     if (o === undefined) continue;
     if (!objet(o) || !court(o["libelle"], 80)) return false;
+    if(o["plage"]!==undefined&&(o["choix"]!==undefined||!estPlageOptionDynamique(o["plage"])))return false;
     if (o["choix"] !== undefined && !(Array.isArray(o["choix"]) && o["choix"].length <= 50 && o["choix"].every((c) => objet(c) && court(c["libelle"], 80) && court(c["valeur"], 200)))) return false;
   }
   for (const r of v["regles"]) if (!objet(r) || !court(r["objet"], 64) || !(ATTRIBUTS_DYNAMIQUES as readonly unknown[]).includes(r["attribut"]) || !court(r["formule"])) return false;
