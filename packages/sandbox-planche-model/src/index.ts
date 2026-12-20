@@ -86,6 +86,7 @@ export * from "./operations-rejouables.js";
 export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
+export * from "./impression-3d.js";
 export * from "./echanges.js";
 export * from "./echanges-gltf.js";
 export * from "./echanges-ifc.js";
@@ -213,6 +214,8 @@ export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
+export * from "./deplier-native.js";
+export type { FormeLanguette, ReglageLanguette } from "./deplier-languettes.js";
 
 export * from "./gltf-lot.js";
 export * from "./recadrer-nuage.js";

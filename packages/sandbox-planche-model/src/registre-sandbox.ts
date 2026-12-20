@@ -413,6 +413,8 @@ const commandes: EntreeSandbox[] = [
   c("preparer-fond-dao", "controle", "vector-triangle", "Ctrl+Maj+F5", "panneau-controle", true),
   // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
   c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
+  // F22, lot 2 : contrôler le périmètre avant impression 3D.
+  c("controle-impression-3d", "controle", "hexagon-3d", "Ctrl+Maj+Espace, Maj+I, Maj+D", "panneau-controle", true),
   // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
@@ -695,11 +697,14 @@ const commandes: EntreeSandbox[] = [
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
-  // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
-  // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
-  // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
+  // Extension « Fabrication » (F22) sous Échanges (Maj+I) : G met à plat, Maj+G exporte le gabarit (SVG, DXF), D déplie le volume.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
   c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
+  c("deplier", "fabrication", "fold-down", "Ctrl+Maj+Espace, Maj+I, D", "outils", true),
+  // F22.4 : chaque modification du patron est accessible dans Outils et depuis l’Info entité.
+  c("reunir-patron", "fabrication", "arrows-join-2", "Ctrl+Maj+Espace, Maj+I, U", "outils", true),
+  c("separer-patron", "fabrication", "page-break", "Ctrl+Maj+Espace, Maj+I, P", "outils", true),
+  c("editer-languette", "fabrication", "sticker-2", "Ctrl+Maj+Espace, Maj+I, F", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
