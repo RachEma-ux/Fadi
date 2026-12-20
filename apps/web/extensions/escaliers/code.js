@@ -960,8 +960,12 @@ async function etat() {
     pages: pages,
   };
 }
-async function rafraichir() {
-  await planche.panneau.envoyer(PANNEAU, await etat());
+async function rafraichir(actualisation) {
+  var depart = onglet;
+  var contenu = await etat();
+  if (depart !== onglet) return;
+  if (actualisation === true) contenu.actualisation = true;
+  await planche.panneau.envoyer(PANNEAU, contenu);
 }
 
 var retenirValeurs = function (d) {
@@ -1023,5 +1027,6 @@ commande("solutions", "solutions", null);
 commande("verifier-escalier", "verifier", function () { valeurs.vh = ""; valeurs.vg = ""; valeurs.vl = ""; valeurs.ve = ""; });
 commande("accessibilite", "accessibilite", declarerAccessibilite);
 commande("rouvrir-escalier", "rouvrir", function () { choisie = null; });
-planche.sur("modele.change", rafraichir);
-planche.sur("selection.change", rafraichir);
+function actualiserPanneau() { return rafraichir(true); }
+planche.sur("modele.change", actualiserPanneau);
+planche.sur("selection.change", actualiserPanneau);
