@@ -9,6 +9,7 @@ Mis à jour : 2026-12-06 (UTC).
 
 ## Faits vérifiés
 
+- **Design Source V4.2, SRC-4e (20 décembre 2026)** — **Blocage qualifié, documentation seule** : [fiche](source-v4/SRC-4E-BLOCAGE.md) du contrat surfacique du mode 3D de Source. Aucun changement de produit.
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.
   **Vérifié localement** : typecheck web et API, tests web GeoData 253/253, recettes `geodata-source-retenues`
