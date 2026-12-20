@@ -180,7 +180,7 @@ export interface ContexteDiagramme {
 
 export type ReouvertureDiagramme =
   | { etat: "invalide" }
-  | { etat: "indisponible"; actualisationVolontaire: boolean }
+  | { etat: "indisponible"; actualisationVolontaire: boolean; motif?: "preuve incohérente" }
   | { etat: "disponible"; definition: DefinitionDiagramme; referenceVerdict: string;
       empreinteEntrees: string; provenance: readonly (RefCoucheDiagramme & { attribution: string; licence: string })[] };
 
@@ -224,7 +224,8 @@ export function rouvrirDiagramme(v: unknown, contexte: ContexteDiagramme): Reouv
 
     // Une divergence de révision ne doit jamais court-circuiter le contrôle
     // des droits d'une autre source, même masquée, ou celui des artefacts.
-    let sourceModifiee = false;
+    const incoherente = { etat: "indisponible", motif: "preuve incohérente", actualisationVolontaire: false } as const;
+    let preuveIncoherente = false;
     const provenance = [];
     // CE-01 filtre les invisibles. Vérifier ici la composition complète, même
     // si la présentation masque une couche ou si elle ne participe pas au calcul.
@@ -237,8 +238,8 @@ export function rouvrirDiagramme(v: unknown, contexte: ContexteDiagramme): Reouv
       if (!verifierUsage(droits, "consultation").ok || !verifierUsage(droits, usage).ok ||
           !c.attribution.trim() || !c.licence.trim()) return indisponible();
       const courante = source.safeParse(c.source);
-      if (!courante.success) return indisponible();
-      if (canonique(courante.data) !== canonique(s)) sourceModifiee = true;
+      // À version figée, même une différence d’empreinte invalide la preuve.
+      if (!courante.success || canonique(courante.data) !== canonique(s)) preuveIncoherente = true;
       provenance.push({ coucheId: c.coucheId, versionId: c.versionId, attribution: c.attribution, licence: c.licence });
     }
     for (const r of d.resultats) {
@@ -246,17 +247,27 @@ export function rouvrirDiagramme(v: unknown, contexte: ContexteDiagramme): Reouv
       if (preuves.length !== 1 || canonique(preuves[0]) !== canonique(r)) return indisponible();
     }
 
-    const origine = validerComposition(contexte.composition);
-    if (sourceModifiee || canonique(contexte.demande) !== canonique(d.demande) ||
-        canonique(contexte.gabarit) !== canonique(d.gabarit) || !origine.ok ||
-        origine.composition.couches.length !== d.sources.length ||
-        d.sources.some(s => !origine.composition.couches.some(c =>
-          c.coucheId === s.coucheId && c.versionId === s.versionId))) return indisponible(true);
-
+    if (preuveIncoherente) return incoherente;
     if (usage === "calcul" && d.disponibilite.etat !== "disponible") return indisponible();
     if (!reperesCompatibles(d, usage === "calcul" || d.resultats.length > 0)) return indisponible();
     const cle = contexte.empreinteEntrees(entreesCanoniquesDiagramme(d));
-    if (!empreinte.safeParse(cle).success || d.resultats.some(r => r.empreinteEntrees !== cle)) return indisponible();
+    if (!empreinte.safeParse(cle).success || d.resultats.some(r => r.empreinteEntrees !== cle)) return incoherente;
+
+    // Seules des références courantes valides, après vérification des anciennes
+    // entrées, permettent de proposer un nouveau brouillon.
+    const origine = validerComposition(contexte.composition);
+    const actuelle = demande.safeParse(contexte.demande);
+    if (!origine.ok || !actuelle.success || canonique(contexte.gabarit) !== canonique(d.gabarit)) return incoherente;
+    const { zone, composition, methode } = actuelle.data;
+    const ancienne = d.demande;
+    if (zone.zoneId !== ancienne.zone.zoneId || zone.crsSource !== ancienne.zone.crsSource ||
+        composition.carteId !== ancienne.composition.carteId || canonique(methode) !== canonique(ancienne.methode) ||
+        zone.revision < ancienne.zone.revision || composition.revision < ancienne.composition.revision) return incoherente;
+    if (composition.revision > ancienne.composition.revision) return indisponible(true);
+
+    const versions = new Map(origine.composition.couches.map(c => [c.coucheId, c.versionId]));
+    if (versions.size !== d.sources.length || d.sources.some(s => !versions.has(s.coucheId))) return incoherente;
+    if (zone.revision > ancienne.zone.revision || d.sources.some(s => versions.get(s.coucheId) !== s.versionId)) return indisponible(true);
     return { etat: "disponible", definition: d, referenceVerdict: verdict.reference, empreinteEntrees: cle, provenance };
   } catch {
     return indisponible();
