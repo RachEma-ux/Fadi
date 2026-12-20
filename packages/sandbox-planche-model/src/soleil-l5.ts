@@ -138,6 +138,8 @@ export interface MaillageMasques {
  * (balcon, avancée) ne masque que son intervalle : le soleil peut passer dessous.
  */
 export interface SilhouetteMasques {
+  /** Intersection verticale exacte, même sans tranche échantillonnée. */
+  readonly zenithMasque?: boolean;
   readonly pas: number;
   readonly hauteurs: readonly number[];
   readonly intervalles: readonly (readonly (readonly [number, number])[])[];
@@ -179,6 +181,7 @@ function surTriangle(q: Vec3, p: readonly number[], a: number, b: number, c: num
  */
 export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasques[], nord = 0, pas = PAS_SILHOUETTE): SilhouetteMasques {
   const n = Math.round(360 / pas);
+  let zenithMasque = false;
   const bruts: [number, number][][] = Array.from({ length: n }, () => []);
   const tranche = (azDessin: number) => Math.min(n - 1, Math.floor(modulo(azDessin - nord, 360) / pas));
   // Face où le point est posé (une fenêtre dans un mur) : elle ne se masque pas par ses arêtes mais par son plan, qui
@@ -244,6 +247,7 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
       }
       // Triangle au-dessus du point (auvent, plafond) : il couvre le zénith, son intérieur monte jusqu'à 90°.
       const zenith = dessus(point, p, ids[0], ids[1], ids[2]);
+      zenithMasque ||= zenith;
       for (const [k, [lo, hi]] of bornes) {
         const haut = zenith ? 90 : hi;
         if (haut > 0) bruts[k]!.push([Math.max(0, lo), haut]);
@@ -261,19 +265,27 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
     }
     return sortie;
   });
-  return { pas, hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
+  return { pas, zenithMasque, hauteurs: intervalles.map((l) => (l.length ? l[l.length - 1]![1] : 0)), intervalles };
 }
 
 /** La verticale du point traverse le triangle au-dessus de lui. */
 function dessus(q: Vec3, p: readonly number[], a: number, b: number, c: number): boolean {
-  const x1 = p[a]!, y1 = p[a + 1]!, x2 = p[b]!, y2 = p[b + 1]!, x3 = p[c]!, y3 = p[c + 1]!;
-  const d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
-  if (Math.abs(d) < 1e-12) return false;
-  const l1 = ((y2 - y3) * (q.x - x3) + (x3 - x2) * (q.y - y3)) / d;
-  const l2 = ((y3 - y1) * (q.x - x3) + (x1 - x3) * (q.y - y3)) / d;
-  const l3 = 1 - l1 - l2;
-  if (l1 < 0 || l2 < 0 || l3 < 0) return false;
-  return l1 * p[a + 2]! + l2 * p[b + 2]! + l3 * p[c + 2]! > q.z + ECART_POINT;
+  // Ordre canonique et trois aires orientées calculées séparément.
+  // Le poids d’un point sur une arête ne dépend pas de 1 - l1 - l2.
+  if (a > b) [a, b] = [b, a];
+  if (b > c) [b, c] = [c, b];
+  if (a > b) [a, b] = [b, a];
+  const aire = (i: number, j: number) => {
+    const u = (p[i]! - q.x) * (p[j + 1]! - q.y);
+    const v = (p[i + 1]! - q.y) * (p[j]! - q.x);
+    // Borne relative à l’arrondi des produits, sans marge en mètres.
+    return Math.abs(u - v) <= 4 * Number.EPSILON * (Math.abs(u) + Math.abs(v)) ? 0 : u - v;
+  };
+  const wa = aire(b, c), wb = aire(c, a), wc = aire(a, b);
+  if (Math.min(wa, wb, wc) < 0 && Math.max(wa, wb, wc) > 0) return false;
+  const total = wa + wb + wc;
+  if (total === 0) return false;
+  return (wa * (p[a + 2]! - q.z) + wb * (p[b + 2]! - q.z) + wc * (p[c + 2]! - q.z)) / total > ECART_POINT;
 }
 
 /** Hauteur du masque à un azimut vrai (contour : la plus haute hauteur couverte). */
@@ -282,7 +294,7 @@ export const hauteurMasque = (s: SilhouetteMasques, azimut: number): number => s
 /** Le soleil à (azimut vrai, hauteur) est-il caché ? Il l'est s'il tombe dans un intervalle couvert de sa tranche. */
 export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number): boolean {
   // À la verticale, toutes les tranches désignent le même rayon, même sur une arête.
-  if (hauteur === 90) return s.intervalles.some(tranche => tranche.some(([, hi]) => hi === 90));
+  if (hauteur === 90) return s.zenithMasque ?? s.intervalles.some(tranche => tranche.some(([, hi]) => hi === 90));
   const liste = s.intervalles[Math.min(s.intervalles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
   return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
 }

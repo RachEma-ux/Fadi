@@ -170,3 +170,25 @@ it("au zénith sur l’arête du plafond, la verticale ne dépend pas de l’azi
   for (const azimut of [0, 90, 180, 270]) expect(estMasque(bord, azimut, 90)).toBe(true);
   expect(estMasque(bord, 180, 89)).toBe(false);
 });
+
+describe("B9-f · intersection verticale", () => {
+  it("inclut le bord et exclut le point juste extérieur pour les six permutations", () => {
+    const positions = [0, 0, 3, 10, 0, 3, 0, 10, 3];
+    for (const triangles of [[0, 1, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0], [0, 2, 1], [1, 0, 2]]) {
+      for (const y of [0, -1e-12, 1e-12]) {
+        const s = silhouetteMasques({ x: 1, y, z: 0 }, [{ positions, triangles }]);
+        for (const azimut of [0, 90, 180, 270]) expect(estMasque(s, azimut, 90)).toBe(y >= 0);
+      }
+    }
+  });
+
+  it("conserve le petit plafond au zénith sans ajouter de tranche voisine", () => {
+    const positions = [-0.01, -0.01, 3, 0.01, -0.01, 3, 0, 0.01, 3];
+    const s = silhouetteMasques(point, [{ positions, triangles: [0, 1, 2] }]);
+    expect(s.intervalles.every(l => !l.length)).toBe(true);
+    for (const azimut of [0, 90, 180, 270]) {
+      expect(estMasque(s, azimut, 90)).toBe(true);
+      expect(estMasque(s, azimut, 89)).toBe(false);
+    }
+  });
+});
