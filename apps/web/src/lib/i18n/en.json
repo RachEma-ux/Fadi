@@ -36,6 +36,8 @@
 "Décision partielle non disponible côté serveur": "Partial decision unavailable on the server",
 "Accepter la sélection vérifiée": "Accept verified selection",
 "Refuser la sélection": "Reject selection",
+"Issue indéterminée. Le résultat de cette décision est indisponible. Vous pouvez le relire sans renvoyer la décision.": "Outcome undetermined. The result of this decision is unavailable. You can check again without resubmitting the decision.",
+"Relire la décision": "Check decision again",
 "Suivi de la remarque": "Comment tracking",
 "Remarque de la feuille": "Sheet comment",
 "Aucune remarque sélectionnée": "No comment selected",

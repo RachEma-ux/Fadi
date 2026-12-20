@@ -16,9 +16,16 @@ export interface PropsPropositionsAgents {
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;
 }
 export function PanneauPropositionsAgents({planche,verifier,surbrillance,selectionDisponible,appliquer,rejouer,reconcilier}:PropsPropositionsAgents){
-  const [reprise,garder]=useState<{proposition:PropositionAgentLue;action:ChoixC5}|null>(null);
+  // Chaque proposition garde sa propre intention de lecture, même si la liste
+  // actualisée ne la renvoie plus ou si une autre décision reste sans accusé.
+  const [reprises,modifierReprises]=useState<ReadonlyMap<string,{proposition:PropositionAgentLue;action:ChoixC5}>>(()=>new Map());
+  const garder=(proposition:PropositionAgentLue,action:ChoixC5)=>
+    modifierReprises(avant=>new Map(avant).set(proposition.id,{proposition,action}));
   const [recues,setListe]=useState<readonly PropositionAgentLue[]>([]);
-  const liste=reprise?[{...reprise.proposition,indeterminee:true as const},...recues.filter(x=>x.id!==reprise.proposition.id)]:recues;
+  const liste=[
+    ...Array.from(reprises.values(),r=>({...r.proposition,indeterminee:true as const})),
+    ...recues.filter(x=>!reprises.has(x.id)),
+  ];
   const [journal,setJournal]=useState<readonly JournalPropositionAgent[]>([]);
   const [choisie,setChoisie]=useState<string|null>(null);
   const [occupe,setOccupe]=useState(false);
@@ -33,7 +40,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
       try{
         const [l,j]=await Promise.all([apiAgentsPlanche.propositions(planche,c.signal),apiAgentsPlanche.journalPropositions(planche,c.signal)]);
         if(!c.signal.aborted){
-          setListe(l);setJournal(j);setChoisie(id=>id===reprise?.proposition.id||l.some(x=>x.id===id)?id:null);
+          setListe(l);setJournal(j);setChoisie(id=>id&&(reprises.has(id)||l.some(x=>x.id===id))?id:null);
         }
       }catch{if(!c.signal.aborted)setListe([]);}
       finally{occupe=false;}
@@ -41,12 +48,13 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     void charger();
     const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void charger();},8000);
     return ()=>{window.clearInterval(timer);c.abort();};
-  },[planche,tick,reprise]);
+  },[planche,tick,reprises]);
   const p=liste.find(x=>x.id===choisie);
+  const reprise=p&&reprises.get(p.id);
   // Issue indéterminée : la réconciliation ne dépend ni du dessin local ni de l'échéance (seul le serveur tranche).
   const raison=p&&!p.indeterminee?p.perimee?"perimee":verifier(p):null;
   const [selection,selectionner]=useState("");
-  const disponible=!reprise&&!!p&&!raison&&!p.indeterminee&&!!p.ensembles?.length&&!!selectionDisponible?.(p);
+  const disponible=!!p&&!raison&&!p.indeterminee&&!!p.ensembles?.length&&!!selectionDisponible?.(p);
   const restant=p?.ensembles?.map(e=>e.indice).join(",");
   const element=p?.ensembles?.find(e=>String(e.indice)===selection);
   const empreinte=p?.empreinte,id=p?.id;
@@ -63,9 +71,11 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     if(!p||enCours.current)return;
     enCours.current=true;setOccupe(true);setAvis(null);
     try{
-      if(reprise?.proposition.id===p.id){
+      if(reprise){
         const r=await appliquer(reprise.proposition,{...reprise.action,relire:true});
-        if(r!=="indeterminee"&&r!=="indisponible")garder(null);
+        if(r!=="indeterminee"&&r!=="indisponible")modifierReprises(avant=>{
+          const suite=new Map(avant);suite.delete(p.id);return suite;
+        });
         setAvis(r??(reprise.action.choix==="accepter"?"appliquee":"refusee"));
         return;
       }
@@ -79,11 +89,11 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     const action={choix,indice:element.indice,decision:crypto.randomUUID()};
     try{
       const refus=await appliquer(p,action);
-      if(refus==="indeterminee")garder({proposition:p,action});
+      if(refus==="indeterminee")garder(p,action);
       setAvis(refus??(choix==="accepter"?"appliquee":"refusee"));
       selectionner("");
     }catch(e){
-      if(e instanceof RefusAgents&&e.code==="indeterminee")garder({proposition:p,action});
+      if(e instanceof RefusAgents&&e.code==="indeterminee")garder(p,action);
       setAvis("indisponible");
     }
     finally{enCours.current=false;setOccupe(false);rafraichir(i=>i+1);}
@@ -133,13 +143,15 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
         <div key={k}><dt>{t(`planche.agents.proposition.${k}`)} : {p.bilan[k].length}</dt>
         <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!visible} key={id} onClick={()=>surbrillance(p,id)}>{id}</button>)}</dd></div>)}
       </dl>}
-      {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{t("planche.agents.proposition.etat.indeterminee")}</p>}
+      {p.indeterminee&&!raison&&<p role="status" data-planche-agent-proposition-indeterminee>{reprise
+        ?"Issue indéterminée. Le résultat de cette décision est indisponible. Vous pouvez le relire sans renvoyer la décision."
+        :t("planche.agents.proposition.etat.indeterminee")}</p>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
       {!p.indeterminee&&<button type="button" disabled={occupe||p.fractionnee} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>}
-      {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{t("planche.agents.proposition.reconcilier")}</button>:
+      {p.indeterminee?<button type="button" disabled={occupe} onClick={()=>void verifierIssue()} data-planche-agent-proposition-reconcilier>{reprise?"Relire la décision":t("planche.agents.proposition.reconcilier")}</button>:
       <button type="button" disabled={occupe||!!raison||p.fractionnee} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>}
     </article>}
-    {avis&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
+    {avis&&!(reprise&&avis==="indeterminee")&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=><details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
         <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>

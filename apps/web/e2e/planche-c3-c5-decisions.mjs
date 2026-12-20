@@ -44,7 +44,7 @@ const {outputFiles}=await build({
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
-    for(const [cas,dessin,version] of [["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
+    for(const [cas,dessin,version] of [["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
     const erreurs=[],ordres=[],lectures=[];
     let restants=[0,1],disponible=false;
@@ -57,17 +57,22 @@ try{
       if(req.method()==="POST"){
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
-          lectures.push(d);return lectures.length===1?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,...(cas==="journal"?{verdictSeul:true}:{modele:"applique",nom:"Essai"})}});
+          lectures.push(d);
+          if(cas==="409")return route.fulfill({status:409,json:{error:"indisponible"}});
+          return lectures.length===1?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:2,...(cas==="journal"?{verdictSeul:true}:{modele:"applique",nom:"Essai"})}});
         }
         ordres.push({path,d});
-        restants=restants.filter(i=>!d.indices.includes(i));
+        if(cas!=="409"||d.choix==="refuser")restants=restants.filter(i=>!d.indices.includes(i));
         return d.choix==="accepter"?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:1}});
       }
       const p={id:"essai",incarnation:"a",base:"initial",expiration:Date.now()+600000,empreinte:"a".repeat(64),nomJeton:"Essai",version:1,fractionnee:restants.length<2,
         demande:{versionBase:1,portee:{genre:"selection",ids:["f1","f2"]},proposition:{nom:"Déplacer",hypotheses:[]}},
         bilan:{crees:[],modifies:["f1","f2"],effaces:[]},
         ...(disponible?{ensembles:restants.map(indice=>({indice,elements:["f"+(indice+1)]}))}:{})};
-      return route.fulfill({json:{propositions:path.endsWith("/journal")||!restants.length?[]:[p]}});
+      const propositions=restants.length?[p]:[];
+      if(cas==="409"&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
+        ensembles:[{indice:0,elements:["f1"]},{indice:1,elements:["f2"]}],demande:{...p.demande,proposition:{...p.demande.proposition,nom:"Autre"}}});
+      return route.fulfill({json:{propositions:path.endsWith("/journal")?[]:propositions}});
     });
     const url="http://localhost/";
     const ouvrir=async suffixe=>{await page.goto(url+suffixe);await page.locator("[data-planche-agent-proposition]").click();};
@@ -90,6 +95,31 @@ try{
     await reprendre.waitFor();
     assert.equal(lectures.length,1);
     assert(await choix.isDisabled());
+    if(cas==="409"){
+      const motif=page.locator("[data-planche-agent-proposition-indeterminee]");
+      for(let n=2;n<=3;n++){
+        const reponse=page.waitForResponse(r=>r.url().endsWith("/relire-selection")&&r.status()===409);
+        await reprendre.click();
+        await reponse;
+        await page.locator("[data-planche-agent-proposition-reconcilier]:enabled").waitFor();
+        assert.equal(lectures.length,n);
+      }
+      await page.locator('[data-planche-agent-proposition="autre"]').click();
+      assert(await choix.isEnabled(),"Une issue en attente ne doit pas bloquer une autre proposition");
+      await choix.selectOption("1");
+      assert(await boutons.nth(1).isEnabled());
+      await page.locator('[data-planche-agent-proposition="essai"]').click();
+      await motif.filter({hasText:langue==="fr"?/Issue indéterminée.*indisponible/:/Outcome undetermined.*unavailable/}).waitFor();
+      assert(await reprendre.isEnabled());
+      assert(await choix.isDisabled());
+      assert.deepEqual(ordres.map(x=>x.d.choix),["refuser","accepter"]);
+      assert.deepEqual(lectures,Array(3).fill(ordres[1].d));
+      assert.equal(await page.evaluate(()=>window.pas),0);
+      assert.deepEqual(erreurs,[]);
+      console.log(width,langue,"Trois 409, autre sélection disponible et reprise préservée");
+      await page.close();
+      continue;
+    }
     await page.evaluate(([m,v])=>window.editer(m,v),[dessin,version]);
     await reprendre.click();
     await page.locator('[data-planche-agent-proposition-avis="'+(cas==="intact"?"appliquee":"conservee")+'"]').waitFor();
