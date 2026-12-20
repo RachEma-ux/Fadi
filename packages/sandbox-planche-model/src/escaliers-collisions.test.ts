@@ -3,7 +3,7 @@ import { oublierDalle, poserDalle } from "./dalles.js";
 import { empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserEscalier } from "./escaliers.js";
 import { controlerCollisionEscalier } from "./escaliers-collisions.js";
-import { ajouterRectangle, contexte, copier, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, deplacerVersContexte, estSolide, grouperVide, inverserFace, inverserFaces, masquerEntites, modeleVide, pousserTirer, volume } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -209,4 +209,60 @@ it.each([
   const avant = empreintePlanche(relu);
   expect(controlerCollisionEscalier(relu,id,mur,pied)).toEqual(reference);
   expect(empreintePlanche(relu)).toBe(avant);
+});
+
+describe("Coques imbriquées de l’obstacle", () => {
+  function temoin() {
+    const { m,id } = jeu();
+    const g = grouperVide(m);
+    const obstacle = g.occurrence, o = { dans: obstacle };
+    function boite(source: typeof m, coin: ReturnType<typeof v3>, x: number, y: number, z: number) {
+      const avant = contexte(source,obstacle).faces;
+      const plan = ajouterRectangle(source,coin,v3(x,0,0),v3(0,y,0),o).modele;
+      const f = Object.values(contexte(plan,obstacle).faces).find(f => !avant[f.id])!;
+      const modele = pousserTirer(plan,f.id,z*Math.sign(f.normale.z),o).modele;
+      const faces = Object.keys(contexte(modele,obstacle).faces).filter(k => !avant[k]);
+      expect(faces).toHaveLength(6);
+      return { modele, faces };
+    }
+    const enveloppe = boite(g.modele,v3(-3,-3,-1),10,6,8);
+    const interieur = boite(enveloppe.modele,v3(-1,-1.5,0),6.5,3,5);
+    const creux = inverserFaces(interieur.modele,interieur.faces,o).modele;
+    return { id, obstacle, boite, creux, incoherent: interieur.modele };
+  }
+
+  it("sépare l’escalier de la matière dans une cavité fermée après relecture", () => {
+    const { id,obstacle,creux } = temoin();
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(creux)))!;
+    expect(estSolide(relu,obstacle)).toBe(true);
+    expect(Object.keys(contexte(relu,obstacle).faces)).toHaveLength(12);
+    expect(volume(relu,obstacle)).toBeCloseTo(382.5);
+    const avant = empreintePlanche(relu);
+    const r = ok(controlerCollisionEscalier(relu,id,obstacle,pied));
+    expect(r.etat).toBe("separes");
+    expect(r.traversees).toEqual([]);
+    expect(ok(r.echappee).hauteurM).toBeCloseTo(3.8);
+    expect(empreintePlanche(relu)).toBe(avant);
+  });
+
+  it("refuse deux coques imbriquées orientées dans le même sens", () => {
+    const { id,obstacle,incoherent } = temoin();
+    expect(controlerCollisionEscalier(incoherent,id,obstacle)).toMatchObject({
+      erreur: "non-evaluee", motif: expect.stringContaining("orientation"),
+    });
+  });
+
+  it("refuse une coque qui traverse la paroi de la cavité", () => {
+    const { id,obstacle,creux,boite } = temoin();
+    const coupe = boite(creux,v3(5.2,-.1,2),.6,.2,.4);
+    expect(controlerCollisionEscalier(coupe.modele,id,obstacle)).toMatchObject({ erreur: "non-evaluee" });
+  });
+
+  it("détecte la matière réintroduite dans la cavité au deuxième niveau", () => {
+    const { id,obstacle,creux,boite } = temoin();
+    const ilot = boite(creux,v3(.1,-.1,1.14),.1,.2,.03);
+    const r = ok(controlerCollisionEscalier(ilot.modele,id,obstacle));
+    expect(r.etat).toBe("collision");
+    expect(r.traversees).toEqual([]);
+  });
 });

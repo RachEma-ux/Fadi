@@ -47,14 +47,17 @@ function orientationCoherente(corps: Triangle[]) {
   }
   // Le maillage est réorienté globalement par maillageDuSolide. Vérifier
   // chaque coque connexe indépendamment, avec une origine locale pour le volume.
+  const coques: { faces: Triangle[]; positif: boolean; profondeur: number }[] = [];
   const vus = new Set<number>();
   for (const [debut,face] of corps.entries()) {
     if (vus.has(debut)) continue;
     const pile = [debut];
     vus.add(debut);
+    const faces: Triangle[] = [];
     let sixVolume = 0;
     while (pile.length) {
       const i = pile.pop()!;
+      faces.push(corps[i]!);
       const { a,b,c } = corps[i]!;
       sixVolume += dot(sub(a,face.a),cross(sub(b,face.a),sub(c,face.a)));
       for (const [x,y] of cles[i]!) {
@@ -66,9 +69,29 @@ function orientationCoherente(corps: Triangle[]) {
         }
       }
     }
-    if (!Number.isFinite(sixVolume) || sixVolume <= 0) return false;
+    if (!Number.isFinite(sixVolume) || sixVolume === 0) return false;
+    coques.push({ faces, positif: sixVolume > 0, profondeur: 0 });
   }
-  return true;
+  // Deux surfaces connexes fermées qui ne se rencontrent pas sont disjointes
+  // ou strictement imbriquées. Un point de chacune suffit alors pour les situer.
+  let paires = 0;
+  for (const [i,a] of coques.entries()) {
+    for (let j = 0; j < i; j++) {
+      const b = coques[j]!;
+      paires += a.faces.length*b.faces.length;
+      if (paires > MAX_PAIRES_FACES) return null;
+      for (const t of a.faces) for (const u of b.faces) {
+        if (rencontre(t,u) !== "separes") return false;
+      }
+      const ab = position(a.faces[0]!.a,b.faces);
+      const ba = position(b.faces[0]!.a,a.faces);
+      if (ab === "bord" || ba === "bord" || (ab === "dedans" && ba === "dedans")) return false;
+      if (ab === "dedans") a.profondeur++;
+      if (ba === "dedans") b.profondeur++;
+    }
+  }
+  // Le sens alterne à chaque frontière entre matière et vide.
+  return coques.every(c => c.positif === (c.profondeur % 2 === 0));
 }
 
 // Angle solide signé sur une enveloppe fermée, sans rayon passant par un sommet.
@@ -169,7 +192,11 @@ export function controlerCollisionEscalier(m: Modele, escalier: Id, obstacle: Id
     if (a.length*corps.reduce((n,t) => n+t.length,0) > MAX_PAIRES_FACES) return refus("contrôle tronqué");
     if ([...pieces,...corps].some(ts => !ts.length || ts.some(t => !(len(t.n)>0) ||
       ![t.a,t.b,t.c].every(p => xyz(p).every(Number.isFinite))))) return refus("triangulation incomplète");
-    if (![...pieces,...corps].every(orientationCoherente)) return refus("orientation incohérente de l’enveloppe");
+    for (const solide of [...pieces,...corps]) {
+      const orientation = orientationCoherente(solide);
+      if (orientation === null) return refus("contrôle tronqué");
+      if (!orientation) return refus("orientation incohérente de l’enveloppe");
+    }
     // Les faces mitoyennes des couches ne forment pas une enveloppe unique.
     const etats = r.collisions.length ? ["collision"] : pieces.flatMap(t => corps.map(b => relation(t,b)));
     const etat = etats.includes("collision") ? "collision" : etats.includes("contact") ? "contact" : "separes";
