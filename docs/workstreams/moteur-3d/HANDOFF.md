@@ -9,6 +9,12 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint CE-05 · B5-b, jobs Studio et courriels sous bail (20.12.2026)
+
+- Branche `claude/project-thread-83373l` sur `main@465f026c` : fiche [B5-b](ce-05/B5B-FILES-STUDIO-COURRIELS.md), jobs Studio (C32) sous bail (migration 0101), file des courriels (C22) avec jeton et tentatives comptées à la prise (migration 0102).
+- Décision du coordinateur : essai interrompu = `echec` « interrompu », sans relance. Numéros 0101 / 0102 confirmés par le fil de la file.
+- Prochaine action : PR au signal du fil « Relancer les travaux de Fadi » ; la CI DB-3 fait foi (suites jouées en local sur base jetable).
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).

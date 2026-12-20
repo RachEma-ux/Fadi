@@ -35,6 +35,10 @@ Mis à jour : 2026-12-20 (UTC).
 - `apps/web/src/lib/calcul/` (ADR-COMPUTE-01) : `ordonnanceur.ts`, `empreinte.ts`, `transferts.ts` (C01, C04, C11, déplacés tels quels), `enveloppe-worker.ts` et `hote-worker.ts` (C02, sans `STUDIO_TOOL_IDS`), `pool.ts` (cœur de C03 : `executeurGroupe` avec accompagnement injecté ; le singleton de ressources et `TRAITEMENTS_STUDIO` restent dans Studio), `protocole-worker.ts`. Anciens chemins Studio = relais `export *` (imports, essais de caractérisation et registre inchangés).
 - Pilote B3 : la réduction de maillage de la Planche Sandbox passe par `HoteWorker` (un hôte par calcul, délai 5 s, arrêt garanti, annulation) au lieu de son Worker ad hoc.
 
+## CE-05, Voie B · B5-b, jobs Studio et courriels sous bail (20.12.2026)
+
+- **Codé, vérifié en local** sur `claude/project-thread-83373l` depuis `main@465f026c`. Essai Studio : prise courte (droits, tête, rejeu par `requestId`), calcul exact hors transaction, issue par le seul détenteur du jeton, reprise des essais au bail échu en `echec` « interrompu ». Courriels : jeton de bail, tentatives comptées à la prise, abandon « interrompu » au-delà de `MAX_ATTEMPTS`. Tests purs et suites DB-3 (`studio-jobs-bail.db3`, `mailer/outbox-bail.db3`) verts sur PostgreSQL local ; DB-3 en CI à venir. [Fiche B5-b](ce-05/B5B-FILES-STUDIO-COURRIELS.md)
+
 ## CE-06, Voie B · Clés de calcul et registre B6a/B6b (20.12.2026)
 
 - **Vérifié sur son périmètre** sur `codex/voie-b-lot-6ab` depuis `f1c5e890`. `CleCalcul` sérialise le contrat neutre et produit une empreinte via Web Crypto. Le test Web vérifie 11 entrées de module dans le registre. Build, typecheck, 22 tests ciblés, suite Web et inventaire sur la fusion d’essai réussis. Le cycle global reste ouvert avec les délais hors lot documentés et DB-3 en CI. Les consommateurs gardent leur mécanisme actuel. [Fiche B6](../../../analyses/missions/voie-b-lot-6-mission.md) · [Visa B6a/B6b](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878805805)
