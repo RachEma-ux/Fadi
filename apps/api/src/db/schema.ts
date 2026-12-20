@@ -187,6 +187,8 @@ export const mailOutbox = adminSchema.table("mail_outbox", {
   nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  // B5-b (migration 0102) : jeton de la prise en cours ; seule l'instance qui le détient écrit l'issue.
+  bailJeton: text("bail_jeton"),
 });
 
 import type { SiteContextDeclaration } from "@parcours/domain-model";
