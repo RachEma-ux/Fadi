@@ -15,12 +15,21 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
-- **Mission Design Source V4.2, PR-S5 (20 décembre 2026)** : SRC-4a (bloc et stockage des données retenues,
-  migration `0064_geodata_source_retenues.sql`), SRC-4b (présentation Carte et Tableau, préparée) et SRC-5 (motifs sur
-  mobile, blocs traduits), Codex D, PR #828 sur main après PR-S3 (#823) et PR-S4 (#826, niveau Bloc et Contexte
-  territorial, migrations 0062/0063). Intégration différée : le raccord aux fiches (au-delà du point d'étape SRC-4a) et
-  le montage Source complet de SRC-4b restent à livrer par Codex D. Prochaine action : CI verte et fusion de #828, puis
-  les preuves DB-3 de SRC-4a et le raccord des fiches.
+- **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
+  /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
+  retenable), chaque référence réévaluée à la lecture (consultable, instruction, indisponible, obsolète, révoquée, sans
+  substitution de version). Bloc 3 raccordé (« Retenir » depuis les résultats, la fiche fournisseur, le registre et les
+  couches publiées ; retrait ; retour à la fiche), bloc 4 aux six modes (Carte sur la composition de rendu seulement,
+  Tableau natif ; Diagramme, Série temporelle, Profil / Coupe et 3D motivés). SRC-5 (raccord SU-5) : la fiche retrouvée
+  depuis une retenue ouvre les plans SU-5 existants ; aucun geste de sélection ne publie ni n'acquiert. Revue
+  complémentaire de Codex C (#825 7882248767) reprise, sauf la révision de zone du Tableau : aucune zone n'est passée
+  au Tableau de Source dans ce lot (filtre de zone non activé), à traiter avec son activation. Recette
+  `geodata-source-retenues.mjs` en CI (tranche complements) et dans E2E_DEFAUT. Prochaine action : CI verte et fusion.
+
+- **Mission Design Source V4.2, PR-S5 (20 décembre 2026)** : socle de SRC-4a (bloc et stockage des données retenues,
+  migration `0064_geodata_source_retenues.sql`), SRC-4b (présentation Carte et Tableau, composants) et SRC-5 (cadrage du
+  raccord SU-5), avec les motifs sur mobile et les blocs traduits de la contre-revue, Codex D, PR #828 fusionnée
+  (e973e427) comme jalon préparatoire. Le parcours est livré par SRC-5b.
 
 - **Mission Design Source V4.2, PR-S3 (19 décembre 2026)** : bloc 2 « Qualification » (SRC-2a à 2c, Codex C) sur
   PR-S2 ; recette `geodata-source-qualification.mjs` en CI. Audit de périmètre SRC-0a versé dans

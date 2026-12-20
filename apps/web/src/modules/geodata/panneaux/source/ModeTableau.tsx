@@ -26,6 +26,7 @@ export function ValeurModeTableau({ recue }: { recue: ValeurRecue | undefined })
 export function IndicateurModeTableau({ indicateur }: { indicateur: Pick<IndicateurRecu, "titre" | "unite" | "periode"> }) {
   return <>
     <span translate="no">{indicateur.titre}{indicateur.unite ? ` (${indicateur.unite})` : ""}</span>
+    {!indicateur.unite && <>{" "}<small>Unité non évaluée.</small></>}
     <br />
     <small>{indicateur.periode
       ? <><span>Période de l’indicateur</span>{" "}<span translate="no">{indicateur.periode}</span></>
@@ -33,17 +34,20 @@ export function IndicateurModeTableau({ indicateur }: { indicateur: Pick<Indicat
   </>;
 }
 
-type ProvenanceTableau = Pick<VersionRecue, "libelle" | "periode" | "attribution" | "licence"> & { source: Pick<VersionRecue["source"], "titre"> };
+type ProvenanceTableau = Pick<VersionRecue, "libelle" | "periode" | "attribution" | "licence"> & Partial<Pick<VersionRecue, "synthetique" | "qualification">>
+  & { source: Pick<VersionRecue["source"], "titre"> };
 
 export function ProvenanceModeTableau({ version }: { version: ProvenanceTableau }) {
   return <div className="gd-discret">
+    {version.synthetique && <p className="gd-alerte" data-gd-tableau-synthetique>Jeu synthétique : valeurs de démonstration, sans portée réelle.</p>}
+    {version.qualification?.etat === "provisoire" && <p className="gd-alerte" data-gd-tableau-provisoire><span>Source provisoire, non qualifiée : valeurs à ne pas diffuser ni retenir pour une décision.</span>{" "}<span translate="no">{`(${version.qualification.decision ?? ""}) ${version.qualification.motif ?? ""}`}</span></p>}
     <p><span>Source</span>{" "}<span translate="no">{version.source.titre}</span></p>
     <p><span>Version</span>{" "}<span translate="no">{version.libelle}</span></p>
     <p>{version.periode
       ? <><span>Période de la version</span>{" "}<span translate="no">{version.periode}</span></>
       : "Période de la version non évaluée."}</p>
-    {version.attribution && <p><span>Attribution</span>{" "}<span translate="no">{version.attribution}</span></p>}
-    {version.licence && <p><span>Licence</span>{" "}<span translate="no">{version.licence}</span></p>}
+    {version.attribution ? <p><span>Attribution</span>{" "}<span translate="no">{version.attribution}</span></p> : <p>Attribution non évaluée.</p>}
+    {version.licence ? <p><span>Licence</span>{" "}<span translate="no">{version.licence}</span></p> : <p>Licence non qualifiée.</p>}
   </div>;
 }
 

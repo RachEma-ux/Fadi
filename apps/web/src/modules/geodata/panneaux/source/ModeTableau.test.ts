@@ -42,4 +42,13 @@ describe("Mode Tableau de Source", () => {
     expect(colonne).toContain('<span>Période de l’indicateur</span> <span translate="no">2024</span>');
     expect(colonneSansDate).toContain("Période de l’indicateur non évaluée.");
   });
+
+  it("signale un jeu synthétique et une source provisoire dans la provenance du tableau", () => {
+    const base = { libelle: "V", periode: null, attribution: "A", licence: "L", source: { titre: "S" } };
+    const html = renderToStaticMarkup(createElement(ProvenanceModeTableau, { version: { ...base, synthetique: true,
+      qualification: { etat: "provisoire", decision: "D-1", motif: "à qualifier" } as never } }));
+    expect(html).toContain("data-gd-tableau-synthetique");
+    expect(html).toContain("data-gd-tableau-provisoire");
+    expect(renderToStaticMarkup(createElement(ProvenanceModeTableau, { version: base }))).not.toMatch(/data-gd-tableau-(synthetique|provisoire)/);
+  });
 });

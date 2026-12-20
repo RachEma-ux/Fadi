@@ -22,6 +22,10 @@ export interface QualificationSourceProps {
   nature: string;
   onReessayer: () => void;
   onOuvrirPublication: (version: string) => void;
+  /** Sources documentaires retenues au bloc 3 (SRC-5b). */
+  sourcesRetenues?: ReadonlySet<string>;
+  /** Absent pendant une écriture ou si la sélection n'est pas lue : le bouton reste grisé avec son motif. */
+  onRetenirSource?: (sourceId: string) => void;
 }
 
 type Fiche = { type: "donnee"; code: string } | { type: "fournisseur"; id: string };
@@ -29,7 +33,7 @@ type Lecture = QualificationSourceProps & { registre: RegistreSourcesRecu };
 
 /** Conserver l'ordre de PR-S2. Une référence retenue sur un axe peut porter
  * d'autres codes qui ne font pas partie du croisement courant. */
-function lignes({ sources, registre, familles, domaine, famille, sous, nature, projections }: Lecture): ResultatQualification[] {
+function lignes({ sources, registre, familles, domaine, famille, sous, nature, projections, sourcesRetenues }: Lecture): ResultatQualification[] {
   const axes = new Set(familles);
   const domaines = new Map(registre.familles.map((f) => [f.code, f.domaine]));
   const codes = new Set(registre.sousFamilles.filter((sf) => {
@@ -42,8 +46,8 @@ function lignes({ sources, registre, familles, domaine, famille, sous, nature, p
     if (nature && !natures.get(s.id)?.some((n) => (n.code ?? "inconnue") === nature)) return [];
     const sousFamilles = s.taxonomie.filter((code) => codes.has(code));
     if (!sousFamilles.length && (axes.size || domaine || famille || sous)) return [];
-    // La retenue versionnée viendra du bloc 3. Ne pas simuler son écriture.
-    return [{ sourceId: s.id, sousFamilles, retenue: false }];
+    // La retenue versionnée est lue au bloc 3 (SRC-5b).
+    return [{ sourceId: s.id, sousFamilles, retenue: !!sourcesRetenues?.has(s.id) }];
   });
 }
 
@@ -87,12 +91,14 @@ function Navigation(props: Lecture) {
   return <>
     <div hidden={!!fiche} className="gd-source-resultats">
       <BlocQualification etat="pret" registre={registre} projections={projections} cellules={cellules}
-        resultats={lignes(props)} onOuvrirDonnee={onOuvrirDonnee} onOuvrirFournisseur={onOuvrirFournisseur} />
+        resultats={lignes(props)} onOuvrirDonnee={onOuvrirDonnee} onOuvrirFournisseur={onOuvrirFournisseur}
+        onRetenir={props.onRetenirSource} />
     </div>
     {fiche?.type === "donnee" && <FicheDonnee code={fiche.code} registre={registre} projections={projections}
       matrice={matrice} retenue={false} onRetour={onRetour} onOuvrirFournisseur={onOuvrirFournisseur}
       onOuvrirPublication={onOuvrirPublication} />}
     {fiche?.type === "fournisseur" && <FicheFournisseur sourceId={fiche.id} registre={registre} projections={projections}
-      zone={zone} retenue={false} onRetour={onRetour} onOuvrirDonnee={onOuvrirDonnee} />}
+      zone={zone} retenue={!!props.sourcesRetenues?.has(fiche.id)} onRetour={onRetour} onOuvrirDonnee={onOuvrirDonnee}
+      onRetenir={props.onRetenirSource && (() => props.onRetenirSource?.(fiche.id))} />}
   </>;
 }

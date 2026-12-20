@@ -10,6 +10,8 @@ export interface LigneRetenue {
   readonly etat: EtatRetenue | null;
   readonly ficheAccessible?: boolean;
   readonly motif?: string | null;
+  /** Précision reçue de la base (motif de retrait saisi), affichée telle quelle après le motif. */
+  readonly precision?: string | null;
   readonly fournisseur?: string | null;
   readonly version?: string | null;
   readonly territoire?: string | null;
@@ -17,6 +19,7 @@ export interface LigneRetenue {
   readonly nature?: string | null;
   readonly dateLecture?: string | null;
   readonly resolution?: string | null;
+  /** Libellés d'usage et états construits par l'interface : traduisibles (pas une donnée reçue). */
   readonly droits?: string | null;
   readonly limites?: string | null;
 }
@@ -61,14 +64,16 @@ function DonneeRetenue({ ligne, onRetirer, onRetrouverFiche }: {
         <span className="sr-only">Retrouver la fiche</span>{" "}{titre}
       </button> : <strong>{titre}</strong>}
       <p className="gd-source-retenue-etat">
-        <strong>{ligne.etat ? libellesEtats[ligne.etat] : "État non renseigné"}</strong>
+        <strong>{ligne.etat ? libellesEtats[ligne.etat] : "État non qualifié"}</strong>
         {ligne.motif ? <span>{ligne.motif}</span> : ligne.etat !== "consultable" && <span>Le motif n’est pas renseigné.</span>}
+        {ligne.precision && <span translate="no">{ligne.precision}</span>}
       </p>
-      {details.some(([, valeur]) => valeur) && <dl className="gd-source-retenue-details">
-        {details.map(([libelle, valeur]) => valeur && <div key={libelle}>
-          <dt>{libelle}</dt><dd translate="no">{valeur}</dd>
+      {/* Une information absente reste visible : « non évaluée » (rien n'est inventé ni masqué). */}
+      <dl className="gd-source-retenue-details">
+        {details.map(([libelle, valeur]) => <div key={libelle}>
+          <dt>{libelle}</dt>{valeur ? <dd translate={libelle === "Droits par usage" ? undefined : "no"}>{valeur}</dd> : <dd>non évaluée</dd>}
         </div>)}
-      </dl>}
+      </dl>
     </div>
     <button type="button" className="gd-source-retenue-retirer" aria-labelledby={`${retirerId} ${titreId}`} onClick={onRetirer} data-gd-source-retirer>
       <span id={retirerId} className="sr-only">Retirer</span>

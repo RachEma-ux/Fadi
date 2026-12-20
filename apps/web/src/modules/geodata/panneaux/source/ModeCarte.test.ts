@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMPOSITION_INITIALE, lireDroits, type EtatDroit } from "@parcours/geodata-model";
 import { ajouterCouche, basculerVisibilite } from "../../composition-ops";
-import { compositionModeCarte } from "./ModeCarte";
+import { compositionModeCarte, couchesRetenuesRenduesCarte } from "./ModeCarte";
 
 const styleDefaut = { mode: "simple", couleur: "#2b8cbe" } as const;
 const reference = (coucheId: string, versionId: string) => ({ coucheId, versionId });
@@ -66,5 +66,13 @@ describe("Composition du mode Carte de Source", () => {
       compositionModeCarte(COMPOSITION_INITIALE, retenues, lectures).couches,
     );
     expect(deplacee.couches).toEqual([]);
+  });
+
+  it("compte comme non rendue une retenue dont l'entrée native est à 0 % d'opacité", () => {
+    const retenues = [reference("source", "v-source")];
+    const lectures = [relue("source", "v-source")];
+    const native = (opacite: number) => [{ coucheId: "source", versionId: "v-source", visible: true, opacite }];
+    expect(couchesRetenuesRenduesCarte(native(0), retenues, lectures)).toHaveLength(0);
+    expect(couchesRetenuesRenduesCarte(native(0.4), retenues, lectures)).toHaveLength(1);
   });
 });

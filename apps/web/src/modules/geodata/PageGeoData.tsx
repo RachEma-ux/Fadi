@@ -33,7 +33,8 @@ import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
 import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
-import { SourcePanel } from "./panneaux/SourcePanel";
+import { SourcePanel, type PresentationCarteSource } from "./panneaux/SourcePanel";
+import { compositionModeCarte } from "./panneaux/source/ModeCarte";
 import { contexte as textesContexte } from "./panneaux/source/messages";
 import { ContexteTerritorial } from "./panneaux/source/ContexteTerritorial";
 import { empriseValide, siteConfirme } from "./panneaux/source/contexte-territorial";
@@ -392,7 +393,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   };
   useEffect(() => setAvisFond(null), [fond.id]);
   const disponibilite = carte?.disponibilite ?? {};
-  const compositionAffichee = useMemo(() => ({ ...composition, couches: composition.couches.filter((k) => !disponibilite[k.coucheId] || disponibilite[k.coucheId]!.etat === "disponible") }), [composition, disponibilite]);
+  // Mode Carte de Source (SRC-5b) : les versions retenues consultables s'ajoutent à la composition de RENDU seulement ;
+  // la composition native (enregistrée) ne change pas et les retrouve sans elles en quittant Source.
+  const [presentationSource, setPresentationSource] = useState<PresentationCarteSource | null>(null);
+  useEffect(() => { if (presentationSource) connaitre([...presentationSource.couches]); }, [presentationSource, connaitre]);
+  const compositionAffichee = useMemo(() => {
+    const native = { ...composition, couches: composition.couches.filter((k) => !disponibilite[k.coucheId] || disponibilite[k.coucheId]!.etat === "disponible") };
+    return ongletPage === "source" && presentationSource ? compositionModeCarte(native, presentationSource.retenues, presentationSource.couches) : native;
+  }, [composition, disponibilite, ongletPage, presentationSource]);
   // Avis de tuiles refusées (P2) : oubliés quand leur couche quitte la carte ou est masquée.
   useEffect(() => { setAvisCouches((a) => oublierAvis(a, new Set(compositionAffichee.couches.filter((k) => k.visible).map((k) => k.coucheId)))); }, [compositionAffichee]);
   // Carte d'arrivée (P1, E-01, Q1) : carte vide → contour du niveau le plus global du découpage lu en base, avec sa source.
@@ -489,12 +497,15 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   }, [chemin, couchesNiveau, paysListe, paysCourant, couchesConnues]);
   // Zone archivée ou inconnue (adresse d'un autre espace) : le filtre est retiré une fois les zones lues.
   useEffect(() => { if (zoneFiltre && zonesLues && !zoneActive) { setZoneFiltre(null); setAnnonce("Zone d'étude introuvable : filtre de zone retiré."); } }, [zoneFiltre, zonesLues, zoneActive]);
-  const cleCouchesVectorielles = [...vectorielles].sort().join(",");
+  // Filtre de zone : aussi les couches vectorielles que seule la présentation Carte de Source affiche (jamais écrites
+  // dans la composition native) ; une couche sans entrée de filtre serait montrée sans restriction.
+  const vectoriellesAffichees = useMemo(() => new Set([...vectorielles, ...compositionAffichee.couches.map((k) => k.coucheId).filter((id) => !rasters.has(id))]), [vectorielles, compositionAffichee, rasters]);
+  const cleCouchesVectorielles = [...vectoriellesAffichees].sort().join(",");
   useEffect(() => {
     if (!zoneActive) { setCodesZone(null); return; }
     const zone = zoneActive.id;
     setCodesZone((c) => (c?.zone === zone ? c : { zone, couches: new Map() }));
-    for (const id of vectorielles) {
+    for (const id of vectoriellesAffichees) {
       api.codesZone(id, zone)
         .then((r) => setCodesZone((c) => (c?.zone === zone ? { zone, couches: new Map(c.couches).set(id, { codes: r.codes, tronque: r.tronque }) } : c)))
         .catch((e: unknown) => setCodesZone((c) => (c?.zone === zone ? { zone, couches: new Map(c.couches).set(id, { erreur: message(e) }) } : c)));
@@ -507,13 +518,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     // Une couche dont les codes de la zone ne sont pas (encore) connus — calcul en cours ou échec — ne montre aucun objet :
     // jamais d'objet hors zone présenté comme filtré. La puce dit le calcul en cours ou l'échec.
     const parZone = new Map<string, string[]>();
-    for (const id of vectorielles) {
+    for (const id of vectoriellesAffichees) {
       const v = codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined;
       parZone.set(id, v && "codes" in v ? v.codes : []);
     }
     return combinerFiltres(base, parZone);
-  }, [filtres, chemin, couchesDuChemin, decoupage, zoneActive, codesZone, vectorielles]);
-  const etatsZone = zoneActive ? [...vectorielles].map((id) => (codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined)) : [];
+  }, [filtres, chemin, couchesDuChemin, decoupage, zoneActive, codesZone, vectoriellesAffichees]);
+  const etatsZone = zoneActive ? [...vectoriellesAffichees].map((id) => (codesZone?.zone === zoneActive.id ? codesZone.couches.get(id) : undefined)) : [];
   const zonePartielle = etatsZone.some((v) => !!v && "codes" in v && v.tronque);
   const zoneEnCalcul = etatsZone.some((v) => !v);
   const zoneEchecs = etatsZone.filter((v) => !!v && "erreur" in v).length;
@@ -1678,7 +1689,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             neutreApplique={neutreApplique} onFondNeutre={() => choisirFond("neutre")}
             onNavigation={() => basculerPanneauMini("navigation", true)}
             onCadrer={emprise => { setRotationSource(false); moteur.current?.allerA({ emprise }); }} />}
-          couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
+          couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue}
+          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />
