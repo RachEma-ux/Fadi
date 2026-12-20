@@ -120,3 +120,28 @@ describe("B9 · calcul solaire fourni par l’hôte", () => {
       .toMatchObject({ motif: "masques-invalides" });
   });
 });
+
+describe("B9-d · singularités solaires", () => {
+  it("au pôle Nord le mur sud ne masque que midi parmi les quatre heures cardinales", () => {
+    const calcul = creerCalculSoleil(noyau, null);
+    const mur = { positions: [-1, -1, 0, 1, -1, 0, 0, -1, 2], triangles: [0, 1, 2] };
+    const d = { ...jour, annee: 2026, mois: 6, jour: 21, latitude: 90, longitude: 0,
+      horloge: { mode: "solaire" }, masques: { point, maillages: [mur] } } as const;
+    for (const heure of [0, 6, 12, 18]) {
+      expect(calcul.position(d, heure)).toMatchObject({ valeur: {
+        soleil: { azimut: heure * 15 }, visibilite: { valeur: heure === 12 ? "masque" : "visible" },
+      } });
+    }
+  });
+
+  it("au zénith exact le plafond masque le soleil et un ciel dégagé reste visible", () => {
+    const plafond = { positions: [-2, -2, 3, 2, -2, 3, 0, 2, 3], triangles: [0, 1, 2] };
+    const couvert = silhouetteMasques(point, [plafond], 0);
+    const libre = silhouetteMasques(point, [], 0);
+    for (const azimut of [0, 90, 180, 270]) {
+      expect(estMasque(couvert, azimut, 90)).toBe(true);
+      expect(estMasque(libre, azimut, 90)).toBe(false);
+    }
+    expect(estMasque(couvert, 0, 10)).toBe(false);
+  });
+});

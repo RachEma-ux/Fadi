@@ -110,7 +110,10 @@ export function positionSoleil(d: DemandeSoleil): PositionSoleil {
   const zenith = Math.acos(cosZ);
   const denominateur = Math.cos(lat) * Math.sin(zenith);
   let azimut: number;
-  if (Math.abs(denominateur) < 1e-12) azimut = d.latitude >= 0 ? 180 : 0;
+  // Aux pôles, limite le long du méridien de référence : à midi le soleil
+  // est au sud au pôle Nord et au nord au pôle Sud.
+  if (Math.abs(d.latitude) === 90) azimut = modulo(d.latitude > 0 ? 180 + angleHoraire : -angleHoraire, 360);
+  else if (Math.abs(denominateur) < 1e-12) azimut = d.latitude >= 0 ? 180 : 0;
   else {
     const a = deg(Math.acos(Math.max(-1, Math.min(1, (Math.sin(lat) * Math.cos(zenith) - Math.sin(dec)) / denominateur))));
     azimut = angleHoraire > 0 ? modulo(a + 180, 360) : modulo(540 - a, 360);
@@ -279,7 +282,7 @@ export const hauteurMasque = (s: SilhouetteMasques, azimut: number): number => s
 /** Le soleil à (azimut vrai, hauteur) est-il caché ? Il l'est s'il tombe dans un intervalle couvert de sa tranche. */
 export function estMasque(s: SilhouetteMasques, azimut: number, hauteur: number): boolean {
   const liste = s.intervalles[Math.min(s.intervalles.length - 1, Math.floor(modulo(azimut, 360) / s.pas))] ?? [];
-  return liste.some(([lo, hi]) => hauteur >= lo && hauteur < hi);
+  return liste.some(([lo, hi]) => hauteur >= lo && (hauteur < hi || (hi === 90 && hauteur === 90)));
 }
 
 export interface PointCourse {
