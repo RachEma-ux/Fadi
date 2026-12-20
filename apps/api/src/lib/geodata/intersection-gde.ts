@@ -38,7 +38,8 @@ export async function intersecter(db: Executeur, geom: string, projection: strin
       LIMIT $3) objets`,
     [couches, zone.emprise, BUDGET_GDE.objets + 1, zone.recherche, projection, geom]);
   exiger(stock.nombre <= BUDGET_GDE.objets && Number(stock.sommets) <= BUDGET_GDE.sommets, "budget");
-  exiger(stock.couches === couches.length && (!stock.nombre || stock.valides), "geometrie");
+  exiger(stock.couches === couches.length, "couche vide");
+  exiger(!stock.nombre || stock.valides, "geometrie");
 
   const { rows: [r] } = await db.query(`WITH entrees AS MATERIALIZED (
       SELECT o.couche_id, o.code, ST_Transform(o.geom,$2::text) AS g FROM geodata_objets o

@@ -161,3 +161,9 @@ temoin("plus de 20 000 candidats locaux, refus sans troncature", async (db,calcu
   await charger(db,["POINT(0 45)"]);
   await assert.rejects(calcul(), { message: "budget" });
 });
+
+temoin("couche publiée vide, motif spécifique", async (db,calcul) => {
+  await charger(db,[]);
+  await assert.rejects(calcul(), { message: "couche vide" });
+  assert.equal((await db.query("SELECT id FROM geodata_decoupages WHERE espace_id='t02espace'")).rowCount,0);
+});

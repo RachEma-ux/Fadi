@@ -61,6 +61,7 @@ async function resoudre(db: Executeur, portee: HoteGDE, d: DefinitionDiagramme, 
     // Des géométries de référence découpées sont restituées. Ce service n'est pas une voie d'export.
     if (analytique) {
       exiger(verifierUsage(droits,"stockage").ok && verifierUsage(droits,"telechargement").ok);
+      exiger(r.nombre_objets !== 0, "couche vide");
       exiger(r.nombre_objets > 0 && ["point","ligne","polygone","mixte"].includes(r.type_geometrie));
     }
     const ref = { coucheId: r.id as string, versionId: r.version_id as string };
