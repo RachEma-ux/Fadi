@@ -22,6 +22,7 @@ import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
+import { ratioSpatialRouter } from "./ratio-spatial.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
@@ -68,6 +69,7 @@ geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
+geodataRouter.use(ratioSpatialRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
 // Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.

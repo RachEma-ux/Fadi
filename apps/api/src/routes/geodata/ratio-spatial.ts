@@ -1,0 +1,90 @@
+import { Router } from "express";
+import { z } from "zod";
+import { lireDroits, verifierUsage } from "@parcours/geodata-model";
+import { erreur, introuvable, requete, transaction } from "../../lib/geodata/acces.js";
+import {
+  definitionRatioSpatial, qualifierRatio, sqlRatioSpatial, type AiresRatio,
+} from "../../lib/geodata/ratio-spatial.js";
+import { coucheConsultable } from "./consultation.js";
+
+const identifiant = z.string().min(1).max(200);
+const demandeRatio = z.strictObject({
+  zoneId: identifiant,
+  revisionZone: z.int().positive().max(2147483647),
+  coucheId: identifiant,
+  versionId: identifiant,
+  empreinte: z.string().min(1).max(256),
+});
+
+type DemandeRatioSpatial = z.infer<typeof demandeRatio>;
+interface RatioSpatialRecu {
+  definition: typeof definitionRatioSpatial;
+  resultat: ReturnType<typeof qualifierRatio>;
+  provenance: DemandeRatioSpatial & { sourceId: string; periode: string | null; attribution: string | null };
+}
+
+type CalculRatio =
+  | { statut: 200; valeur: RatioSpatialRecu }
+  | { statut: 404 }
+  | { statut: 403; motif: string }
+  | { statut: 409; motif: string }
+  | { statut: 422; motif: string };
+
+export const ratioSpatialRouter = Router();
+
+ratioSpatialRouter.post("/ratios-spatiaux", async (req, res) => {
+  const entree = demandeRatio.safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Périmètre, couche et révisions obligatoires.");
+  const demande = entree.data;
+  const { zoneId, revisionZone, coucheId, versionId, empreinte } = demande;
+  const utilisateur = req.user!.id;
+  const resultat = await transaction<CalculRatio>(async ex => {
+    await ex.query("SET LOCAL statement_timeout = '30s'");
+    const [espace] = await requete<{ id: string }>(
+      "SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel' AND etat = 'actif'",
+      [utilisateur], ex,
+    );
+    if (!espace) return { statut: 404 };
+
+    const couche = await coucheConsultable(espace.id, coucheId, ex);
+    if (!couche || couche["version_id"] !== versionId) return { statut: 404 };
+    const droits = lireDroits(couche["droits"]);
+    if (!verifierUsage(droits, "consultation").ok) return { statut: 404 };
+    if (couche["empreinte"] !== empreinte) {
+      return { statut: 409, motif: "La version ne correspond plus à la référence sélectionnée." };
+    }
+    const calcul = verifierUsage(droits, "calcul");
+    if (!calcul.ok) return { statut: 403, motif: calcul.motif };
+    if (couche["qualification"] !== "qualifiee" || couche["type_geometrie"] !== "polygone") {
+      return { statut: 422, motif: "Une couche polygonale qualifiée est requise." };
+    }
+
+    const [zone] = await requete<{ revision: number }>(
+      "SELECT revision FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
+      [zoneId, espace.id], ex,
+    );
+    if (!zone) return { statut: 404 };
+    if (zone.revision !== revisionZone) return { statut: 409, motif: "Le périmètre a changé depuis sa sélection." };
+    const [aires] = await requete<AiresRatio>(sqlRatioSpatial, [zoneId, espace.id, revisionZone, coucheId], ex);
+    if (!aires) return { statut: 404 };
+    return {
+      statut: 200,
+      valeur: {
+        definition: definitionRatioSpatial,
+        resultat: qualifierRatio(aires),
+        provenance: {
+          ...demande,
+          sourceId: couche["source_id"] as string,
+          periode: typeof couche["periode"] === "string" ? couche["periode"] : null,
+          attribution: typeof couche["attribution"] === "string" ? couche["attribution"] : null,
+        },
+      },
+    };
+  }, "lecture-coherente");
+
+  if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 403) return erreur(res, 403, "usage_refuse", resultat.motif);
+  if (resultat.statut === 409) return erreur(res, 409, "revision_conflict", resultat.motif);
+  if (resultat.statut === 422) return erreur(res, 422, "source_incompatible", resultat.motif);
+  res.json(resultat.valeur);
+});
