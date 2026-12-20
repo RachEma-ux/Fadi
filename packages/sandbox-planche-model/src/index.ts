@@ -220,3 +220,7 @@ export * from "./agents-script-propose.js";
 export * from "./agents-actions-natives.js";
 export { preparerFacadesC24 } from "./poser-facades-c24.js";
 export { diagnostiquerContoursC24 } from "./diagnostic-contours-c24.js";
+export * from "./planche-c3-percements.js";
+export * from "./planche-c3-photo.js";
+export * from "./planche-c3-cobie.js";
+export * from "./planche-c3-pc6.js";

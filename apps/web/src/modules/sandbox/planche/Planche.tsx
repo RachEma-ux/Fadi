@@ -838,6 +838,7 @@ import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } fr
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { type InsertionC3, PanneauC3, estCommandeC3, type CommandeC3 } from "./planche-c3-site";
 import { SurfacesC3, commandesSurfaces } from "./planche-c3-surfaces";
+import { ChantierC3, EchangesC3 } from "./planche-c3-chantier";
 import { ProgrammeC3, type CommandeProgramme } from "./planche-c3-programme";
 import { LogementC3, type CommandeLogement } from "./planche-c3-logement";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
@@ -18125,6 +18126,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "ifc-structure" && (
+              <>
+              <EchangesC3 modele={hist.present.modele} exporter={disponibiliteCommandeIfc("exporter-ifc").disponible ? () => void executerIfc("exporter-ifc") : null} />
               <PanneauIfcStructure
                 schema={schemaIfc}
                 onSchema={(x) => {
@@ -18146,6 +18149,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 erreur={erreurIfc}
                 note={noteIfc}
               />
+              </>
             )}
             {panneau === "import-ifc" && (
               <PanneauImportIfc
@@ -19280,6 +19284,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               <PanneauNumerotation familles={famillesNumerotees} niveaux={niveauxNumerotation} apercu={apercuNumerotation} reglages={reglagesNumerotation} onReglages={setReglagesNumerotation} executer={executerNumerotation} disponibilite={disponibiliteCommandeNumerotation} lecture={readOnly} note={noteNumerotation} />
             )}
             {panneau === "controle" && rapportControle && (
+              <>
+              <ChantierC3 vue={() => vueRef.current} emplacement={emplacementActif && !nordSuppose(emplacementActif.nord) ? emplacementActif : null} />
               <PanneauControle
                 rapport={rapportControle}
                 choix={choixNettoyage}
@@ -19337,6 +19343,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                     : null
                 }
               />
+              </>
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
               decoupe={(occ) => {
