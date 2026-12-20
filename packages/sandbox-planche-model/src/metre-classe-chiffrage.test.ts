@@ -334,9 +334,9 @@ it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur hi
   expect(empreintePlanche(classe)).toBe(empreinte);
 });
 
-// Après effacement de l'original, la copie d'un mur en couches reste reconnaissable (ses couches) ; celle d'un mur sans
-// couche ne se distingue plus d'une couche détachée et reste sans genre déduit (« non évalué », revue Codex C #835).
-it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur » ; après effacement de l'original, seulement si elle porte ses couches (couches=%s)", couches => {
+// Le genre « mur » d'une copie suppose un mur posé encore présent qui partage sa définition (parent entier attesté) ;
+// après effacement de l'original, la copie reste sans genre déduit (« non évalué », revues Codex C #835).
+it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur » tant que l'original existe (couches=%s)", couches => {
   const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
     ...(couches ? { couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }] } : {}),
   });
@@ -350,7 +350,7 @@ it.each([false, true])("F11.4 : une copie d'un mur natif garde le genre « mur �
     return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.join("/")).sort();
   };
   expect(murs(avecCopie)).toEqual([original, copie].sort());
-  expect(murs(effacerEntites(avecCopie, [original]).modele)).toEqual(couches ? [copie] : []);
+  expect(murs(effacerEntites(avecCopie, [original]).modele)).toEqual([]);
 });
 
 it("F11.4 : les couches d'un mur éclaté ne deviennent pas des murs, copie éclatée comprise (revue Codex C #835)", () => {
@@ -368,4 +368,41 @@ it("F11.4 : les couches d'un mur éclaté ne deviennent pas des murs, copie écl
   const avecCopie = copier(r.modele, [original], v3(8, 0, 0)).modele;
   const copie = Object.keys(avecCopie.racine.occurrences).find(x => x !== original)!;
   expect(murs(eclater(avecCopie, copie).modele)).toEqual([original]);
+});
+
+it("F11.4 : une couche détachée rangée dans une autre couche n'est pas un mur entier (revue Codex C #835, cas 3)", () => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe",
+    couches: [{ nom: "Gauche", epaisseur: 0.1 }, { nom: "Droite", epaisseur: 0.1 }],
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const original = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const avecCopie = copier(r.modele, [original], v3(8, 0, 0)).modele;
+  const copie = Object.keys(avecCopie.racine.occurrences).find(x => x !== original)!;
+  const e1 = eclater(avecCopie, copie).modele;
+  const couchesCopie = Object.keys(e1.racine.occurrences).filter(x => x !== original);
+  const e2 = eclater(e1, original).modele;
+  const couchesOriginal = Object.keys(e2.racine.occurrences).filter(x => !couchesCopie.includes(x));
+  const gardee = couchesCopie[0]!, rangee = couchesOriginal[1]!;
+  const reste = effacerEntites(e2, Object.keys(e2.racine.occurrences).filter(x => x !== gardee && x !== rangee)).modele;
+  const murs = (m: Modele) => {
+    const inv = inventorierOccurrencesMetrees(m, { portee: "tout" });
+    if (!inv.ok) throw Error("inventaire");
+    return inv.objets.filter(o => o.genreMetier === "mur").map(o => o.chemin.join("/"));
+  };
+  expect(murs(reste)).toEqual([]);
+  expect(murs(deplacerVersContexte(reste, [rangee], gardee).modele)).toEqual([]);
+});
+
+it("F11.4 : la copie d'un mur dont l'original est rangé dans un groupe garde le genre « mur » (revue Codex C #835, cas 4)", () => {
+  const r = poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
+  if (!r.ok) throw Error(r.erreur);
+  const original = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const avecCopie = copier(r.modele, [original], v3(8, 0, 0)).modele;
+  const copie = Object.keys(avecCopie.racine.occurrences).find(x => x !== original)!;
+  const groupe = grouper(avecCopie, [original], { nom: "Ouvrage" }).modele;
+  const inv = inventorierOccurrencesMetrees(groupe, { portee: "tout" });
+  if (!inv.ok) throw Error("inventaire");
+  const murs = inv.objets.filter(o => o.genreMetier === "mur");
+  expect(murs).toHaveLength(2);
+  expect(murs.map(o => o.chemin.at(-1)).sort()).toEqual([original, copie].sort());
 });

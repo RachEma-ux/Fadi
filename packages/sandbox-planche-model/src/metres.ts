@@ -608,17 +608,11 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   const murs = new Set<Id>();
   const definitionsMurs = new Set<Id>();
   const estMur = (o: Contexte["occurrences"][Id]) => murs.has(o.id) || definitionsMurs.has(o.definition) || m.definitions[o.definition]?.provenanceMetre === "mur";
-  // Copie d'un mur entier (revue Codex #835) : sa définition est celle d'un mur posé encore présent, ou celle d'un mur
-  // en couches (groupe contenant des couches de provenance mur). Une couche détachée par éclatement garde sa provenance
-  // mais n'est ni l'un ni l'autre : elle ne reçoit pas le genre « mur » (revue Codex C #835, comportement R4).
+  // Copie d'un mur entier (revues Codex #835) : le genre « mur » ne se déduit que pour une occurrence dont la définition
+  // est celle d'un mur posé encore présent, où qu'il soit rangé (parent entier attesté). Il ne s'infère jamais d'un
+  // enfant de provenance mur : une couche détachée, même rangée dans une autre, n'est pas un mur entier.
   const definitionsMursEntiers = new Set<Id>();
-  const estMurEntier = (definition: Id): boolean => {
-    if (definitionsMursEntiers.has(definition)) return true;
-    const d = m.definitions[definition];
-    if (!d) return false;
-    engager(budget, 1);
-    return Object.values(d.contenu.occurrences).some((x) => m.definitions[x.definition]?.provenanceMetre === "mur" || definitionsMurs.has(x.definition));
-  };
+  const estMurEntier = (definition: Id): boolean => definitionsMursEntiers.has(definition);
   function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
     const acc = vide();
@@ -669,10 +663,18 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   }
   try {
     genre("mur", m.annotations?.murs);
+    const annotes = new Set<Id>();
     for (const mur of Object.values(m.annotations?.murs ?? {})) {
       murs.add(mur.occurrence);
-      const o = m.racine.occurrences[mur.occurrence];
-      if (o) definitionsMursEntiers.add(o.definition);
+      annotes.add(mur.occurrence);
+    }
+    // Murs posés rangés dans des groupes : leurs occurrences sont cherchées dans tous les contextes.
+    if (annotes.size) for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
+      engager(budget, 1);
+      for (const id of annotes) {
+        const o = c.occurrences[id];
+        if (o) definitionsMursEntiers.add(o.definition);
+      }
     }
     for (const id of definitionsNativesMurs(m, n => engager(budget, n))) definitionsMurs.add(id);
     let parent = m.racine;
