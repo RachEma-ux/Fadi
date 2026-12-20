@@ -188,6 +188,7 @@ export interface Presque {
 }
 
 export interface AreteVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
   readonly cheminOccurrence?: readonly Id[];
   /** Option d’export DXF seulement : composant racine auquel appartient l’arête. */
   readonly occurrenceDxf?: { readonly occurrence: Id; readonly definition: Id };
@@ -219,6 +220,7 @@ function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
 }
 
 export interface FaceVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
   readonly cheminOccurrence?: readonly Id[];
   readonly id: Id;
   readonly exterieur: readonly Vec3[];

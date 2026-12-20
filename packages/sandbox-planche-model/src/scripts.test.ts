@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aire, ajouterRectangle, baliserEntites, contexte, estSolide, modeleVide, modifierAnnotations, verrouillerOccurrences } from "./geometrie-libre.js";
 import { lireModelePlanche } from "./delta.js";
-import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
+import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, FONCTIONS_SCRIPT_PERSONNELLES, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
 import { poserParametre } from "./saisie-projet.js";
 import { v3 } from "./vecteur.js";
 
@@ -261,7 +261,7 @@ describe("Scripts — exécution", () => {
 
   it("l'objet planche est figé et porte exactement les fonctions annoncées", () => {
     const r = executerScript("planche.afficher(Object.keys(planche).join(','), Object.isFrozen(planche));\nplanche.ligne = null;", modeleVide());
-    expect(r.journal).toEqual([`${FONCTIONS_SCRIPT.join(",")} true`]);
+    expect(r.journal).toEqual([`${[...FONCTIONS_SCRIPT, ...FONCTIONS_SCRIPT_PERSONNELLES].join(",")} true`]);
     expect(r.erreur).toMatchObject({ cle: "execution", ligne: 2 });
   });
 });
@@ -350,3 +350,4 @@ describe("Scripts — « Mes scripts »", () => {
     for (const [cle, texte] of Object.entries(MESSAGES_ERREUR_SCRIPT)) expect(texte.length, cle).toBeGreaterThan(0);
   });
 });
+
