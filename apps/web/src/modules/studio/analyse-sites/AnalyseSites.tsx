@@ -6,9 +6,13 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
+import { useAuth } from "../../../lib/auth-context";
+import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
-import { MESSAGES_PERSISTANCE as M } from "./messages";
+import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
+import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
+import { PresenterEtude } from "./PresenterEtude";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
@@ -39,6 +43,14 @@ const initial = {
   scenario: "A",
 };
 const criteres = ["Exposition", "Accessibilité", "Paysage", "Terrassement"];
+function nouvelleSessionPalette(couleurs: CouleursPresentation, revision: number) {
+  return creerPalettePresentation("studio05-brouillon", String(revision), couleurs, {
+    id: "ouverture",
+    at: new Date().toISOString(),
+    action: P.colorgram,
+  });
+}
+
 function exporter(nom: string, objet: unknown) {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(objet, null, 2)], { type: "application/json" }),
@@ -101,6 +113,11 @@ function SelecteurFamille({
 }
 
 export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
+  const { user } = useAuth();
+  return <EtudeAutonome key={user?.id} onglet={onglet} />;
+}
+
+function EtudeAutonome({ onglet }: { onglet: Onglet }) {
   const [cadre, setCadre] = useState(initial),
     [form, setForm] = useState(initial);
   const [revision, setRevision] = useState(0),
@@ -123,17 +140,15 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const [recit, setRecit] = useState<
     { titre: string; mode: string; vue: string }[]
   >([]);
-  const [couleurs, setCouleurs] = useState({
-    Bâti: "#c8c0b4",
-    Végétation: "#a1b59a",
-    Eau: "#b5d3d6",
-    Voirie: "#e5e2db",
-  });
+  const [couleurs, setCouleurs] = useState<CouleursPresentation>(couleursInitialesPresentation);
+  const [palette, setPalette] = useState(() => nouvelleSessionPalette(couleursInitialesPresentation, 0));
   const [importation, setImportation] = useState<ImportEtude | null>(null),
     [erreur, setErreur] = useState("");
   const [clePersistance, setClePersistance] = useState(0);
   const lectureImport = useRef(0);
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
+  const etudePalette = useRef<string | undefined>(undefined);
+  const idEtude = versionLiee?.id;
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -163,6 +178,12 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   const declarationsLiees = new Map(dossier.references
     .filter(declaration => declarationQualifiee(declaration, sourcesDossier))
     .map(declaration => [declaration.id, declaration]));
+
+  useEffect(() => {
+    if (idEtude === etudePalette.current) return;
+    etudePalette.current = idEtude;
+    setPalette(nouvelleSessionPalette(couleurs, revision));
+  }, [idEtude, couleurs, revision]);
 
   useLayoutEffect(() => {
     definirExportEnCours(false);
@@ -246,6 +267,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
     setMode(c.mode);
     setVue(c.vue);
     setCouleurs(c.couleurs);
+    setPalette(nouvelleSessionPalette(c.couleurs, c.revision));
     setRecit(c.recit);
     setImportation(null);
   }
@@ -257,7 +279,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
   ) => (
     <label>
       {titre}
-      <select value={valeur} onChange={(e) => setter(e.target.value)}>
+      <select aria-label={titre} value={valeur} onChange={(e) => setter(e.target.value)}>
         {liste.map((v) => (
           <option key={v} value={v}>
             {v}
@@ -551,64 +573,35 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
           </>
         )}
         {onglet === "presenter" && (
-          <>
-            <h1>Donner une lecture au projet.</h1>
-            <div className="as-grid">
-              <article>
-                {presentation}
-                <h2>Colorgram</h2>
-                {Object.entries(couleurs).map(([role, color]) => (
-                  <label key={role}>
-                    {role}
-                    <input
-                      type="color"
-                      value={color}
-                      onChange={(e) =>
-                        setCouleurs({ ...couleurs, [role]: e.target.value })
-                      }
-                    />
-                  </label>
-                ))}
-              </article>
-              <section>
-                <h2>Récit</h2>
-                {!recit.length && <p>Commencez par une vue.</p>}
+          <PresenterEtude
+            mode={mode}
+            vue={vue}
+            colorgram={(
+              <ColorgramEtude
+                couleurs={couleurs}
+                modifierCouleurs={setCouleurs}
+                session={palette}
+                modifierSession={setPalette}
+              />
+            )}
+            recit={(
+              <>
+                {recit.length === 0 && <p>{P.commencerRecit}</p>}
                 <ol>
                   {recit.map((c, i) => (
                     <li key={i}>
-                      {c.titre} · {c.mode} · {c.vue}{" "}
-                      <button
-                        onClick={() =>
-                          setRecit(recit.filter((_, j) => i !== j))
-                        }
-                      >
-                        Retirer
+                      {c.titre}{" / "}{c.mode}{" / "}{c.vue}{" "}
+                      <button type="button" onClick={() => setRecit(cartes => cartes.filter((_, j) => i !== j))}>
+                        {M.retirer}
                       </button>
                     </li>
                   ))}
                 </ol>
-                <button
-                  disabled={
-                    recit.length >= 24 ||
-                    recit.some(
-                      (c) =>
-                        c.titre === familles[famille] &&
-                        c.mode === mode &&
-                        c.vue === vue,
-                    )
-                  }
-                  onClick={() =>
-                    setRecit([
-                      ...recit,
-                      { titre: familles[famille]!, mode, vue },
-                    ])
-                  }
-                >
-                  Ajouter la vue au récit
-                </button>
-              </section>
-            </div>
-          </>
+                <button type="button" disabled>{P.ajouterVue}</button>{" "}
+                <Link to={adresseAnalyse("analyser")}>{P.choisirAnalyse}</Link>
+              </>
+            )}
+          />
         )}
         {onglet === "livrer" && (
           <>

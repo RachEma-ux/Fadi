@@ -68,7 +68,7 @@ export type ColorgramEdit =
   | { readonly type: "ajouter"; readonly id: ColorId; readonly parameters: MoodParameters; readonly random: () => number }
   | { readonly type: "supprimer"; readonly id: ColorId }
   | { readonly type: "charger"; readonly palette: PaletteV1; readonly newId: () => ColorId }
-  | { readonly type: "origine" };
+  | { readonly type: "origine"; readonly couleursOrigine?: Partial<NativeColorProfile["roles"]> };
 
 /** Paramètres fournis par le catalogue qualifié, indépendamment de la palette enregistrée. */
 export interface MoodParameters {

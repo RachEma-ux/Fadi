@@ -1,0 +1,112 @@
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { modes, vues } from "./choix";
+import { MESSAGES_PRESENTER as M } from "./messages";
+import { adresseAnalyse } from "./navigation";
+import "./presenter-etude.css";
+
+const onglets = ["modes", "vues", "colorgram", "recit"] as const;
+type OngletPresentation = typeof onglets[number];
+
+interface PresenterEtudeProps {
+  mode: string;
+  vue: string;
+  colorgram: ReactNode;
+  recit: ReactNode;
+}
+
+function CatalogueRepresentation({ choix, mode, vue }: {
+  choix: readonly string[];
+  mode: string;
+  vue: string;
+}) {
+  return (
+    <div className="as-presenter-grille">
+      <ul className="as-presenter-carte as-presenter-options">
+        {choix.map(valeur => (
+          <li key={valeur}>
+            <button type="button" disabled>
+              <span>{valeur}</span>
+              <small>{M.aucunResultat}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <section className="as-presenter-carte" aria-label={M.representation}>
+        <h2>{M.representation}</h2>
+        <div className="as-presenter-sans-resultat">
+          <p>{M.aucunResultatEtude}</p>
+          <Link to={adresseAnalyse("analyser")}>{M.choisirAnalyse}</Link>
+        </div>
+        <dl className="as-presenter-preferences">
+          <dt>{M.modeSouhaite}</dt><dd>{mode}</dd>
+          <dt>{M.vueSouhaitee}</dt><dd>{vue}</dd>
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+export function PresenterEtude({ mode, vue, colorgram, recit }: PresenterEtudeProps) {
+  const prefixe = useId();
+  const boutons = useRef<Array<HTMLButtonElement | null>>([]);
+  const [actif, choisir] = useState<OngletPresentation>("modes");
+  const panneaux = {
+    modes: <CatalogueRepresentation choix={modes} mode={mode} vue={vue} />,
+    vues: <CatalogueRepresentation choix={vues} mode={mode} vue={vue} />,
+    colorgram,
+    recit,
+  };
+
+  function naviguer(event: KeyboardEvent<HTMLButtonElement>, position: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const destinations = {
+      ArrowRight: (position + 1) % onglets.length,
+      ArrowLeft: (position + onglets.length - 1) % onglets.length,
+      Home: 0,
+      End: onglets.length - 1,
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
+    const destination = destinations[event.key as keyof typeof destinations];
+    event.preventDefault();
+    choisir(onglets[destination]!);
+    boutons.current[destination]?.focus();
+  }
+
+  return (
+    <div className="as-presenter">
+      <h1>{M.titre}</h1>
+      <div className="as-presenter-onglets" role="tablist" aria-label={M.presenter}>
+        {onglets.map((onglet, position) => (
+          <button
+            key={onglet}
+            ref={bouton => { boutons.current[position] = bouton; }}
+            type="button"
+            id={prefixe + "-onglet-" + onglet}
+            role="tab"
+            aria-selected={actif === onglet}
+            aria-controls={prefixe + "-panneau-" + onglet}
+            tabIndex={actif === onglet ? 0 : -1}
+            onClick={() => choisir(onglet)}
+            onKeyDown={event => naviguer(event, position)}
+          >
+            {M[onglet]}
+          </button>
+        ))}
+      </div>
+      {onglets.map(onglet => (
+        <div
+          key={onglet}
+          className={"as-presenter-panneau as-presenter-" + onglet}
+          id={prefixe + "-panneau-" + onglet}
+          role="tabpanel"
+          aria-labelledby={prefixe + "-onglet-" + onglet}
+          tabIndex={0}
+          hidden={actif !== onglet}
+        >
+          {actif === onglet && panneaux[onglet]}
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -54,3 +54,15 @@ it("lit le contour Situation par le client commun avec le couple exact en mémoi
   expect(situation + adaptateur).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
   expect(situation + adaptateur).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
 });
+
+it("limite les palettes de Présenter au moteur partagé et à l’API personnelle Colorgram", () => {
+  const editeur = lire("./ColorgramEtude.tsx");
+  const palette = lire("./palette-presentation.ts");
+  expect(editeur).toContain('from "../../../lib/api"');
+  expect(editeur).toContain('"/geodata/api/colorgram/palettes"');
+  expect(editeur).toContain('cache: "no-store"');
+  expect(editeur).toContain("AbortController");
+  expect(palette).toContain('from "@parcours/geodata-model"');
+  expect(editeur + palette).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery)\b/);
+  expect(editeur + palette).not.toMatch(/\/projects|\/studio05\/api|\/geodata\/api\/(?:analyses|ratios-spatiaux)/);
+});
