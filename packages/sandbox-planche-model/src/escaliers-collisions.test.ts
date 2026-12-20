@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from "vitest";
+import { poserDalle } from "./dalles.js";
+import { empreintePlanche, lireModelePlanche } from "./delta.js";
+import { poserEscalier } from "./escaliers.js";
+import { controlerCollisionEscalier } from "./escaliers-collisions.js";
+import { ajouterRectangle, contexte, grouperVide, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
+import { v3 } from "./vecteur.js";
+
+function ok<T extends { ok: boolean }>(r: T): Extract<T,{ ok: true }> {
+  if (!r.ok) throw Error(JSON.stringify(r));
+  return r as Extract<T,{ ok: true }>;
+}
+function jeu() {
+  const a = ok(ajouterNiveau(modeleVide(),{ nom: "Bas", altitude: 1, hauteur: 3.2 }));
+  const b = ok(ajouterNiveau(a.modele,{ nom: "Haut", altitude: 4.2, hauteur: 3 }));
+  const sol = ok(modifierSolFini(ok(modifierSolFini(b.modele,a.id,0)).modele,b.id,0)).modele;
+  const r = ok(poserEscalier(sol,v3(0,0,0),v3(4.2,0,0),
+    { depart: a.id, arrivee: b.id, contremarches: 16, largeur: 1, paillasse: .18 }));
+  return { m: r.modele, id: r.modele.annotations!.escaliers![r.id]!.occurrence };
+}
+const rect = (x: number,y: number,X: number,Y: number,z: number) =>
+  [v3(x,y,z),v3(X,y,z),v3(X,Y,z),v3(x,Y,z)];
+const pied = v3(.15,0,1.2);
+function essai(contour: ReturnType<typeof rect>, epaisseur: number, trous: ReturnType<typeof rect>[] = []) {
+  const { m,id } = jeu();
+  const r = ok(poserDalle(m,contour,trous,{ epaisseur, decalage: 0, usage: null },null));
+  const obstacle = r.modele.annotations!.dalles![r.id]!.occurrence;
+  const avant = empreintePlanche(r.modele);
+  const analyse = ok(controlerCollisionEscalier(r.modele,id,obstacle,pied));
+  expect(empreintePlanche(r.modele)).toBe(avant);
+  return analyse;
+}
+
+describe("Escalier et obstacle physique", () => {
+  it("distingue la traversée et la hauteur locale contre cette dalle", () => {
+    const r = essai(rect(-1,-1,5,1,3),.2);
+    expect(r.etat).toBe("collision");
+    expect(r.traversees.length).toBeGreaterThan(0);
+    expect(ok(r.echappee).hauteurM).toBeCloseTo(1.6);
+  });
+  it("reconnaît une inclusion sans traversée dans les deux sens", () => {
+    for (const r of [essai(rect(.1,-.1,.2,.1,1.17),.03),essai(rect(-2,-2,6,2,6),6)]) {
+      expect(r.traversees).toEqual([]);
+      expect(r.etat).toBe("collision");
+    }
+  });
+  it("distingue contact, espace et échappée sans valeur réglementaire", () => {
+    expect(essai(rect(.05,-.1,.22,.1,1.4),.2).etat).toBe("contact");
+    const r = essai(rect(.05,-.1,.22,.1,1.401),.2);
+    expect(r.etat).toBe("separes");
+    expect(ok(r.echappee).hauteurM).toBeCloseTo(.001);
+  });
+  it("garde le vide d’une trémie", () => {
+    const r = essai(rect(-2,-2,6,2,3),.2,[rect(-1,-1,5,1,3)]);
+    expect(r.etat).toBe("separes");
+    expect(r.echappee).toMatchObject({ erreur: "non-evaluee" });
+  });
+  it("ne conclut pas à la séparation sans obstacle", () => {
+    const { m,id } = jeu();
+    expect(controlerCollisionEscalier(m,id,"absent")).toMatchObject({ erreur: "non-evaluee" });
+  });
+});
+
+import { poserMurs } from "./murs.js";
+import * as moteur from "./intersections-extensions.js";
+
+it("contrôle un mur relu et refuse une traversée tronquée", () => {
+  const { m,id } = jeu();
+  const r = ok(poserMurs(m,[[v3(1,-2,0),v3(1,2,0)]],{ reference: "axe", epaisseur: .2, hauteur: 4 }));
+  const mur = r.modele.annotations!.murs![r.ids[0]!]!.occurrence;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+  const analyse = ok(controlerCollisionEscalier(relu,id,mur));
+  expect(analyse.etat).toBe("collision");
+  expect(analyse.echappee).toMatchObject({ erreur: "non-evaluee" });
+  const calcul = vi.spyOn(moteur,"collisionsEntreObjets").mockReturnValueOnce({ collisions: [], tronque: true });
+  try {
+    expect(controlerCollisionEscalier(relu,id,mur)).toMatchObject({ erreur: "non-evaluee", motif: "contrôle tronqué" });
+  } finally { calcul.mockRestore(); }
+});
+
+it("refuse une face seule puis détecte le poteau extrudé, sans modifier le modèle initial", () => {
+  const { m,id } = jeu();
+  const g = grouperVide(m,{ nom: "Poteau" });
+  const o = { dans: g.occurrence };
+  const plan = ajouterRectangle(g.modele,v3(.9,-.1,0),v3(.2,0,0),v3(0,.2,0),o).modele;
+  const f = Object.values(contexte(plan,o.dans).faces)[0]!;
+  expect(controlerCollisionEscalier(plan,id,o.dans)).toMatchObject({ erreur: "non-evaluee" });
+  const poteau = pousserTirer(plan,f.id,4*Math.sign(f.normale.z),o).modele;
+  expect(ok(controlerCollisionEscalier(poteau,id,o.dans)).etat).toBe("collision");
+  expect(m.racine.occurrences[o.dans]).toBeUndefined();
+});
+
+import { poserObjetEscalierV2 } from "./objet-escalier-v2.js";
+import { appliquerTremiesEscalier, previsualiserTremiesEscalier } from "./escaliers-tremies.js";
+import { appliquerDeltaPlanche } from "./delta.js";
+
+it("recalcule le contact après percement confirmé et la collision après annulation", () => {
+  const { m,id } = jeu();
+  const niveau = ok(ajouterNiveau(m,{ nom: "Intermédiaire", altitude: 2.5, hauteur: 1.5 }));
+  const r = ok(poserDalle(niveau.modele,rect(-1,-1,5,1,2.5),[],{ epaisseur: .2, decalage: 0, usage: null },
+    niveau.modele.annotations!.niveaux![niveau.id]!));
+  const etat = (modele: typeof m) => ok(controlerCollisionEscalier(modele,id,modele.annotations!.dalles![r.id]!.occurrence)).etat;
+  expect(etat(r.modele)).toBe("collision");
+  const { apercu } = ok(previsualiserTremiesEscalier(r.modele,{ occurrence: id,
+    cibles: [{ dalle: r.id, action: "percer", trace: "empreinte" }] }));
+  const perce = ok(appliquerTremiesEscalier(r.modele,apercu,true));
+  expect(etat(perce.modele)).toBe("contact");
+  const retour = appliquerDeltaPlanche(perce.modele,perce.annulation)!;
+  expect(etat(retour)).toBe("collision");
+  expect(empreintePlanche(retour)).toBe(empreintePlanche(r.modele));
+});
+
+it.each(["l","u","balance","palier"] as const)("contrôle en coordonnées monde les solides V2 de %s", type => {
+  const { m } = jeu();
+  const { depart, arrivee } = Object.values(m.annotations!.escaliers!)[0]!;
+  const r = ok(poserObjetEscalierV2(m,{ type, sens: "gauche", hauteurM: 3.2, contremarches: 16,
+    gironM: .30, largeurM: 1, epaisseurM: .10, materiau: "bois", contexte: "interieur" },
+    { depart, arrivee, xM: 10, yM: -4, angleRad: Math.PI/2 },2));
+  for (const z of [2.45,5]) {
+    const d = ok(poserDalle(r.modele,rect(4,-10,17,3,z),[],{ epaisseur: .23, decalage: 0, usage: null },null));
+    const analyse = ok(controlerCollisionEscalier(d.modele,r.occurrence,d.modele.annotations!.dalles![d.id]!.occurrence));
+    expect(analyse.etat).toBe(z === 5 ? "separes" : "collision");
+  }
+});

@@ -193,6 +193,7 @@ export * from "./variation.js";
 export * from "./escaliers-bim-v2.js";
 export { previsualiserTremiesEscalier, appliquerTremiesEscalier, type DemandeTremies, type CibleTremie, type ApercuTremies } from "./escaliers-tremies.js";
 export { projeterEscalierF10 } from "./escaliers-f10.js";
+export { controlerCollisionEscalier } from "./escaliers-collisions.js";
 export * from "./nuanciers.js";
 export * from "./zones-thermiques.js";
 
