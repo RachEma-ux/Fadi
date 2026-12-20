@@ -4,7 +4,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Point de reprise
 
-Reprendre [ASP-L06 / J2](ASP-L06/HANDOFF.md) depuis la tête d’intégration L05 `e683ea7b`. Les visas et preuves de transfert passent par #692.
+Reprendre [ASP-L06 / J2](ASP-L06/HANDOFF.md) depuis la tête intégrée `84af4652` et les preuves du fragment de repli de légende. Les visas et preuves de transfert passent par #692.
 
 ## Dernier état vérifié
 
@@ -12,7 +12,7 @@ La recette Studio 05 a passé en Chromium avec le contour exact et les garde-fou
 
 ## Prochaine action
 
-Vérifier le raccord Présenter sous le [visa du coordinateur](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7877842970). Coordonner le [profil de réinitialisation visé](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878405458) avec G2 et attendre le contrat de légende neutre G06.
+Pour la suite de la légende, qualifier le résultat L05 persisté, le fournisseur autorisé et le point d’entrée vers G06. Reprendre les contrats K2/K3/K4 selon l’ordre visé dans #692. [Visa du découpage](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879158082)
 
 ## Tests et preuves
 
