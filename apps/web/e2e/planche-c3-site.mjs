@@ -70,6 +70,8 @@ try {
       if (path === "/geodata/api/terrain/profil") {
         const {ligne:[a,b]} = route.request().postDataJSON();
         const points = Array.from({length:61},(_,i)=>({lon:a[0]+(b[0]-a[0])*i/60,lat:a[1]+(b[1]-a[1])*i/60,altitude:412,source:"test",interpolee:false}));
+        // Témoin synthétique F09.R, profil dont le dernier échantillon est doublé.
+        points.push({...points.at(-1)});
         return route.fulfill({json:{points,sources:[source]}});
       }
       return route.fulfill({status:404, body:""});
@@ -153,6 +155,28 @@ try {
     await page.locator("[data-planche-terrain-charger]").click();
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["terrain-site"]));
     const pas = () => page.evaluate(()=>window.fadiPlanche.pas());
+    // Les doublons de bord ne doivent créer ni maille ni lacune (#671).
+    const bilanTerrain = () => page.evaluate(() => {
+      const m = window.fadiPlanche.modele();
+      const o = Object.values(m.racine.occurrences).find(o => o.donnees?.["terrain-site"]);
+      const t = o.donnees["terrain-site"];
+      const cotes = Object.values(m.annotations.cotes);
+      return [o.verrouille, t.points, t.triangles, t.lacunes, cotes.length,
+        cotes.every(c => c.altitudeZero === t.zero && c.systeme === t.systemeVertical && c.point.z === 2)];
+    });
+    const terrain = page.locator("[data-planche-terrain]");
+    for (const [intervalle, nombre] of [[20,35],[40,12]]) {
+      await terrain.locator('[data-planche-terrain-saisie="pasCotes"]').fill(String(intervalle));
+      await terrain.locator("[data-planche-terrain-grille]").click();
+      await page.waitForFunction(p => Object.values(window.fadiPlanche.modele().racine.occurrences)
+        .some(o => o.donnees?.["terrain-site"]?.pasCotes === p), intervalle);
+      assert.deepEqual(await bilanTerrain(), [true,2501,4800,0,nombre,true]);
+    }
+    for (const n of [35,0]) {
+      await vue.focus();
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(n => Object.keys(window.fadiPlanche.modele().annotations.cotes).length === n, n);
+    }
     const avant = await pas();
     await accord("y");
     const panneau = page.locator('[data-planche-c3="fusionner-leve"]');
