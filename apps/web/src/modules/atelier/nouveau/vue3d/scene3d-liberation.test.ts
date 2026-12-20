@@ -24,7 +24,10 @@ vi.mock("../../../../lib/moteur-3d/initialisation", async (importOriginal) => {
   };
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  terminer = null; // le double du test précédent ne doit jamais servir au suivant
+});
 
 describe("Scene3D — libération pendant l'initialisation", () => {
   it("le moteur créé après la libération est libéré, rien n'est installé", async () => {
@@ -36,6 +39,7 @@ describe("Scene3D — libération pendant l'initialisation", () => {
     const s = new Scene3D(canevas);
     const p = s.initialiser(false);
     s.liberer();
+    await vi.waitFor(() => expect(terminer).not.toBeNull()); // le double de creerMoteur a été appelé
     terminer!();
     expect(await p).toBe("webgl2");
     expect(moteur.libere).toBe(true);
@@ -55,6 +59,7 @@ describe("Scene3D — libération pendant l'initialisation", () => {
     const s = new Scene3D(canevas);
     const p = s.initialiser(true);
     s.liberer();
+    await vi.waitFor(() => expect(terminer).not.toBeNull()); // le double de creerMoteur a été appelé
     terminer!(); // fin de la sonde : le double consulte `abandonne`, vrai, et lève `MoteurAbandonne` comme le noyau
     expect(await p).toBe("webgl2");
     expect(abandonLu).toBe(true);
