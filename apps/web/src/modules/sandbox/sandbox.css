@@ -9731,7 +9731,7 @@
 }
 .sandbox-planche .planche-visite-panneau button[aria-pressed="true"] {
   border-color: var(--atelier-encre);
-  background: var(--atelier-survol, #edf5f1);
+  background: var(--atelier-survol, rgba(31, 122, 87, 0.12));
 }
 .sandbox-planche .planche-visite-panneau button svg {
   width: 18px;

@@ -42,6 +42,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // A10 : même entrée de relief et même panneau de lecture dans les deux scènes. Aucun client HTTP.
         if (f === join(RACINE, "planche", "Planche.tsx")
           && (c === "lib/contrats-projet/terrain-scene-a10" || c === "components/terrain-a10/PanneauRelief")) continue;
+        // A11 : lecture F17 des surcouches du moteur partagé, contrat pur (aucun client HTTP).
+        if ((f === join(RACINE, "planche", "Planche.tsx") || f === join(RACINE, "planche", "panneaux-f17.tsx")) && c === "lib/contrats-projet/superpositions-a11") continue;
         if (f === join(RACINE, "planche", "vue-planche.ts")
           && (c === "lib/moteur-3d/calque-relief" || c === "lib/moteur-3d/terrain-multiechelle")) continue;
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
