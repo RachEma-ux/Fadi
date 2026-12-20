@@ -23,6 +23,10 @@ Mis à jour : 2026-12-20 (UTC).
 
 - Témoins de conformité CG v1.0 : `services-parametriques-conformite.test.ts` (9 cas) ; dispersion tracée avec `versionAlgorithme` (paquet Site 1.9.2) ; fiche A14 mise à jour (tableau de conformité, A14.3 au backlog).
 
+## Checkpoint recettes Chromium (20.12.2026)
+
+- PostgreSQL 16 + PostGIS local, build de la tête : `planche-editeur-schemas.mjs` (rouge déjà sur `bd087866`, réouverture avant l'écriture du brouillon ; garde ajoutée) et `planche-site-dispersion.mjs` vertes.
+
 ## Tests et preuves
 
 - Voir le checkpoint ci-dessus ; recette navigateur F18.R : `docs/sandbox/f18-parametrique/RECETTE-F18R.md`.
