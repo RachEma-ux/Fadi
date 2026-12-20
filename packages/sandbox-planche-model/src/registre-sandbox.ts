@@ -736,6 +736,7 @@ const commandes: EntreeSandbox[] = [
   // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
   // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
   c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  c("chiffrage", "metre", "calculator", "Ctrl+Maj+Espace, Maj+B, Maj+4", "outils", true),
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
@@ -852,6 +853,7 @@ const panneaux: EntreeSandbox[] = [
   p("locaux", "layout-board-split", "colonne", true),
   // Métrés (famille F11, point 41) : sous Locaux dans la colonne (maquette f11-lots-0-1-a).
   p("metres", "fadi:metres", "colonne", true),
+  p("chiffrage", "calculator", "colonne", true),
   // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
   p("plan-vectoriel", "background", "colonne", true),
   // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
@@ -980,6 +982,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:conge", "panneau:conge"],
   ["commande:menuiseries", "panneau:menuiseries"],
   ["commande:metres", "panneau:metres"],
+  ["commande:chiffrage", "panneau:chiffrage"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

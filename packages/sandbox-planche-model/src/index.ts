@@ -89,6 +89,7 @@ export * from "./echanges-ifc-lecture.js";
 export * from "./echanges-l6.js";
 export * from "./empreinte.js";
 export * from "./registre-sandbox.js";
+export * from "./chiffrage.js";
 export * from "./extensions-sandbox.js";
 export * from "./catalogue-extensions.js";
 export * from "./protocole-extensions.js";

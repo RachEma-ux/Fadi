@@ -62,6 +62,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_textures_derives",
   "public.sandbox_consultations",
   "public.sandbox_chiffrage_bordereaux", "public.sandbox_chiffrage_prix",
+  "public.sandbox_chiffrage_estimatifs", "public.sandbox_chiffrage_affectations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",
   "public.sandbox_planches",

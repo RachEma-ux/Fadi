@@ -1,0 +1,250 @@
+import { useEffect, useId, useState, type FormEvent } from "react";
+import {
+  coefficientChiffrageValide, formatMontantChiffrage, PORTEES_CHIFFRAGE,
+  type AffectationChiffrage, type CoefficientChiffrage, type EstimationChiffrage, type LigneChiffrable, type PorteeChiffrage,
+} from "@parcours/sandbox-planche-model";
+import { LOCALE } from "../../../lib/i18n";
+import { t, type CleMessage } from "../messages";
+import "./panneau-chiffrage.css";
+
+type Projet = { id: string; code: string; name: string; role: string };
+type Bordereau = { revision: string; date: string; devise: string; sha256: string };
+type Detail = Bordereau & { prix: { code: string; libelle: string; unite: string; prixUnitaire: string; source: string }[] };
+type Ligne = Omit<LigneChiffrable, "chemins">;
+type Vue = { portee: PorteeChiffrage; bordereau: string; devise: string; date: string; empreinteBordereau: string; calcul: EstimationChiffrage };
+type Publie = Vue & { id: string; partageLe: string; peutRetirer: boolean };
+type Apercu = { vue: Vue; empreinteApercu: string };
+type PlancheSource = { planche: string; version: number; incarnation: string };
+const cle = (k: string): CleMessage => `planche.chiffrage.${k}` as CleMessage;
+const mot = (k: string, valeurs?: Record<string, string>) => t(cle(k), valeurs);
+const unite = (v: string) => v === "pièce" ? mot("piece") : v;
+const porteeNom = (p: PorteeChiffrage) => mot("portee." + p);
+const couverture = (evalues: number, nombre: number) => mot(evalues === 1 ? "couverture-singulier" : "couverture", { evalues: String(evalues), nombre: String(nombre) });
+const montant = (valeur: string | null, devise: string) => valeur === null ? mot("non-evalue") : `${formatMontantChiffrage(valeur, LOCALE)} ${devise}`;
+
+class RefusChiffrage extends Error {
+  constructor(readonly code: string) { super(code); }
+}
+async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  const r = await fetch(url, { credentials: "include", ...options });
+  if (!r.ok) {
+    const b = await r.json().catch(() => ({})) as { error?: string; motif?: string };
+    throw new RefusChiffrage(b.error === "bordereau_invalide" && b.motif === "doublon" ? "doublon" : b.error ?? "reseau");
+  }
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+const post = <T,>(url: string, valeur: unknown, signal?: AbortSignal) => api<T>(url, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(valeur), ...(signal ? { signal } : {}),
+});
+const MSG_ERREUR: Record<string, string> = {
+  planche_changee: "planche-changee", apercu_change: "planche-changee", portee_indisponible: "portee-indisponible",
+  forbidden: "interdit", bordereau_invalide: "csv-invalide", doublon: "csv-doublon", invalid_input: "saisie-invalide",
+  affectations_invalides: "saisie-invalide", format_csv_requis: "csv-invalide",
+};
+const messageErreur = (e: unknown) => mot(e instanceof RefusChiffrage ? (MSG_ERREUR[e.code] ?? "reseau") : "reseau");
+const estAnnule = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+function Calcul({ vue }: { readonly vue: Vue }) {
+  const r = vue.calcul;
+  return <>
+    <p>{mot("revision", { n: vue.bordereau, date: vue.date, devise: vue.devise })}</p>
+    <p className="chiffrage-avis">{couverture(r.evalues, r.nombre)}</p>
+    <dl className="chiffrage-total">
+      {r.lots.map(l => <div key={l.lot}><dt>{l.lot}</dt><dd>{montant(l.montant, vue.devise)} <small>{couverture(l.evalues, l.nombre)}</small></dd></div>)}
+      <div><dt>{mot("sous-total")}</dt><dd>{montant(r.sousTotal, vue.devise)}</dd></div>
+      {r.coefficient && <><div><dt>{mot("coefficient")}</dt><dd>{formatMontantChiffrage(r.coefficient.valeur, LOCALE)}</dd></div><div><dt>{mot("motif")}</dt><dd>{r.coefficient.motif}</dd></div></>}
+      <div className="chiffrage-total-final"><dt>{mot(r.evalues === r.nombre ? "total" : "total-partiel")}</dt><dd>{montant(r.total, vue.devise)}</dd></div>
+    </dl>
+    <ol className="chiffrage-postes">{r.postes.map((l, i) =>
+      <li key={i}>
+        <strong>{l.libelle || mot("poste", { type: mot("origine." + l.genre), n: String(i + 1) })}</strong>
+        <span>{mot("quantite-lue", { valeur: l.quantite === null ? mot("non-evalue") : `${formatMontantChiffrage(l.quantite, LOCALE)} ${unite(l.unite)}` })}</span>
+        {l.code && <span>{mot("code-source", { code: l.code, source: l.sourcePrix ?? mot("non-evalue") })}</span>}
+        {l.prixUnitaire !== null && <span>{mot("prix")} : {montant(l.prixUnitaire, vue.devise)}</span>}
+        <span>{mot("montant", { valeur: montant(l.montant, vue.devise) })}</span>
+        {l.motif && <span className="chiffrage-avis">{mot("raison." + l.motif)}</span>}
+      </li>
+    )}</ol>
+  </>;
+}
+
+export function PanneauChiffrage({ source, lecture }: { readonly source: PlancheSource | null; readonly lecture: boolean }) {
+  const listeCodesId = useId();
+  const [projets, setProjets] = useState<Projet[]>([]);
+  const [projet, choisirProjet] = useState("");
+  const [portee, choisirPortee] = useState<PorteeChiffrage>("debit");
+  const [bordereaux, setBordereaux] = useState<Bordereau[]>([]);
+  const [revision, choisirRevision] = useState("");
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [lignes, setLignes] = useState<Ligne[]>([]);
+  const [affectations, setAffectations] = useState<Record<string, AffectationChiffrage>>({});
+  const [valeurCoef, setValeurCoef] = useState("");
+  const [motifCoef, setMotifCoef] = useState("");
+  const [apercu, setApercu] = useState<Apercu | null>(null);
+  const [confirme, setConfirme] = useState(false);
+  const [estimatifs, setEstimatifs] = useState<Publie[]>([]);
+  const [retirer, setRetirer] = useState<string | null>(null);
+  const [avis, setAvis] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [charge, setCharge] = useState(false);
+  const [relecture, setRelecture] = useState(0);
+  const [date, setDate] = useState("");
+  const [devise, setDevise] = useState("");
+  const [fichier, setFichier] = useState<File | null>(null);
+  const base = `/projects/${encodeURIComponent(projet)}/sandbox/chiffrage`;
+  const ecrit = !lecture && projets.some(p => p.id === projet && (p.role === "proprietaire" || p.role === "editeur"));
+  const planche = source?.planche;
+  const version = source?.version;
+  const incarnation = source?.incarnation;
+
+  useEffect(() => {
+    const controle = new AbortController();
+    void api<Projet[]>("/projects", { signal: controle.signal })
+      .then(l => setProjets(l.filter(p => p.role !== "support")))
+      .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
+    return () => controle.abort();
+  }, []);
+  useEffect(() => {
+    const controle = new AbortController();
+    if (projet) void Promise.all([
+      api<{ bordereaux: Bordereau[] }>(base + "/bordereaux", { signal: controle.signal }),
+      api<{ estimatifs: Publie[] }>(base + "/estimatifs", { signal: controle.signal }),
+    ]).then(([b, e]) => { setBordereaux(b.bordereaux); setEstimatifs(e.estimatifs); })
+      .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
+    return () => controle.abort();
+  }, [base, projet, relecture]);
+  useEffect(() => {
+    const controle = new AbortController();
+    if (projet && revision) void api<{ bordereau: Detail }>(base + "/bordereaux/" + encodeURIComponent(revision), { signal: controle.signal })
+      .then(x => setDetail(x.bordereau))
+      .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
+    return () => controle.abort();
+  }, [base, projet, revision]);
+  useEffect(() => {
+    const controle = new AbortController();
+    setLignes([]); setAffectations({}); setApercu(null); setConfirme(false);
+    if (projet && planche && version && incarnation) void post<{ lignes: Ligne[] }>(base + "/estimatifs/lignes", { planche, version, incarnation, portee }, controle.signal)
+      .then(r => setLignes(r.lignes))
+      .catch(e => { if (!estAnnule(e)) setErreur(messageErreur(e)); });
+    return () => controle.abort();
+  }, [base, projet, planche, version, incarnation, portee]);
+
+  const effacerApercu = () => { setApercu(null); setConfirme(false); setErreur(""); setAvis(""); };
+  const changer = (l: Ligne, a: AffectationChiffrage | null) => {
+    effacerApercu();
+    setAffectations(form => {
+      const suivant = { ...form };
+      if (a) suivant[l.id] = a; else delete suivant[l.id];
+      return suivant;
+    });
+  };
+  const action = async (fn: () => Promise<void>) => {
+    setErreur(""); setAvis(""); setCharge(true);
+    try { await fn(); } catch (e) { setErreur(messageErreur(e)); }
+    finally { setCharge(false); }
+  };
+  const coefficient: CoefficientChiffrage | null = valeurCoef.trim() || motifCoef.trim()
+    ? { valeur: valeurCoef.trim().replace(",", "."), motif: motifCoef.trim() } : null;
+  const a = Object.values(affectations).map(x => {
+    const y = { id: x.id, unite: x.unite, code: x.code, lot: x.lot.trim() };
+    return x.libellePartage?.trim() ? { ...y, libellePartage: x.libellePartage.trim() } : y;
+  });
+  const brouillon = source && revision && detail?.revision === revision && a.length && a.every(x => x.lot) &&
+    (coefficient === null || coefficientChiffrageValide(coefficient))
+    ? { ...source, portee, bordereau: revision, affectations: a, coefficient } : null;
+  const importer = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!fichier || !date || !devise || !ecrit) return;
+    const formulaire = e.currentTarget;
+    void action(async () => {
+      const x = await api<{ bordereau: Bordereau }>(base + "/bordereaux?" + new URLSearchParams({ date, devise }), {
+        method: "POST", headers: { "Content-Type": "text/csv" }, body: fichier,
+      });
+      effacerApercu(); setDetail(null); choisirRevision(x.bordereau.revision); setFichier(null); setDate(""); setDevise("");
+      formulaire.reset(); setRelecture(n => n + 1); setAvis(mot("importe"));
+    });
+  };
+  return <section className="panneau-chiffrage" data-planche-chiffrage="">
+    <label>{mot("projet")}<select data-chiffrage-projet="" value={projet} disabled={charge} onChange={e => {
+      effacerApercu(); setBordereaux([]); setEstimatifs([]); setRetirer(null); setDetail(null);
+      setDate(""); setDevise(""); setFichier(null); choisirRevision(""); choisirProjet(e.target.value);
+    }}><option value="">{mot("choisir-projet")}</option>{projets.map(p => <option value={p.id} key={p.id}>{`${p.code} ${p.name}`.trim()}</option>)}</select></label>
+    {avis && <p role="status">{avis}</p>}
+    {erreur && <p role="alert">{erreur}</p>}
+    {projet && <>
+      {ecrit && <details className="chiffrage-carte" key={projet}><summary>{mot("importer")}</summary><form onSubmit={importer}>
+        <label>{mot("csv")}<input type="file" accept=".csv,text/csv" onChange={e => setFichier(e.target.files?.[0] ?? null)} /></label>
+        <label>{mot("date")}<input type="date" value={date} required onChange={e => setDate(e.target.value)} /></label>
+        <label>{mot("devise")}<input value={devise} required minLength={3} maxLength={3} pattern="[A-Z]{3}" onChange={e => setDevise(e.target.value.toUpperCase())} /></label>
+        <button type="submit" disabled={!fichier || !date || devise.length !== 3 || charge}>{mot("charger-csv")}</button>
+      </form></details>}
+      <div className="chiffrage-carte">
+        <label>{mot("bordereau")}<select data-chiffrage-bordereau="" value={revision} disabled={charge} onChange={e => { effacerApercu(); setAffectations({}); setDetail(null); choisirRevision(e.target.value); }}>
+          <option value="">{mot("choisir-bordereau")}</option>{bordereaux.map(b => <option key={b.revision} value={b.revision}>{mot("revision", { n: b.revision, date: b.date, devise: b.devise })}</option>)}
+        </select></label>
+        {!bordereaux.length && <p>{mot("sans-bordereau")}</p>}
+        {detail && <p>{mot("source", { date: detail.date, devise: detail.devise })}</p>}
+      </div>
+      {source ? <div className="chiffrage-carte">
+        <p>{mot("version-source", { n: String(source.version) })}</p>
+        <label>{mot("portee")}<select value={portee} data-chiffrage-portee="" disabled={charge} onChange={e => { effacerApercu(); choisirPortee(e.target.value as PorteeChiffrage); }}>
+          {PORTEES_CHIFFRAGE.map(p => <option key={p} value={p}>{porteeNom(p)}</option>)}
+        </select></label>
+        {!lignes.length && <p>{mot("sans-lignes")}</p>}
+        {detail && <datalist id={listeCodesId}>{detail.prix.map(p =>
+          <option key={p.code} value={p.code} label={`${p.libelle} ${unite(p.unite)} ${montant(p.prixUnitaire, detail.devise)}`} />
+        )}</datalist>}
+        {detail && lignes.map((l, i) => {
+          const x = affectations[l.id];
+          return <fieldset key={l.id} className="chiffrage-ligne">
+            <legend>{l.libelle || mot("poste", { type: mot("origine." + l.origine), n: String(i + 1) })}</legend>
+            <label className="chiffrage-case"><input type="checkbox" disabled={charge} checked={!!x} onChange={e => changer(l, e.target.checked ? { id: l.id, unite: "", lot: "", code: null } : null)} />{mot("retenir")}</label>
+            {x && <>
+              <label>{mot("grandeur")}<select value={x.unite} disabled={charge} onChange={e => changer(l, { ...x, unite: e.target.value })}>
+                <option value="">{mot("choisir-grandeur")}</option>{l.grandeurs.map(g => <option key={g.unite} value={g.unite}>{`${unite(g.unite)} ${g.quantite === null ? mot("non-evalue") : formatMontantChiffrage(g.quantite, LOCALE)}`}</option>)}
+              </select></label>
+              <label>{mot("prix")}<input list={listeCodesId} value={x.code ?? ""} disabled={charge} maxLength={120}
+                onChange={e => changer(l, { ...x, code: e.target.value || null })} /></label>
+              <label>{mot("lot")}<input value={x.lot} disabled={charge} maxLength={120} onChange={e => changer(l, { ...x, lot: e.target.value })} /></label>
+              <label>{mot("libelle-partage")}<input value={x.libellePartage ?? ""} disabled={charge} maxLength={200} onChange={e => changer(l, { ...x, libellePartage: e.target.value })} /></label>
+            </>}
+          </fieldset>;
+        })}
+        <label>{mot("coefficient")}<input inputMode="decimal" disabled={charge} value={valeurCoef} maxLength={25} onChange={e => { effacerApercu(); setValeurCoef(e.target.value); }} /></label>
+        <label>{mot("motif")}<input disabled={charge} value={motifCoef} maxLength={240} onChange={e => { effacerApercu(); setMotifCoef(e.target.value); }} /></label>
+        {coefficient && !coefficientChiffrageValide(coefficient) && <p>{mot("coefficient-invalide")}</p>}
+        <button type="button" disabled={charge || !brouillon || a.some(x => !x.unite)} onClick={() => { if (!brouillon) return; void action(async () => {
+          setApercu(null); setConfirme(false); setApercu(await post<Apercu>(base + "/estimatifs/apercu", brouillon));
+        }); }}>{mot("apercu")}</button>
+      </div> : <p>{mot("sans-source")}</p>}
+      {apercu && <div className="chiffrage-carte" data-chiffrage-apercu="">
+        <h3>{mot("avant-partage")}</h3><p>{mot("perimetre-partage")}</p>
+        <Calcul vue={apercu.vue} />
+        {ecrit && <>
+          <label className="chiffrage-case"><input type="checkbox" checked={confirme} disabled={charge} onChange={e => setConfirme(e.target.checked)} />{mot("confirmer")}</label>
+          <button type="button" disabled={!confirme || charge || !brouillon} onClick={() => { if (!brouillon) return; void action(async () => {
+            await post(base + "/estimatifs", { brouillon, confirmation: true, empreinteApercu: apercu.empreinteApercu });
+            effacerApercu(); setRelecture(n => n + 1); setAvis(mot("partage"));
+          }); }}>{mot("partager")}</button>
+        </>}
+      </div>}
+      <div className="chiffrage-carte">
+        <h3>{mot("partages")}</h3>
+        {estimatifs.length === 0 && <p>{mot("sans-partage")}</p>}
+        {estimatifs.map(e => <details key={e.id} data-chiffrage-partage="">
+          <summary>{mot("partage-titre", { n: e.id, portee: porteeNom(e.portee) })}</summary>
+          <Calcul vue={e} />
+          {ecrit && e.peutRetirer && (retirer !== e.id
+            ? <button type="button" disabled={charge} onClick={() => setRetirer(e.id)}>{mot("retirer")}</button>
+            : <div><p>{mot("retirer-note")}</p>
+              <button type="button" disabled={charge} onClick={() => setRetirer(null)}>{mot("annuler")}</button>
+              <button type="button" disabled={charge} onClick={() => { void action(async () => {
+                await api(base + "/estimatifs/" + encodeURIComponent(e.id), { method: "DELETE" });
+                setEstimatifs(l => l.filter(x => x.id !== e.id)); setRetirer(null); setAvis(mot("retire"));
+              }); }}>{mot("retirer-confirmer")}</button>
+            </div>)}
+        </details>)}
+      </div>
+    </>}
+  </section>;
+}

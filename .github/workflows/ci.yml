@@ -1053,6 +1053,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du chiffrage de la Planche (F11.6b) — FR/EN, bureau et mobile, partage explicite
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage node apps/web/e2e/planche-chiffrage.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
