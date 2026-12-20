@@ -28,6 +28,7 @@ export function PanneauMetres({
   onChoisirLigne,
   onCopier,
   onCsv,
+  onClasse,
   note,
 }: {
   metre: Metre;
@@ -38,6 +39,7 @@ export function PanneauMetres({
   onChoisirLigne: (occurrences: readonly Id[]) => void;
   onCopier: () => void;
   onCsv: () => void;
+  onClasse: () => void;
   note: string | null;
 }) {
   const { lignes, total, encombrement } = metre;
@@ -47,6 +49,7 @@ export function PanneauMetres({
   return (
     <div className="planche-controle planche-locaux planche-metres" data-planche-metres={lignes.length}>
       <p className="inspecteur-aide planche-metres-aide">{t("planche.metres.aide")}</p>
+      <button type="button" onClick={onClasse} data-planche-ouvrir-metre-classe>{t("planche.metre-classe.titre")}</button>
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
           {t("planche.metres.portee")}

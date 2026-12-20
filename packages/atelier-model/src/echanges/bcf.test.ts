@@ -2,8 +2,10 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { CONTRAT_COMMANDES, appliquerLot, type Commande } from "../commandes/index.js";
 import { vues3D } from "../commandes/vues3d.js";
+import { m, pt } from "../unites.js";
+import { atelierIfcProduitsBcf, exporterIfc } from "./ifc.js";
 import { modeleVide } from "../modele.js";
-import { crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
+import { bcfComposantsAvecRecus, crc32, exporterBcf, guidStable, importerBcf, lireZip, zipStocke } from "./bcf.js";
 
 const lot = (commands: Commande[], id = "r") => ({ requestId: id, baseRevision: 0, contract: CONTRAT_COMMANDES, label: id, commands });
 const enc = new TextEncoder();
@@ -90,5 +92,96 @@ describe("échange BCF 2.1 (D-097, DA-17-16)", () => {
     expect(vues[0]!.annotations).toEqual([{ texte: "Déplacer la gaine", position: { x: 0, y: 0, z: 10 } }]);
     expect(avertissements.join(" | ")).toMatch(/orthogonale.*Components|Components.*orthogonale/s);
     expect(avertissements.join(" | ")).toMatch(/Sans vue.*point de vue absent/);
+  });
+});
+
+describe("LOD-5 Atelier · produit IFC, sujet et révision sauvegardée", () => {
+  const source = { flux: "atelier" as const, projet: "p1", modele: "incarnation1", revision: 12 };
+  const pos = { x: 2, y: -3, z: 5 }, cible = { x: 0, y: 0, z: 0 };
+  const base = () => appliquerLot(modeleVide(), lot([
+    { type: "niveau.creer", params: { id: "n", nom: "R", elevation: 0, hauteur: 3 } },
+    { type: "mur.tracer", params: { id: "mur", nom: "Mur", niveauId: "n", a: pt(1, 1), b: pt(3, 1), epaisseur: m(0.2), hauteur: m(3) } },
+    { type: "vue3d.enregistrer", params: { id: "v1", nom: "Vue mur", camera: { position: pos, cible }, liaisonBcf: { source, objets: ["mur"] } } },
+  ])).etat;
+
+  it("relit le GlobalId IFC exact, préserve le sujet et la cible après sauvegarde d'une vue importée", async () => {
+    const e = base();
+    const opt = { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage };
+    const ifc = exporterIfc(e, opt).contenu;
+    const g = /IFCWALL\('([^']+)'/.exec(ifc)?.[1];
+    const produits = atelierIfcProduitsBcf(e, opt);
+    expect(produits.get("mur")).toBe(g);
+    const preuves = [{ source, produits }];
+    const f = await lireZip(zipStocke(exporterBcf(e, { ...options, preuves }).fichiers));
+    const repris = importerBcf(f, 10, preuves);
+    expect(repris.avertissements).toEqual([]);
+    expect(repris.vues[0]).toMatchObject({ camera: { position: pos, cible }, liaisonBcf: { objets: ["mur"], source,
+      importee: { sujet: guidStable("vue3d|p1|v1"), vue: { composants: [g] } } } });
+    const r = appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: {
+      nom: repris.vues[0]!.nom, camera: repris.vues[0]!.camera, liaisonBcf: repris.vues[0]!.liaisonBcf,
+    } }], "r-bcf")).etat;
+    const relu = importerBcf(exporterBcf(r, { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(relu.liaisonBcf).toEqual(repris.vues[0]!.liaisonBcf);
+    expect(relu.camera.cible).toEqual(cible);
+  });
+  it("révision absente, différente ou incarnation différente : garde la vue et ne rattache rien", () => {
+    const e = base();
+    const produits = atelierIfcProduitsBcf(e, { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage });
+    const r = exporterBcf(e, { ...options, preuves: [{ source, produits }] }).fichiers;
+    for (const preuves of [[], [{ source: { ...source, revision: 13 }, produits }], [{ source: { ...source, modele: "autre" }, produits }]]) {
+      const lu = importerBcf(r, 10, preuves);
+      expect(lu.vues[0]!.liaisonBcf).toMatchObject({ objets: [] });
+      expect(lu.vues[0]!.liaisonBcf?.source).toBeUndefined();
+      expect(lu.avertissements.join()).toContain("liaison IFC non résolue");
+    }
+    const inconnu = importerBcf(r, 10, [{ source, produits: new Map() }]);
+    expect(inconnu.vues[0]!.liaisonBcf).toMatchObject({ objets: [], source });
+    // Réexport : le GUID reçu et inconnu de la révision est réécrit tel quel, sans liaison native.
+    const posee = appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: { nom: inconnu.vues[0]!.nom, camera: inconnu.vues[0]!.camera, liaisonBcf: inconnu.vues[0]!.liaisonBcf } }], "r-inc")).etat;
+    const reexport = importerBcf(exporterBcf(posee, { ...options, preuves: [{ source, produits: new Map() }] }).fichiers, 10, []);
+    expect(reexport.vues[0]!.liaisonBcf?.importee?.vue.composants).toEqual(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants);
+    expect(inconnu.vues[0]!.liaisonBcf?.importee?.vue.composants.length).toBeGreaterThan(0);
+    expect(inconnu.avertissements.join()).toContain("objet IFC inconnu");
+    // Même GUID porté par deux produits : ambigu, nommé comme tel (pas « inconnu »), rien n'est rattaché.
+    const g0 = [...produits.values()][0]!;
+    const doubles = new Map([...produits, ["double-natif", g0]]);
+    const ambigu = importerBcf(r, 10, [{ source, produits: doubles }]);
+    expect(ambigu.avertissements.join()).toContain(`objet IFC ambigu, porté par plusieurs produits (${g0})`);
+    expect(ambigu.avertissements.join()).not.toContain(`objet IFC inconnu (${g0})`);
+    expect(exporterBcf(e, options).fichiers.map(f => f.nom)).not.toContain("fadi/bcf-revisions.json");
+  });
+  it("réexport : un GUID porté par deux produits (ambigu, non résolu) reste réécrit, comme un GUID inconnu", () => {
+    const produits = new Map([["a", "0AbCdEFGhIJkLMnOPqRsTu"], ["b", "0AbCdEFGhIJkLMnOPqRsTu"], ["c", "1AbCdEFGhIJkLMnOPqRsTu"]]);
+    expect(bcfComposantsAvecRecus(["1AbCdEFGhIJkLMnOPqRsTu"], produits, ["0AbCdEFGhIJkLMnOPqRsTu", "1AbCdEFGhIJkLMnOPqRsTu", "2AbCdEFGhIJkLMnOPqRsTu"]))
+      .toEqual(["1AbCdEFGhIJkLMnOPqRsTu", "0AbCdEFGhIJkLMnOPqRsTu", "2AbCdEFGhIJkLMnOPqRsTu"]);
+  });
+  it("sujet identifié à plusieurs points de vue : refusé explicitement, jamais dupliqué au rejeu", () => {
+    const e = base();
+    const r = exporterBcf(e, options).fichiers;
+    const enc = new TextEncoder(), dec = new TextDecoder();
+    const double = r.map((f) => f.nom.endsWith("markup.bcf")
+      ? { ...f, octets: enc.encode(dec.decode(f.octets).replace(/(<Viewpoints[\s\S]*?<\/Viewpoints>)/, "$1$1")) } : f);
+    for (let k = 0; k < 2; k++) {
+      const lu = importerBcf(double, 10, []);
+      expect(lu.vues).toHaveLength(0);
+      expect(lu.avertissements.join()).toContain("point de vue multiple ou non relié");
+    }
+  });
+  it("vue importée mise à jour : sujet et point de vue gardés, caméra reçue réécrite seulement si la vue n'a pas bougé", () => {
+    const e = base();
+    const produits = atelierIfcProduitsBcf(e, { projet: { id: "p1", nom: "Projet", code: "P" }, revision: 12, horodatage: options.horodatage });
+    const preuves = [{ source, produits }];
+    const repris = importerBcf(exporterBcf(e, { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    const sujet = repris.liaisonBcf!.importee!.sujet;
+    const poser = (camera: typeof repris.camera) => appliquerLot(modeleVide(), lot([{ type: "vue3d.enregistrer", params: {
+      nom: repris.nom, camera, liaisonBcf: repris.liaisonBcf,
+    } }], "r-maj")).etat;
+    const tel = importerBcf(exporterBcf(poser(repris.camera), { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(tel.liaisonBcf?.importee).toEqual(repris.liaisonBcf!.importee);
+    const deplacee = { position: { ...repris.camera.position, x: repris.camera.position.x + 1 }, cible: { ...repris.camera.cible, x: repris.camera.cible.x + 1 } };
+    const maj = importerBcf(exporterBcf(poser(deplacee), { ...options, preuves }).fichiers, 10, preuves).vues[0]!;
+    expect(maj.liaisonBcf?.importee?.sujet).toBe(sujet);
+    expect(maj.liaisonBcf?.importee?.vue.guid).toBe(repris.liaisonBcf!.importee!.vue.guid);
+    expect(maj.camera.position.x).toBeCloseTo(deplacee.position.x, 6);
   });
 });

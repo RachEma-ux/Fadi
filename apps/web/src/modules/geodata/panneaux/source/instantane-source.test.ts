@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type ReponseRegroupements, type SelectionSourceRecue } from "../../client";
-import { assemblerInstantaneSource, type LectureAxesSource } from "./instantane-source";
+import { assemblerInstantaneSource, enrichissementsFiche, type LectureAxesSource } from "./instantane-source";
 
 const generation = { revision: "r", registreRevision: "rr", chargeLe: "2026-12-07" };
 const axes: LectureAxesSource = {
@@ -51,5 +51,26 @@ describe("Contrat PR-S1 de Source", () => {
       .toEqual({ etat: "non-charge" });
     expect(assemblerInstantaneSource({ ...axes, metier: { regroupements: generation, statut: "proposition", domaines: [] } }, selection))
       .toEqual({ etat: "revisions-divergentes" });
+  });
+});
+
+describe("Fiche d'une référence et révision du registre", () => {
+  // Même identifiant, nature différente entre la révision A (sélection) et la révision B (fiche relue).
+  const enrichiA = { id: "SRC-1", natures: [{ code: "N07", rang: 1, provenance: "maquette" }] };
+
+  it("joint les natures de la sélection quand la fiche porte la même empreinte", () => {
+    expect(enrichissementsFiche({ empreinte: "A" }, { empreinte: "A" }, enrichiA)).toEqual({ decalee: false, enrichissement: enrichiA });
+  });
+
+  it("masque les natures de A sur une fiche relue en B et signale le décalage", () => {
+    expect(enrichissementsFiche({ empreinte: "B" }, { empreinte: "A" }, enrichiA)).toEqual({ decalee: true, enrichissement: undefined });
+  });
+
+  it("ne joint rien sans registre natif lu, sans alerte", () => {
+    expect(enrichissementsFiche({ empreinte: "A" }, null, enrichiA)).toEqual({ decalee: false, enrichissement: undefined });
+  });
+
+  it("laisse la liste (aucune fiche ouverte) inchangée", () => {
+    expect(enrichissementsFiche(null, { empreinte: "A" }, enrichiA)).toEqual({ decalee: false, enrichissement: enrichiA });
   });
 });

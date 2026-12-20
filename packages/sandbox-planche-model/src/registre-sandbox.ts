@@ -623,6 +623,11 @@ const commandes: EntreeSandbox[] = [
   // Lot d'échange daté (cas 4, lot C4, étape 7e), famille Échanges (Maj+I).
   c("lot-echange", "lot", "archive", "Ctrl+Maj+Espace, Maj+I, L", "outils", true),
   c("emettre-lot", "lot", "file-zip", "Ctrl+Maj+Espace, Maj+I, Maj+L", "panneau-lot-echange", true),
+  // Cas 4, C5 groupe 4 (D12-F16-040, D11-S-002 ; revue Codex de #838) : jeu préparé depuis un jalon figé, partagé avec le
+  // projet puis publié, porte Échanges (Maj+I, Y, Maj+Y et Z ; lettres validées par le coordinateur le 20.12).
+  c("preparer-jalon", "lot", "package", "Ctrl+Maj+Espace, Maj+I, Y", "panneau-lot-echange", true),
+  c("partager-jalon", "lot", "folder-share", "Ctrl+Maj+Espace, Maj+I, Maj+Y", "panneau-lot-echange", true),
+  c("publier-jalon", "lot", "send", "Ctrl+Maj+Espace, Maj+I, Z", "panneau-lot-echange", true),
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
@@ -741,6 +746,8 @@ const commandes: EntreeSandbox[] = [
   // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
   // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
   c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  c("metre-classe", "metre", "report-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+5", "outils", true),
+  c("chiffrage", "metre", "calculator", "Ctrl+Maj+Espace, Maj+B, Maj+4", "outils", true),
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
@@ -857,6 +864,8 @@ const panneaux: EntreeSandbox[] = [
   p("locaux", "layout-board-split", "colonne", true),
   // Métrés (famille F11, point 41) : sous Locaux dans la colonne (maquette f11-lots-0-1-a).
   p("metres", "fadi:metres", "colonne", true),
+  p("metre-classe", "report-analytics", "colonne", true),
+  p("chiffrage", "calculator", "colonne", true),
   // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
   p("plan-vectoriel", "background", "colonne", true),
   // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
@@ -985,6 +994,8 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:conge", "panneau:conge"],
   ["commande:menuiseries", "panneau:menuiseries"],
   ["commande:metres", "panneau:metres"],
+  ["commande:metre-classe", "panneau:metre-classe"],
+  ["commande:chiffrage", "panneau:chiffrage"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Disponibilite } from "./Disponibilite";
+import { Disponibilite, restreindreCellule } from "./Disponibilite";
 
 const comptes = { publie: 0, verifie: 0, declare: 1, candidat: 0, aucun: 0 };
 const cellule = (code: string, nom: string, ref: string) => ({
@@ -30,5 +30,15 @@ describe("Disponibilité et axes croisés", () => {
     const texte = rendre({ sources: new Set(["s1"]), restriction: new Set(["s1"]), recherche: "relief" });
     expect(texte).toContain('data-gd-dispo-sous-famille="C01.01"');
     expect(texte).not.toContain('data-gd-dispo-sous-famille="C01.02"');
+  });
+
+  it("une cellule mixte n'ouvre que les références retenues par les axes", () => {
+    const mixte = { ...cellule("C01.01", "Altitude", "s1"), entrees: [
+      { type: "registre", ref: "s1", etat: "declare", motif: "declare", justification: null },
+      { type: "registre", ref: "s2", etat: "declare", motif: "declare", justification: null },
+      { type: "publication", ref: "v1", etat: "publie", motif: "publie", justification: null },
+    ] } as never;
+    expect(restreindreCellule(mixte, new Set(["s1"])).entrees.map((e) => e.ref)).toEqual(["s1", "v1"]);
+    expect(restreindreCellule(mixte, null).entrees).toHaveLength(3);
   });
 });

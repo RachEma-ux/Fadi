@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build de production de l'API : un seul bundle ESM `dist/server.js`.
+ * Build de production de l'API : serveur ESM `dist/server.js` et son travailleur STEP.
  *
  * Pourquoi un bundle et non `tsc` seul : `@parcours/domain-model` expose ses
  * sources TypeScript (`exports: "./src/index.ts"`), ce que `tsx`, Vite et
@@ -25,8 +25,8 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: [join(root, "src/server.ts")],
-  outfile: join(root, "dist/server.js"),
+  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts") },
+  outdir: join(root, "dist"),
   bundle: true,
   platform: "node",
   format: "esm",
