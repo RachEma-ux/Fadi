@@ -767,6 +767,7 @@ export interface Annotations {
   readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -822,6 +823,7 @@ export interface AnnotationsMutables {
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
+  classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

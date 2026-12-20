@@ -81,8 +81,16 @@ async function run(lang, mobile) {
         await panel.screenshot({ path: join(sortie, "captures", cas + "-" + nom + ".png"), animations: "disabled" });
     }
     async function retenir(sel) {
-        const refus = await L(sel + " .gd-qualification-retenir button:visible").evaluateAll(b => b.map(e => ({ disabled: e.disabled, motif: document.getElementById(e.getAttribute("aria-describedby"))?.innerText })));
-        test(refus.length && refus.every(x => x.disabled && x.motif?.trim()), "Retenir indisponible et motivé " + sel, refus);
+        if (sel === donnee) {
+            // Une fiche de famille n'est pas une référence versionnée : « Retenir » y reste indisponible, avec son motif.
+            const refus = await L(sel + " .gd-qualification-retenir button:visible").evaluateAll(b => b.map(e => ({ disabled: e.disabled, motif: document.getElementById(e.getAttribute("aria-describedby"))?.innerText })));
+            test(refus.length && refus.every(x => x.disabled && x.motif?.trim()), "Retenir indisponible et motivé " + sel, refus);
+            return;
+        }
+        // SRC-5b : la sélection est lue (vide) ; « Retenir » est disponible et non pressé, et la consultation n'écrit rien.
+        const etats = await L(sel + " .gd-qualification-retenir button:visible").evaluateAll(b => b.map(e => ({ disabled: e.disabled, presse: e.getAttribute("aria-pressed") })));
+        test(etats.length && etats.every(x => !x.disabled && x.presse === "false"), "Retenir disponible " + sel, etats);
+        test(!r.requetes.some(q => !q.startsWith("GET ")), "Aucune écriture à la consultation " + sel, r.requetes.filter(q => !q.startsWith("GET ")));
     }
     async function choisir(code, n) {
         if (await L(famille).getAttribute("aria-expanded") !== "true")

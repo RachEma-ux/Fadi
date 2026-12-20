@@ -9,3 +9,7 @@ Le [document de décision B6e](../../docs/workstreams/moteur-3d/ce-06/B6E-ARTEFA
 1. Relever l'état de `main` après B5 [#753](https://github.com/RachEma-ux/Fadi/pull/753), puis comparer les options dans la fiche de décision.
 2. Actualiser les points de suivi B6e dans [STATUS](../../docs/workstreams/moteur-3d/STATUS.md) et [HANDOFF](../../docs/workstreams/moteur-3d/HANDOFF.md).
 3. Livrer la fiche au sein du regroupement B6c + B6e. Consigner la qualification B0e et obtenir l'arbitrage du coordinateur sur le support avant toute réalisation. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement dans #692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
+
+## Relevé de qualification
+
+Le complément demandé le 20.12.2026 actualise la fiche et ses points de suivi avec le protocole B0e sur la branche dédiée et les témoins B6d intégrés sur la branche Compute. Le document conserve les trois options et rattache les vérifications restantes aux décisions d’exploitation. [Mandat](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880785502) · [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Témoins B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444)

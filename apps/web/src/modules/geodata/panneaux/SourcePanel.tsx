@@ -6,8 +6,12 @@
  * Quatre blocs (SRC-1abc, PR-S2) : 1 Source (axes croisés Familles · Nature · Fournisseurs du registre versionné),
  * 2 Qualification (vues Données, registre, couches publiées et fournisseurs de #799, guide, retour de fiche),
  * 3 Données retenues et 4 Présentation. La sélection par axes restreint les références lues sans remplacer les filtres.
+ * SRC-5b : le bloc 3 lit et écrit la sélection versionnée de l'espace par l'API (`/source/retenues`) ; le bloc 4 présente
+ * les seules versions retenues consultables (Carte sur le canevas hôte, Tableau natif). Retenir, retirer ou changer de
+ * mode ne publie rien et ne lance aucune acquisition.
  */
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CoucheComposee } from "@parcours/geodata-model";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
@@ -19,6 +23,15 @@ import { BlocSource, type ChoixAxe } from "./source/BlocSource";
 import { FILTRES_AXES_VIDES, rangNatureSelectionnee, type FiltresAxesSource } from "./source/filtres-source";
 import { useInstantaneSource } from "./source/use-instantane-source";
 import { enrichissementsFiche } from "./source/instantane-source";
+import { BlocRetenues } from "./source/BlocRetenues";
+import { BlocPresentation, type ModePresentationSource } from "./source/BlocPresentation";
+import { BoutonRetenir } from "./source/BoutonRetenir";
+import { ModeTableau } from "./source/ModeTableau";
+import { modesPresentationSource } from "./source/modes-presentation";
+import type { ReferenceCoucheRetenue } from "./source/presentation-retenues";
+import { couchesRetenuesRenduesCarte } from "./source/ModeCarte";
+import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
+import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
 
 const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -27,16 +40,71 @@ const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e
 
 type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
 
-/** Bloc 4, grille 3 × 2 de la maquette V4.2 (écran 1). Aucun mode actif tant qu’aucune donnée n’est retenue (SRC-4). */
-const MODES_PRESENTATION = ["Carte", "Tableau", "Diagramme", "Série temporelle", "Profil / Coupe", "3D"] as const;
+/** Présentation des retenues sur le canevas hôte (mode Carte) : références et couches relues, ou rien. */
+export interface PresentationCarteSource {
+  readonly retenues: readonly ReferenceCoucheRetenue[];
+  readonly couches: readonly CoucheRecue[];
+}
 
-export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer }: {
+export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
   zone: ZoneDisponibilite | null; onEmprises: (emprises: readonly unknown[] | null) => void;
   onRechargerCatalogue: () => void; onCentrer: (c: CoucheRecue) => void;
+  /** Le canevas hôte peut afficher des couches (moteur prêt). */
+  carteDisponible?: boolean;
+  /** Couches de la composition native du canevas : une version retenue que la carte ne rendrait pas grise le mode Carte. */
+  couchesNatives?: readonly Pick<CoucheComposee, "coucheId" | "versionId" | "visible">[];
+  onPresentationCarte?: (p: PresentationCarteSource | null) => void;
 }) {
+  // Bloc 3 : sélection versionnée lue et écrite par l'API, réévaluée à chaque lecture.
+  const selection = useRetenuesSource();
+  const listeRetenues = useMemo(() => selection.lecture.etat === "pret" ? selection.lecture.retenues : [], [selection.lecture]);
+  const selectionPrete = selection.lecture.etat === "pret" && !selection.ecriture;
+  const refsCouches = useMemo(() => couchesRetenuesLisibles(listeRetenues), [listeRetenues]);
+  const sourcesRet = useMemo(() => sourcesRetenues(listeRetenues), [listeRetenues]);
+  const versionsRet = useMemo(() => versionsRetenues(listeRetenues), [listeRetenues]);
+  // Relecture rattachée à la révision de la sélection : une nouvelle révision invalide aussitôt la projection, et les
+  // droits courants de la sélection sont croisés avec la version relue (refus prioritaire).
+  const revisionSelection = selection.lecture.etat === "pret" ? selection.lecture.revision : null;
+  const [relues, setRelues] = useState<{ revision: number | null; couches: CoucheRecue[] }>({ revision: null, couches: [] });
+  const couchesRetenuesRelues = useMemo(() => relues.revision !== null && relues.revision === revisionSelection
+    ? croiserDroitsRetenues(relues.couches, listeRetenues) : [], [relues, revisionSelection, listeRetenues]);
+  // Échec de relecture d'une version retenue : signalé, avec une relecture (jamais confondu avec « aucune présentation »).
+  const [relectureEchouee, setRelectureEchouee] = useState(false);
+  const [relectureRetenues, relireRetenues] = useState(0);
+  const cleVersionsRetenues = JSON.stringify(refsCouches);
+  useEffect(() => {
+    let vivant = true;
+    const versions = [...new Set(refsCouches.map((r) => r.versionId))];
+    setRelectureEchouee(false);
+    const revision = revisionSelection;
+    setRelues({ revision: null, couches: [] });
+    if (!versions.length) { setRelues({ revision, couches: [] }); return; }
+    let echec = false;
+    // Chaque version retenue est relue explicitement, dans la portée du compte (jamais la plus récente à sa place).
+    Promise.all(versions.map((v) => api.catalogue("", v).then((r) => r.couches).catch(() => { echec = true; return [] as CoucheRecue[]; })))
+      .then((lots) => {
+        if (!vivant) return;
+        const voulues = new Set(refsCouches.map((r) => JSON.stringify([r.coucheId, r.versionId])));
+        setRelues({ revision, couches: lots.flat().filter((c) => voulues.has(JSON.stringify([c.id, c.version.id]))) });
+        setRelectureEchouee(echec);
+      });
+    return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé sérialise les références lues.
+  }, [cleVersionsRetenues, revisionSelection, relectureRetenues]);
+  // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
+  // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
+  const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
+  const modesPresentation = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
+  const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
+  const modeActif = modeChoisi && modesPresentation[modeChoisi].disponible ? modeChoisi : null;
+  const presentationCarte = useMemo(() => modeActif === "carte" ? { retenues: refsCouches, couches: couchesRetenuesRelues } : null,
+    [modeActif, refsCouches, couchesRetenuesRelues]);
+  useEffect(() => { onPresentationCarte?.(presentationCarte); }, [presentationCarte, onPresentationCarte]);
+  // En quittant Source, les couches projetées quittent la composition de rendu.
+  useEffect(() => () => onPresentationCarte?.(null), [onPresentationCarte]);
   const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
@@ -325,6 +393,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
         etat={attenteAxes ? "chargement" : etat} registre={registre} natif={registreNatif}
         generation={courant?.generation} sources={sourcesRegistre} projections={projectionsLues} matrice={matrice} zone={zone}
         familles={filtresAxes.familles} domaine={domaine} famille={famille} sous={sous} nature={nature}
+        sourcesRetenues={sourcesRet} onRetenirSource={selectionPrete ? (id) => selection.retenir({ type: "source", sourceId: id }) : undefined}
         onReessayer={recharger} onOuvrirPublication={(version) => {
           const origine = document.activeElement;
           ouvrir("publication", version);
@@ -361,6 +430,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
             <p>Source documentaire, sans autorisation d’exploitation.</p>
             {jointure.decalee && <div role="alert" data-gd-source-fiche-decalee><p>Le registre a changé depuis la sélection : natures et liens métier masqués.</p>
               <button type="button" onClick={recharger}>Relire</button></div>}
+            <BoutonRetenir retenue={sourcesRet.has(s.id)} onRetenir={selectionPrete ? () => selection.retenir({ type: "source", sourceId: s.id }) : undefined} />
             <button type="button" onClick={() => verifier(s.id)} data-gd-source-diagnostic>Diagnostiquer les conditions d’acquisition</button>
             {diag?.etat === "chargement" && <p role="status">Diagnostic en cours…</p>}
             {diag?.etat === "erreur" && <p role="alert">Diagnostic indisponible.</p>}
@@ -435,20 +505,34 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
           )}</ul></dd>
         </dl>
         <button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button>
+        <BoutonRetenir retenue={versionsRet.has(JSON.stringify([c.id, c.version.id]))}
+          onRetenir={selectionPrete ? () => selection.retenir({ type: "couche", coucheId: c.id, versionId: c.version.id }) : undefined} />
       </details>)}
     </>}
     </section>
-    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-3" data-gd-source-bloc="retenues">
-      <h3 id="gd-source-bloc-3" className="gd-source-bloc-titre"><span>3 · Données retenues</span></h3>
-      <p className="gd-source-bloc-vide">Aucune donnée retenue.</p>
-    </section>
-    <section className="gd-source-bloc" aria-labelledby="gd-source-bloc-4" data-gd-source-bloc="presentation">
-      <h3 id="gd-source-bloc-4" className="gd-source-bloc-titre"><span>4 · Présentation</span><span>données retenues consultables</span></h3>
-      <div className="gd-source-modes-presentation" role="group" aria-label="Modes de présentation">
-        {MODES_PRESENTATION.map((nom) => <button key={nom} type="button" disabled data-gd-source-presentation={nom}>
-          {nom}<span>aucune donnée retenue consultable</span>
-        </button>)}
-      </div>
-    </section>
+    <div className="gd-source-bloc" data-gd-source-bloc="retenues">
+      {selection.lecture.etat === "chargement" && <p role="status">Chargement des données retenues…</p>}
+      {selection.lecture.etat === "erreur" && <div role="alert"><p>Impossible de lire les données retenues.</p>
+        <button type="button" onClick={selection.relire}>Réessayer</button></div>}
+      {selection.lecture.etat === "pret" && <BlocRetenues retenues={listeRetenues.map(ligneRetenue)}
+        onRetirer={selection.retirer} onRetrouverFiche={(cle) => {
+          const r = listeRetenues.find((x) => x.cle === cle)?.reference;
+          if (r?.type === "source") ouvrir("registre", r.sourceId);
+          else if (r?.type === "couche") ouvrir("publication", r.versionId);
+        }} />}
+      {selection.avis === "conflit" && <p role="alert" data-gd-source-retenues-avis>La sélection a changé ailleurs. Elle a été relue : refaites votre choix.</p>}
+      {selection.avis === "refusee" && <p role="alert" data-gd-source-retenues-avis>Cette donnée ne peut pas être retenue : elle n’est plus consultable.</p>}
+      {selection.avis === "erreur" && <p role="alert" data-gd-source-retenues-avis>La sélection n’a pas été enregistrée. Réessayez.</p>}
+    </div>
+    <div className="gd-source-bloc" data-gd-source-bloc="presentation">
+      {relectureEchouee && <p role="alert" data-gd-source-retenues-relecture>Les données retenues n’ont pas pu être relues. <button type="button" onClick={() => relireRetenues((n) => n + 1)}>Relire</button></p>}
+      <BlocPresentation modeActif={modeActif} modes={modesPresentation} choisirMode={choisirMode}
+        note="Seules les données retenues consultables sont présentées.">
+        {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
+          ? "Les données retenues sont affichées sur la carte de Source."
+          : `Les données retenues affichables sont sur la carte de Source. ${omisesCarte} donnée(s) retenue(s) non affichée(s) : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
+        {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues} />}
+      </BlocPresentation>
+    </div>
   </aside>;
 }

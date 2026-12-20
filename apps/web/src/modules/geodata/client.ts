@@ -155,7 +155,7 @@ export interface AnalyseRecue {
     unites: { code: string; nom: string | null; aireIntersectionM2: number; aireUniteM2: number; partDeLaZone: number | null; partDeLUnite: number | null }[] };
 }
 export interface ImportRecu { id: string; requestId: string; etat: "valide" | "rejete" | "confirme" | "annule" | "expire"; nomFichier: string; taille: number; rapport: RapportImport; versionId: string | null; coucheId?: string | null; expireLe: string }
-export interface ExportRecu { id: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
+export interface ExportRecu { id: string; carteId: string; etat: "autorise" | "refuse"; carteRevision: number; refus: { coucheId: string | null; titre: string; motif: string }[]; attributions: string[]; sources: { titre: string; version: string; licence: string; attribution: string; periode: string | null }[]; fiche: string | null; expireLe: string }
 
 export interface CategorieRecue { readonly id: string; readonly libelle: string; readonly ordre: number; readonly themes: readonly string[] }
 export interface RangementRecu { readonly categories: readonly CategorieRecue[]; readonly affectations: Readonly<Record<string, string>>; readonly modifiable: boolean }
@@ -353,6 +353,19 @@ function parametresSelectionSource(filtres: FiltresSourceEnvoyes): string {
   return q ? `?${q}` : "";
 }
 
+/** Donnée retenue de l'onglet Source (SRC-5b) : référence versionnée réévaluée par le serveur à chaque lecture. */
+export type ReferenceRetenueSource =
+  | { type: "source"; sourceId: string }
+  | { type: "couche"; coucheId: string; versionId: string };
+export type EtatRetenueSource = "consultable" | "instruction" | "indisponible" | "obsolete" | "revoquee";
+export type MotifRetenueSource = "source_documentaire" | "source_retiree" | "reference_introuvable" | "version_retiree" | "consultation_refusee" | "version_plus_recente";
+export interface RetenueSourceRecue {
+  cle: string; reference: ReferenceRetenueSource; etat: EtatRetenueSource; motif: MotifRetenueSource | null; motifRetrait: string | null;
+  titre: string | null; fournisseur: string | null; version: string | null; territoire: string | null; periode: string | null;
+  droits: DroitsVersion | null; limites: string | null;
+}
+export interface RetenuesSourceRecues { revision: number; retenues: RetenueSourceRecue[] }
+
 export const api = {
   naturesSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ natures: NatureRegroupee[] }>>("/registre/natures", signal ? { signal } : {}),
   metierSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<MetierRegroupe>>("/registre/metier", signal ? { signal } : {}),
@@ -375,6 +388,9 @@ export const api = {
   reglerFournisseur: (id: string, preference: { actif: boolean; types: string[]; revision: number }) =>
     envoyer<{ preference: { actif: boolean; types: string[]; revision: number } }>(`/fournisseurs/${encodeURIComponent(id)}/preference`, "PUT", preference),
   projectionsSource: () => appeler<ProjectionsSourceRecues>("/registre/projections"),
+  retenuesSource: () => appeler<RetenuesSourceRecues>("/source/retenues"),
+  ecrireRetenuesSource: (revision: number, selection: readonly ReferenceRetenueSource[]) =>
+    envoyer<RetenuesSourceRecues>("/source/retenues", "PUT", { revision, selection }),
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
@@ -408,16 +424,22 @@ export const api = {
     const parametres = new URLSearchParams();
     if (q) parametres.set("q", q);
     if (version) parametres.set("version", version);
-    const couches = new Map<string, CoucheRecue>();
+    // Lecture d'une version : une même couche reçue deux fois à l'identique n'est gardée qu'une fois ; deux lectures
+    // différentes du même couple sont gardées toutes deux, pour que le contrôle de cohérence de l'appelant les refuse
+    // dans les deux ordres (jamais la dernière qui gagne).
+    const couches = new Map<string, CoucheRecue[]>();
     let suivant: number | null = 0;
     do {
       if (suivant) parametres.set("debut", String(suivant));
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
-      for (const couche of page.couches) couches.set(couche.id, couche);
+      for (const couche of page.couches) {
+        const deja = version ? couches.get(couche.id) ?? [] : [];
+        if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
+      }
       suivant = page.suivant ?? null;
     } while (suivant !== null);
-    return { couches: [...couches.values()] };
+    return { couches: [...couches.values()].flat() };
   },
   couche: (id: string) => appeler<CoucheRecue>(`/couches/${encodeURIComponent(id)}`),
   rechercher: (q: string) => appeler<{ resultats: ResultatRecherche[]; avertissement?: { code: string; message: string } }>(`/recherche?q=${encodeURIComponent(q)}`),
@@ -453,7 +475,8 @@ export const api = {
   valeurs: (indicateurId: string) => appeler<{ valeurs: ({ code: string } & ValeurRecue)[] }>(`/indicateurs/${encodeURIComponent(indicateurId)}/valeurs`),
   cartes: (etat: "active" | "archivee" = "active") => appeler<{ cartes: ResumeCarte[] }>(`/cartes?etat=${etat}`),
   carte: (id: string) => appeler<CarteRecue>(`/cartes/${encodeURIComponent(id)}`),
-  creerCarte: (nom: string, composition: Composition, collectionId: string | null) => envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId }),
+  creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
+    envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
   dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),

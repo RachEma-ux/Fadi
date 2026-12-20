@@ -25,6 +25,7 @@ import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
+import { sourceRetenuesRouter } from "./source-retenues.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
@@ -55,6 +56,8 @@ geodataRouter.get("/espace", async (req, res) => {
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
+// Données retenues de Source (SRC-5b) : sélection versionnée de l'espace personnel, réévaluée à chaque lecture.
+geodataRouter.use(sourceRetenuesRouter);
 // Acquisition contrôlée (SU-5) : activations et plans ; aucune exécution ni sortie réseau dans l'API.
 geodataRouter.use(acquisitionsRouter);
 // Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.

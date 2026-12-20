@@ -3,18 +3,23 @@ import { listeDebit } from "./debit.js";
 import { listeDebitPanneaux, totauxParMatiere } from "./debit-panneaux.js";
 import { tableauLocaux } from "./locaux.js";
 import { metrePourAgent } from "./metres.js";
+import { calculerMetreClasse } from "./metre-classe.js";
 import type { Modele } from "./geometrie-libre.js";
 
-export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres"] as const;
+export const PORTEES_CHIFFRAGE = ["debit", "locaux", "metres", "metre-classe"] as const;
 export type PorteeChiffrage = typeof PORTEES_CHIFFRAGE[number];
-export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres";
+export type OrigineChiffrage = "bois" | "panneaux" | "locaux" | "metres" | "metre-classe";
 export interface GrandeurChiffrage { readonly unite: string; readonly quantite: string | null }
+type MotifQuantiteContractuelle = "surface-mur-non-qualifiee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 export interface LigneChiffrable {
   readonly id: string;
   readonly origine: OrigineChiffrage;
   readonly libelle: string;
   readonly grandeurs: readonly GrandeurChiffrage[];
   readonly chemins: readonly (readonly string[])[];
+  readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
+  /** Présent seulement pour une ligne recalculée depuis le classement de la Planche privée exacte. */
+  readonly classement?: { readonly categorie: string; readonly lot: string; readonly code: string; readonly horsQuantite: boolean };
 }
 export interface PrixChiffrage { readonly code: string; readonly unite: string; readonly prixUnitaire: string; readonly source: string }
 export interface AffectationChiffrage { readonly id: string; readonly unite: string; readonly code: string | null; readonly lot: string; readonly libellePartage?: string }
@@ -25,6 +30,7 @@ export interface PosteChiffre {
   readonly unite: string; readonly quantite: string | null; readonly code: string | null;
   readonly prixUnitaire: string | null; readonly sourcePrix: string | null;
   readonly montant: string | null; readonly motif: MotifChiffrage | null;
+  readonly motifsQuantite?: readonly MotifQuantiteContractuelle[];
 }
 export interface EstimationChiffrage {
   readonly postes: readonly PosteChiffre[];
@@ -50,6 +56,28 @@ export function decimalQuantite(x: number | null): string | null {
 const g = (unite: string, quantite: number | null): GrandeurChiffrage => ({ unite, quantite: decimalQuantite(quantite) });
 /** null = budget dépassé (jamais de liste tronquée pouvant passer pour un total complet). */
 export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): readonly LigneChiffrable[] | null {
+  if (portee === "metre-classe") {
+    const resultat = calculerMetreClasse(modele, { portee: "tout" });
+    if (!resultat.ok) return null;
+    const lignes: LigneChiffrable[] = [];
+    for (const lot of resultat.lots) for (const l of lot.lignes) {
+      const c = l.categorie;
+      // Le total évalué de l'onglet reste exactement celui du chiffrage. Les exclusions tiennent un poste distinct.
+      for (const horsQuantite of [false, true]) {
+        const objets = l.objets.filter(o => (o.quantite === null) === horsQuantite);
+        const chemins = objets.map(o => o.chemin);
+        const motifsQuantite = [...new Set(objets.flatMap(o =>
+          o.motif === "surface-mur-non-qualifiee" || o.motif === "orientation-incoherente" || o.motif === "relation-coques-non-qualifiee" ? [o.motif] : []))].sort();
+        if (!chemins.length) continue;
+        lignes.push({
+          id: `classe:${lignes.length}`, origine: "metre-classe", libelle: c.libelle,
+          classement: { categorie: c.id, lot: lot.lot, code: c.codeOuvrage.trim(), horsQuantite },
+          chemins, ...(motifsQuantite.length ? { motifsQuantite } : {}), grandeurs: [{ unite: c.unite === "u" ? "pièce" : c.unite, quantite: horsQuantite ? null : l.couverture.quantite }],
+        });
+      }
+    }
+    return lignes.length <= LIMITE_CANDIDATS ? lignes : null;
+  }
   if (portee === "locaux" && Object.keys(modele.annotations?.locaux ?? {}).length > LIMITE_LOCAUX) return null;
   // La garde native borne notamment l'expansion des définitions imbriquées.
   const metrage = metrePourAgent(modele);
@@ -78,6 +106,22 @@ export function lignesChiffrables(modele: Modele, portee: PorteeChiffrage): read
     }));
   }
   return lignes.length <= LIMITE_CANDIDATS ? lignes : null;
+}
+
+export function affectationsMetreClasse(lignes: readonly LigneChiffrable[], ids: readonly string[]): readonly AffectationChiffrage[] | null {
+  const index = new Map(lignes.map(l => [l.id, l]));
+  const demandes = new Set(ids);
+  if (demandes.size !== ids.length || ids.length > LIMITE_CANDIDATS) return null;
+  const ret: AffectationChiffrage[] = [];
+  for (const id of ids) {
+    const l = index.get(id);
+    if (!l || l.origine !== "metre-classe" || !l.classement || l.grandeurs.length !== 1) return null;
+    ret.push({ id, unite: l.grandeurs[0]!.unite, lot: l.classement.lot, code: l.classement.code, libellePartage: l.libelle });
+  }
+  // Une sélection inclut tout le poste : impossible de ne soumettre que la partie évaluée d'une catégorie.
+  const choisies = new Set(ids.map(id => index.get(id)?.classement?.categorie));
+  if (lignes.some(l => l.classement && choisies.has(l.classement.categorie) && !demandes.has(l.id))) return null;
+  return ret;
 }
 
 type Decimal = { n: bigint; s: number };
@@ -140,6 +184,9 @@ function lignesChevauchantes(lignes: readonly LigneChiffrable[]): Set<string> {
   return chevauchantes;
 }
 
+const unitesChiffrageCompatibles = (l: LigneChiffrable, g: GrandeurChiffrage, p: PrixChiffrage): boolean =>
+  p.unite === g.unite || (l.origine === "metre-classe" && g.unite === "pièce" && p.unite === "u");
+
 export function chiffrer(
   lignes: readonly LigneChiffrable[], prixImportes: readonly PrixChiffrage[], affectations: readonly AffectationChiffrage[],
   facteur: CoefficientChiffrage | null,
@@ -164,7 +211,7 @@ export function chiffrer(
     const p = a.code === null ? undefined : prix.get(a.code);
     const q = grandeur.quantite === null ? null : lire(grandeur.quantite);
     const pu = p ? lire(p.prixUnitaire) : null;
-    const motif = chevauchements.has(l.id) ? "chevauchement" : !q ? "quantite" : !p || !pu ? "prix" : p.unite !== grandeur.unite ? "unite" : null;
+    const motif = chevauchements.has(l.id) ? "chevauchement" : !q ? "quantite" : !p || !pu ? "prix" : !unitesChiffrageCompatibles(l, grandeur, p) ? "unite" : null;
     const montant = motif === null && q && pu ? produit(q, pu) : null;
     const lot = lots.get(a.lot) ?? { montant: ZERO, evalues: 0, nombre: 0 };
     lot.nombre++;
@@ -176,7 +223,8 @@ export function chiffrer(
     }
     lots.set(a.lot, lot);
     return { genre: l.origine, libelle: a.libellePartage ?? "", lot: a.lot, unite: grandeur.unite, quantite: grandeur.quantite,
-      code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif };
+      code: a.code, prixUnitaire: p?.prixUnitaire ?? null, sourcePrix: p?.source ?? null, montant: montant ? texte(montant) : null, motif,
+      ...(motif === "quantite" && l.motifsQuantite?.length ? { motifsQuantite: l.motifsQuantite } : {}) };
   });
   return {
     postes, coefficient: facteur, sousTotal: evalues ? texte(total) : null, total: evalues ? texte(facteur ? produit(total, lire(facteur.valeur)!) : total) : null,

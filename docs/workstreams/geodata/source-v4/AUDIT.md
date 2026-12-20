@@ -136,8 +136,8 @@ analyses/missions/design-source/maquettes/SRC-3ab/bureau-fond-neutre-proposition
 analyses/missions/design-source/maquettes/SRC-3ab/mobile-contexte.png
 analyses/missions/design-source/maquettes/SRC-3ab/mobile-fond-neutre-actif.png
 analyses/missions/design-source/maquettes/SRC-3ab/mobile-fond-neutre-proposition.png
-apps/api/src/db/migrations/0052_geodata_couches_version_bloc.concurrent.sql
-apps/api/src/db/migrations/0053_geodata_blocs.sql
+apps/api/src/db/migrations/0062_geodata_couches_version_bloc.concurrent.sql
+apps/api/src/db/migrations/0063_geodata_blocs.sql
 apps/api/src/db/schema-ecart.test.ts
 apps/api/src/routes/geodata-blocs.test.ts
 apps/api/src/routes/geodata/blocs.ts

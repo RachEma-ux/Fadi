@@ -102,6 +102,12 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   const documentsExternes = useMemo(() => (!signatureRefs ? [] : referencesExternes.data ? referencesExternes.data.references.map((r) => ({ id: r.id, traits: r.representation?.traits ?? null })) : undefined), [signatureRefs, referencesExternes.data]);
   const niveauxTries = useMemo(() => Object.values(inst.etat.niveaux).sort((a, b) => a.elevation - b.elevation).map((n) => ({ id: n.id, nom: n.nom })), [inst.etat.niveaux]);
   const readOnly = readOnlyProjet || consultation !== null;
+  const contexteBcf = () => {
+    const courant = client.getSnapshot();
+    if (consultation || !online || !reachable || courant.horsLigne || courant.chargement !== "pret" || !courant.nativeId
+      || courant.revision !== courant.revisionServeur || courant.lots.length || courant.envoiEnCours) return undefined;
+    return { source: { flux: "atelier" as const, projet: projectId, modele: courant.nativeId, revision: courant.revisionServeur }, etat: courant.etat };
+  };
   const etat = consultation?.etat ?? inst.etat;
   const terrainScene = (consultation ? undefined : terrainA10) ?? terrainSceneSansRecu(!!(etat.site.parcelle || etat.site.emprise));
   // Filtres d'affichage locaux (D-066) : le plan et la vue 3D ne voient que les objets affichés ; le modèle est intact.
@@ -603,7 +609,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
                   title={t === "png" && ui.mode !== "3d" ? "Passez en 3D pour exporter l'image de la vue" : t === "svg" && ui.mode !== "2d" ? "Passez en Plan pour exporter le dessin" : undefined}
                   onClick={(e) => {
                     fermerMenus(e.currentTarget);
-                    void exporter(t, { projectId, code, etat, niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
+                    const pr = contexteBcf();
+                    void exporter(t, { projectId, code, etat, ...(pr && pr.etat === etat ? { sourceBcf: pr.source } : {}), niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
                       .then((nom) => etatUi.set({ aide: `Exporté et enregistré au catalogue des documents : ${nom}` }))
                       .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
                   }}
@@ -794,7 +801,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>
-            <Vue3D etat={etatAffiche} ui={ui} readOnly={readOnly} relief={terrainScene.tuiles} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
+            <Vue3D etat={etatAffiche} ui={ui} contexteBcf={contexteBcf} readOnly={readOnly} relief={terrainScene.tuiles} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
           </Suspense>
         ) : (
           <Plan2D etat={etatAffiche} ui={ui} readOnly={readOnly} onResultat={appliquerResultat} onTerminer={finir} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? [] : externes} />

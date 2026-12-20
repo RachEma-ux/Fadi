@@ -9,15 +9,15 @@ import request from "supertest";
 import { createHash } from "node:crypto";
 import { placerContexte, type DemandePlacement } from "../lib/geodata/contexte-3d.js";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fromFile } from "geotiff";
 import { lireDroits, validerDeclarationTerrain, validerGeoJSON } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
-import { StockageTerrain } from "../lib/geodata/terrain/stockage.js";
+import { empreinteFichier, StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { importerTerrain } from "../lib/geodata/terrain/import.js";
 import { deciderRevue, traiterVersion } from "../lib/geodata/terrain/traitement.js";
 import { invaliderCaches, publierVersion } from "../lib/geodata/terrain/services.js";
@@ -305,6 +305,106 @@ describe("services numériques du terrain (TER-04)", () => {
     const { rows } = await pool.query<{ resultat: string; motif: string | null }>(
       "SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [demande.body.id]);
     expect(rows.map((r) => [r.resultat, r.motif ?? null])).toEqual([["succes", null], ["succes", null], ["refus", "source_indisponible"]]);
+  });
+
+  it("exports (B6d) : restaure la référence et les octets de la prise publiée, sous les mêmes droits et échéance", async () => {
+    const demandeur = await compte("restauration-export@example.test");
+    const tiers = await compte("autre-export@example.test");
+    const versionId = await jeu("test-export-restauration", A);
+    const sw = await lonLat(2662503, 1210488), ne = await lonLat(2662517, 1210497);
+    const demande = await demandeur.post(`${API}/exports`).send({ versionId, format: "courbes-geojson", emprise: [...sw, ...ne], equidistance: 20 });
+    expect(demande.status).toBe(202);
+    const id = demande.body.id as string;
+    const ressource = `${API}/exports/${id}`;
+    const telechargement = `${ressource}/fichier`;
+
+    // Une prise antérieure a déjà été comptée. Le travailleur produit et publie réellement la suivante.
+    await pool.query("UPDATE geodata_terrain_exports SET tentatives = 1 WHERE id = $1", [id]);
+    const c = await pool.connect();
+    try { expect(await traiterUnExport(c, stockage)).toBe(true); } finally { c.release(); }
+    const lireLigne = () => pool.query<{
+      ligne: string; etat: string; cle: string; taille: number; empreinte: string; echeance: string;
+      tentatives: number; bail_jeton: string | null; bail_expire_le: Date | null;
+    }>(`SELECT to_jsonb(e)::text AS ligne, etat, cle_stockage AS cle, taille::float8 AS taille, empreinte,
+             expire_le::text AS echeance, tentatives, bail_jeton, bail_expire_le
+        FROM geodata_terrain_exports e WHERE id = $1`, [id]);
+    const { rows: [exporte] } = await lireLigne();
+    expect(exporte).toMatchObject({ etat: "pret", tentatives: 2, bail_jeton: null, bail_expire_le: null });
+    const { cle, taille, empreinte, echeance, ligne } = exporte!;
+    expect(cle.startsWith(`exports/${id}/2/`)).toBe(true);
+    const integrite = { taille, empreinte };
+    const original = stockage.chemin(cle);
+
+    const dossierSauvegarde = join(racine, "sauvegarde-export");
+    mkdirSync(dossierSauvegarde);
+    const manifeste = join(dossierSauvegarde, "export.json");
+    const sauvegarde = join(dossierSauvegarde, "courbes.geojson");
+    writeFileSync(manifeste, ligne);
+    copyFileSync(original, sauvegarde);
+    expect(await empreinteFichier(sauvegarde)).toEqual(integrite);
+    expect((await pool.query("DELETE FROM geodata_terrain_exports WHERE id = $1", [id])).rowCount).toBe(1);
+    rmSync(original);
+    expect(existsSync(original)).toBe(false);
+    expect((await demandeur.get(ressource)).status).toBe(404);
+
+    const restaure = new StockageTerrain(join(racine, "volume-restaure"));
+    await restaure.preparer();
+    const destination = restaure.chemin(cle);
+    const anciennePrise = restaure.chemin(cle.replace(`exports/${id}/2/`, `exports/${id}/1/`));
+    mkdirSync(dirname(anciennePrise), { recursive: true });
+    writeFileSync(anciennePrise, "{}\n");
+    // Contrôle du témoin de restauration sur volume jetable. La route de téléchargement ne recalcule pas le SHA.
+    const restaurer = async (archive: string) => {
+      const copie = await empreinteFichier(archive);
+      if (copie.taille !== taille || copie.empreinte !== empreinte) throw new Error("Archive export altérée.");
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(archive, destination);
+      expect(await empreinteFichier(destination)).toEqual(integrite);
+      const ligneSauvegardee = readFileSync(manifeste, "utf8");
+      const r = await pool.query(`INSERT INTO geodata_terrain_exports
+        SELECT * FROM jsonb_populate_record(NULL::geodata_terrain_exports, $1::jsonb)`, [ligneSauvegardee]);
+      expect(r.rowCount).toBe(1);
+    };
+
+    await expect(restaurer(join(dossierSauvegarde, "absent.geojson"))).rejects.toMatchObject({ code: "ENOENT" });
+    const altere = join(dossierSauvegarde, "altere.geojson");
+    const octets = readFileSync(sauvegarde);
+    const corrompus = Buffer.from(octets);
+    corrompus.writeUInt8(corrompus.readUInt8(0) ^ 1, 0);
+    writeFileSync(altere, corrompus);
+    await expect(restaurer(altere)).rejects.toThrow("Archive export altérée.");
+    expect(existsSync(destination)).toBe(false);
+    expect((await lireLigne()).rowCount).toBe(0);
+
+    await restaurer(sauvegarde);
+    expect((await lireLigne()).rows[0]?.ligne).toBe(ligne);
+    const relecture = await pool.connect();
+    try { expect(await reconcilierExports(relecture, restaure)).toBe(0); } finally { relecture.release(); }
+    expect(await empreinteFichier(destination)).toEqual(integrite);
+
+    process.env["GEODATA_TERRAIN_DIR"] = restaure.racine;
+    try {
+      expect((await demandeur.get(ressource)).body).toMatchObject({ etat: "pret", versionId, taille, empreinte });
+      expect((await tiers.get(ressource)).status).toBe(404);
+      expect((await tiers.get(telechargement)).status).toBe(404);
+      const fichier = await demandeur.get(telechargement).buffer(true).parse(binaire);
+      expect(fichier.status).toBe(200);
+      expect(fichier.headers["cache-control"]).toBe("private, no-store");
+      expect(fichier.body).toEqual(octets);
+
+      await pool.query("UPDATE geodata_terrain_exports SET expire_le = now() - interval '1 second' WHERE id = $1", [id]);
+      const expire = await demandeur.get(telechargement);
+      expect([expire.status, expire.body.error]).toEqual([410, "expire"]);
+      expect(await empreinteFichier(destination)).toEqual(integrite);
+      await pool.query("UPDATE geodata_terrain_exports SET expire_le = $2 WHERE id = $1", [id, echeance]);
+      await pool.query("UPDATE geodata_terrain_versions SET etat = 'retire' WHERE id = $1", [versionId]);
+      const retire = await demandeur.get(telechargement);
+      expect([retire.status, retire.body.error]).toEqual([403, "source_indisponible"]);
+      const { rows } = await pool.query("SELECT resultat, details->>'motif' AS motif FROM geodata_journal WHERE action = 'terrain.export.telechargement' AND ressource = $1 ORDER BY id", [id]);
+      expect(rows).toEqual([{ resultat: "succes", motif: null }, { resultat: "refus", motif: "source_indisponible" }]);
+    } finally {
+      process.env["GEODATA_TERRAIN_DIR"] = racine;
+    }
   });
 
   it("exports (B5) : prise sous bail, écriture finale dont l'accusé se perd, relecture, plafond de prises ; aucune transaction pendant la préparation", async () => {

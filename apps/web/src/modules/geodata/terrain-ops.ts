@@ -93,6 +93,18 @@ export function resumeSource(s: SourceTerrainRecue): string {
   return `${nom} · ${pas} · ${precision}`;
 }
 
+/** Compte ce que le profil reçu permet de contrôler, pas la précision du relief ni une couverture surfacique. */
+export function bilanControleProfil(points: ProfilRecu["points"]): { natifs: number; interpoles: number; sansAltitude: number } | null {
+  if (points.length === 0) return null;
+  const bilan = { natifs: 0, interpoles: 0, sansAltitude: 0 };
+  for (const p of points) {
+    if (p.altitude === null || !Number.isFinite(p.altitude)) bilan.sansAltitude += 1;
+    else if (p.interpolee) bilan.interpoles += 1;
+    else bilan.natifs += 1;
+  }
+  return bilan;
+}
+
 export type ModeLegende = "verrouillee" | "adaptee";
 export interface PorteeLegende {
   readonly mode: ModeLegende;

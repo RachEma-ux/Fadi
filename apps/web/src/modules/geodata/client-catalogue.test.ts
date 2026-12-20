@@ -19,3 +19,14 @@ it("lit toutes les pages du catalogue avec la même recherche et version", async
     "/geodata/api/catalogue?q=maroc&version=version-test&debut=2",
   ]);
 });
+
+it("lecture d'une version : deux lectures contradictoires du même couple sont gardées toutes deux, dans les deux ordres", async () => {
+  const refus = { id: "x", version: { id: "v2", droits: { tuiles: "refuse" } } };
+  const accord = { id: "x", version: { id: "v2", droits: { tuiles: "autorise" } } };
+  for (const ordre of [[refus, accord], [accord, refus]]) {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => Response.json(n++ === 0 ? { couches: [ordre[0]], suivant: 1 } : { couches: [ordre[1], ordre[1]], suivant: null }));
+    const r = await api.catalogue("", "v2");
+    expect(r.couches).toHaveLength(2);
+  }
+});
