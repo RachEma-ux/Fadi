@@ -6,6 +6,11 @@ Mis à jour : 2026-12-20 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- **Remis pour vérification** sur la base GDE `e83d2ac1`. L’aperçu Études charge l’adaptateur GeoData à la demande et installe le lecteur WebGL2 commun après qualification. Picking par couche, version et objet, caméra orthographique et repli sur le plan courant.
+- L01-R2 et L02-R sont présents sur la branche GDE. Une géométrie de production suppose un repère et une provenance attestés. Le témoin de recette est synthétique. Les témoins ciblés de l’adaptateur et du lecteur sont vérifiés. Le cycle applicatif et Chromium restent à attester par l’intégration. [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895992586) · [Créneau](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
+
 ## G17, diagramme multicouche des Études (20.12.2026)
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
