@@ -16,13 +16,19 @@ const geographiqueValide = (p: PointGeographiqueSite) => p.repere === "geographi
   && Number.isFinite(p.latitude) && Math.abs(p.latitude) < 90
   && Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180;
 
-// Les unités déclarées ne peuvent pas convertir un repère géographique en projection.
-function projectionMetrique(crs:string){
-  const nom=crs.trim().toUpperCase().replace(/\s+/g,"");
-  if(!nom || /^(?:GEOGCS|GEOGCRS|GEODCRS)\[|[+]PROJ=(?:LATLONG|LONGLAT)/.test(nom))return false;
-  if(/CRS:?84H?$|^WGS[-_]?84$/.test(nom))return false;
-  // Notations courtes, URN et URI OGC des systèmes angulaires connus.
-  return !/EPSG[:/]+(?:[0-9.]+[:/]+)?(?:4326|4979|4258|4269)(?![0-9])/.test(nom);
+/** Définitions PROJ de Fadi issues du prototype h7-app, partagées avec
+ * site-context et la route de projection. Aucune définition fournie par la saisie. */
+export const SITE_CRS_DEFINITIONS: Readonly<Record<string, string>> = Object.freeze({
+  "EPSG:26191": "+proj=lcc +lat_1=33.3 +lat_0=33.3 +lon_0=-5.4 +k_0=0.999625769 +x_0=500000 +y_0=300000 +ellps=clrk80ign +towgs84=31,146,47,0,0,0,0 +units=m +no_defs",
+  "EPSG:2154": "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+});
+
+export function projectionMetrique(crs:string):boolean {
+  const code=crs.trim();
+  if (!Object.hasOwn(SITE_CRS_DEFINITIONS,code)) return false;
+  const parametres=SITE_CRS_DEFINITIONS[code]!.split(/\s+/);
+  // Les deux définitions connues sont des projections coniques conformes.
+  return parametres.includes("+proj=lcc") && parametres.includes("+units=m");
 }
 
 // Le plan tangent local ne franchit ni la coupure des longitudes ni l’horizon.

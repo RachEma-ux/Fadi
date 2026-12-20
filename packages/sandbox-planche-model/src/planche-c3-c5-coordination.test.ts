@@ -107,3 +107,22 @@ it("056 ignore les faces sans aire et ne valide pas le témoin à cinq mètres",
   expect(Math.min(...piece.distances.map(d=>d.distance))).toBe(5);
   expect(piece.horsTolerance).toHaveLength(4);
 });
+
+import { maillagesReference } from "./formats-3d.js";
+it.each([[0.1,1,1,10],[1,1+2**-23,3,3*(1+2**-23)]])("056 écarte la face OBJ alignée à la source (%s, %s), à l’import et à la réouverture",(x,y,u,v)=>{
+  const m=ajouterRectangle(modeleVide(),v3(0,0,5),v3(1,0,5),v3(0,1,5)).modele;
+  const r=ajouterReference(m,{nom:"Essai",format:"obj",echelle:1,fichier,triangles:1,date:jour});
+  if(!r.ok)throw Error(r.erreur);
+  const obj=["v 0 0 5",`v ${x} ${y} 5`,`v ${u} ${v} 5`,"f 1 2 3"].join("\n");
+  const lire=(texte:string)=>positionsReference(maillagesReference("obj",new TextEncoder().encode(texte)).maillages);
+  for(const modele of [r.modele,lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!]){
+    const ref=referencesDe(modele)[0]!;
+    const seule=lire(obj);
+    expect(seule.triangles).toBe(0);
+    expect(pieceVisaC5(modele,ref,seule.positions,0,"Essai")).toBeNull();
+    const mixte=lire(obj+"\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 4 5 6");
+    expect(mixte.triangles).toBe(1);
+    const piece=pieceVisaC5(modele,ref,mixte.positions,0,"Essai")!;
+    expect(Math.min(...piece.distances.map(d=>d.distance))).toBe(5);
+  }
+});

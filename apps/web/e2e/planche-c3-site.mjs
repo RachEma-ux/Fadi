@@ -17,7 +17,15 @@ const { outputFiles } = await build({
     import { demarrerTraductionDom } from "./lib/i18n/dom";
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
-    createRoot(document.querySelector("#root")).render(<SandboxPlanche/>);
+    import { PanneauC3 } from "./modules/sandbox/planche/planche-c3-site";
+    import { modeleVide } from "@parcours/sandbox-planche-model";
+    const crs=new URLSearchParams(location.search).get("crs");
+    const modele=modeleVide();
+    const m={...modele,annotations:{...modele.annotations,reglages:{pointDeBase:{systeme:crs,e:0,n:0,rotation:0}}}};
+    const site={id:"essai",revision:1,parcelle:{crs,units:"m",officialArea:24,vertices:[[0,0],[8,0],[8,3],[0,3]]}};
+    createRoot(document.querySelector("#root")).render(crs
+      ? <PanneauC3 commande="limite-coordonnees" modele={m} site={site} lecture={false} choisir={()=>{}}/>
+      : <SandboxPlanche/>);
   ` },
   external: ["node:module"],
   plugins: [{name:"assets", setup(b) { b.onLoad({filter:/.*/}, args => args.suffix === "?url" ? { contents:readFileSync(args.path), loader:"file" } : undefined); }}],
@@ -33,8 +41,8 @@ try {
     await page.addInitScript(l => localStorage.setItem("fadi.langue",l),langue);
     const site = {
       id: "site-test", fiche: { nom:"Site test", lieu:"Essai" }, revision:1, liens:[],
-      parcelle:{ parcelNumber:"Essai-01", units:"m", crs:"EPSG:2056", officialArea:23,
-        vertices:[[2537000,1152000],[2537006,1152000],[2537006,1152004],[2537000,1152004]] },
+      parcelle:{ parcelNumber:"Essai-01", units:"m", crs:"EPSG:26191", officialArea:23,
+        vertices:[[500000,300000],[500008,300000],[500008,300003],[500000,300003]] },
       observations:{ nord:{valeur:0,source:"Essai"}, altitudeReference:null },
       position:{latitude:46.52,longitude:6.63,source:"Essai",hypothese:false},
     };
@@ -93,9 +101,9 @@ try {
     await zero.locator("[data-planche-zero-saisie]").fill("410,00");
     await zero.locator("[data-planche-zero-saisie]").press("Enter");
     await racine.locator('[data-planche-zero="410"] [data-planche-zero-valeur]').waitFor();
-    for (const [champ, valeur] of [["e", "2537000"], ["n", "1152000"], ["systeme", "EPSG:2056"], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
+    for (const [champ, valeur] of [["e", "500000"], ["n", "300000"], ["systeme", "EPSG:26191"], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
     await racine.locator("[data-planche-point-de-base-enregistrer]").click();
-    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme==="EPSG:2056");
+    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme==="EPSG:26191");
     await accord("g");
     await page.locator("[data-planche-terrain-charger]").click();
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["terrain-site"]));
@@ -148,6 +156,14 @@ try {
     console.log(width,langue,"Maj+K/B/U · parcelle, limite et insertion OK");
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"Y · référence, écarts, fusion, annulation OK");
+    for(const crs of ["projection d’essai","EPSG:4261","urn:ogc:def:crs:EPSG::4261","+proj=lonlat +datum=WGS84"]){
+      await page.goto("http://localhost/?crs="+encodeURIComponent(crs));
+      const refus=page.locator('[data-planche-c3="limite-coordonnees"]');
+      assert.equal(await refus.getByRole("alert").innerText(),langue==="fr"?"Repère non vérifiable":"Coordinate system cannot be verified");
+      assert.ok(await refus.locator(".est-principal").isDisabled());
+      assert.equal(await refus.locator("[data-c3-ecart]").count(),0);
+    }
+    assert.deepEqual(erreurs,[]);
     await page.close();
   }
 } finally { await browser.close(); }

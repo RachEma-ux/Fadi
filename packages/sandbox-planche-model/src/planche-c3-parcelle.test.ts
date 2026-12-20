@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { examinerLimite, insererPointSitue, limiteLocale, type ParcelleRecue } from "./planche-c3-parcelle.js";
 
-const parcelle: ParcelleRecue = { vertices:[[10,20],[16,20],[16,24],[10,24],[10,20]], officialArea:25, parcelNumber:"Essai", crs:"projection d’essai",units:"m" };
+const parcelle: ParcelleRecue = { vertices:[[10,20],[16,20],[16,24],[10,24],[10,20]], officialArea:25, parcelNumber:"Essai", crs:"EPSG:2154",units:"m" };
 const dessin = { origine:{latitude:46,longitude:6,nord:0},zero:100,systemeVertical:"Essai" };
 it("mesure sans dépendre du sens du contour ni inventer la contenance",()=>{
   expect(examinerLimite(parcelle)).toMatchObject({aire:24,ecart:-1});
@@ -69,4 +69,15 @@ it("refuse un système angulaire déclaré métrique et le saut de l’antiméri
   expect(placementSite(a,{...b,origine:{...b.origine,latitude:90}})).toBeNull();
   expect(placementSite(a,{...b,origine:{...b.origine,longitude:179.998}})).not.toBeNull();
   expect(limiteLocale(examinerLimite(parcelle)!.contour,()=>({repere:"geographic",latitude:0,longitude:-179.999}),a.origine)).toBeNull();
+});
+
+it.each(["EPSG:4261","urn:ogc:def:crs:EPSG::4261","+proj=lonlat +datum=WGS84","projection d’essai","EPSG:999999","constructor"])("refuse le repère non vérifiable %s malgré les mètres déclarés",crs=>{
+  const geo={...parcelle,crs,vertices:[[-7.6,33.5],[-7.599,33.5],[-7.599,33.501],[-7.6,33.501]] as const};
+  expect(examinerLimite(geo)).toBeNull();
+  expect(tracerLimite(modeleVide(),geo,{e:-7.6,n:33.5,rotation:0,systeme:crs},"Limite")).toBeNull();
+});
+it("mesure et trace 24 m² dans la projection métrique Merchich Nord Maroc",()=>{
+  const p={...parcelle,crs:"EPSG:26191",vertices:[[500000,300000],[500008,300000],[500008,300003],[500000,300003]] as const};
+  expect(examinerLimite(p)?.aire).toBe(24);
+  expect(tracerLimite(modeleVide(),p,{e:500000,n:300000,rotation:0,systeme:p.crs},"Limite")?.limite.aire).toBe(24);
 });

@@ -402,10 +402,10 @@ export function controlerRecolement(points: readonly V[], triangles: ArrayLike<n
 
 /** Produit vectoriel non nul, sans seuil métier. Contrôler les valeurs
  * effectivement stockées, car une conversion Float32 peut confondre des sommets. */
-export function triangleAvecAire(t:ArrayLike<number>,i:number):boolean {
+export function triangleAvecAire(t:ArrayLike<number>,i:number,j=i+3,k=i+6):boolean {
   const x=t[i]!,y=t[i+1]!,z=t[i+2]!;
-  const ax=t[i+3]!-x,ay=t[i+4]!-y,az=t[i+5]!-z;
-  const bx=t[i+6]!-x,by=t[i+7]!-y,bz=t[i+8]!-z;
+  const ax=t[j]!-x,ay=t[j+1]!-y,az=t[j+2]!-z;
+  const bx=t[k]!-x,by=t[k+1]!-y,bz=t[k+2]!-z;
   const aire=Math.hypot(ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx);
   return Number.isFinite(aire)&&aire>0;
 }
@@ -424,6 +424,8 @@ export function positionsReference(maillages: readonly { readonly positions: rea
     for (let t = 0; t + 2 < m.triangles.length; t += 3) {
       const idx = [m.triangles[t]!, m.triangles[t + 1]!, m.triangles[t + 2]!];
       if (idx.some((i) => !Number.isInteger(i) || i < 0 || i >= s)) continue;
+      // L’arrondi en Float32 peut aussi créer une aire sur une face alignée.
+      if (!triangleAvecAire(m.positions,idx[0]!*3,idx[1]!*3,idx[2]!*3)) continue;
       for (const i of idx) {
         sortie[k++] = m.positions[i * 3]!;
         sortie[k++] = m.positions[i * 3 + 1]!;

@@ -4,7 +4,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
-import { examinerLimite, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
+import { examinerLimite, projectionMetrique, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
 import { emplacementDepuisSite, type useSitesProjet } from "../../../lib/sites/menu-sites";
 import { lirePlancheServeur, lireVersionsServeur, type PlancheServeur } from "./planches-client";
 import "./planche-c3-site.css";
@@ -151,7 +151,8 @@ function Limite({site, modele, lecture, appliquer}: Props) {
     vertices:lignes.map(([x,y])=>[lireNombreSaisi(x!) ?? NaN,lireNombreSaisi(y!) ?? NaN] as const),
   };
   const bilan = examinerLimite(saisie);
-  const compatible = !!base && base.systeme.trim() === crs.trim();
+  const verifiable = saisie.units === "m" && projectionMetrique(crs);
+  const compatible = verifiable && !!base && base.systeme.trim() === crs.trim();
   const titre = t("planche.terrain.commande.limite-coordonnees");
   const [refus, setRefus] = useState(false);
   function tracer() {
@@ -175,8 +176,9 @@ function Limite({site, modele, lecture, appliquer}: Props) {
     <button type="button" disabled={lecture || lignes.length===1} onClick={()=>modifier(lignes.slice(0,-1))}>Retirer le dernier sommet</button>
     <div>Contenance reçue (m²)<span>{nombre(saisie.officialArea)}</span></div>
     <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? nombre(bilan.aire)+" / "+nombre(bilan.ecart) : "Non évalué"}</span></div>
-    {!compatible && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
-    {(!bilan || refus) && <p>Saisissez un contour simple en mètres.</p>}
+    {!verifiable && <p role="alert">Repère non vérifiable</p>}
+    {verifiable && !compatible && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
+    {verifiable && (!bilan || refus) && <p>Saisissez un contour simple en mètres.</p>}
     <button type="button" className="est-principal" disabled={!compatible || !bilan || lecture} onClick={tracer}>Tracer la limite</button>
   </section>;
 }
