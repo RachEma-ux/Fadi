@@ -12,6 +12,7 @@ import { MESSAGES_PERSISTANCE as M } from "./messages";
 import { adresseAnalyse, onglets, type Onglet } from "./navigation";
 import { familles, modes, vues } from "./choix";
 import { PanneauReferences } from "./PanneauReferences";
+import RatiosSpatiaux from "./RatiosSpatiaux";
 import { SiteRepris } from "./SiteRepris";
 import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
@@ -472,14 +473,22 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
               <small>03 / ANALYSER</small>
               <h1>{familles[famille]}</h1>
               <div className="as-controls">{presentation}</div>
-              {famille >= 1 && famille <= 4 ? (
+              {famille >= 1 && famille <= 4 && (
                 <TerrainEtContexte
                   famille={famille}
                   selectionContexte={contexte.selection}
                   contexteIndisponible={contexte.indisponible}
                   modifierContexte={modifierContexte}
                 />
-              ) : (
+              )}
+              {famille === 5 && (
+                <RatiosSpatiaux
+                  selectionContexte={contexte.selection}
+                  contexteIndisponible={contexte.indisponible}
+                  liaisons={liaisons}
+                />
+              )}
+              {(famille < 1 || famille > 5) && (
                 <article>
                   <h3>Résultat indisponible</h3>
                   <p>Aucun calcul qualifié pour cette étude.</p>

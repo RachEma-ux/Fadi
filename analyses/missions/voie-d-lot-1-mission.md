@@ -7,7 +7,7 @@ Contrats d'étude autonome et écriture serveur des révisions, sur Studio 05. [
 ## Fichiers et ordre
 
 - Les contrats versionnés et leurs tests dans `packages/domain-model` et `packages/geodata-model`, leurs exports, manifestes et déclarations de dépendances. Le codec du brouillon existant reste distinct du numéro de révision serveur.
-- Le routeur `apps/api/src/routes/analyse-sites-etudes.ts`, les révisions et liaisons de source en base, le montage dans `app.ts` et les garde-fous des préfixes API. La migration additive `0052_studio05_etudes.sql` est provisoire selon la règle de la veille. Les liaisons versionnées référencent les versions GeoData existantes.
+- Le routeur `apps/api/src/routes/analyse-sites-etudes.ts`, les révisions et liaisons de source en base, le montage dans `app.ts` et les garde-fous des préfixes API. Les migrations `0052_studio05_geodata_version_empreinte.concurrent.sql` et `0053_studio05_etudes.sql` créent l’index concurrent avant les tables et la clé étrangère composite. Les liaisons versionnées référencent les versions GeoData existantes.
 - Le job DB-3 de validation exécute `analyse-sites-etudes.test.ts` et le contrôle de schéma SQL. Rejouer les suites de contrats, le contrôle des préfixes, la recette #800 et le cycle du projet. Donner la preuve sur une base jetable attestée.
 
 ## Hypothèses à vérifier
@@ -50,6 +50,13 @@ Vérifier les tests `contexte-terrain.test.ts`, `independance.test.ts` et la rec
 - Un Site réel est requis. La parcelle provient de Sites et les trois autres rôles utilisent les zones GeoData autorisées. Le contexte conserve les repères et les surfaces justifiées. La mesure plane reste non évaluée quand le CRS métrique est inconnu. Les transformations restent vides.
 - Les créations, mises à jour et rejeux contrôlent les couples exacts dans la transaction Studio. Une étude dont seul le contexte devient indisponible peut être rouverte avec ce contexte expurgé. Un retrait ou une nouvelle adoption doit être explicite. L’export Site exige la révision exacte du compte et l’autorisation de la révision Studio. Un contexte contenant une zone reste soumis au visa de son autorité d’export.
 - Vérifier la compatibilité des anciennes révisions, la concurrence native et Studio, la purge et l’immutabilité dans la suite DB-3. La recette Studio 05 couvre la consultation sans adoption, le retour de la sélection, la reprise expurgée, le brouillon local et les impressions autorisées ou refusées.
+
+## ASP-L05 · Ratios spatiaux
+
+- La famille 06 mesure la couverture d’une couche GeoData polygonale qualifiée sur une zone retenue dans le contexte L04b. L’utilisateur choisit la version et la couche dans ses liaisons L03, puis déclenche le calcul. La définition `emprise-couche-sur-perimetre` version 1 affiche ses entrées, sa méthode et sa provenance.
+- GeoData contrôle l’espace, les révisions, l’empreinte, la qualification et les droits de lecture et de calcul dans une vue transactionnelle cohérente. PostGIS projette en EPSG:6933, intersecte et unit les emprises avant de mesurer. Le dénominateur reste distinct des surfaces cadastrale et ellipsoïdale. Les lacunes ou géométries incompatibles laissent des résultats non évalués.
+- La mesure en mémoire garde les couples exacts utilisés. Un nouveau couple écarte le résultat précédent. La comparaison pondérée et la publication suivent les lots prévus au plan Studio 05.
+- Rejouer `ratio-spatial.test.ts`, les témoins GeoData DB-3 et la recette Studio 05. Vérifier les trous, les chevauchements, les doublons, les refus, les versions épinglées et le témoin historique 66 m² sur 96 m² avec 30 m² non classés. Le témoin synthétique sert à recetter la méthode.
 
 ## Preuves requises
 
