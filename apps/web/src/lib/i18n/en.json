@@ -6701,6 +6701,8 @@
 "Tirets": "Dashed",
 "Titre": "Title",
 "Toiture": "Roof",
+"Provenance": "Source",
+"Non rattaché": "Not assigned",
 "Cliquez un côté d’égout, puis validez. Sans choix, le côté le plus long est retenu.": "Click an eaves edge, then confirm. The longest edge is used by default.",
 "Quatre pans": "Hipped",
 "Débord": "Overhang",

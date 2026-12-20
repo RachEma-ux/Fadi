@@ -1,6 +1,7 @@
 import { entreeOutil, MOTIFS_CHARPENTE, type ParametresCharpente, type RefusCharpente, type Toiture } from "@parcours/sandbox-planche-model";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { afficherRaccourci } from "./outils-planche";
+import { t } from "../messages";
 
 const champs = { entraxe:"Entraxe des chevrons (mm)", largeurChev:"Largeur du chevron (mm)", hauteurChev:"Hauteur du chevron (mm)",
   largeurPanne:"Largeur de la panne (mm)", hauteurPanne:"Hauteur de la panne (mm)", provenance:"Provenance" } as const;
@@ -29,7 +30,7 @@ export function BarreCharpenteBois({s,changer,toiture,niveau,erreur,lecture,vali
   return <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label="Charpente" data-planche-charpente>
     <b className="planche-mur-nom"><Pictogramme picto={o.pictogramme}/><span>Charpente ({afficherRaccourci(o.raccourci??"")})</span></b>
     <output data-planche-charpente-toiture={toiture?.id??""}>
-      {toiture ? <><span>Toiture</span> {toiture.id} · <span>{toiture.type==="deux-pans"?"Deux pans":toiture.type==="monopente"?"Monopente":"Plate"}</span> ·
+      {toiture ? <><span>Toiture</span> {toiture.id} · <span>{t(`planche.toiture.type.${toiture.type}`)}</span> ·
         <span>Niveau</span> {niveau??<span>Non rattaché</span>} · <span>Côté d’égout</span> {toiture.egout+1}</> : "Aucune toiture sélectionnée"}
     </output>
     {(Object.keys(champs) as Champ[]).map(k=><label key={k}>{champs[k]} <input data-planche-charpente-champ={k} value={s[k]}
