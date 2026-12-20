@@ -1040,7 +1040,8 @@ await page.waitForSelector(".plan2d");
     if (!vueAnn) await page.waitForTimeout(500);
   }
   check("vue 3D : boîte de coupe et annotation enregistrées avec la vue", annotee && vueAnn?.params.boiteCoupe?.x1 === 0.6 && vueAnn?.params.annotations?.[0]?.texte === "Point e2e" && (await page.locator("[data-annotation]").count()) === 1, `${annotee} · ${JSON.stringify(vueAnn?.params?.boiteCoupe ?? null)} · ${JSON.stringify(vueAnn?.params?.annotations ?? null)}`);
-  // Échange BCF (D-097) : export des vues 3D (.bcfzip, catalogue), réimport : une vue de plus, annotation et point repris.
+  // Échange BCF (D-097, LOD-5) : export des vues 3D (.bcfzip, catalogue), puis réimport du même fichier :
+  // les sujets déjà présents sont reconnus (idempotence LOD-5), aucune vue en double, la vue d'origine garde son annotation.
   {
     await ouvrirExports(page);
     const [dlBcf] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.locator('[data-export="bcf"]').click()]);
@@ -1051,17 +1052,13 @@ await page.waitForSelector(".plan2d");
     await page.locator("[data-vues-3d] > summary").click().catch(() => {});
     if (!(await page.locator("[data-import-bcf]").isVisible().catch(() => false))) await page.locator("[data-vues-3d] > summary").click().catch(() => {});
     await page.locator("[data-import-bcf]").setInputFiles({ name: dlBcf.suggestedFilename(), mimeType: "application/octet-stream", buffer: octets });
-    let reprise = null;
-    let nApres = nAvant;
-    for (let k = 0; k < 30 && !reprise; k++) {
-      const defs = Object.values((await modele(pid)).modele.definitions).filter((d) => d.classe === "vue-3d");
-      nApres = defs.length;
-      reprise = defs.find((d) => d.nom === "Coupe annotée e2e (2)") ?? null;
-      if (!reprise) await page.waitForTimeout(500);
-    }
-    const a0 = vueAnn?.params.annotations?.[0];
-    const a1 = reprise?.params.annotations?.[0];
-    check("BCF : vues 3D exportées (.bcfzip, catalogue) puis réimportées — annotation et point repris", dlBcf.suggestedFilename().endsWith(".bcfzip") && octets.subarray(0, 2).toString() === "PK" && bcfCatalogue && nApres === 2 * nAvant && a1?.texte === "Point e2e" && !!a0 && Math.abs(a1.position.x - a0.position.x) < 1e-5 && Math.abs(a1.position.z - a0.position.z) < 1e-5, `${dlBcf.suggestedFilename()} · ${bcfCatalogue} · ${nAvant} → ${nApres} · ${JSON.stringify(a1 ?? null)}`);
+    const aucunRepris = await page.getByText("BCF : aucun sujet repris", { exact: false }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+    const defs = Object.values((await modele(pid)).modele.definitions).filter((d) => d.classe === "vue-3d");
+    const nApres = defs.length;
+    const doublon = defs.some((d) => d.nom === "Coupe annotée e2e (2)");
+    const origine = defs.find((d) => d.nom === "Coupe annotée e2e");
+    const a1 = origine?.params.annotations?.[0];
+    check("BCF : vues 3D exportées (.bcfzip, catalogue) puis réimportées sans doublon — sujets reconnus, annotation gardée", dlBcf.suggestedFilename().endsWith(".bcfzip") && octets.subarray(0, 2).toString() === "PK" && bcfCatalogue && aucunRepris && nApres === nAvant && !doublon && a1?.texte === "Point e2e", `${dlBcf.suggestedFilename()} · ${bcfCatalogue} · ${aucunRepris} · ${nAvant} → ${nApres} · ${doublon} · ${JSON.stringify(a1 ?? null)}`);
   }
   await page.locator("[data-boite-coupe]").uncheck();
   // Visite à hauteur d'œil (D-075) : œil à niveau + 1,60 m, avancer au clavier à hauteur constante.

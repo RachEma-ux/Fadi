@@ -1,5 +1,15 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 08:55) — LOD-5 : sujets BCF ancrés sur les produits IFC d'une révision
+
+PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-thread-1sgn9b-lod-5`, base `main` b4e2e1dc.
+
+- Studio : sujets BCF ancrés sur les produits IFC d'une révision (patchs de Dot, items 168-170) ; à l'export, les GUID IFC reçus et non résolus sont réécrits tels quels, sans provenance ; motif de liaison non résolue affiché dans le panneau des observations.
+- Atelier : vues BCF reliées aux produits IFC de la révision importée ; réimport idempotent ; identité BCF gardée à la mise à jour d'une vue.
+- `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
+- Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
+- Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
 PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.

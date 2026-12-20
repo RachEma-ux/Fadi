@@ -14,7 +14,9 @@
  * sont décompressées par la fonction fournie par l'appelant (le navigateur ou Node), le module restant pur.
  */
 import type { ModeleAtelier } from "../modele.js";
-import { vues3D, type ParamsVue3D } from "../commandes/vues3d.js";
+import { vues3D, type LiaisonVueBcf, type ParamsVue3D, type SourceBcfAtelier } from "../commandes/vues3d.js";
+import { BCF_PROVENANCE, GUID_BCF, attributBcf, bcfEcrireProvenances, bcfEcrireVue, bcfIndexProduits, bcfLireVue, bcfProvenanceDe, bcfProvenances,
+  type BcfProvenance, type BcfVueLiee } from "./bcf-provenance.js";
 
 type Point3 = { x: number; y: number; z: number };
 
@@ -164,7 +166,6 @@ export function guidStable(s: string): string {
 // --- Export ---------------------------------------------------------------------------------------------------------
 
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6 || 0;
-const xyz = (balise: string, p: Point3) => `<${balise}><X>${r6(p.x)}</X><Y>${r6(p.y)}</Y><Z>${r6(p.z)}</Z></${balise}>`;
 const MARQUE = /\s*\[point (-?[\d.]+) ; (-?[\d.]+) ; (-?[\d.]+) m, repère local\]\s*$/;
 
 export interface OptionsBcf {
@@ -175,6 +176,22 @@ export interface OptionsBcf {
   auteur: string;
   /** Champ de vision vertical de la caméra perspective, en degrés. */
   champDeVision: number;
+  preuves?: readonly PreuveAtelierBcf[];
+}
+
+export interface PreuveAtelierBcf { source: SourceBcfAtelier; produits: ReadonlyMap<string, string> }
+
+const memeRevisionBcf = (a: Extract<BcfProvenance["source"], { flux: "atelier" }>, b: SourceBcfAtelier) =>
+  a.projet === b.projet && a.modele === b.modele && a.revision === b.revision;
+const bcfPourXml = (n: number) => Number.isFinite(n) ? r6(n) : 0;
+
+/** GUID IFC à réécrire : ceux de la révision prouvée, puis ceux reçus et non résolus (gardés tels quels, sans liaison native). */
+export function bcfComposantsAvecRecus(resolus: string[], produits: ReadonlyMap<string, string>, recus: readonly string[] | undefined): string[] {
+  // Même règle que le résolveur : un GUID porté par plusieurs produits est ambigu, donc non résolu, et reste réécrit.
+  const n = new Map<string, number>();
+  for (const g of produits.values()) n.set(g, (n.get(g) ?? 0) + 1);
+  const connus = new Set([...n].flatMap(([g, k]) => (k === 1 ? [g] : [])));
+  return [...new Set([...resolus, ...(recus ?? []).filter(g => !connus.has(g))])];
 }
 
 /** Fichiers d'un .bcfzip pour les vues 3D enregistrées ; vide si aucune vue. */
@@ -185,17 +202,42 @@ export function exporterBcf(etat: ModeleAtelier, o: OptionsBcf): { fichiers: Fic
   ajouter("bcf.version", `<Version VersionId="2.1"><DetailedVersion>2.1</DetailedVersion></Version>`);
   ajouter("project.bcfp", `<ProjectExtension><Project ProjectId="${guidStable(`projet|${o.projet.id}`)}"><Name>${echapper(o.projet.nom)}</Name></Project><ExtensionSchema></ExtensionSchema></ProjectExtension>`);
   const vues = vues3D(etat);
+  const precedents = new Set<string>();
+  const provenances: BcfProvenance[] = [];
+  let sujets = 0;
   for (const v of vues) {
-    const g = guidStable(`vue3d|${o.projet.id}|${v.id}`);
-    const gv = guidStable(`point-de-vue|${o.projet.id}|${v.id}`);
+    const gBase = guidStable(`vue3d|${o.projet.id}|${v.id}`);
     const p = v.params as ParamsVue3D;
+    const lie = p.liaisonBcf;
+    const g = lie?.importee?.sujet ?? gBase;
+    if (precedents.has(g)) continue;
+    precedents.add(g);
+    sujets++;
+    const gv = lie?.importee?.vue.guid ?? guidStable(`point-de-vue|${o.projet.id}|${v.id}`);
+    const source = lie?.source;
+    const preuve = source?.projet === o.projet.id ? o.preuves?.find(x => memeRevisionBcf(source, x.source)) : undefined;
     const d = { x: p.camera.cible.x - p.camera.position.x, y: p.camera.cible.y - p.camera.position.y, z: p.camera.cible.z - p.camera.position.z };
     const l = Math.hypot(d.x, d.y, d.z) || 1;
     const commentaires = (p.annotations ?? []).map((a, i) => `<Comment Guid="${guidStable(`annotation|${o.projet.id}|${v.id}|${i}`)}"><Date>${o.horodatage}</Date><Author>${echapper(o.auteur)}</Author><Comment>${echapper(`${a.texte} [point ${r6(a.position.x)} ; ${r6(a.position.y)} ; ${r6(a.position.z)} m, repère local]`)}</Comment><Viewpoint Guid="${gv}"/></Comment>`).join("");
     ajouter(`${g}/markup.bcf`, `<Markup><Topic Guid="${g}" TopicType="Information" TopicStatus="Open"><Title>${echapper(v.nom)}</Title><CreationDate>${o.horodatage}</CreationDate><CreationAuthor>${echapper(o.auteur)}</CreationAuthor><Description>${echapper(`Vue 3D « ${v.nom} » de l'Atelier (version ${v.version}) — repère local du projet, mètres.`)}</Description></Topic>${commentaires}<Viewpoints Guid="${gv}"><Viewpoint>viewpoint.bcfv</Viewpoint></Viewpoints></Markup>`);
-    ajouter(`${g}/viewpoint.bcfv`, `<VisualizationInfo Guid="${gv}"><PerspectiveCamera>${xyz("CameraViewPoint", p.camera.position)}${xyz("CameraDirection", { x: d.x / l, y: d.y / l, z: d.z / l })}${xyz("CameraUpVector", { x: 0, y: 0, z: 1 })}<FieldOfView>${r6(o.champDeVision)}</FieldOfView></PerspectiveCamera></VisualizationInfo>`);
+    const direction = { x: bcfPourXml(d.x / l), y: bcfPourXml(d.y / l), z: bcfPourXml(d.z / l) };
+    const haut = Math.hypot(direction.x, direction.y) < 1e-8 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
+    const champ = o.champDeVision;
+    // La caméra reçue n'est réécrite telle quelle que si la vue n'a pas bougé depuis l'import (mise à jour = caméra actuelle).
+    const ci = lie?.importee?.vue.camera;
+    const li = ci ? Math.hypot(ci.direction.x, ci.direction.y, ci.direction.z) : 0;
+    const cameraInchangee = !!ci && li > 1e-9
+      && Math.hypot(ci.position.x - p.camera.position.x, ci.position.y - p.camera.position.y, ci.position.z - p.camera.position.z) < 1e-5
+      && Math.hypot(ci.direction.x / li - d.x / l, ci.direction.y / li - d.y / l, ci.direction.z / li - d.z / l) < 1e-5;
+    const vue: BcfVueLiee = { guid: gv,
+      camera: cameraInchangee && ci ? ci : { position: p.camera.position, direction, haut, type: "perspective", champ },
+      composants: preuve ? bcfComposantsAvecRecus((lie?.objets ?? []).flatMap(id => { const g = preuve.produits.get(id); return g ? [g] : []; }), preuve.produits, lie?.importee?.vue.composants)
+        : lie?.importee?.vue.composants ?? [] };
+    ajouter(`${g}/viewpoint.bcfv`, bcfEcrireVue(vue));
+    if (preuve) provenances.push({ sujet: g, vue: gv, source: preuve.source, cible: p.camera.cible });
   }
-  return { fichiers, sujets: vues.length };
+  if (provenances.length) fichiers.push({ nom: BCF_PROVENANCE, octets: enc.encode(bcfEcrireProvenances(provenances)) });
+  return { fichiers, sujets };
 }
 
 // --- Import ---------------------------------------------------------------------------------------------------------
@@ -204,10 +246,11 @@ export interface VueBcf {
   nom: string;
   camera: { position: Point3; cible: Point3 };
   annotations: { position: Point3; texte: string }[];
+  liaisonBcf?: LiaisonVueBcf;
 }
 
 /** Sujets d'un .bcfzip lus en vues 3D (paramètres de `vue3d.enregistrer`), avec les avertissements de reprise. */
-export function importerBcf(fichiers: readonly FichierArchive[], distanceCible = 10): { vues: VueBcf[]; avertissements: string[] } {
+export function importerBcf(fichiers: readonly FichierArchive[], distanceCible = 10, preuves: readonly PreuveAtelierBcf[] = []): { vues: VueBcf[]; avertissements: string[] } {
   const dec = new TextDecoder();
   const lus = new Map(fichiers.map((f) => [f.nom.replace(/\\/g, "/"), dec.decode(f.octets)]));
   const version = lus.get("bcf.version");
@@ -217,11 +260,13 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
     const id = attribut(version, "Version", "VersionId");
     if (id && !id.startsWith("2.")) avertissements.push(`Version BCF ${id} : lue comme 2.1 (les champs propres à cette version sont ignorés).`);
   }
+  const provenances = bcfProvenances(lus.get(BCF_PROVENANCE));
   const vues: VueBcf[] = [];
   const marquesSujets = [...lus.keys()].filter((k) => /(^|\/)markup\.bcf$/.test(k)).sort();
   for (const cle of marquesSujets) {
     const dossier = cle.slice(0, cle.length - "markup.bcf".length);
     const markup = lus.get(cle)!;
+    const sujet = attributBcf(markup, "Topic", "Guid")?.toLowerCase();
     const titre = (texte(blocs(markup, "Topic")[0] ?? "", "Title") ?? "").trim().slice(0, 120) || `Sujet BCF ${dossier.replace(/\/$/, "").slice(0, 8)}`;
     const nomPdv = texte(blocs(markup, "Viewpoints")[0] ?? "", "Viewpoint") ?? "viewpoint.bcfv";
     const pdv = lus.get(`${dossier}${nomPdv}`) ?? lus.get(`${dossier}viewpoint.bcfv`);
@@ -241,8 +286,43 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
       avertissements.push(`« ${titre} » : caméra illisible, sujet non repris.`);
       continue;
     }
-    const cible = { x: r6(position.x + (direction.x / l) * distanceCible), y: r6(position.y + (direction.y / l) * distanceCible), z: r6(position.z + (direction.z / l) * distanceCible) };
-    if (/<Components[\s>]/.test(pdv)) avertissements.push(`« ${titre} » : objets désignés (Components) non repris.`);
+    let cible = { x: r6(position.x + (direction.x / l) * distanceCible), y: r6(position.y + (direction.y / l) * distanceCible), z: r6(position.z + (direction.z / l) * distanceCible) };
+    const vue = bcfLireVue(markup, nom => lus.get(dossier + nom));
+    // Sujet identifié dont le point de vue n'est pas unique ou pas relié : sans clé de rejeu sûre, il serait dupliqué
+    // à chaque relecture du même fichier ; il est refusé explicitement.
+    if (!vue && sujet && GUID_BCF.test(sujet)) {
+      avertissements.push(`« ${titre} » : point de vue multiple ou non relié, sujet non repris.`);
+      continue;
+    }
+    let liaisonBcf: LiaisonVueBcf | undefined;
+    if (vue && sujet && GUID_BCF.test(sujet)) {
+      const provenance = version && attribut(version, "Version", "VersionId") === "2.1" ? bcfProvenanceDe(provenances, sujet, vue.guid) : undefined;
+      const source = provenance?.source;
+      const preuve = source?.flux === "atelier" ? preuves.find(p => memeRevisionBcf(source, p.source)) : undefined;
+      const objets: string[] = [];
+      if (preuve) {
+        const index = bcfIndexProduits(preuve.produits);
+        // GUID porté par plusieurs produits : ambigu, non résolu, et nommé comme tel (pas « inconnu »).
+        const portes = new Set<string>();
+        for (const [, g] of preuve.produits) portes.add(g);
+        for (const g of vue.composants) {
+          const id = index.get(g);
+          if (id === undefined) avertissements.push(portes.has(g)
+            ? `« ${titre} » : objet IFC ambigu, porté par plusieurs produits (${g}).`
+            : `« ${titre} » : objet IFC inconnu (${g}).`);
+          else objets.push(id);
+        }
+        const exacte = provenance?.cible;
+        if (exacte) {
+          const t = { x: exacte.x - position.x, y: exacte.y - position.y, z: exacte.z - position.z };
+          const longueur = Math.hypot(t.x, t.y, t.z);
+          if (longueur > 1e-9 && Math.hypot(t.x / longueur - direction!.x / l, t.y / longueur - direction!.y / l, t.z / longueur - direction!.z / l) < 1e-5) cible = exacte;
+        }
+      } else if (vue.composants.length || source) {
+        avertissements.push(source ? `« ${titre} » : révision différente ou inaccessible ; liaison IFC non résolue.` : `« ${titre} » : révision non prouvée ; liaison IFC non résolue.`);
+      }
+      liaisonBcf = { objets, ...(preuve ? { source: preuve.source } : {}), importee: { sujet, vue } };
+    } else if (/<Components[\s>]/.test(pdv)) avertissements.push(`« ${titre} » : objets désignés (Components) non repris.`);
     // Commentaire BCF : <Comment Guid="…"> … <Comment>texte</Comment> … </Comment>.
     const annotations = [...markup.matchAll(/<Comment\s[^>]*Guid="[^"]*"[^>]*>[\s\S]*?<Comment>([\s\S]*?)<\/Comment>/g)]
       .map((m) => desechapper(m[1]!.trim()))
@@ -253,7 +333,7 @@ export function importerBcf(fichiers: readonly FichierArchive[], distanceCible =
         return m ? { texte: t.replace(MARQUE, "").trim().slice(0, 500), position: { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) } } : { texte: t.slice(0, 500), position: cible };
       })
       .filter((a) => a.texte);
-    vues.push({ nom: titre, camera: { position: { x: r6(position.x), y: r6(position.y), z: r6(position.z) }, cible }, annotations });
+    vues.push({ nom: titre, camera: { position: { x: r6(position.x), y: r6(position.y), z: r6(position.z) }, cible }, annotations, ...(liaisonBcf ? { liaisonBcf } : {}) });
   }
   if (!marquesSujets.length) avertissements.push("Aucun sujet (markup.bcf) dans l'archive.");
   return { vues, avertissements };

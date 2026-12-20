@@ -747,6 +747,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/atelier-noyau-ascenseur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-5 des observations BCF 2.1 — provenance Fadi séparée, rattachement seulement avec révision prouvée (apps/web/e2e/atelier-bcf-lod5.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -987,7 +992,7 @@ jobs:
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
-          OUT=atelier-captures/studio-pub node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/studio-pub NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
       # Lot REND : graphismes (splines, hachures, symboles), repères et système de projet, provenance des sources, moteurs
       # de rendu qualifiés (règle des accélérations), mesures S1–S7 dans Chromium.
       - name: Lot REND — graphismes, repères, provenance des sources, moteurs qualifiés, mesures (apps/web/e2e/studio-rend.mjs)
