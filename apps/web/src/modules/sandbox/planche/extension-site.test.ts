@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireDonneesExtension, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -1562,6 +1562,10 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))).toHaveLength(1);
     const apres = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(apres).toEqual(avant);
+    // A14.2 (CG v1.0, CG-5 et décision D3) : la variante garde sa graine et la version de l'algorithme qui l'a tirée.
+    const groupe = occurrences(p.etat.modele).find((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))!;
+    const donnee = lireDonneesExtension(p.etat.modele, "site", { genre: "objet", id: groupe.id });
+    expect(donnee.ok && donnee.valeur.dispersion).toMatchObject({ versionAlgorithme: `dispersion@${PAQUET.fiche.version}`, graine: 1 });
     await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "1" } });
     const autre = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(autre).not.toEqual(avant);

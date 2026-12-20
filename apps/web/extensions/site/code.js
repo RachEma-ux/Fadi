@@ -8,7 +8,7 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.9.1";
+var VERSION = "1.9.2";
 var PANNEAU = "site";
 var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser", "giration"];
 var MAX_POINTS = 1000;
@@ -4367,7 +4367,7 @@ async function disperser(refaire) {
     var g = await planche.modele.grouper(nouveaux, y.nomGroupe(n));
     var b = await planche.balises.creer(y.balise);
     await planche.balises.appliquer([g], b);
-    await planche.donnees.ecrire(g, "dispersion", { graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
+    await planche.donnees.ecrire(g, "dispersion", { versionAlgorithme: "dispersion@" + VERSION, graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
     dispersion.baliseVisible = true;
     await planche.balises.afficher(b, true);
   });

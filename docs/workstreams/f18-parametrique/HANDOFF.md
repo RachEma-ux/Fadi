@@ -19,6 +19,10 @@ Mis à jour : 2026-12-20 (UTC).
 - Témoin rouge `f2ba4c65` (3 cas rouges sur 4), correctif `c2fa3e3c` : nœud `rad` explicite, refus `unite` d'un angle en degrés lu par `sin` / `cos`. Fiche A14 mise à jour (`98b12721`).
 - Preuves : `schema-parametrique-angles.test.ts` 4/4, `sandbox-planche-model` 2 835 verts, recette Worker `planche-schema-parametrique.mjs` verte, `npm run typecheck` vert.
 
+## Checkpoint A14.1 et A14.2 (20.12.2026)
+
+- Témoins de conformité CG v1.0 : `services-parametriques-conformite.test.ts` (9 cas) ; dispersion tracée avec `versionAlgorithme` (paquet Site 1.9.2) ; fiche A14 mise à jour (tableau de conformité, A14.3 au backlog).
+
 ## Tests et preuves
 
 - Voir le checkpoint ci-dessus ; recette navigateur F18.R : `docs/sandbox/f18-parametrique/RECETTE-F18R.md`.
