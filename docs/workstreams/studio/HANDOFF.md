@@ -29,11 +29,13 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
 
 La fiche de lot fixe la forme unique `studio.parcours-handoff/1`, les relectures des droits auteur et destinataire et le choix explicite d’une étape existante. Le service Portfolio ne garde que les références et empreintes versionnées. La vérification d’accès à l’écriture est répétée sous les verrous natifs de projet et de participation. La lecture conserve la version demandée au retrait d’une source. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881142470)
 
 L’intégration attribue le numéro de la migration Portfolio avant le test de schéma et la recette API sur la cible DB-3. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. La preuve en base et l’inscription des recettes en CI suivent les créneaux d’intégration.
+
 ## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
 
 Le calcul de `codex/voie-d-lot-3` part de la base autorisée `f7c35c04`. Les fragments d’interface partent du calcul intégré sous `2d04f199`. Le calculateur et le comparateur ont leurs témoins purs. La recette `apps/web/e2e/studio-s02-s03.mjs` a passé Chromium en FR à 1 280 px et en EN à 390 px avec des services de recette isolés. Rejouer la bascule FR/EN sur un build stable en attendant le chargement observable des écrans. Le stock D1 a documenté une intermittence de chargement des chunks après bascule de langue. [Diagnostic Dot](https://github.com/RachEma-ux/Fadi/commit/ec267b90)
