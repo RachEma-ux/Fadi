@@ -192,3 +192,31 @@ export function guiderVisite(m: MondeImmersif, etat: EtatImmersif, destination: 
   }
   return refuser("destination-inaccessible");
 }
+
+/** Chaque étape reprend un trajet A12 complet depuis l'arrivée précédente. */
+export interface ParcoursImmersif {
+  readonly depart: EtatImmersif;
+  readonly etapes: readonly TrajetImmersif[];
+}
+
+export type MotifParcoursVisite = MotifImmersif | "parcours-incomplet";
+
+export type ResultatParcoursVisite =
+  | { readonly ok: true; readonly valeur: ParcoursImmersif }
+  | { readonly ok: false; readonly motif: MotifParcoursVisite; readonly etape: number };
+
+/** L'indice de refus vise le local dans la liste d'origine. Les points validés restent séparés par tronçon. */
+export function preparerParcoursVisite(m: MondeImmersif, locaux: readonly string[], hauteurOeil: number): ResultatParcoursVisite {
+  if (locaux.length < 2) return { ok: false, motif: "parcours-incomplet", etape: 0 };
+  const debut = commencerVisite(m, locaux[0]!, hauteurOeil);
+  if (!debut.ok) return { ok: false, motif: debut.motif, etape: 0 };
+  const etapes: TrajetImmersif[] = [];
+  let courant = debut.valeur;
+  for (let i = 1; i < locaux.length; i++) {
+    const suite = guiderVisite(m, courant, locaux[i]!);
+    if (!suite.ok) return { ok: false, motif: suite.motif, etape: i };
+    etapes.push(suite.valeur);
+    courant = suite.valeur.arrivee;
+  }
+  return { ok: true, valeur: { depart: debut.valeur, etapes } };
+}

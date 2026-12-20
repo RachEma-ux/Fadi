@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avancerVisite, commencerVisite, franchirVisite, guiderVisite, type MondeImmersif, type PassageImmersif, type PointImmersif } from "./navigation-immersive";
+import { avancerVisite, commencerVisite, franchirVisite, guiderVisite, preparerParcoursVisite, type MondeImmersif, type PassageImmersif, type PointImmersif } from "./navigation-immersive";
 
 const p = (x: number, y = 0, z = 0): PointImmersif => ({ x, y, z });
 
@@ -95,5 +95,38 @@ describe("A12 · navigation immersive pure", () => {
     expect(avancerVisite(nouveau, d, p(2))).toEqual({ ok: false, motif: "revision-modifiee" });
     expect(franchirVisite(nouveau, d, "porte")).toEqual({ ok: false, motif: "revision-modifiee" });
     expect(guiderVisite(nouveau, d, "c")).toEqual({ ok: false, motif: "revision-modifiee" });
+  });
+});
+
+describe("A16b · parcours de visite ordonné", () => {
+  it("enchaîne les stations dans l'ordre, emprunte les marches et autorise un retour", () => {
+    const g = monde();
+    const trajet = valeur(preparerParcoursVisite(g, ["a", "b", "c", "b"], 1.6));
+    expect(trajet.depart.sol).toEqual(p(1));
+    expect(trajet.etapes.map((etape) => etape.arrivee.appui)).toEqual(["b", "c", "b"]);
+    expect(trajet.etapes[0]?.troncons.map((t) => t.source)).toEqual(["face-a", "ouverture", "face-b"]);
+    expect(trajet.etapes[1]?.troncons.find((t) => t.source === "volee")?.points).toEqual([p(5), p(5.5, 0, 1), p(6, 0, 3)]);
+    expect(trajet.etapes[2]?.troncons.find((t) => t.source === "volee")?.points).toEqual([p(6, 0, 3), p(5.5, 0, 1), p(5)]);
+  });
+
+  it("désigne la première étape devenue inaccessible sans retourner de parcours partiel", () => {
+    const g = monde((a, b) => a.z < 2 && b.z > 2 ? "volee-obstruee" : null);
+    expect(preparerParcoursVisite(g, ["a", "b", "c"], 1.6)).toEqual({ ok: false, motif: "destination-inaccessible", etape: 2 });
+    expect(preparerParcoursVisite(g, ["a", "absent"], 1.6)).toEqual({ ok: false, motif: "local-indisponible", etape: 1 });
+    expect(preparerParcoursVisite(g, ["absent", "a"], 1.6)).toEqual({ ok: false, motif: "local-indisponible", etape: 0 });
+    expect(preparerParcoursVisite(g, ["a"], 1.6)).toEqual({ ok: false, motif: "parcours-incomplet", etape: 0 });
+  });
+
+  it("garde les points du détour fourni par le graphe", () => {
+    const g = monde();
+    const detour: MondeImmersif = {
+      ...g,
+      trajetLocal(id, depart, arrivee) {
+        const chemin = g.trajetLocal(id, depart, arrivee);
+        return id === "a" && chemin ? [depart, p(1.5, 0.7), arrivee] : chemin;
+      },
+    };
+    const trajet = valeur(preparerParcoursVisite(detour, ["a", "b"], 1.6));
+    expect(trajet.etapes[0]?.troncons[0]?.points).toEqual([p(1), p(1.5, 0.7), p(2)]);
   });
 });
