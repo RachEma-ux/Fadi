@@ -18,17 +18,25 @@ const { outputFiles } = await build({
     import { demarrerTraductionDom } from "./lib/i18n/dom";
     import en from "./lib/i18n/en.json";
     if (LANGUE === "en") demarrerTraductionDom(new Traducteur(en));
-    import { useState } from "react";
-    import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+    import { useMemo, useState } from "react";
+    import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+    import { persistOptions, retryQueryPersistence, QUERY_CACHE_VERSION, queryPersister } from "./lib/query-persister";
+    import { installProjectCacheGuard } from "./lib/project-cache-guard";
+    import { localStore } from "./lib/local-store";
+    import { QueryClient } from "@tanstack/react-query";
     import { RevuesExternes } from "./modules/collaboration/RevuesExternes";
-    import { BrowserRouter, useLocation } from "react-router-dom";
+    import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
     import { useRevueC5 } from "./modules/sandbox/PageSandbox";
     import { RevueC5 } from "./modules/sandbox/planche-c3-c5-hote";
     import { SuiviC5, AvisC5 } from "./modules/sandbox/planche/planche-c3-c5-revue";
     import { ajouterRectangle, modeleVide, v3, creerFeuille, ajouterFenetre, chantierRevueC5, pieceVisaC5,
       ajouterReference, referencesDe } from "@parcours/sandbox-planche-model";
     function Essai(){
-      const h=useRevueC5("compte-test");
+      const source=useRevueC5("compte-test");
+      const h=useMemo(()=>source&&({...source,async lire(id){
+        window.lectures++;
+        try{return await source.lire(id);}finally{window.lectures--;}
+      }}),[source]);
       const [m,set]=useState(()=>{
         const sol=ajouterRectangle(modeleVide(),v3(0,0,0),v3(1,0,0),v3(0,1,0)).modele;
         const f=creerFeuille(sol,{numero:"D8",nom:"Essai"});
@@ -45,13 +53,29 @@ const { outputFiles } = await build({
         <AvisC5 {...props}/>
       </RevueC5.Provider>;
     }
-    const client=new QueryClient();
+    const client=new QueryClient({defaultOptions:{queries:{staleTime:2000,retry:1,gcTime:86400000}}});
+    installProjectCacheGuard(client);
+    window.lectures=0;
+    window.enCours=()=>client.isFetching();
+    window.details=()=>client.getQueriesData({queryKey:["revue-equipe"]}).filter(([,data])=>data);
+    window.cache=async()=>{
+      await retryQueryPersistence(client);
+      return localStore.getValueChecked(QUERY_CACHE_VERSION);
+    };
+    window.ancien=async()=>{
+      const cache=JSON.parse(await window.cache());
+      cache.clientState.queries.push({queryKey:["revue-equipe","projet","paquet"],state:{data:"Secret"}});
+      await localStore.setValueChecked(QUERY_CACHE_VERSION,JSON.stringify(cache));
+      await queryPersister.restoreClient();
+      return localStore.getValueChecked(QUERY_CACHE_VERSION);
+    };
     function Route(){
+      window.naviguer=useNavigate();
       const {pathname}=useLocation();
       if(pathname==="/")return <SandboxPlanche/>;
       return pathname==="/essai"?<Essai/>:<RevuesExternes projectId="projet"/>;
     }
-    createRoot(document.querySelector("#root")).render(<BrowserRouter><QueryClientProvider client={client}><Route/></QueryClientProvider></BrowserRouter>);
+    createRoot(document.querySelector("#root")).render(<BrowserRouter><PersistQueryClientProvider client={client} persistOptions={persistOptions}><Route/></PersistQueryClientProvider></BrowserRouter>);
   ` },
   external: ["node:module"],
   plugins: [{name:"assets", setup(b) { b.onLoad({filter:/.*/}, args => args.suffix === "?url" ? { contents:readFileSync(args.path), loader:"file" } : undefined); }}],
@@ -82,6 +106,7 @@ try {
     await panneau.waitFor();
     await page.locator(".c5-revue input[type=file]").waitFor();
     let statut="ouverte",refus=false,doublon=false;
+    let barriere;
     let retenir=false,liberer,demarrer;
     const attente=new Promise(resolve=>{liberer=resolve;});
     const debut=new Promise(resolve=>{demarrer=resolve;});
@@ -91,8 +116,9 @@ try {
     await page.route("**/projects/projet/reviews/paquet",async route=>{
       const f={id:"constat",packageId:"paquet",revisionId:"rev",responsable:"Essai privé",statut,body:"Secret",replies:[]};
       const bloque=refus;
+      if(barriere){const attente=barriere;barriere=null;await attente;}
       if(retenir){retenir=false;demarrer();await attente;}
-      return route.fulfill({status:bloque?403:200,json:bloque?{}:{package:paquet,versions:[],assignments:[],canSend:false,findings:doublon?[f,f]:[f],internalNotes:[{body:"Secret"}]}});
+      return route.fulfill({status:bloque?403:200,json:bloque?{}:{package:paquet,versions:[],assignments:[],canSend:false,findings:doublon?[f,f]:[f,{...f,id:"autre"}],internalNotes:[{body:"Secret"}]}});
     });
     await page.goto("http://localhost/essai?projet=projet&paquet=paquet");
     const suivi=page.locator(".c5-revue").first(),avis=page.locator(".c5-revue").last();
@@ -118,6 +144,9 @@ try {
     const reponse=page.waitForResponse(r=>r.url().endsWith("/reviews/paquet")&&r.status()===200);
     liberer();
     await (await reponse).finished();
+    await page.waitForFunction(()=>window.lectures===0);
+    const rendu=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await rendu();
     await verifier(absent);
     assert(await ouvrir.isDisabled());
     assert.doesNotMatch(await suivi.innerText(),/Essai privé|Secret/);
@@ -156,17 +185,56 @@ try {
     await ouvrir.click();
     await page.waitForURL("**/projets/projet?module=collaboration&paquet=paquet&constat=constat");
     await page.locator('[data-revue-constat="constat"]:focus').waitFor();
-    await page.locator("[data-ouvrir-revue]").click();
-    await page.locator("[data-revue-detail]").waitFor({state:"detached"});
-    for (const cible of ["","&paquet=inaccessible&constat=constat","&paquet=paquet&constat=inexistant","&paquet=paquet&constat=constat"]){
-      refus=cible.endsWith("paquet&constat=constat");
-      const reponse=cible.includes("paquet=paquet")?page.waitForResponse(r=>r.url().endsWith("/reviews/paquet")):null;
-      await page.goto("http://localhost/projets/projet?module=collaboration"+cible);
-      await page.locator("[data-revue-equipe]").waitFor();
-      if(reponse)await (await reponse).finished();
+    const cache=await page.evaluate(()=>window.cache());
+    assert.match(cache,/revues-equipe/);
+    assert.doesNotMatch(cache,/revue-equipe|Secret|Essai privé/);
+    assert.equal(await page.evaluate(()=>window.details().length),1);
+    const naviguer=async cible=>{
+      const url="/projets/projet?module=collaboration"+cible;
+      const precedente=await page.locator("[data-revues-externes]").elementHandle();
+      await page.evaluate(url=>window.naviguer(url),url);
+      await page.waitForFunction(element=>!element.isConnected,precedente);
+      await precedente.dispose();
+      await page.waitForURL("http://localhost"+url);
+    };
+    const liste=async()=>{
+      await page.locator('[data-navigation-revue="liste"] [data-revue-equipe]').waitFor();
       assert.equal(await page.locator("[data-revue-detail],[role=alert]").count(),0);
       assert.equal(await page.locator("[data-ouvrir-revue]").getAttribute("aria-expanded"),"false");
+      assert.doesNotMatch(await page.locator("[data-revues-externes]").innerText(),/Secret/);
+    };
+    // Même paquet, autre constat déjà présent dans la première réponse. Retenir la seconde lecture.
+    const cible="&paquet=paquet&constat=";
+    let reprendre;
+    barriere=new Promise(resolve=>{reprendre=resolve;});
+    const lecture=page.waitForRequest(r=>r.url().endsWith("/reviews/paquet"));
+    await naviguer(cible+"autre");
+    await lecture;
+    await page.locator('[data-navigation-revue="lecture"]').waitFor();
+    assert.equal(await page.locator("[data-revue-detail]").count(),0);
+    refus=true;
+    await naviguer(cible+"constat");
+    await liste();
+    const tardive=page.waitForResponse(r=>r.url().endsWith("/reviews/paquet")&&r.status()===200);
+    reprendre();
+    await (await tardive).finished();
+    await page.waitForFunction(()=>window.enCours()===0);
+    await rendu();
+    await liste();
+    assert.equal(await page.evaluate(()=>window.details().length),0);
+    refus=false;
+    await naviguer(cible+"autre");
+    await page.locator('[data-revue-constat="autre"]:focus').waitFor();
+    await page.locator("[data-ouvrir-revue]").click();
+    await liste();
+    for(const suffixe of ["","&paquet=inaccessible&constat=constat",cible+"inexistant",cible+"constat"]){
+      refus=suffixe===cible+"constat";
+      await naviguer(suffixe);
+      await liste();
     }
+    const nettoye=await page.evaluate(()=>window.ancien());
+    assert.match(nettoye,/revues-equipe/);
+    assert.doesNotMatch(nettoye,/revue-equipe|Secret/);
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"029 accès, clôture, refus, doublon et navigation, 101 pièce 056 et fiche vérifiées");
     await page.close();

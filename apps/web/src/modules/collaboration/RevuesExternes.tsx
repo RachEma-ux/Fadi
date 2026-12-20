@@ -8,7 +8,7 @@
  * Règle d'or : `commandes-revue.ts` (Préparer, Inviter, Partager, Nouvelle version, Révoquer).
  */
 import { useLocation } from "react-router-dom";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useId, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, ApiError } from "../../lib/api";
 import { LOCALE } from "../../lib/i18n";
@@ -57,10 +57,9 @@ function Liens({ mails }: { mails: InvitationMail[] }) {
   );
 }
 
-function Detail({ projectId, id, canSend, onMsg, cible }: { cible: string | null; projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
+function Detail({ projectId, id, canSend, onMsg, cible, d }: { d: TeamPackageDetail; cible: string | null; projectId: string; id: string; canSend: boolean; onMsg: (m: Msg) => void }) {
   const online = useOnline();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["revue-equipe", projectId, id], queryFn: () => revuesApi.teamGet(projectId, id), refetchOnMount: !cible });
   const ligne = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (cible) ligne.current?.focus();
@@ -84,7 +83,6 @@ function Detail({ projectId, id, canSend, onMsg, cible }: { cible: string | null
   const revoke = useMutation({ mutationFn: (a: string) => revuesApi.teamRevoke(projectId, id, a, "Accès révoqué par l’équipe"), onSuccess: () => { refresh(); onMsg({ ok: true, text: "Accès révoqué : il cesse immédiatement ; les constats restent attribués." }); }, onError: fail("La révocation a échoué.") });
   const addNote = useMutation({ mutationFn: () => revuesApi.teamNote(projectId, id, note.trim()), onSuccess: () => { setNote(""); refresh(); }, onError: fail("La note n’a pas pu être enregistrée.") });
   const reply = useMutation({ mutationFn: (f: string) => revuesApi.teamReply(projectId, id, f, (replies[f] ?? "").trim()), onSuccess: (_r, f) => { setReplies((x) => ({ ...x, [f]: "" })); refresh(); }, onError: fail("La réponse n’a pas pu être enregistrée.") });
-  const d: TeamPackageDetail | undefined = q.data;
   const ouvrirInvitation = () => { if (canSend) setInvite(true); };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,8 +94,6 @@ function Detail({ projectId, id, canSend, onMsg, cible }: { cible: string | null
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  if (q.isPending) return <p role="status">Chargement du paquet…</p>;
-  if (!d) return <p role="alert" className="form-error">Paquet introuvable.</p>;
   const p = d.package;
   const onRowKey = (assignmentId: string) => (e: ReactKeyboardEvent) => { if (declencheRevue(e.nativeEvent, "revoquer-acces") && canSend && online) { e.preventDefault(); revoke.mutate(assignmentId); } };
   return (
@@ -206,26 +202,39 @@ function Detail({ projectId, id, canSend, onMsg, cible }: { cible: string | null
 }
 
 export function RevuesExternes({ projectId }: { projectId: string }) {
+  const { key, search } = useLocation();
+  return <RevuesNavigation key={JSON.stringify([projectId, key, search])} projectId={projectId} search={search} />;
+}
+
+function RevuesNavigation({ projectId, search }: { projectId: string; search: string }) {
+  // Même un retour historique doit obtenir sa propre réponse, sans partager une lecture en vol.
+  const navigation = useId();
   const online = useOnline();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["revues-equipe", projectId], queryFn: () => revuesApi.teamList(projectId), retry: false });
   // Une cible ne peut ouvrir que le constat unique d’un paquet actuellement accessible.
-  const { search } = useLocation();
   const params = new URLSearchParams(search);
   const paquet = params.get("paquet");
   const constat = params.get("constat");
   const [choix, setOpen] = useState<string | null | undefined>(undefined);
-  useEffect(() => { setOpen(undefined); }, [projectId, search]);
   const demande = choix === undefined && !!paquet && !!constat && params.getAll("paquet").length === 1
     && params.getAll("constat").length === 1 && q.isSuccess && q.data.packages.some(p => p.id === paquet);
+  const id = demande ? paquet : choix;
   const cible = useQuery({
-    queryKey: ["revue-equipe", projectId, paquet],
-    queryFn: () => revuesApi.teamGet(projectId, paquet!),
-    enabled: demande && online, retry: false, refetchOnMount: "always",
+    queryKey: ["revue-equipe", projectId, id, navigation, demande ? constat : null],
+    queryFn: () => revuesApi.teamGet(projectId, id!),
+    enabled: !!id && online && !q.isError, retry: false, gcTime: 0,
   });
-  const trouve = demande && online && cible.isFetchedAfterMount && cible.isSuccess && cible.data.package.id === paquet
-    && cible.data.findings.filter(f => f.packageId === paquet && f.id === constat).length === 1;
+  useEffect(() => {
+    if (q.isError || cible.isError) {
+      setOpen(null);
+      qc.removeQueries({ queryKey: ["revue-equipe", projectId, ...(q.isError ? [] : [id])] });
+    }
+  }, [qc, projectId, id, q.isError, cible.isError]);
+  const detail = online && !q.isError && cible.isSuccess && cible.data.package.id === id ? cible.data : undefined;
+  const trouve = demande && detail?.findings.filter(f => f.packageId === paquet && f.id === constat).length === 1;
   const open = choix === undefined ? (trouve ? paquet : null) : choix;
+  const attente = online && (q.isFetching || (!!id && cible.isPending && !q.isError));
   const [msg, setMsg] = useState<Msg>(null);
   const [form, setForm] = useState(false);
   const [publicationId, setPublicationId] = useState("");
@@ -247,7 +256,7 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
   if (q.isError && q.error instanceof ApiError && [403, 404].includes(q.error.status)) return null;
   const packages = q.data?.packages ?? [];
   return (
-    <section className="biz-card" aria-labelledby="collab-revues" data-revues-externes>
+    <section className="biz-card" aria-labelledby="collab-revues" data-revues-externes data-navigation-revue={attente ? "lecture" : open && detail ? "ouverte" : "liste"}>
       <h2 id="collab-revues">Revues externes</h2>
       <p className="h7-muted">Un destinataire nommé examine un paquet figé d’une publication Studio candidate, sans rejoindre l’organisation ni voir le reste du projet. L’approbation et la diffusion restent celles de Studio.</p>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "h7-muted" : "form-error"}>{msg.text}</p>}
@@ -300,7 +309,8 @@ export function RevuesExternes({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      {open && <Detail cible={trouve ? constat : null} projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
+      {open && cible.isPending && online && <p role="status">Chargement du paquet…</p>}
+      {open && detail && <Detail key={open} d={detail} cible={trouve ? constat : null} projectId={projectId} id={open} canSend={canSend} onMsg={setMsg} />}
     </section>
   );
 }
