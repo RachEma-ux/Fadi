@@ -13,7 +13,7 @@
  * - Relecture : le fichier émis est relu et comparé (étages, objets, triangles, GlobalId, géoréférencement).
  * - Contrôle avant émission : constats, jamais de correction.
  */
-import { ajouterNiveau } from "./niveaux.js";
+import { ajouterNiveau, estGlobalIdIfc } from "./niveaux.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, modifierDefinition, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
@@ -550,6 +550,8 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
   let niveaux = 0;
   if (choix.niveaux) {
     const pris = new Set(Object.values(modele.annotations?.niveaux ?? {}).map((n) => n.nom.toLocaleLowerCase("fr")));
+    // Q15 : GlobalId d'étage déjà portés par un niveau du document (un second import du même fichier ne les duplique pas).
+    const globalIds = new Set(Object.values(modele.annotations?.niveaux ?? {}).flatMap((n) => (n.ifc ? [n.ifc.globalId] : [])));
     l.etages.forEach((e, k) => {
       let nom = e.nom.trim().slice(0, 60) || `Niveau ${k + 1}`;
       for (let j = 2; pris.has(nom.toLocaleLowerCase("fr")); j++) nom = `${e.nom.trim().slice(0, 55) || "Niveau"} (${j})`;
@@ -559,6 +561,16 @@ export function importerIfcStructure(m: Modele, l: LectureIfcStructure, choix: C
       if (!a.ok) return;
       pris.add(nom.toLocaleLowerCase("fr"));
       modele = a.modele;
+      // Q15 : l'étage source reste attaché au niveau par son GlobalId ; la hauteur est déduite de l'étage suivant, ou
+      // « non évaluée » pour le dernier (la valeur de 3 m n'est qu'une hauteur de dessin).
+      if (estGlobalIdIfc(e.globalId) && !globalIds.has(e.globalId)) {
+        globalIds.add(e.globalId);
+        const id = a.id;
+        modele = modifierAnnotations(modele, (an) => {
+          const n = an.niveaux[id]!;
+          an.niveaux[id] = { ...n, ifc: { globalId: e.globalId, hauteur: suivant && suivant.altitude > e.altitude ? "deduite" : "non-evaluee" } };
+        }).modele;
+      }
       niveaux++;
       const ids = parEtage.get(e.globalId) ?? [];
       if (ids.length > 0) modele = rattacherOccurrencesNiveau(modele, ids, a.id).modele;
@@ -963,12 +975,17 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   const niveaux = Object.values(m.annotations?.niveaux ?? {}).sort((a, b) => a.altitude - b.altitude || a.id.localeCompare(b.id));
   const etage = new Map<Id, number>();
   const placementEtage = new Map<Id, number>();
+  // Q15 : un niveau importé réutilise le GlobalId de son étage source, s'il est seul à le porter ; sinon (niveau créé
+  // dans la Planche, document ancien, doublon), le GlobalId reste dérivé de son identifiant.
+  const portes = new Map<string, number>();
+  for (const nv of niveaux) if (nv.ifc) portes.set(nv.ifc.globalId, (portes.get(nv.ifc.globalId) ?? 0) + 1);
+  const globalIdEtage = (nv: (typeof niveaux)[number]) => (nv.ifc && portes.get(nv.ifc.globalId) === 1 ? nv.ifc.globalId : guidIfc(`niveau|${nv.id}`));
   for (const nv of niveaux) {
     const pt = e(`IFCCARTESIANPOINT((0.,0.,${reel(nv.altitude)}))`);
     const ax = e(`IFCAXIS2PLACEMENT3D(#${pt},$,$)`);
     const pl = e(`IFCLOCALPLACEMENT(#${placementBat},#${ax})`);
     placementEtage.set(nv.id, pl);
-    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${guidIfc(`niveau|${nv.id}`)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
+    etage.set(nv.id, e(`IFCBUILDINGSTOREY('${globalIdEtage(nv)}',${hist},${chaineIfc(nv.nom)},$,$,#${pl},$,$,.ELEMENT.,${reel(nv.altitude)})`));
   }
   if (etage.size > 0) e(`IFCRELAGGREGATES('${guidIfc("agrege-batiment")}',${hist},$,$,#${batiment},(${[...etage.values()].map((x) => `#${x}`).join(",")}))`);
 

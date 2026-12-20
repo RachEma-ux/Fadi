@@ -1757,6 +1757,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc node apps/web/e2e/planche-ifc.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-0 Q15 · Niveau Planche — six niveaux de P.118 prouvés par identifiant (étage, élévation, nom, objets) après import IFC, enregistrement, réouverture et export relu ; hauteurs déduites ou non évaluées (apps/web/e2e/q15-planche-niveaux-p118.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx OUT=atelier-captures/q15-planche-niveaux-p118 node apps/web/e2e/q15-planche-niveaux-p118.mjs 2>&1 | tee -a e2e.log
       - name: Recette des classes IFC des objets (F16 BIM, lot 0) — dalle, escalier, mur et baies classés, baies en IfcDoor / IfcWindow sans géométrie, génériques comptés et nommés, relu à l'identique (apps/web/e2e/planche-ifc-classes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
