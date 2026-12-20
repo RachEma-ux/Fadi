@@ -42,18 +42,24 @@ export interface OperationsJobSousBail<T, J> {
   periodeRenouvellementMs?: number;
 }
 
-/** Résultat d'un calcul interrompu par une erreur inattendue : motif borné, aucune donnée de la requête. */
-export const issueErreurInterne = (schema: string, base: string | null, err: unknown): IssueJob => ({
+/** Motif fixe d'une erreur inattendue du calcul ; le message brut de l'exception reste dans le journal du serveur. */
+export const MOTIF_ERREUR_INTERNE = "erreur_interne";
+
+/**
+ * Résultat d'un calcul interrompu par une erreur inattendue : motif **fixe**, aucun texte de l'exception (qui peut porter
+ * des détails internes) n'est écrit dans le job — l'appelant le consigne dans le journal du serveur (revue de B5-b).
+ */
+export const issueErreurInterne = (schema: string, base: string | null): IssueJob => ({
   status: "echec",
-  result: { schema, baseRevisionId: base, erreur: { error: "erreur_interne", message: String((err as Error)?.message ?? err).slice(0, 300) } },
+  result: { schema, baseRevisionId: base, erreur: { error: MOTIF_ERREUR_INTERNE, message: "Erreur interne du calcul : le détail est consigné dans le journal du serveur." } },
 });
 
 /**
- * Enchaîne prise, calcul et issue. Une erreur inattendue du calcul est inscrite comme `echec` (erreur interne) par le
- * détenteur du bail, puis relevée : la réponse HTTP reste une erreur 500 comme avant, mais le job ne reste pas
+ * Enchaîne prise, calcul et issue. Une erreur inattendue du calcul est inscrite comme `echec` (motif fixe
+ * `erreur_interne`, le détail allant au journal par `issueSurErreur`) par le détenteur du bail, puis relevée : la réponse HTTP reste une erreur 500 comme avant, mais le job ne reste pas
  * `en-calcul`.
  */
-export async function executerJobSousBail<T, J>(ops: OperationsJobSousBail<T, J>, issueSurErreur: (err: unknown) => IssueJob): Promise<J> {
+export async function executerJobSousBail<T, J>(ops: OperationsJobSousBail<T, J>, issueSurErreur: (err: unknown, id: string) => IssueJob): Promise<J> {
   const prise = await ops.prendre();
   if (!prise.nouveau) return prise.job;
   const { id, jeton } = prise;
@@ -66,7 +72,7 @@ export async function executerJobSousBail<T, J>(ops: OperationsJobSousBail<T, J>
     issue = await ops.calculer(prise.travail);
   } catch (err) {
     if (minuterie) clearInterval(minuterie);
-    await ops.finaliser(id, jeton, issueSurErreur(err)).catch(() => null);
+    await ops.finaliser(id, jeton, issueSurErreur(err, id)).catch(() => null);
     throw err;
   }
   if (minuterie) clearInterval(minuterie);

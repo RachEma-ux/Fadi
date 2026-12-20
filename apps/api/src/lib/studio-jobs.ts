@@ -151,7 +151,11 @@ export async function creerEssaiStudio(scope: StudioScope, actorId: string, inpu
       await db.update(studioJobs).set({ bailExpireLe: new Date(Date.now() + BAIL_JOB_STUDIO_MS) })
         .where(and(eq(studioJobs.id, id), eq(studioJobs.status, "en-calcul"), eq(studioJobs.bailJeton, jeton)));
     },
-  }, (err) => issueErreurInterne("studio-essai/1", base, err));
+  }, (err, id) => {
+    // Le message brut de l'exception reste dans le journal du serveur, jamais dans le résultat du job (revue de B5-b).
+    console.error(JSON.stringify({ level: "error", message: "studio_job_erreur_interne", jobId: id, detail: String((err as Error)?.message ?? err).slice(0, 300) }));
+    return issueErreurInterne("studio-essai/1", base);
+  });
 }
 
 /** Résultat d'un essai réussi : effets, géométrie des éléments touchés, avertissements, solides exacts. */

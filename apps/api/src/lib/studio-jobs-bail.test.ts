@@ -15,7 +15,8 @@ function operations(over: Partial<OperationsJobSousBail<string, Job>> = {}) {
   };
   return { ops, journal };
 }
-const surErreur = (err: unknown): IssueJob => issueErreurInterne("studio-essai/1", "r1", err);
+const journal: string[] = [];
+const surErreur = (err: unknown, id: string): IssueJob => { journal.push(`${id}:${(err as Error).message}`); return issueErreurInterne("studio-essai/1", "r1"); };
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -46,7 +47,10 @@ describe("B5-b — job Studio sous bail", () => {
       finaliser: async (id, _j, issue) => { issues.push(issue); return { id, status: issue.status }; },
     });
     await expect(executerJobSousBail(ops, surErreur)).rejects.toThrow("noyau arrêté");
-    expect(issues).toEqual([{ status: "echec", result: { schema: "studio-essai/1", baseRevisionId: "r1", erreur: { error: "erreur_interne", message: "noyau arrêté" } } }]);
+    expect(issues).toEqual([{ status: "echec", result: { schema: "studio-essai/1", baseRevisionId: "r1", erreur: { error: "erreur_interne", message: expect.any(String) } } }]);
+    // Motif fixe dans le job ; le message brut de l'exception va au journal seulement.
+    expect(JSON.stringify(issues)).not.toContain("noyau arrêté");
+    expect(journal).toContain("j1:noyau arrêté");
   });
 
   it("erreur inattendue et base perdue à l'issue : l'erreur d'origine remonte, le bail échoit seul", async () => {
@@ -81,6 +85,6 @@ describe("B5-b — job Studio sous bail", () => {
   it("plafond d'une prise pour un essai ; résultat interrompu borné et sans donnée de la requête", () => {
     expect(PRISES_MAX_ESSAI).toBe(1);
     expect(resultatInterrompu("r1")).toEqual({ schema: "studio-essai/1", baseRevisionId: "r1", erreur: { error: "interrompu", message: expect.any(String) } });
-    expect((issueErreurInterne("s", null, new Error("x".repeat(400))).result as { erreur: { message: string } }).erreur.message).toHaveLength(300);
+    expect(issueErreurInterne("s", null)).toEqual(issueErreurInterne("s", null));
   });
 });

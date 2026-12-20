@@ -50,7 +50,7 @@ exports du terrain du lot B5, PR [#753](https://github.com/RachEma-ux/Fadi/pull/
 | S4 | Pas de reprise | `reprendreJobsStudioInterrompus` (boucle `studio_jobs_reprise`, une fois par bail, déclarée à la surveillance) : bail échu → `echec`, motif `interrompu`, sans relance ; `SKIP LOCKED` |
 | S5 | Pas de plafond | `PRISES_MAX_ESSAI = 1` : un essai n'est jamais relancé (personne n'attend plus sa réponse) |
 | S6 | Pas d'idempotence | Colonne `request_id` ; même `requestId` sur la variante : même contenu et même auteur → job existant rendu **sans recalcul** (même après avance de la tête) ; sinon 409 `request_conflict` (règle des écritures Studio). Pas de course : la prise tient le verrou du projet |
-| S7 | Erreur inattendue du noyau | Job inscrit `echec` (`erreur_interne`, message borné à 300 caractères) par le détenteur, puis erreur 500 comme avant |
+| S7 | Erreur inattendue du noyau | Job inscrit `echec` avec le motif **fixe** `erreur_interne` par le détenteur ; le message brut de l'exception va au seul journal du serveur (`studio_job_erreur_interne`, borné à 300 caractères), jamais dans le résultat du job ; puis erreur 500 comme avant |
 | C1 | Issue écrite sans jeton | Colonne `bail_jeton` ; prise = jeton neuf ; issue seulement par le détenteur (`marquerEnvoye`, `marquerEchec`) |
 | C2 | Interruptions non comptées | Tentative comptée **à la prise** ; au-delà de `MAX_ATTEMPTS` (3, valeur existante) prises sans issue : `failed`, motif `interrompu`, charge effacée |
 
@@ -68,6 +68,16 @@ plafond des courriels = `MAX_ATTEMPTS` existant.
 - Retour arrière : l'image précédente ignore les colonnes ; elle n'écrit jamais `en-calcul` (un job laissé `en-calcul`
   par la nouvelle image reste lisible, repris au retour de la nouvelle image). Côté courriels, un message pris par la
   nouvelle image puis repris par l'ancienne peut voir une tentative comptée deux fois (abandon au pire plus tôt).
+
+### Borne connue : calcul synchrone de plus d'un bail
+
+Le bail d'un essai est renouvelé par une minuterie du processus API pendant le calcul. Le recalcul exact est
+**synchrone** : tant qu'il occupe le fil du processus, la minuterie ne tourne pas. Un calcul synchrone qui dure plus que
+le bail (`BAIL_JOB_STUDIO_MS`, 5 minutes) peut donc voir son bail échoir et être déclaré « interrompu » par la reprise
+d'une autre instance (ou de la même, au tour suivant). À la fin du calcul, l'issue est alors **refusée** (le jeton ne
+tient plus le bail) et **le résultat est perdu** : le job reste en `echec` « interrompu », et l'utilisateur relance un
+nouvel essai (nouveau `requestId`). Ce cas suppose un calcul de plus de 5 minutes sur le fil de l'API ; il est déclaré
+ici plutôt que masqué (revue de B5-b, 20.12).
 
 ## 5. Preuves
 
