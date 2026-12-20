@@ -13,9 +13,11 @@ import {
   FICHE_ABSENTE, NOM_FICHE_APPROUVEE, adresseDistante, lireDroits, validerDeclarationTerrain,
   type CibleAcquisition, type DeclarationTerrain, type FicheApprouvee, type MethodeFiche,
 } from "@parcours/geodata-model";
+import { lireConnecteur, type Connecteur } from "./connecteurs.js";
 import { dossierFiches as dossierFichesTerrain } from "../terrain/fiches.js";
 
 export interface FicheResolue extends FicheApprouvee {
+  readonly connecteur?: Connecteur;
   readonly prix?: boolean;
   readonly empreinteFiche: string | null;
   /** Adresse construite depuis la fiche relue (`https://` seulement) ; null : aucune sortie réseau. */
@@ -86,10 +88,16 @@ export function resoudreFicheQualifiee(nom: string, dossier: string | null = dos
     .filter((f): f is string => typeof f === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$/.test(f) && !f.includes(".."));
   const livres = relatifs.map((f) => join(dossier, f));
   const toutLivre = typeof version["fichier"] === "string" && livres.every((f) => existsSync(f));
-  const methode: MethodeFiche | null = toutLivre ? "livree" : https(version["url"]) ? "adresse" : null;
+  let connecteur: Connecteur | undefined;
+  if (version["connecteur"] !== undefined) {
+    try { connecteur = lireConnecteur(version["connecteur"]); } catch { return ABSENTE; }
+    if (version["url"] != null || toutLivre) return ABSENTE;
+  }
+  const methode: MethodeFiche | null = connecteur ? "connecteur" : toutLivre ? "livree" : https(version["url"]) ? "adresse" : null;
   const empreinte = sha256(octets);
   return {
     trouvee: true, versionRef: `fiche-qualifiee:${nom}@${empreinte}`, methode, droits: lireDroits(version["droits"]),
+    ...(connecteur ? { connecteur } : {}),
     prix: fiche["theme"] === "prix-immobiliers" || Object.hasOwn(version["annexes"] ?? {}, "prixPublies"),
     empreinteFiche: empreinte, adresse: methode === "adresse" ? https(version["url"]) : null, declarationTerrain: null,
     fichiersLivres: toutLivre ? livres : [],

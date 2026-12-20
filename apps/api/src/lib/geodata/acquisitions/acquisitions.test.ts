@@ -186,3 +186,50 @@ describe("SU-5 — garde de confidentialité et structure", () => {
     expect(tablePlans).not.toMatch(/\b(url|adresse)\b\s+text/);
   });
 });
+
+describe("G03 — raccord du travailleur SU-5", () => {
+  it("refuse sans service, puis archive avant de préparer et reprend sans second appel fournisseur", async () => {
+    const dossier = mkdtempSync(join(tmpdir(), "fiche-g03-"));
+    try {
+      const contenu = Buffer.from("essai");
+      const droits = { commercial: "autorise", consultation: "autorise", stockage: "autorise", telechargement: "autorise" };
+      const connecteur = { protocole: "fichier", dureeMs: 10000,
+        ressources: [{ url: "https://exemple.test/fichier", empreinte: sha(contenu), taille: contenu.length }] };
+      writeFileSync(join(dossier, "essai-g03.json"), JSON.stringify({ cle: "essai-g03", version: { droits, connecteur } }));
+      const resoudre = () => resoudreFicheQualifiee("essai-g03", dossier);
+      const fiche = resoudre();
+      expect(fiche.methode).toBe("connecteur");
+      const p = plan({ cible_type: "fiche-qualifiee", cible_fiche: "essai-g03" });
+      const traces: string[] = [];
+      let dernier: unknown;
+      let suspendue = false;
+      const client = { query: async (sql: string, args: unknown[]) => {
+        if (sql.includes("SELECT details FROM")) return { rows: dernier ? [{ details: dernier }] : [] };
+        if (sql.includes("FROM geodata_registre_sources")) return { rows: suspendue ? [] : [{
+          activation_id: "activation", activation_droits: droits, qualite_evaluee: true, version_ref: fiche.versionRef,
+        }] };
+        if (sql.includes("FROM geodata_acquisitions_plans")) return { rows: [p] };
+        if (sql.includes("INSERT INTO geodata_fichiers")) {
+          expect(args[3]).toEqual(contenu);
+          traces.push("archive");
+        }
+        if (sql.includes("INSERT INTO geodata_acquisitions_provenance")) dernier = JSON.parse(String(args.at(-1)));
+        return { rows: [], rowCount: 1 };
+      } } as unknown as PoolClient;
+      const contexte = { ...ctx(p, fiche), client, execution: { id: "ex", tentative: 1, jeton: "bail" } };
+      const lancer = vi.fn();
+      await expect(adaptateurFicheQualifiee({ lancer }).executer(contexte)).rejects.toThrow("transport qualifié");
+      const transport = vi.fn(async () => ({ statut: 200, contenu }));
+      const preparer = vi.fn(async () => { traces.push("préparation"); return "version-essai"; });
+      const a = adaptateurFicheQualifiee({ lancer, service: { transport, resoudre, preparer } });
+      await expect(a.executer(contexte)).resolves.toMatchObject({ requetes: 1, octets: 5, ressource: "version-essai" });
+      expect(traces).toEqual(["archive", "préparation"]);
+      await a.executer(contexte);
+      suspendue = true;
+      await expect(a.executer(contexte)).rejects.toThrow("Conditions");
+      expect(transport).toHaveBeenCalledTimes(1);
+      expect(preparer).toHaveBeenCalledTimes(2);
+      expect(lancer).not.toHaveBeenCalled();
+    } finally { rmSync(dossier, { recursive: true, force: true }); }
+  });
+});

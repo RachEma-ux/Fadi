@@ -154,7 +154,7 @@ async function archiverDans(ex: Executeur, dossier: string, livres: readonly Fic
     if (avant) modifies++; else ajoutes++;
   }
   const presents = livres.map((f) => f.chemin);
-  const retires = (await ex.query("UPDATE geodata_fichiers SET retire_le = now() WHERE retire_le IS NULL AND role <> 'import-prix' AND NOT (chemin = ANY($1::text[])) RETURNING chemin", [presents])).rowCount ?? 0;
+  const retires = (await ex.query("UPDATE geodata_fichiers SET retire_le = now() WHERE retire_le IS NULL AND role <> 'import-prix' AND chemin NOT LIKE 'acquisitions/%' AND NOT (chemin = ANY($1::text[])) RETURNING chemin", [presents])).rowCount ?? 0;
   return { ajoutes, modifies, inchanges, retires, octets };
 }
 

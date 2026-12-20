@@ -87,7 +87,7 @@ export interface CibleAcquisition { readonly type: TypeCible; readonly fiche: st
  * COG), `distant` (lecture à la demande par plages, cache du service distant), `depot` (fichier déposé par l'exploitant),
  * `livree` (fichier de données livré avec la fiche : aucun réseau), `adresse` (fiche qualifiée téléchargée par la chaîne).
  */
-export const METHODES_FICHE = ["telechargement", "fenetre", "distant", "depot", "livree", "adresse"] as const;
+export const METHODES_FICHE = ["telechargement", "fenetre", "distant", "depot", "livree", "adresse", "connecteur"] as const;
 export type MethodeFiche = (typeof METHODES_FICHE)[number];
 
 /** Ce que le serveur sait de la fiche désignée (relue dans le dépôt, jamais reçue du client). */
@@ -107,6 +107,7 @@ export const FICHE_ABSENTE: FicheApprouvee = Object.freeze({ trouvee: false, ver
  *  - terrain `telechargement` / `fenetre` → permanent (original archivé, version importée puis publiée par la revue) ;
  *  - terrain `distant` → hybride (service distant : lecture par plages, cache borné, durée de vie, éviction) ;
  *  - fiche qualifiée `livree` → permanent (la chaîne d'import prépare la version, publiée par le geste existant) ;
+ *  - fiche qualifiée `connecteur` → permanent, catalogue fermé avec empreinte et taille, transport du travailleur requis ;
  *  - fiche qualifiée `adresse` : aucune dans ce lot (la chaîne télécharge sans borne d'octets : budget non tenu) ;
  *  - `depot` : aucune (le fichier est déposé par l'exploitant, rien n'est acquis).
  * L'accès distant sans copie n'a aucun adaptateur dans ce lot (le service distant garde toujours un cache).
@@ -117,7 +118,7 @@ export function modalitesAdaptateur(type: TypeCible, methode: MethodeFiche | nul
     if (methode === "distant") return ["hybride"];
     return [];
   }
-  return methode === "livree" ? ["permanent"] : [];
+  return methode === "livree" || methode === "connecteur" ? ["permanent"] : [];
 }
 
 /** La fiche fait-elle sortir une requête vers le fournisseur ? (`livree` et `depot` : non.) */
