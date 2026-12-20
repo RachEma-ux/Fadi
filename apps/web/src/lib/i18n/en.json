@@ -4188,6 +4188,7 @@
 "Glissez à travers des traits d'esquisse : ceux traversés sont supprimés en un seul lot": "Drag across sketch strokes: those crossed are deleted in a single batch",
 "Glissez à travers des traits d'esquisse : ceux traversés sont supprimés en un seul lot ; Alt : effacement partiel, seule la portion entre deux traits voisins disparaît (les esquisses verrouillées restent ; murs et autres objets ne sont jamais gommés).": "Drag across sketch strokes: those crossed are deleted in a single batch; Alt: partial erase, only the portion between two neighbouring strokes disappears (locked sketches remain; walls and other objects are never erased).",
 "Glissière": "Prismatic joint",
+"Export IFC refusé. Le GlobalId {0} est utilisé plusieurs fois.": "IFC export refused. GlobalId {0} is used more than once.",
 "GlobalId IFC dérivés de l'identifiant du projet et de l'objet (export), d'origine (objets importés)": "IFC GlobalIds derived from the project and object identifiers (export), original ones (imported objects)",
 "GlobalId d'origine": "Original GlobalId",
 "GlobalId en double dans le fichier : seconde occurrence ignorée": "Duplicate GlobalId in the file: second occurrence ignored",
