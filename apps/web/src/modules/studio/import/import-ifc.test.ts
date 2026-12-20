@@ -140,3 +140,26 @@ describe("Traductions anglaises (import IFC, éléments non natifs, modèles ext
     expect(textes.filter((t) => !en[t])).toEqual([]);
   });
 });
+
+it("Q11 : les raisons Studio sont traduisibles, le nom d’attribut IFC et le détail tiers restent littéraux", () => {
+  const document = newStudioDocument("q11-raison");
+  const motifs = [
+    "StudioId déjà pris dans le document.",
+    "GlobalId absent, invalide ou dupliqué.",
+    "HostId Studio contredit le mur de la relation IfcRelVoidsElement.",
+    "La mesure native Studio ne concorde pas avec le corps IFC : Width.",
+    "IfcArbitraryProfileDefWithVoids",
+  ];
+  document.nonNatifs = motifs.map((detail, i) => ({
+    id: "q11-" + i, type: "non-native", origine: { format: "ifc", entite: "IfcOpeningElement" },
+    raison: "representation-non-interpretable", detail,
+  }));
+  const html = renderToStaticMarkup(createElement(NonNatifs, { doc: document, modifiable: false }));
+  for (const motif of motifs.slice(0, 3)) {
+    expect(html).toContain("<span>" + motif + "</span>");
+    expect(en[motif]).toBeTruthy();
+  }
+  expect(en["La mesure native Studio ne concorde pas avec le corps IFC :"]).toBe("The native Studio measurement does not match the IFC body:");
+  expect(html).toContain('<code translate="no">Width</code>');
+  expect(html).toContain('<code translate="no">IfcArbitraryProfileDefWithVoids</code>');
+});
