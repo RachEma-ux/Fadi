@@ -1,9 +1,11 @@
+import { lireMaillages } from "./echanges-import.js";
+import { maillagesReference } from "./formats-3d.js";
 import {expect,it} from "vitest";
 import {ajouterRectangle,baliserOccurrences,modeleVide} from "./geometrie-libre.js";
 import {ANNOTATIONS_VIDES} from "./annotations.js";
 import {creerFonctionsPlanche} from "./scripts.js";
 import {v3} from "./vecteur.js";
-import {ajouterReference,referencesDe,deplacerReference,verrouillerReference} from "./references.js";
+import {ajouterReference,referencesDe,deplacerReference,verrouillerReference,positionsReference,distancePointTriangle,trianglesAuProjet} from "./references.js";
 import {creerLocal,supprimerLocal} from "./locaux.js";
 import {creerReserve,leverReserve,reservesDe} from "./reserves.js";
 import {lireModelePlanche} from "./delta.js";
@@ -91,7 +93,6 @@ it("N-D11-1 aucune proximité, réservation inchangée, suppression et levée ex
   expect(grilleVisiteC5(supprime.modele).sansLocal).toHaveLength(1);
 });
 
-import { positionsReference } from "./references.js";
 it("056 ignore les faces sans aire et ne valide pas le témoin à cinq mètres",()=>{
   const m=ajouterRectangle(modeleVide(),v3(0,0,5),v3(1,0,5),v3(0,1,5)).modele;
   const r=ajouterReference(m,{nom:"Essai",format:"ifc",echelle:1,fichier,triangles:2,date:jour});
@@ -108,7 +109,6 @@ it("056 ignore les faces sans aire et ne valide pas le témoin à cinq mètres",
   expect(piece.horsTolerance).toHaveLength(4);
 });
 
-import { maillagesReference } from "./formats-3d.js";
 for(const face of ["f 1 2 3","f 2 3 1","f 3 1 2"]){
   it.each([[0.1,0.3,0.5,1.5],[0.10000000000000053,0.9000000000000048,1,9],[0.1,1,1,10],[1,1+2**-23,3,3*(1+2**-23)]])("056 "+face+" écarte la face OBJ alignée à la source (%s, %s), à l’import et à la réouverture",(x,y,u,v)=>{
     const m=ajouterRectangle(modeleVide(),v3(0,0,5),v3(1,0,5),v3(0,1,5)).modele;
@@ -133,3 +133,57 @@ for(const face of ["f 1 2 3","f 2 3 1","f 3 1 2"]){
     expect(positionsReference(maillages).triangles).toBe(1);
   });
 }
+
+
+const ordresOBJ = ["1 2 3","2 3 1","3 1 2","1 3 2","3 2 1","2 1 3"];
+for (const x of [0,10,500000]) {
+  for (const lecture of ["import","réouverture"] as const) {
+    const lire = (obj:string) => {
+      const octets = new TextEncoder().encode(obj);
+      return positionsReference((lecture==="import" ? lireMaillages("obj",octets) : maillagesReference("obj",octets)).maillages);
+    };
+    const dessin = (est:number,nord:number) => {
+      const m=ajouterRectangle(modeleVide(),v3(est,nord,5),v3(1,0,0),v3(0,1,0)).modele;
+      const r=ajouterReference(m,{nom:"Essai",format:"obj",echelle:1,fichier,triangles:1,date:jour});
+      if (!r.ok) throw Error(r.erreur);
+      const modele=lecture==="import" ? r.modele : lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+      return (positions:Float32Array)=>pieceVisaC5(modele,referencesDe(modele)[0]!,positions,null,"");
+    };
+    it.each(ordresOBJ)(`056 ${lecture} X=${x} refuse la face alignée %s seule et en mélange`,ordre=>{
+      const visa=dessin(x,0);
+      const obj=[`v ${x} 0 5`,`v ${x+0.1} 0.3 5`,`v ${x+0.5} 1.5 5`,`f ${ordre}`].join("\n");
+      const seule=lire(obj);
+      expect(seule.triangles).toBe(0);
+      expect(visa(seule.positions)).toBeNull();
+      const mixte=lire([obj,`v ${x} 0 0`,`v ${x+1} 0 0`,`v ${x} 1 0`,"f 4 5 6"].join("\n"));
+      expect(mixte.triangles).toBe(1);
+      expect(Math.min(...visa(mixte.positions)!.distances.map(d=>d.distance))).toBe(5);
+    });
+    it.each(ordresOBJ)(`056 ${lecture} X=${x} conserve la face mince %s et sa distance intérieure`,ordre=>{
+      const a=[x,0,5] as const;
+      const b=[x+1.9850174188613892,1.9850175380706787,5] as const;
+      const c=[x+1.8007174730300903,1.8007175922393799,5] as const;
+      const p=[(a[0]+b[0]+2*c[0])/4,(b[1]+2*c[1])/4,5] as const;
+      const points=[a,b,c];
+      const [u,v,w]=ordre.split(" ").map(i=>points[Number(i)-1]!);
+      const face=lire([...points.map(s=>"v "+s.join(" ")),"f "+ordre].join("\n"));
+      expect(face.triangles).toBe(1);
+      expect(distancePointTriangle(p,u!,v!,w!)).toBe(0);
+      expect(distancePointTriangle([p[0],p[1],7],u!,v!,w!)).toBe(2);
+      const piece=dessin(p[0],p[1])(face.positions)!;
+      expect(piece.distances.find(d=>d.local[0]===p[0] && d.local[1]===p[1])?.distance).toBe(0);
+    });
+  }
+}
+
+it("056 ne réintroduit pas une face confondue en Float32 et aligne la source sur les seules faces gardées",()=>{
+  const mince=[500000,0,0,500000.001,0,0,500000,1,0];
+  const saine=[500000.1,0,5,500001,0,5,500000,1,5];
+  const {positions,triangles}=positionsReference([{positions:[...mince,...saine],triangles:[0,1,2,3,4,5]}]);
+  expect(triangles).toBe(1);
+  expect(positions).toBeInstanceOf(Float32Array);
+  const r={echelle:1,placement:{x:0,y:0,z:0,rotation:0}};
+  expect([...trianglesAuProjet(r,positions)]).toEqual(saine);
+  positions[0]=0;
+  expect(trianglesAuProjet(r,positions)[0]).toBe(0);
+});
