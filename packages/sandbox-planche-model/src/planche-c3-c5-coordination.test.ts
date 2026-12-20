@@ -149,6 +149,21 @@ for (const x of [0,10,500000]) {
       const modele=lecture==="import" ? r.modele : lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
       return (positions:Float32Array)=>pieceVisaC5(modele,referencesDe(modele)[0]!,positions,null,"");
     };
+    it.each(ordresOBJ)(`056 ${lecture} X=${x} ne dépasse pas le seuil zéro au sommet de la face %s`,ordre=>{
+      const a=[x,0,0] as const;
+      const b=[x+Math.fround(1.2),Math.fround(1.3),Math.fround(1.4)] as const;
+      const c=[x+Math.fround(0.1),Math.fround(1.9),Math.fround(1.7)] as const;
+      const face=lire([a,b,c].map(s=>"v "+s.join(" ")).concat("f "+ordre).join("\n"));
+      const m=ajouterRectangle(modeleVide(),v3(...b),v3(1,0,0),v3(0,1,0)).modele;
+      const r=ajouterReference(m,{nom:"Essai",format:"obj",echelle:1,fichier,triangles:1,date:jour});
+      if (!r.ok) throw Error(r.erreur);
+      const modele=lecture==="import" ? r.modele : lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))!;
+      const piece=pieceVisaC5(modele,referencesDe(modele)[0]!,face.positions,0,"Essai")!;
+      const sommet=piece.distances.find(d=>b.every((v,i)=>v===d.local[i]));
+      expect(sommet).toMatchObject({distance:0,depassement:false});
+      expect(piece.horsTolerance?.some(d=>d.point===sommet!.point)).toBe(false);
+      expect(piece.horsTolerance?.length).toBeGreaterThan(0);
+    });
     it.each(ordresOBJ)(`056 ${lecture} X=${x} refuse la face alignée %s seule et en mélange`,ordre=>{
       const visa=dessin(x,0);
       const obj=[`v ${x} 0 5`,`v ${x+0.1} 0.3 5`,`v ${x+0.5} 1.5 5`,`f ${ordre}`].join("\n");
@@ -186,4 +201,12 @@ it("056 ne réintroduit pas une face confondue en Float32 et aligne la source su
   expect([...trianglesAuProjet(r,positions)]).toEqual(saine);
   positions[0]=0;
   expect(trianglesAuProjet(r,positions)[0]).toBe(0);
+});
+
+it("056 une arête réduite à un point ne crée ni résidu ni zone de tolérance",()=>{
+  const a=[0,0,0] as const;
+  const b=[Math.fround(1.2),Math.fround(1.3),Math.fround(1.4)] as const;
+  expect(distancePointTriangle(b,a,b,b)).toBe(0);
+  expect(distancePointTriangle(b,b,b,b)).toBe(0);
+  expect(distancePointTriangle([b[0],b[1],b[2]+Number.EPSILON],b,b,b)).toBe(Number.EPSILON);
 });

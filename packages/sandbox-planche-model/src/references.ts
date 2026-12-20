@@ -301,9 +301,16 @@ function precede(u: V, v: V): boolean {
   return u[0] !== v[0] ? u[0] < v[0] : u[1] !== v[1] ? u[1] < v[1] : u[2] < v[2];
 }
 
+function memeSommet(p: V, q: V): boolean {
+  return p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
+}
+
 /** Les trois demi-plans des arêtes testent la projection orthogonale sans
  * diviser par un déterminant de Gram presque nul sur une face mince. */
 export function distancePointTriangle(p: V, a: V, b: V, c: V): number {
+  // Éviter le résidu de projection à un sommet exact, même si une arête
+  // est réduite à ce point. Aucun arrondi des distances voisines.
+  if (memeSommet(p,a) || memeSommet(p,b) || memeSommet(p,c)) return 0;
   // Le même ordre de calcul dans les six permutations, y compris sur les bords.
   if (precede(b,a)) [a,b]=[b,a];
   if (precede(c,a)) [a,c]=[c,a];
