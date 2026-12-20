@@ -80,6 +80,15 @@ describe("GDE-L01 · T01 lecture fermée", () => {
       { presentation: { ...p, legende: [{ coucheId: "sol", libelle: "https://test.invalid" }] } },
     ]) expect(lireDefinitionDiagramme({ ...d, ...ajout })).toBeNull();
   });
+  it("accepte « // » dans un texte libre et refuse un schéma d'URL ou un paramètre de clé", () => {
+    const d = exemple(), p = d.presentation;
+    for (const libelle of ["Zone A // zone B", "1//2"]) {
+      expect(lireDefinitionDiagramme({ ...d, presentation: { ...p, legende: [{ coucheId: "sol", libelle }] } })).not.toBeNull();
+    }
+    for (const libelle of ["voir ftp://test.invalid", "svn+ssh://test.invalid", "api_key=x", "token = x"]) {
+      expect(lireDefinitionDiagramme({ ...d, presentation: { ...p, legende: [{ coucheId: "sol", libelle }] } })).toBeNull();
+    }
+  });
   it("refuse doublons, références orphelines et instants ambigus", () => {
     const d = exemple(), p = d.presentation;
     for (const ajout of [{ sources: [d.sources[0], d.sources[0]] }, { resultats: [...d.resultats, ...d.resultats] },

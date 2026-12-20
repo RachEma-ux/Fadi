@@ -9,9 +9,10 @@ import {
 } from "./contrat-diagramme-ce01.js";
 import { lireDroits, verifierUsage } from "./droits.js";
 
-export const FORMAT_DIAGRAMME = "geospatial-diagram/1";
+export const FORMAT_DIAGRAMME = "geospatial-diagram/1" as const;
 const id = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-const texte = z.string().refine(s => !!s.trim() && !/(?:[a-z]+:\/\/|\/\/|(?:key|token|apikey)\s*=)/i.test(s));
+// Une URL ou un paramètre de clé n'a rien à faire dans un texte ; « // » seul reste un texte libre.
+const texte = z.string().refine(s => !!s.trim() && !/(?:\b[a-z][a-z0-9+.-]*:\/\/|(?:key|token|apikey)\s*=)/i.test(s));
 const revision = z.int().positive();
 const empreinte = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.strictObject({ id, version: id });
