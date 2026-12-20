@@ -366,4 +366,3 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
     },
   };
 }
-

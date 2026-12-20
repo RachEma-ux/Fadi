@@ -847,7 +847,7 @@ const panneaux: EntreeSandbox[] = [
   p("balises", "tag", "colonne"),
   p("scenes", "movie", "colonne"),
   p("ombres", "sun", "colonne"),
-  p("affichage", "adjustments", "colonne"),
+  p("affichage", "eye-cog", "colonne"),
   p("adoucir", "blur", "colonne"),
   p("navigateur", "list-tree", "colonne"),
   p("debit", "fadi:debit", "colonne"),

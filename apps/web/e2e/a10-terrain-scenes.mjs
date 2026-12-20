@@ -1,12 +1,16 @@
 /**
- * A10, recette hors CI : Affichage dans Planche et Atelier, FR/EN, 1 280 et 390 px.
+ * A10, recette de la CI (tranche p2) : Affichage dans Planche et Atelier, FR/EN, 1 280 et 390 px.
  * Le P.118 est importé par le parcours standard. Le reçu numérique GeoData est absent dans ce témoin.
+ * Un banc séparé vérifie ensuite le retrait des maillages avec un reçu synthétique.
  */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
+const { build } = createRequire(import.meta.url)("esbuild");
 const base = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const captures = process.env.OUT ?? "atelier-captures/a10-terrain-scenes";
 mkdirSync(captures, { recursive: true });
@@ -49,6 +53,7 @@ async function verifierPlanche(page, largeur, langue) {
   await page.waitForFunction(() => !!window.fadiPlanche);
   const racine = page.locator("[data-sandbox-planche]");
   const affichage = racine.locator('[data-planche-panneau-icone="affichage"]');
+  await affichage.locator('[data-picto="tabler:eye-cog"]').waitFor();
   await affichage.click();
   await verifierPanneau(page, "planche", largeur, langue, "site-non-renseigne");
   await racine.locator('[data-planche-panneau="affichage"] .canevas-fermer').click();
@@ -97,6 +102,37 @@ async function verifierAtelier(page, largeur, langue) {
   assert.equal(await page.evaluate(() => window.fadiMesures3D.moteur), "webgl2");
 }
 
+async function verifierRetraitCalque(contexte) {
+  const compiler = async (chemin) => {
+    const { outputFiles } = await build({
+      entryPoints: [fileURLToPath(new URL(chemin, import.meta.url))],
+      bundle: true, write: false, platform: "browser", format: "esm", target: "chrome141", logLevel: "silent",
+      define: { "import.meta.env": JSON.stringify({ DEV: false, PROD: true, MODE: "test", BASE_URL: "/" }) },
+    });
+    return outputFiles[0].text;
+  };
+  const [temoin, travailleur] = await Promise.all([
+    compiler("./a10-terrain-rendu-temoin.ts"),
+    compiler("../src/lib/contrats-projet/tuilage-k1.worker.ts"),
+  ]);
+  const page = await contexte.newPage();
+  try {
+    const url = `${base}/__recette-a10-terrain`;
+    await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Témoin A10</title>" }));
+    await page.goto(url);
+    await page.addScriptTag({ content: temoin, type: "module" });
+    await page.waitForFunction(() => typeof window.observerRemplacementA10 === "function");
+    const preuve = await page.evaluate((worker) => window.observerRemplacementA10(worker), travailleur);
+    assert.deepEqual(preuve, {
+      moteurAtelier: "webgl2", installes: [1, 1], indices: [6, 6],
+      etat: "version-numerique-non-attestee", geometriesLiberees: 2, restants: [0, 0], retires: true,
+    });
+    console.log("Planche et Atelier, reçu incompatible après installation : maillages retirés.");
+  } finally {
+    await page.close();
+  }
+}
+
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   for (const langue of ["fr", "en"]) {
@@ -128,6 +164,12 @@ try {
         await contexte.close();
       }
     }
+  }
+  const sceneTemoin = await browser.newContext();
+  try {
+    await verifierRetraitCalque(sceneTemoin);
+  } finally {
+    await sceneTemoin.close();
   }
 } finally {
   await browser.close();
