@@ -147,6 +147,35 @@ function decouper(source: string): Jeton[] {
   return jetons;
 }
 
+export type LienFormuleDynamique =
+  | {readonly type:"parametre"|"projet";readonly nom:string}
+  | {readonly type:"attribut";readonly objet:string;readonly attribut:string};
+
+/** Références lexicales de la grammaire native, sans évaluer une expression ni lire les mots entre guillemets.
+ * Exception voulue : OPTIONINDEX / OPTIONLABEL lisent le nom du paramètre indiqué dans leur premier argument. */
+export function liensFormuleDynamique(source:string):readonly LienFormuleDynamique[] {
+  const s=source.trim();
+  if(!s.startsWith("="))return [];
+  const jetons=decouper(s.slice(1)), liens:LienFormuleDynamique[]=[], cles=new Set<string>();
+  const ajouter=(l:LienFormuleDynamique)=>{
+    const brut=JSON.stringify(l), cle=l.type==="projet"?brut:brut.toLowerCase();
+    if(!cles.has(cle)){cles.add(cle);liens.push(l);}
+  };
+  for(const [i,j] of jetons.entries()){
+    if(j.t==="projet")ajouter({type:"projet",nom:j.v});
+    if(j.t==="ref")ajouter({type:"attribut",objet:j.v,attribut:j.attribut});
+    if(j.t!=="nom")continue;
+    const suivant=jetons[i+1];
+    if(suivant?.t==="op"&&suivant.v==="("){
+      const fonction=j.v.toUpperCase(), arg=jetons[i+2];
+      if((fonction==="OPTIONINDEX"||fonction==="OPTIONLABEL")&&arg?.t==="texte")ajouter({type:"parametre",nom:arg.v});
+      continue;
+    }
+    ajouter({type:"parametre",nom:j.v});
+  }
+  return liens;
+}
+
 export interface EnvironnementFormule {
   /** Valeur d'un nom (paramètre, `Copy`), ou `undefined` s'il est inconnu. */
   readonly valeur: (nom: string) => ValeurDynamique | undefined;
