@@ -26,20 +26,29 @@ export function ExportContour({ composition, carte, zone, couches, fond }: {
   // Le panneau survit au remplacement du sélecteur. Réagir à sa clé, pas au
   // nettoyage des effets que le mode strict rejoue aussi au montage.
   useLayoutEffect(() => {
-    setEtat(precedent => precedent.cas === "attente" ? { cas: "refus", motif: CHANGEMENT } : { cas: "repos" });
+    setEtat(invalider);
   }, [cle]);
 
   return <section data-gd-contour className="gd-formulaire">
     <h3 className="gd-case"><IconeTabler nom="vector" />Contour de la zone</h3>
     {!zone ? <p>Dans Études, choisissez Filtrer par cette zone.</p>
-      : !identique ? <p>{CHANGEMENT}</p>
+      : !identique ? etat.cas !== "changement" && <p>{CHANGEMENT}</p>
       : !simple ? <p>{CONDITIONS}</p>
       : !disponible ? <p>{SOURCE}</p>
       : <ChoixContour key={cle} carte={carte} zone={zone} couche={couche} etat={etat} setEtat={setEtat} />}
+    {etat.cas === "changement" && <div role="alert" className="gd-alerte"><IconeTabler nom="alert-triangle" />
+      <span>Aucun fichier.</span>{" "}<span>{CHANGEMENT}</span>
+      {zone && <div><span>Révision de la zone</span>{" "}{zone.revision}</div>}
+    </div>}
   </section>;
 }
 
-type Etat = { cas: "repos" | "attente" | "succes" } | { cas: "refus"; motif: string };
+type Etat = { cas: "repos" | "attente" | "succes" | "changement" } | { cas: "refus"; motif: string };
+
+// Un rechargement ou une pagination ne vaut pas un nouveau choix d'objet.
+function invalider(etat: Etat): Etat {
+  return etat.cas === "attente" || etat.cas === "changement" ? { cas: "changement" } : { cas: "repos" };
+}
 
 function ChoixContour({ carte, zone, couche, etat, setEtat }: {
   carte: CarteRecue; zone: ZoneRecue; couche: CoucheRecue;
@@ -57,14 +66,16 @@ function ChoixContour({ carte, zone, couche, etat, setEtat }: {
     let actif = true;
     api.table(couche.id, { zone: zone.id, page, taille: 100, tri: "code", ordre: "asc" })
       .then(t => { if (actif) setTable(t); })
-      .catch(() => { if (actif) setEtat({ cas: "refus", motif: SOURCE }); });
+      .catch(() => {
+        if (actif) setEtat(precedent => precedent.cas === "changement" ? precedent : { cas: "refus", motif: SOURCE });
+      });
     return () => { actif = false; };
   }, [couche.id, zone.id, page, setEtat]);
 
   function choisir(valeur: string) {
     generation.current++;
     setCode(valeur);
-    setEtat(etat.cas === "attente" ? { cas: "refus", motif: CHANGEMENT } : { cas: "repos" });
+    setEtat(precedent => valeur && precedent.cas !== "attente" ? { cas: "repos" } : invalider(precedent));
   }
   function tourner(n: number) {
     choisir("");

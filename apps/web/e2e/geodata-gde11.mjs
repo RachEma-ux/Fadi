@@ -121,11 +121,16 @@ try {
         await motif.waitFor();
         await choix.selectOption(objet.code);
       } else {
-        revision++;
-        await page.locator("#relire").click();
-        await bloc.locator("select:enabled").filter({has:page.locator("option:checked[value='']")}).waitFor();
-        await motif.waitFor();
-        assert(await bouton.isDisabled());
+        assert.equal(demandes.at(-1).planSvg.revision,3);
+        for (const suivante of [4,5]) {
+          revision=suivante;
+          await page.locator("#relire").click();
+          const libelle = fr ? "Révision de la zone" : "Area revision";
+          await motif.filter({hasText:`${libelle} ${suivante}`}).waitFor();
+          await bloc.locator("select:enabled").filter({has:page.locator("option:checked[value='']")}).waitFor();
+          assert(await bouton.isDisabled());
+          await sansFichier();
+        }
       }
       const reponse = page.waitForResponse(r=>r.url().endsWith("/exports"));
       retenir();
@@ -133,7 +138,7 @@ try {
       await page.locator(`body[data-verdict="gdexp_${demandes.length}"]`).waitFor({state:"attached"});
       await sansFichier();
       if (changement==="zone") {
-        assert(await motif.isVisible());
+        assert(await motif.filter({hasText:fr?"Révision de la zone 5":"Area revision 5"}).isVisible());
         assert.equal(await choix.inputValue(),"");
         assert(await bouton.isDisabled());
         await choix.selectOption(objet.code);
