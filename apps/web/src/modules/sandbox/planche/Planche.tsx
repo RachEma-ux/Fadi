@@ -998,7 +998,7 @@ import { chercherClassification } from "./classifications-client";
 import { lireEnsemblesExigences } from "./exigences-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
-import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
+import { ErreurFichierReference, ErreurLectureStep, archiverFichierReference, erreurStepTemporaire, lireFichierReference, lireStepFabricant, relireStepReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
 import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, revoquerLien, type LienConsultation } from "./consultations-client";
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
@@ -7987,13 +7987,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined; readonly format?: string }) =>
     `${r.fichier.empreinte}|${r.axe ?? "z"}${r.format === "step" ? "|step" : ""}`;
-  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe">>>({});
+  const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable" | "step-occupe" | "step-indisponible">>>({});
   const controleRelecturesStep = useRef<AbortController | null>(null);
   useEffect(() => {
     const controle = new AbortController();
     controleRelecturesStep.current = controle;
-    setFichiersReferences((courants) => Object.values(courants).includes("step-occupe")
-      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe"))
+    setFichiersReferences((courants) => Object.values(courants).some((etat) => etat === "step-occupe" || etat === "step-indisponible")
+      ? Object.fromEntries(Object.entries(courants).filter(([, etat]) => etat !== "step-occupe" && etat !== "step-indisponible"))
       : courants);
     return () => controle.abort();
   }, [indexPlanches.courante]);
@@ -8041,7 +8041,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       enLecture.current.add(cleLecture);
       const signal = r.format === "step" ? controleRelecturesStep.current?.signal : undefined;
       void (async () => {
-        let etat: { positions: Float32Array } | "introuvable" | "step-occupe";
+        let etat: { positions: Float32Array } | "introuvable" | "step-occupe" | "step-indisponible";
         try {
           if (r.format === "step") {
             const step = await relireStepReference(r.fichier.id, signal);
@@ -8065,7 +8065,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
             }
           }
         } catch (e) {
-          etat = e instanceof ErreurLectureStep && e.code === "step_occupe" ? "step-occupe" : "introuvable";
+          etat = erreurStepTemporaire(e) ?? "introuvable";
         } finally {
           enLecture.current.delete(cleLecture);
         }
@@ -18609,6 +18609,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 references={referencesListe}
                 choisie={referenceChoisie}
                 etats={etatsReferences}
+                onReessayerStep={(id) => {
+                  // Erreur passagère (429, 503, réseau) : on retire l'état du cache, la relecture repart sur place.
+                  const r = referencesListe.find((x) => x.id === id);
+                  if (r) setFichiersReferences((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== cleFichierReference(r))));
+                }}
                 lecture={readOnly}
                 unite={uniteReference}
                 recolement={recolement}

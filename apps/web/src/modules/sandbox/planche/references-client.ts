@@ -44,6 +44,11 @@ export async function lireFichierReference(id: string): Promise<ArrayBuffer> {
 const ERREURS_STEP = ["step_fichier", "step_unite", "step_limite", "step_solides", "step_occupe", "step_indisponible"] as const;
 type CodeStep = (typeof ERREURS_STEP)[number];
 
+/** Erreur passagère de relecture STEP : la référence reste à relire, jamais marquée « introuvable ». */
+export const erreurStepTemporaire = (e: unknown): "step-occupe" | "step-indisponible" | null =>
+  !(e instanceof ErreurLectureStep) ? null : e.code === "step_occupe" ? "step-occupe"
+    : e.code === "step_indisponible" || e.code === "reseau" ? "step-indisponible" : null;
+
 export class ErreurLectureStep extends Error {
   constructor(readonly code: CodeStep | "compte" | "absent" | "reseau" | "serveur") {
     super(code);
@@ -93,6 +98,9 @@ async function requeteStep(adresse: string, init?: RequestInit): Promise<Lecture
     if (r.status === 401) throw new ErreurLectureStep("compte");
     if (r.status === 404) throw new ErreurLectureStep("absent");
     if (r.status === 413) throw new ErreurLectureStep("step_limite");
+    // Erreurs temporaires sans code connu : jamais confondues avec une absence (revue Codex C).
+    if (r.status === 429) throw new ErreurLectureStep("step_occupe");
+    if (r.status === 503) throw new ErreurLectureStep("step_indisponible");
     throw new ErreurLectureStep("serveur");
   }
   if (!estLectureStep(corps)) throw new ErreurLectureStep("serveur");

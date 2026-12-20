@@ -31,6 +31,7 @@ export function PanneauReferences({
   references,
   choisie,
   etats,
+  onReessayerStep,
   lecture,
   unite,
   recolement,
@@ -51,7 +52,9 @@ export function PanneauReferences({
   references: readonly Reference[];
   choisie: Reference | null;
   /** État du fichier de chaque référence à la relecture. */
-  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "non-pris-en-charge">>;
+  etats: Readonly<Record<string, "chargee" | "lecture" | "introuvable" | "step-occupe" | "step-indisponible" | "non-pris-en-charge">>;
+  /** F15.3 : relance sur place la relecture d'un STEP après une erreur passagère (429, 503, réseau). */
+  onReessayerStep?: (id: string) => void;
   lecture: boolean;
   unite: UniteReference;
   recolement: { readonly reference: string; readonly tolerance: number | null; readonly resultat: ResultatRecolement } | null;
@@ -130,8 +133,14 @@ export function PanneauReferences({
                     : t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(LOCALE), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
                   {etats[x.id] === "non-pris-en-charge" ? <span data-planche-reference-non-prise-en-charge>{` · ${t("planche.references.format-non-pris-en-charge")}`}</span> : etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                   {etats[x.id] === "step-occupe" && <small data-planche-reference-step-occupe>{t("planche.fabricant.step.erreur.step_occupe")}</small>}
+                  {etats[x.id] === "step-indisponible" && <small data-planche-reference-step-indisponible>{t("planche.fabricant.step.erreur.step_indisponible")}</small>}
                 </small>
               </button>
+              {(etats[x.id] === "step-occupe" || etats[x.id] === "step-indisponible") && onReessayerStep && (
+                <button type="button" disabled={lecture} data-planche-reference-reessayer={x.id} onClick={() => onReessayerStep(x.id)}>
+                  {t("planche.references.step.reessayer")}
+                </button>
+              )}
               {(() => {
                 // (F19, lot 3) Version plus récente de la Planche source : rien ne change tout seul.
                 const d = x.source ? planchesCompte?.find((p) => p.id === x.source!.planche) : undefined;

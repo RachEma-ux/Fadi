@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErreurLectureStep, lireStepFabricant, relireStepReference } from "./references-client";
+import { ErreurLectureStep, erreurStepTemporaire, lireStepFabricant, relireStepReference } from "./references-client";
 
 const lectureStep = () => ({
   lecture: {
@@ -79,5 +79,20 @@ describe("Lecture STEP des références de la Planche", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     await rejet;
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("distingue une erreur temporaire (429, 503, réseau) d'une absence (404) : relecture possible sur place (revue Codex C)", async () => {
+    for (const [reponse503, attendu] of [
+      [new Response("", { status: 503 }), "step-indisponible"],
+      [Response.json({ error: "step_indisponible" }, { status: 503 }), "step-indisponible"],
+      [new Response("", { status: 404 }), null],
+    ] as const) {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reponse503));
+      const erreur = await relireStepReference("t").catch((e: unknown) => e);
+      expect(erreurStepTemporaire(erreur)).toBe(attendu);
+    }
+    expect(erreurStepTemporaire(new ErreurLectureStep("step_occupe"))).toBe("step-occupe");
+    expect(erreurStepTemporaire(new ErreurLectureStep("reseau"))).toBe("step-indisponible");
+    expect(erreurStepTemporaire(new ErreurLectureStep("step_fichier"))).toBeNull();
   });
 });
