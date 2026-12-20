@@ -28,10 +28,18 @@ export const LIMITE_FICHIER_REFERENCE = 60 * 1024 * 1024;
 const FORMATS = ["obj", "stl", "ifc", "pdf", "ifczip", "gltf", "glb", "ply", "3mf", "dae", "3ds", "fbx", "kml", "kmz", "prj", "las", "laz", "xyz", "pts", "svg", "step"] as const;
 type FormatReference = (typeof FORMATS)[number];
 
+/**
+ * F15.3 (revue Codex C) : un STEP tronqué avant END-ISO-10303-21 garde sa signature mais la prélecture le refuse
+ * (`step_fichier`) ; l'archivage direct le refuse aussi, avec le même code.
+ */
+export function stepTermine(o: Buffer): boolean {
+  return /END-ISO-10303-21\s*;(?:\s|\/\*[\s\S]*?\*\/)*$/.test(o.subarray(Math.max(0, o.length - 4096)).toString("latin1"));
+}
+
 /** Le contenu ressemble-t-il au format annoncé ? (signature, jamais d'après le seul nom). */
 export function contenuConforme(format: FormatReference, o: Buffer): boolean {
   if (o.length === 0) return false;
-  if (format === "step") return formatEnteteStep(o) === "step";
+  if (format === "step") return formatEnteteStep(o) === "step" && stepTermine(o);
   const tete = o.subarray(0, 65536).toString("latin1");
   if (format === "ifc") return /^\s*ISO-10303-21\s*;/.test(tete) && formatEnteteStep(o) !== "step";
   // PDF reçu (lot C4, étape 4) : signature « %PDF- » dans le premier kilo-octet.
@@ -159,6 +167,7 @@ sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res) => {
 sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (format === "step" && formatEnteteStep(octets) === "step" && !stepTermine(octets)) return void res.status(422).json({ error: "step_fichier", message: "Fichier STEP incomplet : la fin END-ISO-10303-21 est absente." });
   if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, FBX, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS, SVG ou STEP attendu, conforme au format annoncé." });
   let nom: string;
   try {

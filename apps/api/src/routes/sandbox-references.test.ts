@@ -12,7 +12,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { contenuConforme } from "./sandbox-references.js";
+import { contenuConforme, stepTermine } from "./sandbox-references.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -129,6 +129,11 @@ describe("Fichiers des références — /sandbox/references", () => {
     const archiver = (octets: Buffer) => a.post("/sandbox/references").type("application/octet-stream")
       .set("X-Fadi-Format", "step").set("X-Fadi-Nom", "temoin.stp").send(octets);
     expect((await archiver(ifc)).status).toBe(415);
+    // Archive directe d'un STEP tronqué avant END-ISO : même refus que la prélecture, rien d'écrit (revue Codex C).
+    const archiveTronquee = await archiver(tronque);
+    expect(archiveTronquee.status).toBe(422);
+    expect(archiveTronquee.body).toMatchObject({ error: "step_fichier" });
+    expect((await pool.query("SELECT count(*)::int AS n FROM sandbox_references_fichiers")).rows[0].n).toBe(0);
     const archive = await archiver(step);
     expect(archive.status).toBe(201);
     expect(archive.body.fichier).toMatchObject({ format: "step", nom: "temoin.stp", empreinte: createHash("sha256").update(step).digest("hex") });
@@ -163,6 +168,15 @@ describe("Fichiers des références — /sandbox/references", () => {
     const ancienRelu = await a.get(`/sandbox/references/${identifiantAncien}`);
     expect(ancienRelu.headers["x-fadi-format"]).toBe("ifc");
     expect(ancienRelu.body).toEqual(ancien);
+  });
+
+  it("STEP terminé : END-ISO-10303-21 en fin de fichier, blancs et commentaires tolérés après (F15.3)", () => {
+    const corps = "ISO-10303-21; HEADER; FILE_SCHEMA(('AP214')); ENDSEC; DATA; ENDSEC; ";
+    expect(stepTermine(Buffer.from(corps + "END-ISO-10303-21;\n"))).toBe(true);
+    expect(stepTermine(Buffer.from(corps + "END-ISO-10303-21 ; /* fin */ \r\n"))).toBe(true);
+    expect(stepTermine(Buffer.from(corps))).toBe(false);
+    expect(stepTermine(Buffer.from(corps + "END-ISO-10303-21"))).toBe(false);
+    expect(stepTermine(Buffer.from(corps + "END-ISO-10303-21; #1 = X();"))).toBe(false);
   });
 
   it("signatures : IFC, STL ASCII et binaire, OBJ texte, PDF", () => {
