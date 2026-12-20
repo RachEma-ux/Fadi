@@ -917,6 +917,7 @@ import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
+import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
@@ -1846,6 +1847,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const piedRef = useRef<HTMLDivElement | null>(null);
   const voletRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
+  const [visite, setVisite] = useState<HoteVisitePlanche | null>(null);
+  const visiteRef = useRef<HoteVisitePlanche | null>(null);
+  const origineVisite = useRef<HTMLElement | null>(null);
+  const fermerVisite = useCallback(() => {
+    const active = visiteRef.current;
+    if (!active) return;
+    active.restaurer();
+    visiteRef.current = null;
+    setVisite(null);
+    active.zone.ownerDocument.defaultView?.requestAnimationFrame(() => {
+      const origine = origineVisite.current;
+      (origine?.isConnected ? origine : hoteRef.current)?.focus({ preventScroll: true });
+    });
+  }, []);
+  useEffect(() => {
+    if (masquees.has("commande:visite-virtuelle")) fermerVisite();
+  }, [masquees, fermerVisite]);
   const champMesures = useRef<HTMLInputElement | null>(null);
   const grilleDom = useRef<HTMLDivElement | null>(null);
   // Lot 9 (EX-CMD-04) : frappe seule d'un modificateur en attente ; envoi par référence (écouteurs posés une fois).
@@ -3803,6 +3821,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       v = new VuePlanche(hote, {
         evenement: (ev) => {
+          if (visiteRef.current) return;
           const capture = captureEscalierRef.current;
           if (capture) {
             if (!capture.courant()) capture.finir(null);
@@ -4459,7 +4478,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
-      if (filtreOuvertRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -4707,7 +4726,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (filtreOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -15999,8 +16018,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   etatSelectionObjetsRef.current = etatSelectionObjets;
   executerObjetRef.current = executerObjet;
 
+  const commandeVisite = entreeSandbox("commande", "visite-virtuelle")!;
+  const ouvrirVisite = () => {
+    const vue = vueRef.current, zone = hoteRef.current;
+    if (!vue || !zone || visiteRef.current) return;
+    const actif = zone.ownerDocument.activeElement as HTMLElement | null;
+    const menu = actif?.closest("[data-planche-outils-menu]");
+    origineVisite.current = menu?.querySelector<HTMLElement>("[data-planche-outils-bouton], [data-planche-loupe-bouton]") ?? actif;
+    const hote = vue.ouvrirHoteVisite(zone, hauteurOeilRef.current);
+    visiteRef.current = hote;
+    setVisite(hote);
+  };
+
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandesListe = [
+        { id: commandeVisite.id, picto: commandeVisite.pictogramme, nom: t("commande.visite-virtuelle"),
+          raccourci: commandeVisite.raccourci!, motif: webgl === "ok" ? null : t("planche.webgl"), executer: ouvrirVisite },
         ...COMMANDES_OBJETS.map((c) => {
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
@@ -20066,6 +20099,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {sitesProjet.fenetres}
+      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
       {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );

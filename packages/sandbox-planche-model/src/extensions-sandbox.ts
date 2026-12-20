@@ -119,6 +119,15 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     activeParDefaut: false,
     entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit"],
   },
+  {
+    id: "visite-virtuelle",
+    version: "1.0.0",
+    libelle: "Visite virtuelle",
+    description: "Visiter les locaux et passages renseignés de la Planche.",
+    pictogramme: "commande:visite-virtuelle",
+    activeParDefaut: false,
+    entrees: ["commande:visite-virtuelle"],
+  },
 ]);
 
 /** Extension par identifiant, ou `undefined`. */

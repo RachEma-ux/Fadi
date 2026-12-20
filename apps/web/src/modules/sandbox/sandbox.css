@@ -9643,6 +9643,109 @@
   display: none;
 }
 
+/* Visite virtuelle A12, posée sur le canevas natif de la Planche. */
+.sandbox-planche dialog.planche-visite-immersive {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--atelier-encre);
+}
+.sandbox-planche dialog.planche-visite-immersive::backdrop {
+  background: transparent;
+}
+.sandbox-planche .planche-visite-rotation {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.sandbox-planche .planche-visite-rotation:active {
+  cursor: grabbing;
+}
+.sandbox-planche .planche-visite-panneau {
+  position: absolute;
+  inset-block-start: 16px;
+  inset-inline-end: calc(var(--colonne-l) + 16px);
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  width: min(320px, calc(100% - var(--colonne-l) - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: var(--flottant-fond);
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-visite-panneau > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sandbox-planche .planche-visite-panneau h3,
+.sandbox-planche .planche-visite-panneau p {
+  margin: 0;
+}
+.sandbox-planche .planche-visite-panneau h3 {
+  font-size: 1rem;
+}
+.sandbox-planche .planche-visite-panneau label {
+  display: grid;
+  gap: 4px;
+}
+.sandbox-planche .planche-visite-panneau select {
+  min-height: 44px;
+  width: 100%;
+}
+.sandbox-planche .planche-visite-panneau button {
+  min-height: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-visite-panneau button[aria-pressed="true"] {
+  border-color: var(--atelier-encre);
+  background: var(--atelier-survol, #edf5f1);
+}
+.sandbox-planche .planche-visite-panneau button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.sandbox-planche .planche-visite-panneau [role="group"],
+.sandbox-planche .planche-visite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sandbox-planche .planche-visite-actions button {
+  flex: 1 1 auto;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-visite-panneau {
+    inset-block: auto 8px;
+    inset-inline: 8px;
+    width: auto;
+    max-height: calc(100% - 16px);
+  }
+}
+
 /* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
 .sandbox-planche .planche-ambiance-interrupteur {
   display: flex;

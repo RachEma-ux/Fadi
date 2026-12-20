@@ -1353,6 +1353,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-scene-presentation node apps/web/e2e/planche-scene-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la visite virtuelle A12 (1280 et 390 px, FR/EN, libre et guidée)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-visite-immersive node apps/web/e2e/planche-visite-immersive.mjs 2>&1 | tee -a e2e.log
       - name: Recette du lecteur de présentation (cas 4, lot C2, volet P, étape 3) — Maj+M, A ; plein écran sur la scène préparée, nom et chiffres calculés, rendu Three.js, Suivant, flèches, molette, points des plans, étiquette du local, Échap sans écriture, téléphone en version allégée (apps/web/e2e/planche-lecteur-presentation.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

@@ -1,4 +1,5 @@
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
+import type { HoteVisitePlanche } from "./visite-immersive";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -240,6 +241,7 @@ interface Etiquette {
 
 /** Hauteur d'œil par défaut relevée (« Height Offset ~ 1,68 m »). */
 export const HAUTEUR_OEIL_DEFAUT = 1.68;
+const METRES_PAR_PIXEL_MARCHE = 0.0015;
 
 type Point2 = { x: number; y: number };
 type Geste =
@@ -501,6 +503,7 @@ export class VuePlanche {
   private separateurCotes: "." | "," = ",";
   /** Échelle (m par pixel) à laquelle les annotations ont été construites : extrémités et cotes courtes en dépendent. */
   private pasAnnotations = 0;
+  private visiteActive = false;
   private projectionParallele = false;
   private fovPerspective = CHAMP_DE_VISION_INITIAL;
   private readonly lanceur = new THREE.Raycaster();
@@ -1199,11 +1202,11 @@ export class VuePlanche {
     vider(this.groupeModele);
     this.modele = modele;
     // Objets O-2 (D-203) : contexte d'édition ouvert → le reste du modèle est délavé, l'objet ouvert entouré de pointillés.
-    const dans = this.rappels.dans?.();
+    const dans = this.visiteActive ? undefined : this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
-    const etage = this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
+    this.geometrie = geometrieVisible(modele, { chemin, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
     const couleurDe = (f: FaceVisible): string => {
@@ -1429,7 +1432,7 @@ export class VuePlanche {
    */
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
-    const p = this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
+    const p = this.visiteActive ? undefined : this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
     this.viderPoche();
     if (!p) {
       this.moteur.clippingPlanes = [];
@@ -2134,7 +2137,7 @@ export class VuePlanche {
     }
     // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
     // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
-    const etageVu = this.rappels.etage?.() ?? null;
+    const etageVu = this.visiteActive ? null : this.rappels.etage?.() ?? null;
     for (const w of mursDuModele(modele)) {
       const o = modele.racine.occurrences[w.occurrence];
       if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
@@ -3352,12 +3355,16 @@ export class VuePlanche {
     this.rendre();
   }
 
-  /** Marcher : haut / bas = avancer / reculer, gauche / droite = tourner ; Maj = monter / descendre et latéral ; Ctrl = courir. */
-  marcher(dxPx: number, dyPx: number, options: { courir?: boolean; vertical?: boolean }): void {
-    const vitesse = (options.courir ? 3 : 1) * 0.0015;
+  private directionMarche(): THREE.Vector3 {
     const avant = new THREE.Vector3().subVectors(this.cible, this.camera.position).setZ(0);
     if (avant.lengthSq() < 1e-9) avant.set(0, 1, 0);
-    avant.normalize();
+    return avant.normalize();
+  }
+
+  /** Marcher : haut / bas = avancer / reculer, gauche / droite = tourner ; Maj = monter / descendre et latéral ; Ctrl = courir. */
+  marcher(dxPx: number, dyPx: number, options: { courir?: boolean; vertical?: boolean }): void {
+    const vitesse = (options.courir ? 3 : 1) * METRES_PAR_PIXEL_MARCHE;
+    const avant = this.directionMarche();
     const droite = new THREE.Vector3(avant.y, -avant.x, 0);
     const d = new THREE.Vector3();
     if (options.vertical) d.add(new THREE.Vector3(0, 0, -dyPx * vitesse)).add(droite.multiplyScalar(dxPx * vitesse));
@@ -3369,6 +3376,49 @@ export class VuePlanche {
     this.cible.add(d);
     this.camera.lookAt(this.cible);
     this.rendre();
+  }
+
+  /** Hôte temporaire de la visite sur la vue existante, avec restitution de l'état brut de la caméra. */
+  ouvrirHoteVisite(zone: HTMLElement, hauteurOeil: number): HoteVisitePlanche {
+    const camera = this.camera.clone();
+    const cible = this.cible.clone();
+    const projectionParallele = this.projectionParallele;
+    const fovPerspective = this.fovPerspective;
+    const etatTravaux = this.options.etatTravaux === "tout" ? undefined : this.options.etatTravaux;
+    return {
+      zone,
+      hauteurOeil,
+      etatTravaux,
+      placer: ({ sol, hauteurOeil: hauteur, direction }) => {
+        if (!this.visiteActive) {
+          this.visiteActive = true;
+          this.projection = "perspective";
+          this.camera.up.set(0, 0, 1);
+          if (this.modele) this.majModele(this.modele);
+        }
+        const visee = direction.x === 0 && direction.y === 0 ? this.directionMarche() : v3(direction);
+        this.camera.position.set(sol.x, sol.y, sol.z + hauteur);
+        this.cible.copy(this.camera.position).add(visee);
+        this.camera.lookAt(this.cible);
+        this.rendre();
+      },
+      regarder: (dx, dy) => this.regarder(dx, dy),
+      direction: () => this.cible.clone().sub(this.camera.position),
+      deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
+      restaurer: () => {
+        if (!this.visiteActive) return;
+        this.visiteActive = false;
+        const aspect = this.camera.aspect;
+        this.camera.copy(camera, false);
+        this.camera.aspect = aspect;
+        this.camera.updateProjectionMatrix();
+        this.cible.copy(cible);
+        this.projectionParallele = projectionParallele;
+        this.fovPerspective = fovPerspective;
+        if (this.modele) this.majModele(this.modele);
+        else this.rendre();
+      },
+    };
   }
 
   /** Hauteur d'œil (m) : altitude de la caméra. */
