@@ -1642,7 +1642,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
             onNavigation={() => basculerPanneauMini("navigation", true)}
             onCadrer={emprise => { setRotationSource(false); moteur.current?.allerA({ emprise }); }} />}
           couches={catalogue} erreurCatalogue={erreurCatalogue} territoire={zoneCarte?.nom ?? paysListe?.find((p) => p.code === paysCourant)?.nom ?? paysCourant ?? null} zone={paysCourant ? { pays: zoneCarte?.pays ?? paysCourant, code: zoneCarte?.code ?? null, rang: zoneCarte?.rang ?? null } : null} onEmprises={setEmpriseSource} onRechargerCatalogue={chargerCatalogue}
-          carteDisponible={webgl} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
+          carteDisponible={etatMoteur.cas === "pret"} couchesNatives={composition.couches} onPresentationCarte={setPresentationSource} onCentrer={(c) => { const e = empriseDe(c.emprise?.coordinates); if (e) { setRotationSource(false); setEmpriseSource([c.emprise]); moteur.current?.allerA({ emprise: e }); } }} />}
         <BarreBas carteSeule={!panneauOuvert && !volet && !colorgramOuvert} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />

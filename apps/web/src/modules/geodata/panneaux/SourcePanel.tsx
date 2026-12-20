@@ -29,7 +29,8 @@ import { BoutonRetenir } from "./source/BoutonRetenir";
 import { ModeTableau } from "./source/ModeTableau";
 import { modesPresentationSource } from "./source/modes-presentation";
 import type { ReferenceCoucheRetenue } from "./source/presentation-retenues";
-import { couchesRetenuesLisibles, ligneRetenue, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
+import { couchesRetenuesRenduesCarte } from "./source/ModeCarte";
+import { couchesRetenuesLisibles, croiserDroitsRetenues, ligneRetenue, sourcesRetenues, versionsRetenues } from "./source/retenues-source";
 import { useRetenuesSource } from "./source/use-retenues-source";
 import "./source/source-panel.css";
 
@@ -64,7 +65,12 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   const refsCouches = useMemo(() => couchesRetenuesLisibles(listeRetenues), [listeRetenues]);
   const sourcesRet = useMemo(() => sourcesRetenues(listeRetenues), [listeRetenues]);
   const versionsRet = useMemo(() => versionsRetenues(listeRetenues), [listeRetenues]);
-  const [couchesRetenuesRelues, setCouchesRetenuesRelues] = useState<CoucheRecue[]>([]);
+  // Relecture rattachée à la révision de la sélection : une nouvelle révision invalide aussitôt la projection, et les
+  // droits courants de la sélection sont croisés avec la version relue (refus prioritaire).
+  const revisionSelection = selection.lecture.etat === "pret" ? selection.lecture.revision : null;
+  const [relues, setRelues] = useState<{ revision: number | null; couches: CoucheRecue[] }>({ revision: null, couches: [] });
+  const couchesRetenuesRelues = useMemo(() => relues.revision !== null && relues.revision === revisionSelection
+    ? croiserDroitsRetenues(relues.couches, listeRetenues) : [], [relues, revisionSelection, listeRetenues]);
   // Échec de relecture d'une version retenue : signalé, avec une relecture (jamais confondu avec « aucune présentation »).
   const [relectureEchouee, setRelectureEchouee] = useState(false);
   const [relectureRetenues, relireRetenues] = useState(0);
@@ -73,20 +79,24 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
     let vivant = true;
     const versions = [...new Set(refsCouches.map((r) => r.versionId))];
     setRelectureEchouee(false);
-    if (!versions.length) { setCouchesRetenuesRelues([]); return; }
+    const revision = revisionSelection;
+    setRelues({ revision: null, couches: [] });
+    if (!versions.length) { setRelues({ revision, couches: [] }); return; }
     let echec = false;
     // Chaque version retenue est relue explicitement, dans la portée du compte (jamais la plus récente à sa place).
     Promise.all(versions.map((v) => api.catalogue("", v).then((r) => r.couches).catch(() => { echec = true; return [] as CoucheRecue[]; })))
       .then((lots) => {
         if (!vivant) return;
         const voulues = new Set(refsCouches.map((r) => JSON.stringify([r.coucheId, r.versionId])));
-        setCouchesRetenuesRelues(lots.flat().filter((c) => voulues.has(JSON.stringify([c.id, c.version.id]))));
+        setRelues({ revision, couches: lots.flat().filter((c) => voulues.has(JSON.stringify([c.id, c.version.id]))) });
         setRelectureEchouee(echec);
       });
     return () => { vivant = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la clé sérialise les références lues.
-  }, [cleVersionsRetenues, relectureRetenues]);
+  }, [cleVersionsRetenues, revisionSelection, relectureRetenues]);
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
+  // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
+  const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
   const modesPresentation = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
   const [modeChoisi, choisirMode] = useState<ModePresentationSource | null>(null);
   const modeActif = modeChoisi && modesPresentation[modeChoisi].disponible ? modeChoisi : null;
@@ -518,7 +528,9 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
       {relectureEchouee && <p role="alert" data-gd-source-retenues-relecture>Les données retenues n’ont pas pu être relues. <button type="button" onClick={() => relireRetenues((n) => n + 1)}>Relire</button></p>}
       <BlocPresentation modeActif={modeActif} modes={modesPresentation} choisirMode={choisirMode}
         note="Seules les données retenues consultables sont présentées.">
-        {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>Les données retenues sont affichées sur la carte de Source.</p>}
+        {modeActif === "carte" && <p role="status" data-gd-source-presentation-carte>{omisesCarte === 0
+          ? "Les données retenues sont affichées sur la carte de Source."
+          : `Les données retenues affichables sont sur la carte de Source. ${omisesCarte} donnée(s) retenue(s) non affichée(s) : couche masquée, autre version sur la carte ou rendu en carte impossible.`}</p>}
         {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues} />}
       </BlocPresentation>
     </div>

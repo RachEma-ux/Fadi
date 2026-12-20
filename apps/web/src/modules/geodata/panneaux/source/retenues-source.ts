@@ -3,7 +3,8 @@
  * affichées viennent de la base ; l'interface ne donne que les libellés des motifs (français source, anglais dans en.json).
  */
 import { LIBELLES_USAGES, USAGES } from "@parcours/geodata-model";
-import type { MotifRetenueSource, ReferenceRetenueSource, RetenueSourceRecue } from "../../client";
+import type { DroitsVersion, EtatDroit } from "@parcours/geodata-model";
+import type { CoucheRecue, MotifRetenueSource, ReferenceRetenueSource, RetenueSourceRecue } from "../../client";
 import type { LigneRetenue } from "./BlocRetenues";
 import type { ReferenceCoucheRetenue } from "./presentation-retenues";
 
@@ -60,3 +61,21 @@ export const ajouterReference = (retenues: readonly RetenueSourceRecue[], ref: R
 
 export const retirerReference = (retenues: readonly RetenueSourceRecue[], cle: string): ReferenceRetenueSource[] =>
   retenues.filter((r) => r.cle !== cle).map((r) => r.reference);
+
+const plusStrict = (a: EtatDroit, b: EtatDroit | undefined): EtatDroit =>
+  a === "refuse" || b === "refuse" ? "refuse" : a === "inconnu" || b === undefined || b === "inconnu" ? "inconnu" : "autorise";
+
+/**
+ * Versions relues croisées avec les droits courants de la sélection (dernière révision lue) : pour chaque usage, le
+ * refus l'emporte, puis l'inconnu. Une couche relue sans retenue courante correspondante n'est pas présentée.
+ */
+export function croiserDroitsRetenues(relues: readonly CoucheRecue[], retenues: readonly RetenueSourceRecue[]): CoucheRecue[] {
+  const courants = new Map(retenues.flatMap((r) => r.reference.type === "couche" ? [[JSON.stringify([r.reference.coucheId, r.reference.versionId]), r.droits] as const] : []));
+  return relues.flatMap((c) => {
+    const cle = JSON.stringify([c.id, c.version.id]);
+    if (!courants.has(cle)) return [];
+    const d = courants.get(cle);
+    const droits = Object.fromEntries(USAGES.map((u) => [u, plusStrict(c.version.droits[u], d?.[u])])) as unknown as DroitsVersion;
+    return [{ ...c, version: { ...c.version, droits } }];
+  });
+}

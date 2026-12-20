@@ -424,16 +424,22 @@ export const api = {
     const parametres = new URLSearchParams();
     if (q) parametres.set("q", q);
     if (version) parametres.set("version", version);
-    const couches = new Map<string, CoucheRecue>();
+    // Lecture d'une version : une même couche reçue deux fois à l'identique n'est gardée qu'une fois ; deux lectures
+    // différentes du même couple sont gardées toutes deux, pour que le contrôle de cohérence de l'appelant les refuse
+    // dans les deux ordres (jamais la dernière qui gagne).
+    const couches = new Map<string, CoucheRecue[]>();
     let suivant: number | null = 0;
     do {
       if (suivant) parametres.set("debut", String(suivant));
       const page: { couches: CoucheRecue[]; suivant?: number | null } =
         await appeler(`/catalogue${parametres.size ? `?${parametres}` : ""}`);
-      for (const couche of page.couches) couches.set(couche.id, couche);
+      for (const couche of page.couches) {
+        const deja = version ? couches.get(couche.id) ?? [] : [];
+        if (!deja.some((d) => d.version?.id === couche.version?.id && JSON.stringify(d) === JSON.stringify(couche))) couches.set(couche.id, [...deja, couche]);
+      }
       suivant = page.suivant ?? null;
     } while (suivant !== null);
-    return { couches: [...couches.values()] };
+    return { couches: [...couches.values()].flat() };
   },
   couche: (id: string) => appeler<CoucheRecue>(`/couches/${encodeURIComponent(id)}`),
   rechercher: (q: string) => appeler<{ resultats: ResultatRecherche[]; avertissement?: { code: string; message: string } }>(`/recherche?q=${encodeURIComponent(q)}`),

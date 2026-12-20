@@ -94,18 +94,25 @@ try {
   await panneau.locator(".gd-source-presentation table").first().waitFor();
   for (const m of ["diagramme", "serie", "profil", "3d"]) assert.equal(await mode(m).isDisabled(), true, `${m} reste indisponible avec son motif`);
   await page.screenshot({ path: join(OUT, "source-retenues-tableau.png") });
+  // Cas amorcé : la version retenue est publiée et rendable, la Carte doit être exercée (pas de réussite annoncée sans elle).
+  const amorce = process.env.GEODATA_AMORCAGE === "1";
+  if (amorce) assert.equal(await mode("carte").isDisabled(), false, "Carte disponible pour la version amorcée");
+  let carteExercee = false;
   if (!(await mode("carte").isDisabled())) {
     await mode("carte").click();
     assert.equal(await mode("carte").getAttribute("aria-pressed"), "true");
     assert.equal(await mode("tableau").getAttribute("aria-pressed"), "false", "Un seul mode actif à la fois");
-    await panneau.locator("[data-gd-source-presentation-carte]").waitFor();
-    // Déplacer et zoomer la carte ne déclenche ni écriture ni acquisition.
+    const statut = await panneau.locator("[data-gd-source-presentation-carte]").textContent();
+    assert.match(statut ?? "", /^Les données retenues sont affichées sur la carte de Source\.$/, "Toutes les retenues rendues, aucune omise");
+    // Déplacer et zoomer la carte ne déclenche ni écriture ni acquisition : on attend le changement de zoom affiché.
     const carte = page.locator(".gd-carte");
     const boite = await carte.boundingBox();
+    const zoomAvant = await page.locator("[data-gd-zoom-affiche]").textContent();
     await page.mouse.move(boite.x + boite.width / 2, boite.y + boite.height / 2);
     await page.mouse.wheel(0, -400);
+    await page.waitForFunction((z) => document.querySelector("[data-gd-zoom-affiche]")?.textContent !== z, zoomAvant);
     await page.mouse.down(); await page.mouse.move(boite.x + boite.width / 3, boite.y + boite.height / 3); await page.mouse.up();
-    await page.waitForTimeout(500);
+    carteExercee = true;
     await page.screenshot({ path: join(OUT, "source-retenues-carte.png") });
   } else {
     console.log("· Carte indisponible dans ce navigateur (canevas sans WebGL) : motif affiché, mode non vérifié ici");
@@ -134,7 +141,7 @@ try {
   await page.waitForFunction(() => document.documentElement.lang === "en");
   await panneau.getByRole("heading", { name: "Selected data", exact: true }).waitFor();
   assert.deepEqual(erreurs, []);
-  console.log("✓ SRC-5b : retenue écrite en base, relue, présentée en Tableau et sur la Carte, retirée ; aucune autre écriture ni sortie");
+  console.log(`✓ SRC-5b : retenue écrite en base, relue, présentée en Tableau${carteExercee ? " et sur la Carte" : " (Carte non exercée : indisponible ici)"}, retirée ; aucune autre écriture ni sortie`);
 } finally {
   await navigateur.close();
 }
