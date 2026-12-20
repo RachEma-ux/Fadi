@@ -10,7 +10,9 @@ import { USAGES } from "./droits.js";
 import { empreinteCanonique } from "./prix/hachage.js";
 import { verifierEmpreinteReference, type ReferenceSiteGeoData, type RubriqueSite } from "./reference-site.js";
 
-export const FORMAT_ENVELOPPE_SITE = "geodata.reference-site/2" as const;
+/** Format propre à l’enveloppe G25 : `geodata.reference-site/2` est la référence de site d’une étude Studio 05
+ * (`reference-etude.ts`), une autre forme. Un même format ne désigne jamais deux contrats. */
+export const FORMAT_ENVELOPPE_SITE = "geodata.enveloppe-site/1" as const;
 
 export interface SourceReferencee {
   readonly rubrique: RubriqueSite;

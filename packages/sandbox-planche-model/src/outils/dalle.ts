@@ -70,19 +70,28 @@ function inferenceDalle(e: EtatDalle, ctx: ContexteOutil, r: Rayon, tolerance: n
   return inferer({ rayon: r, tolerance, geometrie: geometrieVisible(ctx.modele, etatOutil(ctx)), ...(d ? { depart: d } : {}), ...axesDeSaisie(ctx) });
 }
 
-/** Nu intérieur du mur fermé qui entoure le point (la plus petite des deux boucles de son empreinte), ou `null`. */
-export function contourDepuisMurs(ctx: ContexteOutil, p: Vec3): Vec3[] | null {
+/** Nu intérieur du mur fermé qui entoure le point, avec l'identifiant de sa source réelle. */
+export function contourEtMurDepuisMurs(ctx: ContexteOutil, p: Vec3, strict = false): { contour: Vec3[]; mur: string } | "ambigu" | null {
   const tous = mursDuModele(ctx.modele);
-  let meilleur: Vec3[] | null = null;
-  for (const w of tous) {
-    if (!w.ferme) continue;
+  const mursChoisis = strict ? tous.filter((w) => ctx.selection.includes(w.occurrence)) : [];
+  const candidats = mursChoisis.length ? mursChoisis : tous;
+  let meilleur: { contour: Vec3[]; mur: string } | null = null;
+  for (const w of candidats) {
+    if (!w.ferme || (strict && ctx.etage !== undefined && ctx.modele.racine.occurrences[w.occurrence]?.niveau !== ctx.etage)) continue;
     const emp = empreinteMur(w, tous.filter((x) => x.id !== w.id));
     if (emp.erreur || emp.boucles.length < 2) continue;
     const nu = [...emp.boucles].sort((a, b) => Math.abs(aireSignee(a)) - Math.abs(aireSignee(b)))[0]!;
     if (!interieur(p, nu)) continue;
-    if (!meilleur || Math.abs(aireSignee(nu)) < Math.abs(aireSignee(meilleur))) meilleur = [...nu];
+    if (strict && meilleur) return "ambigu";
+    if (!meilleur || Math.abs(aireSignee(nu)) < Math.abs(aireSignee(meilleur.contour))) meilleur = { contour: [...nu], mur: w.id };
   }
   return meilleur;
+}
+
+/** Le parcours Dalle garde son choix historique de la boucle intérieure la plus petite. */
+export function contourDepuisMurs(ctx: ContexteOutil, p: Vec3): Vec3[] | null {
+  const source = contourEtMurDepuisMurs(ctx, p);
+  return source && source !== "ambigu" ? source.contour : null;
 }
 
 /** Contour et trous d'une face horizontale de la racine visée, ou `null`. */
