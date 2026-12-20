@@ -1,3 +1,4 @@
+import type { StudioDocument } from "../composition/types.js";
 import type { StepEntite as Entite, StepFichier, StepValeur } from "./step.js";
 
 const attr = (e: Entite, i: number) => e.attrs[i];
@@ -33,10 +34,12 @@ interface Valeurs {
   etiquettes: Map<string, string>;
   longueurs: Map<string, number>;
   comptes: Map<string, number>;
+  uniteNonCompatible: boolean;
 }
 function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
   const etiquettes = new Map<string, string>(), longueurs = new Map<string, number>(), comptes = new Map<string, number>();
   const vus = new Set<string>();
+  let uniteNonCompatible = false;
   for (const r of liste(attr(jeu, 4))) {
     const e = r.t === "ref" ? f.entites.get(r.n) : undefined;
     if (!e || e.type !== "IFCPROPERTYSINGLEVALUE") return undefined;
@@ -45,14 +48,19 @@ function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
     vus.add(nom);
     const valeur = v.v[0];
     if (v.type === "IFCLABEL" && valeur?.t === "str") etiquettes.set(nom, valeur.v);
-    else if (v.type === "IFCLENGTHMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v)) longueurs.set(nom, valeur.v);
-    else if (v.type === "IFCINTEGER" && valeur?.t === "num" && Number.isSafeInteger(valeur.v) && valeur.v >= 0) comptes.set(nom, valeur.v);
+    else if (v.type === "IFCLENGTHMEASURE" && valeur?.t === "num" && Number.isFinite(valeur.v)) {
+      const unite = attr(e, 3), n = ref(unite), definition = n === undefined ? undefined : f.entites.get(n);
+      const estEnum = (x: StepValeur | undefined, a: string) => x?.t === "enum" && x.v === a;
+      if (unite?.t !== "null" && !(definition?.type === "IFCSIUNIT" && estEnum(attr(definition, 1), "LENGTHUNIT")
+          && attr(definition, 2)?.t === "null" && estEnum(attr(definition, 3), "METRE"))) uniteNonCompatible = true;
+      else longueurs.set(nom, valeur.v);
+    } else if (v.type === "IFCINTEGER" && valeur?.t === "num" && Number.isSafeInteger(valeur.v) && valeur.v >= 0) comptes.set(nom, valeur.v);
   }
-  return { etiquettes, longueurs, comptes };
+  return { etiquettes, longueurs, comptes, uniteNonCompatible };
 }
 
 /** Indexe les preuves déjà écrites par Studio, sans lire Name/Tag comme identité. */
-export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, facteur: number) {
+export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, facteur: number, destination?: StudioDocument) {
   const produits = new Map<number, { jeu: Entite; lien: Entite }[]>();
   const projet = [...f.entites.values()].filter(e => e.type === "IFCPROJECT");
   const qVoids = new Map<number, Entite[]>(), qFills = new Map<number, Entite[]>(), autresFills = new Map<number, Entite[]>();
@@ -81,7 +89,9 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
   const jeux = (e: Entite, nom: string) => (produits.get(e.n) ?? []).filter(p => texte(attr(p.jeu, 2)) === nom);
   const preuveUnique = (j: { jeu: Entite; lien: Entite }) => guidUnique(j.jeu) && guidUnique(j.lien);
   const exporte = projet.flatMap(e => jeux(e, nomExport));
-  const natif = exporte.length > 0;
+  // Un fichier encore marqué Studio n'est pas un tiers ordinaire lorsque
+  // son lien projet est perdu. Aucune identité de repli pour ses murs et baies.
+  const natif = [...f.entites.values()].some(e => e.type === "IFCPROPERTYSET" && noms.has(texte(attr(e, 2)) ?? ""));
   const p = projet.length === 1 && guidUnique(projet[0]!) && exporte.length === 1 && preuveUnique(exporte[0]!)
     ? valeurs(f, exporte[0]!.jeu) : undefined;
   const exportQualifie = facteur === 1 && f.schemas.length === 1 && f.schemas[0] === "IFC4X3_ADD2" && p?.etiquettes.get("Schema") === "studio-document/1"
@@ -89,6 +99,40 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     && p.comptes.has("ArchitecturalWalls") && p.comptes.has("Openings");
   const objets = new Map<number, Valeurs | undefined>();
   const studioComptes = new Map<string, number>();
+  // Comparaison des clés de génération, avant calcul des GUID. Un ID natif
+  // peut être unique mais entrer en collision avec le rôle dérivé d'un autre.
+  const cles = new Map<string, number>();
+  const reservees = new Set(["project", "site", "building", "storey", "rel-project-site", "rel-site-building", "rel-building-storey", "rel-storey-elements", "pset|export", "rel-pset|export"]);
+  const clesArchitecture = (id: string, type: "wall" | "opening", genre?: string) => [
+    id, "pset|" + type + "|" + id, "rel-pset|" + type + "|" + id,
+    ...(type === "opening" ? ["rel-voids|" + id] : []),
+    ...(type === "opening" && (genre === "porte" || genre === "fenetre") ? [genre + "|" + id, "rel-fills|" + id] : []),
+  ];
+  for (const o of destination?.architecture ?? []) {
+    reservees.add(o.id);
+    if (o.type === "wall" || o.type === "opening") {
+      for (const k of clesArchitecture(o.id, o.type, o.type === "opening" ? o.kind : undefined)) reservees.add(k);
+    }
+  }
+  for (const n of destination?.niveaux ?? []) {
+    reservees.add("niveau|" + n.id); reservees.add("rel-niveau-elements|" + n.id);
+  }
+  const reservePSet = (type: string, id: string) => {
+    reservees.add("pset|" + type + "|" + id); reservees.add("rel-pset|" + type + "|" + id);
+  };
+  for (const o of destination?.objects ?? []) if (o.extrusion) { reservees.add(o.id); reservePSet("object", o.id); }
+  for (const o of destination?.solides ?? []) { reservees.add(o.id); reservePSet("solid", o.id); }
+  for (const o of destination?.occurrences ?? []) reservees.add(o.id);
+  for (const o of destination?.composants ?? []) {
+    reservees.add("composant|" + o.id); reservees.add("pset|composant|" + o.id); reservees.add("rel-type|" + o.id);
+  }
+  const collisions = new Set<number>();
+  const ajouterCle = (k: string, n: number) => {
+    if (reservees.has(k)) collisions.add(n);
+    const precedent = cles.get(k);
+    if (precedent !== undefined) { collisions.add(precedent); collisions.add(n); }
+    else cles.set(k, n);
+  };
   if (natif) for (const e of f.entites.values()) {
     const nom = murs.has(e.type) ? nomMur : baies.has(e.type) ? nomBaie : undefined;
     if (!nom) continue;
@@ -104,6 +148,10 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     }
     const v = j.length === 1 && preuveUnique(j[0]!) ? valeurs(f, j[0]!.jeu) : undefined;
     objets.set(e.n, v);
+    const propre = v?.etiquettes.get("StudioId");
+    if (idValide(propre)) {
+      for (const k of clesArchitecture(propre, nom === nomMur ? "wall" : "opening", v?.etiquettes.get("DeclaredKind"))) ajouterCle(k, e.n);
+    }
     for (const jeu of j) {
       const id = (v ?? valeurs(f, jeu.jeu))?.etiquettes.get("StudioId");
       if (idValide(id)) studioComptes.set(id, (studioComptes.get(id) ?? 0) + 1);
@@ -116,7 +164,9 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     if (!v || !idValide(id)) return refus("StudioId manquant ou jeu de propriétés ambigu.");
     if (!guidUnique(e)) return refus("GlobalId absent, invalide ou dupliqué.");
     if (studioComptes.get(id) !== 1) return refus("StudioId dupliqué dans le fichier.");
+    if (v.uniteNonCompatible) return refus("Unité explicite de mesure non compatible avec le mètre Studio.");
     if (pris.has(id)) return refus("StudioId déjà pris dans le document.");
+    if (collisions.has(e.n)) return refus("StudioId incompatible avec un GlobalId dérivé au réexport.");
     return { etat: "native", id, etiquettes: v.etiquettes, longueurs: v.longueurs };
   };
   function verifierBaie(e: Entite, mur: Entite | undefined, baie: IdentiteIfcStudio, remplissage: Entite | undefined): string | undefined {

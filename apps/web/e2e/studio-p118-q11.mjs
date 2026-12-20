@@ -55,38 +55,77 @@ try {
 
     const copie = await objet("post", "/projects/" + reference.id + "/copies", { name: "Q11 IFC " + suffixe });
     assert(copie.id && copie.id !== reference.id);
-    const nouvelle = await objet("post", "/projects/" + copie.id + "/studio/studies", { name: "Q11 réimport " + suffixe });
-    const cible = "/projects/" + copie.id + "/studio/studies/" + nouvelle.study.id + "/variants/" + nouvelle.variant.id;
-    const url = BASE + "/studio/projets/" + copie.id + "/etudes/" + nouvelle.study.id + "/variantes/" + nouvelle.variant.id;
-    await page.goto(url);
-    await page.locator("[data-studio-domaines]").waitFor();
+    const nouvelleCible = async (libelle) => {
+      const etudes = "/projects/" + copie.id + "/studio/studies";
+      const nouvelle = await objet("post", etudes, { name: libelle + " " + suffixe });
+      const chemin = nouvelle.study.id + "/variants/" + nouvelle.variant.id;
+      const url = BASE + "/studio/projets/" + copie.id + "/etudes/" + chemin.replace("/variants/", "/variantes/");
+      await page.goto(url);
+      await page.locator("[data-studio-domaines]").waitFor();
+      return { ...nouvelle, api: etudes + "/" + chemin };
+    };
+    const champ = page.locator("[data-studio-import-ifc-fichier]");
+    const boite = page.locator('[role="dialog"]').filter({ has: champ });
     const charger = async (texte, nom) => {
       await page.evaluate(() => document.activeElement?.blur());
       await page.keyboard.press("Shift+F9");
-      const champ = page.locator("[data-studio-import-ifc-fichier]");
       await champ.setInputFiles({ name: nom, mimeType: "application/x-step", buffer: Buffer.from(texte, "utf8") });
       const rapport = page.locator("[data-studio-import-ifc-rapport]");
       await rapport.waitFor();
       return rapport;
     };
-    const negatif = await charger(lignes.filter(l => l !== cibleRelation[0]).join("\n"), "q11-sans-relation.ifc");
+    const sauver = async (chemin, base) => {
+      const enAttente = page.waitForResponse(r => new URL(r.url()).pathname === chemin + "/commands" && r.request().method() === "POST");
+      await page.locator("[data-studio-import-ifc-ajouter]").click();
+      await boite.waitFor({ state: "detached" });
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press("Control+s");
+      const http = await enAttente;
+      assert(http.ok(), "La sauvegarde Studio est refusée : " + http.status());
+      const { revision } = await http.json();
+      assert(revision?.id && revision.parentRevisionId === base && revision.id !== base);
+      const lu = (await objet("get", chemin)).revision;
+      assert.equal(lu.id, revision.id, "La tête persistée doit être cette sauvegarde exacte avant rechargement");
+      assert.deepEqual(lu.document, revision.document);
+      return lu;
+    };
+    const relire = async (chemin, revision) => {
+      await page.reload();
+      await page.locator('[data-studio-architecture][data-studio-type="wall"]').first().waitFor({ state: "attached" });
+      const relu = await objet("get", chemin);
+      assert.equal(relu.revision.id, revision.id, "La tête n'a pas changé au rechargement");
+      assert.deepEqual(relu.revision.document, revision.document);
+      return relu;
+    };
+    const fichiersSansRelation = lignes.filter(l => l !== cibleRelation[0]).join("\n");
+    const cibleRefus = await nouvelleCible("Q11 négatif");
+    const negatif = await charger(fichiersSansRelation, "q11-sans-relation.ifc");
     assert.equal(await negatif.getAttribute("data-studio-import-ifc-objets"), "76");
-    const boite = page.locator('[role="dialog"]').filter({ has: page.locator("[data-studio-import-ifc-fichier]") });
     await page.keyboard.press("Escape");
     await boite.waitFor({ state: "detached" });
-    const avantImport = await objet("get", cible);
-    assert.equal(avantImport.revision.document.architecture?.length ?? 0, 0);
+    const avantRefus = await objet("get", cibleRefus.api);
+    assert.equal(avantRefus.revision.id, cibleRefus.revision.id);
+    assert.equal(avantRefus.revision.document.architecture?.length ?? 0, 0);
+    await charger(fichiersSansRelation, "q11-sans-relation.ifc");
+    const refusSauve = await sauver(cibleRefus.api, avantRefus.revision.id);
+    const motifRefus = doc => {
+      assert.equal(doc.architecture.length, 76);
+      assert(!doc.architecture.some(o => o.id === e.nom));
+      const retenu = doc.nonNatifs.filter(o => o.origine.entite === "IfcOpeningElement" && o.origine.identifiant === e.guid);
+      assert.equal(retenu.length, 1);
+      assert.equal(retenu[0].detail, "Relation IfcRelVoidsElement absente ou ambiguë.");
+      assert.equal(doc.architecture.filter(o => o.hostId === "EX118-rdc-W-009").length,
+        ctxSource.revision.document.architecture.filter(o => o.hostId === "EX118-rdc-W-009").length - 1);
+    };
+    motifRefus(refusSauve.document);
+    motifRefus((await relire(cibleRefus.api, refusSauve)).revision.document);
+
+    const nouvelle = await nouvelleCible("Q11 réimport");
+    const cible = nouvelle.api;
     const positif = await charger(ifc, "q11-rdc-natif.ifc");
     assert.equal(await positif.getAttribute("data-studio-import-ifc-objets"), "77");
-    const sauvegarde = page.waitForResponse(r => new URL(r.url()).pathname === cible + "/commands" && r.request().method() === "POST");
-    await page.locator("[data-studio-import-ifc-ajouter]").click();
-    await boite.waitFor({ state: "detached" });
-    await page.evaluate(() => document.activeElement?.blur());
-    await page.keyboard.press("Control+s");
-    assert((await sauvegarde).ok());
-    await page.reload();
-    await page.locator('[data-studio-architecture][data-studio-type="wall"]').first().waitFor({ state: "attached" });
-    const ctxCible = await objet("get", cible);
+    const revisionCible = await sauver(cible, nouvelle.revision.id);
+    const ctxCible = await relire(cible, revisionCible);
     assert.equal(ctxCible.revision.document.architecture.length, 77);
     const typologie = doc => doc.architecture.map(o => JSON.stringify([o.id, o.type, o.hostId ?? null, o.kind ?? null])).sort();
     assert.deepEqual(typologie(ctxCible.revision.document), typologie(ctxSource.revision.document));
@@ -98,7 +137,7 @@ try {
     assert.notDeepEqual(idx(produitsIfcQ11(ifcCible)), idx(identites));
     assert.equal((await objet("get", source)).revision.id, ctxSource.revision.id);
     assert.deepEqual(erreurs, []);
-    console.log("OK Q11", langue, largeur, "RDC : 39 murs, 38 baies, annulation du négatif, sauvegarde et réouverture de la copie, identités IFC par clé");
+    console.log("OK Q11", langue, largeur, "RDC : 39 murs, 38 baies, annulation puis sauvegarde séparée du négatif, motif exact avant/après rechargement, révision positive et identités IFC par clé");
     await context.close();
   }
 } finally {

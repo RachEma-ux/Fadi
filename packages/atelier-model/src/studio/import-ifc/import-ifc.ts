@@ -4,6 +4,7 @@ import { StudioValidationError } from "../noyau/validation.js";
 import type { StudioLayer, StudioPoint } from "../noyau/types.js";
 import type { StudioCommand, StudioDocument } from "../composition/types.js";
 import { validateStudioDocument } from "../composition/document.js";
+import { lateraux } from "../architecture/geometrie.js";
 import type { StudioOpening, StudioOpeningKind, StudioWall } from "../architecture/types.js";
 import { controlerArchitecture, validerMur, validerOuverture } from "../architecture/validation.js";
 import type { StudioProfilePrism } from "../objets-3d/solides.js";
@@ -183,6 +184,42 @@ function verifierLongueursStudio(preuve: IdentiteIfcStudio, mesures: Readonly<Re
     if (attendu === undefined || Math.abs(attendu + (n === "Base" ? zDeclare : 0) - v) > TOL_IDENTITE_IFC_M)
       throw new Refus("dimensions-non-interpretables", "La mesure native Studio ne concorde pas avec le corps IFC : " + n + ".");
   }
+}
+
+/** Une projection longitudinale seule ne prouve ni l'épaisseur ni la traversée. */
+function verifierEmpriseBaieStudio(c: Corps, mur: StudioWall, a: StudioPoint, t: StudioPoint, ts: readonly number[], debut: number, fin: number): void {
+  const offsets = c.anneau.map(p => (p.y - a.y) * t.x - (p.x - a.x) * t.y);
+  const min = Math.min(...offsets), max = Math.max(...offsets);
+  const { droite, gauche } = lateraux(mur), tol = TOL_IDENTITE_IFC_M;
+  const coins = new Set<number>();
+  for (const [i, longueur] of ts.entries()) {
+    const s = Math.abs(longueur - debut) <= tol ? 0 : Math.abs(longueur - fin) <= tol ? 1 : -1;
+    const off = offsets[i]!;
+    const u = Math.abs(off - min) <= tol ? 0 : Math.abs(off - max) <= tol ? 1 : -1;
+    if (s >= 0 && u >= 0) coins.add(2 * s + u);
+  }
+  if (c.anneau.length !== 4 || coins.size !== 4 || !studioRingSimple(c.anneau)
+      || min > droite + tol || max < gauche - tol || Math.abs(min + max - droite - gauche) > 2 * tol) {
+    throw new Refus("dimensions-non-interpretables", "Le profil du vide ne traverse pas le mur hôte à son emplacement déclaré.");
+  }
+}
+
+function verifierRemplissageStudio(lecture: Lecture, baie: Ent, rempl: Ent, hote: Ent, o: StudioOpening): void {
+  const largeur = nombreDe(attr(rempl, 9)), hauteur = nombreDe(attr(rempl, 8));
+  if (largeur === null || hauteur === null || Math.abs(largeur - o.width) > TOL_IDENTITE_IFC_M
+      || Math.abs(hauteur - o.height) > TOL_IDENTITE_IFC_M || attr(rempl, 6).t !== "null")
+    throw new Refus("dimensions-non-interpretables", "Dimensions ou corps du remplissage IFC incompatibles avec le vide.");
+  const placementVide = attr(baie, 5), placementRemplissage = attr(rempl, 5), placementHote = attr(hote, 5);
+  const parent = (v: StepValeur) => {
+    const e = lecture.ent(v);
+    return e?.type === "IFCLOCALPLACEMENT" ? attr(e, 0) : null;
+  };
+  const pVide = parent(placementVide), pRempl = parent(placementRemplissage);
+  if (placementHote.t !== "ref" || pVide?.t !== "ref" || pRempl?.t !== "ref" || pVide.n !== placementHote.n || pRempl.n !== placementHote.n)
+    throw new Refus("placement-non-interpretable", "Le remplissage et le vide IFC ne partagent pas leur placement dans le mur hôte.");
+  const v = lecture.placement(placementVide), r = lecture.placement(placementRemplissage);
+  for (const k of ["o", "x", "y", "z"] as const) if (v[k].some((n, i) => Math.abs(n - r[k][i]!) > TOL_IDENTITE_IFC_M))
+    throw new Refus("placement-non-interpretable", "Le placement du remplissage IFC ne concorde pas avec celui du vide.");
 }
 
 // ——— Interprétation ———
@@ -504,7 +541,7 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     for (const o of collection ?? []) prisNatifs.add(o.id);
   }
   for (const exact of doc?.exacts ?? []) for (const id of studioIdsOperandes(exact)) prisNatifs.add(id);
-  const preuves = lirePreuvesIfcStudio(f, prisNatifs, unite.facteur);
+  const preuves = lirePreuvesIfcStudio(f, prisNatifs, unite.facteur, doc ?? undefined);
   for (const id of preuves.reserves) pris.add(id);
   const ids = new Map<number, string>();
   const idPour = (e: Ent): string => {
@@ -526,7 +563,10 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
   const prismes: { s: StudioProfilePrism; niveau: number | null }[] = [];
   const nonNatifs: { n: Omit<StudioNonNatif, "layerId">; niveau: number | null }[] = [];
   const consommes = new Set<number>();
+  const conservesNonNatifs = new Set<number>();
   const conserver = (e: Ent, refus: Refus, empreinte?: StudioPoint[]) => {
+    if (conservesNonNatifs.has(e.n)) return;
+    conservesNonNatifs.add(e.n);
     const nom = texteDe(attr(e, 2));
     const gid = texteDe(attr(e, 0));
     const n: Omit<StudioNonNatif, "layerId"> = {
@@ -626,9 +666,11 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
         id: preuve.etat === "native" ? preuve.id : idPour(e), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
         height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}),
       }, "ifc.ouverture");
-      if (preuve.etat === "native") verifierLongueursStudio(preuve, {
-        Position: o.position, Width: o.width, Height: o.height, Sill: o.sill,
-      });
+      if (preuve.etat === "native") {
+        verifierLongueursStudio(preuve, { Position: o.position, Width: o.width, Height: o.height, Sill: o.sill });
+        verifierEmpriseBaieStudio(c, mur, a, t, ts, debut, fin);
+        if (rempl) verifierRemplissageStudio(L, e, rempl, f.entites.get(hote!)!, o);
+      }
       const deja = parMur.get(mur.id) ?? [];
       try { controlerArchitecture([mur, ...deja, o], "ifc.ouverture"); }
       catch (err) { if (err instanceof StudioValidationError) throw new Refus("dimensions-non-interpretables", "IfcRelVoidsElement"); throw err; }

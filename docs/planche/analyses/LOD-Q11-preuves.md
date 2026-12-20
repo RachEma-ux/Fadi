@@ -18,5 +18,18 @@ Pour les surfaces et volumes, on borne les écarts par la propagation de cette m
 y compris les vides déduits d'un mur. Aucun accord d'un total agrégé ne compense un écart individuel.
 
 La recette connectée ouvre une source protégée, exporte son IFC, importe dans une copie dédiée, enregistre, rouvre
-et réexporte. Le cas négatif sans relation est prévisualisé puis annulé avant la sauvegarde. Recette inscrite au shard
+et réexporte. Le cas négatif sans relation est d'abord prévisualisé puis annulé avant sa sauvegarde isolée. Recette inscrite au shard
 Parcours, par la liste de recettes par défaut ; exécuter avec NODE_OPTIONS=--import=tsx sur un serveur de recette isolé.
+
+### Q11-R — contre-exemples du RDC
+
+Le vide doit être un rectangle simple dans le repère du mur, centré transversalement et traversant ses deux faces.
+Le remplissage déclaré doit partager l'hôte et le placement du vide, ses cotes et la forme native sans corps propre.
+Une unité explicite est interprétée : seul le mètre SI non préfixé est admis par ce contrat, pas une valeur millimétrée
+lue comme des mètres. Un fichier encore marqué Studio ne change pas de régime si le lien du marqueur projet disparaît.
+Un conflit d'identité de réexport ou un remplissage partagé laisse chaque produit au plus une fois hors métré.
+
+Les cas déplacé, trop mince, unité millimètre et remplissages altérés du témoin retirent exactement 0,588 m³ de déduction
+au mur EX118-rdc-W-009 : la porte non prouvée n'a plus ni surface ni volume. Le STEP positif n'a pas changé.
+La recette connectée enregistre le négatif dans une seconde variante jetable ; elle vérifie le motif exact et la tête
+persistée avant et après rechargement. Le positif vérifie aussi la révision effective de la réponse de sauvegarde.
