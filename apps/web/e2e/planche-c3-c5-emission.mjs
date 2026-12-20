@@ -31,7 +31,7 @@ const {outputFiles}=await build({
       const lien=document.createElement("a");lien.href=URL.createObjectURL(blob);lien.download=nom;lien.click();
     };
     window.formats=sorties=>root.render(<EmissionJalonC5 planche="p" jalons={[jalon,{...jalon,id:"j2"}]}
-      options={{jeu:"Essai",destinataire:"",schema:"IFC4",georef:false,sorties}} telecharger={telecharger}/>);
+      options={{jeu:"Essai",destinataire:"",schema:"IFC4",sorties}} telecharger={telecharger}/>);
     window.formats(["pdf","png"]);
   `},jsx:"automatic",bundle:true,write:false,format:"esm",external:["node:module"],
   define:{"process.env.NODE_ENV":'"production"'},
@@ -46,7 +46,7 @@ try{
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
     let contenu,piece,archive,droit=true,substitution=false;
     const projet="/sandbox/planches/emissions/projets/projet";
-    const droits=()=>({verifier:true,approuver:true,publier:droit,exporter:true});
+    const droits=()=>({deposer:true,verifier:false,approuver:true,publier:droit,exporter:true});
     const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
@@ -98,32 +98,48 @@ try{
     await page.locator("[data-projet-emission]").selectOption("projet");
     await page.locator("[data-partager-jalon]").click();
     const commande=(fr,en)=>page.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
-    await commande("Confirmer la vérification","Confirm verification").click();
+    await page.getByRole("status").filter({hasText:langue==="fr"?/Capacité de vérification/:/Verification capability/}).waitFor();
+    const verifier=commande("Confirmer la vérification","Confirm verification");
+    await verifier.waitFor();
+    assert(await verifier.isDisabled());
     assert(await publier.isDisabled());
-    await commande("Approuver la pièce","Approve file").click();
-    await page.locator("[data-publier-jalon]:enabled").waitFor();
+    assert.equal(piece.georef,false);
     assert.equal(createHash("sha256").update(archive).digest("hex"),r.sha256);
-    droit=false;
-    await publier.click();
-    await page.getByRole("alert").waitFor();
-    assert(await publier.isDisabled());
-    assert.equal(piece.decisions.length,2);
-    droit=true;
+    // Historique antérieur à la fermeture de la vérification.
+    piece.decisions=["verifier","approuver"].map(etape=>({etape,accord:true,auteur:etape,date:new Date().toISOString()}));
+    piece.valides={verifier:false,approuver:false,publier:false};
     await commande("Actualiser les pièces","Refresh files").click();
-    await publier.click();
-    await page.locator('[data-etape="publier"] span').waitFor();
+    const approbation=page.locator('[data-etape="approuver"]');
+    await approbation.filter({hasText:langue==="fr"?/Prérequis non valides/:/Invalid prerequisites/}).waitFor();
+    assert.doesNotMatch(await approbation.innerText(),/Confirmée|Confirmed/);
     assert(await publier.isDisabled());
-    assert.deepEqual(actions.map(a=>a.etape),["verifier","approuver","publier","publier"]);
-    assert(actions.every(a=>a.sha256===r.sha256&&a.manifeste===r.manifeste&&a.accord===true));
+    piece.decisions[1].accord=false;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await approbation.filter({hasText:langue==="fr"?/Refusée/:/Refused/}).waitFor();
+    assert.match(await approbation.innerText(),langue==="fr"?/Prérequis non valides/:/Invalid prerequisites/);
+    assert.deepEqual(actions,[]);
     const figer=commande("Télécharger la pièce figée","Download frozen file");
     const [relue]=await Promise.all([page.waitForEvent("download"),figer.click()]);
     assert.deepEqual(await readFile(await relue.path()),archive);
     substitution=true;
     await figer.click();
     await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();
-    console.log(width,langue,"Décisions liées aux deux empreintes, droit retiré, relecture exacte et substitution refusée");
+    console.log(width,langue,"Vérification fermée, approbation historique invalidée, relecture exacte et substitution refusée");
     await page.evaluate(()=>window.formats(["pdf"]));
     await bouton.waitFor({state:"detached"});
+    await page.evaluate(()=>window.formats(["ifc"]));
+    const repere=page.locator("[data-repere-jalon]");
+    assert.equal(await repere.inputValue(),"");
+    assert(await preparer.isDisabled());
+    await repere.selectOption("geo");
+    await preparer.click();
+    await page.getByRole("alert").filter({hasText:langue==="fr"?/aucun point de base/:/no base point/}).waitFor();
+    await repere.selectOption("local");
+    await page.getByRole("alert").waitFor({state:"detached"});
+    assert(await preparer.isEnabled());
+    await source.selectOption("j2");
+    assert.equal(await repere.inputValue(),"");
+    assert(await preparer.isDisabled());
     assert.deepEqual(erreurs,[]);
     console.log(width,langue,"PNG sans vue et jalon absent refusés, archive A vérifiée, B intact, changement de jeu pris en compte");
     await page.close();

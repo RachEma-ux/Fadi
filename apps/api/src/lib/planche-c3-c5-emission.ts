@@ -5,8 +5,11 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE, lireContenuJalon, lireRegistreCompte, lireZip, preparerEmissionC5,
   LIMITE_ARCHIVE_C5, tailleArchiveC5Valide, SORTIES_LOT } from "@parcours/sandbox-planche-model";
+import { lockAccessRows } from "./access-locks.js";
+import { lockProject, type Tx } from "./step-rows.js";
+import * as schemaDb from "../db/schema.js";
 import { pool } from "../db/client.js";
-import { loadProjectAccess, projectAccessRefusal, type ProjectNeed } from "./owned-project.js";
+import { accessAllows, loadProjectAccess, projectAccessRefusal, type ProjectNeed } from "./owned-project.js";
 
 const hash=z.string().regex(/^[0-9a-f]{64}$/);
 const identifiant=z.string().regex(IDENTIFIANT_PLANCHE);
@@ -16,7 +19,9 @@ const partage=z.object({...pieces,planche:identifiant,jalon:identifiant,empreint
   jeu:texte,destinataire:texte,date:z.string().datetime(),sorties:z.array(z.enum(SORTIES_LOT)).min(1).max(SORTIES_LOT.length),
   schema:z.enum(["IFC2X3","IFC4","IFC4X3_ADD2"]),georef:z.boolean()}).strict();
 const decision=z.object({...pieces,etape:z.enum(["verifier","approuver","publier"]),accord:z.boolean()}).strict();
-const besoins={verifier:"write",approuver:"approve",publier:"publish"} as const;
+// Le référentiel ne comporte pas de capacité de vérification d’émission.
+// Un droit de dépôt ou de commentaire ne peut pas signer cette étape.
+const besoins={verifier:null,approuver:"approve",publier:"publish"} as const;
 type Etape=keyof typeof besoins;
 type Decision={etape:Etape;accord:boolean;auteur:string;date:string};
 type Piece={id:string;planche:string;jalon:string;nom:string;indice:string;empreinte:string;manifeste:string;
@@ -64,8 +69,28 @@ async function soumettre(c:PoolClient,projet:string,user:string,body:unknown){
   return {id};
 }
 
-async function traiter(c:PoolClient,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive",id:string,body:unknown){
-  const db=drizzle(c);
+const ordre=["verifier","approuver","publier"] as const;
+async function validite(tx:Tx,projet:string,p:Piece,ecriture:boolean){
+  const valides={verifier:false,approuver:false,publier:false};
+  let chaine=true;
+  for(const etape of ordre){
+    const signature=p.decisions.find(d=>d.etape===etape);
+    const besoin=besoins[etape];
+    if(!signature){chaine=false;continue;}
+    if(ecriture)await lockAccessRows(tx,projet,signature.auteur);
+    const auteur=await loadProjectAccess(projet,signature.auteur,tx);
+    // La réservation appartient à l’action en cours. Pour une signature
+    // historique, seule la capacité actuelle du signataire est pertinente.
+    valides[etape]=chaine&&!!auteur&&auteur.role!=="support"&&besoin!==null&&accessAllows(auteur,besoin);
+    chaine=valides[etape]&&signature.accord;
+  }
+  return valides;
+}
+async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive",id:string,body:unknown){
+  if(action==="partage"||action==="decision"){
+    await lockProject(db,projet);
+    await lockAccessRows(db,projet,user);
+  }
   if(action==="decision"){
     if(!z.string().uuid().safeParse(id).success)throw new Refus(404,"absent");
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))",["emission:"+id]);
@@ -73,15 +98,17 @@ async function traiter(c:PoolClient,projet:string,user:string,action:"liste"|"pa
   const acces=await loadProjectAccess(projet,user,db);
   if(!acces||acces.role==="support")throw new Refus(404,"absent");
   const permis=(besoin:ProjectNeed)=>!projectAccessRefusal(acces,user,besoin);
-  const droits={verifier:permis("write"),approuver:permis("approve"),publier:permis("publish"),exporter:permis("export")};
+  const droits={deposer:permis("write"),verifier:false,approuver:permis("approve"),publier:permis("publish"),exporter:permis("export")};
   if(!permis("read"))throw new Refus(403,"droits");
   if(action==="liste"){
     const liste=await c.query<Piece>(`SELECT ${colonnes} FROM sandbox_emissions e WHERE projet_id=$1
       ORDER BY partage_le DESC`,[projet]);
-    return {droits,pieces:liste.rows};
+    const pieces=[];
+    for(const p of liste.rows)pieces.push({...p,valides:await validite(db,projet,p,false)});
+    return {droits,pieces};
   }
   if(action==="partage"){
-    if(!droits.verifier)throw new Refus(403,"droits");
+    if(!droits.deposer)throw new Refus(403,"droits");
     return soumettre(c,projet,user,body);
   }
   if(!z.string().uuid().safeParse(id).success)throw new Refus(404,"absent");
@@ -96,22 +123,22 @@ async function traiter(c:PoolClient,projet:string,user:string,action:"liste"|"pa
   const lu=decision.safeParse(body);
   if(!lu.success)throw new Refus(400,"demande");
   const {etape,accord,sha256,manifeste}=lu.data;
+  if(etape==="verifier")throw new Refus(403,"verification");
   if(!droits[etape])throw new Refus(403,"droits");
   if(sha256!==p.sha256||manifeste!==p.manifeste)throw new Refus(409,"empreinte");
   verifierOctets(p);
+  const valides=await validite(db,projet,p,true);
+  for(const precedente of ordre){
+    if(precedente===etape)break;
+    if(!p.decisions.some(d=>d.etape===precedente&&d.accord))throw new Refus(409,"decision");
+    if(!valides[precedente])throw new Refus(403,"verification");
+  }
   const deja=p.decisions.find(d=>d.etape===etape);
   if(deja){
     if(deja.accord===accord&&deja.auteur===user)return {id};
     throw new Refus(409,"conflit");
   }
   if(etape==="publier"&&!accord)throw new Refus(400,"demande");
-  for(const precedente of ["verifier","approuver","publier"] as const){
-    if(precedente===etape)break;
-    const d=p.decisions.find(x=>x.etape===precedente);
-    if(!d?.accord)throw new Refus(409,"decision");
-    const auteur=await loadProjectAccess(projet,d.auteur,db);
-    if(!auteur||auteur.role==="support"||projectAccessRefusal(auteur,d.auteur,besoins[precedente]))throw new Refus(403,"droits");
-  }
   await c.query(`INSERT INTO sandbox_emissions_decisions(emission,etape,accord,auteur,decide_le)
     VALUES ($1,$2,$3,$4,clock_timestamp())`,[id,etape,accord,user]);
   return {id};
@@ -139,13 +166,10 @@ for(const action of ["liste","partage","decision","archive"] as const){
   emissionsC5[methode](chemin,async(req,res,next)=>{
     const c=await pool.connect();
     try{
-      await c.query("BEGIN");
-      const resultat=await traiter(c,String(req.params["projet"]),req.user!.id,action,String(req.params["piece"]),req.body);
-      await c.query("COMMIT");
+      const resultat=await drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,String(req.params["projet"]),req.user!.id,action,String(req.params["piece"]),req.body));
       if(Buffer.isBuffer(resultat))res.type("application/zip").attachment("emission.zip").send(resultat);
       else res.json(resultat);
     }catch(e){
-      await c.query("ROLLBACK").catch(()=>undefined);
       if(e instanceof Refus)res.status(e.status).json({error:e.motif});
       else next(e);
     }finally{c.release();}

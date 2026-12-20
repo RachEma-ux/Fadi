@@ -41,7 +41,8 @@ export function preparerEmissionC5(j:Jalon, dessin:Modele|null, o:JeuJalonC5) {
     const texte=(s:string)=>new TextEncoder().encode(s);
     if(o.sorties.includes("ifc")){
       // L'altitude de l'index courant n'est pas figée dans le jalon.
-      if(o.georef && m.annotations?.reglages?.pointDeBase) return refus("repere");
+      if(typeof o.georef!=="boolean")return refus("choixRepere");
+      if(o.georef)return refus(m.annotations?.reglages?.pointDeBase?"repere":"base");
       const options={schema:o.schema,georef:false,reference:null,nom:j.nom,maintenant:date};
       if(controlerAvantEmissionIfc(m,options).some(c=>c.niveau==="bloquant"))return refus("ifc");
       const ifc=exporterIfcStructure(m,options);
@@ -54,6 +55,7 @@ export function preparerEmissionC5(j:Jalon, dessin:Modele|null, o:JeuJalonC5) {
       const pages=feuilles.map(f=>composerFeuille(m,f,libelles));
       for(const [i,f] of feuilles.entries()){
         const page=pages[i]!;
+        if(page.fenetres.some(w=>w.perimee))return refus("perimee");
         if(etatsGabaritDocumentaire(f,page.fenetres).some(r=>r.etat!=="prete"))return refus("gabarit");
         if(o.sorties.includes("dxf"))fichiers.push({sortie:"dxf",nom:nom(segmentFichier(f.nom||f.numero)+".dxf"),
           donnees:texte(dxfFeuille(page)),details:"Feuille "+f.numero});

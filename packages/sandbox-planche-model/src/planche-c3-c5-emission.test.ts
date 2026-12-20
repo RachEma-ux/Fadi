@@ -1,8 +1,8 @@
 import { PLACEMENT_DEFAUT } from "./profiles.js";
 import { v3 } from "./vecteur.js";
 import { expect,it } from "vitest";
-import { creerFeuille } from "./feuilles.js";
-import { ajouterSegment, poserPiecesSurAretes, modeleVide } from "./geometrie-libre.js";
+import { ajouterFenetre, modifierFenetre, creerFeuille } from "./feuilles.js";
+import { modifierAnnotations, ajouterSegment, poserPiecesSurAretes, modeleVide } from "./geometrie-libre.js";
 import { contenuJalon, lireContenuJalon, poserJalon, poserRevision, registreVide } from "./versions-l7.js";
 import { LIMITE_ARCHIVE_C5, preparerEmissionC5, tailleArchiveC5Valide, type JeuJalonC5 } from "./lot-echange.js";
 import { lireZip } from "./zip.js";
@@ -52,4 +52,21 @@ it("relit les quatre formats du même jalon et refuse une identité de contenu a
   expect(lireZip(r.lot.octets)!.map(e=>e.nom.split(".").pop()).sort()).toEqual(["csv","dxf","ifc","pdf","txt","txt","txt","txt","txt"]);
   expect(preparerEmissionC5(j.jalon,piece,options)).toMatchObject({ok:true,sha256:r.sha256});
   expect(preparerEmissionC5({...j.jalon,empreinte:jalon.empreinte},piece,options)).toEqual({ok:false,motif:"jalon"});
+});
+
+it("refuse la demande géoréférencée sans point de base sans repli en local",()=>{
+  expect(preparerEmissionC5(jalon,a,{...o,sorties:["ifc"],georef:true})).toEqual({ok:false,motif:"base"});
+});
+it("refuse tout le jeu si une fenêtre ordinaire perd sa source",()=>{
+  const m=modifierAnnotations(a,x=>{x.plansDeCoupe["c1"]={id:"c1",origine:v3(0,0,1),normale:v3(0,0,1),
+    u:v3(1,0,0),w:v3(0,1,0),demiU:3,demiW:3,actif:true,inverse:false,nom:"RDC"};}).modele;
+  if(!feuille.ok)throw Error();
+  const w=ajouterFenetre(m,feuille.id,{scene:null,echelle:50,coupe:null,x:40,y:30});
+  if(!w.ok)throw Error(w.erreur);
+  const id=w.modele.annotations!.feuilles![feuille.id]!.fenetres[0]!.id;
+  const mod=modifierFenetre(w.modele,feuille.id,id,{nature:"coupe",coupeVue:{plans:["c1"]}});
+  if(!mod.ok)throw Error(mod.erreur);
+  const sans=modifierAnnotations(mod.modele,x=>{delete x.plansDeCoupe["c1"];}).modele;
+  const j=poserJalon(registreVide(),sans,{id:"j3",nom:"Coupe",date});
+  expect(preparerEmissionC5(j.jalon,lireContenuJalon(j.jalon,j.contenu),o)).toEqual({ok:false,motif:"perimee"});
 });

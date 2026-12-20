@@ -18689,7 +18689,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 note={noteLot}
                 emission={!readOnly && <EmissionJalonC5 key={plancheCourante} planche={plancheCourante}
                   jalons={registre.jalons} telecharger={telechargerFichier}
-                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc, georef:georefIfc}} />}
+                  options={{jeu:nomJeuLot, sorties:[...sortiesLot], destinataire:destinataireLot, schema:schemaIfc}} />}
               />
             )}
             {panneau === "plan-de-vol" && brouillonVol && (

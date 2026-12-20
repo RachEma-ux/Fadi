@@ -7,7 +7,11 @@ import { apiEmissionC5, type DepotC5, type EtapeC5, type ListeC5, type PieceC5 }
 
 const motifs:Record<string,string>={
   vue:"Sans vue enregistrée avec le jalon, un jeu qui demande une image ne peut pas être préparé.",
-  repere:"La référence altimétrique du jalon manque. Désactivez le géoréférencement pour produire un IFC local.",
+  repere:"La référence altimétrique du jalon manque. Choisissez le repère local.",
+  choixRepere:"Choisir un repère",
+  base:"Le jalon ne contient aucun point de base. Choisissez le repère local.",
+  perimee:"Une vue de feuille est périmée. Le jeu entier est refusé.",
+  verification:"Capacité de vérification non attestée.",
   taille:"Cette archive dépasse la limite de 5 Mio. Préparez un jeu plus léger.",
   jeu:"Nommez le jeu et choisissez ses fichiers.",
   jalon:"Le contenu du jalon manque ou ne correspond pas à son empreinte et à son indice.",
@@ -25,7 +29,7 @@ const motifs:Record<string,string>={
   conflit:"Cette étape a déjà fait l'objet d'une autre décision.",
 };
 type Props={
-  planche:string;jalons:readonly Jalon[];options:Omit<JeuJalonC5,"date">;
+  planche:string;jalons:readonly Jalon[];options:Omit<JeuJalonC5,"date"|"georef">;
   telecharger:(blob:Blob,nom:string)=>void;
 };
 const decisions:Record<EtapeC5,string>={verifier:"Vérification",approuver:"Approbation",publier:"Publication"};
@@ -33,7 +37,7 @@ const commandes:Record<EtapeC5,string>={verifier:"Confirmer la vérification",ap
 const ordre:EtapeC5[]=["verifier","approuver","publier"];
 const attente="Non évaluée";
 function etapeSuivante(piece:PieceC5){
-  return piece.decisions.some(d=>!d.accord)?undefined:ordre.find(etape=>!piece.decisions.some(d=>d.etape===etape));
+  return piece.decisions.some(d=>!d.accord||piece.valides?.[d.etape]!==true)?undefined:ordre.find(etape=>!piece.decisions.some(d=>d.etape===etape));
 }
 export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
   const [source,choisir]=useState("");
@@ -49,7 +53,11 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
   const enCours=useRef(false);
   const piece=liste?.pieces.find(x=>x.id===id);
   const suivante=piece&&etapeSuivante(piece);
-  const cle=JSON.stringify(options);
+  const [repere,choisirRepere]=useState("");
+  const ifc=options.sorties.includes("ifc");
+  const cle=JSON.stringify([options,repere]);
+  useEffect(()=>{signaler("");preparer(null);},[cle]);
+  useEffect(()=>{choisirRepere("");},[source,ifc]);
   const depot=pret&&jalon&&pret.cle===cle&&pret.demande.jalon===source&&pret.demande.empreinte===jalon.empreinte&&pret.demande.indice===jalon.indice?pret:null;
   useEffect(()=>{
     actif.current=true;
@@ -78,7 +86,8 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
   const construire=async()=>{
     preparer(null);
     if(!jalon)return;
-    const jeu={...options,date:new Date().toISOString()};
+    if(ifc&&!repere)throw Error("choixRepere");
+    const jeu={...options,georef:ifc&&repere==="geo",date:new Date().toISOString()};
     const m=await chargerJalon(planche,jalon);
     if(!actif.current)return;
     const r=preparerEmissionC5(jalon,m,jeu);
@@ -108,8 +117,11 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
     <dl><dt>Indice du jalon</dt><dd>{jalon?.indice?<span translate="no">{jalon.indice}</span>:"Non évalué"}</dd>
       <dt>Empreinte du contenu</dt><dd>{jalon?<span translate="no">{jalon.empreinte}</span>:attente}</dd></dl>
     <p>Fichiers du jeu</p><p translate="no">{options.sorties.map(s=>s.toUpperCase()).join(", ")}</p>
+    {ifc&&<><label>Repère IFC du jalon<select data-repere-jalon value={repere} disabled={occupe||!jalon} onChange={e=>choisirRepere(e.target.value)}>
+      <option value="">Choisir un repère</option><option value="local">Local</option><option value="geo">Géoréférencé</option>
+    </select></label><p>Le repère est choisi pour ce jalon uniquement.</p></>}
     {options.sorties.includes("png")&&<div role="status"><strong>Vue nécessaire pour le PNG</strong><p>{motifs.vue}</p></div>}
-    <button type="button" data-preparer-jalon disabled={occupe||!jalon||!options.jeu.trim()||!options.sorties.length||options.sorties.includes("png")}
+    <button type="button" data-preparer-jalon disabled={occupe||!jalon||(ifc&&!repere)||!options.jeu.trim()||!options.sorties.length||options.sorties.includes("png")}
       onClick={()=>void agir(construire)}><IconeSandbox nom="menuEnregistrer"/>Préparer l'archive</button>
     <details><summary>Contrôle du manifeste</summary>
       <p>Chaque fichier doit correspondre à son nom et à son empreinte SHA-256. Une archive de plus de 5 Mio ne peut pas être publiée. Si une pièce manque ou diffère, la préparation du jeu entier s'arrête.</p>
@@ -132,7 +144,7 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
     </select></label>
     {projet&&<>
       <button type="button" disabled={occupe} onClick={()=>void agir(()=>actualiser(projet,id))}><IconeSandbox nom="menuHistorique"/>Actualiser les pièces</button>
-      <button type="button" data-partager-jalon disabled={occupe||!depot?.demande.indice.trim()||!liste?.droits.verifier}
+      <button type="button" data-partager-jalon disabled={occupe||!depot?.demande.indice.trim()||!liste?.droits.deposer}
         onClick={()=>void agir(partager)}><IconeSandbox nom="menuPartager"/>Partager le jeu avec le projet</button>
       <label>Pièce à publier<select data-piece-emission disabled={occupe||!liste} value={id} onChange={e=>{selectionner(e.target.value);signaler("");}}>
         <option value="">Choisir une pièce partagée</option>
@@ -148,9 +160,11 @@ export function EmissionJalonC5({planche,jalons,options,telecharger}:Props){
     <h4>Décisions sur cette pièce</h4>
     <dl>{ordre.map(etape=>{
       const d=piece?.decisions.find(x=>x.etape===etape);
-      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{d.accord?"Confirmée":"Refusée"} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
+      return <div key={etape}><dt>{decisions[etape]}</dt><dd data-etape={etape}>{d?<>{!d.accord&&<span>Refusée </span>}{piece?.valides?.[etape]!==true?"Prérequis non valides":d.accord?"Confirmée":null} <span translate="no">{d.auteur} ({new Date(d.date).toLocaleString()})</span></>:attente}</dd></div>;
     })}</dl>
-    {liste&&((suivante&&!liste.droits[suivante])||(!piece&&!liste.droits.verifier))&&<p role="status">Émission non évaluée. Le droit requis sur ce projet manque ou est suspendu.</p>}
+    <p>Les décisions restent dans l’historique. Les prérequis sont contrôlés à chaque actualisation.</p>
+    {liste&&!liste.droits.verifier&&<p role="status">{motifs.verification}</p>}
+    {liste&&((suivante&&suivante!=="verifier"&&!liste.droits[suivante])||(!piece&&!liste.droits.deposer))&&<p role="status">Émission non évaluée. Le droit requis sur ce projet manque ou est suspendu.</p>}
     {piece?.decisions.some(d=>!d.accord)&&<p>Cette pièce a été refusée. La publication reste bloquée.</p>}
     {suivante&&suivante!=="publier"&&<>
       <button type="button" disabled={occupe||!liste?.droits[suivante]} onClick={()=>void agir(()=>decider(true))}><IconeSandbox nom="coche"/>{commandes[suivante]}</button>

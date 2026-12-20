@@ -4,10 +4,11 @@ import { requeteEmission } from "./planches-client";
 export type EtapeC5="verifier"|"approuver"|"publier";
 export interface PieceC5 {
   id:string;planche:string;jalon:string;nom:string;indice:string;empreinte:string;sha256:string;manifeste:string;partage:string;
+  valides:Record<EtapeC5,boolean>;
   decisions:{etape:EtapeC5;accord:boolean;auteur:string;date:string}[];
 }
 export interface ListeC5 {
-  droits:Record<EtapeC5|"exporter",boolean>;
+  droits:Record<EtapeC5|"exporter"|"deposer",boolean>;
   pieces:PieceC5[];
 }
 export type DepotC5=JeuJalonC5 & Pick<PieceC5,"planche"|"jalon"|"empreinte"|"indice"|"sha256"|"manifeste">;

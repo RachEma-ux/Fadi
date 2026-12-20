@@ -8,6 +8,7 @@ import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, cont
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { partager } from "../test-helpers/partage.js";
 import { inscrire } from "../test-helpers/inscription.js";
 
 const app = createApp();
@@ -24,7 +25,7 @@ const dessin = (l = 4) => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(
 
 describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
 
-  it("C5 conserve le jeu du jalon A et publie uniquement la pièce contrôlée puis approuvée", async () => {
+  it("C5 conserve le jeu du jalon A et bloque la vérification sans capacité attestée", async () => {
     const a=await compte("c5-emission@example.com");
     const b=await compte("c5-exterieur@example.com");
     const projet=(await a.post("/projects").send({code:"P.G4",name:"Émission"})).body.id;
@@ -62,21 +63,29 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     const publier={...preuves,etape:"publier",accord:true};
     const decisions=piece+"/decisions";
     await a.post(decisions).send(publier).expect(409);
-    await a.post(decisions).send({...verifier,manifeste:"0".repeat(64)}).expect(409);
-    await Promise.all([a.post(decisions).send(verifier).expect(200),a.post(decisions).send(verifier).expect(200)]);
-    await a.post(decisions).send({...verifier,accord:false}).expect(409);
-    await a.post(decisions).send({...verifier,etape:"approuver"}).expect(200);
-    const autre=preparer("Deuxième jeu");
-    const second=url+"/"+(await depot(a,autre.demande,autre.archive).expect(200)).body.id+"/decisions";
-    await a.post(second).send(publier).expect(409);
-    await a.post(second).send({...verifier,...autre.preuves,accord:false}).expect(200);
-    await a.post(second).send({...publier,...autre.preuves}).expect(409);
-    await a.post(decisions).send(publier).expect(200);
-    await a.post(decisions).send(publier).expect(200);
-    const liste=(await a.get(url).expect(200)).body.pieces;
-    expect(liste).toHaveLength(2);
-    expect(liste.find((p:{id:string})=>p.id===x.body.id).decisions).toHaveLength(3);
+    await a.post(decisions).send(verifier).expect(403,{error:"verification"});
+    await a.post(decisions).send({...verifier,accord:false}).expect(403);
+    await a.post(decisions).send({...verifier,etape:"approuver"}).expect(409);
+    const liste=(await a.get(url).expect(200)).body;
+    expect(liste.droits).toMatchObject({deposer:true,verifier:false});
+    expect(liste.pieces).toHaveLength(1);
+    expect(liste.pieces[0].decisions).toEqual([]);
+    // Historique antérieur à la fermeture de la vérification.
+    const auteur=(await pool.query("SELECT proprietaire_id FROM sandbox_emissions WHERE id=$1",[x.body.id])).rows[0].proprietaire_id;
+    await pool.query("INSERT INTO sandbox_emissions_decisions VALUES ($1,'verifier',true,$2,now()),($1,'approuver',true,$2,now())",[x.body.id,auteur]);
+    const relue=(await a.get(url).expect(200)).body.pieces[0];
+    expect(relue.valides).toEqual({verifier:false,approuver:false,publier:false});
+    expect(relue.decisions).toHaveLength(2);
+    await a.post(decisions).send(publier).expect(403,{error:"verification"});
+    await a.post(decisions).send({...publier,sha256:"0".repeat(64)}).expect(409);
     await b.get(piece+"/archive").expect(404);
+    expect((await partager(a,projet,"c5-exterieur@example.com","editeur")).status).toBe(201);
+    const editor=(await b.get(url).expect(200)).body;
+    expect(editor.droits).toMatchObject({deposer:true,verifier:false});
+    await b.post(decisions).send(verifier).expect(403,{error:"verification"});
+    await a.put("/projects/"+projet+"/lock").expect(200);
+    expect((await b.get(url).expect(200)).body.droits.deposer).toBe(false);
+    await depot(b,demande).expect(403);
     const lu=await a.get(piece+"/archive").buffer(true).parse((res,done)=>{const chunks:Buffer[]=[];res.on("data",(b:Buffer)=>chunks.push(b));res.on("end",()=>done(null,Buffer.concat(chunks)));}).expect(200);
     expect(lu.body).toEqual(archive);
   });
