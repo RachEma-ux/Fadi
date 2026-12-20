@@ -8,7 +8,35 @@ import { LANGUE, type Langue } from "../../lib/i18n";
 export type { Langue };
 export const LANGUE_INTERFACE: Langue = LANGUE;
 
+// Les libellés du parcours suivent la traduction DOM existante (lib/i18n/en.json).
+const FR_PARCOURS = {
+  "planche.visite.designer.preparer": "Préparer un parcours",
+  "planche.visite.designer.titre-apercu": "Aperçu du parcours",
+  "planche.visite.designer.nom": "Nom du parcours",
+  "planche.visite.designer.local": "Local à ajouter",
+  "planche.visite.designer.ajouter": "Ajouter le local",
+  "planche.visite.designer.etapes": "Étapes du parcours",
+  "planche.visite.designer.monter": "Monter cette étape",
+  "planche.visite.designer.descendre": "Descendre cette étape",
+  "planche.visite.designer.retirer": "Retirer cette étape",
+  "planche.visite.designer.apercu": "Prévisualiser",
+  "planche.visite.designer.enregistrer": "Enregistrer",
+  "planche.visite.designer.annuler": "Annuler la préparation",
+  "planche.visite.designer.revenir": "Retour à la préparation",
+  "planche.visite.designer.suivant": "Étape suivante du parcours",
+  "planche.visite.designer.precedent": "Étape précédente du parcours",
+  "planche.visite.designer.suspendue": "Lecture en pause",
+  "planche.visite.designer.incomplet": "Ajoutez un départ et une destination.",
+  "planche.visite.designer.revision": "La géométrie a changé. Revérifiez les passages.",
+  "planche.visite.designer.enregistre": "Parcours enregistré.",
+  "planche.visite.designer.echec": "Le parcours n’a pas pu être enregistré.",
+  "planche.visite.designer.reverifier": "Revérifier les passages",
+  "planche.visite.designer.courant": "Étape courante",
+  "planche.visite.designer.arrivee": "Arrivée",
+} as const;
+
 const FR = {
+  ...FR_PARCOURS,
   "commande.visite-virtuelle": "Visite virtuelle",
   "extension.visite-virtuelle": "Visite virtuelle",
   "extension.visite-virtuelle.description": "Visiter les locaux et passages renseignés de la Planche.",
@@ -8542,6 +8570,7 @@ const FR = {
 export type CleMessage = keyof typeof FR;
 
 const EN: Record<CleMessage, string> = {
+  ...FR_PARCOURS,
   "commande.visite-virtuelle": "Virtual tour",
   "extension.visite-virtuelle": "Virtual tour",
   "extension.visite-virtuelle.description": "Explore the rooms and passages defined in Planche.",

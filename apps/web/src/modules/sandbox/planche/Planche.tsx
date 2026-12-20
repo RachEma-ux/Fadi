@@ -803,7 +803,7 @@ import { contexteMemorise, memoriserContexte } from "./contexte-travail";
 import { BarreReperes, libellePlan } from "./BarreReperes";
 import { PanneauReperes } from "./PanneauReperes";
 import { PanneauOrigineComposant } from "./PanneauOrigineComposant";
-import { type OptionsOrigine, changerOrigineLot, detacherRepereLie, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
+import { type OptionsOrigine, type ParcoursVisite, changerOrigineLot, detacherRepereLie, enregistrerParcoursVisite, enregistrerRepereLie, mettreAJourDepuisSource, modeleAExporter } from "@parcours/sandbox-planche-model";
 import {
   captureDuContexte,
   contexteDeScene,
@@ -1866,6 +1866,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [visite, setVisite] = useState<HoteVisitePlanche | null>(null);
   const visiteRef = useRef<HoteVisitePlanche | null>(null);
   const origineVisite = useRef<HTMLElement | null>(null);
+  const documentVisite = useRef("");
   const fermerVisite = useCallback(() => {
     const active = visiteRef.current;
     if (!active) return;
@@ -1880,6 +1881,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     if (masquees.has("commande:visite-virtuelle")) fermerVisite();
   }, [masquees, fermerVisite]);
+  useEffect(() => {
+    if (visiteRef.current && documentVisite.current !== indexPlanches.courante) fermerVisite();
+  }, [indexPlanches.courante, fermerVisite]);
   const champMesures = useRef<HTMLInputElement | null>(null);
   const grilleDom = useRef<HTMLDivElement | null>(null);
   // Lot 9 (EX-CMD-04) : frappe seule d'un modificateur en attente ; envoi par référence (écouteurs posés une fois).
@@ -16203,6 +16207,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   etatSelectionObjetsRef.current = etatSelectionObjets;
   executerObjetRef.current = executerObjet;
 
+  const enregistrerParcours = (revision: Modele, parcours: ParcoursVisite): Modele | null => {
+    if (readOnlyRef.current || documentVisite.current !== indexRef.current.courante || histRef.current.present.modele !== revision) return null;
+    const suivant = enregistrerParcoursVisite(revision, parcours);
+    if (!suivant || suivant === revision) return suivant;
+    const change = operer(t("planche.visite.designer.enregistrer"), (m) => m === revision ? { modele: suivant } : null);
+    return change ? histRef.current.present.modele : null;
+  };
+
   const ouvrirVisite = () => {
     const vue = vueRef.current, zone = hoteRef.current;
     if (!vue || !zone || visiteRef.current) return;
@@ -16210,6 +16222,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const menu = actif?.closest("[data-planche-outils-menu]");
     origineVisite.current = menu?.querySelector<HTMLElement>("[data-planche-outils-bouton], [data-planche-loupe-bouton]") ?? actif;
     const hote = vue.ouvrirHoteVisite(zone, hauteurOeilRef.current);
+    documentVisite.current = indexRef.current.courante;
     visiteRef.current = hote;
     setVisite(hote);
   };
@@ -20304,7 +20317,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {sitesProjet.fenetres}
-      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
+      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite}
+        onEnregistrerParcours={readOnly ? undefined : enregistrerParcours} />}
       {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );

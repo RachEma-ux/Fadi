@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { construireGrapheVisite, niveauxTries, type Modele } from "@parcours/sandbox-planche-model";
+import { construireGrapheVisite, niveauxTries, type Modele, type ParcoursVisite } from "@parcours/sandbox-planche-model";
 import {
   avancerVisite, commencerVisite, franchirVisite, guiderVisite,
-  type EtatImmersif, type MotifImmersif, type PointImmersif, type TrajetImmersif,
+  type EtatImmersif, type MotifImmersif, type PointImmersif,
 } from "../../../lib/moteur-3d/navigation-immersive";
+import { avancerLecture, directionLecture, norme, pointsGuide, somme, type CurseurLecture } from "../../../lib/moteur-3d/lecture-immersive";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { DesignerVisite } from "./designer-visite";
 
 type Mode = "libre" | "guidee";
 
@@ -20,6 +22,7 @@ export interface HoteVisitePlanche {
   readonly hauteurOeil: number;
   readonly etatTravaux?: "existant" | "projete";
   placer(camera: CameraVisite): void;
+  ouvrirLecteur(): void;
   restaurer(): void;
   regarder(dx: number, dy: number): void;
   direction(): PointImmersif;
@@ -31,11 +34,13 @@ interface Props {
   readonly modele: Modele;
   readonly hote: HoteVisitePlanche;
   readonly onQuitter: () => void;
+  readonly onEnregistrerParcours?: (revision: Modele, parcours: ParcoursVisite) => Modele | null;
 }
 
 const ICONES = {
   libre: "walk",
   guidee: "route",
+  preparer: "route",
   demarrer: "player-play",
   pause: "player-pause",
   avancer: "arrow-up",
@@ -45,7 +50,7 @@ const ICONES = {
 
 const picto = (nom: keyof typeof ICONES) => <Pictogramme picto={{ nom: ICONES[nom], source: "tabler", teinte: "camera" }} />;
 
-const MOTIFS: Readonly<Record<MotifImmersif, CleMessage>> = {
+const MOTIFS_VISITE: Readonly<Record<MotifImmersif, CleMessage>> = {
   "revision-modifiee": "planche.visite.motif.revision",
   "local-indisponible": "planche.visite.motif.local",
   "hauteur-indisponible": "planche.visite.motif.hauteur",
@@ -64,28 +69,20 @@ const MOTIFS_MODELE = {
   "raccord-indisponible": "planche.visite.motif.raccord",
 } satisfies Record<string, CleMessage>;
 
-interface ImageGuide {
-  readonly sol: PointImmersif;
-  readonly appui: string;
-}
-
-function pointsGuide(trajet: TrajetImmersif): readonly ImageGuide[] {
-  const points = trajet.troncons.flatMap((t) => t.points.map((sol) => ({ sol, appui: t.appui })));
-  return points.filter(({ sol }, i) => {
-    const p = points[i - 1]?.sol;
-    return !p || sol.x !== p.x || sol.y !== p.y || sol.z !== p.z;
-  });
-}
-
-const delta = (a: PointImmersif, b: PointImmersif): PointImmersif => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
-const norme = (p: PointImmersif): number => Math.hypot(p.x, p.y, p.z);
-const somme = (a: PointImmersif, b: PointImmersif): PointImmersif => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const facteur = (p: PointImmersif, f: number): PointImmersif => ({ x: p.x * f, y: p.y * f, z: p.z * f });
-
-export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
+export function VisiteImmersive({ modele, hote, onQuitter, onEnregistrerParcours }: Props) {
   const titre = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const fermer = useRef<HTMLButtonElement>(null);
+  const preparer = useRef<HTMLButtonElement>(null);
+  const retourDesigner = useRef(false);
+  const [designer, setDesigner] = useState(false);
+  const [apercu, setApercu] = useState(false);
+  useEffect(() => {
+    if (!designer && retourDesigner.current) {
+      retourDesigner.current = false;
+      preparer.current?.focus({ preventScroll: true });
+    }
+  }, [designer]);
   const geste = useRef<{ id: number; x: number; y: number } | null>(null);
   const graphe = useMemo(() => construireGrapheVisite(modele, { etat: hote.etatTravaux }), [modele, hote.etatTravaux]);
   const niveaux = useMemo(() => niveauxTries(modele), [modele]);
@@ -103,7 +100,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   const revision = useRef(graphe);
   const grapheCourant = useRef(graphe);
   grapheCourant.current = graphe;
-  const lecture = useRef<{ images: readonly ImageGuide[]; indice: number; sol: PointImmersif; arrivee: EtatImmersif; reprendreLibre: boolean } | null>(null);
+  const lecture = useRef<CurseurLecture & { arrivee: EtatImmersif; reprendreLibre: boolean } | null>(null);
   const appuiAffiche = useRef("");
   const commande = useRef<HTMLButtonElement>(null);
 
@@ -162,25 +159,9 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
       if (!l || l.arrivee.monde !== grapheCourant.current) return;
       const pixels = precedent === null ? 0 : Math.max(0, temps - precedent);
       precedent = temps;
-      let reste = norme(hote.deplacement(pixels));
-      let direction: PointImmersif | null = null;
-      let dernierPoint: PointImmersif | null = null;
-      while (l.indice < l.images.length) {
-        const point = l.images[l.indice]!;
-        const ecart = delta(l.sol, point.sol);
-        const distance = norme(ecart);
-        if (distance > 0) direction = ecart;
-        if (reste < distance) {
-          l.sol = somme(l.sol, facteur(ecart, reste / distance));
-          break;
-        }
-        l.sol = point.sol;
-        dernierPoint = point.sol;
-        l.indice++;
-        reste -= distance;
-        if (graphe.locaux.some((local) => local.id === point.appui)) noterAppui(point.appui);
-      }
-      const arrivee = l.indice === l.images.length;
+      const { direction, dernierPoint, arrivee } = avancerLecture(l, norme(hote.deplacement(pixels)), (id) => {
+        if (graphe.locaux.some((local) => local.id === id)) noterAppui(id);
+      });
       const affichage = reduire.matches && !arrivee ? dernierPoint : l.sol;
       if (direction && affichage) hote.placer({ sol: affichage, direction, hauteurOeil: l.arrivee.hauteurOeil });
       if (arrivee) {
@@ -209,20 +190,19 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   const demarrer = () => {
     const valeur = commencerVisite(graphe, depart, hote.hauteurOeil);
     if (!valeur.ok) {
-      setMotif(MOTIFS[valeur.motif]);
+      setMotif(MOTIFS_VISITE[valeur.motif]);
       return;
     }
     const etat = valeur.valeur;
     if (mode === "guidee") {
       const trajet = guiderVisite(graphe, etat, destination);
       if (!trajet.ok) {
-        setMotif(MOTIFS[trajet.motif]);
+        setMotif(MOTIFS_VISITE[trajet.motif]);
         return;
       }
       lecture.current = { images: pointsGuide(trajet.valeur), indice: 0, sol: etat.sol, arrivee: trajet.valeur.arrivee, reprendreLibre: false };
     }
-    const devant = lecture.current?.images.find((point) => norme(delta(etat.sol, point.sol)) > 0);
-    const direction = devant ? delta(etat.sol, devant.sol) : hote.deplacement(1);
+    const direction = (lecture.current && directionLecture(lecture.current)) || hote.deplacement(1);
     courant.current = etat;
     noterAppui(etat.appui);
     hote.placer({ sol: etat.sol, direction, hauteurOeil: etat.hauteurOeil });
@@ -239,7 +219,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     const mouvement = hote.deplacement(pixels);
     const resultat = avancerVisite(graphe, etat, somme(etat.sol, mouvement));
     if (!resultat.ok) {
-      setMotif(MOTIFS[resultat.motif]);
+      setMotif(MOTIFS_VISITE[resultat.motif]);
       return;
     }
     courant.current = resultat.valeur;
@@ -253,7 +233,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
     if (!etat || session !== "libre" || interrompue) return;
     const trajet = franchirVisite(graphe, etat, id);
     if (!trajet.ok) {
-      setMotif(MOTIFS[trajet.motif]);
+      setMotif(MOTIFS_VISITE[trajet.motif]);
       return;
     }
     lecture.current = { images: pointsGuide(trajet.valeur), indice: 0, sol: etat.sol, arrivee: trajet.valeur.arrivee, reprendreLibre: true };
@@ -283,10 +263,10 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
   const liaisonsVerticales = graphe.liaisons.filter((l) => l.genre !== "baie" && (l.de === appui || l.vers === appui));
   const motifInitial = !session && !depart
     ? MOTIFS_MODELE[graphe.indisponibilites.find((x) => x.genre === "local")?.motif ?? "contour-indisponible"]
-    : !session && mode === "guidee" && !destination ? MOTIFS["destination-inaccessible"] : null;
+    : !session && mode === "guidee" && !destination ? MOTIFS_VISITE["destination-inaccessible"] : null;
 
   return (
-    <dialog ref={dialog} className="planche-visite-immersive" aria-labelledby={titre} data-planche-visite={session ?? "preparation"}
+    <dialog ref={dialog} className="planche-visite-immersive" aria-labelledby={titre} data-planche-visite={designer ? "parcours" : session ?? "preparation"}
       onCancel={(e) => { e.preventDefault(); onQuitter(); }} onKeyDown={clavier}>
       {session === "libre" && (
         <div className="planche-visite-rotation" aria-hidden="true"
@@ -299,10 +279,16 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
       )}
       <section className="planche-visite-panneau">
         <header>
-          <h3 id={titre}>{t("commande.visite-virtuelle")}</h3>
+          <h3 id={titre}>{t(apercu ? "planche.visite.designer.titre-apercu" : designer ? "planche.visite.designer.preparer" : "commande.visite-virtuelle")}</h3>
           <button ref={fermer} type="button" onClick={onQuitter} data-planche-visite-quitter>{picto("quitter")}{t("planche.visite.quitter")}</button>
         </header>
-        {session === null ? (
+        {designer ? (
+          <DesignerVisite modele={modele} graphe={graphe} niveaux={niveaux} hote={hote} motifs={MOTIFS_VISITE}
+            onApercu={setApercu} onEnregistrer={onEnregistrerParcours} onAnnuler={() => {
+              retourDesigner.current = true;
+              setDesigner(false);
+            }} />
+        ) : session === null ? (
           <>
             <div role="group" aria-label={t("planche.visite.mode")}>
               <button type="button" aria-pressed={mode === "libre"} onClick={() => { setMode("libre"); setMotif(null); }}>
@@ -312,6 +298,12 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
                 {picto("guidee")}{t("planche.visite.guidee")}
               </button>
             </div>
+            {(onEnregistrerParcours || modele.annotations?.parcoursVisite) && (
+              <button ref={preparer} type="button" className="planche-parcours-principal" data-planche-parcours-ouvrir
+                onClick={() => { setMotif(null); setDesigner(true); }}>
+                {picto("preparer")}{t("planche.visite.designer.preparer")}
+              </button>
+            )}
             <label>
               {t("planche.visite.niveau")}
               <select value={niveau} disabled={!niveau} onChange={(e) => { setNiveauChoisi(e.target.value); setMotif(null); }} data-planche-visite-niveau>
@@ -361,7 +353,7 @@ export function VisiteImmersive({ modele, hote, onQuitter }: Props) {
             )}
           </>
         )}
-        {(motif || motifInitial) && <p role="status" data-planche-visite-motif>{t((motif ?? motifInitial)!)}</p>}
+        {!designer && (motif || motifInitial) && <p role="status" data-planche-visite-motif>{t((motif ?? motifInitial)!)}</p>}
       </section>
     </dialog>
   );

@@ -1,5 +1,6 @@
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
+import { LecteurScene3D } from "../../../lib/moteur-3d/lecteur-scene";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -411,6 +412,7 @@ export class VuePlanche {
   private readonly contourLigne: SVGPolylineElement;
   private readonly contourDepart: SVGRectElement;
   private readonly moteur: THREE.WebGLRenderer;
+  private lecteurVisite: LecteurScene3D<THREE.WebGLRenderer> | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, 0.02, 20000);
   /**
@@ -1072,6 +1074,7 @@ export class VuePlanche {
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
     this.viderPoche();
+    this.libererLecteurVisite();
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();
@@ -2876,7 +2879,8 @@ export class VuePlanche {
       this.camera.updateMatrixWorld();
       this.ajusterAxes();
       this.eclairerDepuisCamera();
-      this.moteur.render(this.scene, this.cameraRendue());
+      if (this.lecteurVisite) this.lecteurVisite.rendreImage();
+      else this.moteur.render(this.scene, this.cameraRendue());
       this.dessinerLoupe();
       this.placerMarqueur();
       this.placerEtiquettes();
@@ -3378,6 +3382,11 @@ export class VuePlanche {
     this.rendre();
   }
 
+  private libererLecteurVisite(): void {
+    this.lecteurVisite?.liberer();
+    this.lecteurVisite = null;
+  }
+
   /** Hôte temporaire de la visite sur la vue existante, avec restitution de l'état brut de la caméra. */
   ouvrirHoteVisite(zone: HTMLElement, hauteurOeil: number): HoteVisitePlanche {
     const camera = this.camera.clone();
@@ -3402,10 +3411,16 @@ export class VuePlanche {
         this.camera.lookAt(this.cible);
         this.rendre();
       },
+      ouvrirLecteur: () => {
+        this.lecteurVisite ??= new LecteurScene3D(this.canvas, { champDeVisionDeg: this.camera.fov }, {
+          scene: this.scene, perspective: this.camera, moteur: this.moteur,
+        });
+      },
       regarder: (dx, dy) => this.regarder(dx, dy),
       direction: () => this.cible.clone().sub(this.camera.position),
       deplacement: (pixels) => this.directionMarche().multiplyScalar(pixels * METRES_PAR_PIXEL_MARCHE),
       restaurer: () => {
+        this.libererLecteurVisite();
         if (!this.visiteActive) return;
         this.visiteActive = false;
         const aspect = this.camera.aspect;
