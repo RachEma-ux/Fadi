@@ -16,11 +16,13 @@ const V_PRIVEE = "gdver_retenues_privee";
 const C1 = "gdcouche_retenues_v1";
 const C2 = "gdcouche_retenues_v2";
 const C_PRIVEE = "gdcouche_retenues_privee";
+const PRIX = "retenues-temoin-prix";
 const REF1 = { type: "couche", coucheId: C1, versionId: V1 };
 const REF2 = { type: "couche", coucheId: C2, versionId: V2 };
 
 async function nettoyer() {
   await pool.query("DELETE FROM geodata_source_retenues");
+  await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [PRIX]);
   await pool.query("DELETE FROM geodata_couches WHERE id = ANY($1)", [[C1, C2, C_PRIVEE]]);
   await pool.query("DELETE FROM geodata_versions WHERE source_id LIKE $1", [SOURCE + "%"]);
   await pool.query("DELETE FROM geodata_sources WHERE id LIKE $1", [SOURCE + "%"]);
@@ -106,9 +108,16 @@ describe("SRC-5b — données retenues de Source", () => {
     let lue = (await a.client.get(API)).body;
     expect(lue.retenues).toEqual([expect.objectContaining({ reference: REF1, etat: "obsolete", motif: "version_plus_recente" })]);
 
-    await pool.query("UPDATE geodata_versions SET droits = $2 WHERE id = $1", [V1, JSON.stringify({ consultation: "refuse" })]);
+    // Une version publiée est immuable (geodata_version_immuable) : la consultation est révoquée par la suspension de la
+    // source de prix qui la porte (VERSION_SOURCE_PRIX_AUTORISEE), pas par une réécriture de ses droits.
+    await pool.query(
+      `INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
+        VALUES ($1, 'Témoin SRC-5b', 'officielle', 'agregat-publie', 'suspendue', 'Éditeur témoin', $2)`,
+      [PRIX, SOURCE],
+    );
     lue = (await a.client.get(API)).body;
     expect(lue.retenues[0]).toMatchObject({ etat: "revoquee", motif: "consultation_refusee" });
+    await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [PRIX]);
 
     await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'Retrait témoin' WHERE id = $1", [V1]);
     lue = (await a.client.get(API)).body;
