@@ -33,7 +33,7 @@ async function jouer(suffixe, complet) {
     await p.locator("[data-planche-menu-ouvrir]").click();
     await p.locator('[data-planche-menu-item="extensions"]').click();
     await p.locator('[data-planche-extensions] [data-planche-extension-interrupteur="dynamiques"]').click();
-    await p.waitForTimeout(600);
+    await p.locator('[data-planche-extensions] [data-planche-extension-interrupteur="dynamiques"][aria-checked="true"]').waitFor();
     await p.keyboard.press("Escape");
     await p.keyboard.press("Escape");
     const modele=()=>p.evaluate(()=>window.fadiPlanche.modele());

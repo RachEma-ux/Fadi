@@ -33,12 +33,7 @@ try{
     const req=rep.request();
     return ecriture(req)&&verifier(req.postDataJSON().modele);
   });
-  const attendreRepos=()=>new Promise((resoudre,rejeter)=>{
-    const net=()=>{p.off("requestfinished",terminee);p.off("requestfailed",terminee);clearTimeout(echeance);};
-    const terminee=()=>{if(requetes.size===0){net();resoudre();}};
-    const echeance=setTimeout(()=>{net();rejeter(new Error("Des écritures de la Planche restent en vol"));},15000);
-    p.on("requestfinished",terminee);p.on("requestfailed",terminee);terminee();
-  });
+  await p.exposeFunction("f18EnvoisPlancheEnVol",()=>requetes.size);
   const accuse=async rep=>{
     assert(rep.ok(),`${rep.status()} ${await rep.text()}`);
     await rep.finished();
@@ -112,7 +107,7 @@ try{
 
   // Les deux révisions ont été acquittées par des PUT distincts. Ne pas recharger un brouillon en cours de sauvegarde.
   await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({state:"attached"});
-  await attendreRepos();
+  await p.waitForFunction(async()=>await window.f18EnvoisPlancheEnVol()===0);
   const lu=await ctx.request.get(urlPlanche);
   assert(lu.ok(),`${lu.status()} ${await lu.text()}`);
   const serveur=await lu.json();
@@ -124,6 +119,27 @@ try{
   await p.waitForFunction(({occurrence,definition})=>window.fadiPlanche?.modele().racine.occurrences[occurrence]?.definition===definition,
     {occurrence:f.source,definition:cle});
   assert.deepEqual(garder(await modele()),attendu,"La Planche rechargée correspond à la pose acquittée");
+  // Écarter aussi un succès qui ne relirait que le brouillon IndexedDB du premier contexte.
+  const vierge=await navigateur.newContext({storageState:await ctx.storageState(),viewport:{width:1920,height:960},locale:"fr-CH"});
+  try {
+    const autre=await vierge.newPage();
+    autre.on("pageerror",e=>erreurs.push(e.message));
+    await autre.goto(`${base}/sandbox`);
+    await autre.waitForFunction(()=>!!window.fadiPlanche);
+    await autre.locator("[data-planche-menu-ouvrir]").click();
+    await autre.locator("[data-planche-menu-item='ouvrir']").click();
+    const [relecture]=await Promise.all([
+      autre.waitForResponse(rep=>rep.url()===urlPlanche&&rep.request().method()==="GET"&&rep.ok()),
+      autre.locator(`[data-planche-ouvrir-compte='${id}']`).click(),
+    ]);
+    const compte=await relecture.json();
+    assert.equal(compte.incarnation,serveur.incarnation);
+    assert.equal(compte.version,serveur.version);
+    assert.deepEqual(compte.modele,attendu);
+    await autre.waitForFunction(({occurrence,definition})=>window.fadiPlanche?.modele().racine.occurrences[occurrence]?.definition===definition,
+      {occurrence:f.source,definition:cle});
+    assert.deepEqual(garder(await autre.evaluate(()=>window.fadiPlanche.modele())),attendu,"Relecture réelle dans un autre contexte sans brouillon");
+  } finally {await vierge.close();}
   assert.deepEqual(erreurs,[]);
-  console.log(`F18.4 relecture : même pose et même occurrence sœur après reload, version serveur ${serveur.version} acquittée et repos vérifié.`);
+  console.log(`F18.4 relecture : même pose et même occurrence sœur après reload et lecture serveur sans brouillon, version serveur ${serveur.version} acquittée et repos vérifié.`);
 }finally{await navigateur.close();}

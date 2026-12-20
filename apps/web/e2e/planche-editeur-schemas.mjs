@@ -1,5 +1,7 @@
 /** F18.6b : graphe natif, aperçu sans écriture, refus, enregistrement et usage téléphone. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { mkdirSync,readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -18,18 +20,18 @@ try{
   await p.waitForURL(/\/(accueil|projets)$/);
   const r=await ctx.request.put(`${base}/sandbox/planches/${id}`,{data:{nom:"Éditeur de schémas",modele:fixture.modele,versionBase:0,operations:[]}});
   assert(r.ok(),`${r.status()} ${await r.text()}`);
-  async function ouvrir(){
+  async function ouvrir(plancheId=id,occurrence=fixture.source){
     await p.goto(`${base}/sandbox`);
     await p.waitForFunction(()=>!!window.fadiPlanche);
     await p.locator("[data-planche-menu-ouvrir]").click();
     await p.locator("[data-planche-menu-item='ouvrir']").click();
     // Une Planche déjà ouverte dans ce navigateur est listée localement, plus sous le compte.
-    await p.locator(`[data-planche-ouvrir-compte='${id}']`).or(p.locator(`[data-planche-ouvrir='${id}']`)).first().click();
-    await p.waitForFunction(x=>!!window.fadiPlanche?.modele().racine.occurrences[x],fixture.source);
+    await p.locator(`[data-planche-ouvrir-compte='${plancheId}']`).or(p.locator(`[data-planche-ouvrir='${plancheId}']`)).first().click();
+    await p.waitForFunction(x=>!!window.fadiPlanche?.modele().racine.occurrences[x],occurrence);
   }
   async function ouvrirSchemas(){
-    await p.locator('[data-planche-panneau-icone="scripts"]').click();
-    await p.locator("[data-planche-schema-onglet]").click();
+    if(!await p.locator("[data-planche-schema-onglet]").isVisible())await p.locator('[data-planche-panneau-icone="scripts"]').click();
+    if(!await p.locator("[data-planche-schemas]").isVisible())await p.locator("[data-planche-schema-onglet]").click();
     await p.locator("[data-planche-schemas]").waitFor();
   }
   await ouvrir();
@@ -80,6 +82,69 @@ try{
   assert.equal(await panneau.getByRole("button",{name:"Ajouter un nœud",exact:true}).count(),0);
   assert(await panneau.evaluate(e=>e.scrollWidth<=e.clientWidth+2),"Le panneau déborde sur téléphone");
   await p.screenshot({path:`${out}/telephone.png`});
+  // Les quatre mêmes schémas exacts que le témoin Node initialisent un dessin synthétique.
+  // Leurs modifications, les aperçus et la géométrie contrôlée ci-dessous passent par le vrai Worker Chromium.
+  const famille=JSON.parse(execFileSync(process.execPath,[
+    fileURLToPath(new URL("./planche-schema-parametrique.mjs",import.meta.url)),"--fixture-chromium",
+  ],{encoding:"utf8",maxBuffer:8*1024*1024}));
+  const parite=id+"-parite";
+  const chargee=await ctx.request.put(`${base}/sandbox/planches/${parite}`,{
+    data:{nom:"Schémas : quatre graphes",modele:famille,versionBase:0,operations:[]},
+  });
+  assert(chargee.ok(),`${chargee.status()} ${await chargee.text()}`);
+  await p.setViewportSize({width:1440,height:960});
+  await ouvrir(parite,famille.annotations.schemasParametriques.poteaux.groupe);
+  await ouvrirSchemas();
+  const choisir=panneau.getByRole("combobox",{name:"Choisir un schéma",exact:true});
+  const sommets=(m,groupe)=>{
+    const occurrence=m.racine.occurrences[groupe];
+    assert(occurrence,"Le groupe produit doit être présent");
+    return Object.values(m.definitions[occurrence.definition].contenu.sommets).map(s=>s.position);
+  };
+  const max=(points,axe)=>Math.max(...points.map(s=>s[axe]));
+  const cas=[
+    {cle:"poteaux",parametre:"pas",valeur:2.5,axe:"x",attendu:7.75},
+    {cle:"escalier",parametre:"giron",valeur:0.4,axe:"x",attendu:2},
+    {cle:"helice",parametre:"rise",valeur:0.2,axe:"z",attendu:2.24},
+    {cle:"spirale",parametre:"rise",valeur:0.2,axe:"x",attendu:2.8112812921},
+  ];
+  for(const {cle,parametre,valeur,axe,attendu} of cas){
+    const avant=await modele(), pasAvant=await pas();
+    const groupe=avant.annotations.schemasParametriques[cle].groupe;
+    const avantPoints=sommets(avant,groupe);
+    await choisir.selectOption(cle);
+    await noeud.selectOption(parametre);
+    const worker=p.waitForEvent("worker",w=>w.url().includes("scripts-planche"));
+    await panneau.locator('input[inputmode="decimal"]').first().fill(String(valeur));
+    await worker;
+    await panneau.and(p.locator('[data-planche-schema-apercu="pret"]')).waitFor();
+    assert.deepEqual(await modele(),avant,`${cle} : aperçu non destructif`);
+    assert.equal(await pas(),pasAvant);
+    await appliquer.click();
+    await p.waitForFunction(({cle,parametre,valeur})=>window.fadiPlanche.modele().annotations
+      ?.schemasParametriques?.[cle]?.schema.noeuds.some(n=>n.id===parametre&&n.valeur===valeur),{cle,parametre,valeur});
+    const apres=await modele(), points=sommets(apres,groupe);
+    assert.equal(await pas(),pasAvant+1,`${cle} : un seul pas`);
+    assert.equal(apres.annotations.schemasParametriques[cle].groupe,groupe);
+    assert.deepEqual(Object.keys(apres.racine.occurrences).sort(),Object.keys(avant.racine.occurrences).sort());
+    assert.deepEqual(apres.racine.faces,avant.racine.faces);
+    assert.notDeepEqual(points,avantPoints);
+    assert(Math.abs(max(points,axe)-attendu)<1e-6,`${cle} : ${axe} max=${max(points,axe)}, attendu ${attendu}`);
+    for(const autre of Object.values(avant.annotations.schemasParametriques).filter(x=>x.groupe!==groupe)){
+      assert.deepEqual(sommets(apres,autre.groupe),sommets(avant,autre.groupe),`${cle} a modifié ${autre.schema.id}`);
+    }
+    await p.screenshot({path:`${out}/parite-${cle}.png`});
+    console.log(`F18.6b ${cle} : Worker Chromium, ${axe} max=${max(points,axe)}, un pas, groupe et trois voisins conservés`);
+  }
+  const finale=await modele();
+  await p.waitForFunction(async ({parite,cas})=>{
+    const r=await fetch(`/sandbox/planches/${parite}`);if(!r.ok)return false;
+    const {modele}=await r.json();
+    return cas.every(({cle,parametre,valeur})=>modele?.annotations?.schemasParametriques
+      ?.[cle]?.schema.noeuds.some(n=>n.id===parametre&&n.valeur===valeur));
+  },{parite,cas});
+  await ouvrir(parite,famille.annotations.schemasParametriques.poteaux.groupe);
+  assert.deepEqual((await modele()).annotations.schemasParametriques,finale.annotations.schemasParametriques);
   assert.deepEqual(erreurs,[]);
   console.log("F18.6b : vrai Worker, schéma borné, refus sans mutation, pose en un pas, réouverture et téléphone.");
 }finally{await navigateur.close();}

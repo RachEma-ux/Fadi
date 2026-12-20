@@ -12,6 +12,7 @@ const fichierWorker=join(racine,"apps/web/src/modules/sandbox/planche/scripts-pl
 const fichierClient=join(racine,"apps/web/src/modules/sandbox/planche/schema-parametrique-execution.ts");
 const exemples=join(racine,"packages/sandbox-planche-model/src/__fixtures__/schema-parametrique.ts");
 const worker=join(tmp,"worker.mjs"),jeu=join(tmp,"jeu.mjs");
+const fixtureChromium=process.argv.includes("--fixture-chromium");
 const options={bundle:true,platform:"node",format:"esm",alias:{"@parcours/sandbox-planche-model":modele},logLevel:"error"};
 try{
   await build({...options,outfile:worker,stdin:{resolveDir:racine,contents:`
@@ -54,6 +55,7 @@ for(const s of exemplesSchemas){
 }
 const relue=lireModelePlanche(JSON.parse(JSON.stringify(m)));
 assert(relue); assert.equal(empreintePlanche(relue),empreintePlanche(m));
+if(${fixtureChromium}){console.log(JSON.stringify(relue));}else{
 const final=m, n=demarrages, s=exemplesSchemas[0];
 const boucle={...s,noeuds:s.noeuds.map(x=>x.id==="pas"?{id:"pas",type:"calcul",operation:"sinus",a:"pas"}:x)};
 assert.deepEqual(await lancer(m,boucle).issue,{ok:false,raison:"cycle"}); assert.equal(demarrages,n);
@@ -85,6 +87,7 @@ assert.equal(refus.raison,"execution");assert.equal(refus.controle.erreur.cle,"i
 assert.equal(Object.keys(m.racine.occurrences).length,0);
 console.log("F18.6b : vrai Worker ; lecture sélection sur instantané, géométrie de copie imbriquée et refus d’écriture du modèle d’origine.");
 console.log("F18.6a : Worker Scripts, 4 graphes synthétiques, relance sans doublon, relecture et delta, cycle, annulation et résultat périmé refusés.");
+}
 `}});
   await import(pathToFileURL(jeu).href);
 }finally{await rm(tmp,{recursive:true,force:true});}

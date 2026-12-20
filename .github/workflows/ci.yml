@@ -697,6 +697,36 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/atelier-nouveau.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 2, Disperser et Varier au hasard — graine, aperçu, espacement refusé, annulation en un pas, variante active (apps/web/e2e/planche-dispersion-variation.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-dispersion-variation node apps/web/e2e/planche-dispersion-variation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 3, Varier par une loi — loi saisie, image archivée, aperçu, un pas d'annulation (apps/web/e2e/planche-variation-loi.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-variation-loi node apps/web/e2e/planche-variation-loi.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 4, Ajuster à la face — LenX et LenY sur une face inclinée, écart entre deux faces parallèles, options bornées au curseur (apps/web/e2e/planche-ajuster-dynamique.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ajuster-dynamique node apps/web/e2e/planche-ajuster-dynamique.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 5, Formules aidées — saisie native, graphe des dépendances, refus expliqué, clavier et 412 px (apps/web/e2e/planche-formules-aidees.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-formules-aidees node apps/web/e2e/planche-formules-aidees.mjs 2>&1 | tee -a e2e.log
+      - name: Témoin F18 lot 6a, schémas paramétriques — vrai Worker Node (sans navigateur), quatre graphes (poteaux, escalier, hélice, spirale), réouverture et delta, relance sans doublon, cycle, annulation et résultat périmé refusés (apps/web/e2e/planche-schema-parametrique.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-schema-parametrique.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 6b, éditeur de schémas — nœuds et liens dans la vue, quatre graphes et vrai Worker Chromium, aperçu, relance sans doublon, refus expliqués, clavier et 412 px (apps/web/e2e/planche-editeur-schemas.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-editeur-schemas node apps/web/e2e/planche-editeur-schemas.mjs 2>&1 | tee -a e2e.log
       - name: Recette du repli WebGL2 sans adaptateur GPU — case WebGPU, contexte vivant, P.118 dessiné, retour WebGL2 (apps/web/e2e/moteur-3d-sans-gpu.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -2101,36 +2131,6 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 2, Disperser et Varier au hasard — graine, aperçu, espacement refusé, annulation en un pas, variante active (apps/web/e2e/planche-dispersion-variation.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          OUT=atelier-captures/planche-dispersion-variation node apps/web/e2e/planche-dispersion-variation.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 3, Varier par une loi — loi saisie, image archivée, aperçu, un pas d'annulation (apps/web/e2e/planche-variation-loi.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          OUT=atelier-captures/planche-variation-loi node apps/web/e2e/planche-variation-loi.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 4, Ajuster à la face — LenX et LenY sur une face inclinée, écart entre deux faces parallèles, options bornées au curseur (apps/web/e2e/planche-ajuster-dynamique.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          OUT=atelier-captures/planche-ajuster-dynamique node apps/web/e2e/planche-ajuster-dynamique.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 5, Formules aidées — saisie native, graphe des dépendances, refus expliqué, clavier et 412 px (apps/web/e2e/planche-formules-aidees.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          OUT=atelier-captures/planche-formules-aidees node apps/web/e2e/planche-formules-aidees.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 6a, schémas paramétriques — vrai Worker Scripts, quatre graphes (poteaux, escalier, hélice, spirale), réouverture et delta, relance sans doublon, cycle, annulation et résultat périmé refusés (apps/web/e2e/planche-schema-parametrique.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          node apps/web/e2e/planche-schema-parametrique.mjs 2>&1 | tee -a e2e.log
-      - name: Recette F18 lot 6b, éditeur de schémas — nœuds et liens dans la vue, aperçu, relance sans doublon, refus expliqués, clavier et 412 px (apps/web/e2e/planche-editeur-schemas.mjs)
-        if: ${{ matrix.shard == 'p2' }}
-        run: |
-          set -o pipefail
-          OUT=atelier-captures/planche-editeur-schemas node apps/web/e2e/planche-editeur-schemas.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |
