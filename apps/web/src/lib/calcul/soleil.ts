@@ -131,7 +131,9 @@ export function creerCalculSoleil(noyau: NoyauSoleil, instants: InstantsSolaires
     const courses = resultat.courses.filter(c =>
       !indisponibles.some(d => d.instant.mois === c.mois && d.instant.jour === c.jour));
     if (!courses.length) {
-      const cause = indisponibles.find(d => d.instant.mois === mois && d.instant.jour === jour)!;
+      // Course vide sans diagnostic pour le jour demandé : le premier jour
+      // irrésolu porte l’état, jamais un objet sans `etat`.
+      const cause = indisponibles.find(d => d.instant.mois === mois && d.instant.jour === jour) ?? indisponibles[0]!;
       return { ...cause, indisponibles };
     }
     return mesure({ ...resultat, courses, indisponibles });
