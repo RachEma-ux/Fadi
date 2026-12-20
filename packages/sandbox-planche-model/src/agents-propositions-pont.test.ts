@@ -62,3 +62,18 @@ describe("file des propositions explicites",()=>{
     r2.fermer("perimee");expect(a.statut(k,q.id)).toBe("indisponible");
   });
 });
+
+it("libère le cinquième dépôt avant tout appel MCP même si le détenteur revient après la clôture",()=>{
+  let n=0;
+  const file=creerFilePropositionsAgents({maintenant:()=>0,id:()=>String(++n),programmer:()=>{}});
+  for(let i=0;i<4;i++){
+    const {id}=file.ajouter(data)!;
+    const a=file.reserver(k.compte,k.planche,id,data.empreinte)!;
+    file.cloreFraction(k.compte,k.planche,id,"autre");
+    expect(a.courante()).toBe(true);
+    file.cloreFraction(k.compte,k.planche,id,data.empreinte);
+    expect(a.courante()).toBe(false);
+    a.fermer("attente");
+  }
+  expect(file.ajouter(data)?.id).toBe("5");
+});

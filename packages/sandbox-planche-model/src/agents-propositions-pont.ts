@@ -62,6 +62,14 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
     revoquer(compte:string,jeton:string){
       for(const e of demandes.values())if(e.d.compte===compte&&e.d.jeton===jeton&&e.v==="attente")e.v="refusee";
     },
+    // Uniquement après confirmation durable. Une autre requête peut détenir
+    // la réservation et attendre encore sa connexion au moment du COMMIT.
+    cloreFraction(compte:string,planche:string,id:string,empreinte:string){
+      const e=demandes.get(id);
+      if(!e||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return;
+      e.reservation=null;
+      demandes.delete(id);
+    },
     reserver(compte:string,planche:string,id:string,empreinte:string){
       nettoyer();const e=demandes.get(id);
       if(!e||(e.v!=="attente"&&e.v!=="indeterminee")||e.reservation||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return null;
@@ -75,9 +83,6 @@ export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>stri
         // appliquer, au lieu d'un « indisponible » sans appel (contre-revue #767).
         rouvrir:()=>{if(e.reservation===reservation&&e.v==="indeterminee"){e.v="attente";e.echeance=Math.max(e.echeance,o.maintenant()+DUREE_PROPOSITION_AGENT_MS);}},
         courante:()=>e.reservation===reservation&&e.v==="attente"&&o.maintenant()<e.echeance,
-        // Le statut terminal d’une fraction est durable en base. Il ne doit plus
-        // occuper une place dans la file globale, même avant l’expiration.
-        cloreFraction:()=>{if(e.reservation===reservation)demandes.delete(id);},
         fermer:(v:Exclude<VerdictPropositionAgent,"indisponible">)=>{
           if(e.reservation!==reservation)return;
           e.reservation=null;

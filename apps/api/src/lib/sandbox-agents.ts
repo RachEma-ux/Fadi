@@ -352,7 +352,7 @@ async function statutPropositionC5(cle:ClePropositionAgent,id:string){
   if(!f)return local;
   if(f.restants.length)return "attente";
   const verdict=await verdictFractionC5(pool,id);
-  propositionsAgents.reserver(cle.compte,cle.planche,id,f.empreinte)?.cloreFraction();
+  propositionsAgents.cloreFraction(cle.compte,cle.planche,id,f.empreinte);
   return verdict;
 }
 

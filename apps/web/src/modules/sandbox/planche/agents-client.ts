@@ -97,7 +97,7 @@ export const apiAgentsPlanche = {
     }
     // Même id et même intention. Ne jamais redonner l’ordre après perte de l’accusé.
     try{
-      const r=await appeler<PropositionAgentAppliquee>("/propositions/relire-selection",init);
+      const r=await appeler<PropositionAgentAppliquee|{verdictSeul:true;id:string;incarnation:string;version:number}>("/propositions/relire-selection",init);
       if(r)return r;
     }catch(e){
       if(e instanceof RefusAgents&&["perimee","portee"].includes(e.code))throw e;

@@ -587,7 +587,7 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
   }
   const decision="/sandbox/agents/propositions/decider-selection";
   it("conserve le reliquat après refus, bloque l’accord entier et réconcilie sans réécrire",async()=>{
-    const {a,ref,d,liste}=await preparer();
+    const {a,j,ref,d,liste}=await preparer();
     for(const indices of [[],[1,1],[-1]])await a.post(decision).send({...d,indices}).expect(400);
     await a.post(decision).send({...d,actions:[]}).expect(400);
     for(const indices of [[3],[0,1,2]])await a.post(decision).send({...d,indices}).expect(409);
@@ -602,6 +602,13 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
     expect(await liste()).toMatchObject([{fractionnee:true,version:2,ensembles:[{indice:0}]}]);
     await a.post(decision).send({...suite,decision:crypto.randomUUID(),version:2,indices:[0]}).expect(200);
     expect(await liste()).toEqual([]);
+    const relire="/sandbox/agents/propositions/relire-selection";
+    const ancien=(await a.post(relire).send(suite).expect(200)).body;
+    expect(ancien).toMatchObject({version:2,verdictSeul:true});
+    expect(ancien).not.toHaveProperty("modele");
+    await a.post(relire).send({...suite,indices:[0]}).expect(409);
+    await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
+    await a.post(relire).send(suite).expect(409);
   });
   it("ne poursuit pas une proposition après révocation ou depuis un autre compte",async()=>{
     const {a,j,d}=await preparer();
@@ -611,6 +618,31 @@ describe("F23 · décisions par indices de la proposition d’origine",()=>{
     await autre.post(decision).send(suite).expect(409);
     await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`).send({}).expect(200);
     await a.post(decision).send(suite).expect(409);
+  });
+  it("libère quatre clôtures concurrentes avant le cinquième dépôt sans consulter le statut MCP",async()=>{
+    const {a,j,lot,d,liste}=await preparer();
+    let courant=d;
+    for(let i=0;i<4;i++){
+      await a.post(decision).send({...courant,indices:[0,1]}).expect(200);
+      const fin={...courant,indices:[2],decision:crypto.randomUUID()};
+      let signal!:()=>void,liberer!:()=>void;
+      const reservee=new Promise<void>(resolve=>{signal=resolve;});
+      const attente=new Promise<void>(resolve=>{liberer=resolve;});
+      const espion=vi.spyOn(connexionAcceptation,"ouvrir").mockImplementationOnce(async()=>{
+        signal();await attente;return pool.connect();
+      });
+      const retard=a.post(decision).send(fin).then(r=>r.status);
+      try{
+        await reservee;
+        const b=await a.post(decision).send({...fin,decision:crypto.randomUUID()}).expect(200);
+        expect(b.body).toMatchObject({restants:[],verdict:"refusee"});
+      }finally{liberer();espion.mockRestore();}
+      expect(await retard).toBe(409);
+      const suite=await outil(j.jeton,"planche_proposer",{plancheId:"maison",lot});
+      expect(suite.structuredContent.etat).toBe("attente");
+      const p=(await liste())[0];
+      courant={...d,decision:crypto.randomUUID(),id:p.id,empreinte:p.empreinte};
+    }
   });
   for(const mixte of [false,true])it("rend les quatre places et le verdict MCP de chaque clôture "+(mixte?"mixte":"refusée"),async()=>{
     const {a,j,lot,d,liste}=await preparer();

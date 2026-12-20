@@ -1,3 +1,4 @@
+import { ajouterCourbeControlee } from "./geometrie-libre.js";
 import { describe, expect, it } from "vitest";
 import { modifierAnnotations, classerSelection, ajouterRectangle, modeleVide, v3, lireDemandeProposition, empreintePlanche, simulerPropositionAgent } from "./index.js";
 import { ensemblesIndependantsC5, simulerSelectionC5 } from "./planche-c3-c5-selection.js";
@@ -41,4 +42,21 @@ it("refuse avant affichage la destination commune des deux faces balisées, mêm
   expect(entier.ok&&entier.bilan.effaces).toHaveLength(5);
   expect(ensemblesIndependantsC5(dessin,lot,tous)).toBeNull();
   for(const indices of [[0,1],[2],[0],[1]])expect(simulerSelectionC5(dessin,lot,tous,indices)).toBeNull();
+});
+
+it("garde indivisibles les deux extrémités qui effacent le même contrôle F03",()=>{
+  const dessin=ajouterCourbeControlee(modeleVide(),{type:"points",fermee:false,
+    points:[v3(0,0,0),v3(3,2,0),v3(6,0,0)]},12).modele;
+  const courbe=Object.values(dessin.racine.courbes)[0]!;
+  const actions=[courbe.aretes[0]!,courbe.aretes[11]!].map((id,i)=>({
+    action:"deplacer" as const,params:{elements:[id],vecteur:[0,0,i+1]}}));
+  const lot=lireDemandeProposition({...d,portee:{genre:"selection",ids:courbe.aretes},proposition:{...d.proposition,actions}})!;
+  expect(courbe.controle).toBeDefined();
+  expect(simulerPropositionAgent(dessin,1,lot).ok).toBe(true);
+  for(const [indice,action] of actions.entries()){
+    const seul=simulerPropositionAgent(dessin,1,{...lot,proposition:{...lot.proposition,actions:[action]}});
+    expect(seul.ok&&seul.modele.racine.courbes[courbe.id]!.controle).toBeUndefined();
+    expect(simulerSelectionC5(dessin,lot,[0,1],[indice])).toBeNull();
+  }
+  expect(ensemblesIndependantsC5(dessin,lot,[0,1])).toBeNull();
 });

@@ -97,7 +97,7 @@ for (const relire of [false,true]) {
       }
       await c.query("COMMIT");
       verdict=resultat.verdict;
-      if(!r&&verdict!=="attente")propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte)?.cloreFraction();
+      if(verdict!=="attente")propositionsAgents.cloreFraction(compte,d.planche,d.id,d.empreinte);
       res.json(resultat);
     } catch {
       await c?.query("ROLLBACK").catch(()=>undefined);
@@ -105,7 +105,7 @@ for (const relire of [false,true]) {
       res.status(503).json({error:"indeterminee"});
     } finally {
       c?.release();
-      if(verdict==="attente")r?.fermer("attente");else r?.cloreFraction();
+      r?.fermer("attente");
     }
   });
 }

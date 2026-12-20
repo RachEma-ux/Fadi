@@ -984,7 +984,7 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { adoptionC5 } from "./planche-c3-c5-adoption";
-import { apiAgentsPlanche,RefusAgents,type ChoixC5,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
+import { apiAgentsPlanche,RefusAgents,type ChoixC5,type PropositionAgentAppliquee,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
 import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent,simulerSelectionC5 } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { lancerScriptProposeApresAccord } from "./agents-script-execution";
@@ -15616,7 +15616,21 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     return !suiviSessionRef.current&&!sessionUi&&!!p.ensembles?.length&&!!p.incarnation&&
       edition.genre==="enregistre"&&edition.incarnation===p.incarnation&&edition.version===p.version&&!verifierPropositionAgent(p);
   };
-  const appliquerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5):Promise<"perimee"|"portee"|"indisponible"|"indeterminee"|null>=>{
+  // La relecture porte sur l’ordre d’origine. Les contrôles du dessin local
+  // conditionnent seulement son adoption, jamais la consultation du verdict.
+  const appliquerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5)=>{
+    if(!selection?.relire)return executerPropositionAgent(p,selection);
+    const id=indexRef.current.courante;
+    try{
+      const lu=await apiAgentsPlanche.deciderSelection(id,p,selection);
+      if(lu.id!==id||!p.incarnation||lu.incarnation!==p.incarnation)return "indisponible" as const;
+      if(selection.choix==="refuser")return null;
+      if("verdictSeul" in lu||indexRef.current.courante!==id)return "conservee" as const;
+      const refus=await executerPropositionAgent(p,selection,lu);
+      return refus?"conservee" as const:null;
+    }catch{return "indeterminee" as const;}
+  };
+  const executerPropositionAgent=async(p:PropositionAgentLue,selection?:ChoixC5,relue?:PropositionAgentAppliquee):Promise<"perimee"|"portee"|"indisponible"|"indeterminee"|"conservee"|null>=>{
     const refuse=verifierPropositionAgent(p);if(refuse)return refuse;
     const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
     const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
@@ -15645,9 +15659,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if(suivi.versions[id]!==version||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
     try{
       if(selection&&!selectionDisponible(p))return "perimee";
-      const r=selection?await apiAgentsPlanche.deciderSelection(id,p,selection):await apiAgentsPlanche.accepterProposition(id,p,resultatScript);
+      const r=relue??(selection?await apiAgentsPlanche.deciderSelection(id,p,selection):await apiAgentsPlanche.accepterProposition(id,p,resultatScript));
       if(selection&&(r.incarnation!==p.incarnation||r.id!==id))return "perimee";
       if(selection?.choix==="refuser")return null;
+      if("verdictSeul" in r)return "conservee";
       const compatible=()=>!selection||adoptionC5(editionAgentsRef.current,version,p.incarnation,r);
       if(selection&&((await lireSuivi()).versions[id]!==version||!compatible()))return "perimee";
       if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.

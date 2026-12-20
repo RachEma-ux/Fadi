@@ -46,7 +46,7 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
        AND $4::timestamptz>clock_timestamp() FOR SHARE OF j,u`, [compte,d.planche,jeton,expiration])).rows.length > 0;
   if (!await actif()) return echec("indisponible");
   const m = lireModelePlanche(p.modele);
-  if (!m || empreintePlanche(m) !== source.base || p.version !== (f?.version ?? demande.versionBase)) return echec("perimee");
+  const conforme = m && empreintePlanche(m) === source.base && p.version === (f?.version ?? demande.versionBase);
   const resultat = async (modele: typeof m, restants: number[]) => {
     const verdict = restants.length ? "attente" as const : await verdictFractionC5(c,d.id);
     return {
@@ -56,14 +56,22 @@ export async function deciderC5(c: Db, compte: string, d: Decision, r: Reservati
   };
   if (relire) {
     if (!f) return echec("indisponible");
-    const trouve = await c.query(
-      `SELECT 1 FROM sandbox_agents_decisions j WHERE proposition=$1 AND decision=$2 AND choix=$3
-       AND avant=$4 AND apres=$5 AND sortie=$6 AND restants=$7::int[]
+    // Un autre enregistrement peut avoir suivi la décision. Son verdict reste
+    // consultable sous les mêmes droits, sans restituer le dessin plus récent.
+    const trouve = (await c.query<{apres:number;sortie:string;dernier:boolean}>(
+      `SELECT apres,sortie,restants=$5::int[] AS dernier FROM sandbox_agents_decisions j
+       WHERE proposition=$1 AND decision=$2 AND choix=$3 AND avant=$4
        AND ARRAY(SELECT indice FROM sandbox_agents_actions_decidees a WHERE a.proposition=j.proposition
-         AND a.decision=j.decision ORDER BY indice)=$8::int[]`,
-      [d.id,d.decision,d.choix,d.version,p.version,f.base,f.restants,[...d.indices].sort((a,b)=>a-b)]);
-    return trouve.rows.length ? resultat(m,f.restants) : echec("indisponible");
+         AND a.decision=j.decision ORDER BY indice)=$6::int[]`,
+      [d.id,d.decision,d.choix,d.version,f.restants,[...d.indices].sort((a,b)=>a-b)])).rows[0];
+    if(!trouve)return echec("indisponible");
+    if(!m||!conforme||!trouve.dernier||trouve.apres!==p.version||trouve.sortie!==f.base){
+      const verdict=f.restants.length?"attente" as const:await verdictFractionC5(c,d.id);
+      return {ok:true as const,verdict,verdictSeul:true as const,id:d.planche,incarnation:p.incarnation,version:trouve.apres};
+    }
+    return resultat(m,f.restants);
   }
+  if (!m || !conforme) return echec("perimee");
   if (p.version !== d.version) return echec("perimee");
   if ((await c.query("SELECT 1 FROM sandbox_agents_propositions_acceptees WHERE id=$1 UNION ALL SELECT 1 FROM sandbox_agents_decisions WHERE proposition=$1 AND decision=$2",[d.id,d.decision])).rows.length)
     return echec("doublon");

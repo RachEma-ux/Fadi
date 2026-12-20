@@ -10,7 +10,7 @@ export interface PropsPropositionsAgents {
   readonly verifier:(p:PropositionAgentLue)=>Refus|null;
   readonly surbrillance:(p:PropositionAgentLue|null,element?:string)=>void;
   readonly selectionDisponible?:(p:PropositionAgentLue)=>boolean;
-  readonly appliquer:(p:PropositionAgentLue,selection?:ChoixC5)=>Promise<Refus|null>;
+  readonly appliquer:(p:PropositionAgentLue,selection?:ChoixC5)=>Promise<Refus|"conservee"|null>;
   readonly rejouer:(p:JournalPropositionAgent)=>Promise<boolean>;
   /** Issue indéterminée : vérifie seulement si l'acceptation précédente a été appliquée (contre-revue #767). */
   readonly reconcilier:(p:PropositionAgentLue)=>Promise<"appliquee"|"conservee"|"absente"|Refus>;

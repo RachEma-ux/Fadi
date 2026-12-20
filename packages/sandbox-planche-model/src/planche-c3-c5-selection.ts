@@ -12,6 +12,10 @@ export function ensemblesIndependantsC5(m: Modele, d: DemandePropositionAgent, r
   const nombre = 2 ** restants.length;
   if (nombre * restants.length > MAX_TRAVAIL_PROPOSITION) return null;
   const debut = performance.now();
+  // Le bilan F23 ne recense pas les courbes. Deux arêtes éloignées peuvent
+  // chacune effacer le même contrôle F03. Garder ces propositions entières.
+  const courbes = JSON.stringify(m.racine.courbes);
+  const changeCourbes = (modele:Modele) => JSON.stringify(modele.racine.courbes) !== courbes;
   const touches = new Set<string>();
   const ensembles: { indice: number; elements: string[] }[] = [];
   for (const indice of restants) {
@@ -21,7 +25,7 @@ export function ensemblesIndependantsC5(m: Modele, d: DemandePropositionAgent, r
     const elements = Array.isArray(brut) ? brut : [brut];
     if (!elements.length || !elements.every(x => typeof x === "string" && /^[a-z][a-z0-9-]*$/i.test(x))) return null;
     const r = simulerPropositionAgent(m, d.versionBase, extraire(d, [indice]));
-    if (performance.now() - debut > MAX_DUREE_SIMULATION_PROPOSITION_MS || !r.ok || r.bilan.crees.length || r.bilan.effaces.length) return null;
+    if (performance.now() - debut > MAX_DUREE_SIMULATION_PROPOSITION_MS || !r.ok || changeCourbes(r.modele) || r.bilan.crees.length || r.bilan.effaces.length) return null;
     for (const id of new Set([...elements, ...r.bilan.modifies])) {
       if (touches.has(id)) return null;
       touches.add(id);
@@ -35,14 +39,14 @@ export function ensemblesIndependantsC5(m: Modele, d: DemandePropositionAgent, r
   for (let masque = nombre - 1; masque > 0; masque--) {
     const pris = restants.filter((_,i) => masque & (1 << i));
     const groupe = simulerPropositionAgent(m,d.versionBase,extraire(d,pris));
-    if (!groupe.ok || groupe.bilan.crees.length || groupe.bilan.effaces.length ||
+    if (!groupe.ok || changeCourbes(groupe.modele) || groupe.bilan.crees.length || groupe.bilan.effaces.length ||
         performance.now() - debut > MAX_DUREE_SIMULATION_PROPOSITION_MS) return null;
     empreintes.set(masque,empreintePlanche(groupe.modele));
     for (const [i,indice] of restants.entries()) {
       const suivant = masque | (1 << i);
       if (suivant === masque) continue;
       const r = simulerPropositionAgent(groupe.modele,d.versionBase,extraire(d,[indice]));
-      if (!r.ok || r.bilan.crees.length || r.bilan.effaces.length ||
+      if (!r.ok || changeCourbes(r.modele) || r.bilan.crees.length || r.bilan.effaces.length ||
           empreintePlanche(r.modele) !== empreintes.get(suivant) ||
           performance.now() - debut > MAX_DUREE_SIMULATION_PROPOSITION_MS) return null;
     }
