@@ -23,7 +23,7 @@ const n = (v: StepValeur | undefined) => v?.t === "ref" ? v.n : undefined;
 const num = (v: StepValeur | undefined) => v?.t === "num" ? v.v : undefined;
 const liste = (v: StepValeur | undefined) => v?.t === "list" ? v.v : [];
 const positif = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v > 0;
-const concordeStep = (a: number | undefined, b: number) => positif(a) && a === Math.round(b * 1e9) / 1e9;
+const concordeStep = (a: number | undefined, b: number) => positif(a) && Math.abs(a - b) <= 1e-9;
 
 export function lecteurQualificationIfc(contenu: string, guid: (cle: string) => string) {
   const parGuid = new Map<string, StepEntite[]>();

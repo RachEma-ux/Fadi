@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modeleVide, type Occurrence } from "../modele.js";
 import { m, pt } from "../unites.js";
 import { exporterIfc, guidIfc, type OptionsExportIfc } from "./ifc.js";
-import { qualifierToitures, type SectionPoteauAttestee } from "./qualification-ifc.js";
+import { qualifierPoteaux, qualifierToitures, type SectionPoteauAttestee } from "./qualification-ifc.js";
 
 const options: OptionsExportIfc = {
   projet: { id: "qualif-temoin", code: "Q", nom: "Témoin synthétique" }, revision: 2, horodatage: "2026-12-20T00:00:00Z",
@@ -56,6 +56,18 @@ describe("Q08 · poteaux réellement attestés", () => {
       .toMatchObject({ sectionM2: null, volumeM3: null, motifs: ["section-non-attestee"] });
     expect(exporterPoteau(poteau(), [{ ...preuve, niveauId: "n2" }]).rapport.poteauxQualifies?.[0])
       .toMatchObject({ sectionM2: null, volumeM3: null, motifs: ["section-non-concordante"] });
+  });
+  it("concorde à 1e-9 près pour une cote STEP écrite avec plus de décimales, refuse au-delà", () => {
+    const etat = base();
+    etat.objets.poteau = poteau();
+    const { contenu } = exporterIfc(etat, { ...options, sectionsPoteauxAttestees: [preuve] });
+    const relire = (largeur: string) => {
+      const reecrit = contenu.replace(/(IFCRECTANGLEPROFILEDEF\(\.AREA\.,\$,#\d+,)0\.3,/, `$1${largeur},`);
+      expect(reecrit).not.toBe(contenu);
+      return qualifierPoteaux(etat, reecrit, options.projet.id, 2, (cle) => guidIfc(`${options.projet.id}|${cle}`), [preuve])[0];
+    };
+    expect(relire("0.30000000012345")).toMatchObject({ sectionM2: 0.12, volumeM3: 0.3, motifs: [] });
+    expect(relire("0.300001")).toMatchObject({ volumeM3: null, motifs: ["corps-ifc-non-concordant"] });
   });
 });
 
