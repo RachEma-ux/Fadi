@@ -14,7 +14,11 @@ import { creerControleurEnveloppe } from "./controle-enveloppe";
 
 type Mode = "reel" | "muet" | "plante";
 let mode: Mode = "reel";
-let numero = 0;
+/** Modules réels des travailleurs, importés par chemin littéral (contrôle des frontières). */
+const CHARGEURS: Record<string, () => Promise<unknown>> = {
+  "murs-scan.worker.ts": () => import("./murs-scan.worker"),
+  "enveloppe-planche.worker.ts": () => import("./enveloppe-planche.worker"),
+};
 const instances: FauxWorker[] = [];
 
 class FauxWorker extends EventTarget {
@@ -37,7 +41,12 @@ class FauxWorker extends EventTarget {
     const g = globalThis as { self?: unknown };
     const avant = g.self;
     g.self = this.portee;
-    try { await import(/* @vite-ignore */ `${url}?instance=${++numero}`); } finally { g.self = avant; }
+    const nom = url.slice(url.lastIndexOf("/") + 1);
+    const charger = CHARGEURS[nom];
+    if (!charger) throw new Error(`travailleur inconnu : ${nom}`);
+    // Module réévalué pour chaque instance : sa portée `self` est celle de ce faux Worker.
+    vi.resetModules();
+    try { await charger(); } finally { g.self = avant; }
   }
 
   private rendre(m: unknown): void {
