@@ -167,3 +167,49 @@ describe("IFC LOD-6 · noyau d’ascenseur et trémies natives", () => {
     }
   });
 });
+
+describe("Q06 · qualification des relations sur l’état relu", () => {
+  it("qualifie l'unique déclaration native après sérialisation, sans mutation ni nouveau volume", () => {
+    const etat = JSON.parse(JSON.stringify(avecNoyau(base()))) as ModeleAtelier;
+    const avant = empreinteDe(etat);
+    const { contenu, rapport } = exporterIfc(etat, options);
+    const ifc = lire(contenu);
+    expect(rapport.noyaux).toEqual({ etat: "qualifie", declares: 1, qualifies: 1, details: [
+      { noyauId: "noyau", etat: "qualifie", tremiesDeclarees: 1, tremiesLiees: 1, motifs: [] },
+    ] });
+    expect(ifc.type("IFCRELASSIGNSTOPRODUCT")).toHaveLength(1);
+    expect(ifc.type("IFCRELVOIDSELEMENT")).toHaveLength(1);
+    expect(ifc.volumeDalle()).toBe(6.625);
+    expect(empreinteDe(etat)).toBe(avant);
+  });
+
+  it.each([
+    ["mur-sans-contact", (etat: ModeleAtelier) => {
+      const mur = etat.objets.mur as Occurrence<"mur">;
+      mur.params.a = pt(1.5, 1.7);
+      mur.params.b = pt(2.5, 1.7);
+    }],
+    ["reference-contour-perimee", (etat: ModeleAtelier) => {
+      const dalle = etat.objets.dalle as Occurrence<"dalle">;
+      dalle.params.trous[0] = rectangle(1.25, 1.25, 1.5, 1);
+    }],
+    ["dalle-hote-invalide", (etat: ModeleAtelier) => {
+      const noyau = etat.objets.noyau as Occurrence<"noyau:ascenseur">;
+      noyau.params.tremies[0]!.dalleId = "mur";
+    }],
+    ["traversee-incoherente", (etat: ModeleAtelier) => {
+      etat.objets.dalle!.niveauId = "haut";
+    }],
+  ] as const)("refuse %s en distinguant le motif, sans contexte ni vide inféré", (motif, preparer) => {
+    const etat = JSON.parse(JSON.stringify(avecNoyau(base()))) as ModeleAtelier;
+    preparer(etat);
+    const avant = empreinteDe(etat);
+    const { rapport, contenu } = exporterIfc(etat, options);
+    expect(rapport.noyaux?.details[0]).toMatchObject({
+      etat: "non-evalue", tremiesLiees: 0, motifs: expect.arrayContaining([motif]),
+    });
+    expect(lire(contenu).type("IFCRELASSIGNSTOPRODUCT")).toHaveLength(0);
+    expect(lire(contenu).type("IFCRELVOIDSELEMENT")).toHaveLength(0);
+    expect(empreinteDe(etat)).toBe(avant);
+  });
+});

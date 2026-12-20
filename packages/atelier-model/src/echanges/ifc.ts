@@ -20,7 +20,7 @@ import { altimetrieDu } from "../commandes/altimetrie.js";
 import { aireNette, facesMur, flecheCorde, hoteOuverture, intersectionSegments, normalise, perp, pointDansPolygone, projectionSurSegment, pointsPolyligne, pointsRenflement, sub, type Vec } from "../geometrie.js";
 import { profilBaie } from "../cintres.js";
 import { etendueEspace } from "../espaces-volume.js";
-import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
+import { lireNoyauAscenseur, type MotifNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { anneauRetombee, etendueDalle } from "../dalles.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
@@ -137,6 +137,17 @@ export interface RapportEchange {
   remarques: string[];
   /** Références à réparer au moment de l'échange (cotes, contraintes). */
   aReparer: number;
+  /** Qualification de la déclaration native et de son export, jamais déduite d'une zone. */
+  noyaux?: RapportNoyauxIfc;
+}
+
+type MotifExportNoyau = MotifNoyauAscenseur | "membre-ifc-absent" | "ouverture-ifc-non-resolue";
+interface RapportNoyauxIfc {
+  etat: "qualifie" | "non-evalue";
+  motif?: "aucun-noyau-natif";
+  declares: number;
+  qualifies: number;
+  details: { noyauId: string; etat: "qualifie" | "non-evalue"; tremiesDeclarees: number; tremiesLiees: number; motifs: MotifExportNoyau[] }[];
 }
 
 export interface OptionsExportIfc {
@@ -348,11 +359,11 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     reservationsParHote.set(o.params.hoteId, listeHote);
   }
   type TremieIfc = ReturnType<typeof lireNoyauAscenseur>["tremies"][number] & { cle: string; reservationId?: string };
-  const noyaux = new Map<string, { membres: string[]; tremies: TremieIfc[]; evalue: boolean; nonEvalues: string[] }>();
+  const noyaux = new Map<string, { membres: string[]; tremies: TremieIfc[]; evalue: boolean; nonEvalues: string[]; motifs: MotifNoyauAscenseur[] }>();
   const reservationsReference = new Set<string>();
   for (const o of objets) if (o.classe === "noyau:ascenseur") {
     const lecture = lireNoyauAscenseur(etat, o);
-    const l: NonNullable<ReturnType<typeof noyaux.get>> = { membres: [], tremies: [], evalue: lecture.evalue, nonEvalues: [] };
+    const l: NonNullable<ReturnType<typeof noyaux.get>> = { membres: [], tremies: [], evalue: lecture.evalue, nonEvalues: [], motifs: lecture.motifs };
     noyaux.set(o.id, l);
     if (!lecture.evalue || !lecture.gaine) continue;
     l.membres = [lecture.gaine.id, ...lecture.murs.map((m) => m.id)];
@@ -1052,6 +1063,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     else contenir(o.niveauId, id);
   }
 
+  const preuvesNoyaux: RapportNoyauxIfc["details"] = [];
   const ouverturesNoyaux = new Map<string, number>();
   for (const o of objets) if (o.classe === "noyau:ascenseur") {
     const l = noyaux.get(o.id)!;
@@ -1060,7 +1072,12 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
     produits.set(o.id, id);
     contenir(o.niveauId, id);
     identite(id, o);
+    const detail: RapportNoyauxIfc["details"][number] = {
+      noyauId: o.id, etat: "non-evalue", tremiesDeclarees: o.params.tremies.length, tremiesLiees: 0, motifs: [...l.motifs],
+    };
+    preuvesNoyaux.push(detail);
     if (!l.evalue || !membres.length || membres.some((m) => m === undefined)) {
+      if (l.evalue) detail.motifs.push("membre-ifc-absent");
       compter(o.classe, "IfcElementAssembly", "—", true, "Noyau d’ascenseur : liens non évalués, aucune relation de contexte écrite.");
       continue;
     }
@@ -1093,6 +1110,9 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       nombreTremies++;
     }
     s.ajouter(`IFCRELASSIGNSTOPRODUCT(${gid(`noyau|contexte|${o.id}`)},$,'Context',$,${liste([...relations])},$,${ref(id)})`);
+    detail.tremiesLiees = nombreTremies;
+    if (nonEvalues.length || nombreTremies !== detail.tremiesDeclarees) detail.motifs.push("ouverture-ifc-non-resolue");
+    else detail.etat = "qualifie";
     compter(o.classe, "IfcElementAssembly", "— (Context)", true, "Noyau d’ascenseur : membres existants liés par IfcRelAssignsToProduct (Context), sans corps de machine ni changement de rattachement spatial.");
     remarques.add(`Noyau « ${o.params.nom ?? o.id} » : ${nombreTremies} trémie(s) liée(s) en Reference${nonEvalues.length ? ` ; coïncidence non évaluée pour : ${[...new Set(nonEvalues)].join(", ")}` : ""}.`);
   }
@@ -1279,6 +1299,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
   // Contrôle croisé annexe C (D-111) : une classe IFC déclarée différente de l'annexe C est nommée, jamais suivie.
   for (const x of controleClassesIfc(etat)) remarques.add(`${x.message}.`);
   const ordre = ["niveau", "mur", "porte", "fenetre", "ouverture", "dalle", "toiture", "escalier", "poteau", "piece", "espace", "noyau:ascenseur", "zone", "solide", "solide-exact", "assemblage", "piece-mecanique", "liaison", "trame", "poutre", "plaque", "assemblage-structurel", "soudure", "armature", "coulage", "assemblage-soude", "ossature", "element-bois", "panneau-clt", "assemblage-bois", "tole", "segment-reseau", "raccord-reseau", "vanne", "equipement-reseau", "support-reseau", "reseau-connexe", "plafond", "coque", "rampe", "echelle", "mur-rideau", "terrain", "reservation", "installation-chantier", "surface-libre", "garde-corps", "bloc-occurrence", "objet-importe", "cotation", "texte", "etiquette", "annotation-fabrication", "esquisse", "reference-plan", "nuage-de-points"];
+  const qualifies = preuvesNoyaux.filter((n) => n.etat === "qualifie").length;
   return {
     contenu,
     rapport: {
@@ -1287,6 +1308,11 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       classes: [...lignes.values()].sort((a, b) => ordre.indexOf(a.classe) - ordre.indexOf(b.classe)),
       remarques: [...remarques],
       aReparer,
+      noyaux: {
+        etat: preuvesNoyaux.length && qualifies === preuvesNoyaux.length ? "qualifie" : "non-evalue",
+        ...(!preuvesNoyaux.length ? { motif: "aucun-noyau-natif" as const } : {}),
+        declares: preuvesNoyaux.length, qualifies, details: preuvesNoyaux,
+      },
     },
   };
 }
