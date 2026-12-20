@@ -44,11 +44,30 @@ try{
     const erreurs=[],appels=[];
     page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
     await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
-    let contenu;
+    let contenu,piece,archive,droit=true,substitution=false;
+    const projet="/sandbox/planches/emissions/projets/projet";
+    const droits=()=>({verifier:true,approuver:true,publier:droit,exporter:true});
+    const actions=[];
     await page.route("**/*",route=>{
       const req=route.request(),path=new URL(req.url()).pathname;
       if(path==="/")return route.fulfill({contentType:"text/html",body:'<main></main><script type="module" src="/test.js"></script>'});
       if(path==="/test.js")return route.fulfill({contentType:"application/javascript",body:outputFiles[0].text});
+      if(path==="/projects")return route.fulfill({json:[{id:"projet",code:"A",name:"Essai",role:"proprietaire"}]});
+      if(path===projet&&req.method()==="GET")return route.fulfill({json:{droits:droits(),pieces:piece?[piece]:[]}});
+      if(path===projet&&req.method()==="POST"){
+        archive=req.postDataBuffer();
+        const d=JSON.parse(decodeURIComponent(req.headers()["x-fadi-emission"]));
+        piece={...d,id:"piece",nom:"Emission.zip",decisions:[]};
+        return route.fulfill({json:{id:piece.id}});
+      }
+      if(path===projet+"/piece/decisions"){
+        const d=req.postDataJSON();
+        actions.push(d);
+        if(!droits()[d.etape])return route.fulfill({status:403,json:{error:"droits"}});
+        piece.decisions.push({...d,auteur:"auteur",date:new Date().toISOString()});
+        return route.fulfill({json:{id:"piece"}});
+      }
+      if(path===projet+"/piece/archive")return route.fulfill({contentType:"application/zip",body:substitution?Buffer.from("autre"):archive});
       appels.push([req.method(),path]);
       if(path==="/sandbox/planches/p/jalons/j1")return route.fulfill({json:{contenu}});
       return route.fulfill({status:404,json:{}});
@@ -74,6 +93,35 @@ try{
     assert(await page.evaluate(()=>window.temoin.avant===window.temoin.actuel()&&window.sortie.texte.includes(window.temoin.empreinte)));
     assert.deepEqual(appels,[["GET","/sandbox/planches/p/jalons/j2"],["GET","/sandbox/planches/p/jalons/j1"]]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const publier=page.locator("[data-publier-jalon]");
+    assert(await publier.isDisabled());
+    await page.locator("[data-projet-emission]").selectOption("projet");
+    await page.locator("[data-partager-jalon]").click();
+    const commande=(fr,en)=>page.getByRole("button",{name:langue==="fr"?fr:en,exact:true});
+    await commande("Confirmer la vérification","Confirm verification").click();
+    assert(await publier.isDisabled());
+    await commande("Approuver la pièce","Approve file").click();
+    await page.locator("[data-publier-jalon]:enabled").waitFor();
+    assert.equal(createHash("sha256").update(archive).digest("hex"),r.sha256);
+    droit=false;
+    await publier.click();
+    await page.getByRole("alert").waitFor();
+    assert(await publier.isDisabled());
+    assert.equal(piece.decisions.length,2);
+    droit=true;
+    await commande("Actualiser les pièces","Refresh files").click();
+    await publier.click();
+    await page.locator('[data-etape="publier"] span').waitFor();
+    assert(await publier.isDisabled());
+    assert.deepEqual(actions.map(a=>a.etape),["verifier","approuver","publier","publier"]);
+    assert(actions.every(a=>a.sha256===r.sha256&&a.manifeste===r.manifeste&&a.accord===true));
+    const figer=commande("Télécharger la pièce figée","Download frozen file");
+    const [relue]=await Promise.all([page.waitForEvent("download"),figer.click()]);
+    assert.deepEqual(await readFile(await relue.path()),archive);
+    substitution=true;
+    await figer.click();
+    await page.getByRole("alert").filter({hasText:langue==="fr"?/empreintes/:/hashes/}).waitFor();
+    console.log(width,langue,"Décisions liées aux deux empreintes, droit retiré, relecture exacte et substitution refusée");
     await page.evaluate(()=>window.formats(["pdf"]));
     await bouton.waitFor({state:"detached"});
     assert.deepEqual(erreurs,[]);

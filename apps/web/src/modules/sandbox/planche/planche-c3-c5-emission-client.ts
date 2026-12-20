@@ -1,0 +1,37 @@
+import { sha256Hex, tailleArchiveC5Valide, type JeuJalonC5 } from "@parcours/sandbox-planche-model";
+import { requeteEmission } from "./planches-client";
+
+export type EtapeC5="verifier"|"approuver"|"publier";
+export interface PieceC5 {
+  id:string;planche:string;jalon:string;nom:string;indice:string;empreinte:string;sha256:string;manifeste:string;partage:string;
+  decisions:{etape:EtapeC5;accord:boolean;auteur:string;date:string}[];
+}
+export interface ListeC5 {
+  droits:Record<EtapeC5|"exporter",boolean>;
+  pieces:PieceC5[];
+}
+export type DepotC5=JeuJalonC5 & Pick<PieceC5,"planche"|"jalon"|"empreinte"|"indice"|"sha256"|"manifeste">;
+async function lire(projet:string,cible:Parameters<typeof requeteEmission>[1],corps?:unknown,archive?:Blob){
+  const r=await requeteEmission(projet,cible,{...(archive?{
+    method:"POST",headers:{"Content-Type":"application/zip","X-Fadi-Emission":encodeURIComponent(JSON.stringify(corps))},body:archive
+  }:corps===undefined?{}:{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corps)})});
+  if(!r.ok)throw Error((await r.json().catch(()=>null))?.error??"indisponible");
+  return r;
+}
+export const apiEmissionC5={
+  async liste(projet:string):Promise<ListeC5>{return (await lire(projet,null)).json();},
+  async partager(projet:string,d:DepotC5,archive:Blob):Promise<{id:string}>{
+    if(!tailleArchiveC5Valide(archive.size))throw Error("taille");
+    return (await lire(projet,null,d,archive)).json();
+  },
+  async decider(projet:string,p:PieceC5,etape:EtapeC5,accord:boolean){
+    await lire(projet,{piece:p.id,operation:"decisions"},{etape,accord,sha256:p.sha256,manifeste:p.manifeste});
+  },
+  async archive(projet:string,p:PieceC5){
+    const r=await lire(projet,{piece:p.id,operation:"archive"});
+    const octets=await r.arrayBuffer();
+    if(!tailleArchiveC5Valide(octets.byteLength)||sha256Hex(new Uint8Array(octets))!==p.sha256)throw Error("empreinte");
+    return new Blob([octets],{type:"application/zip"});
+  },
+};

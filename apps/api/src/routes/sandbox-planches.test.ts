@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { creerFeuille, poserRevision, preparerEmissionC5, ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -23,6 +23,64 @@ async function compte(email: string) {
 const dessin = (l = 4) => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(l, 0, 0), v3(0, 3, 0)).modele));
 
 describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
+
+  it("C5 conserve le jeu du jalon A et publie uniquement la pièce contrôlée puis approuvée", async () => {
+    const a=await compte("c5-emission@example.com");
+    const b=await compte("c5-exterieur@example.com");
+    const projet=(await a.post("/projects").send({code:"P.G4",name:"Émission"})).body.id;
+    const url="/sandbox/planches/emissions/projets/"+projet;
+    await request(app).get(url).expect(401);
+    await b.get(url).expect(404);
+    const f=creerFeuille(modeleVide(),{numero:"A101",nom:"Plan initial"});
+    if(!f.ok)throw Error();
+    const m=poserRevision(f.modele,{indice:"A",statut:"Partagé"}).modele;
+    const date="2026-12-20T09:10:00.000Z";
+    const j=poserJalon(registreVide(),m,{id:"j1",nom:"Premier",date});
+    const actuel=poserRevision(m,{indice:"B",statut:"Brouillon"}).modele;
+    await a.put("/sandbox/planches/p1").send({nom:"Plan",modele:actuel,versionBase:0,operations:[]});
+    await a.put("/sandbox/planches/p1/versions").send({infos:{altitudeRef:null},registre:registreCompte(j.registre)}).expect(200);
+    await a.put("/sandbox/planches/p1/jalons/j1").send({contenu:j.contenu}).expect(201);
+    const preparer=(jeu:string)=>{
+      const options={date,sorties:["pdf","dxf"],jeu,destinataire:"",schema:"IFC4",georef:false} as const;
+      const r=preparerEmissionC5(j.jalon,m,options);
+      if(!r.ok)throw Error(r.motif);
+      const preuves={manifeste:r.lot.empreinteManifeste,sha256:r.sha256};
+      return {preuves,archive:Buffer.from(r.lot.octets),demande:{...options,...preuves,planche:"p1",jalon:"j1",indice:"A",empreinte:j.jalon.empreinte}};
+    };
+    const {demande,preuves,archive}=preparer("Jeu");
+    const depot=(client:typeof a,infos:typeof demande,octets=archive)=>client.post(url)
+      .set("Content-Type","application/zip").set("X-Fadi-Emission",encodeURIComponent(JSON.stringify(infos))).send(octets);
+    await depot(a,demande,Buffer.alloc(5242881)).expect(413);
+    await depot(a,demande,Buffer.alloc(5242880)).expect(409);
+    await depot(a,{...demande,indice:"B"}).expect(409);
+    await depot(a,{...demande,sha256:"0".repeat(64)}).expect(409);
+    await depot(b,demande).expect(404);
+    const [x,y]=await Promise.all([depot(a,demande).expect(200),depot(a,demande).expect(200)]);
+    expect(x.body.id).toBe(y.body.id);
+    const piece=url+"/"+x.body.id;
+    const verifier={...preuves,etape:"verifier",accord:true};
+    const publier={...preuves,etape:"publier",accord:true};
+    const decisions=piece+"/decisions";
+    await a.post(decisions).send(publier).expect(409);
+    await a.post(decisions).send({...verifier,manifeste:"0".repeat(64)}).expect(409);
+    await Promise.all([a.post(decisions).send(verifier).expect(200),a.post(decisions).send(verifier).expect(200)]);
+    await a.post(decisions).send({...verifier,accord:false}).expect(409);
+    await a.post(decisions).send({...verifier,etape:"approuver"}).expect(200);
+    const autre=preparer("Deuxième jeu");
+    const second=url+"/"+(await depot(a,autre.demande,autre.archive).expect(200)).body.id+"/decisions";
+    await a.post(second).send(publier).expect(409);
+    await a.post(second).send({...verifier,...autre.preuves,accord:false}).expect(200);
+    await a.post(second).send({...publier,...autre.preuves}).expect(409);
+    await a.post(decisions).send(publier).expect(200);
+    await a.post(decisions).send(publier).expect(200);
+    const liste=(await a.get(url).expect(200)).body.pieces;
+    expect(liste).toHaveLength(2);
+    expect(liste.find((p:{id:string})=>p.id===x.body.id).decisions).toHaveLength(3);
+    await b.get(piece+"/archive").expect(404);
+    const lu=await a.get(piece+"/archive").buffer(true).parse((res,done)=>{const chunks:Buffer[]=[];res.on("data",(b:Buffer)=>chunks.push(b));res.on("end",()=>done(null,Buffer.concat(chunks)));}).expect(200);
+    expect(lu.body).toEqual(archive);
+  });
+
   it("exige un compte", async () => {
     expect((await request(app).get("/sandbox/planches")).status).toBe(401);
     expect((await request(app).put("/sandbox/planches/brouillon").send({ nom: "", modele: dessin(), versionBase: 0, operations: [] })).status).toBe(401);
