@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   selectionDuContexteStudio05,
@@ -98,7 +98,10 @@ function SelecteurFamille({
   );
 }
 
-export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
+export default function AnalyseSites({ onglet, retourAnalyseEconomique }: {
+  onglet: Onglet;
+  retourAnalyseEconomique?: ReactNode;
+}) {
   const [cadre, setCadre] = useState(initial),
     [form, setForm] = useState(initial);
   const [revision, setRevision] = useState(0),
@@ -655,6 +658,7 @@ export default function AnalyseSites({ onglet }: { onglet: Onglet }) {
             </article>
           </>
         )}
+        {retourAnalyseEconomique}
         <PersistanceEtude
           key={clePersistance}
           visible={onglet === "cadrer"}
