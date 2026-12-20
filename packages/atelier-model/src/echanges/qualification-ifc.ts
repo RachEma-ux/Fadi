@@ -1,5 +1,8 @@
 /** Qualification séparée de l'export historique : aucune géométrie ni cote n'est créée par cette lecture. */
-import type { ModeleAtelier } from "../modele.js";
+import type { ModeleAtelier, Occurrence } from "../modele.js";
+import { etendueEspace } from "../espaces-volume.js";
+import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, TOLERANCE_REDUCTEUR } from "../unites.js";
+import { airePlanQualifiee, memeEmpriseQualifiee } from "./contours-qualification.js";
 import { lireStep, type StepEntite, type StepValeur } from "../studio/import-ifc/step.js";
 
 export interface SectionPoteauAttestee {
@@ -124,4 +127,80 @@ export function qualifierPoteaux(
     } else r.volumeM3 = r.sectionM2 * h;
     return [r];
   }).sort((a, b) => a.objetId.localeCompare(b.objetId, "fr"));
+}
+
+export interface RapprochementEspacePiece {
+  niveauId: string | null;
+  code: string | null;
+  espacesIds: string[];
+  piecesIds: string[];
+  aireDeclareeM2: number | null;
+  aireNetteM2: number | null;
+  hauteurM: number | null;
+  volumeM3: number | null;
+  motifs: ("cle-absente" | "sans-correspondance" | "correspondance-ambigue" | "contour-non-qualifie"
+    | "aire-declaree-non-attestee" | "aire-divergente" | "emprise-divergente" | "hauteur-non-attestee" | "hauteur-divergente")[];
+}
+
+export interface EspacesPiecesQualifies {
+  espacesDeclares: number;
+  piecesDessinees: number;
+  rapprochements: RapprochementEspacePiece[];
+}
+
+const aireCompatible = (a: number, b: number) =>
+  Math.abs(a - b) <= Math.max(TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL * Math.max(a, b));
+
+/** Un compte de chaque côté, un seul métrage net par rapprochement univoque. */
+export function qualifierEspacesPieces(etat: ModeleAtelier): EspacesPiecesQualifies {
+  const result: EspacesPiecesQualifies = { espacesDeclares: 0, piecesDessinees: 0, rapprochements: [] };
+  type Groupe = { espaces: Occurrence<"espace">[]; pieces: Occurrence<"piece">[]; cleValide: boolean };
+  const groupes = new Map<string, Groupe>();
+  for (const o of Object.values(etat.objets)) {
+    if (o.classe !== "piece" && o.classe !== "espace") continue;
+    const cleValide = !!o.niveauId && !!etat.niveaux[o.niveauId] && !!o.params.code?.trim();
+    const cle = cleValide ? JSON.stringify([o.niveauId, o.params.code]) : JSON.stringify([o.classe, o.id, "sans-cle"]);
+    const g = groupes.get(cle) ?? { espaces: [], pieces: [], cleValide };
+    if (o.classe === "espace") { g.espaces.push(o); result.espacesDeclares++; }
+    else { g.pieces.push(o); result.piecesDessinees++; }
+    groupes.set(cle, g);
+  }
+  for (const [, g] of [...groupes].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const e = g.espaces[0], p = g.pieces[0], premier = e ?? p;
+    const declaration = g.espaces.length === 1 && e?.params.aireDeclaree?.unit === "m2" ? e.params.aireDeclaree.value : undefined;
+    const r: RapprochementEspacePiece = {
+      niveauId: premier?.niveauId ?? null, code: premier?.params.code ?? null,
+      espacesIds: g.espaces.map((x) => x.id).sort(), piecesIds: g.pieces.map((x) => x.id).sort(),
+      aireDeclareeM2: positif(declaration) ? declaration : null, aireNetteM2: null, hauteurM: null, volumeM3: null, motifs: [],
+    };
+    result.rapprochements.push(r);
+    if (!g.cleValide) r.motifs.push("cle-absente");
+    else if (g.espaces.length > 1 || g.pieces.length > 1) r.motifs.push("correspondance-ambigue");
+    else if (!e || !p) r.motifs.push("sans-correspondance");
+    else {
+      const plan = airePlanQualifiee([p.params]);
+      const espace = airePlanQualifiee(e.params.polygones);
+      if (plan.motif || espace.motif) r.motifs.push("contour-non-qualifie");
+      else if (!positif(declaration)) r.motifs.push("aire-declaree-non-attestee");
+      else if (!aireCompatible(plan.aireM2, declaration) || !aireCompatible(plan.aireM2, espace.aireM2)) r.motifs.push("aire-divergente");
+      else if (e.params.polygones.length !== 1 || !memeEmpriseQualifiee(p.params, e.params.polygones[0]!)) r.motifs.push("emprise-divergente");
+      else {
+        r.aireNetteM2 = plan.aireM2;
+        const etendue = (e.params.hauteur && e.params.hauteur.unit !== "m") || (e.params.hauteur && e.params.niveauHautId)
+          ? null : etendueEspace(etat, e);
+        const hEspace = etendue ? etendue[1] - etendue[0] : undefined;
+        const hPiece = p.params.hauteur?.unit === "m" ? p.params.hauteur.value : undefined;
+        if (((e.params.niveauHautId || e.params.hauteur) && !positif(hEspace)) || (p.params.hauteur && !positif(hPiece))) {
+          r.motifs.push("hauteur-non-attestee");
+        } else if (positif(hEspace) && positif(hPiece) && Math.abs(hEspace - hPiece) > TOLERANCE_REDUCTEUR) {
+          r.motifs.push("hauteur-divergente");
+        } else {
+          const h = hEspace ?? hPiece;
+          if (!positif(h) || !positif(h * plan.aireM2)) r.motifs.push("hauteur-non-attestee");
+          else { r.hauteurM = h; r.volumeM3 = h * plan.aireM2; }
+        }
+      }
+    }
+  }
+  return result;
 }

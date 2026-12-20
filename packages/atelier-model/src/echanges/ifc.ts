@@ -47,7 +47,7 @@ import { planches } from "../commandes/planches.js";
 import { maillagesPlanche } from "@parcours/planche-model";
 import type { Point2 } from "../unites.js";
 
-import { qualifierPoteaux, type PoteauQualifie, type SectionPoteauAttestee } from "./qualification-ifc.js";
+import { qualifierEspacesPieces, qualifierPoteaux, type EspacesPiecesQualifies, type PoteauQualifie, type SectionPoteauAttestee } from "./qualification-ifc.js";
 
 export const SCHEMA_IFC = "IFC4X3_ADD2";
 
@@ -141,6 +141,7 @@ export interface RapportEchange {
   aReparer: number;
   /** Qualification LOD, distincte de l’inventaire des représentations historiques. */
   poteauxQualifies?: PoteauQualifie[];
+  espacesPiecesQualifies?: EspacesPiecesQualifies;
 }
 
 export interface OptionsExportIfc {
@@ -1295,6 +1296,7 @@ export function exporterIfc(etat: ModeleAtelier, options: OptionsExportIfc): { c
       ...(objets.some((o) => o.classe === "poteau") ? { poteauxQualifies: qualifierPoteaux(
         etat, contenu, cleProjet, options.revision, (cle) => guidIfc(`${cleProjet}|${cle}`), options.sectionsPoteauxAttestees ?? [],
       ) } : {}),
+      ...(objets.some((o) => o.classe === "espace" || o.classe === "piece") ? { espacesPiecesQualifies: qualifierEspacesPieces(etat) } : {}),
     },
   };
 }

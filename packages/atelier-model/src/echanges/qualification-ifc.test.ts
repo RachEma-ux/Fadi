@@ -58,3 +58,56 @@ describe("Q08 · poteaux réellement attestés", () => {
       .toMatchObject({ sectionM2: null, volumeM3: null, motifs: ["section-non-concordante"] });
   });
 });
+
+const rectanglePlan = (x: number, y: number, u: number, v: number) => [pt(x, y), pt(x + u, y), pt(x + u, y + v), pt(x, y + v)];
+const contourPiece = rectanglePlan(0, 0, 5, 4);
+const videPiece = rectanglePlan(1, 1, 1, 1);
+const espace = (changer: Partial<Occurrence<"espace">["params"]> = {}): Occurrence<"espace"> => ({
+  id: "espace", classe: "espace", ...champs, params: { polygones: [{ contour: contourPiece, trous: [videPiece] }],
+    code: "P1", nom: "Espace", aireDeclaree: { value: 19, unit: "m2" }, categorie: null, notes: null, etiquette: null, ...changer },
+});
+const piece = (changer: Partial<Occurrence<"piece">["params"]> = {}): Occurrence<"piece"> => ({
+  id: "piece", classe: "piece", ...champs, params: { contour: contourPiece, trous: [videPiece],
+    code: "P1", nom: "Pièce", aireDeclaree: null, categorie: null, notes: null, etiquette: null, ...changer },
+});
+const exporterPieces = (...objets: (Occurrence<"espace"> | Occurrence<"piece">)[]) => {
+  const etat = base();
+  etat.objets = Object.fromEntries(objets.map((o) => [o.id, o]));
+  const source = JSON.stringify(etat);
+  const r = exporterIfc(etat, options).rapport.espacesPiecesQualifies;
+  expect(JSON.stringify(etat)).toBe(source);
+  return r;
+};
+
+describe("Q09 · deux populations, un seul métrage qualifié par couple", () => {
+  it("rapproche même code et niveau, soustrait le trou une fois et exige la hauteur propre", () => {
+    const r = exporterPieces(espace({ hauteur: m(2.5) }), piece({
+      contour: [...contourPiece].reverse(), trous: [[...videPiece].reverse()],
+    }));
+    expect(r).toEqual({ espacesDeclares: 1, piecesDessinees: 1, rapprochements: [{
+      espacesIds: ["espace"], piecesIds: ["piece"], niveauId: "n1", code: "P1",
+      aireDeclareeM2: 19, aireNetteM2: 19, hauteurM: 2.5, volumeM3: 47.5, motifs: [],
+    }] });
+    expect(exporterPieces(espace(), piece())?.rapprochements[0]).toMatchObject({
+      aireNetteM2: 19, hauteurM: null, volumeM3: null, motifs: ["hauteur-non-attestee"],
+    });
+  });
+
+  it("ne fusionne ni codes d'étages différents ni doublons du même code", () => {
+    const autreNiveau = exporterPieces(espace(), { ...piece(), niveauId: "n2" });
+    expect(autreNiveau?.rapprochements).toHaveLength(2);
+    expect(autreNiveau?.rapprochements.every((x) => x.aireNetteM2 === null && x.motifs.includes("sans-correspondance"))).toBe(true);
+    expect(exporterPieces(espace(), piece(), { ...piece(), id: "bis" })?.rapprochements[0]).toMatchObject({
+      aireNetteM2: null, volumeM3: null, motifs: ["correspondance-ambigue"],
+    });
+  });
+
+  it("refuse divergences d'aire, emprise déplacée à aire égale et anneau extérieur", () => {
+    expect(exporterPieces(espace({ aireDeclaree: { value: 25, unit: "m2" } }), piece())?.rapprochements[0])
+      .toMatchObject({ aireNetteM2: null, volumeM3: null, motifs: ["aire-divergente"] });
+    expect(exporterPieces(espace(), piece({ contour: rectanglePlan(10, 10, 5, 4), trous: [rectanglePlan(11, 11, 1, 1)] }))?.rapprochements[0])
+      .toMatchObject({ aireNetteM2: null, volumeM3: null, motifs: ["emprise-divergente"] });
+    expect(exporterPieces(espace(), piece({ trous: [rectanglePlan(4.5, 1, 1, 1)] }))?.rapprochements[0])
+      .toMatchObject({ aireNetteM2: null, volumeM3: null, motifs: ["contour-non-qualifie"] });
+  });
+});
