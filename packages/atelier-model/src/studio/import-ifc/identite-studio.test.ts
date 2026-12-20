@@ -399,3 +399,25 @@ it("mur rectangulaire tiers converti : ses clés dérivées sont réservées, le
   expect(relue.architecture?.filter(o => o.type === "wall")).toHaveLength(2);
   expect(relue.nonNatifs?.filter(o => o.origine.entite === "IfcWall") ?? []).toEqual([]);
 });
+
+it.each(["pset", "rel-pset"] as const)("mur rectangulaire sans axe converti : la baie native %s|wall|<id converti> reste native, GlobalId uniques (P1 contre-revue C #845)", (prefixe) => {
+  const id = "ifc-" + studioIfcGuid(META_IFC_Q11.key + "|m1");
+  const baie = prefixe + "|wall|" + id;
+  const base = validateStudioDocument(JSON.parse(JSON.stringify(temoinArchitectureQ11()).replaceAll("porte-p118", baie)));
+  const doc = applyStudioCommands(base, [{ toolId: "studio.architecture.mur", params: { id: "m1", type: "wall",
+    axis: [{ x: 1, y: 2 }, { x: 4, y: 6 }], thickness: 0.2, height: 2.5, base: 0.5, justification: "center" } }]);
+  // Mur tiers : corps seul, sans représentation Axis ni propriétés natives.
+  const lignes = exportStudioIfc(doc, META_IFC_Q11).split("\n");
+  const mur = [...lireStep(lignes.join("\n")).entites.values()].find(e => e.type === "IFCWALL" && e.attrs[0]?.t === "str" && e.attrs[0].v === studioIfcGuid(META_IFC_Q11.key + "|m1"))!;
+  const forme = mur.attrs[6]?.t === "ref" ? mur.attrs[6].n : -1;
+  const i = lignes.findIndex(l => l.startsWith("#" + forme + "="));
+  lignes[i] = lignes[i]!.replace(/\(#(\d+),#\d+\)\)/, "(#$1))");
+  const sansPset = lignes.filter(l => !(/IFCRELDEFINESBYPROPERTIES\(/.test(l) && new RegExp(`\\(#${mur.n}\\)`).test(l)));
+  const entree = sansPset.join("\n");
+  verifierGuidDuFichier(entree);
+  let copie = newStudioDocument("q11-c-p1");
+  for (const lot of lotsDeCommandes(lireIfcStudio(entree).commandes)) copie = applyStudioCommands(copie, lot);
+  expect(copie.architecture?.some(o => o.id === baie && o.type === "opening")).toBe(true);
+  expect(copie.architecture?.some(o => o.id === id + "-2" && o.type === "wall")).toBe(true);
+  verifierGuidDuFichier(exportStudioIfc(copie, META_IFC_Q11));
+});
