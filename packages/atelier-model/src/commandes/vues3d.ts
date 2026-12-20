@@ -8,6 +8,15 @@
 import type { Definition, ModeleAtelier } from "../modele.js";
 import { effetsVides, ErreurCommande, lire, type ContexteCommande, type Reducteur } from "./base.js";
 
+import { GUID_BCF, GUID_IFC_BCF, type BcfVueLiee, type BcfRevision } from "../echanges/bcf-provenance.js";
+
+export type SourceBcfAtelier = Extract<BcfRevision, { flux: "atelier" }> & { modele: string };
+export interface LiaisonVueBcf {
+  source?: SourceBcfAtelier;
+  objets: string[];
+  importee?: { sujet: string; vue: BcfVueLiee };
+}
+
 type Brut = Record<string, unknown>;
 
 export const CLASSE_VUE_3D = "vue-3d" as Definition["classe"];
@@ -31,6 +40,7 @@ export interface ParamsVue3D {
   positionCoupe: number;
   aretes: boolean;
   niveauId: string | null;
+  liaisonBcf?: LiaisonVueBcf;
   /** Boîte de coupe (D-090), bornes en fraction de l'étendue du bâtiment ; absente : aucune. */
   boiteCoupe?: { x0: number; x1: number; y0: number; y1: number };
   /** Annotations 3D (D-090) : un point du modèle (repère local, m) et un texte. */
@@ -60,6 +70,27 @@ export function lireParamsVue3D(etat: ModeleAtelier, p: Brut): ParamsVue3D {
   const niveauId = lire.chaineOuNull(p, "niveauId");
   if (niveauId && !etat.niveaux[niveauId]) throw new ErreurCommande("precondition", "niveauId", `niveau inconnu : ${niveauId}`);
   const sortie: ParamsVue3D = { nom, camera: { position, cible }, vue, presentation, coupeHorizontale, positionCoupe, aretes: lire.booleen(p, "aretes", true), niveauId };
+  const bcf = p["liaisonBcf"] as Brut | null | undefined;
+  if (bcf !== undefined && bcf !== null) {
+    const ref = bcf["source"] as Partial<SourceBcfAtelier> | undefined;
+    const ids = bcf["objets"];
+    const id = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+    if (!Array.isArray(ids) || ids.length > 500 || ids.some(x => !id(x))) throw new ErreurCommande("invalide", "liaisonBcf.objets", "Identités BCF invalides.");
+    if (ref !== undefined && (!ref || ref.flux !== "atelier" || !id(ref.projet) || !id(ref.modele) || !Number.isSafeInteger(ref.revision) || (ref.revision ?? -1) < 0))
+      throw new ErreurCommande("invalide", "liaisonBcf.source", "Révision BCF invalide.");
+    let imp = bcf["importee"] as LiaisonVueBcf["importee"] | undefined;
+    if (imp !== undefined) {
+      const c = imp?.vue?.camera;
+      if (!imp || typeof imp.sujet !== "string" || !GUID_BCF.test(imp.sujet) || typeof imp.vue?.guid !== "string" || !GUID_BCF.test(imp.vue.guid) || !Array.isArray(imp.vue.composants) || imp.vue.composants.length > 500
+        || imp.vue.composants.some(x => typeof x !== "string" || !GUID_IFC_BCF.test(x)) || !c || (c.type !== "orthogonale" && c.type !== "perspective")
+        || (c.type === "orthogonale" ? !Number.isFinite(c.echelle) || c.echelle <= 0 : !Number.isFinite(c.champ) || c.champ < 45 || c.champ > 60))
+        throw new ErreurCommande("invalide", "liaisonBcf.importee", "Vue BCF invalide.");
+      imp = { sujet: imp.sujet, vue: { guid: imp.vue.guid.toLowerCase(), composants: [...new Set(imp.vue.composants)], camera: { ...c,
+        position: point3(c.position, "liaisonBcf.position"), direction: point3(c.direction, "liaisonBcf.direction"), haut: point3(c.haut, "liaisonBcf.haut") } } };
+    }
+    sortie.liaisonBcf = { objets: [...new Set(ids as string[])], ...(ref ? { source: { flux: "atelier", projet: ref.projet!, modele: ref.modele!, revision: ref.revision! } } : {}),
+      ...(imp ? { importee: { sujet: imp.sujet.toLowerCase(), vue: imp.vue } } : {}) };
+  }
   const bc = p["boiteCoupe"] as Brut | null | undefined;
   if (bc !== undefined && bc !== null) {
     const f = (k: string) => {

@@ -48,7 +48,7 @@ try {
   await page.evaluate(() => localStorage.setItem("fadi.langue", "en"));
   await page.goto(`${BASE}/geodata/source`);
   await page.waitForFunction(() => document.documentElement.lang === "en");
-  await panneau.getByRole("heading", { name: "3 · Selected data", exact: true }).waitFor();
+  await panneau.getByRole("heading", { name: "Selected data", exact: true }).waitFor();
   await panneau.getByRole("group", { name: "Selection axes", exact: true }).waitFor();
   await panneau.getByText("The business-domain matrix is unavailable.", { exact: false }).waitFor();
   assert.deepEqual(erreurs, []);

@@ -160,16 +160,31 @@ await page.locator("[data-planche-lecteur-plan='3']").waitFor();
 // Effet rendu (revue Codex de #759) : la caméra réellement posée, relevée à chaque image pendant un geste.
 const cameraRendue = () => lecteur.getAttribute("data-planche-lecteur-camera");
 const progression = async () => Number(await lecteur.getAttribute("data-planche-lecteur-progression"));
-const relever = (ms) => page.evaluate((duree) => new Promise((fin) => {
-  const n = document.querySelector("[data-planche-lecteur]"), vues = [];
-  const t0 = performance.now();
-  const image = () => {
-    const c = n?.getAttribute("data-planche-lecteur-camera");
-    if (c && vues[vues.length - 1] !== c) vues.push(c);
-    if (performance.now() - t0 < duree) requestAnimationFrame(image); else fin(vues);
-  };
-  requestAnimationFrame(image);
-}), ms);
+// Franchissement de station (E-16, recette de nuit du 20.12 sur un processeur 2 × plus lent) : une fenêtre fixe de
+// 900 ms se refermait avant que la caméra ait bougé. Le relevé est ARMÉ avant le clic (observateur de mutations :
+// chaque écriture du témoin est notée) et lu quand l'état observable est atteint : plan voulu affiché, caméra partie
+// de sa position initiale, puis immobile depuis 600 ms (fin de l'interpolation ou du saut).
+const armerSaut = () => page.evaluate(() => {
+  const n = document.querySelector("[data-planche-lecteur]");
+  const vues = [n?.getAttribute("data-planche-lecteur-camera")];
+  const r = { vues, dernier: performance.now() };
+  r.o = new MutationObserver((l) => {
+    for (const m of l) {
+      const c = m.target.getAttribute("data-planche-lecteur-camera");
+      if (c && vues[vues.length - 1] !== c) { vues.push(c); r.dernier = performance.now(); }
+    }
+  });
+  r.o.observe(n, { attributes: true, attributeFilter: ["data-planche-lecteur-camera"] });
+  window.__sautLecteur = r;
+});
+const lireSaut = async (plan) => {
+  await page.waitForFunction((p) => {
+    const r = window.__sautLecteur;
+    return document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-plan") === p
+      && r.vues.length > 1 && performance.now() - r.dernier > 600;
+  }, plan, { timeout: 20000, polling: 50 }).catch(() => {}); // délai dépassé : le contrôle suivant le dit, relevé à l'appui
+  return page.evaluate(() => { const r = window.__sautLecteur; r.o.takeRecords(); r.o.disconnect(); return r.vues; });
+};
 await page.keyboard.press("Home");
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 await page.waitForFunction(() => Number(document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-progression")) === 0);
@@ -196,9 +211,9 @@ const dansLePlan = await page.evaluate(() => { const r = window.__releveLecteur;
 check("A6b réduit : petit défilement dans le plan 1, progression modifiée, cadrage rendu fixe (position et orientation)",
   (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && (await progression()) > progression1 && dansLePlan.length === 1 && dansLePlan[0] === camera1,
   `${progression1} → ${await progression()} ; ${JSON.stringify(dansLePlan)} / ${camera1}`);
-const sautReduit = relever(900);
+await armerSaut();
 await lecteur.locator("[data-planche-lecteur-suivant]").click();
-const vuesReduit = await sautReduit;
+const vuesReduit = await lireSaut("2");
 check("A6b réduit : franchissement de station en un seul saut, sans position intermédiaire",
   (await lecteur.getAttribute("data-planche-lecteur-plan")) === "2" && vuesReduit.length === 2 && vuesReduit[0] === camera1 && vuesReduit[1] !== camera1,
   JSON.stringify(vuesReduit));
@@ -207,9 +222,9 @@ await page.locator("[data-planche-lecteur-mouvement='standard']").waitFor();
 await page.keyboard.press("Home");
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 await page.waitForFunction((c) => document.querySelector("[data-planche-lecteur]")?.getAttribute("data-planche-lecteur-camera") === c, camera1);
-const sautStandard = relever(900);
+await armerSaut();
 await lecteur.locator("[data-planche-lecteur-suivant]").click();
-const vuesStandard = await sautStandard;
+const vuesStandard = await lireSaut("2");
 check("témoin sensible : sans préférence, le même franchissement passe par des positions interpolées", vuesStandard.length > 3, String(vuesStandard.length));
 await page.emulateMedia({ reducedMotion: "reduce" });
 await page.locator("[data-planche-lecteur-mouvement='reduit']").waitFor();
