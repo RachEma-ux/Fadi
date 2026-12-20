@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modeleVide, type Occurrence } from "../modele.js";
 import { m, pt } from "../unites.js";
 import { exporterIfc, guidIfc, type OptionsExportIfc } from "./ifc.js";
-import type { SectionPoteauAttestee } from "./qualification-ifc.js";
+import { qualifierToitures, type SectionPoteauAttestee } from "./qualification-ifc.js";
 
 const options: OptionsExportIfc = {
   projet: { id: "qualif-temoin", code: "Q", nom: "Témoin synthétique" }, revision: 2, horodatage: "2026-12-20T00:00:00Z",
@@ -109,5 +109,61 @@ describe("Q09 · deux populations, un seul métrage qualifié par couple", () =>
       .toMatchObject({ aireNetteM2: null, volumeM3: null, motifs: ["emprise-divergente"] });
     expect(exporterPieces(espace(), piece({ trous: [rectanglePlan(4.5, 1, 1, 1)] }))?.rapprochements[0])
       .toMatchObject({ aireNetteM2: null, volumeM3: null, motifs: ["contour-non-qualifie"] });
+  });
+});
+
+const toiture = (changer: Partial<Occurrence<"toiture">["params"]> = {}): Occurrence<"toiture"> => ({
+  id: "toiture", classe: "toiture", ...champs, params: { contour: contourPiece, trous: [videPiece], type: "plate",
+    epaisseur: m(0.2), pente: null, decalageBase: m(0), nom: "Toit témoin", ...changer },
+});
+
+describe("Q10 · relation IFC toit-plaque, aire nette unique", () => {
+  const exporterToit = (o: Occurrence<"toiture">) => {
+    const etat = base();
+    etat.objets[o.id] = o;
+    const source = JSON.stringify(etat);
+    const exporte = exporterIfc(etat, options);
+    expect(JSON.stringify(etat)).toBe(source);
+    return { etat, ...exporte };
+  };
+  const gid = (cle: string) => guidIfc(`${options.projet.id}|${cle}`);
+
+  it("conserve parent, plaque et anneau sous le même hôte sans créer de trémie", () => {
+    const { contenu, rapport } = exporterToit(toiture());
+    expect(rapport.toituresQualifiees).toHaveLength(1);
+    expect(rapport.toituresQualifiees?.[0]).toMatchObject({ etat: "qualifie", motif: null,
+      toitGlobalId: gid("toiture"), plaqueGlobalId: gid("pan|toiture"), aireNetteProjeteeM2: 19,
+      anneaux: [{ empreinteContour: expect.any(String), fonction: null }],
+    });
+    expect(contenu.match(/=IFCROOF\(/g)).toHaveLength(1);
+    expect(contenu.match(/=IFCSLAB\(/g)).toHaveLength(1);
+    expect(contenu).not.toContain("=IFCOPENINGELEMENT(");
+    expect(contenu).not.toContain("=IFCRELVOIDSELEMENT(");
+  });
+
+  it("refuse contour croisé et trous tangents/extérieurs sans produire de lien qualifié", () => {
+    const croise = [pt(0, 0), pt(5, 4), pt(0, 4), pt(5, 0)];
+    const cas: [Partial<Occurrence<"toiture">["params"]>, string][] = [
+      [{ contour: croise }, "contour-non-qualifie"],
+      [{ trous: [rectanglePlan(4, 1, 1, 1)] }, "trou-non-qualifie"],
+      [{ trous: [rectanglePlan(8, 8, 1, 1)] }, "trou-non-qualifie"],
+    ];
+    for (const [partiel, motif] of cas) {
+      const { rapport, contenu } = exporterToit(toiture(partiel));
+      expect(rapport.toituresQualifiees?.[0]).toMatchObject({
+        etat: "non-evalue", motif, toitGlobalId: null, plaqueGlobalId: null, aireNetteProjeteeM2: null, anneaux: [],
+      });
+      expect(contenu).not.toContain("=IFCOPENINGELEMENT(");
+    }
+  });
+
+  it("refuse la plaque privée de l'agrégation native, même si sa géométrie persiste", () => {
+    const { etat, contenu } = exporterToit(toiture());
+    const id = gid("rel-toit|toiture");
+    const sansRelation = contenu.split("\n").filter((l) => !l.includes(`IFCRELAGGREGATES('${id}'`)).join("\n");
+    expect(sansRelation).not.toBe(contenu);
+    expect(qualifierToitures(etat, sansRelation, gid)[0]).toMatchObject({
+      etat: "non-evalue", motif: "lien-ifc-non-concordant", plaqueGlobalId: null, aireNetteProjeteeM2: null, anneaux: [],
+    });
   });
 });

@@ -1,8 +1,9 @@
 /** Qualification séparée de l'export historique : aucune géométrie ni cote n'est créée par cette lecture. */
-import type { ModeleAtelier, Occurrence } from "../modele.js";
+import type { Contour, ModeleAtelier, Occurrence } from "../modele.js";
 import { etendueEspace } from "../espaces-volume.js";
-import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, TOLERANCE_REDUCTEUR } from "../unites.js";
-import { airePlanQualifiee, memeEmpriseQualifiee } from "./contours-qualification.js";
+import { pt, TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, TOLERANCE_REDUCTEUR } from "../unites.js";
+import { airePlanQualifiee, memeEmpriseQualifiee, type AirePlanQualifiee } from "./contours-qualification.js";
+import { empreinteDe } from "../documents/empreinte.js";
 import { lireStep, type StepEntite, type StepValeur } from "../studio/import-ifc/step.js";
 
 export interface SectionPoteauAttestee {
@@ -203,4 +204,92 @@ export function qualifierEspacesPieces(etat: ModeleAtelier): EspacesPiecesQualif
     }
   }
   return result;
+}
+
+export interface ToitureQualifiee {
+  toitureId: string;
+  niveauId: string | null;
+  etat: "qualifie" | "non-evalue";
+  toitGlobalId: string | null;
+  plaqueGlobalId: string | null;
+  aireNetteProjeteeM2: number | null;
+  anneaux: { empreinteContour: string; fonction: null }[];
+  motif: Exclude<AirePlanQualifiee["motif"], null> | "niveau-non-resolu" | "plaque-non-qualifiee" |
+    "lien-ifc-non-concordant" | "contour-ifc-non-concordant" | null;
+}
+
+function profilPlaqueIfc(ifc: ReturnType<typeof lecteurQualificationIfc>, plaque: StepEntite): Contour | null {
+  const definition = ifc.lire(plaque.attrs[6]);
+  const corps = liste(definition?.attrs[2]).map(ifc.lire).filter((s) =>
+    s?.type === "IFCSHAPEREPRESENTATION" && str(s.attrs[1]) === "Body" && str(s.attrs[2]) === "SweptSolid");
+  const items = liste(corps[0]?.attrs[3]);
+  const extrusion = ifc.lire(items[0]);
+  const profil = ifc.lire(extrusion?.attrs[0]);
+  if (corps.length !== 1 || items.length !== 1 || extrusion?.type !== "IFCEXTRUDEDAREASOLID"
+    || (profil?.type !== "IFCARBITRARYCLOSEDPROFILEDEF" && profil?.type !== "IFCARBITRARYPROFILEDEFWITHVOIDS")) return null;
+  const boucle = (valeur: StepValeur | undefined) => {
+    const polyline = ifc.lire(valeur);
+    if (polyline?.type !== "IFCPOLYLINE") return null;
+    const refs = liste(polyline.attrs[0]);
+    if (refs.length < 4 || n(refs[0]) === undefined || n(refs[0]) !== n(refs.at(-1))) return null;
+    const points = refs.slice(0, -1).map((ref) => {
+      const point = ifc.lire(ref);
+      const [x, y, ...suite] = liste(point?.attrs[0]);
+      const a = num(x), b = num(y);
+      return point?.type === "IFCCARTESIANPOINT" && !suite.length && a !== undefined && b !== undefined ? pt(a, b) : null;
+    });
+    return points.every((p) => p !== null) ? points : null;
+  };
+  const contour = boucle(profil.attrs[2]);
+  const trous = liste(profil.attrs[3]).map(boucle);
+  return contour && trous.every((t) => t !== null) ? { contour, trous } : null;
+}
+
+/** Une aire projetée, portée par la plaque vérifiée ; le parent IFC ne crée pas une seconde quantité. */
+export function qualifierToitures(etat: ModeleAtelier, contenu: string, guid: (cle: string) => string): ToitureQualifiee[] {
+  let ifc: ReturnType<typeof lecteurQualificationIfc> | undefined;
+  return Object.values(etat.objets).flatMap((o) => {
+    if (o.classe !== "toiture") return [];
+    const r: ToitureQualifiee = {
+      toitureId: o.id, niveauId: o.niveauId, etat: "non-evalue", motif: null,
+      toitGlobalId: null, plaqueGlobalId: null, aireNetteProjeteeM2: null, anneaux: [],
+    };
+    const air = airePlanQualifiee([o.params]);
+    if (!o.niveauId || !Number.isFinite(etat.niveaux[o.niveauId]?.elevation)) r.motif = "niveau-non-resolu";
+    else if (air.motif) r.motif = air.motif;
+    else if (o.params.type !== "plate" || o.params.pente || o.params.epaisseur.unit !== "m" || !positif(o.params.epaisseur.value)) {
+      r.motif = "plaque-non-qualifiee";
+    } else {
+      ifc ??= lecteurQualificationIfc(contenu, guid);
+      const toit = ifc.objet(o.id, "IFCROOF");
+      const plaque = ifc.objet(`pan|${o.id}`, "IFCSLAB");
+      const rel = ifc.objet(`rel-toit|${o.id}`, "IFCRELAGGREGATES");
+      const niveau = ifc.objet(`niveau|${o.niveauId}`, "IFCBUILDINGSTOREY");
+      const autresParents = plaque ? ifc.relations("IFCRELAGGREGATES").filter((g) =>
+        liste(g.attrs[5]).some((m) => n(m) === plaque.n)) : [];
+      const emplacements = toit ? ifc.relations("IFCRELCONTAINEDINSPATIALSTRUCTURE").filter((g) =>
+        liste(g.attrs[4]).some((m) => n(m) === toit.n)) : [];
+      const typePlaque = plaque?.attrs[8];
+      const placementNiveau = n(niveau?.attrs[5]);
+      if (!toit || !plaque || !rel || !niveau || typePlaque?.t !== "enum" || typePlaque.v !== "ROOF"
+        || n(rel.attrs[4]) !== toit.n || liste(rel.attrs[5]).length !== 1 || n(liste(rel.attrs[5])[0]) !== plaque.n
+        || autresParents.length !== 1 || emplacements.length !== 1 || n(emplacements[0]!.attrs[5]) !== niveau.n
+        || placementNiveau === undefined || n(ifc.lire(plaque.attrs[5])?.attrs[0]) !== placementNiveau
+        || ifc.relations("IFCRELVOIDSELEMENT").some((v) => n(v.attrs[4]) === toit.n || n(v.attrs[4]) === plaque.n)) {
+        r.motif = "lien-ifc-non-concordant";
+      } else {
+        const contourIfc = profilPlaqueIfc(ifc, plaque);
+        if (!contourIfc || airePlanQualifiee([contourIfc]).motif || !memeEmpriseQualifiee(o.params, contourIfc)) {
+          r.motif = "contour-ifc-non-concordant";
+        } else {
+          r.etat = "qualifie";
+          r.toitGlobalId = guid(o.id);
+          r.plaqueGlobalId = guid(`pan|${o.id}`);
+          r.aireNetteProjeteeM2 = air.aireM2;
+          r.anneaux = o.params.trous.map((trou) => ({ empreinteContour: empreinteDe(trou), fonction: null }));
+        }
+      }
+    }
+    return [r];
+  }).sort((a, b) => a.toitureId < b.toitureId ? -1 : a.toitureId > b.toitureId ? 1 : 0);
 }
