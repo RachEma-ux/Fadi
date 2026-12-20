@@ -28,6 +28,7 @@ import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
+import { ratioSpatialRouter } from "./ratio-spatial.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
 import { registreSourcesRouter } from "./registre-sources.js";
 import { sourceRetenuesRouter } from "./source-retenues.js";
@@ -85,6 +86,7 @@ geodataRouter.use(exportsDiagrammeRouter);
 // Fond du repli SVG du diagramme sans WebGL (GDE-L04b) : lecture seule, mêmes contrôles que les tuiles.
 geodataRouter.use(fondDiagrammeRouter);
 geodataRouter.use(diagrammesRouter);
+geodataRouter.use(ratioSpatialRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
 // Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.
