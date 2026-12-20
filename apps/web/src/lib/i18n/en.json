@@ -1,4 +1,12 @@
 {
+"travailleur indisponible": "Worker unavailable",
+"travailleur en panne": "Worker failed",
+"Message du travailleur incomplet": "Incomplete worker message",
+"Réponse inattendue du travailleur": "Unexpected worker response",
+"Message du travailleur illisible": "Unreadable worker message",
+"Débit d’étalonnage invalide": "Invalid calibration rate",
+"Nombre d’objets de référence invalide": "Invalid reference object count",
+"La référence contient une face sans aire": "The reference contains a face with no area",
 "La réponse du serveur est incomplète. Réessayez.": "The server response is incomplete. Try again.",
 "L’autorisation a expiré. Relancez la demande.": "The approval has expired. Request a new export.",
 "La sélection a changé pendant la vérification. Vérifiez votre choix et réessayez.": "The selection changed during verification. Check your selection and try again.",
