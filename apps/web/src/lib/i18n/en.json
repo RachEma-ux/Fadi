@@ -846,7 +846,7 @@
 "JJ.MM.AAAA": "DD/MM/YYYY",
 "Les flux de l’onglet Analyser restent dans cette session et ne sont pas enregistrés avec l’étude.": "Cash flows in the Analyse tab stay in this session and are not saved with the study.",
 "Étude économique invalide.": "Invalid economic study.",
-"Les postes de l’étude se contredisent.": "The study items contradict each other.",
+"L’étude se contredit.": "The study contradicts itself.",
 "Seule une étude autonome peut être enregistrée.": "Only a standalone study can be saved.",
 "Les sources ne sont pas encore raccordées à l’analyse économique.": "Sources are not yet connected to the economic analysis.",
 "Cette création a déjà été utilisée.": "This creation has already been used.",

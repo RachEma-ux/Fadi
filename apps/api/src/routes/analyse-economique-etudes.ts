@@ -57,13 +57,19 @@ function avecAuteur(v: Valeur, utilisateur: string): Valeur {
   return v.etat === "hypothese" ? { ...v, auteur: utilisateur } : v;
 }
 
-type Lecture = { ok: true; etude: EtudeEconomique } | { ok: false; statut: 400 | 422; code: string; message: string };
+type Lecture = { ok: true; etude: EtudeEconomique } | {
+  ok: false; statut: 400 | 422; code: string; message: string; detail?: Record<string, unknown>;
+};
 
 function lireDocument(brut: unknown, utilisateur: string): Lecture {
   const lu = lireEtudeEconomique(brut);
   if (!lu.ok) return { ok: false, statut: 400, code: "invalid_input", message: "Étude économique invalide." };
   if (lu.problemes.length > 0) {
-    return { ok: false, statut: 422, code: "inconsistent_study", message: "Les postes de l’étude se contredisent." };
+    // Postes, scénarios ou sources en double, renvois inconnus ou circulaires : les codes disent lequel.
+    return {
+      ok: false, statut: 422, code: "inconsistent_study", message: "L’étude se contredit.",
+      detail: { problemes: lu.problemes.map((p) => p.code) },
+    };
   }
   if (lu.etude.rattachement.type !== "autonome") {
     return { ok: false, statut: 422, code: "attachment_not_available", message: "Seule une étude autonome peut être enregistrée." };
@@ -89,7 +95,7 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
 }
 
 function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {
-  erreur(res, l.statut, l.code, l.message);
+  erreur(res, l.statut, l.code, l.message, l.detail);
 }
 
 studio06Router.get("/", async (req, res) => {

@@ -26,7 +26,7 @@ CREATE TABLE studio06_etudes_versions (
 );
 
 -- Contrôles indépendants des GRANT réappliqués à la restauration.
-CREATE FUNCTION studio06_garder_etude() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION studio06_garder_etude() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NEW.utilisateur_id IS DISTINCT FROM OLD.utilisateur_id THEN
@@ -45,7 +45,7 @@ CREATE TRIGGER studio06_etude_gardee
   BEFORE UPDATE OF utilisateur_id OR DELETE ON studio06_etudes
   FOR EACH ROW EXECUTE FUNCTION studio06_garder_etude();
 
-CREATE FUNCTION studio06_garder_version() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION studio06_garder_version() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' AND NOT EXISTS (
     SELECT 1 FROM studio06_etudes WHERE id = OLD.etude_id

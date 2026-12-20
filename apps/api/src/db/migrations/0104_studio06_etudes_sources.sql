@@ -18,7 +18,7 @@ CREATE TABLE studio06_etudes_sources (
 CREATE INDEX studio06_etudes_sources_version_idx ON studio06_etudes_sources(version_id);
 
 -- Au COMMIT, chaque source du document a sa ligne, au même rang, et aucune autre ligne n'existe.
-CREATE FUNCTION studio06_verifier_scellement() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION studio06_verifier_scellement() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   declarees jsonb;
 BEGIN
@@ -53,7 +53,7 @@ CREATE CONSTRAINT TRIGGER studio06_version_scellee
 
 -- Une ligne ne s'ajoute qu'à une révision existante, à un rang 1..n unique : une révision scellée (tous les rangs
 -- occupés au COMMIT) ne peut plus en recevoir. Une ligne ne change jamais.
-CREATE FUNCTION studio06_garder_source() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION studio06_garder_source() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   nombre_attendu integer;
 BEGIN

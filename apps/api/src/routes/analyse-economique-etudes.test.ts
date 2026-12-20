@@ -139,6 +139,9 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
       const r = await a.post(etudes).send({ creationId: randomUUID(), etude: document });
       expect([r.status, r.body.error ?? r.body.code], code).toEqual([statut, code]);
     }
+    // Une source en double est nommée comme telle, pas comme une contradiction de postes.
+    const double = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }) });
+    expect([double.body.message, double.body.problemes]).toEqual(["L’étude se contredit.", ["source-en-double"]]);
     expect((await a.get(etudes)).body.etudes).toEqual([]);
   });
 
