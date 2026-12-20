@@ -104,6 +104,7 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
   // Le profil peut contredire le relevé, jamais prouver la couverture du disque.
   // Même hors de la visée, un sommet au-dessus de l’œil peut masquer le ciel.
   const dx = cible.x - x, dy = cible.y - y, distance = Math.hypot(dx, dy);
+  let premiereInterception = Infinity;
   for (const { altitude, chainage, position } of placement.points) {
     if (altitude === null || chainage === 0) continue;
     const cote = altitude - repere.zero;
@@ -112,7 +113,9 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
     if (d > rayon) continue;
     const surVisee = position && d < distance && Math.hypot(position.x - x - dx * (d / distance),
       position.y - y - dy * (d / distance)) <= 1e-9 * distance;
-    if (cote <= observateur.z && !(surVisee && cote > observateur.z + (cible.z - observateur.z) * (d / distance))) continue;
+    const intercepte = surVisee && d > 0 && cote >= observateur.z + (cible.z - observateur.z) * (d / distance);
+    if (intercepte) premiereInterception = Math.min(premiereInterception, d / distance);
+    if (cote <= observateur.z && !intercepte) continue;
     // Un volume de même hauteur ailleurs ne justifie pas ce sommet.
     if (!position || !volumes.some(({ contour, bas, haut }) => {
       if (bas === null || haut === null || bas > cote || haut < cote) return false;
@@ -128,6 +131,15 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
     verticale: repere.systemeVertical, interpolee, couverture: couverture.reference,
     rayonM: couverture.rayonM, porteeM, attribution: placement.objet.attribution, licence: placement.objet.licence };
   const revision = signature([preuve.data, placement]);
+  const scene = { revision, observateur, volumes, rayonCouvertM: couverture.rayonM };
+  if (Number.isFinite(premiereInterception)) {
+    // Un prisme suspendu peut contenir le sommet sans couper la visée.
+    // Le premier obstacle attesté doit couper le segment au plus tard au point connu du MNT.
+    const visee = ligneDeVisee(scene, cible);
+    const limite = premiereInterception * Math.hypot(distance, cible.z - observateur.z);
+    if (!visee.valeur || visee.valeur.libre || visee.valeur.distanceM === null
+      || visee.valeur.distanceM > limite + visee.provenance.epsilonM) return refus("relief");
+  }
   // Une seule photographie SQL après le dernier profil et la dernière preuve.
   const confirmer = async () => {
     const { rows: finales } = await ex.query(SQL_CONFIRMATION, parametresPreuve(objet, repere, terrain.versionId));
@@ -135,8 +147,7 @@ async function lire(ex: Executeur, stockage: StockageTerrain | null, q: Requete)
     const finale = archive.safeParse(finales[0]);
     return finale.success && isDeepStrictEqual(finale.data, preuve.data);
   };
-  return { etat: "évalué", confirmer, valeur: { provenance, cible, porteeM,
-    scene: { revision, observateur, volumes, rayonCouvertM: couverture.rayonM } } } as const;
+  return { etat: "évalué", confirmer, valeur: { provenance, cible, porteeM, scene } } as const;
 }
 
 type Lecture = NonNullable<Awaited<ReturnType<typeof lire>>["valeur"]>;

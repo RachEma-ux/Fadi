@@ -75,7 +75,7 @@ let statistiquesIndisponibles = false;
 // G14. Même témoin que le service, calculé par le noyau et jamais injecté en production.
 const modeleG14 = await tsImport("../../../packages/geodata-model/src/visibilite.ts", import.meta.url);
 let porteeG14 = 10, casG14 = "mur";
-let attentePointG14;
+let attentePointG14, attenteCatalogueG14;
 function visibiliteTest(reference) {
   const p = (x, y) => ({ repere: "local", x, y, z: 0 });
   const observateur = p(0, 0), cible = p(5, 0), porteeM = porteeG14;
@@ -92,6 +92,41 @@ function visibiliteTest(reference) {
       couverture: "test", rayonM: 20, porteeM, attribution: "test", licence: "test", algorithme: "test", divisions: 360 },
     visee: modeleG14.ligneDeVisee(scene, cible), isoviste: modeleG14.isovisteHorizontale(scene, porteeM, 360),
     ciel: modeleG14.fractionCielVisible(scene, porteeM, 360) } };
+}
+
+async function verifierCatalogueInitial(contexte, langue) {
+  const page = await contexte.newPage();
+  page.on("pageerror", e => erreurs.push(e.message));
+  let liberer;
+  attenteCatalogueG14 = new Promise(resolve => { liberer = resolve; });
+  try {
+    const demande = page.waitForRequest(/\/terrain\/jeux\?/);
+    await page.goto(`${BASE}/geodata#v=7,47,14,0`);
+    const carte = page.locator(".maplibregl-canvas");
+    await carte.waitFor();
+    await page.locator("[data-gd-terrain-bouton]").click();
+    await demande;
+    await page.locator("[data-gd-terrain-outil='altitude']").click();
+    await carte.click();
+    const ciel = page.locator("[data-gd-visibilite] [data-gd-ciel]");
+    await ciel.waitFor();
+    const point = page.locator("[data-gd-terrain-altitude]");
+    const altitude = await point.textContent();
+    const resultat = await ciel.textContent();
+    const lectures = () => appels.filter(a => a.includes("/terrain/visibilite")).length;
+    const avant = lectures();
+    liberer();
+    const fond = page.locator("[data-gd-terrain-jeu='ter-test-a'] input");
+    await fond.waitFor({ state: "attached" });
+    check("G14 " + langue + " catalogue initial A après le point A", await fond.isChecked()
+      && await point.isVisible() && await ciel.isVisible() && await point.textContent() === altitude
+      && await ciel.textContent() === resultat && lectures() === avant
+      && await page.locator("[data-gd-visibilite] [data-gd-preuves]").getByText(/ter-test-a/).isVisible());
+  } finally {
+    liberer();
+    attenteCatalogueG14 = undefined;
+    await page.close();
+  }
 }
 
 async function verifierG14(page, libelle, canevas) {
@@ -129,13 +164,14 @@ async function verifierG14(page, libelle, canevas) {
   }
   porteeG14 = 10;
   const fr = libelle === "Portée horizontale";
-  for (const [i, cas] of ["croise", "interieur", "revision", "absent"].entries()) {
+  for (const [i, cas] of ["croise", "interieur", "revision", "relief", "absent"].entries()) {
     casG14 = cas;
     await page.mouse.click(canevas.x + canevas.width / 2 + 5 + i, canevas.y + canevas.height / 2);
     const attendu = {
       croise: fr ? "strictement convexe" : "strictly convex",
       interieur: fr ? "Aire nulle" : "Zero area",
       revision: fr ? "preuves ont changé" : "evidence changed",
+      relief: fr ? "Le relief mesuré contredit les données de visibilité." : "The measured terrain conflicts with the visibility data.",
       absent: fr ? "Aucun inventaire" : "No single verified",
     }[cas];
     await panneau.getByText(attendu, { exact: false }).first().waitFor({ timeout: 10000 });
@@ -183,12 +219,15 @@ async function intercepter(ctx) {
     if (!terrainActif) return json({ error: "not_found", message: "Le terrain haute résolution n'est pas activé sur ce serveur." }, 404);
     const p = u.pathname.replace(/^\/geodata\/api\/terrain/, "");
     if (p === "/visibilite") {
+      // Les deux interceptions (pic et descente) ont le même contrat HTTP, sans mesure.
+      if (casG14 === "relief") return json({ etat: "non évalué", motif: "relief", valeur: null });
       if (casG14 === "absent") return route.continue();
       if (modeMondial) return json({ etat: "non évalué", motif: "inventaire", valeur: null });
       const reponse = visibiliteTest(req.postDataJSON());
       if (casG14 === "revision") reponse.valeur.revision = "remplacee";
       return json(reponse);
     }
+    if (p === "/jeux" && attenteCatalogueG14) await attenteCatalogueG14;
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? [] : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
     if (modeMondial && p === "/point") {
@@ -228,6 +267,7 @@ page.on("pageerror", (e) => erreurs.push(e.message));
 
 await inscrireDansLaPage(page, `gd-terrain-${suffixe}@example.test`, MDP, BASE);
 await page.waitForURL(/\/(accueil|projets)/);
+await verifierCatalogueInitial(page.context(), "fr");
 await page.goto(`${BASE}/geodata#v=7,47,14,0`);
 await page.locator("[data-geodata-page]").waitFor();
 await page.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
@@ -467,6 +507,7 @@ await en.locator("[data-choix-langue]").selectOption("en");
 await en.waitForFunction(() => document.documentElement.lang === "en");
 await inscrireDansLaPage(en, `gd-terrain-en-${suffixe}@example.test`, MDP, BASE, { dejaSurLaPage: true });
 await en.waitForURL(/\/(accueil|projets)/);
+await verifierCatalogueInitial(en.context(), "en");
 await en.goto(`${BASE}/geodata#v=7,47,14,0`);
 await en.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
 await en.locator("[data-gd-terrain-bouton]").click();

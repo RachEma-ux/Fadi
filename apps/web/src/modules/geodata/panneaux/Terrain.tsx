@@ -100,7 +100,16 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
     setPointDemande(null);
   }, []);
   // Le jeu peut changer par sélection manuelle ou en suivant la vue.
-  useLayoutEffect(invaliderPoint, [versionId, invaliderPoint]);
+  const fondPrecedent = useRef(versionId);
+  useLayoutEffect(() => {
+    const precedent = fondPrecedent.current;
+    fondPrecedent.current = versionId;
+    if (precedent === versionId) return;
+    // Le point peut être servi avant le premier catalogue du même MNT.
+    if (precedent === null && point?.etat === "ok" && point.recu.disponible
+      && point.recu.source.versionId === versionId) return;
+    invaliderPoint();
+  }, [versionId, point, invaliderPoint]);
 
   const charger = useCallback(async (p: ProduitTerrain) => {
     setErreur(null);

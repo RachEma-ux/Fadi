@@ -215,11 +215,20 @@ describe("G14 · placement réel et lectures concurrentes simulées", () => {
     const { d, reponse } = banc();
     const { releve, controles, ...repere } = d.repere;
     const ancre = geo(0, 0);
-    const dossier = { ...releve, controles, version: "M1", etatTerrain: archive,
+    const descente = cas === "descente";
+    const pic = cas === "pic" || cas === "suspendu" || cas === "plein";
+    const x = descente ? 2 : 1;
+    const local = (x: number, y: number) => ({ repere: "local", x, y });
+    const volumes = cas === "pic" || (!pic && !descente) ? [] : [{
+      id: "sommet", bas: descente ? 5.15 : cas === "plein" ? 0 : 10.5, haut: descente ? 5.25 : 11,
+      contour: [local(x - 0.05, -0.05), local(x + 0.05, -0.05), local(x + 0.05, 0.05), local(x - 0.05, 0.05)],
+    }];
+    const dossier = { ...releve, controles: controles.map(c => ({ ...c, cible: local(-c.cible.y, c.cible.x) })),
+      version: "M1", etatTerrain: archive,
       fichierTerrain: { chemin: "donnees/mnt.tif", empreinte: archive },
       visibilite: { objet: { ...d.objet, ancre }, terrain: { ...terrain, pas: 1, finProfil: geo(0.00018, 0) },
-        repere: { ...repere, zero: 100 }, hauteurObservateurM: 1.6,
-        cible: { repere: "local", x: 0, y: -3, z: 6.6 }, porteeM: 10, volumes: [],
+        repere: { ...repere, nord: 0, zero: 100 }, hauteurObservateurM: 1.6,
+        cible: { ...local(descente ? 5 : 3, 0), z: descente ? 2.6 : 6.6 }, porteeM: 10, volumes,
         couverture: { centre: ancre, rayonM: 15, exhaustive: true, sansLacune: true, reliefInclus: true, reference: "test" } } };
     let profils = 0, objets = 0;
     let inventaires = [dossier];
@@ -228,9 +237,10 @@ describe("G14 · placement réel et lectures concurrentes simulées", () => {
         if (cas === "retrait P2") inventaires = [];
         if (cas === "doublon P2") inventaires.push(dossier);
       }
-      return { ...reponse, lonLat: Array.from({ length: 21 }, (_, i) => [0.000009 * i, 0]),
+      return { ...reponse, lonLat: Array.from({ length: 21 }, (_, i) => [i / 111319.49079327358, 0]),
         profil: { points: Array.from({ length: 21 }, (_, chainage) => ({
-        chainage, altitude: chainage === 1 && cas === "pic" ? 111 : 105, source: terrain.versionId, interpolee: false,
+          chainage, altitude: descente && chainage > 0 ? (chainage === 2 ? 105.2 : 100) : pic && chainage === 1 ? 111 : 105,
+          source: terrain.versionId, interpolee: false,
       })) } };
     });
     const objet = { ...preuve, edition_mesure: cas === "divergence" ? "M2" : "M1" };
@@ -247,6 +257,16 @@ describe("G14 · placement réel et lectures concurrentes simulées", () => {
   it("refuse le pic connu malgré les trois attestations", async () => {
     expect((await scene("plat")).valeur?.ciel.valeur?.fraction).toBe(1);
     expect(await scene("pic")).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it.each(["suspendu", "descente"])("refuse une visée sous le terrain malgré le prisme (%s)", async cas => {
+    const resultat = await scene(cas);
+    expect(resultat.valeur?.visee.valeur?.libre).not.toBe(true);
+    expect(resultat).toMatchObject({ motif: "relief", valeur: null });
+  });
+  it("conserve le premier obstacle attesté du prisme plein", async () => {
+    const visee = (await scene("plein")).valeur?.visee.valeur;
+    expect(visee?.libre).toBe(false);
+    expect(visee?.distanceM).toBeCloseTo(0.95);
   });
   it("refuse les droits de M2 pour une provenance M1", async () => {
     expect((await scene("divergence")).valeur).toBeNull();

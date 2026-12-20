@@ -15,6 +15,7 @@ const motifs: Record<string, string> = {
   placement: "Position, référence verticale ou droits non vérifiés.",
   couverture: "La couverture ne suffit pas pour la portée demandée.",
   reference: "La référence du relevé ne correspond pas au point choisi.",
+  relief: "Le relief mesuré contredit les données de visibilité.",
   revision: "Les preuves ont changé pendant la lecture.",
   budget: "Le relevé dépasse le budget de calcul.",
   annulation: "Lecture interrompue.",
