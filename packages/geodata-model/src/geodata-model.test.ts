@@ -226,3 +226,11 @@ describe("couches raster (D-GD-13)", () => {
     expect(r.ok).toBe(true);
   });
 });
+
+it("SRC-6c conserve les motifs distincts et le zéro numérique", () => {
+  for (const motifAbsence of ["indisponible", "non-publiee"]) {
+    expect(lireValeur(null, motifAbsence)).toEqual({ valeur: null, motifAbsence });
+  }
+  expect(lireValeur(null, "inconnu")).toEqual({ valeur: null, motifAbsence: "non-evaluee" });
+  expect(lireValeur(0, null)).toEqual({ valeur: 0, motifAbsence: null });
+});

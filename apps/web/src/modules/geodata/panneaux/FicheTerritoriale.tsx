@@ -6,7 +6,7 @@
  * Les noms et valeurs des sources sont des données (`translate="no"`) ; une valeur absente n'est jamais zéro.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
+import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, libelleAbsence, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
 import { VentilationAvecGraphique } from "./GraphiqueFiche";
@@ -15,8 +15,8 @@ import { SectionPrixFiche } from "./PrixImmobiliers";
 type IndicateurFiche = FicheRecue["indicateurs"][number];
 
 const IMPRIMER = "M6 9V3h12v6M6 18H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-2M6 14h12v7H6z";
-/** Signes des cellules absentes des tableaux (ceux du HCP) ; le motif complet est dans l'infobulle, jamais zéro. */
-const SIGNES_ABSENCE: Record<string, string> = { "sans-objet": "…", "non-publiee": "." };
+/** Le libellé suit le motif stocké, y compris pour les anciennes éditions. */
+const SIGNES_ABSENCE: Record<string, string> = { "sans-objet": "…", "non-publiee": "Non publiée", indisponible: libelleAbsence("indisponible") };
 const TYPES_DOUAR: Record<string, string> = { "groupé": "Douar groupé", "éclaté": "Douar éclaté", "dispersé": "Douar dispersé" };
 
 /** Feuille de style de la fenêtre d'impression (la page de Fadi n'est jamais modifiée). */
@@ -490,7 +490,7 @@ export function FicheObjet(p: {
       {f.geometrieReparee && <p className="gd-alerte">Géométrie réparée à l'import (consignée dans la fiche de la version).</p>}
       <Rubrique titre="Indicateurs" cle="indicateurs">
       {f.indicateurs.length === 0 && <p className="gd-discret">Aucun indicateur pour cette couche.</p>}
-      {familles.some((x) => x.indicateurs.length > 1) && <p className="gd-discret">Tableaux : « … » sans objet, « . » non publiée, « n.d. » autre valeur absente (motif au survol) ; une colonne sans objet pour cette entité est masquée.</p>}
+      {familles.some((x) => x.indicateurs.length > 1) && <p className="gd-discret">Les tableaux distinguent « Indisponible » de « Non publiée ». « … » signifie sans objet et « n.d. » indique une autre absence. Survolez la cellule pour lire le motif. Les colonnes sans objet pour cette entité sont masquées.</p>}
       {themes.length <= 1
         ? <dl className="gd-valeurs">{familles.map((x) => <Famille key={`${x.theme}|${x.famille}`} f={x} />)}</dl>
         : themes.map((t, n) => (

@@ -4,6 +4,7 @@
  */
 export const MOTIFS_ABSENCE = {
   "non-publiee": "Valeur non publiée par le producteur",
+  indisponible: "Indisponible",
   "secret-statistique": "Valeur couverte par le secret statistique",
   "hors-couverture": "Territoire hors de la couverture de la source",
   "non-appariee": "Unité non appariée entre l'indicateur et les limites",

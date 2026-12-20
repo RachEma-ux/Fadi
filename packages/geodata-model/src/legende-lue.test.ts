@@ -45,3 +45,15 @@ describe("légende lue (P9, carto-2 L1-L5)", () => {
     expect(legendeLue(base).lieu).toBeNull();
   });
 });
+
+it("SRC-6c sépare les absences HCP dans la légende", () => {
+  const edition = new Map(valeurs);
+  edition.set("e", { valeur: null, motifAbsence: "indisponible" });
+  expect(legendeLue({ ...base, valeurs: edition }).absences).toEqual({
+    effectif: 3, parMotif: [
+      { motif: "non-publiee", effectif: 1 },
+      { motif: "indisponible", effectif: 1 },
+      { motif: "secret-statistique", effectif: 1 },
+    ],
+  });
+});
