@@ -1,4 +1,4 @@
--- Attribution du numéro par l'intégration. Aucun changement des tables F19.
+-- 0073 · C5 groupe 4 (D11-S-002, D11-F18-059) : émissions de jalon figées et décisions, immuables. Aucun changement des tables F19.
 CREATE TABLE sandbox_emissions (
   id uuid PRIMARY KEY,
   projet_id text NOT NULL,
