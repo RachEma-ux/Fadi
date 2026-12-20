@@ -34,7 +34,8 @@ import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { traceBaie } from "./baies.js";
-import { dallesDuModele } from "./dalles.js";
+import { topologieIntacte } from "./escaliers-tremies.js";
+import { dalleDeOccurrence, dalleIntacte, dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
 import { escaliersDuModele } from "./escaliers.js";
 import type { GenreBaie } from "./annotations.js";
@@ -910,15 +911,33 @@ export function exporterEscalierIfcDecompose(m: Modele, occurrence: Id,
     const r = decomposerEscalier(m,occurrence);
     if (!r.ok) return refus(r.motif);
     const a = r.escalier;
-    const niveaux = Object.fromEntries(Object.entries(m.annotations?.niveaux ?? {}).filter(([id]) => id === a.depart || id === a.arrivee));
-    const source = { ...modeleVide(), annotations: { ...annotationsDe(undefined), niveaux } };
+    const hotes = Object.values(m.annotations?.dalles ?? {}).filter(d => d.escaliersTremies?.includes(occurrence));
+    const vide = modeleVide();
+    const ids = new Set([a.depart,a.arrivee]);
+    for (const d of hotes) {
+      const niveau = m.racine.occurrences[d.occurrence]?.niveau;
+      if (!niveau || !m.annotations?.niveaux?.[niveau] || !dalleIntacte(m,d) || !topologieIntacte(m,d))
+        return refus("dalle hôte de trémie absente ou modifiée");
+      ids.add(niveau);
+    }
+    const niveaux = Object.fromEntries(Object.entries(m.annotations?.niveaux ?? {}).filter(([id]) => ids.has(id)));
+    const occurrences = Object.fromEntries(hotes.map(d => [d.occurrence,m.racine.occurrences[d.occurrence]!]));
+    const dalles = Object.fromEntries(hotes.map(d => [d.id,d]));
+    const source = { ...vide, definitions: m.definitions, racine: { ...vide.racine, occurrences },
+      annotations: { ...annotationsDe(undefined), niveaux, dalles } };
     const x = ecrireStructure(source,{ ...options, reference: null, georef: false },a);
     const lu = lireIfcStructure(x.contenu);
-    if (!relireIfcStructure(x,options.schema,x.contenu).identique || !verifierDecomposition(x.contenu,lu,a))
+    const attendus = hotes.reduce((n,d) => n + d.tremies.length,0);
+    const entites = [...lireStep(x.contenu).entites.values()];
+    if (entites.filter(e => e.type === "IFCRELVOIDSELEMENT").length !== attendus ||
+        entites.filter(e => e.type === "IFCOPENINGELEMENT").length !== attendus)
+      return refus("vides de dalle non vérifiés");
+    if (!relireIfcStructure(x,options.schema,x.contenu).identique || !verifierDecomposition(x.contenu,lu,a,hotes.length))
       return refus("décomposition IFC non vérifiée");
     return { ok: true, export: x, globalId: a.globalId, limites: a.limites,
       parties: a.parties.map(({ classe, globalId, occurrences }) => ({ classe, globalId, occurrences })) } as const;
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("GlobalId")) return refus(err.message);
     return refus("géométrie ou relecture IFC indisponible");
   }
 }
@@ -927,7 +946,14 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
   const ifc2x3 = o.schema === "IFC2X3";
   const l: string[] = [];
   let n = 0;
+  const racines = new Set<string>();
   const e = (t: string): number => {
+    // Toutes les racines émises ont en tête GlobalId et OwnerHistory.
+    const gid = /^IFC[A-Z0-9]+\('([0-9A-Za-z_$]{22})',(?:#\d+|\$),/.exec(t)?.[1];
+    if (gid && !/^IFC(PROPERTYSINGLEVALUE|QUANTITY[A-Z]+|MATERIAL[A-Z]*|CLASSIFICATION[A-Z]*|PERSON|ORGANIZATION|PROJECTEDCRS)\(/.test(t)) {
+      if (racines.has(gid)) throw new Error("GlobalId IFC dupliqué : " + gid);
+      racines.add(gid);
+    }
     n++;
     l.push(`#${n}=${t};`);
     return n;
@@ -1083,6 +1109,26 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
     const produit = e(`${classe.toUpperCase()}('${gid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${fin})`);
     classes[classe] = (classes[classe] ?? 0) + 1;
     if (occ) produits.set(mesh.id, produit);
+    const dalle = classe === "IfcSlab" ? dalleDeOccurrence(m,mesh.id) : null;
+    if (dalle && dalle.tremies.length && dalleIntacte(m,dalle) && topologieIntacte(m,dalle)) {
+      // Le maillage de la dalle est déjà percé. L’extrusion décrit le vide,
+      // sans ajouter de triangles à la quantité de matière relue.
+      dalle.tremies.forEach((contour,i) => {
+        const cle = dalle.id + "|" + i;
+        const points = contour.map(p => e(`IFCCARTESIANPOINT((${reel(p.x)},${reel(p.y)}))`));
+        const ligne = e(`IFCPOLYLINE((${[...points,points[0]].map(id => "#" + id).join(",")}))`);
+        const profil = e(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#${ligne})`);
+        const bas = e(`IFCCARTESIANPOINT((0.,0.,${reel(contour[0]!.z-dalle.epaisseur)}))`);
+        const origine = e(`IFCAXIS2PLACEMENT3D(#${bas},$,$)`);
+        const haut = e("IFCDIRECTION((0.,0.,1.))");
+        const extrusion = e(`IFCEXTRUDEDAREASOLID(#${profil},#${origine},#${haut},${reel(dalle.epaisseur)})`);
+        const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','SweptSolid',(#${extrusion}))`);
+        const formeVide = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
+        const placement = e(`IFCLOCALPLACEMENT(#${pl},#${axes})`);
+        const vide = e(`IFCOPENINGELEMENT('${guidIfc("tremie|"+cle)}',${hist},${chaineIfc("Trémie")},$,$,#${placement},#${formeVide},$${ifc2x3 ? "" : ",.OPENING."})`);
+        e(`IFCRELVOIDSELEMENT('${guidIfc("vide|"+cle)}',${hist},$,$,#${produit},#${vide})`);
+      });
+    }
     const typeMur = typeDeMur.get(mesh.id);
     if (typeMur) mursParType.set(typeMur, [...(mursParType.get(typeMur) ?? []), produit]);
     const st = occ?.niveau !== undefined ? etage.get(occ.niveau) : undefined;
@@ -1229,7 +1275,7 @@ function ecrireStructure(m: Modele, o: OptionsExportIfcStructure, escalier?: Dec
     ? qualifierPoteauxIfc(m, contenu, poteaux, o.qualificationPoteaux, lireIfcStructure)
     : undefined;
   return {
-    contenu, nomFichier, etages: etage.size, objets: escalier?.parties.length ?? maillages.length, locaux: locaux.length,
+    contenu, nomFichier, etages: etage.size, objets: (escalier?.parties.length ?? 0) + maillages.length, locaux: locaux.length,
     triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length,
     generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes, classifications,
     ...(limitesEspaces ? { limitesEspaces } : {}), ...(poteauxQualifies ? { poteauxQualifies } : {}),

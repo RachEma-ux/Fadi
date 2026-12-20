@@ -137,6 +137,16 @@ describe("F10 · Projections des occurrences natives", () => {
     const relu = lireModelePlanche(JSON.parse(JSON.stringify(masque)))!;
     expect(lireEscalierNatifParOccurrence(relu,r.occurrence)?.geometrie).toBe("intacte");
     expect(projeterEscalierF10(relu,r.occurrence,"section")).toEqual(vue);
+    const ids = Object.keys(contexte(r.modele,axe.id).aretes);
+    expect(ids.length).toBe(115);
+    const interne = masquerEntites(r.modele,ids,{ dans: axe.id }).modele;
+    const recharge = lireModelePlanche(JSON.parse(JSON.stringify(interne)))!;
+    expect(ids.every(id => contexte(recharge,axe.id).aretes[id]?.masquee)).toBe(true);
+    expect(lireEscalierNatifParOccurrence(recharge,r.occurrence)?.geometrie).toBe("intacte");
+    expect(projeterEscalierF10(recharge,r.occurrence,"section")).toEqual(vue);
+    const piece = vue.solides[0]!;
+    const physique = masquerEntites(recharge,Object.keys(contexte(recharge,piece).aretes),{ dans: piece }).modele;
+    expect(lireEscalierNatifParOccurrence(physique,r.occurrence)?.geometrie).toBe("modifiee");
     const cache = masquerEntites(relu,[vue.solides[0]!],{ dans: r.occurrence }).modele;
     expect(projeterEscalierF10(cache,r.occurrence,"section").ok).toBe(false);
     const json = JSON.parse(JSON.stringify(relu));

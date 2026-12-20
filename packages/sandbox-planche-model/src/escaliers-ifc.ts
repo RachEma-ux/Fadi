@@ -68,7 +68,7 @@ export function decomposerEscalier(m: Modele, occurrence: Id):
 }
 
 /** Contrôler la relation, les classes et chaque triangle en coordonnées monde après relecture. */
-export function verifierDecomposition(contenu: string, lu: LectureIfcStructure, escalier: DecompositionEscalier): boolean {
+export function verifierDecomposition(contenu: string, lu: LectureIfcStructure, escalier: DecompositionEscalier, hotes = 0): boolean {
   const entites = lireStep(contenu).entites;
   const tous = [...entites.values()];
   const parents = tous.filter(e => e.type === "IFCSTAIR");
@@ -77,7 +77,7 @@ export function verifierDecomposition(contenu: string, lu: LectureIfcStructure, 
   const liens = tous.filter(e => e.type === "IFCRELAGGREGATES" && refDe(e.args[4]) === parent.id);
   if (liens.length !== 1) return false;
   const ids = refsDe(liens[0]!.args[5]);
-  if (ids.length !== escalier.parties.length || lu.objets.length !== ids.length || new Set(ids).size !== ids.length) return false;
+  if (ids.length !== escalier.parties.length || lu.objets.length !== ids.length + hotes || new Set(ids).size !== ids.length) return false;
   const enfants = ids.map(id => entites.get(id));
   return escalier.parties.every(p => {
     const e = enfants.find(x => x && texteDe(x.args[0]) === p.globalId);

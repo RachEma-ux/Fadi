@@ -6,7 +6,7 @@ import { triangulerFace } from "./maillage.js";
 import { differencePlanche, empreintePlanche, serialisationStable, type DeltaPlanche } from "./delta.js";
 import { empreinteEscalier, niveauFini } from "./escaliers.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { appliquer, boiteOccurrence, contexte, estSolide, modeleVide, positionsFace, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { appliquer, boiteOccurrence, contexte, estSolide, modeleVide, modifierAnnotations, positionsFace, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { lireEscalierNatifParOccurrence } from "./objet-escalier-v2.js";
 import type { AdaptateurPlans, PointPlan } from "./outils/machine.js";
 import { TOL, v3, type Vec3 } from "./vecteur.js";
@@ -98,7 +98,7 @@ function topologie(m: Modele, occurrence: Id): string[] {
   }).sort();
 }
 
-function topologieIntacte(m: Modele, d: Dalle): boolean {
+export function topologieIntacte(m: Modele, d: Dalle): boolean {
   if (!estSolide(m,d.occurrence)) return false;
   const ref = poserDalle(modeleVide(),d.contour,d.tremies,{ epaisseur: d.epaisseur, usage: d.usage, decalage: 0 },null);
   if (!ref.ok) return false;
@@ -169,7 +169,11 @@ function preparer(m: Modele, demande: DemandeTremies, plans?: Plans):
       ts[rang] = contour;
       const r = modifierDalle(modele,d.id,{ tremies: ts });
       if (!r.ok) return refus("trémie refusée par la dalle");
-      modele = r.modele;
+      modele = modifierAnnotations(r.modele,an => {
+        const hote = an.dalles[d.id]!;
+        const escaliersTremies = hote.tremies.map((_,i) => i === rang ? occurrence : hote.escaliersTremies?.[i] ?? null);
+        an.dalles[d.id] = { ...hote, escaliersTremies };
+      }).modele;
       ouvertures.push({ dalle: d.id, niveau, rang, contour });
     }
     const apercu = structuredClone({ demande, escalier: lu.objet.id, avant: empreintePlanche(m), ouvertures });
