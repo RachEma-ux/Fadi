@@ -11,6 +11,7 @@ import { useParams } from "react-router-dom";
 import { LOCALE } from "../../../lib/i18n";
 import { NAVIGATION_DEFAUT } from "../etat-ui";
 import { t } from "../messages";
+import { DossierPublic } from "../planche/planche-c3-consultation";
 import { versionFigee } from "../planche/panneau-consultations";
 import { adressesTexturesConsultation, lireConsultation, lireTextureConsultation } from "../planche/consultations-client";
 import { creerResolveurTextures } from "../planche/textures-servies";
@@ -149,6 +150,7 @@ export function PageConsultation() {
           </p>
         )}
       </div>
+      <DossierPublic key={jeton} modele={etat.modele} creeLe={etat.creeLe} />
       <footer className="consultation-barre" role="toolbar">
         <button type="button" aria-pressed={mode === "orbiter"} onClick={() => choisirMode("orbiter")} data-consultation-mode="orbiter">{t("consultation.orbiter")}</button>
         <button type="button" aria-pressed={mode === "mesurer"} disabled={!etat.mesure} title={etat.mesure ? undefined : t("consultation.mesure.interdite")} onClick={() => choisirMode("mesurer")} data-consultation-mode="mesurer">{t("consultation.mesurer")}</button>

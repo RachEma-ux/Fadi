@@ -1,0 +1,9 @@
+.c3-dossier { padding:12px; overflow-wrap:anywhere; font:14px/1.45 system-ui,sans-serif; }
+.c3-dossier label { display:block; margin:10px 0; }
+.c3-dossier input:not([type=checkbox]), .c3-dossier select, .c3-dossier button { display:block; width:100%; min-width:0; box-sizing:border-box; margin-top:4px; padding:9px; font:inherit; border:1px solid var(--atelier-ligne,currentColor); border-radius:6px; }
+.c3-dossier input[type=checkbox] { margin-right:8px; }
+.c3-dossier summary { cursor:pointer; font-weight:bold; }
+.c3-dossier article { border-top:1px solid var(--atelier-ligne,currentColor); padding:8px 0; }
+.c3-dossier p { margin:5px 0; }
+.c3-public { max-height:50dvh; overflow:auto; flex:0 0 auto; }
+.c3-public[open] { border-bottom:1px solid currentColor; }
