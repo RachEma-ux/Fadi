@@ -498,7 +498,7 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
-  c("surfaces-regles", "local", "report-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("surfaces-regles", "local", "file-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
   c("unite-de-vie", "local", "home-move", "Ctrl+Maj+Espace, Maj+B, 0", "panneau-locaux", true),
   c("cheminement-accessible", "local", "route-square-2", "Ctrl+Maj+Espace, Maj+B, Maj+0", "panneau-locaux", true),
   c("hauteurs-libres", "local", "arrows-move-vertical", "Ctrl+Maj+Espace, Maj+B, Maj+W", "panneau-locaux", true),
