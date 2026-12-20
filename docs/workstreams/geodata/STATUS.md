@@ -9,6 +9,12 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
+- **Design Source V4.2, PR-S5 (20 décembre 2026)** — **Implémenté** : SRC-4a (bloc et stockage des retenues,
+  migration 0064), SRC-4b (modes Carte et Tableau préparés), SRC-5 (motifs à 390 px, traductions des blocs).
+  **Vérifié localement** : typecheck racine après report de main `b4e2e1dc` ; `db:migrate` applique 0064 sur une base
+  déjà migrée jusqu'à 0063 ; `migrations.test.ts` 13/13. **Non vérifié** : suites DB-3 (CI attestée), raccord des
+  fiches et montage Source complet (à venir), préproduction. PR-S4 (#826, SRC-3a/3b, migrations 0062/0063) fusionnée.
+
 - **Design Source V4.2, PR-S3 (19 décembre 2026)** — **Implémenté** : bloc 2 « Qualification » (fiches donnée et
   fournisseur, pistes comparées, droits par usage), 37 traductions. **Vérifié localement** : vitest GeoData et i18n
   30 fichiers / 198 tests, recettes `geodata-source-qualification` (116 contrôles par passe, 0 erreur),
