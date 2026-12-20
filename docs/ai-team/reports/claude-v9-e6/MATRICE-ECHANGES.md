@@ -1,8 +1,8 @@
 # Matrice d’échanges de Studio
 
-<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 14) : ne pas éditer à la main. -->
+<!-- Généré depuis packages/atelier-model/src/studio/echanges/matrice-echanges.ts (studio-matrice-echanges/1, révision 15) : ne pas éditer à la main. -->
 
-Établie le 2026-12-19 (révision 14, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
+Établie le 2026-12-19 (révision 15, schéma `studio-matrice-echanges/1`), à partir de l’audit des exporteurs et importeurs Studio. Lots E.6-01 à E.6-05 du plan d’implémentation Studio V1.0 (§5.7).
 
 **Aucune entrée n’est une déclaration de conformité** : « livré » dit ce que le code écrit ou lit et le contrôle qui le vérifie ; la conformité d’un format reste non évaluée. Un format reporté est inscrit « non livré » avec sa raison et sa source ; « renoncé » exige une décision Studio admise (aucune aujourd’hui).
 
@@ -149,7 +149,7 @@ Entrées : 49 — livrées : 35, non livrées : 14, renoncées : 0.
 - Entité Brouillon Studio 05 : portée — Cadre, références, poids, contraintes, mode, vue, couleurs et récit, contrôlés avant reprise.
 - Code : `apps/web/src/modules/studio/analyse-sites/configuration.ts` (`` lireConfiguration ``)
 - Tests : `apps/web/src/modules/studio/analyse-sites/configuration.test.ts` (`` refuse un champ invalide ``)
-- Interface : `apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx` (`` lireConfiguration(JSON.parse(await file.text())) ``)
+- Interface : `apps/web/src/modules/studio/analyse-sites/AnalyseSites.tsx` (`` lireImportEtude(JSON.parse(await file.text())) ``)
 - Sources : `Studio/05 Analyse de sites de projets/IMPLEMENTATION.md, ASP-L01` — Plan d’implémentation Studio 05 ; `Studio/Fadi_Studio_Checklist_Execution_V1_0.md, E.6-02` — Liste d’exécution Studio V1.0
 
 ### `natif-profil-outils-import` — Profil d’outils Studio (JSON) (import)
