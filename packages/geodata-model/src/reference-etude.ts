@@ -2,10 +2,10 @@ import { z } from "zod";
 import { USAGES } from "./droits.js";
 import { QUALIFICATIONS } from "./qualification.js";
 import { FORMAT_REFERENCE_SITE, verifierEmpreinteReference, type ReferenceSiteGeoData } from "./reference-site.js";
+import { validerGeometrieSite } from "./site-prive.js";
 
 /** Référence de site d’une étude Studio 05 : lecture v1 et périmètres. Distincte de l’enveloppe G25 (`contrats.ts`). */
 export const FORMAT_REFERENCE_SITE_ETUDE = "geodata.reference-site/2" as const;
-import { validerGeometrieSite } from "./site-prive.js";
 
 const texte = z.string().trim().min(1);
 const revision = z.strictObject({ id: texte, revision: texte });
