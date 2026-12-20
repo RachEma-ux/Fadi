@@ -1,4 +1,7 @@
 {
+"Ensemble refusé. Décision en attente.": "Set declined. Decision pending.",
+"Ensemble accepté. Décision en attente.": "Set accepted. Decision pending.",
+"Proposition partiellement appliquée.": "Proposal partially applied.",
 "· Lecture de la copie locale": "· Reading the local copy",
 "Durée autorisée en heures": "Allowed duration in hours",
 "Sans durée déclarée, aucune copie locale. L’échéance du lien reste prioritaire.": "Without a declared duration, no local copy is allowed. The link expiry takes precedence.",

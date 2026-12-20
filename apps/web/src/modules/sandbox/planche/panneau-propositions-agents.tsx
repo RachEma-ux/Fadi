@@ -2,7 +2,7 @@ import { useEffect,useRef,useState } from "react";
 import { entreeOutil } from "@parcours/sandbox-planche-model";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { t } from "../messages";
-import { apiAgentsPlanche,RefusAgents,type ChoixC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
+import { apiAgentsPlanche,RefusAgents,type ChoixC5,type VerdictC5,type JournalPropositionAgent,type PropositionAgentLue } from "./agents-client";
 
 type Refus="indeterminee"|"perimee"|"portee"|"indisponible";
 export interface PropsPropositionsAgents {
@@ -39,7 +39,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const [avisJournal,noterRejeu]=useState<ReadonlyMap<string,"rejeu"|"indisponible"|"attente">>(()=>new Map());
   // Une relecture terminée peut retirer la proposition de la liste. Conserver
   // son libellé avec le verdict, sans rattacher celui-ci à la sélection courante.
-  const [verdicts,noterVerdicts]=useState<ReadonlyMap<string,{nom:string;etat:Avis}>>(()=>new Map());
+  const [verdicts,noterVerdicts]=useState<ReadonlyMap<string,{nom:string;etat:Avis|"partielle"|"ensembleAccepte"|"ensembleRefuse"}>>(()=>new Map());
   const avis=cible?resultats.get(cible):undefined;
   const rejouerEntree=async(x:JournalPropositionAgent)=>{
     const noter=(etat:"rejeu"|"indisponible"|"attente")=>noterRejeu(avant=>new Map(avant).set(x.id,etat));
@@ -61,6 +61,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
   const commencer=(id:string)=>{
     if(enCours.current.has(id))return false;
     enCours.current.add(id);setAttentes(new Set(enCours.current));setAvis(null,id);
+    noterVerdicts(avant=>{const suite=new Map(avant);suite.delete(id);return suite;});
     return true;
   };
   const terminer=(id:string)=>{
@@ -102,17 +103,23 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     return ()=>surbrillance(null);
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
   },[id,empreinte,restant,raison,visible,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appliquerEnsemble=async(proposition:PropositionAgentLue,action:ChoixC5)=>{
+    let verdict:VerdictC5|undefined;
+    const r=await appliquer(proposition,{...action,surVerdict:v=>{verdict=v;}});
+    if(r&&r!=="conservee"){setAvis(r,proposition.id);return r;}
+    const etat=r??(verdict==="attente"?(action.choix==="accepter"?"ensembleAccepte":"ensembleRefuse"):
+      verdict??(action.choix==="accepter"?"appliquee":"refusee"));
+    noterVerdicts(avant=>new Map(avant).set(proposition.id,{nom:proposition.demande.proposition.nom,etat}));
+    return r;
+  };
   const verifierIssue=async()=>{
     if(!p||!commencer(p.id))return;
     try{
       if(reprise){
-        const r=await appliquer(reprise.proposition,{...reprise.action,relire:true});
+        const r=await appliquerEnsemble(reprise.proposition,{...reprise.action,relire:true});
         if(r!=="indeterminee"&&r!=="indisponible")modifierReprises(avant=>{
           const suite=new Map(avant);suite.delete(p.id);return suite;
         });
-        const etat=r??(reprise.action.choix==="accepter"?"appliquee":"refusee");
-        if(etat==="indeterminee"||etat==="indisponible")setAvis(etat,p.id);
-        else noterVerdicts(avant=>new Map(avant).set(p.id,{nom:p.demande.proposition.nom,etat}));
         return;
       }
       const r=await reconcilier(p);setAvis(r);if(r==="appliquee"||r==="conservee")setChoisie(id=>id===p.id?null:id);}
@@ -124,9 +131,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     selectionner("");
     const action={choix,indice:element.indice,decision:crypto.randomUUID()};
     try{
-      const refus=await appliquer(p,action);
+      const refus=await appliquerEnsemble(p,action);
       if(refus==="indeterminee")garder(p,action);
-      setAvis(refus??(choix==="accepter"?"appliquee":"refusee"));
+
     }catch(e){
       if(e instanceof RefusAgents&&e.code==="indeterminee")garder(p,action);
       setAvis("indisponible");
@@ -188,7 +195,9 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,selecti
     {avis&&!(reprise&&avis==="indeterminee")&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {Array.from(verdicts,([identifiant,v])=><div key={identifiant} data-planche-verdict={identifiant}>
       <strong translate="no">{v.nom}</strong>
-      <p role="status" data-planche-agent-proposition-avis={v.etat}>{t(`planche.agents.proposition.etat.${v.etat}`)}</p>
+      {v.etat==="ensembleRefuse"||v.etat==="ensembleAccepte"
+        ?<p role="status" data-avis-ensemble={identifiant}>{v.etat==="ensembleRefuse"?"Ensemble refusé. Décision en attente.":"Ensemble accepté. Décision en attente."}</p>
+        :<p role="status" data-planche-agent-proposition-avis={v.etat}>{v.etat==="partielle"?"Proposition partiellement appliquée.":t(`planche.agents.proposition.etat.${v.etat}`)}</p>}
     </div>)}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=>{

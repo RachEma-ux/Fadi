@@ -45,7 +45,7 @@ const {outputFiles}=await build({
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 try{
   for(const [width,langue] of [[1280,"fr"],[390,"en"]]){
-    for(const [cas,dessin,version] of [["combine-avant","initial",1],["combine-apres","initial",1],["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
+    for(const [cas,dessin,version] of [["successives","initial",1],["combine-avant","initial",1],["combine-apres","initial",1],["rejeu-avant","initial",1],["rejeu-apres","initial",1],["409","initial",1],["intact","initial",1],["local","brouillon",1],["recharge","applique",2],["avance","initial",3],["journal","initial",1]]){
     const page=await browser.newPage({viewport:{width,height:844}});
     const erreurs=[],ordres=[],lectures=[],chemins=[];
     const combine=cas.startsWith("combine-");
@@ -69,6 +69,8 @@ try{
         const d=req.postDataJSON();
         if(path.endsWith("/relire-selection")){
           lectures.push(d);
+          if(cas==="successives")return lectures.length===1?route.abort():route.fulfill({json:{
+            ok:true,id:"p",incarnation:"a",version:1,verdict:"attente",restants:[0]}});
           chemins.push(path);
           if((cas==="409"||avecJournal)&&lectures.length===2)await attente;
           if(cas==="409")return route.fulfill({status:409,json:{error:"indisponible"}});
@@ -76,6 +78,8 @@ try{
         }
         ordres.push({path,d});
         if(cas!=="409"||d.choix==="refuser")restants=restants.filter(i=>!d.indices.includes(i));
+        if(cas==="successives")return d.choix==="refuser"?route.abort():route.fulfill({json:{
+          ok:true,id:"p",incarnation:"a",version:2,verdict:"partielle",restants:[],modele:"applique",nom:"Essai"}});
         return d.choix==="accepter"?route.abort():route.fulfill({json:{ok:true,id:"p",incarnation:"a",version:1}});
       }
       const p={id:"essai",incarnation:"a",base:"initial",expiration:Date.now()+600000,empreinte:"a".repeat(64),nomJeton:"Essai",version:1,fractionnee:restants.length<2,
@@ -83,7 +87,7 @@ try{
         bilan:{crees:[],modifies:["f1","f2"],effaces:[]},
         ...(disponible?{ensembles:restants.map(indice=>({indice,elements:["f"+(indice+1)]}))}:{})};
       const propositions=restants.length?[p]:[];
-      if((cas==="409"||combine)&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
+      if((cas==="409"||combine||cas==="successives")&&lectures.length)propositions.push({...p,id:"autre",empreinte:"b".repeat(64),fractionnee:false,
         ensembles:[{indice:0,elements:["f1"]},{indice:1,elements:["f2"]}],demande:{...p.demande,proposition:{...p.demande.proposition,nom:"Autre"}}});
       const journal=avecJournal?["archive","temoin"].map(id=>({...p,id,demande:{...p.demande,proposition:{nom:id}}})):[];
       return route.fulfill({json:{propositions:path.endsWith("/journal")?journal:propositions}});
@@ -100,6 +104,23 @@ try{
     assert(await boutons.nth(1).isDisabled());
     await choix.selectOption("1");
     await boutons.nth(2).click();
+    if(cas==="successives"){
+      await page.locator("[data-planche-agent-proposition-reconcilier]").click();
+      await page.locator("[data-c5-couche] select:enabled").waitFor();
+      assert.equal(await page.locator('[data-planche-agent-proposition-avis="refusee"]').count(),0,"Un ensemble refusé ne clôt pas la proposition");
+      await choix.selectOption("0");await boutons.nth(1).click();
+      await page.locator('[data-planche-agent-proposition="essai"]').waitFor({state:"detached"});
+      await page.locator('[data-planche-agent-proposition="autre"]').click();
+      const final=page.locator('[data-planche-verdict="essai"]');
+      assert.match(await final.innerText(),langue==="fr"?/partiellement appliquée/:/partially applied/);
+      assert.equal(await page.locator('[data-planche-agent-proposition-avis="refusee"],[data-avis-ensemble]').count(),0);
+      assert.deepEqual(ordres.map(x=>[x.d.choix,x.d.indices]),[["refuser",[1]],["accepter",[0]]]);
+      assert.deepEqual(lectures,[ordres[0].d,ordres[0].d]);
+      assert.equal(await page.evaluate(()=>window.pas),1);
+      assert.deepEqual(erreurs,[]);
+      console.log(width,langue,cas,"Refus relu puis acceptation, seul verdict partiel conservé");
+      await page.close();continue;
+    }
     await choix.locator("option[value='1']").waitFor({state:"detached"});
     assert(await page.locator("[data-planche-agent-proposition-accepter]").isDisabled());
     assert(await page.locator("[data-planche-agent-proposition-refuser]").isDisabled());
