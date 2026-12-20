@@ -1,4 +1,4 @@
-import type { FicheRecue } from "../client";
+import { ErreurGeoData, type FicheRecue } from "../client";
 
 export type RefusRapport = "perime" | "droits" | "qualification" | "source" | "vide";
 
@@ -32,4 +32,14 @@ export function controlerRelecture(initiale: FicheRecue, relue: FicheRecue): Ref
 
 export function valeurRapport(i: Pick<FicheRecue["indicateurs"][number], "valeur" | "motifAbsence">): number | null {
   return Number.isFinite(i.valeur) && i.motifAbsence == null ? i.valeur : null;
+}
+
+/** Une période d’édition ne date pas une observation. */
+export function periodeIndicateur(i: Pick<FicheRecue["indicateurs"][number], "periode">): string | null {
+  return i.periode?.trim() || null;
+}
+
+/** Ne pas confondre un refus d’accès confirmé avec une panne temporaire. */
+export function refusRelecture(e: unknown): RefusRapport | null {
+  return e instanceof ErreurGeoData && e.statut === 403 ? "droits" : null;
 }

@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { libelleAbsence } from "@parcours/geodata-model";
 import { api, type FicheRecue } from "../client";
-import { controlerRelecture, refusRapport, valeurRapport, type RefusRapport } from "../etat/rapport";
+import { periodeIndicateur, refusRelecture, controlerRelecture, refusRapport, valeurRapport, type RefusRapport } from "../etat/rapport";
 import { IconeTabler } from "./IconeTabler";
 
 const motifs: Record<RefusRapport, string> = {
@@ -33,7 +33,7 @@ function Feuille({ fiche: f, lecture }: { fiche: FicheRecue; lecture: string }) 
     <dl>{f.indicateurs.map(i => {
       const valeur = valeurRapport(i);
       return <div key={i.id}>
-        <dt translate="no">{[i.titre, i.modalite, i.milieu, i.sexe, i.periode ?? v.periode].filter(Boolean).join(", ")}</dt>
+        <dt translate="no">{[i.titre, i.modalite, i.milieu, i.sexe, periodeIndicateur(i)].filter(Boolean).join(", ")}</dt>
         <dd>{valeur === null ? <>
           <span>Non évaluée</span><br />
           <small>{i.motifAbsence ? libelleAbsence(i.motifAbsence) : "Motif non fourni"}</small>
@@ -56,6 +56,7 @@ function Feuille({ fiche: f, lecture }: { fiche: FicheRecue; lecture: string }) 
 export function RapportTerritorial({ fiche, lecture, courante }: {
   fiche: FicheRecue; lecture: string; courante: boolean;
 }) {
+  const statut = useId();
   const feuille = useRef<HTMLElement>(null);
   const [controle, setControle] = useState(false);
   const [refus, setRefus] = useState<RefusRapport | null>(null);
@@ -89,7 +90,9 @@ export function RapportTerritorial({ fiche, lecture, courante }: {
       doc.body.append(doc.importNode(contenu, true));
       fenetre.focus();
       fenetre.print();
-    } catch {
+    } catch (e) {
+      const blocage = refusRelecture(e);
+      if (blocage) { setRefus(blocage); return; }
       setErreur("Impossible de vérifier ou d’imprimer le rapport. Réessayez.");
     } finally {
       fenetre.close();
@@ -100,12 +103,12 @@ export function RapportTerritorial({ fiche, lecture, courante }: {
     <summary><IconeTabler nom="file-description" /> Rapport territorial</summary>
     <p><IconeTabler nom="lock" /> Privé, sans publication automatique</p>
     <p>Le rapport reprend les indicateurs autorisés de cette fiche et leurs sources.</p>
-    <p className={motif || partiel ? "gd-alerte" : "gd-discret"} role="status">
+    <p className={motif || partiel ? "gd-alerte" : "gd-discret"} id={statut} role="status">
       <IconeTabler nom={motif || partiel ? "alert-circle" : "check"} />{" "}
       <span>{motif ? motifs[motif] : partiel ? "Certaines valeurs sont absentes. Le rapport en précise les limites."
         : "Version courante et impression autorisée."}</span>
     </p>
-    <button type="button" disabled={!!motif || controle} onClick={() => void imprimer()}>
+    <button type="button" aria-describedby={statut} disabled={!!motif || controle} onClick={() => void imprimer()}>
       <IconeTabler nom="printer" /> <span>{controle ? "Vérification en cours…" : "Imprimer le rapport"}</span>
     </button>
     {erreur && <p role="alert">{erreur}</p>}

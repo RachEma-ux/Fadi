@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { FicheRecue } from "../client";
-import { controlerRelecture, refusRapport, valeurRapport } from "./rapport";
+import { ErreurGeoData, type FicheRecue } from "../client";
+import { periodeIndicateur, refusRelecture, controlerRelecture, refusRapport, valeurRapport } from "./rapport";
 
 function fiche() {
   return { code: "zone", couche: { id: "c", version: {
@@ -46,4 +46,16 @@ describe("G22, rapport territorial privé", () => {
     g.indicateurs[0]!.valeur = 1;
     expect(controlerRelecture(fiche(), g)).toBe("perime");
   });
+});
+
+it("conserve la période propre à la mesure ou son absence", () => {
+  expect(periodeIndicateur({ periode: "2021" })).toBe("2021");
+  expect(periodeIndicateur({ periode: null })).toBeNull();
+  expect(periodeIndicateur({ periode: " " })).toBeNull();
+});
+
+it("invalide le rapport sur refus 403, mais laisse réessayer après une panne", () => {
+  expect(refusRelecture(new ErreurGeoData(403, "interdit", "Accès refusé"))).toBe("droits");
+  expect(refusRelecture(new ErreurGeoData(0, "reseau", "Hors ligne"))).toBeNull();
+  expect(refusRelecture(new ErreurGeoData(503, "service", "Indisponible"))).toBeNull();
 });
