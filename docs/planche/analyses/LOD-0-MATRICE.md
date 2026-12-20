@@ -19,7 +19,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 220, `walls[]` | Mur typé | Mur typé ; différences de champs au rapport | Non évalué |
+| P.118 | 220, `walls[]` | Mur typé | Mur typé ; différences de champs au rapport | Q12 · 220 murs natifs reconstruits du corpus. Niveau, GlobalId et volumes brut et net relus localement sur deux cycles. |
 
 ### Dalle
 
@@ -31,7 +31,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 6 `paths[role=floor-slab]` | Dalle et trous de son contour | Polylignes, pas de dalle structurelle dans cette conversion | Non évalué |
+| P.118 | 6 `paths[role=floor-slab]` | Dalle et trous de son contour | Polylignes, pas de dalle structurelle dans cette conversion | Q12 · 6 dalles de plancher reconstruites du corpus. Surfaces et volumes bruts/nets mesurés par dalle sur les profils et vides IFC. |
 
 ### Porte
 
@@ -43,7 +43,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 84, `doors[]` | Porte et référence du mur hôte, anomalies nommées | Ouverture issue de porte, hôte vérifié et refus si non convertible | Non évalué |
+| P.118 | 84, `doors[]` | Porte et référence du mur hôte, anomalies nommées | Ouverture issue de porte, hôte vérifié et refus si non convertible | Q12 · 84 baies de porte reconstruites du corpus. Hôte, vide et remplissage IFC vérifiés. Pivotement non évalué. |
 
 ### Fenêtre
 
@@ -55,7 +55,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 126, `windows[]` | Fenêtre et référence du mur hôte, anomalies nommées | Ouverture issue de fenêtre, hôte vérifié et refus si non convertible | Non évalué |
+| P.118 | 126, `windows[]` | Fenêtre et référence du mur hôte, anomalies nommées | Ouverture issue de fenêtre, hôte vérifié et refus si non convertible | Q12 · 126 baies de fenêtre reconstruites du corpus. Hôte, vide et remplissage IFC vérifiés. Pivotement non évalué. |
 
 ### Poteau
 
@@ -103,7 +103,7 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 5 dalles et 1 toit portent au moins un trou ; fonction précise de chaque trou non évaluée | Trous du contour ; relation d’objet Trémie autonome non attestée | Polyligne fermée indépendante, relation contour/trou perdue | Non évalué |
+| P.118 | 5 dalles et 1 toit portent au moins un trou ; fonction précise de chaque trou non évaluée | Trous du contour ; relation d’objet Trémie autonome non attestée | Polyligne fermée indépendante, relation contour/trou perdue | Q12 · 20 contours de dalles reconstruits et rattachés par relation IFC à leur dalle. Q12 réutilise les GlobalId des vides existants et dérive des contours ceux des vides créés dans le parcours explicite. Identité métier autonome et usage de trémie non évalués. |
 
 ### Espace / pièce
 
@@ -151,7 +151,11 @@
 
 | Témoin | Jeu natif | Atelier | Studio | Planche |
 | --- | --- | --- | --- | --- |
-| P.118 | 6, `domains.floorDesign.levels` | Niveaux typés | Six documents ordonnés par niveau source ; pas de niveau natif créé par cette conversion | Non évalué |
+| P.118 | 6, `domains.floorDesign.levels` | Niveaux typés | Six documents ordonnés par niveau source ; pas de niveau natif créé par cette conversion | Q12 · 6 niveaux natifs reconstruits du corpus. Altitudes, GlobalId IFC et rattachement des objets vérifiés sur deux cycles locaux. |
+
+## P.118 dans la Sandbox · preuve locale Q12
+
+Le témoin est **reconstruit depuis le corpus versionné** `p118-demo-v819`, blob `5dddff454cef4ff079aa4cc4c6c26c4a4da8e7c5`. Il porte sur les 436 objets de la reconstruction locale, avec leurs six niveaux. Le vérificateur des deux cycles compare les identités et les relations IFC et borne le métré par objet. Le premier export ordinaire conserve les octets de sa base d’intégration. Les cellules ci-dessus concernent le parcours relationnel explicite sur l’exemple versionné. Le déploiement, l’acceptation de recette et les comptes d’un dessin de projet restent non évalués. [Visa Q12](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7887087549) · [Recette Q12](../../../apps/web/e2e/planche-ifc-p118.mjs)
 
 ## Écarts prioritaires pour les suites
 
