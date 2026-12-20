@@ -1366,6 +1366,30 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
+.sandbox-planche [data-planche-transformation-objet] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sandbox-planche [data-planche-transformation-objet] > :not(label),
+.sandbox-planche [data-planche-transformation-objet] > label:first-child {
+  grid-column: 1 / -1;
+}
+.sandbox-planche [data-planche-transformation-objet] label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.sandbox-planche [data-planche-transformation-objet] :is(input, select, button),
+.sandbox-planche [data-planche-option="pas-objet"] select {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.sandbox-planche [data-planche-option="pas-objet"] {
+  max-width: 100%;
+}
 .sandbox-planche .planche-info dl {
   display: grid;
   grid-template-columns: max-content 1fr;
