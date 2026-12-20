@@ -719,3 +719,15 @@
 .geodata-page .gd-fabrication>summary svg{vertical-align:middle}
 .geodata-page .gd-fabrication section{border-top:1px solid var(--gd-ligne);padding:8px 0;margin-top:6px}
 .geodata-page .gd-fabrication svg{flex:none}
+
+.geodata-page .gd-soleil summary{font-weight:600;cursor:pointer;padding:8px 0}
+.geodata-page .gd-soleil[open] summary{color:var(--gd-accent)}
+.geodata-page .gd-soleil svg{color:var(--gd-accent);vertical-align:-4px;margin-right:5px}
+.geodata-page .gd-soleil h4{font-size:14px;margin:14px 0 5px}
+.geodata-page .gd-soleil p{margin:4px 0;overflow-wrap:anywhere}
+.geodata-page .gd-instant{padding:10px;background:var(--gd-fond);border-radius:6px;overflow-wrap:anywhere}
+.geodata-page .gd-course{overflow:auto;max-height:13rem;margin:6px 0 12px}
+.geodata-page .gd-course table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+.geodata-page .gd-course th,.geodata-page .gd-course td{padding:6px 3px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--gd-ligne)}
+.geodata-page .gd-course th{position:sticky;top:0;background:var(--gd-fond)}
+.geodata-page .gd-course th:first-child,.geodata-page .gd-course td:first-child{text-align:left}

@@ -4,6 +4,7 @@
  * valeur avec sa provenance, ou « non évaluée » avec son motif — jamais zéro. La référence du site (renvoi aux versions
  * lues, aucune valeur) se copie pour être transmise.
  */
+import { Ensoleillement } from "./Ensoleillement";
 import { useState, type ReactNode } from "react";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
 
@@ -50,6 +51,7 @@ function RubriqueSite<T>({ id, titre, r, rendu }: { id: string; titre: string; r
 }
 
 export function VoletSite(p: {
+  soleil?: import("../etat/ensoleillement").SoleilSite;
   site: EtatSite | null; rayonM: number;
   onLire(lieu: { lon: number; lat: number; libelle: string }): void;
   /** Copie la référence du site ; rend le message à annoncer. */
@@ -99,6 +101,7 @@ export function VoletSite(p: {
             ))}</dl>
           )} />
           <RubriqueSite id="terrain" titre="Altitude du terrain (MNT)" r={s.lecture.terrain} rendu={(t) => <p data-gd-site-altitude translate="no">{`${formatNombre(t.altitude, 1)} m`}</p>} />
+          <Ensoleillement lieu={s.lieu} soleil={p.soleil} />
           <RubriqueSite id="parcelle" titre="Parcelle, urbanisme, foncier, risques" r={s.lecture.parcelle} rendu={() => null} />
           <div className="gd-actions">
             <button type="button" onClick={() => p.onLire(s.lieu)} data-gd-site-relire>Relire</button>
