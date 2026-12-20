@@ -3,7 +3,7 @@ import { CADRES_DIAGRAMME, cadreDiagramme, diagrammeZone, libelleDistance, lireM
 import type { ZoneRecue } from "../client";
 
 // Textes source en français ; l'anglais vient du dictionnaire en.json (D-163).
-const LIBELLES = {
+export const LIBELLES = {
   titre: "Plan de situation 2D", cadre: "Cadre d’affichage", orientation: "Contour de la zone · nord en haut",
   avis: "Masque visuel : la zone et ses mesures ne changent pas.", vide: "Plan indisponible pour cette géométrie.",
   modes: { rectangle: "Rectangulaire", cercle: "Circulaire", polygone: "Polygonal (hexagone)" },

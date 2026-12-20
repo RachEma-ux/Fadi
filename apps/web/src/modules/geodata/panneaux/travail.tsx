@@ -8,12 +8,13 @@ import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHO
 import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
+import { DiagrammeEtude } from "./DiagrammeEtude";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
 import { VueEnregistree } from "./VueEnregistree";
-import type { Camera, PointGeographique } from "@parcours/geodata-model";
+import type { Camera, Composition, PointGeographique } from "@parcours/geodata-model";
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
@@ -152,6 +153,7 @@ export function mesureDuTrace(t: TraceEnCours | null): string | null {
 }
 
 export function Etudes(p: {
+  composition: Composition;
   outil: OutilCarte; trace: TraceEnCours | null; tracePret: TraceEnCours | null; couchesPolygones: CoucheRecue[];
   onOutil(o: OutilCarte): void; onTerminer(): void; onAnnulerTrace(): void; onZonesChangees(): void; onCentrer(geometrie: { type: string; coordinates: unknown }): void; zones: ZoneRecue[];
   /** Zone qui filtre la carte, la table et la synthèse (D-GD-41) ; `onFiltrerZone(null)` retire le filtre. */
@@ -231,7 +233,10 @@ export function Etudes(p: {
             <strong translate="no">{z.nom}</strong>
             <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
             {z.texte && <p translate="no">{z.texte}</p>}
-            {z.nature === "zone" && <PlanZone zone={z} />}
+            {z.nature === "zone" && <>
+              <PlanZone zone={z} />
+              <DiagrammeEtude zone={z} composition={p.composition} />
+            </>}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
