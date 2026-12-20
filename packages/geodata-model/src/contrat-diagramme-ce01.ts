@@ -1,6 +1,6 @@
 /** CE-01 : contrat de références versionnées du pilote GeoData. Aucun stockage, exécuteur ou rendu ici. */
 import { validerComposition, type Composition, type CoucheComposee } from "./composition.js";
-import { lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
+import { FORMAT_PLAN_ZONE, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";
 import { lireDroits, verifierUsage, type EtatDroit, type Usage } from "./droits.js";
 
 export type RefCoucheDiagramme = Readonly<Pick<CoucheComposee, "coucheId" | "versionId">>;
@@ -56,7 +56,7 @@ export function lireDemandeDiagrammeCE01(v: unknown): DemandeDiagrammeCE01 | nul
   if (!objet(v) || v["format"] !== "geospatial-diagram-reference/1") return null;
   const z = v["zone"], c = v["composition"], m = v["methode"];
   if (!objet(z) || !objet(c) || !objet(m)) return null;
-  const zone = lireDefinitionPlanZone({ format: "geospatial-zone-plan/1", projection: "mercator",
+  const zone = lireDefinitionPlanZone({ format: FORMAT_PLAN_ZONE, projection: "mercator",
     zoneId: z["zoneId"], revision: z["revision"], crsSource: z["crsSource"] });
   const carteId = c["carteId"], revision = c["revision"], methode = m["id"], version = m["version"];
   if (!zone || typeof carteId !== "string" || !id.test(carteId) || !versionNumerique(revision) ||
