@@ -17,7 +17,7 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## CE-04, Voie B · B4-c, clôture du cycle global (20.12.2026)
 
-- **Clos côté navigateur et paquets** à `465f026c` : Atelier et Studio déjà sur le client OCCT commun, typecheck et build verts, suites pures et Web sans échec (9 964 réussis), licence OCCT 5/5 sur l'artefact. Les délais des tranches 1 et 2 ne se reproduisent ni au repos ni sur un cœur ; aucun délai relevé. **Reste ouvert** : DB-3 en CI, recettes Chromium `p2-noyau-exact` et `studio-exact`. [Fiche B4-c](../../../analyses/missions/voie-b-lot-4-mission.md#b4--ce-04--b4-c--clôture-du-cycle-global-20122026)
+- **Clos côté navigateur et paquets** à `465f026c` : Atelier et Studio déjà sur le client OCCT commun, typecheck et build verts, suites pures et Web sans échec (8 456 réussis : paquets purs 6 037, Web 2 419 ; à part, 1 508 tests API locaux, 48 fichiers API refusés faute de base attestée), licence OCCT 5/5 sur l'artefact. Les délais des tranches 1 et 2 ne se reproduisent ni au repos ni sur un cœur ; aucun délai relevé. **Reste ouvert** : DB-3 en CI, recettes Chromium `p2-noyau-exact` et `studio-exact`. [Fiche B4-c](../../../analyses/missions/voie-b-lot-4-mission.md#b4--ce-04--b4-c--clôture-du-cycle-global-20122026)
 
 ## A9, visionneuse Planche : garder (20.12.2026)
 

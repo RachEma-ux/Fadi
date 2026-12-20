@@ -2,14 +2,13 @@
  * Agent spatial IA, lot A15.1 (extension 12 du 3D Engine ; décisions D1 à D4 du coordinateur, 20 décembre 2026) :
  * emprises de la version enregistrée d'une Planche pour l'outil MCP `planche_emprises`, en lecture seule.
  *
- * Rend la boîte du dessin (`boiteDuDessin`) et celles des objets de la racine (`boiteOccurrence`), en mètres, dans les
+ * Rend la boîte du dessin (mêmes points que `boiteDuDessin`, en une passe) et celles des objets de la racine (`boiteOccurrence`), en mètres, dans les
  * coordonnées locales de la Planche, arrondies au micromètre (1e-6 m) comme les emprises Studio. Aucune valeur n'est inventée : un objet inconnu est « introuvable », un objet sans
  * géométrie est « vide », jamais une boîte nulle. Même budget que les quantités de l'agent (`metrePourAgent`) : au-delà,
  * rien n'est évalué. Pur : ni réseau, ni base, ni horloge.
  */
 import { boiteOccurrence, type Modele } from "./geometrie-libre.js";
 import { metrePourAgent } from "./metres.js";
-import { boiteDuDessin } from "./plan-de-vol.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
 /** Objets rendus au plus par appel (liste demandée, ou objets de la racine dans l'ordre des identifiants). */
@@ -49,13 +48,36 @@ export function emprisesPourAgent(m: Modele, objets?: readonly string[]): Empris
   const racine = m.racine.occurrences;
   const tous = objets ? [...new Set(objets)] : Object.keys(racine).sort();
   const retenus = tous.slice(0, MAX_OBJETS_EMPRISES);
+  // Une seule passe bornée : chaque occurrence de la racine est désignée par son chemin (aucune recherche dans
+  // l'arbre), sa boîte est calculée une fois et réutilisée pour le dessin et pour sa ligne (revue Codex A, #850 P2).
+  const boites = new Map<string, { readonly min: Vec3; readonly max: Vec3 } | null>();
+  const boiteRacine = (id: string) => {
+    if (!boites.has(id)) boites.set(id, boiteOccurrence(m, id, [id]));
+    return boites.get(id)!;
+  };
   const lignes = retenus.map((id): ObjetEmpriseAgent => {
     const o = Object.hasOwn(racine, id) ? racine[id] : undefined;
     if (!o) return { id, etat: "introuvable" };
     const commun = { id, nom: o.nom ?? null, definition: o.definition, masque: o.masquee === true };
-    const b = boiteOccurrence(m, id, [id]);
+    const b = boiteRacine(id);
     return b ? { ...commun, etat: "evalue", emprise: emprise(b) } : { ...commun, etat: "vide" };
   });
-  const d = boiteDuDessin(m);
+  const d = boiteDuDessinRacine(m, boiteRacine);
   return { etat: "evalue", dessin: d ? emprise(d) : null, objets: lignes, objetsOmis: tous.length - retenus.length };
+}
+
+/** Boîte du dessin (sommets de la racine et boîtes de ses occurrences), mêmes points que `boiteDuDessin`. */
+function boiteDuDessinRacine(m: Modele, boiteRacine: (id: string) => { readonly min: Vec3; readonly max: Vec3 } | null): { min: Vec3; max: Vec3 } | null {
+  let min = v3(Infinity, Infinity, Infinity);
+  let max = v3(-Infinity, -Infinity, -Infinity);
+  const point = (p: Vec3): void => {
+    min = v3(Math.min(min.x, p.x), Math.min(min.y, p.y), Math.min(min.z, p.z));
+    max = v3(Math.max(max.x, p.x), Math.max(max.y, p.y), Math.max(max.z, p.z));
+  };
+  for (const s of Object.values(m.racine.sommets)) point(s.position);
+  for (const id of Object.keys(m.racine.occurrences)) {
+    const b = boiteRacine(id);
+    if (b) { point(b.min); point(b.max); }
+  }
+  return Number.isFinite(min.x) ? { min, max } : null;
 }

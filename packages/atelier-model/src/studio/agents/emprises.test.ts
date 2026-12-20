@@ -33,6 +33,18 @@ describe("A15.2 — emprises Studio pour un agent", () => {
     expect(r.ensemble).toMatchObject({ min: { y: -0.1, z: 0 }, max: { y: 10.2, z: 4 } });
   });
 
+  it("[+] cotes Z du volume enregistré : échelle de base 2 m, rectangle extrudé vers le bas, et boîte d'ensemble", () => {
+    const d = newStudioDocument("doc");
+    const r = emprisesStudioPourAgent(validateStudioDocument({
+      ...d,
+      objects: [{ id: "r1", type: "rectangle", origin: { x: 0, y: 0 }, width: 2, height: 1, extrusion: { base: 5, height: 2, direction: "-z" } }],
+      architecture: [{ id: "e1", type: "ladder", position: { x: 4, y: 0 }, rotation: 0, width: 0.5, height: 3, base: 2, rungs: 5, section: 0.04 }],
+    }));
+    expect(parId(r.objets, "r1")).toMatchObject({ famille: "forme", etat: "evalue", emprise: { min: { z: 3 }, max: { z: 5 }, dimensions: { z: 2 } } });
+    expect(parId(r.objets, "e1")).toMatchObject({ famille: "echelle", etat: "evalue", emprise: { min: { z: 2 }, max: { z: 5 }, dimensions: { z: 3 } } });
+    expect(r.ensemble).toMatchObject({ min: { z: 2 }, max: { z: 5 } });
+  });
+
   it("[−] rien d'inventé : l'ouverture répond « non_evalue » avec son motif, un identifiant absent « introuvable »", () => {
     const r = emprisesStudioPourAgent(document(), ["o1", "inconnu", "o1"]);
     expect(r.objets).toEqual([

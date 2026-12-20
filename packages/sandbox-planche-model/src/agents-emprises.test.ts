@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_OBJETS_EMPRISES, emprisesPourAgent } from "./agents-emprises.js";
 import { ajouterRectangle, grouper, modeleVide } from "./geometrie-libre.js";
+import { boiteDuDessin } from "./plan-de-vol.js";
 import { v3 } from "./vecteur.js";
 
 const rectangle = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
@@ -32,6 +33,27 @@ describe("A15.1 · emprises de la Planche pour l'agent", () => {
     const r = emprisesPourAgent(m);
     expect(r).toEqual({ etat: "evalue", objets: [], objetsOmis: 0,
       dessin: { min: v3(0.1, 0.2, 0), max: v3(0.433333, 0.3, 0), dimensions: { x: 0.333333, y: 0.1, z: 0 } } });
+  });
+
+  it("une seule passe bornée sur la racine : lectures linéaires et même boîte que boiteDuDessin (revue A, #850 P2)", () => {
+    const lectures = (n: number) => {
+      let m = modeleVide();
+      for (let i = 0; i < n; i++) {
+        const avant = new Set([...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]);
+        m = ajouterRectangle(m, v3(i * 2, 0, i), v3(1, 0, 0), v3(0, 1, 0)).modele;
+        const nouveaux = [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)].filter((id) => !avant.has(id));
+        m = grouper(m, nouveaux, { nom: `G${i}`, genre: "groupe" }).modele;
+      }
+      expect(Object.keys(m.racine.occurrences)).toHaveLength(n);
+      let compte = 0;
+      const occurrences = new Proxy(m.racine.occurrences, { get: (t, k, r) => { compte++; return Reflect.get(t, k, r); } });
+      const r = emprisesPourAgent({ ...m, racine: { ...m.racine, occurrences } });
+      if (r.etat !== "evalue") throw new Error(r.motif);
+      const attendue = boiteDuDessin(m)!;
+      expect(r.dessin).toMatchObject({ min: attendue.min, max: attendue.max });
+      return compte;
+    };
+    for (const n of [8, 16, 32]) expect(lectures(n)).toBeLessThanOrEqual(4 * n);
   });
 
   it("un modèle vide n'a pas d'emprise : null, jamais une boîte nulle", () => {

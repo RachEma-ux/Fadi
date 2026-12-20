@@ -4,7 +4,7 @@ import { cotesStructurelles, empriseStructurelle } from "../architecture/structu
 import { studioPointsInsertion } from "../blocs/blocs.js";
 import type { StudioDocument } from "../composition/types.js";
 import { studioShapeBoundPoints } from "../courbes.js";
-import type { StudioPoint } from "../noyau/types.js";
+import { studioCotesExtrusion, type StudioPoint } from "../noyau/types.js";
 import { studioTextBox } from "../objets/texte.js";
 import { studioBoiteEnglobante } from "../objets-3d/exacts.js";
 
@@ -71,7 +71,11 @@ const SANS_FONCTION = "aucune fonction d’emprise livrée côté modèle pour c
 function calculs(doc: StudioDocument): Map<string, Calcul> {
   const m = new Map<string, Calcul>();
   const ajouter = (id: string, famille: StudioFamilleEmprise, calcul: () => StudioEmpriseAgent) => { if (!m.has(id)) m.set(id, { famille, calcul }); };
-  for (const o of doc.objects) ajouter(o.id, "forme", () => evaluer(o.id, "forme", () => studioShapeBoundPoints(o)));
+  for (const o of doc.objects) {
+    // Forme extrudée : cotes du volume enregistré (direction comprise) ; non extrudée : plan seul.
+    const ext = "extrusion" in o ? o.extrusion : undefined;
+    ajouter(o.id, "forme", () => evaluer(o.id, "forme", () => studioShapeBoundPoints(o), ext ? () => studioCotesExtrusion(ext) : undefined));
+  }
   for (const d of doc.dimensions ?? []) ajouter(d.id, "cote", () => evaluer(d.id, "cote", () => [d.start, d.end]));
   for (const a of doc.annotations ?? []) ajouter(a.id, "annotation", () => evaluer(a.id, "annotation", () => (a.type === "text" ? studioTextBox(a) : [a.vertex, a.first, a.second])));
   const defs = new Map((doc.blocs ?? []).map((b) => [b.id, b]));
@@ -84,7 +88,7 @@ function calculs(doc: StudioDocument): Map<string, Calcul> {
       const g = geometrieMur(e);
       return g.ok ? evaluer(e.id, "mur", () => g.valeur.anneau, () => ({ zMin: e.base, zMax: e.base + e.height })) : nonEvalue(e.id, "mur", `géométrie du mur refusée : ${g.raison}`);
     });
-    else if (e.type === "ladder") ajouter(e.id, "echelle", () => evaluer(e.id, "echelle", () => geometrieEchelle(e).emprise));
+    else if (e.type === "ladder") ajouter(e.id, "echelle", () => evaluer(e.id, "echelle", () => geometrieEchelle(e).emprise, () => ({ zMin: e.base, zMax: e.base + e.height })));
     else if (e.type === "opening") ajouter(e.id, "ouverture", () => nonEvalue(e.id, "ouverture", "emprise portée par le mur hôte, non calculée seule"));
     else ajouter(e.id, "structure", () => evaluer(e.id, "structure", () => empriseStructurelle(e), () => cotesStructurelles(e)));
   }
