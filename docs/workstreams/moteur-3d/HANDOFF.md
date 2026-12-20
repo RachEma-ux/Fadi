@@ -9,6 +9,12 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- Base GDE `e83d2ac1`, après L01-R2 et L02-R. Le fragment L06 de `DiagrammeEtude.tsx` et `diagramme-etude.css` précède L03/L04 dans les fichiers communs. Les traductions sont livrées séparément. [Ordre d’application](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
+- L’aperçu consomme une lecture de la révision exacte et des géométries déjà attestées dans le repère local. Le volet conserve le plan courant quand le repère, la source ou WebGL2 sont indisponibles. Le raccord au producteur attend la qualification et l’intégration de K1-R. Une trace SVG ou une tuile ne fournit aucune cote Z.
+- Rejouer depuis `apps/web` avec `CHROMIUM_PATH=/usr/bin/chromium node e2e/gde-axonometrie.mjs`. La recette passe par l’hôte Études avec un témoin synthétique et joue le repli, la révocation et la libération sur le SHA appliqué. L’intégration conserve le verdict du cycle complet. L07 réutilise ces calques et leur rang pour l’espacement de présentation.
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).

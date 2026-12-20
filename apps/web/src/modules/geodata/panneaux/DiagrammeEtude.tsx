@@ -1,33 +1,36 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
+import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/diagramme";
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
 import { FondDiagramme } from "./FondDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
+import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
 import "./diagramme-etude.css";
 
-type Props = { zone: ZoneRecue; composition: Composition };
+type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
 type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
 type Etat = { carte: Composition; traces: Trace[] };
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
   const [ouvert, ouvrir] = useState(false);
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
     {ouvert && createPortal(<Editeur key={JSON.stringify([zone.id, zone.revision, composition.couches])}
-      zone={zone} composition={composition} fermer={() => ouvrir(false)} />, document.body)}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie}
+      fermer={() => ouvrir(false)} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
+function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fermer(): void }) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
@@ -64,6 +67,79 @@ function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
   const lu = resultat?.plan && !erreur ? resultat : undefined;
   const legendes = lu && legendesEffectives(carte, new Map(), lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
+  const boutonPlan = useRef<HTMLButtonElement>(null);
+  const etaitEn3D = useRef(false);
+  const [modeApercu, choisirApercu] = useState<"plan" | "axonometrie">("plan");
+  const [preparer3D, installerAdaptateur] = useState<typeof import("../etat/adaptateur-axonometrie")["preparerAxonometrie"]>();
+  const [Vue3D, installerVue3D] = useState<typeof import("./DiagrammeAxonometrie")["DiagrammeAxonometrie"]>();
+  const [echec3D, signalerEchec] = useState<keyof typeof axono.rendu>();
+  const [selection3D, selectionner3D] = useState<string | null>(null);
+  const axonometrie = useMemo(() => {
+    if (!lu || !lectureAxonometrie || !preparer3D) return undefined;
+    const { definition, contexte, geometries } = lectureAxonometrie;
+    const divergente = contexte.couches.some(couche => {
+      const courante = lu.couches.get(couche.coucheId)?.version;
+      return courante && (courante.id !== couche.versionId || courante.empreinte !== couche.source.empreinte);
+    });
+    if (contexte.demande.zone.zoneId !== lu.zone.id || contexte.demande.zone.revision !== lu.zone.revision || divergente)
+      return { etat: "indisponible", motif: "preuve-incoherente", actualisationVolontaire: false } as const;
+    return preparer3D(definition, contexte, geometries, carte);
+  }, [lu, lectureAxonometrie, preparer3D, carte]);
+  const scene3D = axonometrie?.etat === "disponible" ? axonometrie : undefined;
+  const demander3D = modeApercu === "axonometrie";
+  const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
+  const selection = useMemo(() => {
+    if (!scene3D || selection3D === null) return undefined;
+    for (const calque of scene3D.calques) {
+      const objet = calque.objets.find(o => o.objetId === selection3D);
+      if (objet) return objet;
+    }
+    return undefined;
+  }, [scene3D, selection3D]);
+  useLayoutEffect(() => {
+    if (selection3D !== null && !selection) selectionner3D(null);
+  }, [selection, selection3D]);
+  useLayoutEffect(() => {
+    if (echec3D || (etaitEn3D.current && !afficher3D && demander3D)) boutonPlan.current?.focus();
+    etaitEn3D.current = !!afficher3D;
+  }, [afficher3D, demander3D, echec3D]);
+  useEffect(() => {
+    if (!demander3D || !lu || !lectureAxonometrie || preparer3D) return;
+    let courant = true;
+    void import("../etat/adaptateur-axonometrie").then(({ preparerAxonometrie }) => {
+      if (courant) installerAdaptateur(() => preparerAxonometrie);
+    }).catch(() => {
+      if (courant) {
+        signalerEchec("rendu");
+        choisirApercu("plan");
+      }
+    });
+    return () => { courant = false; };
+  }, [demander3D, lu, lectureAxonometrie, preparer3D]);
+  useEffect(() => {
+    if (!demander3D || !scene3D || Vue3D) return;
+    let courant = true;
+    void import("./DiagrammeAxonometrie").then(({ DiagrammeAxonometrie }) => {
+      if (courant) installerVue3D(() => DiagrammeAxonometrie);
+    }).catch(() => {
+      if (courant) {
+        signalerEchec("rendu");
+        choisirApercu("plan");
+      }
+    });
+    return () => { courant = false; };
+  }, [demander3D, scene3D, Vue3D]);
+  let etat3D: string | undefined;
+  if (echec3D) etat3D = axono.rendu[echec3D];
+  else if (demander3D && !afficher3D) {
+    if (axonometrie?.etat === "indisponible") etat3D = axono.refus[axonometrie.motif];
+    else if (scene3D || (lectureAxonometrie && !preparer3D)) etat3D = axono.chargement;
+    else etat3D = axono.refus["geometrie-indisponible"];
+  }
+  const changerApercu = (mode: typeof modeApercu) => {
+    signalerEchec(undefined);
+    choisirApercu(mode);
+  };
   return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={fermer}>
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
@@ -75,14 +151,32 @@ function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
             <button type="button" onClick={() => relire(t => t + 1)}>Réessayer</button></div>
           : !lu ? <p role="status">Vérification des sources</p> : <>
             <h3><IconeTabler nom="map-2" /> <span translate="no">{lu.zone.nom}</span></h3>
-            <label>{cadres.cadre} <select value={mode} onChange={e => {
-              const valeur = lireModeCadreDiagramme(e.target.value);
-              if (valeur) cadrer(valeur);
-            }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
-            {traces.some(t => t.visible) || lu.couches.size > 0
-              ? <Dessin lu={lu} etat={etat} mode={mode} refuser={refuser} />
-              : <p role="status">Aucune couche visible.</p>}
-            {mode !== "rectangle" && <p>{cadres.avis}</p>}
+            <h3>{axono.apercu}</h3>
+            <div className="gd-diagramme-actions" role="group" aria-label={axono.mode} data-gd-modes-apercu>
+              <button ref={boutonPlan} type="button" aria-pressed={!afficher3D}
+                onClick={() => changerApercu("plan")}><IconeTabler nom="map" /> {axono.plan}</button>
+              <button type="button" aria-pressed={!!afficher3D}
+                onClick={() => changerApercu("axonometrie")}><IconeTabler nom="stack-2" /> {axono.axonometrie}</button>
+            </div>
+            {etat3D && <p role="status" className="gd-diagramme-avis">{etat3D}</p>}
+            <div hidden={!!afficher3D}>
+              <label>{cadres.cadre} <select value={mode} onChange={e => {
+                const valeur = lireModeCadreDiagramme(e.target.value);
+                if (valeur) cadrer(valeur);
+              }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
+              {traces.some(t => t.visible) || lu.couches.size > 0
+                ? <Dessin lu={lu} etat={etat} mode={mode} refuser={refuser} />
+                : <p role="status">Aucune couche visible.</p>}
+              {mode !== "rectangle" && <p>{cadres.avis}</p>}
+            </div>
+            {afficher3D && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+              selectionner={selectionner3D} replier={motif => {
+                signalerEchec(motif);
+                choisirApercu("plan");
+              }} />}
+            {selection && <p role="status" data-gd-objet-selectionne>
+              <span>{axono.objet}</span> <span translate="no">{selection.sourceObjetId}</span>
+            </p>}
             <h3>Légende</h3>
             <div className="gd-diagramme-legende">
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
