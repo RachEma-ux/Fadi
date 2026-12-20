@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { applyStudioCommands } from "../composition/commandes.js";
-import { newStudioDocument } from "../composition/document.js";
-import { exportStudioIfc } from "../ifc.js";
+import { newStudioDocument, validateStudioDocument } from "../composition/document.js";
+import { exportStudioIfc, studioIfcGuid } from "../ifc.js";
+import { convertirExempleP118, lotsDeCommandes } from "../exemples/p118.js";
+import { studioQuantitesArchitecture } from "../architecture/quantites.js";
 import { lireIfcStudio } from "./import-ifc.js";
 import { lireStep } from "./step.js";
 
@@ -15,7 +18,7 @@ export function temoinArchitectureQ11() {
     { toolId: "studio.architecture.ouverture", params: { id: "baie-p118", type: "opening", hostId: "mur-p118", position: 4, width: 1.2, height: 1.1, sill: 0.9, kind: "baie" } },
   ]);
 }
-const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR"].includes(e.type))
+const idsIfc = (s: string) => [...lireStep(s).entites.values()].filter(e => ["IFCWALL", "IFCOPENINGELEMENT", "IFCDOOR", "IFCWINDOW"].includes(e.type))
   .map(e => [e.type, e.attrs[0]]);
 
 it("reprend les StudioId et les trois classes de GlobalId à clé d’export inchangée, jamais par Name ou Tag", () => {
@@ -40,4 +43,113 @@ it("ne promeut pas un IFC tiers : les identifiants ifc-<GlobalId> restent inchan
   const natives = r.commandes.filter(c => c.toolId === "studio.architecture.mur" || c.toolId === "studio.architecture.ouverture");
   expect(natives.length).toBeGreaterThan(0);
   expect(natives.every(c => /^ifc-/.test((c.params as { id: string }).id))).toBe(true);
+});
+
+it.each(["relation", "host", "global", "occupe", "dimension"] as const)(
+  "refuse une preuve native incompatible (%s) sans quantité ou réassociation",
+  (cas) => {
+    let ifc = exportStudioIfc(temoinArchitectureQ11(), META_IFC_Q11);
+    const depart = newStudioDocument("q11-negatif");
+    let cible = depart;
+    const guid = studioIfcGuid(META_IFC_Q11.key + "|porte-p118");
+    const fill = studioIfcGuid(META_IFC_Q11.key + "|porte|porte-p118");
+    const e = [...lireStep(ifc).entites.values()].find(x => x.type === "IFCOPENINGELEMENT" && x.attrs[0]?.t === "str" && x.attrs[0].v === guid)!;
+    expect(e).toBeDefined();
+    const avant = ifc;
+    let motif: RegExp;
+    if (cas === "relation") {
+      ifc = ifc.split("\n").filter(l => !(l.includes("=IFCRELVOIDSELEMENT(") && l.endsWith(",#" + e.n + ");"))).join("\n");
+      motif = /IfcRelVoidsElement/;
+    } else if (cas === "host") {
+      ifc = ifc.replace("('HostId',$,IFCLABEL('mur-p118'),$)", "('HostId',$,IFCLABEL('mur-inconnu'),$)");
+      motif = /HostId Studio/;
+    } else if (cas === "global") {
+      ifc = ifc.replace("'" + fill + "'", "'" + guid + "'");
+      motif = /GlobalId.*dupliqué/;
+    } else if (cas === "occupe") {
+      cible = applyStudioCommands(depart, [{ toolId: "studio.dessin.rectangle", params: {
+        id: "porte-p118", type: "rectangle", origin: { x: 15, y: 0 }, width: 2, height: 1,
+      } }]);
+      motif = /StudioId déjà pris/;
+    } else {
+      ifc = ifc.replace("('Width',$,IFCLENGTHMEASURE(1.4),$)", "('Width',$,IFCLENGTHMEASURE(1.5),$)");
+      motif = /mesure native Studio.*Width/;
+    }
+    if (cas !== "occupe") expect(ifc).not.toEqual(avant);
+    const lecture = lireIfcStudio(ifc, { document: cible });
+    const doc = applyStudioCommands(cible, lecture.commandes);
+    const refus = doc.nonNatifs?.find(o => o.origine.identifiant === guid && o.origine.entite === "IfcOpeningElement");
+    expect(refus?.detail).toMatch(motif);
+    expect(doc.architecture?.map(o => o.id)).toEqual(["mur-p118", "baie-p118"]);
+    expect(doc.architecture?.find(o => o.type === "opening")).toMatchObject({ id: "baie-p118", hostId: "mur-p118" });
+    const quantites = studioQuantitesArchitecture(doc.architecture ?? []);
+    expect(quantites.find(o => o.id === "porte-p118")).toBeUndefined();
+    expect(quantites.find(o => o.id === "mur-p118")).toMatchObject({ ouvertures: 1 });
+  },
+);
+
+it("qualifie les 430 occurrences natives des six niveaux P.118, objet par objet et sur deux cycles", () => {
+  const fichier = readFileSync(new URL("../../../../../apps/api/src/data/examples/p118-native-model.json", import.meta.url));
+  expect(createHash("sha256").update(fichier).digest("hex")).toBe("590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  const entree = JSON.parse(fichier.toString("utf8")).domains;
+  const { niveaux } = convertirExempleP118({ levels: entree.levels, floorDesign: entree.floorDesign });
+  const es = 1e-8; // 10 valeurs au nm au plus par reconstruction géométrique locale ; aucun écart global n'est comparé.
+  const borneProduit = (...facteurs: number[]) => facteurs.reduce((p, f) => p * (f + es), 1) - facteurs.reduce((p, f) => p * f, 1);
+  let totalMurs = 0, totalBaies = 0, totalPortes = 0, totalFenetres = 0;
+  for (const niveau of niveaux) {
+    let d = newStudioDocument("q11-p118-" + niveau.niveauId);
+    for (const lot of lotsDeCommandes(niveau.commandes)) d = applyStudioCommands(d, lot);
+    const ref = d.architecture ?? [];
+    const meta = { studyName: "P.118 Q11", variantName: niveau.nom, timestamp: "2026-12-20T00:00:00Z" };
+    const original = exportStudioIfc(d, meta);
+    if (niveau.niveauId === "rdc") expect(createHash("sha256").update(original).digest("hex"))
+      .toBe("0d5b52fb41cabdc1a0fbe0f48f51ffdacf7550a0f980f27ec262de2cba96d9b0");
+    const quantites = new Map(studioQuantitesArchitecture(ref).map(x => [x.id, x]));
+    let donnees = original;
+    const idIfc = (data: string) => idsIfc(data).map(x => JSON.stringify(x)).sort();
+    const identites = idIfc(original);
+    for (let cycle = 1; cycle <= 2; cycle++) {
+      const lecture = lireIfcStudio(donnees);
+      let copie = newStudioDocument(d.id);
+      for (const lot of lotsDeCommandes(lecture.commandes)) copie = applyStudioCommands(copie, lot);
+      // Sauvegarde/relecture réelle du format document, avant le second export.
+      copie = validateStudioDocument(JSON.parse(JSON.stringify(copie)));
+      const retour = new Map((copie.architecture ?? []).map(o => [o.id, o]));
+      const q = new Map(studioQuantitesArchitecture(copie.architecture ?? []).map(o => [o.id, o]));
+      expect(retour.size, niveau.niveauId).toBe(ref.length);
+      for (const obj of ref) {
+        const lu = retour.get(obj.id), a = quantites.get(obj.id), b = q.get(obj.id);
+        const contexte = niveau.niveauId + " " + obj.id + " cycle " + cycle;
+        const comparer = (x: number, y: number, precision = es) => expect(Math.abs(x - y), contexte).toBeLessThanOrEqual(precision + 1e-12);
+        if (obj.type === "wall" && lu?.type === "wall" && a?.type === "wall" && b?.type === "wall") {
+          expect(lu.axis.length).toBe(obj.axis.length);
+          for (const [i, p] of obj.axis.entries()) { comparer(p.x, lu.axis[i]!.x); comparer(p.y, lu.axis[i]!.y); }
+          expect(lu.justification).toBe(obj.justification);
+          comparer(obj.thickness, lu.thickness); comparer(obj.base, lu.base); comparer(a.hauteur, b.hauteur);
+          comparer(a.longueur, b.longueur);
+          const brut = borneProduit(a.longueur, obj.thickness, obj.height);
+          const vides = ref.filter(x => x.type === "opening" && x.hostId === obj.id);
+          const deduction = vides.reduce((s, x) => x.type === "opening" ? s + borneProduit(x.width, x.height, obj.thickness) : s, 0);
+          comparer(a.volumeBrut, b.volumeBrut, brut); comparer(a.deduction, b.deduction, deduction);
+          comparer(a.volumeNet, b.volumeNet, brut + deduction);
+          expect(b.ouvertures).toBe(a.ouvertures);
+          if (cycle === 1) totalMurs++;
+        } else if (obj.type === "opening" && lu?.type === "opening" && a?.type === "opening" && b?.type === "opening") {
+          expect([lu.hostId, lu.kind]).toEqual([obj.hostId, obj.kind]);
+          comparer(obj.position, lu.position); comparer(obj.sill, lu.sill);
+          comparer(obj.width, lu.width); comparer(obj.height, lu.height);
+          const hote = ref.find(x => x.id === obj.hostId);
+          if (hote?.type !== "wall") throw new Error(contexte);
+          comparer(a.surface, b.surface, borneProduit(obj.width, obj.height));
+          comparer(a.volumeDeduit, b.volumeDeduit, borneProduit(obj.width, obj.height, hote.thickness));
+          if (cycle === 1) { totalBaies++; if (obj.kind === "porte") totalPortes++; if (obj.kind === "fenetre") totalFenetres++; }
+        } else {
+          throw new Error("Identification ou métré non retrouvé : " + contexte);
+        }
+      }
+      donnees = exportStudioIfc(copie, meta);
+      expect(idIfc(donnees), niveau.niveauId + " cycle " + cycle).toEqual(identites);
+    }
+  }
+  expect([totalMurs, totalBaies, totalPortes, totalFenetres]).toEqual([220, 210, 84, 126]);
 });

@@ -10,7 +10,7 @@ import type { StudioProfilePrism } from "../objets-3d/solides.js";
 import { studioIdsOperandes } from "../objets-3d/exacts.js";
 import { validerSolide } from "../objets-3d/solides.js";
 import { validerNonNatif, type StudioNonNatif, type StudioRaisonNonNatif } from "../non-natifs/non-natifs.js";
-import { lirePreuvesIfcStudio } from "./preuves-studio.js";
+import { lirePreuvesIfcStudio, type IdentiteIfcStudio } from "./preuves-studio.js";
 import { lireStep, type StepEntite, type StepFichier, type StepValeur } from "./step.js";
 
 /**
@@ -173,6 +173,16 @@ const nano = (v: number): number => { const r = Math.round(v * 1e9) / 1e9; retur
 
 class Refus extends Error {
   constructor(readonly raison: StudioRaisonNonNatif, readonly detail?: string) { super(raison); }
+}
+
+/** L'export STEP arrondit au nm par valeur ; les placements et projections en cumulent quelques-uns. */
+const TOL_IDENTITE_IFC_M = 1e-8;
+function verifierLongueursStudio(preuve: IdentiteIfcStudio, mesures: Readonly<Record<string, number>>, zDeclare = 0): void {
+  for (const [n, v] of Object.entries(mesures)) {
+    const attendu = preuve.longueurs.get(n);
+    if (attendu === undefined || Math.abs(attendu + (n === "Base" ? zDeclare : 0) - v) > TOL_IDENTITE_IFC_M)
+      throw new Refus("dimensions-non-interpretables", "La mesure native Studio ne concorde pas avec le corps IFC : " + n + ".");
+  }
 }
 
 // ——— Interprétation ———
@@ -567,6 +577,12 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
         }
       }
       const mur = validerMur({ id: preuve.etat === "native" ? preuve.id : idPour(e), type: "wall", axis: axe.map((p) => ({ x: nano(p.x), y: nano(p.y) })), thickness: nano(r.epaisseur), height: c.hauteur, base: c.base, justification }, "ifc.mur");
+      if (preuve.etat === "native") {
+        if (preuve.etiquettes.get("Justification") !== mur.justification)
+          throw new Refus("dimensions-non-interpretables", "La justification native Studio ne concorde pas avec le corps IFC.");
+        const longueur = mur.axis.slice(1).reduce((a, p, i) => a + Math.hypot(p.x - mur.axis[i]!.x, p.y - mur.axis[i]!.y), 0);
+        verifierLongueursStudio(preuve, { Thickness: mur.thickness, Height: mur.height, Base: mur.base, AxisLength: longueur }, declaree?.dz);
+      }
       murs.push({ e, mur });
       murDe.set(e.n, mur);
       consommes.add(e.n);
@@ -610,6 +626,9 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
         id: preuve.etat === "native" ? preuve.id : idPour(e), type: "opening", hostId: mur.id, position: nano(Math.max(0, debut)), width: nano(fin - Math.max(0, debut)),
         height: c.hauteur, sill: nano(Math.max(0, sill)), ...(kind ? { kind } : {}),
       }, "ifc.ouverture");
+      if (preuve.etat === "native") verifierLongueursStudio(preuve, {
+        Position: o.position, Width: o.width, Height: o.height, Sill: o.sill,
+      });
       const deja = parMur.get(mur.id) ?? [];
       try { controlerArchitecture([mur, ...deja, o], "ifc.ouverture"); }
       catch (err) { if (err instanceof StudioValidationError) throw new Refus("dimensions-non-interpretables", "IfcRelVoidsElement"); throw err; }

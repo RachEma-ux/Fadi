@@ -53,7 +53,7 @@ function valeurs(f: StepFichier, jeu: Entite): Valeurs | undefined {
 
 /** Indexe les preuves déjà écrites par Studio, sans lire Name/Tag comme identité. */
 export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, facteur: number) {
-  const produits = new Map<number, Entite[]>();
+  const produits = new Map<number, { jeu: Entite; lien: Entite }[]>();
   const projet = [...f.entites.values()].filter(e => e.type === "IFCPROJECT");
   const qVoids = new Map<number, Entite[]>(), qFills = new Map<number, Entite[]>(), autresFills = new Map<number, Entite[]>();
   const guidComptes = new Map<string, number>();
@@ -65,7 +65,7 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
       const n = ref(attr(e, 5));
       const p = n === undefined ? undefined : f.entites.get(n);
       if (!p || p.type !== "IFCPROPERTYSET" || !noms.has(texte(attr(p, 2)) ?? "")) continue;
-      for (const x of liste(attr(e, 4))) if (x.t === "ref") ajout(produits, x.n, p);
+      for (const x of liste(attr(e, 4))) if (x.t === "ref") ajout(produits, x.n, { jeu: p, lien: e });
     } else if (e.type === "IFCRELVOIDSELEMENT") {
       const n = ref(attr(e, 5)); if (n !== undefined) ajout(qVoids, n, e);
       const h = ref(attr(e, 4)); if (h !== undefined) hotes.add(h);
@@ -74,10 +74,16 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
       const x = ref(attr(e, 5)); if (x !== undefined) ajout(autresFills, x, e);
     }
   }
-  const jeux = (e: Entite, nom: string) => (produits.get(e.n) ?? []).filter(p => texte(attr(p, 2)) === nom);
+  const guidUnique = (e: Entite): boolean => {
+    const g = guid(e);
+    return !!g && guidComptes.get(g) === 1;
+  };
+  const jeux = (e: Entite, nom: string) => (produits.get(e.n) ?? []).filter(p => texte(attr(p.jeu, 2)) === nom);
+  const preuveUnique = (j: { jeu: Entite; lien: Entite }) => guidUnique(j.jeu) && guidUnique(j.lien);
   const exporte = projet.flatMap(e => jeux(e, nomExport));
   const natif = exporte.length > 0;
-  const p = projet.length === 1 && exporte.length === 1 ? valeurs(f, exporte[0]!) : undefined;
+  const p = projet.length === 1 && guidUnique(projet[0]!) && exporte.length === 1 && preuveUnique(exporte[0]!)
+    ? valeurs(f, exporte[0]!.jeu) : undefined;
   const exportQualifie = facteur === 1 && f.schemas.length === 1 && f.schemas[0] === "IFC4X3_ADD2" && p?.etiquettes.get("Schema") === "studio-document/1"
     && idValide(p.etiquettes.get("DocumentId")) && p.etiquettes.get("Frame") === "local-2d (x, y) → local-3d (x, y, z), m"
     && p.comptes.has("ArchitecturalWalls") && p.comptes.has("Openings");
@@ -96,17 +102,13 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
       });
       if (!axe) continue;
     }
-    const v = j.length === 1 ? valeurs(f, j[0]!) : undefined;
+    const v = j.length === 1 && preuveUnique(j[0]!) ? valeurs(f, j[0]!.jeu) : undefined;
     objets.set(e.n, v);
     for (const jeu of j) {
-      const id = (j.length === 1 ? v : valeurs(f, jeu))?.etiquettes.get("StudioId");
+      const id = (v ?? valeurs(f, jeu.jeu))?.etiquettes.get("StudioId");
       if (idValide(id)) studioComptes.set(id, (studioComptes.get(id) ?? 0) + 1);
     }
   }
-  const guidUnique = (e: Entite): boolean => {
-    const g = guid(e);
-    return !!g && guidComptes.get(g) === 1;
-  };
   const lire = (e: Entite): PreuveObjetStudio => {
     if (!objets.has(e.n)) return tiers;
     if (!exportQualifie) return refus("Preuve de l’export natif Studio absente ou ambiguë.");
