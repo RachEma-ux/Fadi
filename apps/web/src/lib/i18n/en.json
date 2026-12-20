@@ -527,6 +527,8 @@
 "Profil indisponible.": "Profile unavailable.",
 "Références verticales écartées": "Excluded vertical references",
 "Répartition des usages": "Land-use breakdown",
+"La base a changé. Le brouillon reste en {repere}. Rétablissez ce repère ou effacez la saisie.": "The base has changed. The draft remains in {repere}. Restore this system or clear the entries.",
+"Effacer et ressaisir en {repere}": "Clear and re-enter in {repere}",
 "Repère non vérifiable": "Coordinate system cannot be verified",
 "Repère non qualifié.": "Coordinate reference system unqualified.",
 "Site indisponible.": "Site unavailable.",

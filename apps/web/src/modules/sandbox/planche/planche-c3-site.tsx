@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { fusionnerLeve, terrainSiteDe, type LeveSite, type Modele } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_TERRAIN, type IdCommandeTerrain } from "./commandes-objets";
 import { examinerLimite, projectionMetrique, lireNombreSaisi, placementSite, tracerLimite, type DessinSitue, type Emplacement, type PlacementReference } from "@parcours/sandbox-planche-model";
 import { emplacementDepuisSite, type useSitesProjet } from "../../../lib/sites/menu-sites";
@@ -144,7 +144,11 @@ function Limite({site, modele, lecture, appliquer}: Props) {
   const parcelle = site?.parcelle;
   const base = modele.annotations?.reglages?.pointDeBase;
   const [lignes, modifier] = useState(() => parcelle?.vertices.map(([x,y]) => [String(x), String(y)]) ?? [["",""]]);
-  const crs = parcelle?.crs ?? base?.systeme ?? "";
+  // Une annulation peut restaurer une autre base sans démonter le panneau.
+  const [repereSaisi, fixerRepere] = useState<string | null>(null);
+  const courant = base?.systeme.trim() ?? "";
+  const crs = parcelle?.crs ?? repereSaisi ?? courant;
+  const changement = !parcelle && repereSaisi !== null && repereSaisi !== courant;
   const saisie = {
     crs, units:parcelle?.units ?? "m", parcelNumber:parcelle?.parcelNumber ?? "",
     officialArea:parcelle?.officialArea ?? null,
@@ -156,7 +160,7 @@ function Limite({site, modele, lecture, appliquer}: Props) {
   const titre = t("planche.terrain.commande.limite-coordonnees");
   const [refus, setRefus] = useState(false);
   function tracer() {
-    if (!base || !bilan || lecture) return;
+    if (!compatible || !base || !bilan || lecture) return;
     const r = tracerLimite(modele, saisie, base, titre);
     setRefus(!r || !appliquer(modele, r.modele, titre));
   }
@@ -170,14 +174,26 @@ function Limite({site, modele, lecture, appliquer}: Props) {
           onChange={e=>{
             const valeur = e.target.value;
             setRefus(false);
+            if (!parcelle && repereSaisi === null) fixerRepere(courant);
             modifier(lignes.map((l,k)=>i===k ? l.map((v,n)=>n===j ? valeur : v) : l));
           }}/></td>)}</tr>)}</tbody></table>
     <button type="button" disabled={lecture} onClick={()=>modifier([...lignes,["",""]])}>Ajouter un sommet</button>
     <button type="button" disabled={lecture || lignes.length===1} onClick={()=>modifier(lignes.slice(0,-1))}>Retirer le dernier sommet</button>
     <div>Contenance reçue (m²)<span>{nombre(saisie.officialArea)}</span></div>
     <div>Aire tracée / écart (m²)<span data-c3-ecart={bilan?.ecart}>{bilan ? nombre(bilan.aire)+" / "+nombre(bilan.ecart) : "Non évalué"}</span></div>
-    {!verifiable && <p role="alert">Repère non vérifiable</p>}
-    {verifiable && !compatible && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
+    {!verifiable && <p role="alert">{t("planche.c3.repere-non-verifiable")}</p>}
+    {changement && <>
+      {verifiable && <p role="alert">{t("planche.c3.base-changee", {repere:crs})}</p>}
+      {projectionMetrique(courant) && <button type="button" disabled={lecture} onClick={()=>{
+        modifier([["",""]]);
+        fixerRepere(null);
+        setRefus(false);
+      }}>
+        <IconeSandbox nom="effacerSaisie" />
+        {t("planche.c3.ressaisir", {repere:courant})}
+      </button>}
+    </>}
+    {verifiable && !compatible && !changement && <p>Déclarez un point de base dans le même système projeté en mètres.</p>}
     {verifiable && (!bilan || refus) && <p>Saisissez un contour simple en mètres.</p>}
     <button type="button" className="est-principal" disabled={!compatible || !bilan || lecture} onClick={tracer}>Tracer la limite</button>
   </section>;

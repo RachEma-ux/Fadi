@@ -34,7 +34,7 @@ const { outputFiles } = await build({
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args:["--enable-unsafe-swiftshader"] });
 try {
-  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) {
+  for (const [width, langue] of [[1280,"fr"], [390,"en"]]) for(const sansSite of [true,false]) {
     const page = await browser.newPage({ viewport: { width, height: 844 } });
     const erreurs = [];
     page.on("pageerror", e => { console.error(e.message); erreurs.push(e.message); });
@@ -54,7 +54,7 @@ try {
       if (path === "/") return route.fulfill({contentType:"text/html",body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0;font:14px Arial}</style><link rel="stylesheet" href="/recette.css"><div id="root"></div><script type="module" src="/recette.js"></script>'});
       const fichier = outputFiles.find(f=>f.path.endsWith(path));
       if (fichier) return route.fulfill({body:fichier.text,contentType:path.endsWith(".css")?"text/css":"application/javascript"});
-      if (path === "/sites/api/sites") return route.fulfill({json:{sites:[{id:site.id}]}});
+      if (path === "/sites/api/sites") return route.fulfill({json:{sites:sansSite?[]:[{id:site.id}]}});
       if (path === "/sites/api/sites/site-test") return route.fulfill({json:site});
       if (sourcePlanche && path === "/sandbox/planches") return route.fulfill({json:{planches:[fiche,{...fiche,id:"source-autre",nom:"Wall"}]}});
       if (sourcePlanche && path === "/sandbox/planches/source-test") return route.fulfill({json:{...fiche,modele:sourcePlanche}});
@@ -101,9 +101,54 @@ try {
     await zero.locator("[data-planche-zero-saisie]").fill("410,00");
     await zero.locator("[data-planche-zero-saisie]").press("Enter");
     await racine.locator('[data-planche-zero="410"] [data-planche-zero-valeur]').waitFor();
-    for (const [champ, valeur] of [["e", "500000"], ["n", "300000"], ["systeme", "EPSG:26191"], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
-    await racine.locator("[data-planche-point-de-base-enregistrer]").click();
-    await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme==="EPSG:26191");
+    const enregistrerBase = async systeme => {
+      for (const [champ, valeur] of [["e", "500000"], ["n", "300000"], ["systeme", systeme], ["systemeVertical", "NGF-IGN69"], ["rotation", "0"]]) await racine.locator(`[data-planche-point-de-base-champ="${champ}"]`).fill(valeur);
+      await racine.locator("[data-planche-point-de-base-enregistrer]").click();
+      await page.waitForFunction(systeme=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme===systeme,systeme);
+    };
+    if(sansSite){
+      await enregistrerBase("EPSG:2154");
+      await enregistrerBase("EPSG:26191");
+      await accord("Shift+B");
+      const manuel=page.locator('[data-planche-c3="limite-coordonnees"]');
+      const ajouter=manuel.getByRole("button",{name:langue==="fr"?"Ajouter un sommet":"Add vertex"});
+      for(let i=1;i<4;i++) await ajouter.click();
+      const champs=manuel.locator("tbody input");
+      const valeurs=site.parcelle.vertices.flat().map(String);
+      for(const [i,v] of valeurs.entries()) await champs.nth(i).fill(v);
+      const tracer=manuel.locator(".est-principal");
+      assert.ok(await tracer.isEnabled());
+      await vue.focus();
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(()=>window.fadiPlanche.modele().annotations?.reglages?.pointDeBase?.systeme==="EPSG:2154");
+      assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),valeurs);
+      assert.ok(await tracer.isDisabled());
+      const alerte=manuel.getByRole("alert");
+      assert.equal(await alerte.innerText(),langue==="fr"
+        ?"La base a changé. Le brouillon reste en EPSG:26191. Rétablissez ce repère ou effacez la saisie."
+        :"The base has changed. The draft remains in EPSG:26191. Restore this system or clear the entries.");
+      const reprise=manuel.getByRole("button",{name:langue==="fr"?"Effacer et ressaisir en EPSG:2154":"Clear and re-enter in EPSG:2154"});
+      assert.equal(await reprise.locator("svg[data-picto]").count(),1);
+      assert.ok(await manuel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await vue.focus();
+      await page.keyboard.press("Control+y");
+      await page.waitForFunction(()=>window.fadiPlanche.modele().annotations.reglages.pointDeBase.systeme==="EPSG:26191");
+      assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),valeurs);
+      assert.ok(await tracer.isEnabled());
+      assert.equal(await alerte.count(),0);
+      await vue.focus();
+      await page.keyboard.press("Control+z");
+      await reprise.click();
+      assert.deepEqual(await champs.evaluateAll(elements=>elements.map(e=>e.value)),["",""]);
+      assert.equal(await manuel.locator("section > div span").first().innerText(),"EPSG:2154");
+      assert.ok(await tracer.isDisabled());
+      assert.equal(await alerte.count(),0);
+      assert.deepEqual(erreurs,[]);
+      console.log(width,langue,"Ctrl+Z, restauration et reprise vide OK");
+      await page.close();
+      continue;
+    }
+    await enregistrerBase("EPSG:26191");
     await accord("g");
     await page.locator("[data-planche-terrain-charger]").click();
     await page.waitForFunction(()=>Object.values(window.fadiPlanche.modele().racine.occurrences).some(o=>o.donnees?.["terrain-site"]));

@@ -400,14 +400,30 @@ export function controlerRecolement(points: readonly V[], triangles: ArrayLike<n
   };
 }
 
-/** Produit vectoriel non nul, sans seuil métier. Contrôler les valeurs
- * effectivement stockées, car une conversion Float32 peut confondre des sommets. */
+// Même origine lexicographique pour toutes les permutations. Échanger les
+// deux autres sommets inverse seulement le signe de chaque déterminant.
+function avant(t:ArrayLike<number>,a:number,b:number):boolean {
+  for(let d=0;d<3;d++) if(t[a+d]!==t[b+d]) return t[a+d]!<t[b+d]!;
+  return false;
+}
+
+// Pour chaque produit de différences, deux soustractions et un produit,
+// puis une soustraction finale. 4 ε (ε = 2 unités d’arrondi) majore
+// l’erreur cumulée sur la somme des modules, sans seuil en unités du dessin.
+function composanteFiable(p:number,q:number):boolean {
+  return Math.abs(p-q)>4*Number.EPSILON*(Math.abs(p)+Math.abs(q));
+}
+
+/** Contrôle à la source puis sur les valeurs effectivement stockées en Float32. */
 export function triangleAvecAire(t:ArrayLike<number>,i:number,j=i+3,k=i+6):boolean {
+  if(avant(t,j,i)) [i,j]=[j,i];
+  if(avant(t,k,i)) [i,k]=[k,i];
   const x=t[i]!,y=t[i+1]!,z=t[i+2]!;
   const ax=t[j]!-x,ay=t[j+1]!-y,az=t[j+2]!-z;
   const bx=t[k]!-x,by=t[k+1]!-y,bz=t[k+2]!-z;
-  const aire=Math.hypot(ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx);
-  return Number.isFinite(aire)&&aire>0;
+  if(!Number.isFinite(ax)||!Number.isFinite(ay)||!Number.isFinite(az)
+    ||!Number.isFinite(bx)||!Number.isFinite(by)||!Number.isFinite(bz)) return false;
+  return composanteFiable(ay*bz,az*by) || composanteFiable(az*bx,ax*bz) || composanteFiable(ax*by,ay*bx);
 }
 
 /**
