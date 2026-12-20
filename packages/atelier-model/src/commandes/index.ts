@@ -53,6 +53,7 @@ import { arrondirSommets } from "../esquisse/arrondir.js";
 import { affecterZone } from "./zones.js";
 import { alignerSelection } from "./transformer.js";
 import { etirerFenetre } from "./etirer-fenetre.js";
+import { reducteursNoyauAscenseur } from "./noyaux-ascenseur.js";
 import { tremieEscalier } from "./tremie.js";
 import { changerClasse } from "./changer-classe.js";
 import { joindreMurs, scinderMur } from "./mur.js";
@@ -238,6 +239,7 @@ export const REDUCTEURS: Record<string, Reducteur> = {
   ...triplet("reservation", "reservation"),
   ...triplet("installation-chantier", "installationChantier"),
   ...reducteursBatimentP2,
+  ...reducteursNoyauAscenseur,
   // Esquisse : une commande par forme + modifier / supprimer
   ...Object.fromEntries(FORMES.map((forme) => [`esquisse.${forme}`, ((etat, p, ctx) => creerOccurrence(etat, { ...p, params: { ...((p["params"] as Record<string, unknown> | undefined) ?? p), forme } }, ctx, "esquisse")) as Reducteur])),
   "esquisse.modifier": (etat, p, ctx) => modifierOccurrence(etat, p, ctx, "esquisse"),

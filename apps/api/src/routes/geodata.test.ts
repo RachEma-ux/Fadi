@@ -5,11 +5,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, validerGeoJSON, type DroitsVersion, type Qualification } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
+import { soclePourRejeu } from "../db/schema-migrations.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { ecrireVersion } from "../lib/geodata/versions.js";
@@ -36,7 +37,7 @@ const carre = (x: number, y: number, d = 0.2) => [[[x, y], [x + d, y], [x + d, y
 const TOUT: DroitsVersion = { consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "autorise", partage: "autorise", telechargement: "autorise", export: "autorise" };
 
 /** Version commune publiée de six unités (codes à zéros initiaux, une valeur zéro, une valeur absente). */
-async function publierReference(opts: { cle?: string; libelle?: string; droits?: DroitsVersion; valeurs?: (number | null)[]; publier?: boolean; qualification?: Qualification } = {}) {
+async function publierReference(opts: { cle?: string; libelle?: string; droits?: DroitsVersion; valeurs?: (number | null)[]; publier?: boolean; qualification?: Qualification; point?: "indisponible" | "non-publiee" } = {}) {
   const valeurs = opts.valeurs ?? [0, 12, null, 45, 0, 7];
   const fc = { type: "FeatureCollection", features: valeurs.map((v, i) => ({ type: "Feature", properties: { code: `00${i + 1}`, nom: `Unité ${String.fromCharCode(65 + i)}`, effectif: v }, geometry: { type: "Polygon", coordinates: carre(-9 + (i % 3) * 0.2, 30 + Math.floor(i / 3) * 0.2) } })) };
   const v = validerGeoJSON(fc);
@@ -51,7 +52,12 @@ async function publierReference(opts: { cle?: string; libelle?: string; droits?:
       // (index unique geodata_versions_source_empreinte_uq, BD-8.1).
       version: { libelle: opts.libelle ?? "v1", empreinte: createHash("sha256").update(JSON.stringify([opts.cle ?? "test-unites", opts.libelle ?? "v1", valeurs])).digest("hex"), fichierNom: "t.geojson", fichierTaille: 1, urlSource: null, recupereLe: null, periode: null, licence: "Test", attribution: "Attribution de test", droits: opts.droits ?? TOUT, crsSource: "CRS84", precision: null, transformations: [], controles: { ok: true }, synthetique: true, ...(opts.qualification ? { qualification: opts.qualification } : {}) },
       couche: { titre: "Unités", description: "", niveau: "TEST", champCode: "code", champNom: "nom", proprietesExposees: ["code", "nom", "effectif"], styleDefaut: { mode: "simple", couleur: "#123456" } },
-      objets: v.objets, indicateurs: [{ propriete: "effectif", titre: "Effectif", unite: "u", periode: null, denominateur: null, description: "", motifSiAbsente: "secret-statistique" }], superficie: true, preparePar: null,
+      objets: v.objets, indicateurs: [{ propriete: "effectif", titre: "Effectif", unite: "u", periode: null, denominateur: null, description: "", motifSiAbsente: opts.point ? "non-appariee" : "secret-statistique",
+        ...(opts.point ? {
+          valeurs: new Map<string, string | number | null>([["001", "."], ["002", "vide"], ["003", 0], ["004", "…"], ["005", "_"], ["006", null]]),
+          signes: { ".": opts.point, vide: "non-publiee" as const, "…": "sans-objet" as const, "_": "sans-objet" as const },
+        } : {}),
+      }], superficie: true, preparePar: null,
     });
     if (opts.publier !== false) await client.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [e.versionId]);
     await client.query("COMMIT");
@@ -917,4 +923,68 @@ describe("BD-8 — import et consultation GeoData (constats B1, B2, F-12)", () =
     expect((await alice.client.get(`${API}/espace`)).body).toEqual(e1);
     expect((await pool.query("SELECT count(*)::int AS n FROM geodata_espaces WHERE proprietaire_id = $1", [alice.id])).rows[0].n).toBe(1);
   });
+});
+
+it("SRC-6c lit le motif de chaque édition épinglée et garde la préparation privée", async () => {
+  const { client } = await compte("gd-src6c@example.com");
+  const ancienne = await publierReference({ point: "non-publiee" });
+  const nouvelle = await publierReference({ point: "indisponible", libelle: "v2", publier: false });
+  const id = nouvelle.indicateurs[0]!;
+  const lignes = async () => (await pool.query(
+    "SELECT code, valeur, motif_absence FROM geodata_valeurs WHERE indicateur_id = $1 ORDER BY code", [id],
+  )).rows;
+  const attendues = ["indisponible", "non-publiee", null, "sans-objet", "sans-objet", "non-appariee"]
+    .map((motifAbsence, i) => ({ code: `00${i + 1}`, valeur: motifAbsence === null ? 0 : null, motifAbsence }));
+  expect(await lignes()).toEqual(attendues.map(({ code, valeur, motifAbsence }) => ({ code, valeur, motif_absence: motifAbsence })));
+  // DB-3 ne possède pas les tables du socle. Rejouer la partie concernée sur
+  // une copie temporaire avec la contrainte et la ligne réelles, sans toucher au journal.
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const journal = await db.query<{ version: string }>("SELECT version FROM public.schema_migrations");
+    const versions = new Set(journal.rows.map(r => r.version));
+    expect(versions.has("0058")).toBe(true);
+    await db.query("CREATE TEMP TABLE geodata_valeurs (LIKE public.geodata_valeurs INCLUDING CONSTRAINTS) ON COMMIT DROP");
+    await db.query("INSERT INTO pg_temp.geodata_valeurs SELECT * FROM public.geodata_valeurs WHERE indicateur_id = $1 AND code = '001'", [id]);
+    const sql = readFileSync(new URL("../db/init.sql", import.meta.url), "utf8");
+    const extrait = (s: string) => s.match(/^CREATE TABLE IF NOT EXISTS geodata_valeurs \([^;]+;|^ALTER TABLE geodata_valeurs .*motif_absence_check.*;$/gm) ?? [];
+    expect(extrait(sql)).toHaveLength(3);
+    for (const instruction of extrait(soclePourRejeu(sql, versions))) await db.query(instruction);
+    expect((await db.query("SELECT motif_absence FROM pg_temp.geodata_valeurs")).rows).toEqual([{ motif_absence: "indisponible" }]);
+    // La garde DB-3 masque les erreurs PostgreSQL. Vérifier les deux noms côté serveur.
+    await db.query(`DO $$
+      DECLARE nom text;
+      BEGIN
+        BEGIN
+          UPDATE pg_temp.geodata_valeurs SET motif_absence = 'inconnu';
+          RAISE EXCEPTION 'Motif inconnu admis';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS nom = CONSTRAINT_NAME;
+          IF nom <> 'geodata_valeurs_motif_absence_check' THEN RAISE; END IF;
+        END;
+        BEGIN
+          UPDATE pg_temp.geodata_valeurs SET valeur = 0;
+          RAISE EXCEPTION 'Zéro avec motif admis';
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS nom = CONSTRAINT_NAME;
+          IF nom <> 'geodata_valeurs_absence' THEN RAISE; END IF;
+        END;
+      END $$`);
+    await db.query("ROLLBACK");
+  } finally {
+    db.release();
+  }
+  const objet = (couche: string) => client.get(`${API}/couches/${couche}/objets/001`);
+  const historique = (await objet(ancienne.coucheId).expect(200)).body.indicateurs;
+  expect(historique).toContainEqual(expect.objectContaining({ valeur: null, motifAbsence: "non-publiee" }));
+  await objet(nouvelle.coucheId).expect(404);
+  await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = clock_timestamp() WHERE id = $1", [nouvelle.versionId]);
+  expect((await objet(nouvelle.coucheId).expect(200)).body.indicateurs)
+    .toContainEqual(expect.objectContaining({ id, valeur: null, motifAbsence: "indisponible" }));
+  const vs = (await client.get(`${API}/indicateurs/${id}/valeurs`).expect(200)).body.valeurs;
+  expect(vs).toHaveLength(attendues.length);
+  expect(vs).toEqual(expect.arrayContaining(attendues));
+  const table = await client.get(`${API}/couches/${nouvelle.coucheId}/table?tri=code&taille=6`).expect(200);
+  expect(table.body.lignes[0].valeurs[id]).toEqual({ valeur: null, motifAbsence: "indisponible" });
+  expect((await objet(ancienne.coucheId).expect(200)).body.indicateurs).toEqual(historique);
 });

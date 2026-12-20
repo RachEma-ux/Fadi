@@ -20,6 +20,7 @@ import { connexionDuPort, portsDe } from "../ontologies/mep/connectivite.js";
 import type { ModeleAtelier, Occurrence } from "../modele.js";
 import { niveauxOrdonnes, objetsDeClasse, ouverturesDuMur } from "../modele.js";
 import { CLASSES } from "../ontologie.js";
+import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { detailsTrousDalles, quantites, type AnomalieTrouDalle } from "../quantites.js";
 import { echapperXml } from "./rendu-svg.js";
 import { empreinteDe } from "./empreinte.js";
@@ -413,8 +414,24 @@ export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string;
   const types: TypeTableau[] = ["synthese", "pieces", "murs", "portes", "fenetres", "composants"];
   const tableaux = types.map((t) => genererTableau(etat, t));
   // Seul le rapport rend les sous-sections ; seules ses preuves reflètent leurs contours et signalements.
-  const empreinte = empreinteDe(tableaux.map((t) => t.sousSections
-    ? empreinteDe({ tableau: t.empreinte, sousSections: t.sousSections }) : t.empreinte));
+  const occurrencesNoyaux = objetsDeClasse(etat, "noyau:ascenseur")
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const noyaux: SectionTableau = {
+    titre: "Noyaux d’ascenseur : liens attestés",
+    colonnes: ["Noyau", "Gaine", "Murs liés", "Trémies : niveau / dalle", "Équipement, dimensions et conformité"],
+    unites: [],
+    lignes: occurrencesNoyaux.map((noyau) => {
+      const r = lireNoyauAscenseur(etat, noyau);
+      return [noyau.params.nom ?? noyau.id, r.evalue ? r.gaine?.id ?? null : null, r.evalue ? r.murs.length : null,
+        r.evalue ? r.tremies.map(({ dalle }) => `${etat.niveaux[dalle.niveauId!]?.nom ?? dalle.niveauId} / ${dalle.params.nom ?? dalle.id}`).join(" ; ") : null,
+        null];
+    }),
+    total: null,
+  };
+  const preuves = tableaux.map((t) => t.sousSections
+    ? empreinteDe({ tableau: t.empreinte, sousSections: t.sousSections }) : t.empreinte);
+  if (noyaux.lignes.length) preuves.push(empreinteDe({ noyaux, references: occurrencesNoyaux.map((n) => ({ id: n.id, params: n.params })) }));
+  const empreinte = empreinteDe(preuves);
   const table = (t: SectionTableau, format = fmt) =>
     `${t.lignes.length ? `<table><thead><tr>${t.colonnes.map((c, i) => `<th>${echapperXml(c)}${t.unites[i] ? ` <small>(${t.unites[i]})</small>` : ""}</th>`).join("")}</tr></thead><tbody>${t.lignes.map((l) => `<tr>${l.map((v) => `<td>${format(v)}</td>`).join("")}</tr>`).join("")}</tbody>${t.total ? `<tfoot><tr>${t.total.map((v) => `<td>${v === null ? "" : fmt(v)}</td>`).join("")}</tr></tfoot>` : ""}</table>` : "<p>Aucun élément.</p>"}`;
   return `<!doctype html>
@@ -424,7 +441,7 @@ export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string;
 <h1>Quantités du modèle — ${echapperXml(projet.code)} · ${echapperXml(projet.nom)}</h1>
 <p class="meta">Révision du modèle ${revision} · empreinte ${empreinte}. Quantités calculées depuis le modèle dessiné ; une valeur absente est « ${NON_EVALUEE} ». Les aires déclarées viennent de la source et ne sont jamais corrigées.</p>
 ${tableaux.map((t) => `<section><h2>${echapperXml(t.titre)}</h2>${table(t)}${(t.sousSections ?? []).map((d) => `<section><h3>${echapperXml(d.titre)}</h3>${table(d, (v) => fmt(typeof v === "number" ? r3(v) : v))}</section>`).join("")}</section>`).join("\n")}
-</body></html>
+${noyaux.lignes.length ? `<section><h2>${echapperXml(noyaux.titre)}</h2>${table(noyaux)}</section>` : ""}</body></html>
 `;
 }
 
