@@ -113,7 +113,7 @@ const TABLES_SQL_SEULEMENT = [
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
   // ECO-L01 (migration 0103) : études économiques autonomes Studio 06 et leurs révisions immuables.
-  "public.studio06_etudes", "public.studio06_etudes_versions",
+  "public.studio06_etudes", "public.studio06_etudes_sources", "public.studio06_etudes_versions",
 ];
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

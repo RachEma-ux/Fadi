@@ -39,7 +39,6 @@ export const MESSAGES_CADRE = {
   sessionVide: "Session temporaire : rien n’est enregistré",
   enregistree: "Étude enregistrée · révision {0}",
   onglets: "Onglets de l’étude",
-  cadrer: "Cadrer",
   analyser: "Analyser",
   enregistrer: "Enregistrer l’étude",
   enregistrerRevision: "Enregistrer une révision",
@@ -95,4 +94,62 @@ export const MESSAGES_CADRE = {
   motifDate: "La date de référence doit s’écrire JJ.MM.AAAA, ou rester vide.",
   formatDate: "JJ.MM.AAAA",
   analyseSession: "Les flux de l’onglet Analyser restent dans cette session et ne sont pas enregistrés avec l’étude.",
+} as const;
+
+/** ECO-L02 : onglet Données (sources de l'étude, données retenues dans GeoData, rubriques non évaluées). */
+/**
+ * Libellé de l'onglet Cadrer propre à Studio 06. « Cadrer » est aussi une clé de Studio 05 (« Fit ») ; le
+ * dictionnaire anglais ne connaît qu'une traduction par texte français, d'où ce libellé bilingue posé hors
+ * traduction (décision du coordinateur, visa ECO-L02 : « Scope »).
+ */
+export const ONGLET_CADRER_STUDIO06 = { fr: "Cadrer", en: "Scope" } as const;
+
+export const MESSAGES_DONNEES = {
+  onglet: "Données",
+  sources: "Sources de l’étude",
+  aucune: "Aucune source retenue pour cette étude.",
+  retirer: "Retirer",
+  colSource: "Source",
+  colVersion: "Version et période",
+  colLicence: "Licence et attribution",
+  colDroits: "Droits d’usage",
+  nonRenseigne: "Non renseigné",
+  droitAutorise: "{0} : autorisé",
+  droitRefuse: "{0} : refusé",
+  droitInconnu: "{0} : non qualifié",
+  consultation: "Consultation",
+  stockage: "Stockage",
+  calcul: "Calcul",
+  export: "Export",
+  indisponible: "Source devenue indisponible : {0}. Retirez-la pour enregistrer une révision.",
+  refusEnregistrement: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
+  motifIntrouvable: "version introuvable",
+  motifRetiree: "version retirée",
+  motifEmpreinte: "version modifiée depuis son choix",
+  motifConsultation: "consultation refusée",
+  motifStockage: "droit de stockage retiré",
+  motifUsage: "droit d’usage refusé",
+  rubriques: "Rubriques de l’étude",
+  rubriquesInfo: "Une source retenue n’est pas encore lue ni convertie en hypothèse : chaque rubrique reste non évaluée tant que sa méthode n’est pas livrée.",
+  nonEvaluee: "Non évaluée",
+  demographie: "Démographie",
+  demande: "Besoins et demande",
+  marche: "Marché",
+  programmation: "Programmation",
+  methodeNonLivree: "Méthode non livrée (ECO-L05).",
+  programmeNonRattache: "Programme non rattaché (ECO-L03).",
+  retenues: "Données retenues dans GeoData",
+  retenuesInfo: "Les données retenues dans l’onglet Source de GeoData peuvent servir de sources à l’étude. Leur droit d’usage est relu à chaque enregistrement et à chaque ouverture.",
+  retenuesChargement: "Chargement des données retenues…",
+  retenuesErreur: "Données retenues indisponibles.",
+  retenuesAucune: "Aucune donnée retenue dans GeoData.",
+  utiliser: "Utiliser dans l’étude",
+  dejaUtilisee: "Déjà utilisée",
+  ouvrirGeoData: "Retenir des données dans GeoData",
+  retenueRetiree: "Non consultable : version retirée",
+  retenueRefusee: "Non consultable : consultation refusée",
+  retenueIntrouvable: "Non consultable : donnée introuvable",
+  retenueSourceRetiree: "Non consultable : source retirée",
+  retenueDocumentaire: "Source documentaire : aucune version publiée à citer",
+  retenuePlusRecente: "Une version plus récente est publiée.",
 } as const;

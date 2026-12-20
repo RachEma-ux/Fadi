@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02
+
+Branche `claude/project-thread-3as8t1`. ECO-L02 livré (migration 0104, sources scellées, droits relus, onglet Données). Prochain lot : ECO-L03 (scénarios, programme et postes de coût), maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
 ## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01
 
 Branche `claude/project-thread-3as8t1`. ECO-L01 livré (migration 0103, `/studio06/api/etudes`, onglet Cadrer). Prochain lot : ECO-L02 (sources et qualification : façades G23/G24, levée du refus `source_not_connected`), plan visé et maquette d'abord. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

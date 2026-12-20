@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { LOCALE } from "../../../../lib/i18n";
+import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
 import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "../scenario-economique";
 import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
-import { MESSAGES_CADRE as MC, MESSAGES_ECONOMIE as M } from "./messages";
+import { DonneesEtude } from "./DonneesEtude";
+import { MESSAGES_CADRE as MC, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
@@ -122,16 +123,19 @@ export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomi
   );
 }
 
+const ONGLETS = ["cadrer", "donnees", "analyser"] as const;
+type Onglet = (typeof ONGLETS)[number];
+
 export default function PageAnalyseEconomique() {
   const [saisie, modifier] = useState(nouvelleSaisieEconomique);
-  const [onglet, setOnglet] = useState<"cadrer" | "analyser">("cadrer");
+  const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
-  const onglets = [["cadrer", MC.cadrer], ["analyser", MC.analyser]] as const;
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    const suivant = onglet === "cadrer" ? "analyser" : "cadrer";
+    const i = ONGLETS.indexOf(onglet) + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1);
+    const suivant = ONGLETS[i % ONGLETS.length]!;
     setOnglet(suivant);
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-economie-onglet="${suivant}"]`)?.focus();
   };
@@ -157,10 +161,10 @@ export default function PageAnalyseEconomique() {
         </p>
       )}
       <div className="studio-economie-onglets" role="tablist" aria-label={MC.onglets} onKeyDown={clavier}>
-        {onglets.map(([id, libelle]) => (
+        {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
             aria-selected={onglet === id} tabIndex={onglet === id ? 0 : -1} onClick={() => setOnglet(id)} data-studio-economie-onglet={id}>
-            {libelle}
+            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : MC.analyser}
           </button>
         ))}
       </div>
@@ -169,6 +173,9 @@ export default function PageAnalyseEconomique() {
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} /></div>
           <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
         </div>
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
+        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
         <SourcesEconomiques />

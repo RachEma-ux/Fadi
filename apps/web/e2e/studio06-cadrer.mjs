@@ -1,4 +1,5 @@
-// Recette ECO-L01 (Studio 06, onglet Cadrer) sur l'interface construite, avec un serveur d'études simulé.
+// Recette ECO-L01 et ECO-L02 (Studio 06, onglets Cadrer et Données) sur l'interface construite, avec un serveur
+// d'études simulé (sources et droits relus par le serveur, comme la route réelle).
 // La preuve du serveur réel est dans apps/api/src/routes/analyse-economique-etudes.test.ts (DB-3).
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -17,25 +18,56 @@ const L = {
     motifCadre: "Renseignez la question et le périmètre pour enregistrer l’étude.", complet: "Toutes les conventions requises sont déclarées.",
     manquantes: "Conventions non déclarées :", conflit: "Une révision plus récente existe. Rouvrez l’étude avant de l’enregistrer.",
     revisionN: (n) => `Révision ${n}`, dateSaisie: "20.12.2026", formatDate: "JJ.MM.AAAA",
+    donnees: "Données", aucuneSource: "Aucune source retenue pour cette étude.", nonEvaluee: "Non évaluée", utiliser: "Utiliser dans l’étude",
+    dejaUtilisee: "Déjà utilisée", retirer: "Retirer", retiree: "Non consultable : version retirée", lienGeo: "Retenir des données dans GeoData",
+    indisponible: "Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.",
+    refus: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
+    stockage: "Stockage : autorisé", exportRefuse: "Export : refusé",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
-    cadrer: "Fit", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
+    cadrer: "Scope", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
     question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
     taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",
     motifCadre: "Enter the question and the scope to save the study.", complet: "All required conventions are declared.",
     manquantes: "Undeclared conventions:", conflit: "A newer revision exists. Reopen the study before saving it.",
     revisionN: (n) => `Revision ${n}`, dateSaisie: "20/12/2026", formatDate: "DD/MM/YYYY",
+    donnees: "Data", aucuneSource: "No source selected for this study.", nonEvaluee: "Not evaluated", utiliser: "Use in study",
+    dejaUtilisee: "Already used", retirer: "Remove", retiree: "Not viewable: version withdrawn", lienGeo: "Select data in GeoData",
+    indisponible: "Source no longer available: version withdrawn. Remove it to save a revision.",
+    refus: "Save refused: a source is not available. Remove it to save a revision.",
+    stockage: "Storage: authorised", exportRefuse: "Export: refused",
   },
 };
 
 async function capturer(page, nom) {
   if (!captures) return;
   await mkdir(captures, { recursive: true });
+  // Le focus posé sur le titre à l'ouverture n'apparaît pas sur la capture (visa ECO-L02).
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
   await page.screenshot({ path: join(captures, `${nom}.png`), fullPage: true });
 }
 
-/** Serveur d'études en mémoire, propre au contexte : création, révision, lecture, conflit. */
+// Données retenues de recette : libellés fictifs, aucune licence ni période réelle.
+const DROITS = { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "refuse" };
+const RETENUES = [
+  { cle: "k-a", titre: "Source de recette A", fournisseur: "Producteur de recette", version: "Édition de recette 1", periode: "Période de recette",
+    licence: "Licence de recette", attribution: "Attribution de recette", droits: DROITS, etat: "consultable", motif: null, source: { id: "v-a", revision: "e-a" } },
+  { cle: "k-b", titre: "Source de recette B", fournisseur: "Producteur de recette", version: "Édition de recette 2", periode: "Période de recette",
+    licence: "Licence de recette", attribution: "Attribution de recette", droits: DROITS, etat: "consultable", motif: null, source: { id: "v-b", revision: "e-b" } },
+  { cle: "k-c", titre: "Source de recette C", fournisseur: "Producteur de recette", version: "Édition de recette 1", periode: "Période de recette",
+    licence: null, attribution: null, droits: null, etat: "indisponible", motif: "version_retiree", source: null },
+];
+/** État relu d'une source, comme lireSourcesEtude : une version retirée reste listée avec son motif. */
+function sourceLue(etat, s) {
+  const r = RETENUES.find((x) => x.source?.id === s.id);
+  const retiree = etat.retirees.has(s.id);
+  return { id: s.id, revision: s.revision, titre: r?.titre ?? null, fournisseur: r?.fournisseur ?? null, version: r?.version ?? null,
+    periode: r?.periode ?? null, licence: r?.licence ?? null, attribution: r?.attribution ?? null, droits: r?.droits ?? null,
+    disponible: !retiree, motif: retiree ? "version_retiree" : null, usage: null };
+}
+
+/** Serveur d'études en mémoire, propre au contexte : création, révision, lecture, conflit, sources. */
 async function intercepter(context, appels, etat) {
   await context.route("**/*", async (route) => {
     const requete = route.request();
@@ -54,6 +86,9 @@ async function intercepter(context, appels, etat) {
     if (pathname === "/notifications") return json({ seenAt: null, items: [] });
     if (pathname === "/notifications/invitations") return json({ invitations: [], emailVerified: true });
     if (pathname === "/health") return json({ ok: true });
+    if (pathname === "/studio06/api/etudes/donnees-retenues" && methode === "GET") {
+      return json({ donnees: RETENUES.map((r) => (r.source && etat.retirees.has(r.source.id) ? { ...r, etat: "indisponible", motif: "version_retiree", source: null } : r)) });
+    }
     if (pathname === "/studio06/api/etudes" && methode === "GET") {
       return json({ etudes: etat.etudes.map((e) => ({ id: e.id, revision: e.versions.length, question: e.versions.at(-1).etude.question, enregistre_le: e.versions.at(-1).le })) });
     }
@@ -68,11 +103,17 @@ async function intercepter(context, appels, etat) {
     const e = m && etat.etudes.find((x) => x.id === m[1]);
     if (e && methode === "GET") {
       return json({ id: e.id, revision: e.versions.length, tete: e.versions.length, enregistreLe: e.versions.at(-1).le, etude: e.versions.at(-1).etude,
-        revisions: e.versions.map((v, i) => ({ revision: i + 1, enregistre_le: v.le })).reverse() });
+        revisions: e.versions.map((v, i) => ({ revision: i + 1, enregistre_le: v.le })).reverse(),
+        sources: e.versions.at(-1).etude.sources.map((s) => sourceLue(etat, s)) });
     }
     if (e && methode === "PUT") {
       const corps = requete.postDataJSON();
       if (corps.expectedRevision !== e.versions.length || etat.conflit) return json({ error: "revision_conflict", message: "La révision attendue ne correspond plus.", revision: e.versions.length }, 409);
+      const refusees = corps.etude.sources.filter((s) => etat.retirees.has(s.id));
+      if (refusees.length) {
+        return json({ error: "source_reference_unavailable", message: "Une source de l’étude n’est pas disponible pour l’enregistrement.",
+          sources: refusees.map((s) => ({ id: s.id, motif: "version_retiree", usage: null })) }, 422);
+      }
       e.versions.push({ etude: { ...corps.etude, responsable: "compte-recette-eco-l01" }, le: "2026-12-20T21:41:00Z" });
       etat.ecrits.push(corps.etude);
       return json({ id: e.id, revision: e.versions.length });
@@ -134,6 +175,44 @@ async function verifier(page, appels, etat, langue) {
   await page.getByRole("alert").filter({ hasText: T.conflit }).waitFor();
   assert.equal(etat.etudes[0].versions.length, 2);
 
+  etat.conflit = false;
+
+  // ECO-L02, onglet Données : rubriques non évaluées, sources reprises des données retenues dans GeoData.
+  await page.getByRole("tab", { name: T.donnees, exact: true }).click();
+  const donnees = page.locator("#studio-economie-panneau-donnees");
+  await donnees.getByText(T.aucuneSource, { exact: true }).waitFor();
+  assert.equal(await donnees.locator("[data-studio-etude-rubriques] dd strong").filter({ hasText: T.nonEvaluee }).count(), 4);
+  await donnees.getByText(T.retiree, { exact: true }).waitFor();
+  assert.equal(await donnees.locator('[data-studio-donnee-utiliser="k-c"]').isDisabled(), true);
+  assert.equal(await donnees.getByRole("link", { name: T.lienGeo, exact: true }).getAttribute("href"), "/geodata/source");
+  await donnees.locator('[data-studio-donnee-utiliser="k-a"]').click();
+  await donnees.locator('[data-studio-etude-source="v-a"]').waitFor();
+  assert.equal(await donnees.locator('[data-studio-donnee-utiliser="k-a"]').innerText(), T.dejaUtilisee);
+  await donnees.getByText(T.stockage, { exact: true }).waitFor();
+  await donnees.getByText(T.exportRefuse, { exact: true }).waitFor();
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(3), { exact: true }).waitFor();
+  assert.deepEqual(etat.ecrits.at(-1).sources, [{ id: "v-a", revision: "e-a", titre: "Source de recette A" }]);
+  await capturer(page, `eco-l02-donnees-retenue-${langue}-${page.viewportSize().width}`);
+
+  // Version retirée après l'enregistrement : à la réouverture, la source reste listée avec son motif, l'enregistrement
+  // qui la garde est refusé, la retirer permet la révision suivante.
+  etat.retirees.add("v-a");
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.getByRole("tab", { name: T.donnees, exact: true }).click();
+  await donnees.getByRole("alert").filter({ hasText: T.indisponible }).waitFor();
+  assert.equal(await donnees.locator('[data-studio-etude-source="v-a"]').getAttribute("data-disponible"), "non");
+  await capturer(page, `eco-l02-donnees-retiree-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: T.refus }).waitFor();
+  assert.equal(etat.etudes[0].versions.length, 3);
+  await donnees.getByRole("button", { name: T.retirer, exact: true }).click();
+  await donnees.getByText(T.aucuneSource, { exact: true }).waitFor();
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(4), { exact: true }).waitFor();
+  assert.deepEqual(etat.ecrits.at(-1).sources, []);
+
   // Analyser garde le scénario de session ; aucune lecture de projet.
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
   await page.locator("[data-studio-scenario-economique]").waitFor();
@@ -152,7 +231,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { etudes: [], ecrits: [], conflit: false };
+      const etat = { etudes: [], ecrits: [], conflit: false, retirees: new Set() };
       await intercepter(contexte, appels, etat);
       await verifier(page, appels, etat, langue);
     } catch (cause) {
@@ -162,7 +241,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglet Cadrer vérifié (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglets Cadrer et Données vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

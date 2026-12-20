@@ -168,3 +168,25 @@
 @media (max-width: 720px) {
   .studio-economie-grille, .studio-economie-champs { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ECO-L02 : onglet Données (maquette visée) ; en largeur étroite, chaque source devient une carte étiquetée. */
+.studio-economie-defile { overflow-x: auto; }
+.studio-economie-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.studio-economie-table :is(th, td) { padding: 8px; border-bottom: 1px solid #d5e1e4; text-align: left; vertical-align: top; }
+.studio-economie-droits { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.studio-economie-pastille { display: inline-block; padding: 2px 8px; border: 1px solid #b5d1ce; border-radius: 12px; background: #eaf4f1; font-size: 12px; }
+.studio-economie-pastille:not([data-etat="autorise"]) { border-color: #e6bc87; background: #fff3e5; }
+.studio-economie-retenues { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.studio-economie-retenues li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px; border: 1px solid #d5e1e4; border-radius: 8px; }
+.studio-economie-retenues small { display: block; color: #4f666d; }
+.studio-shell :is(.studio-economie-retenues, .studio-economie-table) button { display: inline-flex; align-items: center; gap: 6px; }
+.studio-economie-etiquette { display: none; }
+.studio-economie-lien { display: inline-flex; align-items: center; gap: 6px; color: #1a6268; }
+@media (max-width: 640px) {
+  .studio-economie-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .studio-economie-table, .studio-economie-table :is(tbody, tr, td) { display: block; width: auto; }
+  .studio-economie-table tr { margin-bottom: 10px; padding: 4px 0; border: 1px solid #d5e1e4; border-radius: 8px; }
+  .studio-economie-table td { padding: 6px 10px; border-bottom: 0; }
+  .studio-economie-table .studio-economie-etiquette { display: block; color: #4f666d; font-size: 12px; font-weight: 600; }
+  .studio-economie-droits { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+}

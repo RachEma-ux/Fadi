@@ -1,15 +1,22 @@
 /**
- * ECO-L01 (Studio 06) : études économiques autonomes du compte connecté.
+ * ECO-L01 et ECO-L02 (Studio 06) : études économiques autonomes du compte connecté.
  *
  * Le document est contrôlé par le contrat `studio06.etude-economique/1`. Le serveur fixe le
- * responsable (le compte) et le rattachement (autonome) : aucun projet n'est lu ni créé. Les renvois
- * à des sources attendent leurs façades autorisées (ECO-L02) : un document qui en contient est refusé
- * plutôt que stocké sans contrôle d'accès. Chaque révision est immuable (migration 0103).
+ * responsable (le compte) et le rattachement (autonome) : aucun projet n'est lu ni créé. Chaque révision
+ * est immuable (migration 0103).
+ *
+ * Sources (ECO-L02, migration 0104) : les sources de l'étude sont des versions du registre GeoData,
+ * scellées par leur empreinte. Leur droit de stockage est relu à chaque enregistrement, leur droit de
+ * consultation à chaque ouverture ; une source devenue indisponible reste listée avec son motif. Les
+ * renvois de valeurs à une source attendent la lecture des rubriques (ECO-L05) et restent refusés.
+ *
+ *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
  */
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
-import { erreur, introuvable, requete, transaction } from "../lib/geodata/acces.js";
+import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
+import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio06Router = Router();
@@ -25,10 +32,10 @@ const modification = z.strictObject({ requestId: z.uuid(), expectedRevision: rev
 const revisionChemin = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(revisionPositive);
 const idValide = (id: string) => /^[1-9]\d{0,17}$/.test(id);
 
-/** Vrai si le document renvoie à une source, où que ce soit (étude, programme, valeur observée ou sourcée). */
+/** Vrai si une valeur ou un programme renvoie à une source : ces renvois arrivent avec ECO-L05 et ECO-L03. */
 export function contientSource(etude: EtudeEconomique): boolean {
   const valeurSourcee = (v: { etat: string; source?: unknown }) => v.etat === "observee" || v.source !== undefined;
-  return etude.sources.length > 0 || etude.scenarios.some((s) =>
+  return etude.scenarios.some((s) =>
     s.programme !== null
     || s.hypotheses.some((h) => valeurSourcee(h.valeur))
     || s.postes.some((p) => (p.valorisation.mode === "unitaire"
@@ -48,7 +55,7 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
     return { ok: false, statut: 422, code: "attachment_not_available", message: "Seule une étude autonome peut être enregistrée." };
   }
   if (contientSource(lu.etude)) {
-    return { ok: false, statut: 422, code: "source_not_connected", message: "Les sources ne sont pas encore raccordées à l’analyse économique." };
+    return { ok: false, statut: 422, code: "source_not_connected", message: "Les valeurs ne renvoient pas encore à une source de l’étude." };
   }
   // Le responsable est le compte connecté, jamais une valeur reçue.
   return { ok: true, etude: { ...lu.etude, responsable: utilisateur } };
@@ -68,6 +75,32 @@ studio06Router.get("/", async (req, res) => {
   res.json({ etudes });
 });
 
+studio06Router.get("/donnees-retenues", async (req, res) => {
+  res.json({ donnees: await donneesRetenues(req.user!.id) });
+});
+
+/** Écrit les lignes de sources d'une révision, au rang du document (scellement vérifié au COMMIT). */
+async function ecrireSources(ex: Executeur, id: string, revision: number, etude: EtudeEconomique): Promise<void> {
+  if (etude.sources.length === 0) return;
+  await ex.query(
+    `INSERT INTO studio06_etudes_sources (etude_id, revision, position, version_id, empreinte)
+     SELECT $1, $2, position, version_id, empreinte
+       FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS s(version_id, empreinte, position)`,
+    [id, revision, etude.sources.map((s) => s.id), etude.sources.map((s) => s.revision)],
+  );
+}
+
+type Indisponibles = { statut: 422; sources: SourceEtudeLue[] };
+const indisponibles = (lues: SourceEtudeLue[]): Indisponibles | null => {
+  const refusees = lues.filter((s) => !s.disponible);
+  return refusees.length ? { statut: 422, sources: refusees } : null;
+};
+function refuserSources(res: Response, r: Indisponibles): void {
+  erreur(res, 422, "source_reference_unavailable", "Une source de l’étude n’est pas disponible pour l’enregistrement.", {
+    sources: r.sources.map((s) => ({ id: s.id, motif: s.motif, usage: s.usage })),
+  });
+}
+
 studio06Router.post("/", async (req, res) => {
   const entree = creation.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Étude économique invalide.");
@@ -77,6 +110,8 @@ studio06Router.post("/", async (req, res) => {
   const document = JSON.stringify(lu.etude);
   const { creationId } = entree.data;
   const resultat = await transaction(async ex => {
+    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    if (refus) return refus;
     const [nouvelle] = await requete<{ id: string }>(`
       INSERT INTO studio06_etudes (utilisateur_id, revision, creation_id)
       VALUES ($1, 1, $2) ON CONFLICT (utilisateur_id, creation_id) DO NOTHING RETURNING id`,
@@ -86,6 +121,7 @@ studio06Router.post("/", async (req, res) => {
         "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document) VALUES ($1, 1, $2, $3::jsonb)",
         [nouvelle.id, creationId, document],
       );
+      await ecrireSources(ex, nouvelle.id, 1, lu.etude);
       return { statut: 201 as const, id: nouvelle.id, revision: 1 };
     }
     // Rejeu de la même création : même réponse si le document est identique.
@@ -96,6 +132,7 @@ studio06Router.post("/", async (req, res) => {
     [utilisateur, creationId, document], ex);
     return rejeu?.identique ? { statut: 200 as const, id: rejeu.id, revision: rejeu.revision } : { statut: 409 as const };
   });
+  if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.");
   res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision });
 });
@@ -117,7 +154,11 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
     "SELECT revision, enregistre_le FROM studio06_etudes_versions WHERE etude_id = $1 ORDER BY revision DESC",
     [ligne.id],
   );
-  res.json({ id: ligne.id, revision: ligne.revision, tete: ligne.tete, enregistreLe: ligne.enregistre_le, etude: lu.etude, revisions });
+  // Droits relus à l'ouverture : une source indisponible reste listée avec son motif, l'étude s'ouvre.
+  const sources = await transaction((ex) => lireSourcesEtude(ex, utilisateur, lu.etude.sources, "consultation"));
+  res.json({
+    id: ligne.id, revision: ligne.revision, tete: ligne.tete, enregistreLe: ligne.enregistre_le, etude: lu.etude, revisions, sources,
+  });
 }
 
 studio06Router.get("/:id", async (req, res) => {
@@ -153,15 +194,19 @@ studio06Router.put("/:id", async (req, res) => {
         : { statut: 409 as const, revision: tete.revision };
     }
     if (tete.revision !== expectedRevision || tete.revision === 2147483647) return { statut: 409 as const, revision: tete.revision };
+    const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
+    if (refus) return refus;
     const revision = tete.revision + 1;
     await ex.query(
       "INSERT INTO studio06_etudes_versions (etude_id, revision, requete_id, document) VALUES ($1, $2, $3, $4::jsonb)",
       [id, revision, requestId, document],
     );
+    await ecrireSources(ex, id, revision, lu.etude);
     await ex.query("UPDATE studio06_etudes SET revision = $2 WHERE id = $1", [id, revision]);
     return { statut: 200 as const, revision };
   });
   if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) {
     return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
   }

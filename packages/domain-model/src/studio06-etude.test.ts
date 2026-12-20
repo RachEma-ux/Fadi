@@ -110,6 +110,9 @@ describe("contrat de l'étude économique (ECO-L00)", () => {
       ["couverture-circulaire", "couverture-circulaire", "poste-en-double", "poste-inconnu"]);
     // Le renvoi inconnu ne fait rien disparaître du total.
     expect(valoriserScenario(e, "A")!.lignes.find((l) => l.poste === "c")).toMatchObject({ etat: "valorise", montant: 1 });
+    // Une même version citée deux fois comme source de l'étude (ECO-L02).
+    const doublon = lireEtudeEconomique({ ...etude([]), sources: [source, { ...source, titre: "Autre titre" }] });
+    expect(doublon.ok && doublon.problemes).toEqual([{ code: "source-en-double", source: "source-test" }]);
   });
 
   it("produit un résultat immuable, reproductible et refuse un calcul tardif (ECO-A14, ECO-A15)", () => {

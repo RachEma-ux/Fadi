@@ -1,5 +1,14 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 23:50) — Studio 06 ECO-L02 : sources de l'étude, onglet Données
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ECO-L01, ce lot). Maquette visée par le coordinateur avec deux corrections appliquées : focus du titre retiré des captures, onglet Cadrer de Studio 06 en anglais « Scope » (libellé propre, la clé « Cadrer » de Studio 05 reste « Fit »).
+
+- Migration `0104_studio06_etudes_sources.sql` : une ligne par source de la révision, scellée sur `geodata_versions (id, empreinte)` ; au COMMIT chaque source du document a sa ligne au même rang ; lignes immuables, ajout tardif refusé, purge avec le compte. Éprouvée sur PostgreSQL 16 local (8 cas : scellement, ajout tardif, modification, suppression, source manquante, empreinte inconnue, rang inversé, révision sans source).
+- API : `GET /studio06/api/etudes/donnees-retenues` (données retenues dans l'onglet Source de GeoData, avec leur référence versionnée) ; droits relus au serveur (`apps/api/src/lib/studio06-sources.ts`) : stockage à chaque enregistrement (422 `source_reference_unavailable` avec le motif par source), consultation à chaque ouverture (l'étude s'ouvre, la source indisponible reste listée avec son motif). Une valeur qui renvoie à une source reste refusée jusqu'à ECO-L05. Contrat : doublon de source signalé (`source-en-double`).
+- Web : onglet Données (Sources de l'étude avec version, période, licence, attribution et droits ; Rubriques de l'étude « Non évaluée » avec le lot qui les livre ; Données retenues dans GeoData, « Utiliser dans l'étude », lien vers l'onglet Source) ; en 390 px chaque source devient une carte étiquetée.
+- Contrôles locaux : voir le compte rendu du lot dans le fil ; tests API DB-3 (`analyse-economique-etudes.test.ts`, nouveau scénario ECO-L02) non joués localement, la CI fait foi.
+
 ## Checkpoint 2026-12-20 (heure suisse 23:35) — Studio 06 ECO-L01 : étude autonome enregistrée, onglet Cadrer
 
 Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00, ce lot). Maquette visée par le coordinateur (date au format de la langue, bouton principal aux couleurs du Studio).

@@ -113,6 +113,7 @@ export type EtudeEconomique = z.infer<typeof EtudeEconomiqueSchema>;
 export type ProblemeEtude =
   | { code: "poste-en-double"; scenario: string; poste: string }
   | { code: "scenario-en-double"; scenario: string }
+  | { code: "source-en-double"; source: string }
   | { code: "poste-inconnu"; scenario: string; poste: string; reference: string }
   | { code: "couverture-circulaire"; scenario: string; poste: string };
 
@@ -132,6 +133,11 @@ const cibles = (c: CouverturePoste): string[] =>
 
 export function controlerEtude(etude: EtudeEconomique): ProblemeEtude[] {
   const problemes: ProblemeEtude[] = [];
+  const vuesSources = new Set<string>();
+  for (const source of etude.sources) {
+    if (vuesSources.has(source.id)) problemes.push({ code: "source-en-double", source: source.id });
+    vuesSources.add(source.id);
+  }
   const vusScenarios = new Set<string>();
   for (const s of etude.scenarios) {
     if (vusScenarios.has(s.id)) problemes.push({ code: "scenario-en-double", scenario: s.id });
@@ -234,7 +240,7 @@ export function valoriserScenario(etude: EtudeEconomique, scenarioId: string): V
   const s = etude.scenarios.find((x) => x.id === scenarioId);
   if (!s) return null;
   const deviseEtude = etude.conventions.devise;
-  const problemes = controlerEtude(etude).filter((p) => p.scenario === s.id && p.code !== "scenario-en-double");
+  const problemes = controlerEtude(etude).filter((p) => "scenario" in p && p.scenario === s.id && p.code !== "scenario-en-double");
   const postes = new Map(s.postes.map((p) => [p.id, p] as const));
   const propres = new Map(s.postes.map((p) => [p.id, valoriserPoste(p, deviseEtude)] as const));
   const avertissements: AvertissementValorisation[] = problemes.map((p) => ({
