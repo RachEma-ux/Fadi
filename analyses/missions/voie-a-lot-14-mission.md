@@ -12,7 +12,28 @@
 - Écart E1 de CG v1.0 (paramètre en degrés lu en radians par `sinus` / `cosinus`) : corrigé avant la fusion de F18.6, témoin rouge `f2ba4c65` puis vert `c2fa3e3c` (`schema-parametrique-angles.test.ts`), sur la sous-branche `claude/project-thread-6oy8qh-f18-angles`.
 - La clôture d'A14 devient effective à la fusion de F18.6 (décision D6).
 
-## Verdict proposé
+## A14.1 · Conformité des producteurs à CG v1.0 (grille §12)
+
+Visa du plan par le coordinateur le 20.12.2026 (22 h 42, heure suisse) : A14.1 et A14.2 clôturent A14 ; A14.3 va au backlog. Nouveaux témoins : `packages/sandbox-planche-model/src/services-parametriques-conformite.test.ts` (9 cas).
+
+| Grille CG §12 | Schémas natifs F18.6 | Tirage de dispersion du paquet Site |
+| --- | --- | --- |
+| (1) Refus §8 | Forme, référence, cycle, type : `schema-parametrique.test.ts`, `-ports.test.ts`, `-catalogue.test.ts`. Unité d'angle : `schema-parametrique-angles.test.ts`. **Ajouté** : limite de 64 nœuds et de 24 schémas | Densité, plafond, nature de la sélection : `extension-site.test.ts` (« refus nommés »). **Ajouté** : graine non entière, négative ou hors 32 bits, coordonnée non finie, contour de plus de 50 000 points |
+| (2) Reproductibilité | Code compilé stable : `schema-parametrique.test.ts`. **Ajouté** : sommets identiques bit à bit, même ordre, sur les quatre graphes de recette, y compris nœuds donnés en ordre inverse | Relance à graine identique et graine suivante : `extension-site.test.ts` ; parité F18.2. **Ajouté** : même tirage sur `tirerSurfaceSiteLocale`, autre tirage à la graine suivante |
+| (3) Isolement | Écriture refusée sur la face d'origine : `schema-parametrique-v2.test.ts` ; recette Worker F18.6b | Le paquet écrit par les opérations natives de l'hôte, dans sa transaction ([Hôte](https://github.com/RachEma-ux/Fadi/blob/79f886fc4f3b7b38f58b742f7cabe4fb13ea3e0f/apps/web/src/modules/sandbox/planche/hote-extensions.ts#L419-L439)) |
+| (4) Pose en une opération, révision périmée | Groupe stable, delta relu : `schema-parametrique.test.ts` ; périmé et annulation : recette Worker F18.6a. **Ajouté** : groupe verrouillé non remplacé, résultat déjà consommé ou sans groupe unique refusé | Une étape d'historique, un seul groupe après relance : `extension-site.test.ts` |
+| (5) Frontières | `check-module-deps` dans `npm run typecheck` (vert) | Idem |
+
+## A14.2 · Traçabilité de la variante (CG-5, décision D3)
+
+- Schémas : la version d'algorithme est `schema-v<version>` ; elle se lit dans le schéma enregistré avec le groupe (`annotations.schemasParametriques`), sans champ nouveau.
+- Dispersion : la donnée `dispersion` du groupe porte désormais `versionAlgorithme: "dispersion@<version du paquet>"` en plus de la graine ; paquet Site passé en **1.9.2** (fiche, code, paquet assemblé). Témoin : `extension-site.test.ts`, cas « disperse sur la zone… reproductibles ».
+
+## A14.3 · Backlog, sans attribution
+
+- Appel d'un schéma enregistré par un paquet métier au moyen d'une commande du protocole des extensions : **nouvelle API du protocole des extensions, décision à prendre** (coordinateur, 20.12.2026).
+
+## Verdict proposé (rapprochement du 20.12, avant CG v1.0)
 
 Le critère de l’étape 1 est couvert. Le paquet **Site et terrain** v1.9.1 exécute la commande **Disperser des composants** via son contrat géométrique de dispersion. À terrain, composants, contour, exclusions, réglages et graine identiques, les poses gardent leurs coordonnées, leur ordre et leur définition. F18.2 apporte la boucle commune utilisée par le paquet et F18.R conserve les deux preuves complémentaires de parité et de reproductibilité. Je propose de clore A14 avec cette fiche.
 

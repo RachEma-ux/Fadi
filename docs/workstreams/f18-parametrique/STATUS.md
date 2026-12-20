@@ -10,6 +10,8 @@ Mis à jour : 2026-12-20 (UTC).
 
 - 20.12.2026 : écart E1 des contrats géométriques CG v1.0 corrigé (degrés → `rad` explicite avant `sin` / `cos`), témoin rouge puis vert ; typecheck, tests `sandbox-planche-model` et recette Worker verts.
 
+- 20.12.2026 : A14.1 (conformité des deux producteurs à la grille CG §12) et A14.2 (graine et version d'algorithme de la dispersion, paquet Site 1.9.2) livrés sur la branche.
+
 ## Points ouverts
 
 - Fusion de la PR F18 ; la clôture d'A14 en dépend (CG v1.0, décision D6).
