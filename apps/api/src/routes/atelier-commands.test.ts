@@ -204,6 +204,31 @@ describe("modèle typé de l'exemple P.118 et fraîcheur des documents", () => {
     expect(Object.keys(modele.body.modele.niveaux)).toHaveLength(6);
     expect(Object.keys(modele.body.modele.objets)).toHaveLength(1753);
     expect(modele.body.modele.site.parcelle.crs).toBe("EPSG:26191");
+    // Q01–Q03 : oracle brut, lecture du modèle persisté, assertions agrégées sans identités ni cotes en CI.
+    type ObjetSource = { id: string; hostWallId?: string; thickness?: number; height: number; t?: number; width?: number; sill?: number };
+    const jeu = JSON.parse(readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url), "utf8")) as {
+      domains: { levels: { id: string; elevation: number; height: number }[];
+        floorDesign: { levels: Record<string, { walls: ObjetSource[]; doors: ObjetSource[]; windows: ObjetSource[] }> } };
+    };
+    const persist = modele.body.modele;
+    const niveauxConcordants = jeu.domains.levels.filter((l) => {
+      const n = persist.niveaux[l.id];
+      return n?.id === l.id && n.elevation === l.elevation && n.hauteur === l.height;
+    }).length;
+    const compte = { mur: 0, porte: 0, fenetre: 0 };
+    for (const [niveauId, plan] of Object.entries(jeu.domains.floorDesign.levels)) {
+      for (const [classe, objets] of [["mur", plan.walls], ["porte", plan.doors], ["fenetre", plan.windows]] as const) {
+        for (const brut of objets) {
+          const o = persist.objets[brut.id];
+          if (o?.id !== brut.id || o.classe !== classe || o.niveauId !== niveauId || o.params.hauteur?.value !== brut.height) continue;
+          if (classe === "mur" ? o.params.epaisseur?.value === brut.thickness
+            : o.params.murHoteId === brut.hostWallId && o.params.position === brut.t
+              && o.params.largeur?.value === brut.width && o.params.allege?.value === brut.sill) compte[classe]++;
+        }
+      }
+    }
+    expect(niveauxConcordants).toBe(6);
+    expect(compte).toEqual({ mur: 220, porte: 84, fenetre: 126 });
     const rdc = await client.get(`/projects/${pid}/atelier/model/niveaux/rdc`);
     expect(rdc.status).toBe(200);
     expect(rdc.body.niveau).toMatchObject({ nom: "RDC", elevation: 0, hauteur: 3.2 });
