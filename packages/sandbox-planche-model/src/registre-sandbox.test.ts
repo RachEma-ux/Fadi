@@ -35,7 +35,7 @@ describe("registre du Sandbox — contenu", () => {
     // Famille F05, lot 1 (point 37) : Filtrer la sélection, hors des 86 entrées, porte « Modification » (Maj+Q), touche N.
     expect(REGISTRE_SANDBOX.filter((e) => e.id === "filtrer-selection").map((e) => [e.famille, e.horsCatalogue, e.emplacement, e.raccourci])).toEqual([["objet", true, "actions", "Ctrl+Maj+Espace, Maj+Q, N"]]);
     // Extension « Contrôle et nettoyage » : ses entrées sont hors catalogue, dans la barre de son panneau.
-    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "controle").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual(["controler", "nettoyer", "defaut-precedent", "defaut-suivant", "corriger-defaut", "preparer-fond-dao", "designer-cote-fond-dao", "reparer-solide", "objets-lourds", "verifier-exigences-bim", "fusionner-volumes", "pieces-permis"].map((id) => [id, true, "panneau-controle"]));
+    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "controle").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual(["controler", "nettoyer", "defaut-precedent", "defaut-suivant", "corriger-defaut", "preparer-fond-dao", "designer-cote-fond-dao", "controle-impression-3d", "reparer-solide", "objets-lourds", "verifier-exigences-bim", "fusionner-volumes", "pieces-permis"].map((id) => [id, true, "panneau-controle"]));
     expect(entreePanneau("controle").horsCatalogue).toBe(true);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "dynamique").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["composant-dynamique", true, "panneau-dynamique"], ["redessiner-composant", true, "panneau-dynamique"]]);
     expect(entreePanneau("dynamique").horsCatalogue).toBe(true);
@@ -220,4 +220,19 @@ it("place Blender dans Collaboration sur Maj+L, B", () => {
   const pose = entreeCommande("blender");
   expect(pose.raccourci).toBe("Ctrl+Maj+Espace, Maj+L, B");
   expect(pose.famille).toBe("agent");
+});
+
+
+it("rattache les trois commandes du patron à Fabrication, dans Outils et sous Échanges", () => {
+  const commandes = [
+    ["reunir-patron", "arrows-join-2", "U"],
+    ["separer-patron", "page-break", "P"],
+    ["editer-languette", "sticker-2", "F"],
+  ] as const;
+  for (const [id, nom, touche] of commandes) {
+    expect(entreeCommande(id)).toMatchObject({
+      famille: "fabrication", pictogramme: { nom }, raccourci: `Ctrl+Maj+Espace, Maj+I, ${touche}`, emplacement: "outils",
+    });
+    expect(extensionDe("commande", id)?.id).toBe("fabrication");
+  }
 });
