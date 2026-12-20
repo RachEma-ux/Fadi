@@ -3,13 +3,16 @@
  * point 61 validé le 30.11.2026) : contenu repris tel que réglé (plan de vol, ambiance, sons, scène), sortie (lien en
  * lecture seule réservé aux organisations du propriétaire, ou fichier .html hors ligne), nom et échéance, publications
  * du compte (copier le lien, révoquer). Le choix de sortie, le nom et l'échéance sont des réglages du panneau (sans
- * raccourci) ; rien n'est écrit dans la Planche.
+ * raccourci) ; rien n'est écrit dans la Planche. Lot A17 (maquette `A17-maquette.html`, visée le 20.12.2026) : « Qui peut
+ * ouvrir le lien », « Moi seul » par défaut (réglage sans raccourci) ; audience dite sur chaque publication (reprise
+ * signalée) ; sur une ligne active, la seule commande d'audience applicable (Restreindre, Maj+M, 5 ; Ouvrir, Maj+M, 6).
  */
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PUBLICATION, type Disponibilite, type IdCommandePublication } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { tailleLisible } from "./panneau-scene-presentation";
+import type { AudiencePublication } from "@parcours/sandbox-planche-model";
 import type { PresentationPubliee } from "./presentations-client";
 
 export type SortiePublication = "lien" | "fichier";
@@ -28,7 +31,7 @@ function Ligne({ titre, valeur, attr, raccourci }: { titre: string; valeur: stri
   );
 }
 
-function Bouton({ id, executer, disponibilite, principal, libre }: { id: IdCommandePublication; executer: (id: IdCommandePublication) => void; disponibilite: (id: IdCommandePublication) => Disponibilite; principal?: boolean; libre?: boolean }) {
+function Bouton({ id, executer, disponibilite, principal, libre, ligne }: { id: IdCommandePublication; executer: (id: IdCommandePublication) => void; disponibilite: (id: IdCommandePublication) => Disponibilite; principal?: boolean; libre?: boolean; ligne?: boolean }) {
   const c = commande(id);
   const d = disponibilite(id);
   return (
@@ -41,7 +44,7 @@ function Bouton({ id, executer, disponibilite, principal, libre }: { id: IdComma
       onClick={() => executer(id)}
       data-planche-commande={id}
     >
-      <Pictogramme picto={c.picto} /> {t(c.libelle)}
+      <Pictogramme picto={c.picto} /> {ligne ? <span className="planche-publication-libelle">{t(c.libelle)}</span> : t(c.libelle)}
       {principal && <kbd>{afficherRaccourci(c.raccourci.split(",").slice(1).join(",").trim())}</kbd>}
     </button>
   );
@@ -56,6 +59,8 @@ export function PanneauPublication({
   tailleFichier,
   sortie,
   onSortie,
+  audience,
+  onAudience,
   nom,
   onNom,
   echeance,
@@ -70,14 +75,18 @@ export function PanneauPublication({
   apercu,
   executer,
   disponibilite,
+  disponibiliteLigne,
 }: {
-  resume: { readonly plans: number; readonly sautes: number; readonly allumes: number; readonly interrupteurs: number; readonly sons: number; readonly octetsSons: number; readonly sonsCoupes: boolean; readonly soleil: boolean };
+  resume: { readonly plans: number; readonly scenes: number; readonly sautes: number; readonly allumes: number; readonly interrupteurs: number; readonly sons: number; readonly octetsSons: number; readonly sonsCoupes: boolean; readonly soleil: boolean };
   /** Scène préparée : triangles et taille compressée ; `null` = préparée au moment de publier. */
   scene: { readonly complete: number; readonly allegee: number; readonly octets: number } | null;
   /** Taille estimée du fichier hors ligne ; `null` tant que la scène n'est pas préparée. */
   tailleFichier: number | null;
   sortie: SortiePublication;
   onSortie: (s: SortiePublication) => void;
+  /** Qui pourra ouvrir le lien publié (lot A17) ; « moi » par défaut. */
+  audience: AudiencePublication;
+  onAudience: (a: AudiencePublication) => void;
   nom: string;
   onNom: (n: string) => void;
   echeance: string;
@@ -94,6 +103,8 @@ export function PanneauPublication({
   /** `jeton` : publication de la ligne (bouton de ligne) ; sinon la publication choisie. */
   executer: (id: IdCommandePublication, jeton?: string) => void;
   disponibilite: (id: IdCommandePublication) => Disponibilite;
+  /** Disponibilité d'une commande d'audience pour la publication d'une ligne. */
+  disponibiliteLigne: (id: IdCommandePublication, p: PresentationPubliee) => Disponibilite;
 }) {
   const r = resume;
   const n = (x: number) => x.toLocaleString();
@@ -106,6 +117,9 @@ export function PanneauPublication({
           ? t("planche.publication.etat.jusqua", { date: date(p.creeLe), echeance: jour(p.echeance) })
           : t("planche.publication.etat.active", { date: date(p.creeLe) });
   const active = (p: PresentationPubliee) => p.revoqueLe === null && (p.echeance === null || p.echeance >= aujourdhui);
+  const sansOrganisation = organisations === 0;
+  const picto = (id: IdCommandePublication) => commande(id).picto;
+  const pictoAudience = (a: AudiencePublication) => picto(a === "moi" ? "restreindre-presentation" : "ouvrir-presentation-organisations");
   return (
     <div className="planche-controle planche-publication" data-planche-publication={calcul ? "calcul" : "prete"}>
       <p className="inspecteur-aide">{t("planche.publication.aide")}</p>
@@ -113,7 +127,7 @@ export function PanneauPublication({
       <Ligne
         attr="plan"
         titre={t("planche.publication.plan")}
-        valeur={`${r.plans === 0 ? t("planche.publication.plan.aucun") : r.plans === 1 ? t("planche.publication.plan.un") : t("planche.publication.plan.valeur", { n: n(r.plans) })} · ${r.sautes === 0 ? t("planche.publication.plan.sautes.aucun") : r.sautes === 1 ? t("planche.publication.plan.sautes.un") : t("planche.publication.plan.sautes", { n: n(r.sautes) })}`}
+        valeur={`${r.plans === 0 ? t("planche.publication.plan.aucun") : r.plans === 1 ? t("planche.publication.plan.un") : t("planche.publication.plan.valeur", { n: n(r.plans) })}${r.scenes === 0 ? "" : `, ${r.scenes === 1 ? t("planche.publication.plan.scenes.un") : t("planche.publication.plan.scenes", { n: n(r.scenes) })}`} · ${r.sautes === 0 ? t("planche.publication.plan.sautes.aucun") : r.sautes === 1 ? t("planche.publication.plan.sautes.un") : t("planche.publication.plan.sautes", { n: n(r.sautes) })}`}
         raccourci={afficherRaccourci("Maj+M, F")}
       />
       <Ligne
@@ -136,9 +150,42 @@ export function PanneauPublication({
           <span>
             <b>{t("planche.publication.lien")}</b>
             <small>{t("planche.publication.lien.detail")}</small>
-            {organisations === 0 && <small data-planche-publication-seul>{t("planche.publication.lien.seul")}</small>}
           </span>
         </button>
+        {sortie === "lien" && (
+          <div className="planche-publication-audience" role="radiogroup" aria-label={t("planche.publication.audience")} data-planche-publication-audience>
+            <small>{t("planche.publication.audience")}</small>
+            {(["moi", "organisations"] as const).map((a) => {
+              const grise = a === "organisations" && sansOrganisation;
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  role="radio"
+                  aria-checked={audience === a}
+                  disabled={grise}
+                  className="planche-publication-choix"
+                  onClick={() => onAudience(a)}
+                  data-planche-publication-audience-choix={a}
+                >
+                  <span className="planche-publication-radio" aria-hidden="true" />
+                  <span>
+                    <b>
+                      <Pictogramme picto={pictoAudience(a)} /> {t(a === "moi" ? "planche.publication.audience.moi" : "planche.publication.audience.organisations")}
+                    </b>
+                    {grise ? (
+                      <small className="planche-publication-motif" data-planche-publication-seul>
+                        {t("planche.publication.audience.sans-organisation")}
+                      </small>
+                    ) : (
+                      <small>{t(a === "moi" ? "planche.publication.audience.moi.detail" : "planche.publication.audience.organisations.detail")}</small>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <button type="button" role="radio" aria-checked={sortie === "fichier"} className="planche-publication-choix" onClick={() => onSortie("fichier")} data-planche-publication-sortie="fichier">
           <span className="planche-publication-radio" aria-hidden="true" />
           <span>
@@ -163,23 +210,35 @@ export function PanneauPublication({
         {publiees.map((p) => (
           <li key={p.jeton} className={active(p) ? undefined : "est-inactive"} data-planche-publication-item={p.jeton} data-actif={active(p) ? "oui" : "non"} aria-current={choisie === p.jeton ? "true" : undefined}>
             <span>
-              <b>{p.nom}</b>
+              <b>{p.nom}</b>{" "}
+              <span className={`planche-publication-audience-badge${p.audience === "organisations" ? " est-organisations" : ""}`} data-planche-publication-audience-ligne={p.audience}>
+                <Pictogramme picto={pictoAudience(p.audience)} /> {t(p.audience === "moi" ? "planche.publication.audience.badge.moi" : "planche.publication.audience.badge.organisations")}
+              </span>
               <small>{etat(p)}</small>
+              {p.audienceReprise && (
+                <small data-planche-publication-reprise>
+                  <i>{t("planche.publication.audience.reprise")}</i>
+                </small>
+              )}
             </span>
             {active(p) && (
               <span className="planche-publication-actions">
-                {(["copier-lien-presentation", "revoquer-presentation"] as const).map((id) => (
-                  <Bouton
-                    key={id}
-                    id={id}
-                    libre
-                    disponibilite={disponibilite}
-                    executer={(x) => {
-                      onChoisir(p.jeton);
-                      executer(x, p.jeton);
-                    }}
-                  />
-                ))}
+                {(["copier-lien-presentation", p.audience === "moi" ? "ouvrir-presentation-organisations" : "restreindre-presentation", "revoquer-presentation"] as const).map((id) => {
+                  const audienceLigne = id === "ouvrir-presentation-organisations" || id === "restreindre-presentation";
+                  return (
+                    <Bouton
+                      key={id}
+                      id={id}
+                      ligne
+                      libre={!audienceLigne}
+                      disponibilite={audienceLigne ? (x) => disponibiliteLigne(x, p) : disponibilite}
+                      executer={(x) => {
+                        onChoisir(p.jeton);
+                        executer(x, p.jeton);
+                      }}
+                    />
+                  );
+                })}
               </span>
             )}
           </li>
