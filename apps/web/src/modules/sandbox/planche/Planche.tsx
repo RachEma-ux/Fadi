@@ -875,7 +875,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, COMMANDES_VISITE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, type IdCommandeJalon, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_LISTE_VOLUME, type IdCommandeListeVolume, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -924,6 +924,7 @@ import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
+import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
@@ -1029,6 +1030,9 @@ import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerot
 import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type ReglagesMetre, SectionParametres, SectionRemiseEchelle, SectionUnites, lireNombre, resultatRepartition } from "./panneau-accrochage";
 import { scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
+import { PanneauRelief } from "../../../components/terrain-a10/PanneauRelief";
+import { lireSurcoucheF17 } from "../../../lib/contrats-projet/superpositions-a11";
+import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
@@ -1197,6 +1201,8 @@ const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown
 
 export interface PropsPlanche {
   readonly compteImagesBlender?: string | null;
+  /** Terrain qualifié pour la révision et l’emplacement courants. */
+  readonly terrainA10?: TerrainSceneA10;
   /** Lecture seule (jamais en Sandbox : la Planche y est entièrement à soi). */
   readOnly?: boolean;
 }
@@ -1328,7 +1334,7 @@ function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): un
   return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
 }
 
-export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null }: PropsPlanche) {
+export function Planche({ readOnly: lectureProp = false, compteImagesBlender = null, terrainA10 }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
   const [consultation, setConsultation] = useState<{ readonly jalon: Jalon | null; readonly retour: Historique | null } | null>(null);
@@ -1881,6 +1887,23 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const piedRef = useRef<HTMLDivElement | null>(null);
   const voletRef = useRef<HTMLDivElement | null>(null);
   const vueRef = useRef<VuePlanche | null>(null);
+  const [visite, setVisite] = useState<HoteVisitePlanche | null>(null);
+  const visiteRef = useRef<HoteVisitePlanche | null>(null);
+  const origineVisite = useRef<HTMLElement | null>(null);
+  const fermerVisite = useCallback(() => {
+    const active = visiteRef.current;
+    if (!active) return;
+    active.restaurer();
+    visiteRef.current = null;
+    setVisite(null);
+    active.zone.ownerDocument.defaultView?.requestAnimationFrame(() => {
+      const origine = origineVisite.current;
+      (origine?.isConnected ? origine : hoteRef.current)?.focus({ preventScroll: true });
+    });
+  }, []);
+  useEffect(() => {
+    if (masquees.has("commande:visite-virtuelle")) fermerVisite();
+  }, [masquees, fermerVisite]);
   const champMesures = useRef<HTMLInputElement | null>(null);
   const grilleDom = useRef<HTMLDivElement | null>(null);
   // Lot 9 (EX-CMD-04) : frappe seule d'un modificateur en attente ; envoi par référence (écouteurs posés une fois).
@@ -3828,6 +3851,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     try {
       v = new VuePlanche(hote, {
         evenement: (ev) => {
+          if (visiteRef.current) return;
           const capture = captureEscalierRef.current;
           if (capture) {
             if (!capture.courant()) capture.finir(null);
@@ -4489,7 +4513,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         return;
       }
       // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
-      if (filtreOuvertRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -4737,7 +4761,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (filtreOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || visiteRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -5622,6 +5646,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const emplacement: Emplacement | null = annotationsDe(hist.present.modele.annotations).reglages?.emplacement ?? null;
   // L'emplacement ne pilote les ombres que si son extension est active ; la réactiver réapplique latitude et nord.
   const emplacementActif = emplacement && !masquees.has("panneau:emplacement") ? emplacement : null;
+  const terrainScene = (consultation?.jalon ? undefined : terrainA10) ?? terrainSceneSansRecu(emplacement !== null);
+  const reliefA10 = terrainScene.tuiles;
+  useEffect(() => {
+    vueRef.current?.poserRelief(reliefA10);
+  }, [reliefA10, envoyer, rafraichir, setTexte]);
   const [noteEmplacement, setNoteEmplacement] = useState<string | null>(null);
   // --- Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50) ---------------
   // Réglages et lecture : état d'interface ; le terrain posé (un pas) garde sa source sur son groupe verrouillé.
@@ -6122,10 +6151,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [pasHeures, setPasHeures] = useState(PAS_GRILLE_DEFAUT);
   const [periodeHeures, setPeriodeHeures] = useState<PeriodeAnalyse>({ du: { mois: 3, jour: 1 }, au: { mois: 9, jour: 30 }, pasJours: 7, de: 0, a: 24, pasMinutes: 15 });
   const [avancementHeures, setAvancementHeures] = useState<{ faits: number; total: number } | null>(null);
-  const [resultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [dernierResultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; revision: object } | null>(null);
   const [noteHeures, setNoteHeures] = useState<string | null>(null);
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
-  const calculHeuresRef = useRef<CalculEnsoleillement | null>(null);
+  const calculHeuresRef = useRef<{ calcul: CalculEnsoleillement; revision: object } | null>(null);
   // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
   const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number } | null>(null);
   const [noteOmbre, setNoteOmbre] = useState<string | null>(null);
@@ -6142,13 +6171,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   // La sélection du contexte ouvert désigne les faces (Maj pour en ajouter) ; une sélection vide garde les faces choisies.
   const designationSelection = designationFaces(hist.present.modele, cheminRef.current, dansRef.current, selectionRef.current);
   const cleDesignation = JSON.stringify(designationSelection);
-  useEffect(() => {
-    if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
-    if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures, !!resultatCumul, !!avancementCumul]);
-  // Entrées du calcul : modèle, emplacement (coordonnées, fuseau), nord, année. Un changement retire le résultat (ou
-  // annule le calcul en cours) : une carte ne montre jamais des valeurs calculées sur d'autres entrées.
+  // Entrées de site et du modèle communes aux analyses natives.
   const entreesHeures = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -6158,6 +6181,30 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   entreesHeuresRef.current = entreesHeures;
   const toutesFacesAnalyse = useMemo(() => (designationHeures.cles.length + designationHeures.prefixes.length > 0 ? facesAnalyse(hist.present.modele) : []), [hist.present.modele, designationHeures]);
   const facesHeures = useMemo(() => facesDesignees(toutesFacesAnalyse, designationHeures), [toutesFacesAnalyse, designationHeures]);
+  // Depuis le clavier, confirmer la sélection de secours ne change pas la désignation du calcul lancé.
+  const cleFacesHeures = facesHeures.length ? JSON.stringify(designationHeures) : cleDesignation;
+  const revisionHeures = useMemo(
+    () => ({ entrees: entreesHeures, planche: indexPlanches.courante, periode: periodeHeures, pas: pasHeures, designation: cleFacesHeures }),
+    [entreesHeures, indexPlanches.courante, periodeHeures, pasHeures, cleFacesHeures],
+  );
+  const revisionHeuresRef = useRef(revisionHeures);
+  revisionHeuresRef.current = revisionHeures;
+  // Une Planche affichée autorise la consultation, y compris dans le mode de lecture seule.
+  const lectureHeuresAutorisee = hist.present.modele === histRef.current.present.modele && indexPlanches.courante === indexRef.current.courante;
+  const lectureHeures = useMemo(() => lireSurcoucheF17(dernierResultatHeures && {
+    revision: dernierResultatHeures.revision,
+    provenance: { revision: dernierResultatHeures.revision, reference: t("planche.f17.heures.provenance-native") },
+    resultat: dernierResultatHeures.resultat,
+    faces: facesHeures,
+  }, { revision: revisionHeures, lectureAutorisee: lectureHeuresAutorisee }), [dernierResultatHeures, facesHeures, revisionHeures, lectureHeuresAutorisee]);
+  const surcoucheHeures = lectureHeures.valeur;
+  const resultatHeures = surcoucheHeures ? dernierResultatHeures : null;
+  const classesHeures = surcoucheHeures?.classes ?? null;
+  useEffect(() => {
+    if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
+    if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures, !!resultatCumul, !!avancementCumul]);
   const grilleHeures = useMemo(() => (facesHeures.length > 0 ? grilleAnalyse(facesHeures, pasHeures) : null), [facesHeures, pasHeures]);
   const lieuHeures = emplacementActif
     ? { annee: options.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord, decalage: emplacementActif.fuseau ? (mois: number, jour: number) => decalageLegal(emplacementActif.fuseau!, options.annee, mois, jour, 12) : null }
@@ -6194,6 +6241,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   })();
   const lancerHeures = () => {
     if (calculHeuresRef.current) return;
+    if (!lectureHeuresAutorisee) return setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
     // Commande lancée depuis le clavier, panneau fermé : la sélection courante désigne les faces.
     let faces: readonly FaceAnalyse[] = facesHeures;
     if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
@@ -6204,42 +6252,58 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setNoteHeures(null);
     setAvancementHeures({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
-    const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementHeures({ faits, total }));
-    calculHeuresRef.current = calcul;
-    const entrees = entreesHeures;
+    const revision = revisionHeures;
+    const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(hist.present.modele), pas: revision.pas, periode: revision.periode, lieu: lieuHeures }, (faits, total) => {
+      if (calculHeuresRef.current?.revision === revision && revisionHeuresRef.current === revision) setAvancementHeures({ faits, total });
+    });
+    const execution = { calcul, revision };
+    calculHeuresRef.current = execution;
     void calcul.issue.then((issue) => {
-      if (calculHeuresRef.current !== calcul) return;
+      if (calculHeuresRef.current !== execution) return;
       calculHeuresRef.current = null;
       setAvancementHeures(null);
-      if (entreesHeuresRef.current !== entrees) return setNoteHeures(t("planche.f17.heures.perime"));
+      if (revisionHeuresRef.current !== revision || histRef.current.present.modele !== hist.present.modele
+        || indexRef.current.courante !== revision.planche) return setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
       if (!issue) return setNoteHeures(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteHeures(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteHeures(issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
+      const demandee = revision.periode;
+      const renvoyee = issue.resultat.periode;
+      if (!renvoyee?.du || !renvoyee.au || issue.resultat.pas !== revision.pas || issue.resultat.annee !== lieuHeures?.annee
+        || renvoyee.du.mois !== demandee.du.mois || renvoyee.du.jour !== demandee.du.jour
+        || renvoyee.au.mois !== demandee.au.mois || renvoyee.au.jour !== demandee.au.jour
+        || renvoyee.de !== demandee.de || renvoyee.a !== demandee.a
+        || renvoyee.pasJours !== demandee.pasJours || renvoyee.pasMinutes !== demandee.pasMinutes) {
+        return setNoteHeures(t("planche.f17.heures.resultat-indisponible"));
+      }
       setResultatCumul(null);
-      setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+      setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), revision });
     });
   };
   const annulerHeures = () => {
     const c = calculHeuresRef.current;
     if (!c) return;
     calculHeuresRef.current = null;
-    c.annuler();
+    c.calcul.annuler();
     setAvancementHeures(null);
     setNoteHeures(t("planche.f17.heures.annule"));
   };
-  useEffect(() => () => calculHeuresRef.current?.annuler(), []);
+  useEffect(() => () => calculHeuresRef.current?.calcul.annuler(), []);
   useEffect(() => {
     const c = calculHeuresRef.current;
-    if (c) {
+    if (c && (c.revision !== revisionHeures || !lectureHeuresAutorisee)) {
       calculHeuresRef.current = null;
-      c.annuler();
+      c.calcul.annuler();
       setAvancementHeures(null);
-      setNoteHeures(t("planche.f17.heures.perime"));
+      setNoteHeures(t("planche.f17.heures.surcouche-retiree"));
     }
-    if (resultatHeures) {
+    if (dernierResultatHeures && lectureHeures.etat === "non-evalue") {
       setResultatHeures(null);
-      setNoteHeures(t("planche.f17.heures.perime"));
+      const perime = lectureHeures.motif === "revision-perimee" || lectureHeures.motif === "lecture-refusee";
+      setNoteHeures(t(perime ? "planche.f17.heures.surcouche-retiree" : "planche.f17.heures.resultat-indisponible"));
     }
+  }, [revisionHeures, dernierResultatHeures, lectureHeures, lectureHeuresAutorisee]);
+  useEffect(() => {
     const cc = calculCumulRef.current;
     if (cc) {
       calculCumulRef.current = null;
@@ -6257,9 +6321,6 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setResultatHeures(null);
     setNoteHeures(null);
   };
-  // Valeurs par point en heures par jour, classes de la légende commune.
-  const valeursJourHeures = resultatHeures ? resultatHeures.resultat.valeurs.map((vs) => vs.map((v) => (resultatHeures.resultat.jours > 0 ? v / resultatHeures.resultat.jours : 0))) : null;
-  const classesHeures = useMemo(() => (valeursJourHeures ? classesAnalyse(valeursJourHeures.flat()) : null), [resultatHeures]); // eslint-disable-line react-hooks/exhaustive-deps
   const classesCumul = useMemo(() => (resultatCumul ? classesAnalyse(resultatCumul.resultat.parts.flat().map((v) => v * 100)) : null), [resultatCumul]);
   const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
@@ -6574,6 +6635,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     projetVoisins,
   ]);
   const derniereCarteRef = useRef<unknown>(null);
+  const carteHeuresPosee = useRef<typeof surcoucheHeures>(null);
+  useLayoutEffect(() => {
+    if (carteHeuresPosee.current && carteHeuresPosee.current !== surcoucheHeures) {
+      if (derniereCarteRef.current === carteHeuresPosee.current) {
+        vueRef.current?.poserAnalyseSolaire(null);
+        derniereCarteRef.current = null;
+      }
+      carteHeuresPosee.current = null;
+    }
+  }, [surcoucheHeures]);
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
@@ -6594,11 +6665,13 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
       return;
     }
-    if (resultatHeures && classesHeures && valeursJourHeures) {
-      if (derniereCarteRef.current === resultatHeures) return;
-      derniereCarteRef.current = resultatHeures;
-      const r = resultatHeures.resultat;
-      const points = r.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatHeures.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(valeursJourHeures[i]![k]!, classesHeures.min, classesHeures.pas)]! })));
+    if (surcoucheHeures) {
+      if (derniereCarteRef.current === surcoucheHeures) return;
+      derniereCarteRef.current = surcoucheHeures;
+      carteHeuresPosee.current = surcoucheHeures;
+      const points = surcoucheHeures.faces.flatMap((f) => f.etat === "evalue" ? f.points.map((p) => ({
+        position: p.position, normale: f.normale, cote: Math.sqrt(p.aire), couleur: surcoucheHeures.palette[p.classe]!,
+      })) : []);
       v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
       return;
     }
@@ -6625,7 +6698,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     }
     v.poserAnalyseSolaire(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleAnalyseVue, resultatHeures, resultatIrr, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
+  }, [cleAnalyseVue, surcoucheHeures, resultatIrr, resultatCumul, grilleHeures, panneau, resultatVoisins, carteVoisinsCalc, maillagesProjet]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
@@ -16323,6 +16396,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   etatSelectionObjetsRef.current = etatSelectionObjets;
   executerObjetRef.current = executerObjet;
 
+  const ouvrirVisite = () => {
+    const vue = vueRef.current, zone = hoteRef.current;
+    if (!vue || !zone || visiteRef.current) return;
+    const actif = zone.ownerDocument.activeElement as HTMLElement | null;
+    const menu = actif?.closest("[data-planche-outils-menu]");
+    origineVisite.current = menu?.querySelector<HTMLElement>("[data-planche-outils-bouton], [data-planche-loupe-bouton]") ?? actif;
+    const hote = vue.ouvrirHoteVisite(zone, hauteurOeilRef.current);
+    visiteRef.current = hote;
+    setVisite(hote);
+  };
+
   /** Commandes livrées (« Outils ▾ », favoris et regroupements de la grille) : disponibilité et exécution de leur famille. */
   const commandeChiffrage = REGISTRE_COMMANDES.find(c => c.id === "chiffrage")!;
   const commandesListe = [
@@ -16330,6 +16414,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           const d = disponibiliteObjet(c.id, etatSelectionObjets());
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerObjet(c.id) };
         }),
+        // A12 : Visite virtuelle, grisée sans WebGL.
+        ...COMMANDES_VISITE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: webgl === "ok" ? null : t("planche.webgl"), executer: ouvrirVisite })),
         { id: commandeChiffrage.id, picto: commandeChiffrage.picto, nom: t(commandeChiffrage.libelle),
           raccourci: commandeChiffrage.raccourci, motif: null, executer: () => setPanneau(panneau === "chiffrage" ? null : "chiffrage") },
         // Objets O-2 : Fermer / Fermer tout, grisés hors d'un groupe ou d'un composant.
@@ -18147,7 +18233,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
             {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && entreePanneauTete(panneau)?.raccourci && <span className="planche-panneau-raccourci" data-planche-panneau-raccourci>{afficherRaccourci(entreePanneauTete(panneau)!.raccourci!)}</span>}
-            <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t(`panneau.${panneau}` as "panneau.info-entite") })}><IconeSandbox nom="fermer" /></button>
+            <button type="button" className="canevas-fermer" onClick={() => {
+              setPanneau(null);
+              if (panneau === "affichage") racineRef.current?.querySelector<HTMLButtonElement>('[data-planche-panneau-icone="affichage"]')?.focus({ preventScroll: true });
+            }} aria-label={t("panneau.fermer", { titre: t(`panneau.${panneau}` as "panneau.info-entite") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
@@ -19590,7 +19679,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                       onAnnuler={annulerHeures}
                       resultat={resultatHeures?.resultat ?? null}
                       nomsResultat={resultatHeures?.noms ?? []}
-                      classes={classesHeures}
+                      surcouche={surcoucheHeures}
                       seuil={seuilHeures.seuil}
                       source={seuilHeures.source}
                       onSeuil={(seuil, source) => setSeuilHeures({ seuil, source })}
@@ -19742,13 +19831,16 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               />
             )}
             {panneau === "affichage" && (
-              <PanneauAffichage
-                options={options}
-                onOptions={majOptions}
-                onReafficher={reafficher}
-                onSupprimerGuides={() => operer(t("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
-                lecture={readOnly}
-              />
+              <>
+                <PanneauAffichage
+                  options={options}
+                  onOptions={majOptions}
+                  onReafficher={reafficher}
+                  onSupprimerGuides={() => operer(t("planche.affichage.supprimer-guides"), (m) => ({ modele: modifierAnnotations(m, (a) => void (a.guides = {})).modele, selection: selectionRef.current.filter((id) => genreAnnotation(id) !== "guide") }))}
+                  lecture={readOnly}
+                />
+                <PanneauRelief terrain={terrainScene} />
+              </>
             )}
             {panneau === "scenes" && (
               <SectionScenesL4
@@ -20453,6 +20545,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         />
       )}
       {sitesProjet.fenetres}
+      {visite && <VisiteImmersive modele={hist.present.modele} hote={visite} onQuitter={fermerVisite} />}
       {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );
