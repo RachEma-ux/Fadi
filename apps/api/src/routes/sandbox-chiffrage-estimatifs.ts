@@ -175,13 +175,13 @@ async function publication(q: Execute, projet: string, id: string, priv?: z.infe
 }
 
 sandboxChiffrageEstimatifsRouter.get("/:id/csv", async (req, res) => {
-  if (!(await projectOr404(req, res, "read"))) return;
+  if (!(await projectOr404(req, res, "export"))) return;
   const id = revision.safeParse(req.params["id"]);
   if (!id.success) return manque(res);
   const projet = identifiantProjet(req), acteur = req.user!.id;
   const r = await db.transaction(async tx => {
     await lockProject(tx, projet);
-    const refus = projectAccessRefusal(await loadProjectAccess(projet, acteur, tx), acteur, "read");
+    const refus = projectAccessRefusal(await loadProjectAccess(projet, acteur, tx), acteur, "export");
     if (refus) return { refus } as const;
     const p = await publication(tx, projet, id.data);
     if (!p?.postes?.length) return { absent: true } as const;

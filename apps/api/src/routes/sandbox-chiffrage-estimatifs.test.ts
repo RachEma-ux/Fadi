@@ -88,7 +88,8 @@ it("compare la couverture native vérifiée et exporte le partage canonique sans
   const stranger = await compte("f11-6c-stranger@example.com");
   const projet = (await owner.post("/projects").send({ code: "F11-6C", name: "Source témoin" })).body.id as string;
   const autre = (await owner.post("/projects").send({ code: "F11-6CX", name: "Autre projet" })).body.id as string;
-  expect((await partager(owner, projet, "f11-6c-reader@example.com", "lecteur")).status).toBe(201);
+  const membre = await partager(owner, projet, "f11-6c-reader@example.com", "lecteur");
+  expect(membre.status).toBe(201);
   const racine = `/projects/${projet}/sandbox/chiffrage`, e = racine + "/estimatifs";
   const planche = "f11-6c-privee";
   const dessin = structuredClone(modele) as { annotations: Record<string, unknown>; prochainId: number };
@@ -119,6 +120,9 @@ it("compare la couverture native vérifiée et exporte le partage canonique sans
   await expect(pool.query("UPDATE sandbox_chiffrage_affectations SET poste = poste WHERE estimatif_id = $1", [estimatif])).rejects.toMatchObject({ code: "23514" });
   const csv = e + "/" + estimatif + "/csv";
   await importPrix("300");
+  // Le CSV est un téléchargement : il exige le droit d'export (revue Codex P1 sur #821). Un nouveau lecteur ne l'a pas.
+  expect((await reader.get(csv)).status).toBe(403);
+  expect((await owner.patch(`/projects/${projet}/members/${membre.body.userId}`).send({ canExport: true })).status).toBe(200);
   const fr = await reader.get(csv).set("Accept-Language", "fr-CH");
   const en = await reader.get(csv).set("Accept-Language", "en-US");
   expect(fr.status).toBe(200);
