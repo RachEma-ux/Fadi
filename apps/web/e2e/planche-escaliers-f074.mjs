@@ -1,4 +1,5 @@
 /** F07.4 : sous-recette des vrais onglets Escaliers et de la scène native sur les niveaux de la recette historique. */
+import { rouvrirEscalierSelectionne } from "./planche-escaliers-v2-etude.mjs";
 import assert from "node:assert/strict";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 export async function verifierFormesEscalierNatif({page, traceFixture}) {
@@ -63,8 +64,7 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     assert(e&&e.version===2&&e.parametres.type===type&&cree.occurrences[e.occurrence]);
     assert.deepEqual(cree.dalles,v.dalles,"pas de percement implicite");
     if(type==="l"){
-      await carte.getByRole("tab",{name:"Rouvrir"}).click();
-      await carte.getByRole("button",{name:"Lire l’escalier natif sélectionné"}).click();
+      await rouvrirEscalierSelectionne(page, carte, e.occurrence);
       await carte.locator("[data-modifier-forme-native]").click();
       await dialogue.locator("[data-saisie-champ=largeur]").fill("0,92");
       await dialogue.locator("[data-planche-saisie-valider]").click();
@@ -113,9 +113,19 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     console.log("✓ F07.4 natif : "+type+" — prévisualisation sans mutation, confirmation en un pas et Undo.");
   }
   await carte.locator("[data-typologie=courbe]").click();
-  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10",foulee:"0,38"});
-  await poser.click();
-  await carte.getByText(/courbe libre ouverte/, { exact:false }).first().waitFor();
+  await carte.locator('[data-typologie="courbe"][aria-pressed="true"]').waitFor();
+  const tracer = carte.getByRole("button",{name:"Prévisualiser depuis la courbe sélectionnée"});
+  await tracer.waitFor();
+  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10"});
+  // Repérer la barre avant la dernière saisie. Le retour différé de la carte
+  // la remplace et efface le refus si la prévisualisation est lancée trop tôt.
+  const precedent = await tracer.elementHandle();
+  await champs({foulee:"0,38"});
+  await precedent.waitForElementState("hidden");
+  await precedent.dispose();
+  await tracer.click();
+  await carte.locator("#erreur:not([hidden])").filter({hasText:/courbe libre ouverte/}).waitFor();
+  await carte.locator("[data-poser-forme-native]:enabled").waitFor();
   assert.deepEqual(await instantane(),avant,"absence de tracé : refus sans repli sur un arc");
   if(!traceFixture){
     // Projeter à l’écran ne fixe pas l’altitude du clic. Le plan de travail suit
