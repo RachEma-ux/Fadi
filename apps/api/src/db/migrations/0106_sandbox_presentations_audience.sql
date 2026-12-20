@@ -16,6 +16,9 @@ ALTER TABLE sandbox_presentations
   ADD CONSTRAINT sandbox_presentations_audience_ck
   CHECK (audience IN ('moi', 'organisations')) NOT VALID;
 
+-- VALIDATE dans la même migration, accepté : la table est petite (au plus 50 publications actives par compte) et
+-- toutes ses lignes valent 'organisations' par le défaut constant de l'ajout, donc le parcours de validation est bref
+-- et ne peut pas échouer.
 ALTER TABLE sandbox_presentations
   VALIDATE CONSTRAINT sandbox_presentations_audience_ck;
 
