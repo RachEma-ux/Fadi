@@ -33,6 +33,11 @@ interface LigneArchive {
   archive_retiree: boolean;
   empreinte_conforme: boolean;
   controle_conforme: boolean;
+  produit: string | null;
+  edition: string | null;
+  periode: string | null;
+  precision: string | null;
+  couverture: string | null;
 }
 
 /** Lecture seule. Un registre attesté renseigne la documentation, pas la version ni le droit d'un produit dérivé. */
@@ -61,7 +66,8 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
     SELECT v.id AS version_id, v.source_id, v.etat, v.qualification, v.espace_id, v.synthetique, v.droits, v.licence, f.empreinte,
       f.retire_le IS NOT NULL AS archive_retiree,
       COALESCE(encode(sha256(f.contenu), 'hex') = f.empreinte AND f.empreinte = $3, false) AS empreinte_conforme,
-      COALESCE(v.controles->>'ok' = 'true' AND v.controles->'empreinte'->>'calculee' = f.empreinte, false) AS controle_conforme
+      COALESCE(v.controles->>'ok' = 'true' AND v.controles->'empreinte'->>'calculee' = f.empreinte, false) AS controle_conforme,
+      s.titre AS produit, v.libelle AS edition, v.periode, v.precision_donnees AS precision, s.couverture
     FROM geodata_sources s
     JOIN geodata_versions v ON v.source_id = s.id
     LEFT JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.chemin = $2 AND f.role = 'donnees'
@@ -69,11 +75,13 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
 
   const candidats = archives.filter(a => a.empreinte === EMPREINTE_ATLAS && a.empreinte_conforme && a.controle_conforme && !a.archive_retiree);
   const scalaire = candidats.length === 1 ? preuveScalaire(candidats[0]!) : null;
+  const descriptionIncomplete = candidats.length === 1 && !descriptionScalaire(candidats[0]!);
   const manqueScalaire = archives.length === 0 || archives.every(a => a.empreinte === null)
     ? "Version scalaire ou fichier d’archive absent"
     : archives.some(a => a.archive_retiree) ? "Archive de la vitesse moyenne retirée"
     : candidats.length === 0 ? "Empreinte de l’archive ou de la version scalaire divergente"
     : candidats.length > 1 ? "Version scalaire ambiguë : aucune substitution"
+    : descriptionIncomplete ? "Produit, édition, période, précision ou couverture de la version scalaire non renseignés en base"
     : "Droits ou qualification SU-6b de la version scalaire non établis";
   const zones = (["MA-DGM", "GL-ERA5"] as const).map(id => {
     const preuve = fiches.get(id) ?? null;
@@ -128,10 +136,17 @@ function preuveScalaire(r: LigneArchive): ArchiveVentScalaire | null {
   if (!r.empreinte) return null;
   const input = { datasetId: r.source_id, versionId: r.version_id, artifactId: r.empreinte, rightsDecisionIds: [] };
   if (!r.licence.trim() || motifsQualification({ resultat: { inputs: [input] } }, new Map([[r.version_id, v]])).length) return null;
+  const description = descriptionScalaire(r);
+  if (!description) return null;
   return {
-    versionId: r.version_id, empreinte: r.empreinte, produit: "Global Wind Atlas 4.0 : vitesse moyenne à 100 m (MAR/ESH)",
-    periode: "2008–2017", resolutionOrigine: "250 m", grilleLivree: "0,01°",
-    couverture: "Grille nationale masquée ; aucune couverture parcellaire attestée",
+    versionId: r.version_id, empreinte: r.empreinte, ...description,
     licenceDeclaree: r.licence, droitsDeCetteVersion: lireDroits(r.droits),
   };
+}
+
+/** Métadonnées lues en base pour la version scalaire ; une seule absente suffit à refuser la preuve (aucune valeur par défaut). */
+function descriptionScalaire(r: LigneArchive) {
+  const lu = (v: string | null) => (v && v.trim() ? v.trim() : null);
+  const produit = lu(r.produit), edition = lu(r.edition), periode = lu(r.periode), precision = lu(r.precision), couverture = lu(r.couverture);
+  return produit && edition && periode && precision && couverture ? { produit, edition, periode, precision, couverture } : null;
 }

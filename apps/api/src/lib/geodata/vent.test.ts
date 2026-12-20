@@ -6,7 +6,10 @@ const empreinte = "63a89f590d489f0c13b9519929a4e515352080c62f7698c9884c63872a4e7
 const droits = { consultation: "autorise", calcul: "autorise", commercial: "autorise" } as const;
 const arch = { version_id: "v-atlas", source_id: "s-atlas", etat: "publiee", qualification: "qualifiee",
   espace_id: null, synthetique: false, droits, licence: "CC BY 4.0", empreinte,
-  archive_retiree: false, empreinte_conforme: true, controle_conforme: true };
+  archive_retiree: false, empreinte_conforme: true, controle_conforme: true,
+  // Métadonnées de témoin, telles que la base les fournirait : le code ne doit en inventer aucune.
+  produit: "Produit témoin", edition: "Édition témoin lue le 2026-10-25", periode: "Période témoin",
+  precision: "Précision témoin", couverture: "Couverture témoin" };
 const fiche = (id: string, d: object = {}) => ({ id, empreinte: "a".repeat(64), niveau_preuve: "D",
   produit: id, territoire: "déclaré", couverture: "inconnue", droits: d, limites: "documentation seulement" });
 const api = (fiches: object[], archives: object[]) => {
@@ -34,7 +37,8 @@ describe("G12 : qualification documentaire du vent", () => {
   it("garde le raster exact comme preuve scalaire uniquement ; distingue DGM et ERA5 sans déduire des droits", async () => {
     const { ex } = api([fiche("GL-GWA"), fiche("MA-DGM"), fiche("GL-ERA5", droits)], [arch]);
     const r = await bilanVentG12(ex);
-    expect(r.roseDesVents.preuves.vitesseMoyenne).toMatchObject({ versionId: "v-atlas", empreinte, resolutionOrigine: "250 m", grilleLivree: "0,01°",
+    expect(r.roseDesVents.preuves.vitesseMoyenne).toMatchObject({ versionId: "v-atlas", empreinte, produit: "Produit témoin", edition: "Édition témoin lue le 2026-10-25",
+      periode: "Période témoin", precision: "Précision témoin", couverture: "Couverture témoin",
       droitsDeCetteVersion: { consultation: "autorise", export: "inconnu" } });
     expect(r.roseDesVents.preuves.registre?.droitsDocumentaires.calcul).toBe("inconnu");
     expect(r.roseDesVents.piecesManquantes.join()).toContain("la licence du raster scalaire n’y est pas transférée");
@@ -45,6 +49,18 @@ describe("G12 : qualification documentaire du vent", () => {
     expect(r.zonesExposees.sources[0]!.piecesManquantes.join()).toContain("Station ou réseau identifié");
     expect(r.zonesExposees.sources[1]!.piecesManquantes.join()).toContain("pas ERA5T par substitution");
     expect(r.simulationLbmCfd.valeur).toBeNull();
+  });
+
+  it.each(["produit", "edition", "periode", "precision", "couverture"])("bloque la preuve scalaire si %s manque en base, sans valeur fournie par le code", async (champ) => {
+    for (const vide of [null, "  "]) {
+      const { ex, query } = api([fiche("GL-GWA", droits)], [{ ...arch, [champ]: vide }]);
+      const r = await bilanVentG12(ex);
+      expect(r.roseDesVents.preuves.vitesseMoyenne).toBeNull();
+      expect(r.roseDesVents.piecesManquantes.join()).toMatch(/non renseignés en base/);
+      expect(JSON.stringify(r)).not.toMatch(/2008|250 m|0,01°/);
+      expect(query.mock.calls[1]![0]).toMatch(/v\.periode/);
+      expect(query.mock.calls[1]![0]).toMatch(/v\.precision_donnees/);
+    }
   });
 
   it.each([
