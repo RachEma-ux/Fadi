@@ -402,16 +402,22 @@
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
-    barre.textContent = "";
-    ONGLETS.forEach(function (o) {
+    // Une notification entre pointerdown et click ne doit pas détacher la cible.
+    ONGLETS.forEach(function (o, index) {
+      var actif = o.id === onglet ? "true" : "false";
+      var existant = barre.children[index];
+      if (existant) {
+        existant.setAttribute("aria-selected", actif);
+        return;
+      }
       var x = document.createElement("button");
       x.type = "button";
       x.setAttribute("role", "tab");
-      x.setAttribute("aria-selected", o.id === onglet ? "true" : "false");
+      x.setAttribute("aria-selected", actif);
       x.textContent = o.nom;
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
-          clearTimeout(minuterie);
+        clearTimeout(minuterie);
         changerOngletEtude(o.id);
         onglet = o.id;
         choisie = null;
@@ -615,8 +621,14 @@
   var droitNatifRelu = false;
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
-    var selectionType=el("champ-type"),cleEtude=onglet+":"+(selectionType?selectionType.value:"");
+    var selectionType = el("champ-type");
+    // Seule la pose dépend du type. En réouverture, conserver le bouton Lire
+    // et sa réponse en cours même si le formulaire de la sélection change.
+    var cleEtude = onglet === "generer" && selectionType ? onglet + ":" + selectionType.value : onglet;
     section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
+    // Une forme sans étude masque aussi les actions. À la prochaine ouverture,
+    // le même onglet doit reconstruire ses actions au lieu de les laisser masquées.
+    if (section.hidden) etudeOnglet = null;
     if (section.hidden || etudeOnglet === cleEtude) { montrerPoseEtude(); return; }
     etudeOnglet=cleEtude;
     droitNatifRelu = false;
@@ -815,6 +827,11 @@
   el("suivante").addEventListener("click", function () { if (dernier) appeler("page", { page: dernier.page + 1 }); });
   dessinerOnglets();
   dessinerBoutons();
-  fadi.surDonnees(montrer);
+  fadi.surDonnees(function (e) {
+    // Un rafraîchissement de la sélection peut arriver après un changement
+    // d’onglet. Seule une commande explicite peut alors imposer un autre onglet.
+    if (e && e.actualisation && e.onglet !== onglet) return;
+    montrer(e);
+  });
   appeler("etat");
 })();

@@ -8,13 +8,13 @@ export async function rouvrirEscalierSelectionne(page, carte, occurrence) {
     return ids.length === 1 && ids[0] === id;
   }, occurrence);
   await attendreSelection();
-  // Une notification peut remplacer l’onglet entre l’appui et le relâchement
-  // de la souris. Activer le bouton au clavier en un seul geste.
-  await carte.getByRole("tab", { name:"Rouvrir" }).press("Enter");
+  await carte.getByRole("tab", { name:"Rouvrir" }).click();
   await carte.getByRole("tab", { name:"Rouvrir", selected:true }).waitFor();
   await carte.locator("#etudes-natives:not([hidden]) #actions-etudes-natives:not([hidden])").waitFor();
   await attendreSelection();
-  await carte.locator("#etudes-natives").getByRole("button", { name:"Lire l’escalier natif sélectionné" }).click();
+  const lire = carte.locator("#etudes-natives").getByRole("button", { name:"Lire l’escalier natif sélectionné" });
+  await lire.waitFor({state:"visible"});
+  await lire.click();
 }
 
 export async function verifierEtudeEscalierV2({ page }) {
