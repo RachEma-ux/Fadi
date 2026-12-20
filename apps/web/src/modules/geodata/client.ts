@@ -436,7 +436,8 @@ export const api = {
   valeurs: (indicateurId: string) => appeler<{ valeurs: ({ code: string } & ValeurRecue)[] }>(`/indicateurs/${encodeURIComponent(indicateurId)}/valeurs`),
   cartes: (etat: "active" | "archivee" = "active") => appeler<{ cartes: ResumeCarte[] }>(`/cartes?etat=${etat}`),
   carte: (id: string) => appeler<CarteRecue>(`/cartes/${encodeURIComponent(id)}`),
-  creerCarte: (nom: string, composition: Composition, collectionId: string | null) => envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId }),
+  creerCarte: (nom: string, composition: Composition, collectionId: string | null, palette?: PaletteV1) =>
+    envoyer<CarteRecue>("/cartes", "POST", { nom, composition, collectionId, ...(palette ? { colorgram: { palette } } : {}) }),
   reviserCarte: (id: string, corps: { revisionAttendue: number; nom?: string; composition?: Composition }) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}`, "PUT", corps),
   dupliquerCarte: (id: string, corps: { nom?: string; composition?: Composition } = {}) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/dupliquer`, "POST", corps),
   archiverCarte: (id: string, restaurer = false) => envoyer<CarteRecue>(`/cartes/${encodeURIComponent(id)}/${restaurer ? "restaurer" : "archiver"}`, "POST", {}),

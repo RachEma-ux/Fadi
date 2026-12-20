@@ -29,6 +29,10 @@ const chemins = {
   "arrow-left": "M5 12l14 0 M5 12l6 6 M5 12l6 -6",
   "square-half": "M12 4v16 M3 3m0 2a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z M12 13l7.5 -7.5 M12 18l8 -8 M15 20l5 -5 M12 8l4 -4",
   "square-filled": "M19 2h-14a3 3 0 0 0 -3 3v14a3 3 0 0 0 3 3h14a3 3 0 0 0 3 -3v-14a3 3 0 0 0 -3 -3z",
+  "bookmarks": "M15 10v11l-5 -3l-5 3v-11a3 3 0 0 1 3 -3h4a3 3 0 0 1 3 3z M11 3h5a3 3 0 0 1 3 3v11",
+  "bookmark-plus": "M12 17l-6 4v-14a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v5 M16 19h6 M19 16v6",
+  "focus-2": "M12 12m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M12 3l0 2 M3 12l2 0 M12 19l0 2 M19 12l2 0",
+  "map": "M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13 M9 4v13 M15 7v13",
 };
 
 export function IconeTabler({ nom }: { nom: keyof typeof chemins }) {

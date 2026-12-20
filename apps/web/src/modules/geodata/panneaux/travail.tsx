@@ -10,7 +10,9 @@ import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
-import type { PointGeographique } from "@parcours/geodata-model";
+import { IconeTabler } from "./IconeTabler";
+import { VueEnregistree } from "./VueEnregistree";
+import type { Camera, PointGeographique } from "@parcours/geodata-model";
 import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
@@ -22,7 +24,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * renommer, dupliquer, archiver, ouvrir. Les collections qui référencent la carte sont affichées ; on les compose dans
  * le panneau Collection (D-GD-36), jamais ici.
  */
-export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
+export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; proteger: boolean; onReprendre(camera: Camera): void; enregistrerSous?: boolean; onOuvrir(id: string): void; onNouvelle(): void; onEnregistrerSous(nom: string, collectionId: string | null, vue: boolean): Promise<void>; onCarteModifiee(c: CarteRecue): void; onFinEnregistrerSous?(): void }) {
   const [cartes, setCartes] = useState<ResumeCarte[] | null>(null);
   const [archives, setArchives] = useState(false);
   const [collections, setCollections] = useState<CollectionRecue[]>([]);
@@ -30,30 +32,75 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enre
   const [nom, setNom] = useState("");
   const [collection, setCollection] = useState("");
   const [renommer, setRenommer] = useState<string | null>(null);
+  const [vue, saisirVue] = useState(false);
   const champNom = useRef<HTMLInputElement>(null);
+  // Une lecture lente ne doit pas recadrer une autre carte ni survivre à la fermeture.
+  const requeteVue = useRef(0);
+  useEffect(() => () => { requeteVue.current++; }, [archives, p.carte?.id]);
+  function ouvrir(id: string) {
+    requeteVue.current++;
+    if (vue) fermerSaisie();
+    p.onOuvrir(id);
+  }
   const charger = () => {
     setErreur(null);
     Promise.all([api.cartes(archives ? "archivee" : "active"), api.collections()]).then(([c, k]) => { setCartes(c.cartes); setCollections(k.collections.filter((x) => x.etat === "active")); }).catch((e) => setErreur(message(e)));
   };
   useEffect(charger, [archives, p.carte?.revision, p.carte?.id]);
-  const formulaire = !p.carte || !!p.enregistrerSous;
+  const [enCours, enregistrer] = useState(false);
+  const boutonVue = useRef<HTMLButtonElement>(null);
+  const formulaire = vue || !p.carte || !!p.enregistrerSous;
+  function fermerSaisie() {
+    saisirVue(false);
+    setNom("");
+    setCollection("");
+    p.onFinEnregistrerSous?.();
+    requestAnimationFrame(() => boutonVue.current?.focus());
+  }
+  async function soumettre() {
+    if (enCours || !nom.trim()) return;
+    requeteVue.current++;
+    enregistrer(true);
+    await agir(async () => {
+      await p.onEnregistrerSous(nom.trim(), vue ? null : collection || null, vue);
+      fermerSaisie();
+    });
+    enregistrer(false);
+  }
+  useEffect(() => { if (vue) champNom.current?.focus(); }, [vue]);
   useEffect(() => { if (p.nouvelle || p.enregistrerSous) { if (p.carte && p.enregistrerSous) setNom(`${p.carte.nom.slice(0, 110)} (copie)`); champNom.current?.focus(); } }, [p.nouvelle, p.enregistrerSous]); // eslint-disable-line react-hooks/exhaustive-deps
   const agir = async (f: () => Promise<unknown>) => { try { setErreur(null); await f(); charger(); } catch (e) { setErreur(message(e)); } };
   return (
     <div data-gd-mes-cartes>
+      {!archives && !p.enregistrerSous && (
+        <div className="gd-ligne-titre">
+          <h3 className="gd-case"><IconeTabler nom="bookmarks" />Vues enregistrées</h3>
+          <button type="button" className="gd-action-style" ref={boutonVue} data-gd-creer-vue
+            disabled={enCours} onClick={() => { saisirVue(true); champNom.current?.focus(); }}>
+            <IconeTabler nom="bookmark-plus" />Enregistrer une vue
+          </button>
+        </div>
+      )}
       {formulaire && (
-        <form className="gd-formulaire" onSubmit={(e) => { e.preventDefault(); if (nom.trim()) void agir(async () => { await p.onEnregistrerSous(nom.trim(), collection || null); setNom(""); p.onFinEnregistrerSous?.(); }); }} data-gd-formulaire-enregistrer={p.carte ? "sous" : "nouvelle"}>
-          <h3>{p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
-          {p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
-          <label className="gd-champ">Nom de la carte<input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
-          <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>
+        <form className="gd-formulaire" onSubmit={e => { e.preventDefault(); void soumettre(); }}
+          onKeyDown={e => {
+            if (vue && e.key === "Escape") {
+              e.stopPropagation();
+              if (!enCours) fermerSaisie();
+            }
+          }} data-gd-formulaire-enregistrer={vue ? "vue" : p.carte ? "sous" : "nouvelle"}>
+          <h3>{vue ? "Enregistrer une vue" : p.carte ? "Enregistrer sous" : "Enregistrer cette carte"}</h3>
+          {vue ? <p className="gd-discret">Une copie privée de la carte conservera le cadrage, le fond et les couches.</p>
+            : p.carte && <p className="gd-discret">La carte affichée est enregistrée comme une nouvelle carte, sous ce nom ; l'originale ne change pas.</p>}
+          <label className="gd-champ">{vue ? "Nom de la vue" : "Nom de la carte"}<input ref={champNom} value={nom} disabled={enCours} onChange={e => setNom(e.target.value)} maxLength={120} required data-gd-nom-carte /></label>
+          {!vue && <label className="gd-champ">Ajouter à la collection<select value={collection} onChange={(e) => setCollection(e.target.value)}><option value="">Aucune</option>{collections.map((c) => <option key={c.id} value={c.id} translate="no">{c.nom}</option>)}</select></label>}
           <div className="gd-actions">
-            <button type="submit" data-gd-enregistrer-sous>Enregistrer la carte</button>
-            {p.carte && <button type="button" onClick={() => { setNom(""); p.onFinEnregistrerSous?.(); }}>Annuler</button>}
+            {(p.carte || vue) && <button type="button" disabled={enCours} onClick={fermerSaisie}>Annuler</button>}
+            <button type="submit" disabled={enCours || !nom.trim()} data-gd-enregistrer-sous>{vue ? "Enregistrer" : "Enregistrer la carte"}</button>
           </div>
         </form>
       )}
-      {p.carte && !p.enregistrerSous && (
+      {p.carte && !p.enregistrerSous && !vue && (
         <section className="gd-formulaire">
           <h3 translate="no">{p.carte.nom}</h3>
           <p className="gd-discret">{`Révision ${p.carte.revision} · modifiée le ${new Date(p.carte.modifieLe).toLocaleString()}`}</p>
@@ -72,19 +119,19 @@ export function MesCartes(p: { carte: CarteRecue | null; nouvelle: boolean; enre
         </section>
       )}
       {erreur && <p role="alert" className="gd-alerte">{erreur}</p>}
-      <div className="gd-ligne-titre"><h3>{archives ? "Cartes archivées" : "Mes cartes"}</h3><button type="button" onClick={() => setArchives(!archives)}>{archives ? "Voir les cartes actives" : "Voir les archives"}</button></div>
+      <div className="gd-ligne-titre"><h3>{archives ? "Cartes archivées" : "Mes cartes"}</h3><button type="button" disabled={vue || enCours} onClick={() => setArchives(!archives)}>{archives ? "Voir les cartes actives" : "Voir les archives"}</button></div>
       {!cartes && !erreur && <p role="status">Chargement des cartes…</p>}
-      {cartes?.length === 0 && <p className="gd-etat">{archives ? "Aucune carte archivée." : "Aucune carte enregistrée pour l'instant."}</p>}
+      {cartes?.length === 0 && <p className="gd-etat">{archives ? "Aucune carte archivée." : "Aucune vue enregistrée"}</p>}
       <ul className="gd-liste">
-        {cartes?.map((c) => (
+        {cartes?.map(c => archives ? (
           <li key={c.id} className="gd-carte-couche" data-gd-carte={c.id}>
             <strong translate="no">{c.nom}</strong>
             <p className="gd-discret">{`${c.couches} couche(s) · révision ${c.revision}`}</p>
-            <div className="gd-actions">
-              {!archives && <button type="button" onClick={() => p.onOuvrir(c.id)} aria-current={p.carte?.id === c.id ? "true" : undefined} data-gd-ouvrir-carte={c.id}>Ouvrir</button>}
-              {archives && <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>}
-            </div>
+            <button type="button" onClick={() => void agir(() => api.archiverCarte(c.id, true))}>Restaurer</button>
           </li>
+        ) : (
+          <VueEnregistree key={c.id + ":" + c.revision} carte={c} active={p.carte?.id === c.id}
+            requete={requeteVue} bloquee={enCours} proteger={p.proteger || !!nom.trim()} onOuvrir={ouvrir} onReprendre={p.onReprendre} />
         ))}
       </ul>
     </div>
