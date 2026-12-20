@@ -27,6 +27,11 @@ Mis à jour : 2026-12-20 (UTC).
 
 - Branche locale `claude/project-thread-a15-0` sur `main@497478f6`, livrée en `git format-patch`. Documentaire et garde seulement : `A15-AGENT-SPATIAL.md`, `A15-CARTOGRAPHIE.tsv`, `scripts/validation/a15-cartographie.test.mjs`, ligne `test:scripts` de `package.json` (à fusionner avec celle de V01 si V01 passe avant).
 - Prochaine action : décisions D1 à D4 de la fiche, puis A15.1 (premier outil de consultation spatiale).
+## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- Base GDE `e83d2ac1`, après L01-R2 et L02-R. Le fragment L06 de `DiagrammeEtude.tsx` et `diagramme-etude.css` précède L03/L04 dans les fichiers communs. Les traductions sont livrées séparément. [Ordre d’application](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
+- L’aperçu consomme une lecture de la révision exacte et des géométries déjà attestées dans le repère local. Le volet conserve le plan courant quand le repère, la source ou WebGL2 sont indisponibles. Le raccord au producteur attend la qualification et l’intégration de K1-R. Une trace SVG ou une tuile ne fournit aucune cote Z.
+- Rejouer depuis `apps/web` avec `CHROMIUM_PATH=/usr/bin/chromium node e2e/gde-axonometrie.mjs`. La recette passe par l’hôte Études avec un témoin synthétique et joue le repli, la révocation et la libération sur le SHA appliqué. L’intégration conserve le verdict du cycle complet. L07 réutilise ces calques et leur rang pour l’espacement de présentation.
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 

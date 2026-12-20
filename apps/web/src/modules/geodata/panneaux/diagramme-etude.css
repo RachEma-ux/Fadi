@@ -27,6 +27,11 @@
 .gd-diagramme-legende i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px}
 .gd-diagramme-legende .contour{border:2px solid var(--gd-accent);background:color-mix(in srgb,var(--gd-accent) 25%,white)}
 .gd-diagramme-legende .sommets{border:2px solid var(--gd-alerte);background:color-mix(in srgb,var(--gd-cat-rural) 30%,white);border-radius:50%}
+.gd-diagramme [data-gd-modes-apercu] button[aria-pressed=true]{background:var(--gd-accent);color:#fff;border-color:var(--gd-accent)}
+.gd-diagramme-canevas{
+  display:block;width:100%;height:clamp(220px,44dvh,520px);min-width:0;box-sizing:border-box;
+  background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px;
+}
 @media(max-width:700px){
   .gd-diagramme .geodata-page{padding:10px}
   .gd-diagramme-grille{display:block}

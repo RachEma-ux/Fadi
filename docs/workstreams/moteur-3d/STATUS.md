@@ -26,6 +26,10 @@ Mis à jour : 2026-12-20 (UTC).
 ## A9, visionneuse Planche : garder (20.12.2026)
 
 - **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
+## GDE-d · L06, aperçu axonométrique (20.12.2026)
+
+- **Remis pour vérification** sur la base GDE `e83d2ac1`. L’aperçu Études charge l’adaptateur GeoData à la demande et installe le lecteur WebGL2 commun après qualification. Picking par couche, version et objet, caméra orthographique et repli sur le plan courant.
+- L01-R2 et L02-R sont présents sur la branche GDE. Une géométrie de production suppose un repère et une provenance attestés. Le témoin de recette est synthétique. Les témoins ciblés de l’adaptateur et du lecteur sont vérifiés. Le cycle applicatif et Chromium restent à attester par l’intégration. [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7895992586) · [Créneau](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7896433128)
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 
