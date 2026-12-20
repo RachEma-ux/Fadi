@@ -55,7 +55,7 @@ it.each([false, true])("F11.4-R5 : supprimer puis recycler les ID du mur et de s
     const objet = inv.objets.find(o => o.chemin.at(-1) === mur)!;
     expect(objet.genreMetier).not.toBe("mur");
     expect(objet.surfaceMurNonQualifiee).toBe(false);
-    expect(renommerOccurrence(m, mur, "Neuf", options).modele.definitions[def]!.provenanceMetre).toBeUndefined();
+    expect(renommerOccurrence(m, mur, "Neuf", options).modele.definitions[def]!.provenanceMetre).toBe("groupement");
     expect(tableau(m).orphelins).toEqual([chemin]);
     expect(tableau(m).nonClasses.chemins).toContainEqual(chemin);
     expect(tableau(m).lots[0]!.lignes[0]!.objets).toEqual([]);

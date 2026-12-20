@@ -956,8 +956,8 @@ class Travail {
     const a = apres.annotations;
     if (!a) return apres;
     let annotations = a;
-    if (a.murs) {
-      // Ne visiter les définitions qu’en présence de murs hors racine.
+    if (a.murs || a.dalles || a.classementMetre?.affectations.length) {
+      // Un même ID peut rester vivant dans un autre contexte après déplacement.
       const presents = (m: Modele) => {
         let ids: Set<Id> | undefined;
         return (id: Id) => {
@@ -981,7 +981,7 @@ class Travail {
       const vivant = presents(apres);
       const precedent = presents(avant);
       let murs: typeof this.annotations.murs | undefined;
-      for (const w of Object.values(a.murs)) {
+      for (const w of Object.values(a.murs ?? {})) {
         if (!w.occurrence || avant.annotations?.murs?.[w.id]?.occurrence !== w.occurrence ||
             vivant(w.occurrence) === precedent(w.occurrence)) continue;
         // Conserver le support des appareils orphelins. Comme lors d’une scission,
@@ -990,24 +990,26 @@ class Travail {
         murs[w.id] = Object.freeze({ ...w, occurrence: "" });
       }
       if (murs) annotations = { ...annotations, murs: Object.freeze(murs) };
-    }
-    const d = a.classementMetre;
-    if (d?.affectations.length) {
-      const existe = (m: Modele, chemin: readonly Id[]) => {
-        let c = m.racine;
-        for (const id of chemin) {
-          const o = c.occurrences[id];
-          const def = o && m.definitions[o.definition];
-          if (!def) return false;
-          c = def.contenu;
+      let dalles: typeof this.annotations.dalles | undefined;
+      for (const dalle of Object.values(a.dalles ?? {})) {
+        if (!dalle.occurrence || avant.annotations?.dalles?.[dalle.id]?.occurrence !== dalle.occurrence ||
+            vivant(dalle.occurrence) === precedent(dalle.occurrence)) continue;
+        dalles ??= { ...a.dalles };
+        dalles[dalle.id] = Object.freeze({ ...dalle, occurrence: "" });
+      }
+      if (dalles) annotations = { ...annotations, dalles: Object.freeze(dalles) };
+
+      const d = a.classementMetre;
+      if (d?.affectations.length && d === avant.annotations?.classementMetre) {
+        // Le rapport signale déjà les chemins absents. Seule la disparition ou
+        // la réapparition d’un ID rend la rupture définitive, même hors du chemin.
+        const affectations = d.affectations.map(lien => {
+          if (lien.orpheline || !lien.chemin.some(id => precedent(id) !== vivant(id))) return lien;
+          return Object.freeze({ ...lien, orpheline: true as const });
+        });
+        if (affectations.some((x, i) => x !== d.affectations[i])) {
+          annotations = { ...annotations, classementMetre: Object.freeze({ ...d, affectations: Object.freeze(affectations) }) };
         }
-        return true;
-      };
-      const affectations = d.affectations.map(lien => lien.orpheline ||
-        d !== avant.annotations?.classementMetre || existe(apres, lien.chemin) === existe(avant, lien.chemin)
-        ? lien : Object.freeze({ ...lien, orpheline: true as const }));
-      if (affectations.some((x, i) => x !== d.affectations[i])) {
-        annotations = { ...annotations, classementMetre: Object.freeze({ ...d, affectations: Object.freeze(affectations) }) };
       }
     }
     return annotations === a ? apres : Object.freeze({ ...apres, annotations: Object.freeze(annotations) });
@@ -4472,7 +4474,8 @@ export function creerGroupeDepuisFaces(
     });
     const def = t.id("d");
     const occ = t.id("o");
-    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? "Groupe", genre: o.genre ?? "groupe", contenu: t.salir(contenu),
+      ...(o.genre !== "composant" ? { provenanceMetre: "groupement" as const } : {}) });
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE, ...(o.materiau ? { materiau: o.materiau } : {}) });
     return { occurrence: occ, definition: def };
   });
@@ -4749,7 +4752,7 @@ export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: G
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : {}) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}), ...(o.provenanceMetre === "mur" ? { provenanceMetre: o.provenanceMetre } : genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}) });
     const occ = t.id("o");
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
     return { occ, def };
