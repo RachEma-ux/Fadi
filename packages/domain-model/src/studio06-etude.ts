@@ -93,6 +93,26 @@ export const ScenarioEconomiqueSchema = z.strictObject({
 });
 export type ScenarioEconomique = z.infer<typeof ScenarioEconomiqueSchema>;
 
+/** Valeur d'un poste sur laquelle porte une plage de sensibilité. */
+export const VALEURS_SENSIBLES = ["quantite", "prixUnitaire", "montant"] as const;
+export type ValeurSensible = (typeof VALEURS_SENSIBLES)[number];
+
+/**
+ * Plage de sensibilité (§5, ECO-L06) : déclarée par l'utilisateur sur une valeur numérique d'un poste, avec
+ * sa justification comme toute hypothèse. Exploratoire, jamais une probabilité (ECO-A20). La valeur actuelle
+ * doit être comprise entre les bornes, sinon la plage est refusée (`controlerSensibilites`).
+ */
+export const SensibiliteSchema = z.strictObject({
+  scenario: identifiant,
+  poste: identifiant,
+  valeur: z.enum(VALEURS_SENSIBLES),
+  basse: fini,
+  haute: fini,
+  justification: texte,
+  auteur: identifiant,
+});
+export type Sensibilite = z.infer<typeof SensibiliteSchema>;
+
 /** Une étude est autonome ou rattachée explicitement à un projet (§3, §9) ; jamais de projet fictif. */
 export const EtudeEconomiqueSchema = z.strictObject({
   format: z.literal(FORMAT_ETUDE_ECONOMIQUE),
@@ -107,6 +127,8 @@ export const EtudeEconomiqueSchema = z.strictObject({
   conventions: ConventionsEconomiquesSchema,
   sources: z.array(SourceEconomiqueSchema).max(500),
   scenarios: z.array(ScenarioEconomiqueSchema).max(50),
+  /** Absent des études antérieures à ECO-L06 : aucune plage déclarée. */
+  sensibilites: z.array(SensibiliteSchema).max(500).optional(),
 });
 export type EtudeEconomique = z.infer<typeof EtudeEconomiqueSchema>;
 

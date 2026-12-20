@@ -13,6 +13,7 @@
 | Étude autonome enregistrée, onglet Cadrer | `apps/api/src/routes/analyse-economique-etudes.ts`, migration 0103, `etudes/economie/CadrerEtude.tsx` | ECO-L01 |
 | Sources de l'étude scellées, droits relus, onglet Données | `apps/api/src/lib/studio06-sources.ts`, migration 0104, `etudes/economie/DonneesEtude.tsx` | ECO-L02 |
 | Scénarios et estimation initiale enregistrés avec l'étude | `etudes/economie/EstimationEtude.tsx`, `estimation.ts` | ECO-L03 |
+| Comparaison de deux scénarios et plages de sensibilité, onglet Comparer | `studio06-comparaison.ts`, `etudes/economie/ComparaisonEtude.tsx`, `comparaison.ts` | ECO-L06 |
 
 Hors de ce plan : K5, S04 et P01 (voie D lot 4, Codex D) ; Studio 05 L07 à L09 (Codex D).
 

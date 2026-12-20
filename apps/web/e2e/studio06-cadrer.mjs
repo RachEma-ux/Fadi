@@ -1,4 +1,4 @@
-// Recette ECO-L01 et ECO-L02 (Studio 06, onglets Cadrer et Données) sur l'interface construite, avec un serveur
+// Recette ECO-L01 à ECO-L06 (Studio 06, onglets Cadrer, Données, Analyser et Comparer) sur l'interface construite, avec un serveur
 // d'études simulé (sources et droits relus par le serveur, comme la route réelle).
 // La preuve du serveur réel est dans apps/api/src/routes/analyse-economique-etudes.test.ts (DB-3).
 import assert from "node:assert/strict";
@@ -27,6 +27,11 @@ const L = {
     libelle: "Libellé", categorie: "Catégorie", mode: "Mode de valorisation", forfait: "Forfait", quantite: "Quantité", prix: "Prix unitaire",
     montant: "Montant", etat: "État", valeur: "Valeur", unite: "Unité", justification: "Justification", motif: "Motif", appliquer: "Appliquer au poste",
     nonEvalueeF: "Non évaluée", motifManquant: "Montant manquant : devis non reçu", motifJustif: "Quantité : justifiez l’hypothèse.",
+    comparer: "Comparer", unSeul: "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.",
+    plusUn: "+1 poste valorisé", origineQ: "Quantité : de 1 200 à 1 080 m2", deuxCotes: "Montant manquant des deux côtés",
+    seul: "Poste présent dans le scénario comparé seulement", hypothese: "Hypothèse", basse: "Borne basse", haute: "Borne haute",
+    justifPlage: "Justification de la plage", horsBornes: "La valeur actuelle (2\u202f000) doit être comprise entre les bornes.",
+    plage: /de 2.160.000 à 2.640.000 XTS/, ecartTotal: /-90.000 XTS/, note: "Plage exploratoire déclarée par l’utilisateur, pas une probabilité.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
@@ -45,6 +50,11 @@ const L = {
     libelle: "Label", categorie: "Category", mode: "Valuation mode", forfait: "Lump sum", quantite: "Quantity", prix: "Unit price",
     montant: "Amount", etat: "Status", valeur: "Value", unite: "Unit", justification: "Justification", motif: "Reason", appliquer: "Apply to item",
     nonEvalueeF: "Not evaluated", motifManquant: "Amount missing: devis non reçu", motifJustif: "Quantity: justify the assumption.",
+    comparer: "Compare", unSeul: "At least two scenarios are needed to compare. Add one in the Analyse tab.",
+    plusUn: "+1 valued item", origineQ: "Quantity: from 1,200 to 1,080 m2", deuxCotes: "Amount missing on both sides",
+    seul: "Item present in the compared scenario only", hypothese: "Assumption", basse: "Lower bound", haute: "Upper bound",
+    justifPlage: "Justification of the range", horsBornes: "The current value (2,000) must lie between the bounds.",
+    plage: /from 2,160,000 to 2,640,000 XTS/, ecartTotal: /-90,000 XTS/, note: "Exploratory range declared by the user, not a probability.",
   },
 };
 
@@ -264,7 +274,73 @@ async function verifier(page, appels, etat, langue) {
   assert.deepEqual(ecrit[0].postes.map((p) => [p.id, p.valorisation.mode]), [["p1", "unitaire"], ["p2", "forfait"]]);
   assert.deepEqual(ecrit[0].postes[1].valorisation.montant, { etat: "manquante", motif: "devis non reçu" });
 
+  // ECO-L06, onglet Comparer : un seul scénario, comparaison indisponible avec son motif.
+  await page.getByRole("tab", { name: T.comparer, exact: true }).click();
+  const comparer = page.locator("#studio-economie-panneau-comparer");
+  await comparer.getByText(T.unSeul, { exact: true }).waitFor();
+  await capturer(page, `eco-l06-comparer-unscenario-${langue}-${page.viewportSize().width}`);
+  // Scénario B : quantité réduite, honoraires toujours manquants, un poste propre à B.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await analyser.getByRole("button", { name: T.ajouterScenario, exact: true }).click();
+  const poste = async ({ libelle, quantite, forfait, manquant: motifManquant }) => {
+    await analyser.getByRole("button", { name: T.ajouterPoste, exact: true }).click();
+    await analyser.getByLabel(T.libelle, { exact: true }).fill(libelle);
+    await analyser.getByLabel(T.categorie, { exact: true }).selectOption("investissement");
+    if (quantite) {
+      for (const [g, v, u, j] of [[T.quantite, quantite, "m2", "Surface de recette"], [T.prix, "2000", "XTS/m2", "Ratio de recette"]]) {
+        await groupe(g).getByLabel(T.valeur, { exact: true }).fill(v);
+        await groupe(g).getByLabel(T.unite, { exact: true }).fill(u);
+        await groupe(g).getByLabel(T.justification, { exact: true }).fill(j);
+      }
+    } else {
+      await analyser.getByLabel(T.mode, { exact: true }).selectOption("forfait");
+      if (motifManquant) {
+        await groupe(T.montant).getByLabel(T.etat, { exact: true }).selectOption("manquante");
+        await groupe(T.montant).getByLabel(T.motif, { exact: true }).fill(motifManquant);
+      } else {
+        await groupe(T.montant).getByLabel(T.valeur, { exact: true }).fill(forfait);
+        await groupe(T.montant).getByLabel(T.devise, { exact: true }).fill("XTS");
+        await groupe(T.montant).getByLabel(T.justification, { exact: true }).fill("Forfait de recette");
+      }
+    }
+    await analyser.getByRole("button", { name: T.appliquer, exact: true }).click();
+  };
+  await poste({ libelle: "Travaux, ratio global", quantite: "1080" });
+  await poste({ libelle: "Honoraires", manquant: "devis non reçu" });
+  await poste({ libelle: "Aménagements extérieurs", forfait: "150000" });
+  await analyser.locator('[data-studio-poste="p3"]').waitFor();
+  await page.getByRole("tab", { name: T.comparer, exact: true }).click();
+  await comparer.locator('[data-studio-comparaison][data-etat="comparaison"]').waitFor();
+  assert.match(await comparer.locator('[data-studio-comparaison-total="investissement"] [data-studio-comparaison-ecart]').innerText(), T.ecartTotal);
+  assert.match(await comparer.locator("[data-studio-comparaison-couverture] [data-studio-comparaison-ecart]").innerText(), new RegExp(T.plusUn.replace("+", "\\+")));
+  const origine = async (id) => (await comparer.locator(`[data-studio-comparaison-poste="${id}"] [data-studio-comparaison-origine]`).innerText()).replace(/\s/g, " ");
+  assert.match(await origine("p1"), new RegExp(T.origineQ));
+  assert.match(await origine("p2"), new RegExp(T.deuxCotes));
+  assert.match(await origine("p3"), new RegExp(T.seul));
+  // Sensibilité : aucune plage proposée ; hors bornes refusée avec son motif, puis plage valorisée aux deux bornes.
+  await comparer.getByLabel(T.hypothese, { exact: true }).selectOption(JSON.stringify(["A", "p1", "prixUnitaire"]));
+  assert.equal(await comparer.getByLabel(T.basse, { exact: true }).inputValue(), "");
+  await comparer.getByLabel(T.basse, { exact: true }).fill("2100");
+  await comparer.getByLabel(T.haute, { exact: true }).fill("2200");
+  await comparer.getByLabel(T.justifPlage, { exact: true }).fill("Écart observé entre deux devis de recette");
+  await comparer.getByRole("alert").filter({ hasText: T.horsBornes }).waitFor();
+  assert.equal((await comparer.locator("[data-studio-sensibilite-resultat] strong").innerText()).trim(), T.nonEvalueeF);
+  await capturer(page, `eco-l06-comparer-horsbornes-${langue}-${page.viewportSize().width}`);
+  await comparer.getByLabel(T.basse, { exact: true }).fill("1800");
+  await comparer.locator('[data-studio-sensibilite][data-etat="evaluee"]').waitFor();
+  assert.match(await comparer.locator("[data-studio-sensibilite-resultat] strong").innerText(), T.plage);
+  await comparer.getByText(T.note, { exact: true }).waitFor();
+  await capturer(page, `eco-l06-comparer-comparaison-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(6), { exact: true }).waitFor();
+  assert.deepEqual(etat.ecrits.at(-1).sensibilites, [{
+    scenario: "A", poste: "p1", valeur: "prixUnitaire", basse: 1800, haute: 2200,
+    justification: "Écart observé entre deux devis de recette", auteur: "compte-connecte",
+  }]);
+  assert.equal(etat.ecrits.at(-1).scenarios.length, 2);
+
   // Analyser garde le scénario de session ; aucune lecture de projet.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
   await page.locator("[data-studio-scenario-economique]").waitFor();
   assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu.");
 }
@@ -291,7 +367,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglets Cadrer, Données et estimation vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglets Cadrer, Données, estimation et comparaison vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

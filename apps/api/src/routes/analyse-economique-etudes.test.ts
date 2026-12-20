@@ -134,6 +134,9 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
       [etude("x", { scenarios: [{ id: "A", nom: "A", revision: 1, programme: { id: "prog", revision: "1" }, postes: [], hypotheses: [] }] }),
       422, "source_not_connected"],
       [etude("x", { scenarios: scenario([poste("a", { relation: "inclus-dans", poste: "b" }), poste("b", { relation: "inclus-dans", poste: "a" })]) as EtudeEconomique["scenarios"] }), 422, "inconsistent_study"],
+      // ECO-L06 : une plage sur une valeur manquante n'est pas évaluable, elle est refusée avec son motif.
+      [etude("x", { scenarios: scenario([poste("a", { relation: "autonome" })]) as EtudeEconomique["scenarios"],
+        sensibilites: [{ scenario: "A", poste: "a", valeur: "montant", basse: 1, haute: 2, justification: "Recette", auteur: "x" }] }), 422, "sensitivity_refused"],
     ];
     for (const [document, statut, code] of cas) {
       const r = await a.post(etudes).send({ creationId: randomUUID(), etude: document });
@@ -196,6 +199,14 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     const me = (await a.get("/auth/me")).body.id;
     expect(relue.scenarios[0].postes[0].valorisation.quantite.auteur).toBe(me);
     expect(relue.scenarios[0].postes[0].valorisation.prixUnitaire.source).toEqual({ id: V1, revision: e1 });
+    // ECO-L06 : une plage justifiée qui contient la valeur actuelle est enregistrée, son auteur est le compte connecté ;
+    // une plage dont la valeur actuelle tombe hors des bornes est refusée avec son motif.
+    const plage = { scenario: "A", poste: poste.id, valeur: "quantite", basse: 1, haute: 3, justification: "Recette", auteur: "valeur-recue" };
+    const avecPlage = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 1, etude: { ...estimee, sensibilites: [plage] } });
+    expect(avecPlage.status).toBe(200);
+    expect((await a.get(cheminEstime)).body.etude.sensibilites).toEqual([{ ...plage, auteur: me }]);
+    const hors = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 2, etude: { ...estimee, sensibilites: [{ ...plage, basse: 2.5 }] } });
+    expect([hors.status, hors.body.error, hors.body.refus]).toEqual([422, "sensitivity_refused", [{ index: 0, refus: { code: "hors-bornes", actuelle: 2 } }]]);
     // La même valeur sans la source dans l'étude est refusée.
     const orpheline = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...estimee, sources: [] } });
     expect([orpheline.status, orpheline.body.error]).toEqual([422, "source_not_in_study"]);

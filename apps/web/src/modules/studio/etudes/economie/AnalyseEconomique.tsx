@@ -7,8 +7,10 @@ import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtud
 import { conventionsDeSaisie } from "./cadre-etude";
 import { DonneesEtude } from "./DonneesEtude";
 import { sourcesDuDocument } from "./donnees-etude";
+import { sansPlagesOrphelines } from "./comparaison";
+import { ComparaisonEtude } from "./ComparaisonEtude";
 import { EstimationEtude } from "./EstimationEtude";
-import { MESSAGES_CADRE as MC, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
+import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
@@ -126,7 +128,7 @@ export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomi
   );
 }
 
-const ONGLETS = ["cadrer", "donnees", "analyser"] as const;
+const ONGLETS = ["cadrer", "donnees", "analyser", "comparer"] as const;
 /** Devise déclarée dans Cadrer, seulement si c'est un code à trois lettres ; sinon aucune. */
 const deviseDeclaree = (d: string | null) => (d !== null && /^[A-Z]{3}$/.test(d) ? d : null);
 type Onglet = (typeof ONGLETS)[number];
@@ -137,6 +139,12 @@ export default function PageAnalyseEconomique() {
   const etude = useEtudeEconomique();
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
+  // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
+  const { scenarios, setSensibilites } = etude;
+  useEffect(() => {
+    setSensibilites((c) => { const r = sansPlagesOrphelines(scenarios, c); return r.length === c.length ? c : r; });
+  }, [scenarios, setSensibilites]);
+  const devise = deviseDeclaree(conventionsDeSaisie(etude.saisie, LANGUE).devise);
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = ONGLETS.indexOf(onglet) + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1);
@@ -169,7 +177,7 @@ export default function PageAnalyseEconomique() {
         {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
             aria-selected={onglet === id} tabIndex={onglet === id ? 0 : -1} onClick={() => setOnglet(id)} data-studio-economie-onglet={id}>
-            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : MC.analyser}
+            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : id === "analyser" ? MC.analyser : MK.onglet}
           </button>
         ))}
       </div>
@@ -184,9 +192,13 @@ export default function PageAnalyseEconomique() {
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
         <EstimationEtude scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
-          devise={deviseDeclaree(conventionsDeSaisie(etude.saisie, LANGUE).devise)} />
+          devise={devise} />
         <SourcesEconomiques />
         <ScenarioEconomique saisie={saisie} modifier={modifier} />
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>
+        <ComparaisonEtude key={`${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`} scenarios={etude.scenarios}
+          sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
       </div>
     </section>
   );

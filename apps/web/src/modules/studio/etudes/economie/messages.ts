@@ -250,3 +250,76 @@ export const MESSAGES_ESTIMATION = {
   motifJustification: "justifiez l’hypothèse.",
   motifSource: "choisissez une source de l’étude.",
 } as const;
+
+/** ECO-L06 : onglet Comparer (comparaison de deux scénarios et plages de sensibilité). */
+export const MESSAGES_COMPARER = {
+  onglet: "Comparer",
+  titre: "Comparer deux scénarios",
+  intro: "Les deux scénarios sont valorisés par la même méthode et les mêmes conventions de l’étude. Chaque écart est rattaché au poste et à la valeur qui le produisent.",
+  reference: "Scénario de référence",
+  compare: "Scénario comparé",
+  colCategorie: "Catégorie",
+  colEcart: "Écart (comparé − référence)",
+  couverture: "Couverture",
+  nonEvaluee: "Non évaluée",
+  ecartCouvertureUn: "{0} poste valorisé",
+  ecartCouvertureN: "{0} postes valorisés",
+  nonComparable: "non comparable",
+  postes: "Écarts par poste",
+  colPoste: "Poste",
+  colCause: "Origine de l’écart",
+  aucunEcart: "Aucun écart entre les postes des deux scénarios.",
+  presentReference: "Poste présent dans le scénario de référence seulement",
+  presentCompare: "Poste présent dans le scénario comparé seulement",
+  manquantDeuxCotes: "Montant manquant des deux côtés",
+  nonEvalueReference: "Montant non évalué dans le scénario de référence",
+  nonEvalueCompare: "Montant non évalué dans le scénario comparé",
+  categorieDifferente: "Catégorie différente",
+  couvertureDifferente: "Couverture différente",
+  modeDifferent: "Mode de valorisation différent",
+  sensibilite: "Sensibilité",
+  sensIntro: "Déclarez une plage pour une hypothèse : l’étude est valorisée aux deux bornes. Aucune plage n’est proposée.",
+  hypothese: "Hypothèse",
+  aucuneValeur: "Aucune valeur numérique à faire varier.",
+  basse: "Borne basse",
+  haute: "Borne haute",
+  justification: "Justification de la plage",
+  duScenario: "du scénario",
+  note: "Plage exploratoire déclarée par l’utilisateur, pas une probabilité.",
+  sansPlage: "Aucune plage déclarée pour cette valeur.",
+  motifBornes: "Saisissez les deux bornes en nombres.",
+  motifJustification: "Justifiez la plage, comme toute hypothèse.",
+  motifInversees: "La borne basse doit être inférieure à la borne haute.",
+  motifNonNumerique: "Cette valeur n’est pas un nombre : aucune plage ne s’y applique.",
+  motifPosteInconnu: "Le poste de cette plage n’existe plus.",
+  motifDouble: "Cette valeur porte déjà une plage.",
+  unSeul: "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.",
+  plageRefusee: "Une plage de sensibilité est refusée : corrigez-la dans l’onglet Comparer.",
+} as const;
+
+/**
+ * Textes de l'onglet Comparer qui portent un nombre formaté ou une donnée de l'étude, posés hors traduction : la
+ * couche de traduction lirait la virgule des milliers anglais comme une décimale et traduirait un libellé de poste.
+ */
+export const TEXTES_CHIFFRES_STUDIO06 = {
+  fr: {
+    quantite: "Quantité : de {0} à {1}",
+    prixUnitaire: "Prix unitaire : de {0} à {1}",
+    montant: "Montant : de {0} à {1}",
+    plage: "de {0} à {1}",
+    horsBornes: "La valeur actuelle ({0}) doit être comprise entre les bornes.",
+    optionQuantite: "Quantité de « {0} » ({1})",
+    optionPrixUnitaire: "Prix unitaire de « {0} » ({1})",
+    optionMontant: "Montant de « {0} » ({1})",
+  },
+  en: {
+    quantite: "Quantity: from {0} to {1}",
+    prixUnitaire: "Unit price: from {0} to {1}",
+    montant: "Amount: from {0} to {1}",
+    plage: "from {0} to {1}",
+    horsBornes: "The current value ({0}) must lie between the bounds.",
+    optionQuantite: "Quantity of “{0}” ({1})",
+    optionPrixUnitaire: "Unit price of “{0}” ({1})",
+    optionMontant: "Amount of “{0}” ({1})",
+  },
+} as const;

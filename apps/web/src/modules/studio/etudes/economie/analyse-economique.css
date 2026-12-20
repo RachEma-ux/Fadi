@@ -147,9 +147,11 @@
 .studio-shell .studio-economie-actions button, .studio-shell .studio-economie-liste button { display: inline-flex; align-items: center; gap: 6px; }
 .studio-economie-message { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #b5d1ce; background: #eaf4f1; }
 .studio-economie-message[data-ton="erreur"] { border-color: #e6bc87; background: #fff3e5; }
-.studio-economie-onglets { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #d5e1e4; }
-.studio-shell .studio-economie-onglets button { padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+.studio-economie-onglets { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #d5e1e4; overflow-x: auto; }
+/* Quatre onglets (ECO-L06) : un libellé ne se coupe jamais ; à 390 px l'espacement se resserre. */
+.studio-shell .studio-economie-onglets button { flex: 0 0 auto; white-space: nowrap; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .studio-shell .studio-economie-onglets button[aria-selected="true"] { border-bottom-color: currentColor; font-weight: 600; }
+@media (max-width: 640px) { .studio-shell .studio-economie-onglets button { padding: 0 10px; } }
 .studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .studio-economie-bloc { min-width: 0; margin: 0 0 14px; padding: 16px; border: 1px solid #d5e1e4; border-radius: 10px; }
 .studio-economie-bloc > legend, .studio-economie-bloc > h2 { margin: 0 0 10px; padding-inline: 5px; font-size: 1rem; font-weight: 600; }

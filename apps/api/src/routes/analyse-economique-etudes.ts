@@ -15,7 +15,7 @@
  */
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
+import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -80,7 +80,12 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (valeurHorsSources(lu.etude)) {
     return { ok: false, statut: 422, code: "source_not_in_study", message: "Une valeur renvoie à une source qui n’est pas une source de l’étude." };
   }
-  // Le responsable et l'auteur des hypothèses sont le compte connecté, jamais une valeur reçue.
+  // Une plage de sensibilité refusée (valeur actuelle hors bornes, bornes inversées, poste inconnu) n'est pas enregistrée.
+  const refus = controlerSensibilites(lu.etude);
+  if (refus.length > 0) {
+    return { ok: false, statut: 422, code: "sensitivity_refused", message: "Une plage de sensibilité est refusée.", detail: { refus } };
+  }
+  // Le responsable et l'auteur des hypothèses et des plages sont le compte connecté, jamais une valeur reçue.
   const scenarios = lu.etude.scenarios.map((s) => ({
     ...s,
     hypotheses: s.hypotheses.map((h) => ({ ...h, valeur: avecAuteur(h.valeur, utilisateur) })),
@@ -91,7 +96,8 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
         : { ...p.valorisation, montant: avecAuteur(p.valorisation.montant, utilisateur) },
     })),
   }));
-  return { ok: true, etude: { ...lu.etude, responsable: utilisateur, scenarios } };
+  const sensibilites = lu.etude.sensibilites?.map((p) => ({ ...p, auteur: utilisateur }));
+  return { ok: true, etude: { ...lu.etude, responsable: utilisateur, scenarios, ...(sensibilites ? { sensibilites } : {}) } };
 }
 
 function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {

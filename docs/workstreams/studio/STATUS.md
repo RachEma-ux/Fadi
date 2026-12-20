@@ -1,5 +1,14 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 00:45) — Studio 06 ECO-L06 : comparaison et sensibilités
+
+Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L03, correctifs de relecture 85923e7f, ce lot). Plan visé avec deux précisions (plage justifiée comme toute hypothèse ; plage dont la valeur actuelle tombe hors des bornes refusée avec son motif) ; maquette visée avec une demande (ligne Couverture : écart « +1 poste valorisé » ou « non comparable »).
+
+- Contrat : `packages/domain-model/src/studio06-comparaison.ts` (`comparerScenarios` : écarts des totaux et de la couverture, écart par poste avec son origine — quantité, prix unitaire, montant, catégorie, couverture, mode, poste d'un seul côté, non évalué ; `controlerSensibilites`, `evaluerSensibilite` : valorisation aux deux bornes). Champ facultatif `sensibilites` de l'étude (scénario, poste, valeur, bornes, justification, auteur), sans migration : le document de révision le porte.
+- API : plage refusée → 422 `sensitivity_refused` avec le détail `refus` ; auteur des plages fixé au compte connecté.
+- Web : 4ᵉ onglet Comparer (`ComparaisonEtude.tsx`, logique pure `comparaison.ts`) ; un seul scénario : comparaison indisponible avec son motif ; textes qui portent un nombre formaté ou une donnée de l'étude rendus hors traduction (`TEXTES_CHIFFRES_STUDIO06`), sinon la virgule anglaise des milliers serait lue comme une décimale. Mention « Plage exploratoire déclarée par l’utilisateur, pas une probabilité. » (ECO-A20). Onglets non coupés à 390 px.
+- Contrôles locaux : typecheck racine, vitest web (2 469), domain-model (159), API hors base (1 508 ; suites DB-3 refusées sans attestation), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390. Tests DB-3 (nouveaux cas L06) : la CI fait foi.
+
 ## Checkpoint 2026-12-21 (heure suisse 00:13) — Studio 06 ECO-L03 : scénarios et estimation initiale
 
 Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L02, ce lot). Plan et maquette visés par le coordinateur (devise sans défaut, totaux « Non évaluée » tant qu'elle manque ; forfait aux mêmes états ; poste manquant exclu du total et compté dans la couverture ; montant d'un poste manquant affiché « Non évaluée » avec son motif).

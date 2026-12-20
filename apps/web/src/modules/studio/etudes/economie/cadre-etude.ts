@@ -4,7 +4,7 @@
  */
 import {
   FORMAT_ETUDE_ECONOMIQUE, conventionsManquantes, lireEtudeEconomique,
-  type ConventionsEconomiques, type EtudeEconomique, type ScenarioEconomique, type SourceEconomique,
+  type ConventionsEconomiques, type EtudeEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
 } from "@parcours/domain-model";
 import { MESSAGES_CADRE as M } from "./messages";
 
@@ -68,6 +68,7 @@ export type DocumentCadre = { ok: true; etude: EtudeEconomique } | { ok: false; 
  */
 export function documentDeSaisie(
   s: SaisieCadre, langue: LangueDate = "fr", sources: readonly SourceEconomique[] = [], scenarios: readonly ScenarioEconomique[] = [],
+  sensibilites: readonly Sensibilite[] = [],
 ): DocumentCadre {
   if (!s.question.trim() || !s.perimetre.trim()) return { ok: false, motif: M.motifCadre };
   if (dateIso(s.dateReference, langue) === undefined) return { ok: false, motif: M.motifDate };
@@ -79,6 +80,7 @@ export function documentDeSaisie(
   const lu = lireEtudeEconomique({
     format: FORMAT_ETUDE_ECONOMIQUE, question: s.question.trim(), responsable: "compte-connecte", perimetre: s.perimetre.trim(),
     usage: ouNull(s.usage), rattachement: { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
+    ...(sensibilites.length ? { sensibilites: [...sensibilites] } : {}),
   });
   return lu.ok ? { ok: true, etude: lu.etude } : { ok: false, motif: M.motifInvalide };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { lireEtudeEconomique, type EtudeEconomique, type ScenarioEconomique } from "@parcours/domain-model";
+import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique, type ScenarioEconomique, type Sensibilite } from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -8,7 +8,7 @@ import {
 } from "./cadre-etude";
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
 import { sourcesOrphelines } from "./estimation";
-import { MESSAGES_CADRE as M, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
+import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -130,6 +130,7 @@ export function useEtudeEconomique() {
   const [saisie, setSaisie] = useState<SaisieCadre>(nouvelleSaisieCadre);
   const [sources, setSources] = useState<SourceVue[]>([]);
   const [scenarios, setScenarios] = useState<ScenarioEconomique[]>([]);
+  const [sensibilites, setSensibilites] = useState<Sensibilite[]>([]);
   const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
@@ -157,6 +158,7 @@ export function useEtudeEconomique() {
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
       setScenarios(etude.scenarios);
+      setSensibilites(etude.sensibilites ?? []);
       setOuverte(o);
       setAvis(null);
     } catch {
@@ -171,15 +173,17 @@ export function useEtudeEconomique() {
     setSaisie(nouvelleSaisieCadre());
     setSources([]);
     setScenarios([]);
+    setSensibilites([]);
     setOuverte(null);
     setAvis(null);
     setOccupe(false);
   }, []);
 
   const enregistrer = useCallback(async () => {
-    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios);
+    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites);
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
+    if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
     controleur.current?.abort();
     const c = new AbortController();
     controleur.current = c;
@@ -198,6 +202,7 @@ export function useEtudeEconomique() {
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
       setScenarios(etude.scenarios);
+      setSensibilites(etude.sensibilites ?? []);
       setAvis({ ton: "info", texte: M.enregistre });
       void charger();
     } catch (e) {
@@ -207,13 +212,14 @@ export function useEtudeEconomique() {
         setAvis({ ton: "erreur", texte: MD.refusEnregistrement });
         return;
       }
+      if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
       setAvis({ ton: "erreur", texte: e instanceof ApiError && e.status === 409 ? M.conflit : e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echec });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [saisie, sources, scenarios, ouverte, charger]);
+  }, [saisie, sources, scenarios, sensibilites, ouverte, charger]);
 
-  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, sensibilites, setSensibilites, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
 }
 
 export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {
