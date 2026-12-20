@@ -28,7 +28,10 @@ export type InstantsSolaires = (fuseau: string, annee: number, mois: number, jou
   readonly { readonly utc: number; readonly minutes: number }[] | null | undefined;
 export type MotifSoleil = "date-invalide" | "heure-invalide" | "repere-invalide" | "zone-inconnue"
   | "heure-sautee" | "heure-repetee" | "decalage-indisponible" | "masques-absents" | "masques-invalides";
-type Absence = { readonly etat: "non-evaluee"; readonly motif: MotifSoleil };
+type InstantCivil = { readonly annee: number; readonly mois: number; readonly jour: number; readonly heure: number };
+type Absence = { readonly etat: "non-evaluee"; readonly motif: MotifSoleil; readonly instant?: InstantCivil };
+export type DiagnosticCourse = Absence & { readonly instant: InstantCivil };
+type Course = ReturnType<NoyauSoleil["courseSolaire"]> & { readonly indisponibles?: readonly DiagnosticCourse[] };
 export type EvaluationSoleil<T> = { readonly etat: "evaluee"; readonly valeur: T } | Absence;
 const absence = (motif: MotifSoleil): Absence => ({ etat: "non-evaluee", motif });
 const mesure = <T>(valeur: T) => ({ etat: "evaluee", valeur } as const);
@@ -50,6 +53,14 @@ function verifierMasques(m: MasquesSoleil | null): Absence | null {
     for (const x of positions) if (!Number.isFinite(x)) return absence("masques-invalides");
     for (const i of triangles) {
       if (!Number.isSafeInteger(i) || i < 0 || i >= positions.length / 3) return absence("masques-invalides");
+    }
+    for (let i = 0; i < triangles.length; i += 3) {
+      const a = triangles[i]! * 3, b = triangles[i + 1]! * 3, c = triangles[i + 2]! * 3;
+      if (a === b || a === c || b === c) return absence("masques-invalides");
+      const ux = positions[b]! - positions[a]!, uy = positions[b + 1]! - positions[a + 1]!, uz = positions[b + 2]! - positions[a + 2]!;
+      const vx = positions[c]! - positions[a]!, vy = positions[c + 1]! - positions[a + 1]!, vz = positions[c + 2]! - positions[a + 2]!;
+      const doubleAire = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+      if (!Number.isFinite(doubleAire) || doubleAire === 0) return absence("masques-invalides");
     }
   }
   return null;
@@ -79,7 +90,7 @@ export function creerCalculSoleil(noyau: NoyauSoleil, instants: InstantsSolaires
     if (invalide) return invalide;
     const { annee, mois, jour, latitude, longitude, nord } = d;
     const dec = decalage(d.horloge, instants, annee, mois, jour, heure);
-    if (dec.etat === "non-evaluee") return dec;
+    if (dec.etat === "non-evaluee") return { ...dec, instant: { annee, mois, jour, heure } };
     const soleil = noyau.positionSoleil({ annee, mois, jour, latitude, longitude, nord, heure, decalageMinutes: dec.valeur });
     // La position astronomique reste exploitable même sans maillage.
     const m = d.masques;
@@ -90,31 +101,34 @@ export function creerCalculSoleil(noyau: NoyauSoleil, instants: InstantsSolaires
     return mesure({ soleil, visibilite, mode: d.horloge.mode, decalageMinutes: dec.valeur });
   }
 
-  function course(d: JourSoleil): EvaluationSoleil<ReturnType<NoyauSoleil["courseSolaire"]>> {
+  function course(d: JourSoleil): EvaluationSoleil<Course> & { readonly indisponibles?: readonly DiagnosticCourse[] } {
     const invalide = verifierJour(d) ?? verifierMasques(d.masques);
     if (invalide) return invalide;
     const { annee, mois, jour, latitude, longitude, nord } = d;
-    // Le noyau traite null comme une heure solaire. Interrompre avant tout
-    // repli en cas d'ambiguïté sur un seul pas de la course légale.
-    const interruption = {};
-    let erreur: Absence | undefined;
-    try {
-      return mesure(noyau.courseSolaire({
-        point: d.masques!.point, maillages: d.masques!.maillages,
-        annee, latitude, longitude, nord, journee: { mois, jour },
-        decalage: (m, j, heure) => {
-          const dec = decalage(d.horloge, instants, annee, m, j, heure);
-          if (dec.etat === "non-evaluee") {
-            erreur = dec;
-            throw interruption;
-          }
-          return dec.valeur;
-        },
-      }));
-    } catch (e) {
-      if (e === interruption && erreur) return erreur;
-      throw e;
+    // L5 parcourt toutes les dates en un appel. Une courbe dont un seul pas
+    // est irrésolu est entièrement exclue, y compris ses périodes masquées.
+    const indisponibles: DiagnosticCourse[] = [];
+    const resultat = noyau.courseSolaire({
+      point: d.masques!.point, maillages: d.masques!.maillages,
+      annee, latitude, longitude, nord, journee: { mois, jour },
+      decalage: (m, j, heure) => {
+        const dec = decalage(d.horloge, instants, annee, m, j, heure);
+        if (dec.etat === "evaluee") return dec.valeur;
+        if (!indisponibles.some(d => d.instant.mois === m && d.instant.jour === j))
+          indisponibles.push({ ...dec, instant: { annee, mois: m, jour: j, heure } });
+        // L5 ne propose pas de saut de date. Son résultat intermédiaire
+        // pour cette date ne doit en aucun cas sortir de la façade.
+        return null;
+      },
+    });
+    if (!indisponibles.length) return mesure(resultat);
+    const courses = resultat.courses.filter(c =>
+      !indisponibles.some(d => d.instant.mois === c.mois && d.instant.jour === c.jour));
+    if (!courses.length) {
+      const cause = indisponibles.find(d => d.instant.mois === mois && d.instant.jour === jour)!;
+      return { ...cause, indisponibles };
     }
+    return mesure({ ...resultat, courses, indisponibles });
   }
   return { position, course };
 }

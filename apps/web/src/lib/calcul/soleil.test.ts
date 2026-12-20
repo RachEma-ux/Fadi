@@ -42,14 +42,55 @@ describe("B9 · calcul solaire fourni par l’hôte", () => {
     ];
     for (const [lire, motif] of cas) {
       const calcul = creerCalculSoleil({ ...noyau, positionSoleil: position }, lire);
-      expect(calcul.position(jour, 2)).toEqual({ etat: "non-evaluee", motif });
+      expect(calcul.position(jour, 2)).toEqual({ etat: "non-evaluee", motif, instant: { annee: 2003, mois: 10, jour: 17, heure: 2 } });
     }
     expect(position).not.toHaveBeenCalled();
   });
 
   it("interroge F17 à chaque pas et ne mélange jamais les deux horloges dans une course", () => {
     const lire: InstantsSolaires = (...args) => args[2] === 10 && args[4] === 2 ? [] : decalageFixe(60)(...args);
-    expect(creerCalculSoleil(noyau, lire).course(jour)).toEqual({ etat: "non-evaluee", motif: "heure-sautee" });
+    const r = creerCalculSoleil(noyau, lire).course(jour);
+    if (r.etat !== "evaluee") throw new Error(r.motif);
+    expect(r.valeur.courses).toHaveLength(3);
+    expect(r.valeur.indisponibles).toMatchObject([{ motif: "heure-sautee", instant: { mois: 10, jour: 17, heure: 2 } }]);
+  });
+
+  it("préserve le 15 janvier 2022 à Téhéran malgré le saut du 21 mars à 24 h", () => {
+    const d = { ...jour, annee: 2022, mois: 1, jour: 15, latitude: 35.7, longitude: 51.4,
+      horloge: { mode: "legale", fuseau: "Asia/Tehran" } } as const;
+    const lire: InstantsSolaires = (zone, a, m, j, h) => {
+      if (zone !== "Asia/Tehran" || a !== 2022) return undefined;
+      if (m === 3 && j === 21 && h === 24) return [];
+      return decalageFixe(m === 6 ? 270 : 210)(zone, a, m, j, h);
+    };
+    const r = creerCalculSoleil(noyau, lire).course(d);
+    if (r.etat !== "evaluee") throw new Error(r.motif);
+    expect(r.valeur.indisponibles).toEqual([{ etat: "non-evaluee", motif: "heure-sautee",
+      instant: { annee: 2022, mois: 3, jour: 21, heure: 24 } }]);
+    expect(r.valeur.courses.map(c => c.mois)).toEqual([6, 12, 1]);
+    const native = courseSolaire({ ...d, ...d.masques!, journee: { mois: 1, jour: 15 }, decalage: () => 210 });
+    expect(r.valeur.courses.at(-1)).toEqual(native.courses.at(-1));
+  });
+
+  it("date les répétitions même si toutes les courbes sont indisponibles", () => {
+    const calcul = creerCalculSoleil(noyau, (...args) => args[4] === 2.5
+      ? [...decalageFixe(60)(...args)!, ...decalageFixe(0)(...args)!] : decalageFixe(60)(...args));
+    const r = calcul.course(jour);
+    expect(r).toMatchObject({ etat: "non-evaluee", motif: "heure-repetee",
+      instant: { annee: 2003, mois: 10, jour: 17, heure: 2.5 } });
+    expect(r.indisponibles).toHaveLength(4);
+  });
+
+  it.each([[0, 1, 2], [0, 1, 1]])("refuse les triangles dégénérés %i %i %i sans perdre la position", (a, b, c) => {
+    const calcul = creerCalculSoleil(noyau, null);
+    const d = { ...jour, annee: 2026, mois: 12, jour: 21, latitude: 40, longitude: 0,
+      horloge: { mode: "solaire" }, masques: { point, maillages: [
+        { positions: [0, -1, 0, 0, -1, 2, 0, -1, 4], triangles: [a, b, c] },
+      ] } } as const;
+    const erreur = { etat: "non-evaluee", motif: "masques-invalides" };
+    expect(calcul.course(d)).toEqual(erreur);
+    expect(calcul.position(d, 12)).toMatchObject({ valeur: { visibilite: erreur,
+      soleil: positionSoleil({ ...d, heure: 12, decalageMinutes: null }) } });
   });
 
   it("conserve la course native, le nord vrai et les intervalles des masques", () => {
