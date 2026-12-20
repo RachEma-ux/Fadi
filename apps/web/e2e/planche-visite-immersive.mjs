@@ -85,12 +85,13 @@ const etat = (page) => page.evaluate(() => {
 });
 
 async function recette(browser, profil) {
-  const context = await browser.newContext({
+  const optionsContexte = {
     viewport: { width: profil.width, height: profil.height },
     deviceScaleFactor: 1, hasTouch: profil.tactile, isMobile: profil.tactile,
     locale: profil.langue === "en" ? "en-GB" : "fr-CH",
     reducedMotion: profil.tactile ? "reduce" : "no-preference",
-  });
+  };
+  const context = await browser.newContext(optionsContexte);
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(30000);
@@ -115,63 +116,66 @@ async function recette(browser, profil) {
     const vue = page.locator("[data-planche-vue]");
     await vue.locator("canvas").waitFor();
     await page.waitForFunction(() => !!window.fadiPlanche);
-    const menu = page.locator("[data-planche-menu-ouvrir]");
-    const ouvrirDessin = async () => {
-      await menu.click();
-      await page.locator('[data-planche-menu-item="ouvrir"]').click();
-      await page.locator('[data-planche-ouvrir-compte="' + id + '"]').click();
-      await page.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
+    const ouvrirDessin = async (cible) => {
+      await cible.locator("[data-planche-menu-ouvrir]").click();
+      await cible.locator('[data-planche-menu-item="ouvrir"]').click();
+      await cible.locator('[data-planche-ouvrir-compte="' + id + '"]').click();
+      await cible.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
         [dessin.depart, dessin.arrivee, dessin.isole, dessin.galerie]);
     };
-    await ouvrirDessin();
+    await ouvrirDessin(page);
 
     const visite = page.locator("[data-planche-visite]");
-    const entree = page.locator('[data-outils-commande="visite-virtuelle"]');
-    const outils = page.locator("[data-planche-loupe-bouton]");
-    const categorie = page.locator('[data-outils-famille="matieres-rendu"]');
-    const raccourci = async () => {
-      await page.keyboard.press("Control+Shift+Space");
-      await page.keyboard.press("Shift+KeyM");
-      return page.locator('[data-planche-deux-temps-commande="visite-virtuelle"]');
+    const raccourci = async (cible) => {
+      await cible.keyboard.press("Control+Shift+Space");
+      await cible.keyboard.press("Shift+KeyM");
+      return cible.locator('[data-planche-deux-temps-commande="visite-virtuelle"]');
     };
-    const ouvrir = async () => {
+    const ouvrir = async (cible) => {
       if (profil.tactile) {
-        await outils.tap();
+        await cible.locator("[data-planche-loupe-bouton]").tap();
+        const categorie = cible.locator('[data-outils-famille="matieres-rendu"]');
         if (await categorie.getAttribute("aria-expanded") === "false") await categorie.tap();
-        await entree.tap();
+        await cible.locator('[data-outils-commande="visite-virtuelle"]').tap();
       } else {
-        await vue.focus();
-        await (await raccourci()).waitFor();
-        await page.keyboard.press("Shift+KeyZ");
+        await cible.locator("[data-planche-vue]").focus();
+        await (await raccourci(cible)).waitFor();
+        await cible.keyboard.press("Shift+KeyZ");
       }
-      await visite.waitFor();
-      assert.equal(await visite.getByRole("heading", { name: profil.titre, exact: true }).count(), 1);
+      const ouverte = cible.locator("[data-planche-visite]");
+      await ouverte.waitFor();
+      return ouverte;
     };
-    const activer = async () => {
-      await menu.click();
-      await page.locator('[data-planche-menu-item="extensions"]').click();
-      await page.locator('[data-planche-extensions-etat="compte"]').waitFor();
-      const inter = page.locator('[data-planche-extension-interrupteur="visite-virtuelle"]');
-      assert.equal(await inter.getAttribute("aria-checked"), "false");
-      await inter.click();
-      await page.waitForFunction(() => document.querySelector('[data-planche-extension-interrupteur="visite-virtuelle"]')?.getAttribute("aria-checked") === "true");
-      await page.locator("[data-planche-extensions-fermer]").click();
+    const ouvrirVisiteCourante = async () => {
+      const ouverte = await ouvrir(page);
+      assert.equal(await ouverte.getByRole("heading", { name: profil.titre, exact: true }).count(), 1);
+    };
+    const activer = async (cible) => {
+      await cible.locator("[data-planche-menu-ouvrir]").click();
+      await cible.locator('[data-planche-menu-item="extensions"]').click();
+      await cible.locator('[data-planche-extensions-etat="compte"]').waitFor();
+      const inter = cible.locator('[data-planche-extension-interrupteur="visite-virtuelle"]');
+      const active = await inter.getAttribute("aria-checked") === "true";
+      if (cible === page) assert.equal(active, false);
+      if (!active) await inter.click();
+      await cible.waitForFunction(() => document.querySelector('[data-planche-extension-interrupteur="visite-virtuelle"]')?.getAttribute("aria-checked") === "true");
+      await cible.locator("[data-planche-extensions-fermer]").click();
     };
     if (!profil.tactile) {
       await vue.focus();
-      const commande = await raccourci();
+      const commande = await raccourci(page);
       assert.equal(await commande.count(), 0, "Commande masquée avant l'activation");
       await page.keyboard.press("Shift+KeyZ");
       assert.equal(await visite.count(), 0);
     }
-    await activer();
+    await activer(page);
     if (!profil.tactile) {
       await vue.focus();
       await page.keyboard.press("Control+a");
       await page.waitForFunction(() => window.fadiPlanche.selection().length > 0);
     }
 
-    await ouvrir();
+    await ouvrirVisiteCourante();
     const quitter = visite.locator("[data-planche-visite-quitter]");
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-visite-quitter"));
     const cadre = await visite.locator(".planche-visite-panneau").boundingBox();
@@ -216,7 +220,7 @@ async function recette(browser, profil) {
     await page.waitForFunction((sel) => document.activeElement?.matches(sel), selecteurFocus);
     assert.deepEqual(await etat(page), avant, "Caméra, dessin, sélection, contexte et historique restaurés");
 
-    await ouvrir();
+    await ouvrirVisiteCourante();
     await visite.getByRole("button", { name: profil.guidee, exact: true }).click();
     await niveauVisite.selectOption(dessin.niveau);
     await departVisite.selectOption(dessin.depart);
@@ -245,7 +249,7 @@ async function recette(browser, profil) {
     assert(relue.ok(), "Lecture de la Planche témoin");
     assert.equal((await relue.json()).version, 1, "Les visites A12 ne sont pas des éditions");
 
-    await ouvrir();
+    await ouvrirVisiteCourante();
     await visite.getByRole("button", { name: profil.preparer, exact: true }).click();
     const designer = visite.locator("[data-planche-parcours]");
     const bouton = (name) => designer.getByRole("button", { name, exact: true });
@@ -336,15 +340,32 @@ async function recette(browser, profil) {
     }
     await quitter.click();
     await visite.waitFor({ state: "detached" });
-    await page.reload();
-    await vue.locator("canvas").waitFor();
-    await page.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
-      [dessin.depart, dessin.arrivee, dessin.isole, dessin.galerie]);
-    await ouvrir();
-    await visite.getByRole("button", { name: profil.preparer, exact: true }).click();
-    await nom.waitFor();
-    assert.equal(await nom.inputValue(), parcours.nom);
-    assert.deepEqual(await noms(), ["Hall", "Atelier", "Galerie"]);
+    // Reconnexion avec les cookies de session uniquement, dans un contexte sans copie du dessin.
+    const relecture = await browser.newContext({
+      ...optionsContexte,
+      storageState: { cookies: await context.cookies(BASE), origins: [] },
+    });
+    try {
+      const reluePage = await relecture.newPage();
+      reluePage.on("pageerror", (e) => erreurs.push(e.message));
+      await reluePage.goto(BASE + "/sandbox");
+      await reluePage.locator("[data-planche-vue] canvas").waitFor();
+      await reluePage.waitForFunction(() => !!window.fadiPlanche);
+      const lectureServeur = reluePage.waitForResponse((r) => r.url() === urlPlanche && r.request().method() === "GET");
+      await ouvrirDessin(reluePage);
+      const reponse = await lectureServeur;
+      assert(reponse.ok(), "Réouverture du dessin depuis le compte");
+      assert.deepEqual((await reponse.json()).modele.annotations.parcoursVisite, parcours);
+
+      await activer(reluePage);
+      const visiteRelue = await ouvrir(reluePage);
+      await visiteRelue.locator("[data-planche-parcours-ouvrir]").click();
+      const preparationRelue = visiteRelue.locator('[data-planche-parcours="preparation"]');
+      assert.equal(await preparationRelue.getByRole("textbox").inputValue(), parcours.nom);
+      assert.deepEqual(await preparationRelue.getByRole("listitem").locator("strong").allTextContents(), ["Hall", "Atelier", "Galerie"]);
+    } finally {
+      await relecture.close();
+    }
     assert.deepEqual(erreurs, []);
     console.log(profil.nom + " : passage natif, refus, parcours ordonné, pause, restauration et réouverture en base");
   } finally {
