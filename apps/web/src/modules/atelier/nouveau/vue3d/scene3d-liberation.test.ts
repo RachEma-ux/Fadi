@@ -3,6 +3,8 @@
  * moteur arrivé après est libéré aussitôt ; ni contrôles, ni écouteurs, ni instrumentation ne sont installés.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
+// Import statique : three.js est chargé à la collecte, pas dans le délai du test (vi.mock est hissé, le double reste en place).
+import { Scene3D } from "./scene3d";
 
 let terminer: (() => void) | null = null;
 const moteur = { libere: false, localClippingEnabled: false, info: { render: { calls: 0, triangles: 0 } }, setPixelRatio() {}, setSize() {}, render() {}, setClearColor() {}, dispose() { moteur.libere = true; } };
@@ -35,7 +37,6 @@ describe("Scene3D — libération pendant l'initialisation", () => {
     vi.stubGlobal("window", fenetre);
     const ecouteurs: string[] = [];
     const canevas = { addEventListener: (t: string) => ecouteurs.push(t), removeEventListener() {} } as unknown as HTMLCanvasElement;
-    const { Scene3D } = await import("./scene3d");
     const s = new Scene3D(canevas);
     const p = s.initialiser(false);
     s.liberer();
@@ -52,7 +53,6 @@ describe("Scene3D — libération pendant l'initialisation", () => {
     vi.stubGlobal("window", fenetre);
     const ecouteurs: string[] = [];
     const canevas = { addEventListener: (t: string) => ecouteurs.push(t), removeEventListener() {} } as unknown as HTMLCanvasElement;
-    const { Scene3D } = await import("./scene3d");
     let abandonLu = false;
     sonde = () => { abandonLu = true; };
     moteur.libere = false;
