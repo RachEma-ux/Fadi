@@ -881,6 +881,8 @@ import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
 import type { PanneauPlanDecoupe as TypePanneauPlanDecoupe, PlanDecoupeVue as TypePlanDecoupeVue } from "./panneau-plan-decoupe";
 import { REGLAGES_DECOUPE_DEFAUT, type ReglagesDecoupe, cleMatiere, matiereAffichee, texteSuiteCoupes } from "./panneau-plan-decoupe-etat";
+import type { PropsImpression } from "./vue-impression-3d";
+import type { CibleImpression, MaillageImpression } from "@parcours/sandbox-planche-model";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
 import { motifResteSolide } from "./motif-solide";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
@@ -964,7 +966,9 @@ const COULEUR_BALISE_ELECTRICITE = "#c2410c";
 /** Couleur de dessin de la balise « Solaire » créée par les panneaux solaires (F21, lot 4) : constante d'interface. */
 const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
-import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
+import { DialogueDeplier } from "./dialogue-deplier";
+import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, relireApercuPatron, type ActionPatron, type CibleDepliage, type MotifDepliage } from "@parcours/sandbox-planche-model";
+import { COMMANDES_FABRICATION, disponibiliteFabrication, estCommandePatron, type IdCommandeFabrication, type IdCommandePatron } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
@@ -1174,6 +1178,12 @@ interface CrochetRecette {
       reperesPanneau: () => { readonly fil: boolean; readonly chants: readonly string[] };
       derniereOperation: () => string | null;
 }
+/** Les plis ne se confondent pas avec les traits de coupe continus de l'aperçu natif. */
+const pointillerPli = ([a,b]:readonly [Vec3,Vec3]):Vec3[][] => {
+  const d=sub(b,a);
+  return Array.from({length:9},(_,i)=>[ajouterV(a,echelleV(d,i/9)),ajouterV(a,echelleV(d,(i+.58)/9))]);
+};
+
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
 const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
@@ -1401,6 +1411,11 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const validerFabRef = useRef<(saisie: string) => boolean>(() => false);
   const choisirClasseRef = useRef<(definition: string, cle: string, classe: ClasseDecoupe) => void>(() => undefined);
   const [exportGabarit, setExportGabarit] = useState<CibleGabarit | null>(null);
+  const [depliage, setDepliage] = useState<{ readonly avant: Modele;readonly ids:readonly string[];readonly chemin:string;readonly cible:CibleDepliage } | null>(null);
+  const [departDepliage, setDepartDepliage] = useState<string | null>(null);
+  const pointerDepliageRef = useRef<(ev:EvenementOutil)=>boolean>(()=>false);
+  const fermerDepliage = useCallback(()=>{setDepliage(null);setDepartDepliage(null);},[]);
+
   const [message, setMessage] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
@@ -1612,6 +1627,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  const [contoursImpression, setContoursImpression] = useState<Parameters<PropsImpression["surligner"]>[0]>([]);
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
   const [surlignerSolide, setSurlignerSolide] = useState(true);
@@ -3823,6 +3839,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           if (choisirDepartCalepinageRef.current(ev)) return;
           if (evenementCalageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
+          if (pointerDepliageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
         },
@@ -5256,6 +5273,25 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (panneau === "controle" && vueControle === "impression") {
+      const m = hist.present.modele;
+      const segments: [Vec3, Vec3][] = [];
+      for (const { mesh, ids } of contoursImpression) {
+        const M = matriceChemin(m, mesh.chemin);
+        if (!M) continue;
+        const contenu = contexteDe(m, mesh.chemin.at(-1));
+        for (const id of ids) {
+          const face = contenu.faces[id];
+          if (!face) continue;
+          const a = positionsFace(contenu, face);
+          for (const boucle of [a.exterieur, ...a.trous]) {
+            for (let i = 0; i < boucle.length; i++) segments.push([appliquerMatrice(M, boucle[i]!), appliquerMatrice(M, boucle[(i + 1) % boucle.length]!)]);
+          }
+        }
+      }
+      v.poserDefautsSolide(segments.length ? { bords: segments, proches: [], multiples: [], isolees: [], retournees: [] } : null);
+      return;
+    }
     if (!vueSolide || !surlignerSolide || cibleSolide === undefined || !diagnosticSolide) {
       v.poserDefautsSolide(null);
       return;
@@ -5264,7 +5300,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const M = matriceMonde(hist.present.modele, cibleSolide);
     const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
     v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
-  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele, panneau, vueControle, contoursImpression]);
   // (F16, lot 5, point 87) Exigences BIM : la liste des ensembles est relue à chaque ouverture du Contrôle ; la
   // vérification lit l'ensemble copié dans la Planche, jamais le serveur.
   const controleOuvert = panneau === "controle";
@@ -5382,8 +5418,48 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     rafraichir();
   };
   const changerSeuilsControle = (r: Partial<ReglagesControle>) => operer(t("planche.controle.seuils"), (m) => ({ modele: changerReglagesControle(m, r).modele }));
+  const ciblesImpression = (): CibleImpression[] => {
+    const modele = hist.present.modele;
+    const c = contexteDe(modele, dans);
+    const annotations = annotationsDe(modele.annotations);
+    return selectionRef.current.flatMap((id): CibleImpression[] => {
+      if (c.occurrences[id]) return [{ genre: "objet", chemin: [...chemin, id] }];
+      if (c.faces[id]) return [{ genre: "face", chemin, id }];
+      if (c.aretes[id]) return [{ genre: "arete", chemin, id }];
+      if (annotations.guides[id]) return [{ genre: "annotation", chemin: [], id }];
+      const cote = annotations.cotes[id];
+      if (cote) return [{ genre: "annotation", chemin: cote.chemin ?? [], id }];
+      const texte = annotations.textes[id];
+      if (texte) return [{ genre: "annotation", chemin: texte.genre === "repere" ? texte.chemin ?? [] : [], id }];
+      return [];
+    });
+  };
+  const montrerImpression = (mesh: MaillageImpression) => {
+    const m = histRef.current.present.modele;
+    const id = mesh.chemin.at(-1);
+    const c = mesh.chemin.slice(0, -1);
+    // Les volumes composés ne doivent jamais être recalculés via ce diagnostic.
+    if (![...cheminRef.current, ...c].some((x) => volumeDe(m, x) !== null)) {
+      poserDans(c.at(-1), c);
+      setSelection(id ? [id] : [...new Set(mesh.facesParTriangle)]);
+    }
+    const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    for (const i of mesh.triangles) {
+      const [x, y, z] = [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!];
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y); min.z = Math.min(min.z, z);
+      max.x = Math.max(max.x, x); max.y = Math.max(max.y, y); max.z = Math.max(max.z, z);
+    }
+    if (Number.isFinite(min.x)) vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current));
+    rafraichir();
+  };
   const executerControle = (id: IdCommandeControle) => {
     if (!disponibiliteCommandeControle(id).disponible) return;
+    if (id === "controle-impression-3d") {
+      setNoteControle(null);
+      setVueControle("impression");
+      setPanneau("controle");
+      return;
+    }
     if (id === "controler") {
       setNoteControle(null);
       setVueControle("releve");
@@ -13643,9 +13719,56 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const o = occs.length === 1 ? c.occurrences[occs[0]!]! : null;
     return o && estGabarit(m, o.definition) ? { definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: o.id, chemin: [...cheminRef.current, o.id] } : null;
   };
+  const [pairePatron, setPairePatron] = useState<{ occurrence: string; cle: string } | null>(null);
+  const [focusLanguette, setFocusLanguette] = useState<{ occurrence: string; paire: string; demande: number } | null>(null);
+  const selectionFabrication = vue.selection ?? selectionRef.current;
+  const occurrencePatron = dans === undefined && selectionFabrication.length === 1 ? selectionFabrication[0] : undefined;
+  const patronCourant = useMemo(() => {
+    const m = hist.present.modele;
+    const o = occurrencePatron ? m.racine.occurrences[occurrencePatron] : undefined;
+    if (!o || o.verrouille || o.masquee) return null;
+    const apercu = relireApercuPatron(m, o.definition);
+    return apercu ? { modele: m, occurrence: o.id, paires: apercu.paires } : null;
+  }, [hist.present.modele, occurrencePatron]);
+  const pairePatronCourante = patronCourant?.paires.find(p => pairePatron && pairePatron.occurrence === occurrencePatron && pairePatron.cle === p.cle)
+    ?? patronCourant?.paires[0];
   const etatFabrication = () => {
     const c = contexteDe(hist.present.modele, dans);
-    return { lecture: readOnly, entites: selectionRef.current.filter((id) => c.faces[id] || c.occurrences[id]).length, gabarit: gabaritDecoupeChoisi() !== null };
+    return {
+      lecture: readOnly,
+      entites: selectionRef.current.filter((id) => c.faces[id] || c.occurrences[id]).length,
+      gabarit: gabaritDecoupeChoisi() !== null,
+      ...(patronCourant ? { patron: { paireReunie: pairePatronCourante?.reunie ?? null } } : {}),
+    };
+  };
+  const executerCommandePatron = (
+    id: IdCommandePatron, reglage?: Extract<ActionPatron, { type: "languette" }>["reglage"],
+  ): MotifDepliage | null => {
+    const avant = histRef.current;
+    const selection = selectionRef.current;
+    if (readOnly || masqueesRef.current.has(`commande:${id}`) || !patronCourant || !pairePatronCourante
+      || avant.present.modele !== patronCourant.modele || dansRef.current !== undefined
+      || selection.length !== 1 || selection[0] !== patronCourant.occurrence
+      || pairePatronCourante.reunie !== (id === "separer-patron")) return "objet";
+
+    if (id === "editer-languette" && reglage === undefined) {
+      setPanneau("info-entite");
+      setFocusLanguette(focus => ({ occurrence: patronCourant.occurrence, paire: pairePatronCourante.cle, demande: (focus?.demande ?? 0) + 1 }));
+      return null;
+    }
+    const paire = pairePatronCourante.cle;
+    const action: ActionPatron = id === "editer-languette"
+      ? { type: "languette", paire, reglage: reglage ?? null }
+      : { type: id === "reunir-patron" ? "reunir" : "separer", paire };
+    const r = appliquerActionPatronNatif(avant.present.modele, patronCourant.occurrence, action);
+    if (!r.ok) return r.raison;
+    if (r.modele !== avant.present.modele) {
+      poserHistorique(enregistrer(avant, r.modele, t("planche.patron.titre")));
+      rafraichir();
+    }
+    setFocusLanguette(null);
+    setPanneau("info-entite");
+    return null;
   };
   const motifFabrication = (e: unknown): string => (e instanceof ErreurFabrication ? t(`planche.fabrication.motif.${e.motif}` as "planche.fabrication.motif.rien", { nombre: "" }) : e instanceof Error ? e.message : String(e));
   /** Pose (ou repose, écart changé au champ Mesures) le gabarit : un pas d'historique ; on revient à la racine où il est posé. */
@@ -13705,9 +13828,52 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (poserGabarit(af.avant, af.selection, af.dans, af.chemin, r.valeur, true)) setTexte(null);
     return true;
   };
+  const depliageCourant = !!depliage && hist.present.modele === depliage.avant && JSON.stringify(chemin) === depliage.chemin
+    && JSON.stringify(selectionRef.current) === JSON.stringify(depliage.ids);
+  const developpement = useMemo(() => depliageCourant && depliage && departDepliage ? apercuDepliage(depliage.cible, departDepliage) : null, [depliage, departDepliage, depliageCourant]);
+  const faceDepartPlis = depliageCourant && depliage?.cible.faces.find((f) => f.id === departDepliage);
+  pointerDepliageRef.current = (ev) => {
+    if(!depliage || !depliageCourant || readOnly)return false;
+    if(ev.genre==="clic"){
+      const id=faceDepliageVisee(depliage.cible,ev.rayon);
+      if(id)setDepartDepliage(id);
+      return true;
+    }
+    return ev.genre==="appui"||ev.genre==="glisser"||ev.genre==="relache";
+  };
+  useEffect(()=>{
+    if(depliage&&!depliageCourant){fermerDepliage();setMessage(t("planche.deplier.perime"));}
+  },[depliage,depliageCourant,fermerDepliage]);
+  const poserDepliage=()=>{
+    if(!depliage||!depliageCourant||!developpement?.ok||readOnly||histRef.current.present.modele!==depliage.avant
+      ||JSON.stringify(cheminRef.current)!==depliage.chemin||JSON.stringify(selectionRef.current)!==JSON.stringify(depliage.ids))return;
+    const r=poserPatronDepliage(depliage.avant,developpement.apercu,t("planche.deplier.nom"));
+    if(!r){setMessage(t("planche.deplier.err.geometrie"));return;}
+    poserHistorique(enregistrer(histRef.current,r.modele,t("planche.fabrication.deplier")));
+    if (dansRef.current!==undefined)poserDans(undefined);
+    setSelection([r.occurrence]);
+    fermerDepliage();
+    setPanneau("info-entite");
+    setMessage(t("planche.deplier.pose"));
+    rafraichir();
+  };
   const executerFabrication = (id: IdCommandeFabrication) => {
     const d = disponibiliteFabrication(id, etatFabrication());
     if (!d.disponible) return setMessage(t(d.motif ?? "planche.fabrication.motif.rien"));
+    if (estCommandePatron(id)) {
+      const motif = executerCommandePatron(id);
+      if (motif) setMessage(t(`planche.deplier.err.${motif}`));
+      return;
+    }
+    if (id === "deplier") {
+      const avant=histRef.current.present.modele, ids=[...selectionRef.current];
+      const c=cibleDepliage(avant,ids,cheminRef.current);
+      if(!c.ok){setMessage(t(`planche.deplier.err.${c.raison}`));return;}
+      setPanneau(null);
+      setDepartDepliage(null);
+      setDepliage({avant,ids,chemin:JSON.stringify(cheminRef.current),cible:c.cible});
+      return;
+    }
     if (id === "mettre-a-plat") {
       poserGabarit(histRef.current.present.modele, [...selectionRef.current], dansRef.current, [...cheminRef.current], ECART_GABARIT_DEFAUT, false);
       return;
@@ -14224,7 +14390,26 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (depliage && depliageCourant) {
+      const selectionnee = faceDepartPlis ? faceDepartPlis.boucles.map((b) => [...b, b[0]!].map((p)=>p.point)) : [];
+      return v.poserApercuConge({
+        bleu: [...selectionnee, ...(developpement?.ok ? developpement.apercu.decoupe : [])],
+        rouge: developpement?.ok ? developpement.apercu.plis.flatMap(pointillerPli) : [],
+      });
+    }
     if(panneau==="agents")return v.poserApercuConge(surbrillanceAgent?.base===hist.present.modele?surbrillanceAgent.lignes:null);
+    if (panneau === "info-entite") {
+      const g = gabaritDecoupeChoisi();
+      if (g) {
+        try {
+          const segments = plisGabarit(hist.present.modele,g.definition);
+          const M = matriceChemin(hist.present.modele,g.chemin);
+          if (M && segments.length) return v.poserApercuConge({bleu:[],rouge:segments
+            .map(([a,b]):readonly [Vec3,Vec3]=>[appliquerMatrice(M,a),appliquerMatrice(M,b)])
+            .flatMap(pointillerPli)});
+        } catch { /* L’export affichera son motif si un patron a été endommagé. */ }
+      }
+    }
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -14249,7 +14434,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin, surbrillanceAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, depliage, depliageCourant, developpement, faceDepartPlis, vue.selection, dans, chemin, surbrillanceAgent]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -19009,6 +19194,14 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 lecture={readOnly}
                 note={noteControle}
                 vue={vueControle}
+                impression={vueControle === "impression" ? {
+                  modele: hist.present.modele,
+                  selection: ciblesImpression(),
+                  compte: prefsSandbox.compteVerifie,
+                  montrer: montrerImpression,
+                  surligner: setContoursImpression,
+                  exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
+                } : null}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}
@@ -19053,7 +19246,17 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
-                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })} /> : null;
+                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })}
+                  {...(!readOnly && patronCourant?.occurrence === occ ? {
+                    commandesPatron: {
+                      paire: pairePatronCourante?.cle ?? null,
+                      choisirPaire: (cle) => { setPairePatron({ occurrence: occ, cle }); setFocusLanguette(null); },
+                      executer: executerCommandePatron,
+                      visible: (id) => !masquees.has(`commande:${id}`),
+                      focusLanguette: focusLanguette?.occurrence === occ && focusLanguette.paire === pairePatronCourante?.cle
+                        ? focusLanguette.demande : null,
+                    },
+                  } : {})} /> : null;
               }}
               coupe={(planId) => {
                 const plan = hist.present.modele.annotations?.plansDeCoupe[planId];
@@ -19518,6 +19721,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           }}
         />
       )}
+      {depliage && depliageCourant && <DialogueDeplier cible={depliage.cible} depart={departDepliage}
+        apercu={developpement?.ok ? developpement.apercu : null} refus={developpement && !developpement.ok ? developpement.raison : null}
+        choisir={setDepartDepliage} poser={poserDepliage} fermer={fermerDepliage} />}
       {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} chemin={exportGabarit.chemin} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer
