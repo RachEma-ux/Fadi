@@ -1,8 +1,9 @@
 /**
  * Panneau « Murs depuis un plan scanné » (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette
  * `cas-4/maquettes/c1-suite-5b-scan.png`). Présentation seulement : la détection est faite hors du fil principal par la
- * Planche ; chaque proposition est acceptée, rejetée ou passée une à une (Entrée, Suppr, Tab), rien n'est appliqué en bloc.
+ * Planche ; revue des propositions une à une. Le mode historique pose immédiatement ; le lot applique un étage en un seul pas.
  */
+import type { LigneRapportScan } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -20,6 +21,24 @@ export interface LignePropositionScan {
   readonly etat: EtatPropositionScan;
 }
 
+export type ChampLotMursScan = "actif" | "niveau" | "porte" | "fenetre" | "hauteurMur" | "hauteurPorte" | "hauteurFenetre" | "allege";
+export interface PropsLotMursScan {
+  readonly actif: boolean;
+  readonly niveaux: readonly { id: string; nom: string }[];
+  readonly niveau: string;
+  readonly groupes: readonly { id: string; nom: string }[];
+  readonly porte: string;
+  readonly fenetre: string;
+  readonly hauteurMur: string;
+  readonly hauteurPorte: string;
+  readonly hauteurFenetre: string;
+  readonly allege: string;
+  readonly rapport: readonly LigneRapportScan[];
+  readonly pret: boolean;
+  readonly modifier: (champ: ChampLotMursScan, valeur: string | boolean) => void;
+  readonly appliquer: () => void;
+}
+
 export interface PropsPanneauMursScan {
   /** Nom du fond, `null` s'il n'y en a aucun. */
   readonly fond: string | null;
@@ -30,6 +49,7 @@ export interface PropsPanneauMursScan {
   readonly calcul: boolean;
   readonly erreur: string | null;
   readonly lecture: boolean;
+  readonly lot?: PropsLotMursScan;
   readonly separateur: "." | ",";
   readonly onReglage: (cle: "epaisseurMin" | "epaisseurMax" | "longueur", valeur: string) => void;
   readonly onAccepter: () => void;
@@ -53,7 +73,8 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
   const debut = Math.max(0, Math.min(courante < 0 ? 0 : courante - 2, lignes.length - LIGNES_MONTREES));
   const montrees = lignes.slice(debut, debut + LIGNES_MONTREES);
   const autres = lignes.length - montrees.length;
-  const possible = !p.lecture && courante >= 0;
+  const possible = !p.lecture && !p.calcul && courante >= 0;
+  const lot = p.lot;
   const etat = p.calcul ? "calcul" : p.erreur ? "refuse" : courante >= 0 ? "pret" : p.lignes ? "fini" : "calcul";
   return (
     <div
@@ -61,7 +82,11 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
       data-planche-murs-scan={etat}
       tabIndex={-1}
       onKeyDown={(e) => {
-        if (e.target instanceof HTMLInputElement) return;
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLElement && e.target.closest("[data-planche-murs-scan-lot]")) {
+          // Dans le formulaire de lot : accès clavier normal aux champs et au bouton Appliquer.
+          e.stopPropagation();
+          return;
+        }
         // Touches du panneau : elles ne vont pas à la vue (Suppr y effacerait la sélection).
         if (e.key === "Enter" || e.key === "Delete" || e.key === "Backspace" || e.key === "Tab") e.stopPropagation();
         if (e.key === "Enter" && possible) {
@@ -96,6 +121,57 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
           </tr>
         </tbody>
       </table>
+      {lot && (
+        <fieldset data-planche-murs-scan-lot>
+          <legend>{t("planche.murs-scan.lot.titre")}</legend>
+          <label>
+            <input type="checkbox" checked={lot.actif} disabled={p.lecture} onChange={(e) => lot.modifier("actif", e.target.checked)} data-planche-murs-scan-lot-actif />
+            {t("planche.murs-scan.lot.activer")}
+          </label>
+          {lot.actif && (
+            <>
+              <p className="inspecteur-aide">{t("planche.murs-scan.lot.aide")}</p>
+              <table className="planche-scinder-table">
+                <tbody>
+                  <tr><td><label htmlFor="planche-scan-etage">{t("planche.murs-scan.lot.niveau")}</label></td>
+                    <td><select id="planche-scan-etage" data-planche-murs-scan-lot-niveau disabled={p.lecture} value={lot.niveau} onChange={(e) => lot.modifier("niveau", e.target.value)}>
+                      <option value="">{t("planche.murs-scan.lot.choisir-niveau")}</option>
+                      {lot.niveaux.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+                    </select></td></tr>
+                  {(["hauteurMur", "porte", "hauteurPorte", "fenetre", "hauteurFenetre", "allege"] as const).map((champ) => {
+                    if ((champ === "hauteurPorte" && !lot.porte) || ((champ === "hauteurFenetre" || champ === "allege") && !lot.fenetre)) return null;
+                    return (
+                      <tr key={champ}>
+                        <td><label htmlFor={`planche-scan-${champ}`}>{t(`planche.murs-scan.lot.${champ}`)}</label></td>
+                        <td>{champ === "porte" || champ === "fenetre" ? (
+                          <select id={`planche-scan-${champ}`} disabled={p.lecture} value={lot[champ]} onChange={(e) => lot.modifier(champ, e.target.value)} data-planche-murs-scan-lot-champ={champ}>
+                            <option value="">{t("planche.murs-scan.lot.aucun-groupe")}</option>
+                            {lot.groupes.map((x) => <option key={x.id} value={x.id}>{x.nom} ({x.id})</option>)}
+                          </select>
+                        ) : (
+                          <><input id={`planche-scan-${champ}`} disabled={p.lecture} inputMode="decimal" value={lot[champ]} onChange={(e) => lot.modifier(champ, e.target.value)} data-planche-murs-scan-lot-champ={champ} /> m</>
+                        )}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <button type="button" className="est-principal" disabled={!lot.pret || p.lecture} onClick={lot.appliquer} data-planche-murs-scan-lot-appliquer>{t("planche.murs-scan.lot.appliquer")}</button>
+              <details data-planche-murs-scan-lot-rapport>
+                <summary>{t("planche.murs-scan.lot.rapport", { n: String(lot.rapport.length) })}</summary>
+                <ul>{lot.rapport.map((l, i) => (
+                  <li key={`${l.source}:${l.id}:${i}`} data-planche-murs-scan-lot-motif={l.motif}>
+                    {t(`planche.murs-scan.lot.source.${l.source}`)} · {l.calque ? `${l.calque} / ` : ""}{l.id}
+                    {l.genre ? ` · ${t(`planche.murs-scan.lot.genre.${l.genre}`)}` : ""}
+                    {" · "}{t(`planche.murs-scan.lot.motif.${l.motif}`)}
+                    {l.position && ` · (X ${n(l.position.x)} ; Y ${n(l.position.y)}) m`}
+                  </li>
+                ))}</ul>
+              </details>
+            </>
+          )}
+        </fieldset>
+      )}
       {p.calcul && <p className="inspecteur-aide" data-planche-murs-scan-calcul>{t("planche.murs-scan.calcul")}</p>}
       {lignes.length > 0 && (
         <table className="planche-scinder-table planche-murs-scan-table">
@@ -156,11 +232,11 @@ export function PanneauMursScan(p: PropsPanneauMursScan) {
         </p>
       ) : (
         <p className="planche-reduire-note" data-planche-murs-scan-note>
-          {t("planche.murs-scan.note")}
+          {t(lot?.actif ? "planche.murs-scan.lot.note" : "planche.murs-scan.note")}
         </p>
       )}
-      <p className="inspecteur-aide">{t("planche.murs-scan.touches")}</p>
-      <p className="inspecteur-aide">{t("planche.murs-scan.pied")}</p>
+      <p className="inspecteur-aide">{t(lot?.actif ? "planche.murs-scan.lot.touches" : "planche.murs-scan.touches")}</p>
+      {!lot?.actif && <p className="inspecteur-aide">{t("planche.murs-scan.pied")}</p>}
     </div>
   );
 }
