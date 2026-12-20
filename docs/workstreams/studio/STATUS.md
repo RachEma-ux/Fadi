@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 23:20) — Voie B B5-b : essais Studio sous bail (C32)
+
+Branche `claude/project-thread-83373l`, base `main` 465f026c ; chantier porteur `moteur-3d` ([fiche B5-b](../moteur-3d/ce-05/B5B-FILES-STUDIO-COURRIELS.md)).
+
+- `POST …/essais` : prise courte (droits, tête, rejeu par `requestId`), recalcul exact hors transaction, issue par le seul détenteur du jeton ; essai au bail échu → `echec` « interrompu », sans relance. Contrat HTTP inchangé ; migration 0101.
+- `REVUE-G1-03.md` régénérée (`STUDIO_REVUE_G1_ECRIRE=1`) : la nouvelle suite `studio-jobs-bail.db3.test.ts` devient la preuve citée de quatre routes.
+- Contrôles locaux : suite API complète sur base jetable attestée par une autorité locale non commitée (1 969 / 1 972 ; les trois écarts : autorité locale, et deux suites vertes sur base neuve), typecheck, build API.
+
 ## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
 
 PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
