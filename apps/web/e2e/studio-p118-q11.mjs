@@ -62,6 +62,8 @@ try {
       const url = BASE + "/studio/projets/" + copie.id + "/etudes/" + chemin.replace("/variants/", "/variantes/");
       await page.goto(url);
       await page.locator("[data-studio-domaines]").waitFor();
+      // La navigation précède le chargement de la variante. Maj+F9 attend le dessin de cette révision.
+      await page.locator(`[data-studio-revision-affichee="${nouvelle.revision.id}"]`).waitFor({ state: "attached" });
       return { ...nouvelle, api: etudes + "/" + chemin };
     };
     const champ = page.locator("[data-studio-import-ifc-fichier]");

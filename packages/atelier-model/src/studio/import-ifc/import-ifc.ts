@@ -641,12 +641,14 @@ export function lireIfcStudio(texte: string, options: StudioIfcOptions = {}): St
     const remplissage = remplissageDe.get(e.n);
     const rempl = remplissage === undefined ? undefined : f.entites.get(remplissage);
     const cible = rempl ?? e;
+    const preuve = preuves.lire(e);
     if (!mur) {
-      conserver(e, new Refus("hote-introuvable", hote === undefined ? "IfcRelVoidsElement" : nomIfc(f.entites.get(hote)?.type ?? "")), empreinteDe(e));
+      const hoteIfc = hote === undefined ? undefined : f.entites.get(hote);
+      const motif = preuve.etat === "native" ? preuves.verifierBaie(e, hoteIfc, preuve, rempl) : undefined;
+      conserver(e, new Refus("hote-introuvable", motif ?? (hote === undefined ? "IfcRelVoidsElement" : nomIfc(hoteIfc?.type ?? ""))), empreinteDe(e));
       if (rempl && estProduit(f, rempl)) conserver(rempl, new Refus("hote-introuvable"), empreinteDe(e));
       continue;
     }
-    const preuve = preuves.lire(e);
     const kind: StudioOpeningKind | undefined = rempl?.type === "IFCDOOR" || rempl?.type === "IFCDOORSTANDARDCASE" ? "porte" : rempl?.type === "IFCWINDOW" || rempl?.type === "IFCWINDOWSTANDARDCASE" ? "fenetre" : preuve.etat === "native" && preuve.etiquettes.get("DeclaredKind") === "baie" ? "baie" : undefined;
     try {
       if (preuve.etat === "refus") throw new Refus("representation-non-interpretable", preuve.motif);

@@ -108,21 +108,25 @@ export function lirePreuvesIfcStudio(f: StepFichier, pris: ReadonlySet<string>, 
     ...(type === "opening" ? ["rel-voids|" + id] : []),
     ...(type === "opening" && (genre === "porte" || genre === "fenetre") ? [genre + "|" + id, "rel-fills|" + id] : []),
   ];
+  const reservePSet = (type: string, id: string) => {
+    reservees.add("pset|" + type + "|" + id); reservees.add("rel-pset|" + type + "|" + id);
+  };
   for (const o of destination?.architecture ?? []) {
     reservees.add(o.id);
     if (o.type === "wall" || o.type === "opening") {
       for (const k of clesArchitecture(o.id, o.type, o.type === "opening" ? o.kind : undefined)) reservees.add(k);
+    } else if (o.type === "ladder") {
+      reservePSet("ladder", o.id);
+    } else if (o.type === "column" || o.type === "beam" || o.type === "slab") {
+      reservePSet("structure", o.id);
     }
   }
   for (const n of destination?.niveaux ?? []) {
     reservees.add("niveau|" + n.id); reservees.add("rel-niveau-elements|" + n.id);
   }
-  const reservePSet = (type: string, id: string) => {
-    reservees.add("pset|" + type + "|" + id); reservees.add("rel-pset|" + type + "|" + id);
-  };
   for (const o of destination?.objects ?? []) if (o.extrusion) { reservees.add(o.id); reservePSet("object", o.id); }
   for (const o of destination?.solides ?? []) { reservees.add(o.id); reservePSet("solid", o.id); }
-  for (const o of destination?.occurrences ?? []) reservees.add(o.id);
+  for (const o of destination?.occurrences ?? []) { reservees.add(o.id); reservePSet("occurrence", o.id); }
   for (const o of destination?.composants ?? []) {
     reservees.add("composant|" + o.id); reservees.add("pset|composant|" + o.id); reservees.add("rel-type|" + o.id);
   }

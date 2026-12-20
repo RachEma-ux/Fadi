@@ -258,3 +258,60 @@ it("refuse un remplissage dont la clé dérivée écraserait une sortie IFC déj
   const ids = idsIfc(exportStudioIfc(copie, META_IFC_Q11)).map(o => JSON.stringify(o[1]));
   expect(new Set(ids).size).toBe(ids.length);
 });
+
+it("RDC sans #61 : indique exactement la relation native manquante avant rechargement", () => {
+  const { ifc } = temoinRdcQ11();
+  const sansLien = ifc.replace(/^#61=IFCRELVOIDSELEMENT.*$/m, "");
+  expect(sansLien).not.toBe(ifc);
+  let copie = newStudioDocument("q11-sans-lien");
+  for (const lot of lotsDeCommandes(lireIfcStudio(sansLien).commandes)) copie = applyStudioCommands(copie, lot);
+  expect(copie.architecture).toHaveLength(76);
+  expect(copie.nonNatifs).toHaveLength(2);
+  expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcOpeningElement")?.detail)
+    .toBe("Relation IfcRelVoidsElement absente ou ambiguë.");
+});
+
+// GlobalId est le premier attribut de chaque IfcRoot, y compris jeux de propriétés et relations.
+function verifierGuidDuFichier(ifc: string) {
+  const guids = [...lireStep(ifc).entites.values()].flatMap(e => {
+    const id = e.attrs[0];
+    return id?.t === "str" && /^[0-3][0-9A-Za-z_$]{21}$/.test(id.v) ? [id.v] : [];
+  });
+  expect(guids.length).toBeGreaterThan(0);
+  expect(new Set(guids).size).toBe(guids.length);
+}
+
+it.each(["pset|structure|p1", "rel-pset|structure|p1", "pset|ladder|e1", "rel-pset|ladder|e1",
+  "pset|occurrence|o1", "rel-pset|occurrence|o1"])(
+  "RDC : protège tous les GlobalId au réexport face à %s", id => {
+    const { doc, meta } = temoinRdcQ11();
+    // Renommer aussi les références au repère, puis valider les deux documents séparément.
+    const source = validateStudioDocument(JSON.parse(JSON.stringify(doc).replaceAll("EX118-rdc-D-002", id)));
+    const commun = { position: { x: 0, y: 0 }, rotation: 0, height: 3, base: 0 };
+    const placement = { origin: { x: 0, y: 0, z: 0 }, rotation: 0 };
+    const cible = validateStudioDocument({
+      ...newStudioDocument("q11-cible"),
+      architecture: [
+        { ...commun, id: "p1", type: "column", width: 0.3, depth: 0.4 },
+        { ...commun, id: "e1", type: "ladder", width: 0.5, rungs: 9, section: 0.04 },
+      ],
+      composants: [{ id: "k1", nom: "Témoin", solides: [{ id: "s", type: "box", placement, width: 1, depth: 1, height: 1 }] }],
+      occurrences: [{ id: "o1", type: "occurrence", composantId: "k1", placement }],
+    });
+    const entree = exportStudioIfc(source, meta);
+    verifierGuidDuFichier(entree);
+    verifierGuidDuFichier(exportStudioIfc(cible, meta));
+    let copie = cible;
+    for (const lot of lotsDeCommandes(lireIfcStudio(entree, { document: cible }).commandes)) copie = applyStudioCommands(copie, lot);
+    const sortie = exportStudioIfc(copie, meta);
+    verifierGuidDuFichier(sortie);
+    expect(copie.nonNatifs?.find(o => o.origine.entite === "IfcOpeningElement")?.detail).toContain("GlobalId dérivé");
+    expect(copie.architecture?.some(o => o.id === id)).toBe(false);
+    let relue = newStudioDocument("q11-relecture");
+    for (const lot of lotsDeCommandes(lireIfcStudio(sortie).commandes)) relue = applyStudioCommands(relue, lot);
+    const baies = (d: typeof copie) => d.architecture?.filter(o => o.type === "opening").map(o => o.id).sort();
+    expect(baies(copie)).toHaveLength(37);
+    expect(baies(relue)).toEqual(baies(copie));
+    verifierGuidDuFichier(exportStudioIfc(relue, meta));
+  },
+);
