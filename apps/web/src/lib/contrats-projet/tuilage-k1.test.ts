@@ -204,6 +204,23 @@ describe("A10 · entrée de relief commune", () => {
     expect(fils).toHaveLength(0);
   });
 
+  it("donne « version non attestée » pour un reçu aux profils absents ou aux coordonnées divergentes (revue G1)", async () => {
+    const { requete, recu } = dossier();
+    const { hote, fils } = banc(lireTemoin);
+    try {
+      const divergents = recu.profils.map((r, i) => i === 0 ? [...r].reverse() : r);
+      for (const [profils, parWorker] of [[[], false], [divergents, true]] as const) {
+        const attente = preparerTerrainSceneA10(hote, { ...requete, recu: { ...recu, profils } }, { domaineQualifie: null }, null);
+        if (parWorker) { await Promise.resolve(); await fils[0]!.traiter(); }
+        const r = await attente;
+        expect(r.etat).toBe("version-numerique-non-attestee");
+        expect(r.tuiles).toBe(null);
+      }
+    } finally {
+      hote.arreter();
+    }
+  });
+
   it("conserve le tuilage attesté et refuse des métadonnées d'une autre version", async () => {
     const { requete, recu } = dossier();
     const { hote, fils } = banc(lireTemoin);
