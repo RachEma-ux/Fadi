@@ -6,6 +6,7 @@
  */
 import { recevoirPositionsReference, triangleAvecAire } from "@parcours/sandbox-planche-model";
 import type { AxeHaut, BilanAllegement, ContenuImporte, FormatFabricant, FormatImport, LectureScene, OptionsAllegement, SceneConstruite } from "@parcours/sandbox-planche-model";
+import { t } from "../messages";
 import type { DemandeImport, MessageImport } from "./import-planche.worker";
 
 /** Durée de travail visée pour l'import le plus gros accepté, en secondes. */
@@ -83,7 +84,7 @@ export function lancerImport(
   try {
     w = (o.creer ?? creerTravailleur)();
   } catch {
-    finir({ genre: "erreur", message: "travailleur indisponible" });
+    finir({ genre: "erreur", message: t("planche.import.travailleur.indisponible") });
     return { issue, annuler: () => {} };
   }
   let fini = false;
@@ -101,22 +102,22 @@ export function lancerImport(
     w.postMessage("genre" in demande ? { ...demande, borne: borne as number } : { genre: "importer", ...demande, borne: borne as number });
   };
   const refuser = (message: string) => clore({ genre: "erreur", message });
-  const inattendue = () => refuser("Réponse inattendue du travailleur");
+  const inattendue = () => refuser(t("planche.import.travailleur.inattendu"));
   const finAttendue = !("genre" in demande) ? "fini" : demande.genre === "scene" ? "fini-scene" : "fini-reference";
-  w.onmessageerror = () => refuser("Message du travailleur illisible");
-  w.onerror = () => clore({ genre: "erreur", message: "travailleur en panne" });
+  w.onmessageerror = () => refuser(t("planche.import.travailleur.illisible"));
+  w.onerror = () => clore({ genre: "erreur", message: t("planche.import.travailleur.panne") });
   w.onmessage = (e) => {
     if (fini) return;
     const m = e.data;
     if (!m || typeof m.genre !== "string") {
-      clore({ genre: "erreur", message: "Message du travailleur incomplet" });
+      clore({ genre: "erreur", message: t("planche.import.travailleur.incomplet") });
       return;
     }
     if (m.genre === "erreur") return refuser(m.message);
     if (borne === null) {
       if (m.genre !== "etalon") return inattendue();
       if (!Number.isFinite(m.trianglesParSeconde) || m.trianglesParSeconde <= 0) {
-        return refuser("Débit d’étalonnage invalide");
+        return refuser(t("planche.import.travailleur.debit"));
       }
       ecrireDebit(m.trianglesParSeconde);
       debit = lireDebit() ?? { trianglesParSeconde: m.trianglesParSeconde, mesure: new Date().toISOString() };
