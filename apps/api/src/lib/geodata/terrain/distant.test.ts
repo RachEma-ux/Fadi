@@ -11,7 +11,8 @@ import { BUDGET_DISTANT_DEFAUT, ErreurDistante, lirePlageOrigine, ServiceDistant
 import { grilleMetrique, oublierDistants, valeursDistantes } from "./fond-mondial.js";
 import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
-import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest } from "./fixtures-distantes.js";
+import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest, PAS_TEST, urlTest } from "./fixtures-distantes.js";
+import { octetsFixture } from "./fixtures-synthetiques.js";
 import { pngTransparent } from "../raster.js";
 import { dansContexteConfidentiel } from "../confidentialite.js";
 
@@ -22,9 +23,10 @@ const MODELE = MODELE_TEST;
 const HOTE = HOTE_TEST;
 const { fichiers: ORIGINE, etat: origine, transport } = origineTest();
 
+type Epinglages = Map<string, { etag: string | null; last_modified: string | null; taille: string }>;
+
 /** Connexion simulée : seulement l'épinglage par version (INSERT … ON CONFLICT DO NOTHING, puis SELECT). */
-function executeur(): Executeur {
-  const pins = new Map<string, { etag: string | null; last_modified: string | null; taille: string }>();
+function executeur(pins: Epinglages = new Map()): Executeur {
   return {
     query: (async (sql: string, p: unknown[]) => {
       const k = `${p[0]}|${p[1]}`;
@@ -147,6 +149,64 @@ describe("cache borné, évincé du moins récemment utilisé", () => {
 
   it("le quota du cache doit tenir dans celui du volume terrain", () => {
     expect(() => new ServiceDistant({ racine, sources: SOURCES, quotaCache: 3e9, quotaVolume: 2e9, budget: BUDGET_DISTANT_DEFAUT })).toThrow(/quota/i);
+  });
+});
+
+describe("B6d : reconstruction du cache distant depuis un épinglage restauré", () => {
+  it("reconstitue les octets et la valeur de la version épinglée, puis refuse une origine modifiée pour cette version", async () => {
+    await demarrer();
+    const dalle = "N47E008";
+    const url = urlTest(dalle);
+    const initiale = ORIGINE.get(url)!;
+    const version = source();
+    const points = [[8 + 30.5 * PAS_TEST, 48 - 60.5 * PAS_TEST]] as const;
+    const pins: Epinglages = new Map();
+    const [valeur] = await valeursDistantes(executeur(pins), version, points);
+    expect(valeur?.valeur).toBeCloseTo(550, 6);
+    expect(service.etat().cache.blocs).toBeGreaterThan(0);
+
+    // La copie des lignes d'épinglage simule le point de reprise PostgreSQL, sans garder les octets du cache.
+    const cleEpinglage = `${version.id}|${url}`;
+    const sauvegarde = structuredClone(pins);
+    const epingle = sauvegarde.get(cleEpinglage);
+    expect(sauvegarde.size).toBe(1);
+    expect(epingle).toEqual({ etag: initiale.etag, last_modified: expect.any(String), taille: String(initiale.octets.length) });
+    const redemarrerSansCache = async () => {
+      await arreter();
+      rmSync(join(racine, "cache-distant"), { recursive: true, force: true });
+      oublierDistants();
+      await demarrer();
+      expect(service.etat().cache.blocs).toBe(0);
+    };
+
+    await redemarrerSansCache();
+    const avant = origine.requetes;
+    const pinsRestaures = structuredClone(sauvegarde);
+    const restaure = executeur(pinsRestaures);
+    const [reconstruite] = await valeursDistantes(restaure, source(version.id), points);
+    expect(reconstruite).toEqual(valeur);
+    expect(origine.requetes).toBeGreaterThan(avant);
+    const fichier = await service.lire(FICHE.cle, dalle, 0, initiale.octets.length - 1);
+    expect(fichier.depuisCache).toBe(true);
+    expect(fichier.octets.equals(initiale.octets)).toBe(true);
+    expect(pinsRestaures).toEqual(sauvegarde);
+
+    const modifiee = octetsFixture({ geographique: true, largeur: 120, hauteur: 120, pas: PAS_TEST, origine: [8, 48], valeur: () => 900 });
+    ORIGINE.set(url, { octets: modifiee, etag: '"a2"' });
+    try {
+      await redemarrerSansCache();
+      await expect(valeursDistantes(restaure, source(version.id), points)).rejects.toMatchObject({ etat: "source-modifiee" });
+      expect(pinsRestaures).toEqual(sauvegarde);
+
+      const nouvelle = source("gdtv_test_suivante");
+      const [valeurNouvelle] = await valeursDistantes(restaure, nouvelle, points);
+      expect(valeurNouvelle?.valeur).toBeCloseTo(900, 6);
+      expect(pinsRestaures.get(`${nouvelle.id}|${url}`)?.etag).toBe('"a2"');
+      expect(pinsRestaures.get(cleEpinglage)).toEqual(epingle);
+      await expect(valeursDistantes(restaure, source(version.id), points)).rejects.toMatchObject({ etat: "source-modifiee" });
+    } finally {
+      ORIGINE.set(url, initiale);
+    }
   });
 });
 
