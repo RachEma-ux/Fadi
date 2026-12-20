@@ -15,6 +15,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tsImport } from "tsx/esm/api";
 import { deflateSync } from "node:zlib";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -71,6 +72,74 @@ let terrainActif = true;
 /** Réponse du catalogue MNT retardée (réponse périmée après un changement de produit) ; statistiques indisponibles. */
 let retardMNT = 0;
 let statistiquesIndisponibles = false;
+// G14. Même témoin que le service, calculé par le noyau et jamais injecté en production.
+const modeleG14 = await tsImport("../../../packages/geodata-model/src/visibilite.ts", import.meta.url);
+let porteeG14 = 10, casG14 = "mur";
+function visibiliteTest(reference) {
+  const p = (x, y) => ({ repere: "local", x, y, z: 0 });
+  const observateur = p(0, 0), cible = p(5, 0), porteeM = porteeG14;
+  const revision = "temoin-" + porteeM;
+  const scene = { revision, observateur, rayonCouvertM: 20, volumes: [
+    { id: "mur", contour: [p(12, -1), p(13, -1), p(13, 1), p(12, 1)], bas: -1, haut: 12 },
+  ] };
+  if (casG14 === "croise") scene.volumes[0].contour = [p(1, 1), p(2, 2), p(1, 2), p(2, 1)];
+  if (casG14 === "interieur") scene.volumes[0].contour = [p(-1, -1), p(1, -1), p(1, 1), p(-1, 1)];
+  const piece = { chemin: "test", empreinte: "test" };
+  return { etat: "évalué", valeur: { reference, revision, observateur, cible,
+    provenance: { version: "test", ...piece, fiche: piece, fichierTerrain: piece, terrain: reference.versionId,
+      derive: "test", objet: "test", ficheObjet: "test", empreinteObjet: "test", verticale: "test", interpolee: false,
+      couverture: "test", rayonM: 20, porteeM, attribution: "test", licence: "test", algorithme: "test", divisions: 360 },
+    visee: modeleG14.ligneDeVisee(scene, cible), isoviste: modeleG14.isovisteHorizontale(scene, porteeM, 360),
+    ciel: modeleG14.fractionCielVisible(scene, porteeM, 360) } };
+}
+
+async function verifierG14(page, libelle, canevas) {
+  const panneau = page.locator("[data-gd-visibilite]");
+  for (const portee of [10, 20]) {
+    if (portee === 20) {
+      porteeG14 = 20;
+      await page.mouse.click(canevas.x + canevas.width / 2 + 3, canevas.y + canevas.height / 2);
+    }
+    const ciel = panneau.locator("[data-gd-ciel]");
+    await ciel.locator("[data-gd-portee]").filter({ hasText: libelle }).filter({ hasText: portee + " m" }).waitFor({ timeout: 8000 });
+    const valeur = await ciel.innerText();
+    const preuve = await panneau.locator("[data-gd-preuves] [data-gd-portee]").innerText();
+    check("G14 " + libelle + " " + portee + " m dans le ciel et la provenance", preuve.includes(libelle)
+      && preuve.includes(portee + " m") && (portee === 10 ? valeur.includes("100 %") : /98[,.]12974/.test(valeur)), valeur);
+    const taille = page.viewportSize();
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await panneau.locator("summary").click();
+      check("G14 " + libelle + " " + portee + " m, largeur " + width,
+        await panneau.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= innerWidth));
+      const prefixe = ["g14", libelle, portee, width].join("-");
+      await panneau.locator("[data-gd-preuves]").screenshot({ path: join(OUT, prefixe + "-preuves.png") });
+      await panneau.locator("summary").click();
+      await ciel.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: join(OUT, prefixe + "-ciel.png") });
+    }
+    await page.setViewportSize(taille);
+    await page.waitForTimeout(350);
+  }
+  porteeG14 = 10;
+  const fr = libelle === "Portée horizontale";
+  for (const [i, cas] of ["croise", "interieur", "revision", "absent"].entries()) {
+    casG14 = cas;
+    await page.mouse.click(canevas.x + canevas.width / 2 + 5 + i, canevas.y + canevas.height / 2);
+    const attendu = {
+      croise: fr ? "strictement convexe" : "strictly convex",
+      interieur: fr ? "Aire nulle" : "Zero area",
+      revision: fr ? "preuves ont changé" : "evidence changed",
+      absent: fr ? "Aucun inventaire" : "No single verified",
+    }[cas];
+    await panneau.getByText(attendu, { exact: false }).first().waitFor({ timeout: 10000 });
+    check("G14 " + libelle + " " + cas, !(await panneau.locator("polygon").count())
+      && (cas === "interieur" ? (await panneau.locator("[data-gd-ciel]").innerText()).includes("0 %")
+        : !(await panneau.locator("[data-gd-ciel]").count())));
+  }
+  casG14 = "mur";
+}
+
 async function intercepter(ctx) {
   await ctx.route(/\/geodata\/api\/terrain\//, async (route) => {
     const req = route.request();
@@ -79,6 +148,13 @@ async function intercepter(ctx) {
     const json = (corps, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(corps) });
     if (!terrainActif) return json({ error: "not_found", message: "Le terrain haute résolution n'est pas activé sur ce serveur." }, 404);
     const p = u.pathname.replace(/^\/geodata\/api\/terrain/, "");
+    if (p === "/visibilite") {
+      if (casG14 === "absent") return route.continue();
+      if (modeMondial) return json({ etat: "non évalué", motif: "inventaire", valeur: null });
+      const reponse = visibiliteTest(req.postDataJSON());
+      if (casG14 === "revision") reponse.valeur.revision = "remplacee";
+      return json(reponse);
+    }
     if (p === "/jeux" && u.searchParams.get("produit") !== "MNS" && retardMNT) await new Promise((r) => setTimeout(r, retardMNT));
     if (p === "/jeux") return json({ jeux: u.searchParams.get("produit") === "MNS" ? [] : modeMondial ? [JEU_M, JEU_L] : [JEU_B, JEU_A] });
     if (modeMondial && p === "/point") {
@@ -204,6 +280,8 @@ check("altitude au point : arrondie à la précision mesurée (RMSEz 0,08 m → 
 check("altitude au point : bulle à l'endroit touché avec la valeur (« 512,3 m »)", ((await page.locator("[data-gd-terrain-bulle]").textContent()) ?? "").trim() === "512,3 m");
 check("altitude au point : source, référence verticale et étiquette jointes", (await page.locator("[data-gd-terrain-point] [data-gd-terrain-sources]").count()) === 1 && /test seulement/.test(await page.locator("[data-gd-terrain-point] [data-gd-terrain-etiquette]").textContent()));
 await page.screenshot({ path: join(OUT, "02-altitude-point.png") });
+
+await verifierG14(page, "Portée horizontale", canevas);
 
 // ——— Alt+U : profil ———
 await page.evaluate(() => document.activeElement?.blur());
@@ -364,6 +442,7 @@ await en.locator("[data-gd-terrain-outil='altitude']").click();
 const c2 = await en.locator(".maplibregl-canvas").boundingBox();
 await en.mouse.click(c2.x + c2.width / 2, c2.y + c2.height / 2);
 await en.locator("[data-gd-terrain-altitude]").waitFor();
+await verifierG14(en, "Horizontal range", c2);
 await en.locator("[data-gd-terrain-outil='profil']").click();
 await en.mouse.click(c2.x + 400, c2.y + 300);
 await en.mouse.dblclick(c2.x + 800, c2.y + 400);
