@@ -14,9 +14,9 @@ function ok<T extends { ok: boolean }>(resultat: T): Extract<T, { ok: true }> {
   return resultat as Extract<T, { ok: true }>;
 }
 
-function niveau(m: Modele, nom: string, z: number) {
+function niveau(m: Modele, nom: string, z: number, solFini = 0) {
   const r = ok(ajouterNiveau(m, { nom, altitude: z, hauteur: 3 }));
-  return { id: r.id, modele: ok(modifierSolFini(r.modele, r.id, 0)).modele };
+  return { id: r.id, modele: ok(modifierSolFini(r.modele, r.id, solFini)).modele };
 }
 
 function rectangle(m: Modele, x: number, y: number, z: number, largeur: number, profondeur: number) {
@@ -30,8 +30,8 @@ function local(m: Modele, numero: string, x: number, y: number, z: number, large
   return { ...ok(creerLocal(sol, face, { numero, nom: numero, ...(hauteur === undefined ? {} : { hauteur }) })), face };
 }
 
-function planDeuxLocaux() {
-  const n = niveau(modeleVide(), "Niveau de la recette", 0);
+function planDeuxLocaux(solFini = 0) {
+  const n = niveau(modeleVide(), "Niveau de la recette", 0, solFini);
   const a = local(n.modele, "A", 0, 0, 0, 4, 4, 3);
   const b = local(a.modele, "B", 4.2, 0, 0, 4, 4, 3);
   const mur = ok(poserMurs(b.modele, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
@@ -57,6 +57,28 @@ describe("A12 · dérivation du graphe de visite", () => {
     expect(g.obstacle(v3(3, 1.5, 1.5), v3(5, 1.5, 1.5))).toBeNull();
     expect(g.obstacle(v3(3, 2.5, 1.5), v3(5, 2.5, 1.5))).not.toBeNull();
     expect(JSON.stringify(porte.modele)).toBe(avant);
+  });
+
+  it("raccorde la porte au sol fini des locaux quand le niveau a une épaisseur de sol fini (revue Codex #839)", () => {
+    const { a, b, porte } = planDeuxLocaux(0.1);
+    const g = construireGrapheVisite(porte.modele);
+    expect(g.locaux.map((l) => l.id)).toEqual([a.id, b.id]);
+    expect(g.indisponibilites).toEqual([]);
+    expect(g.liaisons).toHaveLength(1);
+    const l = g.liaisons[0]!;
+    expect(new Set([l.de, l.vers])).toEqual(new Set([a.id, b.id]));
+    expect(l.chemin.every((p) => Math.abs(p.z - 0.1) < 1e-9)).toBe(true);
+    expect(l.hauteur).toBeCloseTo(2, 9);
+    expect(g.segmentPraticable([a.id, l.id, b.id], v3(3, 1.5, 0.1), v3(5, 1.5, 0.1))).toBe(true);
+    expect(g.segmentPraticable([a.id, l.id, b.id], v3(3, 2.5, 0.1), v3(5, 2.5, 0.1))).toBe(false);
+  });
+
+  it("refuse une porte dont le dégagement au-dessus du sol fini est nul", () => {
+    const { hote, sansPorte } = planDeuxLocaux(0.1);
+    const basse = ok(poserBaie(sansPorte, hote, { genre: "porte", distance: 1, largeur: 1, hauteur: 0.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" }));
+    const g = construireGrapheVisite(basse.modele);
+    expect(g.liaisons).toEqual([]);
+    expect(g.indisponibilites).toContainEqual({ source: basse.id, genre: "baie", motif: "raccord-indisponible" });
   });
 
   it("ne déduit aucun passage d'une fenêtre ni d'un mur retouché", () => {

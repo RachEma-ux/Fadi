@@ -283,16 +283,28 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
         continue;
       }
       const [a, c, d, e] = trace.trou;
-      const entree = milieu(a!, c!), sortie = milieu(d!, e!);
       const niveau = m.racine.occurrences[w.occurrence]?.niveau;
-      const de = localRaccorde(entree, niveau), vers = localRaccorde(sortie, niveau);
-      const triangles = triangulerSol(trace.trou, []);
-      if (!de || !vers || de.id === vers.id || de.niveau !== vers.niveau || !triangles.length) {
+      // Le passage se fait au sol fini des locaux voisins : la baie, tracée au pied du mur, doit l'encadrer
+      // (pied au plus au sol fini, dégagement positif au-dessus) — revue Codex #839.
+      const pied = a!.z;
+      const surLocal = (p: Vec3): LocalVisite | null => {
+        const candidats = locaux.filter((l) => (niveau === undefined || l.niveau === niveau)
+          && contient(l.triangles, planter(p, l.triangles[0]![0].z)));
+        return candidats.length === 1 ? candidats[0]! : null;
+      };
+      const de = surLocal(milieu(a!, c!)), vers = surLocal(milieu(d!, e!));
+      const sol = de?.triangles[0]![0].z;
+      const degagement = sol === undefined ? 0 : pied + b.hauteur - sol;
+      const raccordable = !!de && !!vers && de.id !== vers.id && de.niveau === vers.niveau && sol !== undefined
+        && memeAltitude(vers.triangles[0]![0].z, sol) && pied <= sol + TOL && degagement > TOL;
+      const triangles = raccordable ? triangulerSol(trace.trou.map((p) => planter(p, sol!)), []) : [];
+      if (!raccordable || !triangles.length) {
         refuser(b.id, "baie", "raccord-indisponible");
         continue;
       }
-      ajouter({ id: "baie:" + w.id + ":" + b.id, source: b.id, genre: "baie", de: de.id, vers: vers.id,
-        chemin: [entree, sortie], hauteur: b.hauteur, triangles });
+      const entree = planter(milieu(a!, c!), sol!), sortie = planter(milieu(d!, e!), sol!);
+      ajouter({ id: "baie:" + w.id + ":" + b.id, source: b.id, genre: "baie", de: de!.id, vers: vers!.id,
+        chemin: [entree, sortie], hauteur: degagement, triangles });
     }
   }
 
