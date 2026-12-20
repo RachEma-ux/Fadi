@@ -38,7 +38,7 @@ interface LigneArchive {
   periode: string | null;
   precision: string | null;
   couverture: string | null;
-  /** Fiches de source actives, de rôle fiche, à empreinte vérifiée, telles qu'archivées (texte brut). */
+  /** Fiches de source actives, de rôle fiche, à empreinte vérifiée, telles qu'archivées (octets en base64, décodés par la garde). */
   fiches: string[] | null;
 }
 
@@ -70,7 +70,7 @@ export async function bilanVentG12(ex: Executeur): Promise<BilanVentG12> {
       COALESCE(encode(sha256(f.contenu), 'hex') = f.empreinte AND f.empreinte = $3, false) AS empreinte_conforme,
       COALESCE(v.controles->>'ok' = 'true' AND v.controles->'empreinte'->>'calculee' = f.empreinte, false) AS controle_conforme,
       s.titre AS produit, v.libelle AS edition, v.periode, v.precision_donnees AS precision, s.couverture,
-      (SELECT array_agg(convert_from(fi.contenu, 'UTF8') ORDER BY fi.chemin) FROM geodata_fichiers fi
+      (SELECT array_agg(encode(fi.contenu, 'base64') ORDER BY fi.chemin) FROM geodata_fichiers fi
         WHERE fi.source_cle = s.cle AND fi.role = 'fiche' AND fi.retire_le IS NULL
           AND encode(sha256(fi.contenu), 'hex') = fi.empreinte) AS fiches
     FROM geodata_sources s
@@ -157,9 +157,15 @@ type Champ = keyof typeof CHAMPS;
 function descriptionScalaire(r: LigneArchive): { description: Record<Champ, string> } | { manque: string } {
   const fiches = r.fiches ?? [];
   if (fiches.length !== 1) return { manque: fiches.length ? "Fiche de source archivée ambiguë : aucune substitution" : "Fiche de source archivée absente ou retirée" };
-  let fiche: { cle?: unknown; titre?: unknown; couverture?: unknown; version?: Record<string, unknown> };
-  try { fiche = JSON.parse(fiches[0]!) as typeof fiche; } catch { return { manque: "Fiche de source archivée illisible" }; }
-  const v = fiche.version ?? {};
+  type Fiche = { cle?: unknown; titre?: unknown; couverture?: unknown; version?: unknown };
+  let fiche: Fiche;
+  try {
+    const lu: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(fiches[0]!, "base64")));
+    if (!lu || typeof lu !== "object" || Array.isArray(lu)) return { manque: "Fiche de source archivée illisible" };
+    fiche = lu as Fiche;
+  } catch { return { manque: "Fiche de source archivée illisible" }; }
+  if (!fiche.version || typeof fiche.version !== "object" || Array.isArray(fiche.version)) return { manque: "Fiche de source archivée sans concordance avec l’artefact scalaire" };
+  const v = fiche.version as Record<string, unknown>;
   if (fiche.cle !== CLE_ATLAS || v.empreinte !== r.empreinte || v.fichier !== CHEMIN_ATLAS) return { manque: "Fiche de source archivée sans concordance avec l’artefact scalaire" };
   const texte = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
   const base: Record<Champ, string | null> = { produit: texte(r.produit), edition: texte(r.edition), periode: texte(r.periode), precision: texte(r.precision), couverture: texte(r.couverture) };

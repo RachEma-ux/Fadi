@@ -4,19 +4,20 @@ import type { Executeur } from "./archive-fichiers.js";
 
 const empreinte = "63a89f590d489f0c13b9519929a4e515352080c62f7698c9884c63872a4e7866";
 const droits = { consultation: "autorise", calcul: "autorise", commercial: "autorise" } as const;
+const b64 = (x: unknown) => Buffer.from(JSON.stringify(x)).toString("base64");
 const arch = { version_id: "v-atlas", source_id: "s-atlas", etat: "publiee", qualification: "qualifiee",
   espace_id: null, synthetique: false, droits, licence: "CC BY 4.0", empreinte,
   archive_retiree: false, empreinte_conforme: true, controle_conforme: true,
   // Métadonnées de témoin, telles que la base les fournirait : le code ne doit en inventer aucune.
   produit: "Produit témoin", edition: "Édition témoin lue le 2026-10-25", periode: "Période témoin",
   precision: "Précision témoin", couverture: "Couverture témoin",
-  fiches: [JSON.stringify({ cle: "gwa-mar-vent-100m", titre: "Produit témoin", couverture: "Couverture témoin",
+  fiches: [b64({ cle: "gwa-mar-vent-100m", titre: "Produit témoin", couverture: "Couverture témoin",
     version: { libelle: "Édition témoin lue le 2026-10-25", fichier: "donnees/gwa-mar-vent-100m.tif", empreinte,
       periode: "Période témoin", precision: "Précision témoin" } })] };
 const ficheArchivee = (modif: (f: { titre?: string; couverture?: string; version: Record<string, unknown> }) => void) => {
-  const f = JSON.parse(arch.fiches[0]!) as { titre?: string; couverture?: string; version: Record<string, unknown> };
+  const f = JSON.parse(Buffer.from(arch.fiches[0]!, "base64").toString("utf8")) as { titre?: string; couverture?: string; version: Record<string, unknown> };
   modif(f);
-  return [JSON.stringify(f)];
+  return [b64(f)];
 };
 const fiche = (id: string, d: object = {}) => ({ id, empreinte: "a".repeat(64), niveau_preuve: "D",
   produit: id, territoire: "déclaré", couverture: "inconnue", droits: d, limites: "documentation seulement" });
@@ -77,7 +78,11 @@ describe("G12 : qualification documentaire du vent", () => {
     [{ fiches: null }, "Fiche de source archivée absente ou retirée"],
     [{ fiches: [] }, "Fiche de source archivée absente ou retirée"],
     [{ fiches: [arch.fiches[0]!, arch.fiches[0]!] }, "Fiche de source archivée ambiguë : aucune substitution"],
-    [{ fiches: ["{"] }, "Fiche de source archivée illisible"],
+    [{ fiches: [Buffer.from("{").toString("base64")] }, "Fiche de source archivée illisible"],
+    [{ fiches: [b64(null)] }, "Fiche de source archivée illisible"],
+    [{ fiches: [b64([1])] }, "Fiche de source archivée illisible"],
+    [{ fiches: [Buffer.from([0xff]).toString("base64")] }, "Fiche de source archivée illisible"],
+    [{ fiches: ficheArchivee((f) => { (f as { version: unknown }).version = null; }) }, "Fiche de source archivée sans concordance avec l’artefact scalaire"],
     [{ fiches: ficheArchivee((f) => { f.version.empreinte = "c".repeat(64); }) }, "Fiche de source archivée sans concordance avec l’artefact scalaire"],
     [{ fiches: ficheArchivee((f) => { delete f.version.periode; }) }, "Non renseigné en base ou dans la fiche archivée : période"],
     [{ couverture: "Couverture modifiée dans la seule ligne source" }, "Discordance entre la base et la fiche archivée : couverture"],
