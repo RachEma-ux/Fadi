@@ -52,7 +52,7 @@ export interface PlanScene {
   readonly position: Vec3;
   readonly cible: Vec3;
   readonly duree: number;
-  /** Nom du local (« local ») ou du niveau (« niveau ») ; absent sinon ou s'il a disparu. */
+  /** Nom du local (« local »), du niveau (« niveau ») ou de la scène (« scene », A16a) ; absent sinon ou s'il a disparu. */
   readonly nom?: string;
   /** « niveau » : altitude (m) au-dessus de laquelle le lecteur retire le bâtiment (toit et étages supérieurs). */
   readonly coupe?: number;
@@ -223,7 +223,8 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
       enfants.push(noeuds.length - 1);
       const local = x.nature === "local" && x.ref ? m.annotations?.locaux?.[x.ref] : undefined;
       const niveau = x.nature === "niveau" && x.ref ? niveauxTries(m).find((n) => n.id === x.ref) : undefined;
-      const nom = local?.nom ?? niveau?.nom;
+      const scene = x.nature === "scene" && x.ref ? m.annotations?.scenes?.[x.ref] : undefined;
+      const nom = local?.nom ?? niveau?.nom ?? scene?.nom;
       plans.push({
         nature: x.nature,
         ...(x.ref ? { ref: x.ref } : {}),
