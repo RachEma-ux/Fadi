@@ -457,6 +457,10 @@ const commandes: EntreeSandbox[] = [
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
   c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
   c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  c("inserer-position", "emplacement", "map-pin-share", "Ctrl+Maj+Espace, Maj+T, Maj+U", "outils", true),
+  c("limite-coordonnees", "emplacement", "polygon", "Ctrl+Maj+Espace, Maj+T, Maj+B", "outils", true),
+  c("parcelle-fadi", "emplacement", "map-pin-down", "Ctrl+Maj+Espace, Maj+T, Maj+K", "outils", true),
+  c("fusionner-leve", "emplacement", "topology-full", "Ctrl+Maj+Espace, Maj+T, Y", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -494,6 +498,14 @@ const commandes: EntreeSandbox[] = [
   // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
   c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
   c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
+  c("surfaces-regles", "local", "file-analytics", "Ctrl+Maj+Espace, Maj+B, Maj+S", "panneau-locaux", true),
+  c("unite-de-vie", "local", "home-move", "Ctrl+Maj+Espace, Maj+B, 0", "panneau-locaux", true),
+  c("cheminement-accessible", "local", "route-square-2", "Ctrl+Maj+Espace, Maj+B, Maj+0", "panneau-locaux", true),
+  c("hauteurs-libres", "local", "arrows-move-vertical", "Ctrl+Maj+Espace, Maj+B, Maj+W", "panneau-locaux", true),
+  c("fiche-programme", "local", "clipboard-data", "Ctrl+Maj+Espace, Maj+B, Maj+B", "panneau-locaux", true),
+  c("confronter-surfaces", "local", "report-search", "Ctrl+Maj+Espace, Maj+B, Maj+D", "panneau-locaux", true),
+  c("plan-surfaces", "local", "map-search", "Ctrl+Maj+Espace, Maj+B, Maj+K", "panneau-locaux", true),
+  c("attestation-surfaces", "local", "signature", "Ctrl+Maj+Espace, Maj+B, Maj+I", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
@@ -582,6 +594,9 @@ const commandes: EntreeSandbox[] = [
   c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
   c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
   c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Cas 4, C5 groupe 1 (056, revue Codex de #836) : écarts pour le visa et pièce de visa, porte Échanges (Maj+I, J et Q).
+  c("reperer-ecarts-visa", "reference", "viewfinder", "Ctrl+Maj+Espace, Maj+I, J", "panneau-references", true),
+  c("piece-visa", "reference", "certificate", "Ctrl+Maj+Espace, Maj+I, Q", "panneau-references", true),
   // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
   c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
   c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),

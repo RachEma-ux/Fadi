@@ -39,6 +39,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         expect(i, f).not.toMatch(/modules\/(atelier|studio)|@parcours\/atelier-model|@parcours\/planche-model|lib\/api(\/|$)|\/api"/);
         // Hors du dossier, seules les bibliothèques générales de l'application sont admises.
         const c = cible(f, i);
+        // C5 029 : la page hôte seule lit les constats sous les droits du compte.
+        if (f === join(RACINE, "PageSandbox.tsx") && c === "lib/revues-api") continue;
         // A10 : même entrée de relief et même panneau de lecture dans les deux scènes. Aucun client HTTP.
         if (f === join(RACINE, "planche", "Planche.tsx")
           && (c === "lib/contrats-projet/terrain-scene-a10" || c === "components/terrain-a10/PanneauRelief")) continue;
