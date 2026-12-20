@@ -12697,6 +12697,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   const [progressionVol, setProgressionVol] = useState<number | null>(null);
   // Designer de présentation (voie A, lot A16a) : liste d'ajout ouverte et vignettes de ses scènes.
   const [ajoutVol, setAjoutVol] = useState(false);
+  // Confirmation en ligne de « Recalculer » (A16a, P2-1) : nombre de scènes ajoutées que le recalcul retirerait ; `null` = fermée.
+  const [confirmRecalculVol, setConfirmRecalculVol] = useState<number | null>(null);
   const [vignettesAjoutVol, setVignettesAjoutVol] = useState<Readonly<Record<string, string>>>({});
   const viseeVolRef = useRef(0);
   const pauseVolRef = useRef(false);
@@ -12816,6 +12818,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
   };
   const executerVol = (id: IdCommandePlanDeVol) => {
     setPanneau("plan-de-vol");
+    setConfirmRecalculVol(null);
     const b = brouillonVol ?? initialiserVol();
     if (id === "plan-de-vol") {
       setMessage(t("planche.vol.message.edition"));
@@ -12844,20 +12847,24 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     if (id === "recalculer-plan-de-vol") {
       // Option visée (A16a) : les scènes ajoutées ne disparaissent qu'après confirmation ; « Accepter » reste le seul pas écrit.
       const concus = plansConcus(b.plan);
-      if (concus > 0 && !window.confirm(t("planche.vol.recalculer.confirmer", { n: String(concus) }))) {
-        setMessage(t("planche.vol.message.recalcul-annule"));
+      if (concus > 0) {
+        setConfirmRecalculVol(concus);
         return;
       }
-      setAjoutVol(false);
-      if (lectureVol) arreterLectureVol();
-      setBrouillonVol(proposerVol(entreeVol));
-      setCourantVol(null);
-      setMessage(t("planche.vol.message.recalcule"));
+      recalculerVol();
     } else if (id === "lire-plan-de-vol") lireVol(b);
     else if (id === "accepter-plan-de-vol") {
       const n = b.plan.plans.length;
       operer(t("planche.vol.accepter-plan-de-vol"), (m) => ({ modele: accepterPlanDeVol(m, b.plan), message: t("planche.vol.message.accepte", { n: String(n) }) }));
     }
+  };
+  const recalculerVol = () => {
+    setConfirmRecalculVol(null);
+    setAjoutVol(false);
+    if (lectureVol) arreterLectureVol();
+    setBrouillonVol(proposerVol(entreeVol));
+    setCourantVol(null);
+    setMessage(t("planche.vol.message.recalcule"));
   };
   // Panneau fermé : le brouillon et l'aperçu s'arrêtent ; la vue de travail reprend sa caméra.
   useEffect(() => {
@@ -12867,6 +12874,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     setVignettesVol([]);
     setCourantVol(null);
     setAjoutVol(false);
+    setConfirmRecalculVol(null);
     setVignettesAjoutVol({});
   }, [panneau, arreterLectureVol]);
   // Trajectoire et stations dans la vue (édition seulement).
@@ -12914,7 +12922,10 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
     const b = brouillonVol;
     if (!b) return;
     const r = ajouterScenePlan(histRef.current.present.modele, b.plan, idScene, courantVol);
-    if (!r.ok) return;
+    if (!r.ok) {
+      setMessage(t(`planche.vol.motif.${r.motif}`));
+      return;
+    }
     setBrouillonVol({ ...b, plan: r.plan });
     setCourantVol(r.index);
     setAjoutVol(false);
@@ -19023,6 +19034,18 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
                 onAjouter={ajouterSceneVol}
                 onFermerAjout={() => setAjoutVol(false)}
                 signalements={signalementsVol}
+                confirmationRecalcul={
+                  confirmRecalculVol === null
+                    ? null
+                    : {
+                        texte: confirmRecalculVol === 1 ? t("planche.vol.recalculer.confirmer.un") : t("planche.vol.recalculer.confirmer", { n: String(confirmRecalculVol) }),
+                        onConfirmer: recalculerVol,
+                        onAnnuler: () => {
+                          setConfirmRecalculVol(null);
+                          setMessage(t("planche.vol.message.recalcul-annule"));
+                        },
+                      }
+                }
               />
             )}
             {panneau === "scene-presentation" && (
