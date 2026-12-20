@@ -1,5 +1,11 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
+
+La carte 06 ouvre une session économique autonome. Le formulaire réutilise le scénario VAN/TRI de Dot avec la correction des zéros terminaux. Dans la page d’un projet autorisé, le volet S03 relit les sources natives de celui-ci et compare les hypothèses à la demande. Le lien S01 ouvre Studio 05. Le retour garde les saisies du même compte et du même dossier en mémoire et replace le focus sur le volet économique.
+
+Le site reste non évalué en l’absence de limite d’emprise qualifiée. Les rubriques démographiques et de marché attendent leurs façades autorisées. Le raccord de données de S01 attend un contrat de reprise de révision. [Mission et traçabilité](../../../analyses/missions/voie-d-lot-3-mission.md) · [Plan visé](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880254496) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880430991)
+
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
 PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.

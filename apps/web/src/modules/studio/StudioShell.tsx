@@ -12,17 +12,20 @@
  * d'Ariane de Studio nomme l'étude, la variante et la révision affichée, sans répéter le projet. Accueil : suggestion de
  * reprise (jamais de redirection), choix explicite, nouvelle étude (`accueil/AccueilStudio.tsx`).
  */
-import { lazy, Suspense, Component, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, Component, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { StudioPhaseWorkflow } from "@parcours/atelier-model";
 import { api, ApiError, type StudioVariantSummary } from "../../lib/api";
-import { estRefusStudio, libelleRoleStudio, relancerSaufRefus, useProjetStudio } from "./contexte/facade-contexte";
+import { estRefusStudio, libelleRoleStudio, relancerSaufRefus, useCompteStudio, useProjetStudio } from "./contexte/facade-contexte";
 import type { DomaineStudio } from "./domaines/definitions";
 import { LOCALE } from "../../lib/i18n";
 import { cheminAccueilStudio, cheminComparaisonStudio, cheminConsoleStudio, cheminEtudeStudio, cheminOutilConsoleStudio, cheminProjetStudio, cheminSandboxStudio, cheminVarianteStudio, estRouteConsole, lireRouteStudio, type RouteConsoleStudio } from "./routes-studio";
 import { definitionDomaine, libelleNumeroteDomaine } from "./domaines/definitions";
 import { ConsoleStudio } from "./console/ConsoleStudio";
+import { IconeAnalyse } from "./etudes/IconeAnalyse";
+import { MESSAGES_ANALYSES } from "./etudes/messages";
+import type { BrouillonAnalyseProjet } from "./etudes/scenarios/OutilsAnalyseProjet";
 import { StudioRefus } from "./studio-ecrans";
 import { DemarrageStudio, PlancheDifferee } from "./chargement/DemarrageStudio";
 import { PageComparaison } from "./comparaison/PageComparaison";
@@ -64,14 +67,61 @@ class StudioErrorBoundary extends Component<{ cle: string; children: ReactNode }
 }
 
 const AnalyseSites = lazy(() => import("./analyse-sites/AnalyseSites"));
+const AnalyseEconomique = lazy(() => import("./etudes/economie/AnalyseEconomique"));
+const OutilsAnalyseProjet = lazy(() => import("./etudes/scenarios/OutilsAnalyseProjet").then(module => ({ default: module.OutilsAnalyseProjet })));
+
+interface RetourAnalyseProjet {
+  adresse: string;
+  brouillon: BrouillonAnalyseProjet;
+  siteVisite: boolean;
+}
 
 export function StudioShell() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const compte = useCompteStudio();
   const route = lireRouteStudio(pathname, search);
-  // Ancienne adresse de la Sandbox : le Sandbox est un module à part (`/sandbox`, lot 1), l'adresse y redirige.
+  const adresse = pathname + search;
+  const [retourAnalyse, definirRetourAnalyse] = useState<RetourAnalyseProjet | null>(null);
+  const retourCourant = retourAnalyse?.brouillon.compteId === compte.id ? retourAnalyse : null;
+
+  useEffect(() => {
+    if (!retourAnalyse) return;
+    if (retourAnalyse.brouillon.compteId !== compte.id || (route.vue !== "analyse-sites" && retourAnalyse.adresse !== adresse)) {
+      definirRetourAnalyse(null);
+    } else if (route.vue === "analyse-sites" && !retourAnalyse.siteVisite) {
+      definirRetourAnalyse({ ...retourAnalyse, siteVisite: true });
+    }
+  }, [adresse, compte.id, retourAnalyse, route.vue]);
+
+  // Ancienne adresse de la Sandbox : le Sandbox est un module à part (`/sandbox`), l'adresse y redirige.
   if (route.vue === "console-sandbox") return <Navigate to={cheminSandboxStudio()} replace />;
-  if (route.vue === "analyse-sites") return <StudioErrorBoundary cle={pathname}><Suspense fallback={<p role="status">Chargement de Studio 05…</p>}><AnalyseSites onglet={route.onglet} /></Suspense></StudioErrorBoundary>;
+  if (route.vue === "analyse-sites") return (
+    <StudioErrorBoundary cle={pathname}>
+      <Suspense fallback={<p role="status">Chargement de Studio 05…</p>}>
+        <AnalyseSites onglet={route.onglet} retourAnalyseEconomique={retourCourant && (
+          <button type="button" className="as-retour-economie" onClick={() => navigate(retourCourant.adresse, { replace: true })}>
+            <IconeAnalyse nom="arrow-left" />
+            <span>{MESSAGES_ANALYSES.retourEconomique}</span>
+          </button>
+        )} />
+      </Suspense>
+    </StudioErrorBoundary>
+  );
+  if (route.vue === "analyse-economique") return (
+    <div className="studio-shell" data-studio={route.vue}>
+      <nav className="studio-fil" aria-label="Fil d’Ariane Studio">
+        <Link to={cheminAccueilStudio()}>Studio</Link>
+        <span> / <Link to={cheminConsoleStudio()} translate="no">Console</Link></span>
+        <span aria-current="page"> / {MESSAGES_ANALYSES.titreEconomique}</span>
+      </nav>
+      <StudioErrorBoundary cle={pathname + compte.id}>
+        <Suspense fallback={<p role="status">{MESSAGES_ANALYSES.chargementEconomique}</p>}>
+          <AnalyseEconomique key={compte.id} />
+        </Suspense>
+      </StudioErrorBoundary>
+    </div>
+  );
   return (
     <div className="studio-shell" data-studio={route.vue}>
       <DemarrageStudio projectId={"projectId" in route ? route.projectId : null} />
@@ -89,7 +139,12 @@ export function StudioShell() {
           </nav>
         )}
         {route.vue === "accueil" && <StudioAccueil key={search} domaine={route.domaine} />}
-        {route.vue === "projet" && <StudioProjet projectId={route.projectId} archives={route.archives} />}
+        {route.vue === "projet" && (
+          <StudioProjet projectId={route.projectId} archives={route.archives} compteId={compte.id}
+            reprise={retourCourant?.siteVisite && retourCourant.adresse === adresse ? retourCourant.brouillon : undefined}
+            memoriserRetour={brouillon => definirRetourAnalyse({ adresse, brouillon, siteVisite: false })}
+            consommerRetour={() => definirRetourAnalyse(actuel => actuel === retourCourant ? null : actuel)} />
+        )}
         {route.vue === "etude" && <StudioEtude projectId={route.projectId} studyId={route.studyId} archives={route.archives} />}
         {/* Domaine et planche (I.4-03) hors de la clé : les changer ne recharge ni ne décharge la variante (brouillon, geste, sauvegarde gardés). Changer de domaine ajoute une entrée d'historique ; changer de planche la remplace. */}
         {route.vue === "variante" && <PlancheDifferee key={`${route.projectId}/${route.studyId}/${route.variantId}/${route.revisionId ?? ""}`} projectId={route.projectId} studyId={route.studyId} variantId={route.variantId} revisionId={route.revisionId} commentairesOuverts={route.commentaires}
@@ -246,7 +301,14 @@ function BoutonArchive({ archive, confirmation, basculer, attribut, desactive = 
 const carte = { display: "flex", flexDirection: "column", gap: 8 } as const;
 const actions = { display: "flex", flexWrap: "wrap", gap: 6 } as const;
 
-function StudioProjet({ projectId, archives }: { projectId: string; archives: boolean }) {
+function StudioProjet({ projectId, archives, compteId, reprise, memoriserRetour, consommerRetour }: {
+  projectId: string;
+  archives: boolean;
+  compteId: string | null;
+  reprise?: BrouillonAnalyseProjet;
+  memoriserRetour: (brouillon: BrouillonAnalyseProjet) => void;
+  consommerRetour: () => void;
+}) {
   const projet = useProjetStudio(projectId);
   const [creation, setCreation] = useState(false);
   const accessible = projet.etat === "pret";
@@ -258,6 +320,9 @@ function StudioProjet({ projectId, archives }: { projectId: string; archives: bo
     client.invalidateQueries({ queryKey: ["studio-studies", projectId] }),
     client.invalidateQueries({ queryKey: ["studio-study", projectId, studyId] }),
   ]);
+  useEffect(() => {
+    if (reprise && projet.etat !== "chargement" && !projet.projet) consommerRetour();
+  }, [consommerRetour, projet.etat, projet.projet, reprise]);
   if (projet.etat === "chargement") return <p role="status">Chargement du projet…</p>;
   if (!projet.projet) return projet.etat === "indisponible" ? <p role="alert">Projet indisponible. <button type="button" onClick={projet.relire}>Réessayer</button></p> : <StudioRefus quoi="projet" />;
   const p = projet.projet;
@@ -297,6 +362,12 @@ function StudioProjet({ projectId, archives }: { projectId: string; archives: bo
         </ul>
       )}
       {p.role === "proprietaire" && etudes.data?.exemple && <ChargerExempleP118 key={p.id} projectId={p.id} etat={etudes.data.exemple.etat} />}
+      {compteId && (
+        <Suspense fallback={null}>
+          <OutilsAnalyseProjet projectId={p.id} compteId={compteId}
+            reprise={reprise} memoriserRetour={memoriserRetour} consommerRetour={consommerRetour} />
+        </Suspense>
+      )}
     </section>
   );
 }
