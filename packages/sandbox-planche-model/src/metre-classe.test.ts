@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
-import { ajouterRectangle, copier, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreFacesCote, transformer } from "./geometrie-libre.js";
+import { ajouterRectangle, copier, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreFacesCote, pousserTirer, transformer, type Modele } from "./geometrie-libre.js";
 import { affecterMetreClasse, calculerMetreClasse, classementMetre, confirmerReglesMetre, ecrireClassementMetre, estClassementMetre, preparerReglesMetre, supprimerCategorieMetre, type ClassementMetre } from "./metre-classe.js";
 import { v3 } from "./vecteur.js";
+import { geometrieVisible } from "./inference.js";
 
 function temoin(): ClassementMetre {
   return {
@@ -156,4 +157,46 @@ it("reconnaît une matière native uniforme, pas une occurrence peinte de deux m
     if (!a.ok) throw Error(a.motif);
     expect(a.propositions).toEqual(mixte ? [] : [{ chemin: [o.occurrence], categorieId: "cat-1" }]);
   }
+});
+
+it("le rendu du métré distingue deux chemins de la même face et n'altère pas le modèle", () => {
+  const { m, a, b, f } = objets();
+  const empreinte = empreintePlanche(m);
+  const nu = geometrieVisible(m);
+  const marque = geometrieVisible(m, { avecCheminsOccurrences: true });
+  expect(nu.faces.map(x => x.cheminOccurrence)).toEqual([undefined, undefined]);
+  expect(marque.faces.map(x => x.cheminOccurrence)).toEqual([[a, f], [b, f]]);
+  expect(marque.faces[0]?.id).toBe(marque.faces[1]?.id);
+  expect(marque.aretes.some(x => x.cheminOccurrence?.[0] === a)).toBe(true);
+  expect(empreintePlanche(m)).toBe(empreinte);
+});
+
+it("témoin de livraison : 2 + 16 = 18 m³, un volume inconnu et un non classé à part", () => {
+  const face = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const f = Object.keys(face.racine.faces)[0]!;
+  const volume = pousserTirer(face, f, 2).modele;
+  const a = grouper(volume, Object.keys(volume.racine.faces), { nom: "Boîte", genre: "composant" });
+  let m = copier(a.modele, [a.occurrence], v3(5, 0, 0)).modele;
+  const b = Object.keys(m.racine.occurrences).find(id => id !== a.occurrence)!;
+  m = transformer(m, [b], echelle(v3(5, 0, 0), v3(2, 2, 2))).modele;
+  const ajouterFace = (m: Modele, x: number, nom: string) => {
+    const p = ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const id = Object.keys(p.racine.faces).find(id => !(id in m.racine.faces))!;
+    return grouper(p, [id], { nom });
+  };
+  const c = ajouterFace(m, 10, "Ouvert");
+  const nc = ajouterFace(c.modele, 15, "Non classé");
+  const d = temoin();
+  const classe = ecrireClassementMetre(nc.modele, { ...d,
+    categories: [{ ...d.categories[0]!, unite: "m³" }],
+    affectations: [a.occurrence, b, c.occurrence].map(id => ({ chemin: [id], categorieId: "cat-1" })),
+  })!;
+  const r = calculerMetreClasse(classe, tout);
+  if (!r.ok) throw Error(r.motif);
+  const l = r.lots[0]!.lignes[0]!;
+  expect(l.objets.find(o => o.chemin[0] === a.occurrence)?.quantite).toBe(2);
+  expect(l.objets.find(o => o.chemin[0] === b)?.quantite).toBe(16);
+  expect(l.objets.find(o => o.chemin[0] === c.occurrence)?.motif).toBe("non-solide");
+  expect(l.couverture).toEqual({ unite: "m³", quantite: "18", objets: 3, evalues: 2 });
+  expect(r.nonClasses.chemins).toEqual([[nc.occurrence]]);
 });
