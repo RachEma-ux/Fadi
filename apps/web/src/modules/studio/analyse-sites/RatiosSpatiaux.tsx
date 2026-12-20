@@ -225,14 +225,14 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
       {liaisons.sources.length === 0 && <p>{M.aucuneSource}</p>}
       <form onSubmit={calculer}>
         <label>{M.perimetre}
-          <select value={zone ? selectionZone : ""} onChange={event => choisirZone(event.target.value)}>
+          <select aria-label={M.perimetre} value={zone ? selectionZone : ""} onChange={event => choisirZone(event.target.value)}>
             <option value="">{T.choisirZone}</option>
             {zones.map(item => <option key={cleZone(item)} value={cleZone(item)}>{roles[item.role]}</option>)}
           </select>
         </label>
         {zone && <p><code translate="no">{zone.id} / {zone.revision}</code></p>}
         <label>{M.sourceRetenue}
-          <select value={source ? selectionSource : ""} onChange={event => {
+          <select aria-label={M.sourceRetenue} value={source ? selectionSource : ""} onChange={event => {
             choisirSource(event.target.value);
             choisirCouche("");
             definirCatalogue(null);
@@ -247,7 +247,7 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
           </select>
         </label>
         <label>{M.coucheQualifiee}
-          <select value={couche?.id ?? ""} disabled={couches.length === 0} onChange={event => choisirCouche(event.target.value)}>
+          <select aria-label={M.coucheQualifiee} value={couche?.id ?? ""} disabled={couches.length === 0} onChange={event => choisirCouche(event.target.value)}>
             <option value="">{M.choisirCouche}</option>
             {couches.map(item => <option key={item.id} value={item.id} translate="no">{item.titre} / {item.id}</option>)}
           </select>
