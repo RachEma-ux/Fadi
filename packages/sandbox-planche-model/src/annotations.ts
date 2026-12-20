@@ -431,6 +431,14 @@ export interface Niveau {
    * altitudes relatives au ±0,00), et altitude du niveau neuf plan qui s'y raccorde. Absente = niveau plan.
    */
   readonly arase?: AraseRelevee;
+  /**
+   * (LOD-0, Q15) Étage IFC d'origine d'un niveau importé : `globalId` de l'IfcBuildingStorey source, réutilisé à
+   * l'export (identité gardée par ID, jamais par nom ni par altitude). `hauteur` dit d'où vient la hauteur importée :
+   * « deduite » (écart jusqu'à l'étage suivant, un IfcBuildingStorey ne porte pas de hauteur) ou « non-evaluee »
+   * (dernier étage : la hauteur du document est une valeur de dessin, sans source). Absent = niveau créé dans la
+   * Planche ; `hauteur` absente = hauteur déclarée ou modifiée dans la Planche.
+   */
+  readonly ifc?: { readonly globalId: string; readonly hauteur?: "deduite" | "non-evaluee" };
 }
 
 /** Zone d'arase relevée : nom, source du relevé (texte libre, ex. « relevé du 12.11 »), points mesurés. */
