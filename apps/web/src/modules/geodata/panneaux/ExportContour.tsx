@@ -1,5 +1,5 @@
 import { memeComposition, type Composition } from "@parcours/geodata-model";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ErreurGeoData, type CarteRecue, type CoucheRecue, type Fond, type ZoneRecue } from "../client";
 import { verifierContour, INCOMPLET } from "../etat/verdict-contour";
 import { telecharger } from "../export-png";
@@ -12,29 +12,42 @@ const CONDITIONS = "Choisissez un fond neutre et une seule couche simple, opaque
 export function ExportContour({ composition, carte, zone, couches, fond }: {
   composition: Composition; carte: CarteRecue; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined;
 }) {
+  const [etat, setEtat] = useState<Etat>({ cas: "repos" });
   const visibles = carte.composition.couches.filter(c => c.visible);
   const k = visibles[0];
   const couche = k && couches.get(k.coucheId);
   const simple = carte.etat === "active" && carte.composition.fond === "neutre" && fond?.type === "neutre" &&
     visibles.length === 1 && k && k.filtre === null && k.opacite === 1 && k.style.mode === "simple" && !k.etiquettes && !k.regrouper;
+  const identique = memeComposition(carte.composition, composition);
+  const disponible = k && couche && carte.disponibilite[k.coucheId]?.etat === "disponible" && couche.version.id === k.versionId && !couche.raster;
+  const cle = zone && identique && simple && disponible
+    ? JSON.stringify([carte.id, carte.revision, zone.id, zone.revision, k, couche.version, fond]) : null;
+
+  // Le panneau survit au remplacement du sélecteur. Réagir à sa clé, pas au
+  // nettoyage des effets que le mode strict rejoue aussi au montage.
+  useLayoutEffect(() => {
+    setEtat(precedent => precedent.cas === "attente" ? { cas: "refus", motif: CHANGEMENT } : { cas: "repos" });
+  }, [cle]);
+
   return <section data-gd-contour className="gd-formulaire">
     <h3 className="gd-case"><IconeTabler nom="vector" />Contour de la zone</h3>
     {!zone ? <p>Dans Études, choisissez Filtrer par cette zone.</p>
-      : !memeComposition(carte.composition, composition) ? <p>{CHANGEMENT}</p>
+      : !identique ? <p>{CHANGEMENT}</p>
       : !simple ? <p>{CONDITIONS}</p>
-      : !couche || carte.disponibilite[k.coucheId]?.etat !== "disponible" || couche.version.id !== k.versionId || couche.raster ? <p>{SOURCE}</p>
-      : <ChoixContour carte={carte} zone={zone} couche={couche}
-          key={JSON.stringify([carte.id, carte.revision, zone.id, zone.revision, k, couche.version, fond])} />}
+      : !disponible ? <p>{SOURCE}</p>
+      : <ChoixContour key={cle} carte={carte} zone={zone} couche={couche} etat={etat} setEtat={setEtat} />}
   </section>;
 }
 
 type Etat = { cas: "repos" | "attente" | "succes" } | { cas: "refus"; motif: string };
 
-function ChoixContour({ carte, zone, couche }: { carte: CarteRecue; zone: ZoneRecue; couche: CoucheRecue }) {
+function ChoixContour({ carte, zone, couche, etat, setEtat }: {
+  carte: CarteRecue; zone: ZoneRecue; couche: CoucheRecue;
+  etat: Etat; setEtat: Dispatch<SetStateAction<Etat>>;
+}) {
   const [page, setPage] = useState(1);
   const [table, setTable] = useState<Awaited<ReturnType<typeof api.table>> | null>(null);
   const [code, setCode] = useState("");
-  const [etat, setEtat] = useState<Etat>({ cas: "repos" });
   const generation = useRef(0);
   // Fermeture, changement de révision ou remplacement de la source : invalider même si
   // le volet est rouvert avec les mêmes identifiants avant le retour du POST.
@@ -46,7 +59,7 @@ function ChoixContour({ carte, zone, couche }: { carte: CarteRecue; zone: ZoneRe
       .then(t => { if (actif) setTable(t); })
       .catch(() => { if (actif) setEtat({ cas: "refus", motif: SOURCE }); });
     return () => { actif = false; };
-  }, [couche.id, zone.id, page]);
+  }, [couche.id, zone.id, page, setEtat]);
 
   function choisir(valeur: string) {
     generation.current++;

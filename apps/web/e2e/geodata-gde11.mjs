@@ -110,25 +110,36 @@ try {
     for (const changement of ["objet","zone"]) {
       cas="attente";
       const interceptee = new Promise(resolve=>{ signaler = resolve; });
-      const reponse = page.waitForResponse(r=>r.url().endsWith("/exports"));
       const requete = page.waitForRequest(r=>r.url().endsWith("/exports"));
       await bouton.click();
       await requete;
       await interceptee;
       await bloc.getByRole("status").waitFor();
+      const motif = bloc.getByRole("alert").filter({hasText:fr?/La sélection a changé pendant la vérification/:/The selection changed during verification/});
       if (changement==="objet") {
         await choix.selectOption("");
-        await bloc.getByRole("alert").filter({hasText:fr?/changé/:/changed/}).waitFor();
+        await motif.waitFor();
         await choix.selectOption(objet.code);
       } else {
         revision++;
         await page.locator("#relire").click();
         await bloc.locator("select:enabled").filter({has:page.locator("option:checked[value='']")}).waitFor();
+        await motif.waitFor();
+        assert(await bouton.isDisabled());
       }
+      const reponse = page.waitForResponse(r=>r.url().endsWith("/exports"));
       retenir();
       await (await reponse).finished();
       await page.locator(`body[data-verdict="gdexp_${demandes.length}"]`).waitFor({state:"attached"});
       await sansFichier();
+      if (changement==="zone") {
+        assert(await motif.isVisible());
+        assert.equal(await choix.inputValue(),"");
+        assert(await bouton.isDisabled());
+        await choix.selectOption(objet.code);
+        await motif.waitFor({state:"hidden"});
+        assert(await bouton.isEnabled());
+      }
     }
     assert.equal(demandes.length,8);
     for(const d of demandes) assert.deepEqual(d,{carteId:carte.id,revisionAttendue:carte.revision,analyseIds:[],
