@@ -122,7 +122,19 @@ function signatureNatif(m: Modele, occurrence: Id, version: 1 | 2,
     visites.add(id);
     const c=m.definitions[id]?.contenu;
     if(!c)return null;
-    ajouter(JSON.stringify(trier(c)));
+    // Seule la visibilité des tracés libres directs est indicative. La signature
+    // conserve leurs arêtes, sommets, placement et toute la topologie des pièces.
+    const occurrences = Object.fromEntries(Object.entries(c.occurrences).map(([cle,o]) => {
+      const enfant = m.definitions[o.definition]?.contenu;
+      if (id === racine.definition && typeof o.masquee === "boolean" && enfant &&
+          Object.keys(enfant.aretes).length && !Object.keys(enfant.faces).length &&
+          !Object.keys(enfant.occurrences).length) {
+        const { masquee: _visibilite, ...trace } = o;
+        return [cle,trace];
+      }
+      return [cle,o];
+    }));
+    ajouter(JSON.stringify(trier({ ...c, occurrences })));
     const enfants=Object.values(c.occurrences).map(x=>x.definition).sort();
     pile.push(...enfants);
   }

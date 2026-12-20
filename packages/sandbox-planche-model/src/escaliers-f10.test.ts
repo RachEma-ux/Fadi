@@ -5,7 +5,7 @@ import { projeterEscalierF10 } from "./escaliers-f10.js";
 import type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 import { contexte, masquerEntites, boiteOccurrence, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
-import { modifierObjetEscalierV2, poserObjetEscalierV2 } from "./objet-escalier-v2.js";
+import { lireEscalierNatifParOccurrence, modifierObjetEscalierV2, poserObjetEscalierV2 } from "./objet-escalier-v2.js";
 import { v3 } from "./vecteur.js";
 
 function ok<T extends { ok: boolean }>(r: T): Extract<T,{ ok: true }> {
@@ -124,5 +124,40 @@ describe("F10 · Projections des occurrences natives", () => {
     const masque = masquerEntites(r.modele,[axe.id],{ dans: r.occurrence }).modele;
     expect(contexte(masque,r.occurrence).occurrences[axe.id]!.masquee).toBe(true);
     expect(projeterEscalierF10(masque,r.occurrence,"section")).toEqual(vue);
+  });
+
+  it("ignore uniquement la visibilité des axes libres en hélicoïdal V2", () => {
+    const { m, pose } = jeu(4.8);
+    const r = ok(poserObjetEscalierV2(m,{ ...base, type: "helicoidal", hauteurM: 4.8, contremarches: 24,
+      gironM: .32, rayonInterieurM: .35, sens: "droite", degagementEntreToursM: 2,
+      gardeCorps: { cote: "deux", hauteurM: 1 } },pose,2));
+    const vue = ok(projeterEscalierF10(r.modele,r.occurrence,"section"));
+    const axe = Object.values(contexte(r.modele,r.occurrence).occurrences).find(o => !vue.solides.includes(o.id))!;
+    const masque = masquerEntites(r.modele,[axe.id],{ dans: r.occurrence }).modele;
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(masque)))!;
+    expect(lireEscalierNatifParOccurrence(relu,r.occurrence)?.geometrie).toBe("intacte");
+    expect(projeterEscalierF10(relu,r.occurrence,"section")).toEqual(vue);
+    const cache = masquerEntites(relu,[vue.solides[0]!],{ dans: r.occurrence }).modele;
+    expect(projeterEscalierF10(cache,r.occurrence,"section").ok).toBe(false);
+    const json = JSON.parse(JSON.stringify(relu));
+    const c = json.definitions[axe.definition].contenu;
+    delete c.aretes[Object.keys(c.aretes)[0]!];
+    expect(lireEscalierNatifParOccurrence(json,r.occurrence)?.geometrie).toBe("modifiee");
+  });
+
+  it.each(["profondeur","plan","escalier"])("refuse la valeur relue invalide de %s", cle => {
+    const { m, pose } = jeu(3.2);
+    const r = ok(poserObjetEscalierV2(m,l,pose,2));
+    const json = JSON.parse(JSON.stringify(r.modele));
+    const plan = json.annotations.plansDeCoupe.section;
+    if (cle === "profondeur") plan.profondeur = 0;
+    else {
+      (cle === "plan" ? plan : json.racine.occurrences[r.occurrence]).balise = "b1";
+      json.annotations.balises = { b1: { id: "b1", nom: "B", visible: "false" } };
+    }
+    const relu = lireModelePlanche(json)!;
+    expect(projeterEscalierF10(relu,r.occurrence,"section")).toMatchObject({
+      ok: false, erreur: "non-evaluee", motif: expect.any(String),
+    });
   });
 });
