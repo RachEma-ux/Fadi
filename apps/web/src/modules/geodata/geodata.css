@@ -731,3 +731,14 @@
 .geodata-page .gd-course th,.geodata-page .gd-course td{padding:6px 3px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--gd-ligne)}
 .geodata-page .gd-course th{position:sticky;top:0;background:var(--gd-fond)}
 .geodata-page .gd-course th:first-child,.geodata-page .gd-course td:first-child{text-align:left}
+
+.geodata-page .gd-rapport{border-block:1px solid var(--gd-ligne);margin:12px 0;padding-bottom:6px;overflow-wrap:anywhere}
+.geodata-page .gd-rapport summary{padding:10px 0;color:var(--gd-accent);cursor:pointer;font-weight:600}
+.geodata-page .gd-rapport svg{vertical-align:-4px;margin-right:5px}
+.geodata-page .gd-rapport button:not(:disabled){background:var(--gd-accent);color:white}
+.geodata-page .gd-rapport [role=status]{background:var(--gd-fond);padding:10px;border-radius:6px}
+.geodata-page .gd-rapport article{padding:12px;margin-top:12px;border:1px solid var(--gd-ligne);border-radius:8px}
+.geodata-page .gd-rapport dl div{padding:7px 0;border-bottom:1px solid var(--gd-ligne)}
+.geodata-page .gd-rapport dd{margin:0;font-weight:600}
+.geodata-page .gd-rapport small{font-weight:normal}
+@media print{.geodata-page .gd-rapport{display:none}}
