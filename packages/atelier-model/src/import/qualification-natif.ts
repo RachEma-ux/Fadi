@@ -1,11 +1,7 @@
 import { importerModeleNatif, type JeuNatif } from "./natif.js";
 
-type Brut = Record<string, unknown>;
-export const lireObjetNatif = (v: unknown): Brut | null =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? v as Brut : null;
-export const lireIdentifiantNatif = (v: unknown): string | null =>
-  typeof v === "string" && v.length > 0 && v.trim() === v && !Object.hasOwn(Object.prototype, v) && v !== "prototype" ? v : null;
-export const lireNombreNatif = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) ? v : null;
+import { lireIdentifiantNatif, lireNombreNatif, lireObjetNatif } from "./qualification-champs.js";
+import { evaluerMursNatifs, lireLignesMursEtBaies, type RapportMursQualifies } from "./qualification-murs.js";
 
 type MotifNiveau = "source-absente-ou-contradictoire" | "listes-absentes" | "identifiant-invalide" | "identifiant-duplique"
   | "niveau-sans-correspondance" | "identifiant-du-plan-divergent" | "altitude-non-declaree" | "altitude-divergente";
@@ -23,7 +19,7 @@ export interface RapportNiveauxQualifies {
 type ImportNatif = ReturnType<typeof importerModeleNatif>;
 export type ImportNatifQualifie =
   | { etat: "refuse"; niveaux: RapportNiveauxQualifies }
-  | { etat: "importe"; niveaux: RapportNiveauxQualifies; import: ImportNatif };
+  | { etat: "importe"; niveaux: RapportNiveauxQualifies; murs: RapportMursQualifies; import: ImportNatif };
 
 /**
  * Point d'entrée opt-in de qualification. Les motifs sont agrégés, jamais les identités, cotes ou coordonnées.
@@ -70,6 +66,8 @@ export function importerModeleNatifQualifie(jeu: JeuNatif): ImportNatifQualifie 
     rapport.apparies++;
   }
   for (const id of Object.keys(plans)) if (!comptes.has(id)) ajouter("niveau-sans-correspondance");
-  return Object.keys(motifs).length > 0 ? { etat: "refuse", niveaux: rapport }
-    : { etat: "importe", niveaux: rapport, import: importerModeleNatif(jeu) };
+  if (Object.keys(motifs).length) return { etat: "refuse", niveaux: rapport };
+  const importe = importerModeleNatif(jeu);
+  const murs = evaluerMursNatifs(lireLignesMursEtBaies(jeu.domains), importe.modele);
+  return { etat: "importe", niveaux: rapport, murs: murs.rapport, import: importe };
 }

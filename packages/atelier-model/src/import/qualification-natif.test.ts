@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verifierModele } from "../archive.js";
+import { quantites } from "../quantites.js";
 import { exporterIfc, guidIfc } from "../echanges/ifc.js";
 import { convertirExempleP118 } from "../studio/exemples/p118.js";
 import { lireStep } from "../studio/import-ifc/step.js";
@@ -87,5 +88,51 @@ describe("Q01 · point d’entrée de qualification des niveaux natifs", () => {
     niveaux[0]!.id = "niveau-test";
     jeu.registry = { id: "autre-source" };
     expect(importerModeleNatifQualifie(jeu)).toMatchObject({ etat: "refuse", niveaux: { motifs: { "source-absente-ou-contradictoire": 1 } } });
+  });
+});
+
+describe("Q02 · propriétés déclarées des murs, sans promotion par la forme", () => {
+  it("rapproche 220 identités sans qualifier les 24 types et alignements absents sur P.118", () => {
+    expect(importerModeleNatifQualifie(chargerP118())).toMatchObject({ etat: "importe", murs: {
+      source: 220, identites: 220, axes: 220, epaisseurs: 220, hauteurs: 220, alignements: 196,
+      natures: 196, geometries: 196, motifs: { "alignement-NE": 24, "nature-NE": 24 },
+    } });
+  });
+
+  it("retrouve le mur au même niveau et la même épaisseur dans l’IFC ; mesure l’axe hors vide", () => {
+    const jeu = synthetique(0);
+    const plan = (jeu.domains.floorDesign as { levels: Record<string, Record<string, unknown>> }).levels["niveau-test"]!;
+    const mur = { id: "mur-test", kind: "wall", type: "mur", lineRef: "axe", a: [0, 0], b: [5, 0], height: 3, thickness: 0.2 };
+    plan["walls"] = [mur];
+    const resultat = importerModeleNatifQualifie(jeu);
+    expect(resultat).toMatchObject({ etat: "importe", murs: { source: 1, geometries: 1, natures: 1, motifs: {} } });
+    if (resultat.etat !== "importe") return;
+    const modele = resultat.import.modele;
+    const relu = verifierModele(JSON.parse(JSON.stringify(modele)));
+    expect(relu.ok).toBe(true);
+    if (!relu.ok) return;
+    const murs = quantites(relu.modele).niveaux[0]?.murs;
+    expect(murs).toMatchObject({ nombre: 1, longueurAxe: 5, surfaceAxeHauteur: 15 });
+    const { entites } = lireStep(exporterIfc(relu.modele, options).contenu);
+    const m = [...entites.values()].filter((e) => e.type === "IFCWALL");
+    expect(m.length).toBe(1);
+    const id = m[0]?.attrs[0];
+    expect(id?.t === "str" && id.v === guidIfc(`${options.projet.id}|mur-test`)).toBe(true);
+    const e = [...entites.values()].find((v) => v.type === "IFCBUILDINGSTOREY");
+    const lien = [...entites.values()].find((v) => v.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
+    const objets = lien?.attrs[4], parent = lien?.attrs[5];
+    expect(parent?.t === "ref" && parent.n === e?.n
+      && objets?.t === "list" && objets.v.some((v) => v.t === "ref" && v.n === m[0]?.n)).toBe(true);
+    const corps = [...entites.values()].find((v) => v.type === "IFCRECTANGLEPROFILEDEF");
+    expect(corps?.attrs[3]).toEqual({ t: "num", v: 5 });
+    expect(corps?.attrs[4]).toEqual({ t: "num", v: 0.2 });
+    const extrusion = [...entites.values()].find((v) => v.type === "IFCEXTRUDEDAREASOLID");
+    expect(extrusion?.attrs[3]).toEqual({ t: "num", v: 3 });
+
+    plan["walls"] = [{ ...mur, thickness: undefined }, { ...mur, id: "lookalike", kind: "solid" }];
+    const incomplet = importerModeleNatifQualifie(jeu);
+    expect(incomplet).toMatchObject({ etat: "importe", murs: { source: 2, identites: 1,
+      epaisseurs: 0, geometries: 0, motifs: { "epaisseur-NE": 2, "identite-NE": 1 } } });
+    expect(importerModeleNatif(jeu).modele.objets["mur-test"]?.classe).toBe("mur");
   });
 });
