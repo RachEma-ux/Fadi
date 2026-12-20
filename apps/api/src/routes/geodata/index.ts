@@ -10,6 +10,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
 import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
+import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { champsRouter } from "./champs.js";
@@ -62,6 +63,7 @@ geodataRouter.use(fournisseursRouter);
 // Champs environnementaux versionnés et récits analytiques (SU-6b) : lecture seule, niveau E0–E3 déduit.
 geodataRouter.use(champsRouter);
 geodataRouter.use(territoiresRouter);
+geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(cartesRouter);

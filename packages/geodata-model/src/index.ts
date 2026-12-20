@@ -15,6 +15,7 @@ export * from "./fournisseurs.js";
 export * from "./limites.js";
 export * from "./decoupage.js";
 export * from "./niveaux.js";
+export * from "./blocs.js";
 export * from "./dimensions.js";
 export * from "./etiquettes.js";
 export * from "./territoires.js";

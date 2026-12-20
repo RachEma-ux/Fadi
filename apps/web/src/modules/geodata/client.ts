@@ -6,7 +6,7 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
-import type { FiltresSelectionSource, ReferenceSelectionSource } from "@parcours/geodata-model";
+import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -335,6 +335,13 @@ export interface SelectionSourceRecue {
 }
 export type FiltresSourceEnvoyes = Partial<FiltresSelectionSource>;
 
+export type BlocRecu = RevisionBloc & { readonly emprise: readonly [number, number, number, number] };
+export interface ReponseBlocs {
+  quartier: ReferenceObjetBloc | null;
+  blocs: BlocRecu[];
+  motif: "quartier_parent_absent" | "quartier_parent_non_qualifie" | "source_retiree" | "blocs_non_definis" | null;
+}
+
 function parametresSelectionSource(filtres: FiltresSourceEnvoyes): string {
   const p = new URLSearchParams();
   for (const champ of ["familles", "natures", "fournisseurs"] as const) {
@@ -352,6 +359,11 @@ export const api = {
   referentielsSource: (signal?: AbortSignal) => appeler<ReponseRegroupements<{ referentiels: ReferentielLogiqueRegroupe[] }>>("/registre/referentiels", signal ? { signal } : {}),
   selectionSource: (filtres: FiltresSourceEnvoyes = {}, signal?: AbortSignal) =>
     appeler<ReponseRegroupements<SelectionSourceRecue>>(`/registre/selection${parametresSelectionSource(filtres)}`, signal ? { signal } : {}),
+  /** D-GD-60 : lecture des Blocs du quartier dans la version explicitement sélectionnée. */
+  blocs: (quartier: ReferenceObjetBloc) => {
+    const { coucheId, code, versionId } = quartier;
+    return appeler<ReponseBlocs>(`/source/blocs?${new URLSearchParams({ coucheId, code, versionId })}`);
+  },
   /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
   fournisseurs: (pays: string | null, code: string | null, rang: number | null) => {
     const params = new URLSearchParams();
