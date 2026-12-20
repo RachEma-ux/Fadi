@@ -47,7 +47,7 @@ describe("Bloc Données retenues", () => {
     ["indisponible", "Ressource indisponible", "Resource unavailable"],
     ["obsolete", "Version obsolète", "Outdated version"],
     ["revoquee", "Accès révoqué", "Access revoked"],
-    [null, "État non renseigné", "Status not provided"],
+    [null, "État non qualifié", "Status not qualified"],
   ] as const)("traduit le statut de retenue %s", (etat, francais, anglais) => {
     const statut = rendre([{ ...publiee, etat }]).match(/<p class="gd-source-retenue-etat"><strong>([^<]+)<\/strong>/)?.[1] ?? "";
     expect(statut).toBe(francais);
@@ -64,9 +64,11 @@ describe("Bloc Données retenues", () => {
     expect(html).toMatch(/aria-labelledby="([^\s"]+) ([^\s"]+)"[^>]*data-gd-source-retirer/);
     expect(html).toContain(">Retirer</span><svg");
     for (const valeur of [publiee.titre, publiee.fournisseur, publiee.version, publiee.dateLecture, publiee.territoire,
-      publiee.periode, publiee.nature, publiee.resolution, publiee.droits, publiee.limites]) {
+      publiee.periode, publiee.nature, publiee.resolution, publiee.limites]) {
       expect(html).toContain(`translate="no">${valeur}<`);
     }
+    // Les droits par usage sont des libellés de l'interface : traduisibles.
+    expect(html).toContain(`<dd>${publiee.droits}</dd>`);
     expect(html).not.toContain("<a ");
   });
 
@@ -82,12 +84,13 @@ describe("Bloc Données retenues", () => {
     expect(html).toContain("Aucune version publiée sur le territoire de test.");
     expect(html).toContain("Version obsolète");
     expect(html).toContain("Accès révoqué");
-    expect(html).toContain("État non renseigné");
+    expect(html).toContain("État non qualifié");
     expect(html).toContain("Le motif n’est pas renseigné.");
     expect(html).toContain(">Donnée retenue</span>");
     expect(html).not.toContain("Retrouver la fiche");
-    expect(html).not.toContain("Résolution effective");
-    expect(html).not.toContain("Droits par usage");
+    // Les informations absentes restent visibles, déclarées « non évaluée ».
+    expect(html).toContain("Résolution effective");
+    expect(html).toContain("<dd>non évaluée</dd>");
     expect(html).not.toContain("V2");
   });
 });

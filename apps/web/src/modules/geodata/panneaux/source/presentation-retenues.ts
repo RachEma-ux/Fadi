@@ -13,12 +13,15 @@ export function couchesRetenuesPourPresentation<Couche extends CoucheReluePourPr
   couchesRelues: readonly Couche[],
   mode: ModePresentation,
 ): Couche[] {
+  // Une relecture refusée l'emporte : un couple relu à la fois publié et retiré (ou refusé) n'est pas présenté.
   const disponibles = new Map<string, Couche>();
+  const refusees = new Set<string>();
   for (const couche of couchesRelues) {
     const { id, etat, droits } = couche.version;
-    if (etat !== "publiee" || !verifierUsage(droits, "consultation").ok) continue;
-    if (mode === "carte" && !verifierUsage(droits, "tuiles").ok) continue;
-    disponibles.set(cleCoucheRetenue(couche.id, id), couche);
+    const cle = cleCoucheRetenue(couche.id, id);
+    const refus = etat !== "publiee" || !verifierUsage(droits, "consultation").ok || (mode === "carte" && !verifierUsage(droits, "tuiles").ok);
+    if (refus) { refusees.add(cle); disponibles.delete(cle); continue; }
+    if (!refusees.has(cle) && !disponibles.has(cle)) disponibles.set(cle, couche);
   }
 
   const couches: Couche[] = [];

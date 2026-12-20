@@ -17,6 +17,7 @@
  *
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
+import { definitionsNativesMurs } from "./provenance-mur.js";
 import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
@@ -90,6 +91,8 @@ interface Accumulateur {
   faces: number;
   nombreFaces: number;
   volume: number | null;
+  orientationIncoherente?: boolean;
+  relationCoquesNonQualifiee?: boolean;
   min: Vec3 | null;
   max: Vec3 | null;
 }
@@ -135,16 +138,60 @@ function facesFermees(c: Contexte): boolean {
   return true;
 }
 
-/** Volume signé des faces d'un contexte fermé, dans le repère `W`. */
-function volumeFaces(c: Contexte, W: Matrice4): number {
+/** Coques connexes par arêtes ; chaque arête sépare deux faces qui la parcourent en sens opposés. */
+function coquesOrientees(c: Contexte): Face[][] | null {
+  const usages = new Map<string, { face: Id; depart: Id; arrivee: Id; ferme: boolean }>();
+  const voisins = new Map<Id, Id[]>();
+  for (const f of Object.values(c.faces)) {
+    const lesVoisins: Id[] = [];
+    voisins.set(f.id, lesVoisins);
+    for (const b of [f.exterieur, ...f.trous]) {
+      if (b.length < 3) return null;
+      // Le trou retranche son aire : sa frontière induite a le sens inverse
+      // de l'extérieur, indépendamment de l'orientation du stockage natif.
+      const inverser = b !== f.exterieur && dot(newell(b.map(id => c.sommets[id]!.position)), f.normale) > 0;
+      for (let i = 0; i < b.length; i++) {
+        const a = b[i]!, z = b[(i + 1) % b.length]!;
+        const [depart, arrivee] = inverser ? [z, a] : [a, z];
+        if (depart === arrivee) return null;
+        const cle = cleArete(depart, arrivee), usage = usages.get(cle);
+        if (!usage) usages.set(cle, { face: f.id, depart, arrivee, ferme: false });
+        else {
+          if (usage.ferme || usage.face === f.id || usage.depart !== arrivee || usage.arrivee !== depart) return null;
+          usage.ferme = true;
+          lesVoisins.push(usage.face);
+          voisins.get(usage.face)!.push(f.id);
+        }
+      }
+    }
+  }
+  for (const u of usages.values()) if (!u.ferme) return null;
+  const vus = new Set<Id>(), coques: Face[][] = [];
+  for (const id of voisins.keys()) {
+    if (vus.has(id)) continue;
+    const faces: Face[] = [], pile = [id];
+    vus.add(id);
+    while (pile.length) {
+      const f = pile.pop()!;
+      faces.push(c.faces[f]!);
+      for (const v of voisins.get(f)!) if (!vus.has(v)) {
+        vus.add(v);
+        pile.push(v);
+      }
+    }
+    coques.push(faces);
+  }
+  return coques;
+}
+
+/** Volume signé ; un repère commun de coque élimine l'effet d'une grande translation géographique. */
+function volumeFacesSigne(c: Contexte, W: Matrice4, faces: readonly Face[]): number {
   let v = 0;
   let origine: Vec3 | undefined;
-  for (const f of Object.values(c.faces)) {
+  for (const f of faces) {
     const p = positionsFace(c, f);
     const premier = p.exterieur[0];
     if (!premier) continue;
-    // Pour cette enveloppe fermée, la même origine locale sert à toutes les faces.
-    // Les termes ne dépendent plus d’une très grande translation géographique.
     origine ??= premier;
     const n = normaleBoucle(p.exterieur, W);
     const ln = len(n);
@@ -153,7 +200,29 @@ function volumeFaces(c: Contexte, W: Matrice4): number {
     const aire = ln / 2 - p.trous.reduce((s, t) => s + aireBoucle(t, W), 0);
     v += (dot(u, ecartMonde(W, sub(premier, origine))) * aire) / 3;
   }
-  return Math.abs(v);
+  return v;
+}
+
+/** Le métré historique reste inchangé. */
+function volumeFaces(c: Contexte, W: Matrice4): number {
+  return Math.abs(volumeFacesSigne(c, W, Object.values(c.faces)));
+}
+
+/** Preuve conservatrice : des enveloppes séparées sur un axe commun excluent intersection, contact et cavité. */
+function coquesSeparees(c: Contexte, coques: readonly (readonly Face[])[]): boolean {
+  if (coques.length < 2) return true;
+  const bornes = coques.map(faces => {
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const f of faces) for (const b of [f.exterieur, ...f.trous]) for (const id of b) {
+      const { x, y, z } = c.sommets[id]!.position;
+      [x, y, z].forEach((v, i) => { min[i] = Math.min(min[i]!, v); max[i] = Math.max(max[i]!, v); });
+    }
+    return { min, max };
+  });
+  return [0, 1, 2].some(i => {
+    const rangees = [...bornes].sort((a, b) => a.min[i]! - b.min[i]!);
+    return rangees.every((v, k) => k === 0 || rangees[k - 1]!.max[i]! < v.min[i]!);
+  });
 }
 
 /** Ajoute à `a` une arête, une face (choisies une à une dans un contexte). */
@@ -179,7 +248,7 @@ function ajouterFace(a: Accumulateur, c: Contexte, f: Face, W: Matrice4): void {
 }
 
 /** Une unité par arête, face et boucle, puis une par sommet de chaque boucle (trous inclus). */
-function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre): boolean {
+function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: BudgetMetre, classer = false): boolean {
   let present = false;
   let faces = false;
   for (const id in c.aretes) {
@@ -200,7 +269,27 @@ function mesurerGeometrie(c: Contexte, W: Matrice4, a: Accumulateur, budget?: Bu
     faces = true;
   }
   // Fermeture et volume ne repassent que sur les arêtes et les boucles déjà comptées, sans expansion.
-  if (a.volume !== null && faces) a.volume = facesFermees(c) ? a.volume + volumeFaces(c, W) : null;
+  if (a.volume !== null && faces) {
+    if (!facesFermees(c)) a.volume = null;
+    else if (classer) {
+      const coques = coquesOrientees(c);
+      if (!coques) {
+        a.volume = null;
+        a.orientationIncoherente = true;
+      } else {
+        const volumes = coques.map(faces => volumeFacesSigne(c, W, faces));
+        if (volumes.some(v => !Number.isFinite(v) || v === 0)) {
+          a.volume = null;
+          a.orientationIncoherente = true;
+        } else if (volumes.some(v => Math.sign(v) !== Math.sign(volumes[0]!)) || !coquesSeparees(c, coques)) {
+          // Pas de somme des valeurs absolues et pas d'annulation forcée : une cavité ou une
+          // autre relation entre enveloppes demanderait une preuve supplémentaire.
+          a.volume = null;
+          a.relationCoquesNonQualifiee = true;
+        } else a.volume += Math.abs(volumes.reduce((total, v) => total + v, 0));
+      }
+    } else a.volume += volumeFaces(c, W);
+  }
   return present;
 }
 
@@ -228,6 +317,8 @@ function fusionner(a: Accumulateur, b: Accumulateur): void {
   a.faces += b.faces;
   a.nombreFaces += b.nombreFaces;
   a.volume = a.volume === null || b.volume === null ? null : a.volume + b.volume;
+  if (b.orientationIncoherente) a.orientationIncoherente = true;
+  if (b.relationCoquesNonQualifiee) a.relationCoquesNonQualifiee = true;
   if (b.min) etendre(a, b.min);
   if (b.max) etendre(a, b.max);
 }
@@ -473,4 +564,144 @@ export function surfacesMetreesParBalise(m: Modele, balises: ReadonlySet<Id>): R
     return true;
   }
   return lire(m.racine, IDENTITE, undefined, 0) ? resultat : null;
+}
+
+/** Occurrence réelle, avec le chemin complet plutôt que l'identité d'une définition partagée. */
+export interface MesureOccurrenceClassee extends GrandeursMetre {
+  readonly chemin: readonly Id[];
+  readonly nom: string;
+  readonly balise?: Id;
+  readonly matiere?: Id;
+  readonly genreMetier?: string;
+  readonly aAretes: boolean;
+  readonly surfaceMurNonQualifiee: boolean;
+  readonly orientationIncoherente: boolean;
+  readonly relationCoquesNonQualifiee: boolean;
+}
+export type InventaireOccurrencesMetrees =
+  | { readonly ok: true; readonly objets: readonly MesureOccurrenceClassee[]; readonly geometrieNue: boolean }
+  | { readonly ok: false; readonly motif: MotifMetreBorne };
+
+type MatiereMetree = { readonly id: Id } | "absente-ou-mixte" | undefined;
+const joindreMatieres = (a: MatiereMetree, b: MatiereMetree): MatiereMetree =>
+  a === undefined ? b : b === undefined ? a :
+    a === "absente-ou-mixte" || b === "absente-ou-mixte" || a.id !== b.id ? "absente-ou-mixte" : a;
+
+/** Nouveau lecteur, sans modifier le métré historique : une visite, mêmes trous et mêmes transformations monde. */
+export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): InventaireOccurrencesMetrees {
+  const budget: BudgetMetre = { unites: 0 };
+  const objets: MesureOccurrenceClassee[] = [];
+  const chemin = portee.portee === "selection" ? (portee.chemin ?? []) : [];
+  const ouvert = contexteEtHeritage(m, chemin);
+  const monde = matriceChemin(m, chemin);
+  if (!ouvert || !monde) return { ok: true, objets, geometrieNue: false };
+  const ids = portee.portee === "selection" ? new Set(portee.ids) : null;
+  const genres = new Map<Id, string | null>();
+  const genre = (nom: string, objetsNat: Readonly<Record<Id, { readonly occurrence: Id }>> | undefined): void => {
+    for (const o of Object.values(objetsNat ?? {})) {
+      engager(budget, 1);
+      const precedent = genres.get(o.occurrence);
+      genres.set(o.occurrence, precedent === undefined || precedent === nom ? nom : null);
+    }
+  };
+
+  const murs = new Set<Id>();
+  const definitionsMurs = new Set<Id>();
+  const estMur = (o: Contexte["occurrences"][Id]) => murs.has(o.id) || definitionsMurs.has(o.definition) || m.definitions[o.definition]?.provenanceMetre === "mur";
+  // Copie d'un mur entier (revues Codex #835) : le genre « mur » ne se déduit que pour une occurrence dont la définition
+  // est celle d'un mur posé encore présent, où qu'il soit rangé (parent entier attesté). Il ne s'infère jamais d'un
+  // enfant de provenance mur : une couche détachée, même rangée dans une autre, n'est pas un mur entier. Cette preuve
+  // est indépendante de `dansMur` (provenance héritée, qui protège les surfaces) : une copie entière rangée sous une
+  // couche détachée reste un mur ; les affectations concurrentes parent/enfant relèvent de la garde du classement.
+  const definitionsMursEntiers = new Set<Id>();
+  const estMurEntier = (definition: Id): boolean => definitionsMursEntiers.has(definition);
+  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
+    if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
+    const acc = vide();
+    engager(budget, 1);
+    let aAretes = Object.keys(c.aretes).length > 0;
+    mesurerGeometrie(c, W, acc, budget, true);
+    let surfaceMurNonQualifiee = dansMur;
+    let mm: MatiereMetree;
+    for (const f of Object.values(c.faces)) {
+      const a = f.materiauRecto ?? matiere;
+      const b = f.materiauVerso ?? matiere;
+      mm = joindreMatieres(mm, a && (b === undefined || a === b) ? { id: a } : "absente-ou-mixte");
+    }
+    // Une géométrie filaire n'autorise pas à déduire une matière de face.
+    if (aAretes && acc.nombreFaces === 0) mm = "absente-ou-mixte";
+    for (const o of Object.values(c.occurrences)) {
+      const enfant = occurrence(o, W, prefixe, matiere, balise, dansMur);
+      if (!enfant) continue;
+      fusionner(acc, enfant.acc);
+      aAretes ||= enfant.aAretes;
+      surfaceMurNonQualifiee ||= enfant.surfaceMurNonQualifiee;
+      mm = joindreMatieres(mm, enfant.mm);
+    }
+    return { acc, aAretes, mm, surfaceMurNonQualifiee };
+  }
+  function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
+    engager(budget, 1);
+    if (!Object.hasOwn(m.definitions, o.definition)) return null;
+    const d = m.definitions[o.definition]!;
+    const p = [...parent, o.id];
+    const b = o.balise ?? balise;
+    const s = parcourir(d.contenu, composer(W, o.transformation), p, o.materiau ?? matiere, b, dansMur || estMur(o));
+    const v = ligne(d.id, d.genre, o.nom ?? d.nom, [o.id], 1, s.acc);
+    // Genres métiers attestés dans le modèle natif, jamais déduits d'un nom ou d'une classe IFC.
+    // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur
+    // (hors couches d'un mur déjà traversé) porte le genre « mur » (revue Codex #835).
+    const g = genres.get(o.id) ?? (estMurEntier(o.definition) ? "mur" : undefined);
+    objets.push({
+      chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
+      volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
+      surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, orientationIncoherente: !!s.acc.orientationIncoherente,
+      relationCoquesNonQualifiee: !!s.acc.relationCoquesNonQualifiee,
+      ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),
+      ...(s.mm && s.mm !== "absente-ou-mixte" && Object.hasOwn(m.annotations?.materiaux ?? {}, s.mm.id) ? { matiere: s.mm.id } : {}),
+      ...(g ? { genreMetier: g } : {}),
+    });
+    return s;
+  }
+  try {
+    genre("mur", m.annotations?.murs);
+    const annotes = new Set<Id>();
+    for (const mur of Object.values(m.annotations?.murs ?? {})) {
+      murs.add(mur.occurrence);
+      annotes.add(mur.occurrence);
+    }
+    // Murs posés rangés dans des groupes : un seul passage sur les occurrences de tous les contextes (budget débité
+    // par occurrence), sans croiser contextes et murs annotés (revue Codex C #835, coût).
+    if (annotes.size) for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) {
+      const occurrences = Object.values(c.occurrences);
+      engager(budget, 1 + occurrences.length);
+      for (const o of occurrences) if (annotes.has(o.id)) definitionsMursEntiers.add(o.definition);
+    }
+    for (const id of definitionsNativesMurs(m, n => engager(budget, n))) definitionsMurs.add(id);
+    let parent = m.racine;
+    let sousMur = false;
+    for (const id of chemin) {
+      const o = parent.occurrences[id]!;
+      sousMur ||= estMur(o);
+      parent = m.definitions[o.definition]!.contenu;
+    }
+    genre("dalle", m.annotations?.dalles);
+    genre("toiture", m.annotations?.toitures);
+    genre("escalier", m.annotations?.escaliers);
+    genre("escalier", m.annotations?.escaliersV2);
+    genre("garde-corps", m.annotations?.gardeCorps);
+    genre("rampe", m.annotations?.rampes);
+    genre("menuiserie", m.annotations?.menuiseriesGenerees);
+    for (const o of Object.values(ouvert.contenu.occurrences)) {
+      engager(budget, 1);
+      if (!ids || ids.has(o.id)) occurrence(o, monde, chemin, ouvert.materiau, ouvert.balise, sousMur);
+    }
+    const geometrieNue = [ouvert.contenu.aretes, ouvert.contenu.faces].some(
+      table => ids !== null ? Object.keys(table).some(id => ids.has(id)) : Object.keys(table).length > 0,
+    );
+    return { ok: true, objets, geometrieNue };
+  } catch (e) {
+    if (e !== EPUISE && e !== PROFOND) throw e;
+    return { ok: false, motif: e === EPUISE ? "budget_metres_depasse" : "profondeur_metres_depassee" };
+  }
 }

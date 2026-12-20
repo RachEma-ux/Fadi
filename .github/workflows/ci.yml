@@ -747,6 +747,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/atelier-noyau-ascenseur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette LOD-5 des observations BCF 2.1 — provenance Fadi séparée, rattachement seulement avec révision prouvée (apps/web/e2e/atelier-bcf-lod5.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/atelier-bcf-lod5.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions, variantes et publications du lot 7 (apps/web/e2e/atelier-versions.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -800,6 +805,13 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-contexte node apps/web/e2e/geodata-source-contexte.mjs 2>&1 | tee -a e2e.log
+      # SRC-5b : données retenues de Source sur la vraie API (base jetable) : retenir, relire, Tableau, Carte, retrait, aucune
+      # autre écriture ni sortie. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — données retenues et présentation de Source (apps/web/e2e/geodata-source-retenues.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
@@ -980,7 +992,7 @@ jobs:
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
-          OUT=atelier-captures/studio-pub node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/studio-pub NODE_OPTIONS=--import=tsx node apps/web/e2e/studio-pub.mjs 2>&1 | tee -a e2e.log
       # Lot REND : graphismes (splines, hachures, symboles), repères et système de projet, provenance des sources, moteurs
       # de rendu qualifiés (règle des accélérations), mesures S1–S7 dans Chromium.
       - name: Lot REND — graphismes, repères, provenance des sources, moteurs qualifiés, mesures (apps/web/e2e/studio-rend.mjs)
@@ -1109,6 +1121,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-chiffrage node apps/web/e2e/planche-chiffrage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du métré classé de la Planche (F11.4) — panneau, commande et CSV, FR/EN
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-metre-classe node apps/web/e2e/planche-metre-classe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du raccord métré classé → chiffrage (F11.4) — calcul natif du modèle (tsx)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage-classe NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-chiffrage-classe.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
