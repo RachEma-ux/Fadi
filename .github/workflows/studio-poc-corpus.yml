@@ -24,7 +24,9 @@ permissions:
 jobs:
   poc:
     name: POC G2 sur les corpus S1–S7 — rapport daté
-    runs-on: ubuntu-latest
+    # Passage hebdomadaire ou à la demande, ni prioritaire ni bloquant : runner auto-hébergé lourd quand CI_RUNNER est
+    # posée. Le passage au push de main reste chez GitHub (la veille attend tous les workflows push avant de fusionner).
+    runs-on: ${{ github.event_name != 'push' && vars.CI_RUNNER && 'fadi-lourd' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
