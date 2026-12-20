@@ -57,7 +57,7 @@ const LANGUES = [
   {
     langue: "fr", titre: "Visite virtuelle", guidee: "Guidée", avancer: "Avancer",
     inaccessible: "La destination est inaccessible.", pause: "Mettre en pause", reprendre: "Reprendre",
-    preparer: "Préparer un parcours", nom: "Nom du parcours", ajouter: "Ajouter le local", etapes: "Étapes du parcours",
+    preparer: "Préparer un parcours", nomParcours: "Nom du parcours", ajouter: "Ajouter le local", etapes: "Étapes du parcours",
     monter: "Monter cette étape", descendre: "Descendre cette étape", retirer: "Retirer cette étape",
     previsualiser: "Prévisualiser", revenir: "Retour à la préparation", suivant: "Étape suivante du parcours",
     precedent: "Étape précédente du parcours", enregistrer: "Enregistrer", enregistre: "Parcours enregistré.",
@@ -66,7 +66,7 @@ const LANGUES = [
   {
     langue: "en", titre: "Virtual tour", guidee: "Guided", avancer: "Move forward",
     inaccessible: "The destination cannot be reached.", pause: "Pause", reprendre: "Resume",
-    preparer: "Prepare a route", nom: "Route name", ajouter: "Add room", etapes: "Route stops",
+    preparer: "Prepare a route", nomParcours: "Route name", ajouter: "Add room", etapes: "Route stops",
     monter: "Move this stop up", descendre: "Move this stop down", retirer: "Remove this stop",
     previsualiser: "Preview", revenir: "Back to editing", suivant: "Next stop",
     precedent: "Previous stop", enregistrer: "Save", enregistre: "Route saved.",
@@ -251,7 +251,7 @@ async function recette(browser, profil) {
     const bouton = (name) => designer.getByRole("button", { name, exact: true });
     const rangees = designer.getByRole("list", { name: profil.etapes }).getByRole("listitem");
     const noms = () => rangees.locator("strong").allTextContents();
-    const nom = designer.getByRole("textbox", { name: profil.nom });
+    const nom = designer.getByRole("textbox", { name: profil.nomParcours });
     const niveaux = designer.locator("select").nth(0);
     const locaux = designer.locator("select").nth(1);
     const ajouter = async (niveau, idLocal) => {
@@ -338,7 +338,8 @@ async function recette(browser, profil) {
     await visite.waitFor({ state: "detached" });
     await page.reload();
     await vue.locator("canvas").waitFor();
-    await ouvrirDessin();
+    await page.waitForFunction((ids) => ids.every((id) => window.fadiPlanche?.modele().annotations?.locaux?.[id]),
+      [dessin.depart, dessin.arrivee, dessin.isole, dessin.galerie]);
     await ouvrir();
     await visite.getByRole("button", { name: profil.preparer, exact: true }).click();
     await nom.waitFor();
