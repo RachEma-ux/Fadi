@@ -882,6 +882,7 @@ function objetsEntierementDans(etat: ModeleAtelier, niveauId: string | null, ded
       case "fenetre":
       case "ouverture":
       case "bloc-occurrence":
+      case "noyau:ascenseur": // Liens sans géométrie sélectionnable au plan.
         continue;
       default:
         pts = o.params.contour;

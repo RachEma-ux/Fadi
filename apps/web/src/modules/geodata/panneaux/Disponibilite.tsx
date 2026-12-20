@@ -107,7 +107,8 @@ export function Disponibilite({ lecture, onEmprises, visible, domaine, famille, 
   const celluleComplete = choisie && choisie.matrice === matrice && resultats.some((c) => c.code === choisie?.code)
     ? cellules.get(choisie.code) ?? null : null;
   // Axes croisés : la fiche d'une cellule mixte n'ouvre que les références retenues ; les autres restent comptées.
-  const cellule = celluleComplete && restreindreCellule(celluleComplete, restriction);
+  // Mémorisée : une nouvelle cellule à chaque rendu relancerait l'effet des emprises sans fin (P1 Codex, #823).
+  const cellule = useMemo(() => celluleComplete && restreindreCellule(celluleComplete, restriction), [celluleComplete, restriction]);
   const horsSelection = celluleComplete && cellule ? celluleComplete.entrees.length - cellule.entrees.length : 0;
 
   // Les objets de la matrice changent avec le territoire. Un ancien aperçu ne peut donc
