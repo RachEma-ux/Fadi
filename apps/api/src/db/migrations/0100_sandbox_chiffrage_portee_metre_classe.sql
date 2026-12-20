@@ -1,4 +1,4 @@
--- À numéroter par Claude avant placement dans apps/api/src/db/migrations.
+-- F11.4 métré classé (Dot, #825 7882964280) : quatrième portée des estimatifs, numérotée 0100 à l'intégration.
 -- Extension de contrôle seulement : pas de DEFAULT, réécriture ou modification des déclencheurs 0065.
 ALTER TABLE sandbox_chiffrage_estimatifs
   ADD CONSTRAINT sandbox_chiffrage_estimatifs_portee_classe_ck

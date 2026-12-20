@@ -1098,6 +1098,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-chiffrage node apps/web/e2e/planche-chiffrage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du métré classé de la Planche (F11.4) — panneau, commande et CSV, FR/EN
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-metre-classe node apps/web/e2e/planche-metre-classe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du raccord métré classé → chiffrage (F11.4) — calcul natif du modèle (tsx)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-chiffrage-classe NODE_OPTIONS=--import=tsx node apps/web/e2e/planche-chiffrage-classe.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
