@@ -492,3 +492,29 @@ it.each(["unique", "décalée"] as const)("F11.4-R5 : couche %s et plateau histo
     }
   }
 });
+
+it("F11.4-R5 : le bilan ne chiffre que le plateau natif dans une catégorie mixte", () => {
+  function plateau(m: Modele, x: number) {
+    const face = ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    return grouper(face, Object.keys(face.racine.faces), { nom: "Plateau" });
+  }
+  const historique = plateau(modeleVide(), 0);
+  const ancien = ancienR3(historique.modele);
+  const natif = plateau(ancien, 3);
+  const classe = classerPourChiffrage(natif.modele, [natif.occurrence], "m²");
+  const d = classe.annotations!.classementMetre!;
+  const mixte = ecrireClassementMetre(classe, { ...d, affectations: [
+    ...d.affectations, { chemin: [historique.occurrence], categorieId: "temoin" },
+  ] })!;
+  const relu = lireModelePlanche(JSON.parse(JSON.stringify(mixte)))!;
+  const bilan = calculerMetreClasse(relu, { portee: "tout" });
+  if (!bilan.ok) throw Error(bilan.motif);
+  expect(bilan.lots[0]!.sousTotaux).toEqual([{ unite: "m²", quantite: "1", objets: 2, evalues: 1 }]);
+  expect(devisDuTemoin(relu, "m²")).toMatchObject({ total: "10", evalues: 1, postes: [
+    { quantite: "1", montant: "10" },
+    { quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"] },
+  ] });
+  const enveloppe = grouper(natif.modele, [historique.occurrence]);
+  expect(devisDuTemoin(classerPourChiffrage(enveloppe.modele, [enveloppe.occurrence], "m²"), "m²").postes[0])
+    .toMatchObject({ quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"] });
+});
