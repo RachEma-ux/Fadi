@@ -682,3 +682,17 @@
 .geodata-page .gd-commandes-globe{display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 20px);position:absolute;left:10px;bottom:calc(var(--gd-barre-bas,0px) + 32px);z-index:3}
 
 .geodata-page .gd-attribution-source{position:absolute;bottom:6px;left:88px;max-width:50%;margin:0;padding:2px 4px;background:var(--surface);z-index:3;font-size:.75rem}
+
+/* Styles et légende par couche */
+.geodata-page .gd-choix-style{position:relative;display:flex}
+.geodata-page .gd-choix-style select{appearance:none;width:100%;padding-right:32px}
+.geodata-page .gd-choix-style svg{position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none}
+.geodata-page .gd-action-style{display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.geodata-page .gd-palette-couche{display:grid;justify-items:start;gap:6px;margin:10px 0;font-size:13px}
+.geodata-page .gd-nuancier{display:flex;gap:3px;flex-wrap:wrap}
+.geodata-page .gd-nuancier button{display:grid;place-items:center;min-width:30px;min-height:32px;padding:3px}
+.geodata-page .gd-nuancier button[aria-pressed=true]{outline:2px solid var(--gd-encre);outline-offset:0}
+.geodata-page .gd-nuancier span{display:block;width:20px;height:20px;border-radius:4px;border:1px solid #577079}
+.geodata-page .gd-legende:focus{outline:2px solid var(--gd-encre);outline-offset:-2px}
+.geodata-page .gd-legende{overflow-wrap:anywhere}
+.geodata-page .gd-pastille svg{display:block;width:100%;height:100%}

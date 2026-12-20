@@ -1,4 +1,12 @@
 {
+"Annuler le choix": "Cancel selection",
+"Palette appliquée à la carte": "Palette applied to the map",
+"Palette indisponible. Aucune couleur reçue.": "Palette unavailable. No colours received.",
+"Choisir dans Colorgram": "Choose in Colorgram",
+"Voir la légende": "View legend",
+"Retour à la couche": "Back to layer",
+"Légende non évaluée pour cette version.": "Legend not assessed for this version.",
+"Export interrompu. La légende d’une couche visible est indisponible.": "Export stopped. A visible layer’s legend is unavailable.",
 "Objets de volume nul, non imprimables": "Zero-volume objects, unsuitable for printing",
 "STL refusé : le périmètre contient un objet de volume nul.": "STL refused: the scope contains a zero-volume object.",
 "STL refusé : après arrondi, au moins un triangle s’écrase. Réduisez le dénominateur de l’échelle 1:N.": "STL refused: rounding collapses at least one triangle. Lower the denominator of the 1:N scale.",

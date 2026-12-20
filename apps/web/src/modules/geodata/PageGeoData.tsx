@@ -15,10 +15,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { Link, useLocation } from "react-router-dom";
 import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse, contoursPerimetres, geojsonSite } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
-import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, entreesCategories, entreesRaster, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
+import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
+import { legendesEffectives } from "./etat/legende-effective";
 import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
 import { useColorgram } from "./panneaux/colorgram/useColorgram";
 import type { Mood, PaletteV1 } from "@parcours/geodata-model";
@@ -93,9 +94,13 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
 } = {}) {
   const [colorgramOuvert, setColorgramOuvert] = useState(false);
   const roueColorgram = useRef<HTMLButtonElement>(null);
+  const originePalette = useRef<string | null>(null);
   function fermerColorgram() {
     setColorgramOuvert(false);
-    roueColorgram.current?.focus();
+    const id = originePalette.current;
+    originePalette.current = null;
+    if (id) montrerCouche(id, "palette");
+    else roueColorgram.current?.focus();
   }
   const racine = useRef<HTMLDivElement>(null);
   // Onglets de GeoData (D-GD-37) : une adresse par onglet (/geodata, /geodata/chiffres-cles…) ; la carte reste montée
@@ -448,6 +453,10 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     }
     return m;
   }, [colorations, couchesConnues, valeurs, selection]);
+  const legendesCarte = useMemo(
+    () => legendesEffectives(compositionAffichee, legendesLues, categories, couchesConnues),
+    [compositionAffichee, legendesLues, categories, couchesConnues],
+  );
   const couleursIndicateur = useMemo(() => new Map([...colorations].map(([id, c]) => [id, c.couleurs])), [colorations]);
   // Chemin venu du découpage en base (étapes sans coucheId) : il ne s'applique qu'aux couches dont la version forme ce
   // découpage — jamais à une couche d'un autre pays ou d'une autre source aux codes semblables. Chemin lu dans les couches
@@ -1046,6 +1055,18 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   };
   /** Barre du bas (D-GD-52) : carte seule (panneaux et recherche fermés), panneau Couches ouvert ou refermé. */
   const afficherCarteSeule = () => { panneaux(carteSeule); basculerRecherche(false); setColorgramOuvert(false); };
+  function montrerCouche(id: string, cible: "legende" | "couches" | "palette") {
+    const ongletCible = cible === "legende" ? "legende" : "couches";
+    ouvrirOnglet(ongletCible);
+    requestAnimationFrame(() => {
+      const cle = CSS.escape(id);
+      const selecteur = cible === "legende" ? `[data-gd-legende-couche="${cle}"]`
+        : cible === "palette" ? `[data-gd-couche-active="${cle}"] [data-gd-ouvrir-palette]`
+        : `[data-gd-voir-legende="${cle}"]`;
+      const element = racine.current?.querySelector<HTMLElement>(selecteur);
+      (element ?? racine.current?.querySelector<HTMLElement>(`#gd-onglet-${ongletCible}`))?.focus();
+    });
+  }
   function basculerColorgram() {
     if (colorgramOuvert) {
       fermerColorgram();
@@ -1205,17 +1226,22 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const composer = async (m: MoteurCarte, r: ExportRecu) => {
     const complet = await m.attendreChargement(10_000);
     if (!complet) throw new Error("Toutes les tuiles ne sont pas chargées : export interrompu pour ne pas produire une image incomplète. Réessayez.");
-    const legendes = [...compositionAffichee.couches].reverse().filter((k) => k.visible).map((k) => {
+    const legendes = legendesCarte.map((k) => {
       const c = couchesConnues.get(k.coucheId);
       // Valeurs de l'indicateur actif affichées sur la couche (D-GD-32) : la légende exportée nomme ce que sont ces nombres.
       const i = valeursAffichees.has(k.coucheId) ? indicateursParCouche.get(k.coucheId) : undefined;
       const titre = `${c?.titre ?? k.coucheId}${i ? ` — valeurs affichées : ${i.titre} (${i.unite})${i.periode ? `, ${i.periode}` : ""}` : ""}`;
       // Couche colorée selon l'indicateur actif (D-GD-55) : la légende exportée décrit ces classes, pas le style enregistré.
-      const col = colorations.get(k.coucheId);
-      if (col) return { titre: `${c?.titre ?? k.coucheId} — ${col.indicateur.titre}${col.indicateur.unite ? ` (${col.indicateur.unite})` : ""}`, entrees: col.entrees };
-      if (k.style.mode === "simple") return { titre, entrees: null, couleur: k.style.couleur };
-      if (k.style.mode === "categories") return { titre, entrees: entreesCategories(categories.get(k.coucheId) ?? []), sansEffectif: true };
-      if (k.style.mode === "raster") return { titre: `${c?.titre ?? k.coucheId}${c?.raster ? ` — ${c.raster.grandeur}${c.raster.unite ? ` (${c.raster.unite})` : ""}` : ""}`, entrees: c?.raster ? entreesRaster(c.raster) : null, sansEffectif: true };
+      if (k.mode === "indicateur") {
+        const { indicateur } = k.coloration;
+        return { titre: `${c?.titre ?? k.coucheId} — ${indicateur.titre}${indicateur.unite ? ` (${indicateur.unite})` : ""}`, entrees: k.entrees };
+      }
+      if (k.mode === "simple") return { titre, entrees: null, couleur: k.couleur };
+      if (k.mode === "version-indisponible" || (k.mode === "categories" && !k.entrees) || (k.mode === "raster" && !k.raster)) {
+        throw new Error("Export interrompu. La légende d’une couche visible est indisponible.");
+      }
+      if (k.mode === "categories") return { titre, entrees: k.entrees, sansEffectif: true };
+      if (k.mode === "raster" && k.raster) return { titre: `${c?.titre ?? k.coucheId} — ${k.raster.grandeur}${k.raster.unite ? ` (${k.raster.unite})` : ""}`, entrees: k.entrees, sansEffectif: true };
       // Ancien style thématique (avant D-GD-32) : plus rendu, la couche est en couleur unie par défaut.
       return { titre, entrees: null, couleur: "#2b8cbe" };
     });
@@ -1471,11 +1497,14 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
               {onglet === "catalogue" && <PanneauCatalogue rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseDe(c.emprise?.coordinates); if (e && !composition.couches.length) moteur.current?.allerA({ emprise: e }); }} />}
-              {onglet === "couches" && <PanneauCouches rangement={rangementCatalogue} composition={composition} couches={couchesConnues} disponibilite={disponibilite} etats={etatsCouches} refusees={avisCouches} nombres={nombresVus} indicateurs={indicateursParCouche} masques={indicateursMasques} onAfficherIndicateur={afficherIndicateur} colorationsCoupees={colorationsCoupees} onColorerIndicateur={colorerIndicateur}
+              {onglet === "couches" && <PanneauCouches
+                palette={sessionColorgram?.applied.colors ?? []}
+                onPalette={id => { originePalette.current = id; if (!colorgramOuvert) basculerColorgram(); }}
+                onLegende={id => montrerCouche(id, "legende")} rangement={rangementCatalogue} composition={composition} couches={couchesConnues} disponibilite={disponibilite} etats={etatsCouches} refusees={avisCouches} nombres={nombresVus} indicateurs={indicateursParCouche} masques={indicateursMasques} onAfficherIndicateur={afficherIndicateur} colorationsCoupees={colorationsCoupees} onColorerIndicateur={colorerIndicateur}
                 onVisibilite={(id) => setComposition((c) => basculerVisibilite(c, id))} onOpacite={(id, o) => setComposition((c) => definirOpacite(c, id, o))}
                 onEtiquettes={(id) => setComposition((c) => basculerEtiquettes(c, id))} onRegrouper={(id) => setComposition((c) => basculerRegroupement(c, id))}
                 onDeplacer={(id, s) => setComposition((c) => deplacerCouche(c, id, s))} onRetirer={(id) => setComposition((c) => retirerCouche(c, id))} onStyle={changerStyle} onTable={setCoucheTable} />}
-              {onglet === "legende" && <PanneauLegende composition={composition} couches={couchesConnues} categories={categories} colorations={legendesLues} />}
+              {onglet === "legende" && <PanneauLegende legendes={legendesCarte} couches={couchesConnues} onRetour={id => montrerCouche(id, "couches")} />}
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={zoomCarte.toFixed(2)}>
