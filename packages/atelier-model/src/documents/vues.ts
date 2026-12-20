@@ -8,6 +8,7 @@
  * et même empreinte (reproductibilité). Rien n'est inventé : une hauteur absente ne produit aucun volume, un sens
  * d'ouverture de porte non renseigné est dessiné selon la convention de l'Atelier et signalé ; renseigné, il est suivi (D-037).
  */
+import { sansPreuvesTremie } from "../preuves-tremie.js";
 import { pointsPolyligne, aireNette, centroide, facesMur, hoteOuverture, longueurAxeMur, normalise, perp, pointsArc, pointsEllipse, pointsSpline, sub, type Vec } from "../geometrie.js";
 import type { Definition, ModeleAtelier, Niveau, Occurrence, OccurrenceQuelconque } from "../modele.js";
 import { niveauxOrdonnes } from "../modele.js";
@@ -817,7 +818,10 @@ export function empreinteVue(etat: ModeleAtelier, params: ParamsVue, objets: rea
   const set = new Set(objets);
   return empreinteDe({
     params,
-    objets: objets.map((id) => etat.objets[id] ?? etat.definitions[id] ?? null),
+    objets: objets.map((id) => {
+      const o = etat.objets[id];
+      return o ? sansPreuvesTremie(o) : etat.definitions[id] ?? null;
+    }),
     references: Object.values(etat.references).filter((r) => set.has(r.proprietaireId)).sort((a, b) => (a.id < b.id ? -1 : 1)),
     niveaux: niveauxOrdonnes(etat).map((n) => [n.id, n.nom, n.elevation, n.hauteur]),
     calques: Object.values(etat.calques).map((k) => (k.gele ? [k.id, k.visible, "gele"] : [k.id, k.visible])).sort(),

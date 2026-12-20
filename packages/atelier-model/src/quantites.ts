@@ -8,6 +8,7 @@ import { aire, aireNette, distance, intersectionSegments, longueurAxeMur, pointD
 import type { ModeleAtelier } from "./modele.js";
 import { niveauxOrdonnes, objetsDeClasse } from "./modele.js";
 import { espacesTraversant, etendueEspace, niveauxTraverses, type EspaceTraversant } from "./espaces-volume.js";
+import { preuvePourContour } from "./preuves-tremie.js";
 import { empreinteDe } from "./documents/empreinte.js";
 import { TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, TOLERANCE_REDUCTEUR } from "./unites.js";
 
@@ -71,8 +72,9 @@ export interface DetailTrousDalle {
     empreinteContour: string;
     aireProjetee: number | null;
     anomalies: AnomalieTrouDalle[];
-    /** LOD-4 ne qualifie aucune fonction sans preuve persistante. */
-    fonction: null;
+    /** Aucune qualification sans provenance native unique et contour valide. */
+    fonction: "tremie-escalier" | null;
+    escalierRetire?: true;
   }[];
 }
 
@@ -97,7 +99,7 @@ function contourSimple(poly: readonly Vec[], segments: Cote[]): boolean {
   return segments.every((c, i) => segments.every((d, j) => j <= i + 1 || (i === 0 && j === segments.length - 1) || !cotesEnContact(c, d)));
 }
 
-/** Détail de lecture en plan : aucune qualification d’usage, aucune réparation, aucun impact sur le net historique. */
+/** Détail de lecture en plan : aucune réparation, aucun impact sur le net historique. */
 export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
   return niveauxOrdonnes(etat).flatMap((niveau) => objetsDeClasse(etat, "dalle", niveau.id).sort(parId).flatMap((dalle) => {
     const { contour, trous } = dalle.params;
@@ -126,9 +128,14 @@ export function detailsTrousDalles(etat: ModeleAtelier): DetailTrousDalle[] {
         }
       }
     }
-    const details = candidats.map(({ trou, anomalies }, i) => ({
-      rang: i + 1, empreinteContour: empreinteDe(trou), aireProjetee: anomalies.length ? null : aire(trou), anomalies, fonction: null,
-    }));
+    const details = candidats.map(({ trou, anomalies }, i): DetailTrousDalle["trous"][number] => {
+      const preuve = anomalies.length ? undefined : preuvePourContour(dalle, trou);
+      return {
+        rang: i + 1, empreinteContour: empreinteDe(trou), aireProjetee: anomalies.length ? null : aire(trou), anomalies,
+        fonction: preuve ? "tremie-escalier" : null,
+        ...(preuve && (preuve.escalierRetire || etat.objets[preuve.escalierId]?.classe !== "escalier") ? { escalierRetire: true as const } : {}),
+      };
+    });
     const decompositionValide = details.every((d) => !d.anomalies.length);
     return [{
       dalleId: dalle.id,

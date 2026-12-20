@@ -6,6 +6,7 @@
  */
 import { intersectionSegments, normalise, perp, pointDansPolygone, sub, type Vec } from "../geometrie.js";
 import type { ModeleAtelier, Occurrence, OccurrenceQuelconque } from "../modele.js";
+import { creerPreuveTremie } from "../preuves-tremie.js";
 import { pt, type Point2 } from "../unites.js";
 import { effetsVides, ErreurCommande, lire, type ResultatCommande } from "./base.js";
 
@@ -46,6 +47,11 @@ export function tremieEscalier(etat: ModeleAtelier, p: Brut): ResultatCommande {
   const effets = effetsVides();
   effets.modifies.push(dalleId);
   if (d.niveauId) effets.niveauxTouches.push(d.niveauId);
-  const dalle = { ...d, params: { ...d.params, trous: [...d.params.trous, trou] } } as OccurrenceQuelconque;
+  // L’ancienne commande perce toujours la dalle si ses conditions géométriques sont remplies.
+  // Elle ne qualifie le trou que si le niveau haut est déclaré et correspond à la dalle.
+  const preuve = !e.params.referencePlanSeulement && d.niveauId !== null && e.params.niveauArriveeId === d.niveauId
+    ? { preuvesTremies: [...(d.params.preuvesTremies ?? []), creerPreuveTremie(d, id, trou)] }
+    : {};
+  const dalle = { ...d, params: { ...d.params, trous: [...d.params.trous, trou], ...preuve } } as OccurrenceQuelconque;
   return { etat: { ...etat, objets: { ...etat.objets, [dalleId]: dalle } }, effets };
 }

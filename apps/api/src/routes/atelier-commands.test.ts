@@ -45,6 +45,36 @@ const niveau = { type: "niveau.creer", params: { id: "rdc", nom: "RDC", elevatio
 const mur = (id: string, dx = 4) => ({ type: "mur.tracer", params: { id, niveauId: "rdc", a: pt(0, 0), b: pt(dx, 0), epaisseur: m(0.2), hauteur: m(3.2) } });
 
 describe("POST /projects/:id/atelier/commands", () => {
+  it("persiste la provenance d’une trémie native et restaure son état par annulation", async () => {
+    const client = await registerAndLogin("tremie-lod4b@example.com");
+    const pid = await projetVide(client);
+    const url = `/projects/${pid}/atelier`;
+    const charger = async () => {
+      const r = await client.get(`${url}/model`);
+      expect(r.status).toBe(200);
+      return r.body.modele.objets["d"].params;
+    };
+    expect((await client.post(`${url}/commands`).send(enveloppe("tremie-1", 0, [
+      niveau,
+      { type: "niveau.creer", params: { id: "haut", nom: "Étage", elevation: 3.2, hauteur: 3.2 } },
+      { type: "dalle.creer", params: { id: "d", niveauId: "haut", contour: [pt(0,0),pt(8,0),pt(8,9),pt(0,9)], epaisseur: m(.2) } },
+      { type: "escalier.creer", params: { id: "e", niveauId: "rdc", niveauDepartId: "rdc", niveauArriveeId: "haut",
+        a: pt(1,1), b: pt(5,1), largeur: m(1), hauteurAFranchir: m(3.2) } },
+      { type: "escalier.tremie", params: { id: "e", dalleId: "d" } },
+    ]))).status).toBe(200);
+    const initial = await charger();
+    expect(initial.trous).toHaveLength(1);
+    expect(initial.preuvesTremies).toMatchObject([{ origine: "escalier.tremie", dalleId: "d", escalierId: "e" }]);
+    expect((await client.post(`${url}/commands`).send(enveloppe("tremie-2", 1, [
+      { type: "objet.supprimer", params: { id: "e" } },
+    ]))).status).toBe(200);
+    const retire = await charger();
+    expect(retire.trous).toEqual(initial.trous);
+    expect(retire.preuvesTremies).toEqual([{ ...initial.preuvesTremies[0], escalierRetire: true }]);
+    expect((await client.post(`${url}/commands/annuler`).send({ requestId: "tremie-undo", baseRevision: 2 })).status).toBe(200);
+    expect(await charger()).toEqual(initial);
+  });
+
   it("valide un lot, avance la révision, journalise, et rejoue une requête répétée sans réappliquer (T06)", async () => {
     const client = await registerAndLogin("cmd@example.com");
     const pid = await projetVide(client);
