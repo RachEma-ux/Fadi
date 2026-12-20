@@ -95,7 +95,10 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
 
 const ID_COLORGRAM = "gd-colorgram";
 
-export function PageGeoData({ colorgram: colorgramInjecte }: {
+export function PageGeoData({ colorgram: colorgramInjecte, fabrication, soleil }: {
+  soleil?: import("./etat/ensoleillement").SoleilSite;
+  /** Bilan facultatif lié à la révision de carte contrôlée par l’hôte. */
+  fabrication?: import("./etat/fabrication").BilanFabrication;
   /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
   colorgram?: Omit<ColorgramProps<Mood>, "onClose">;
 } = {}) {
@@ -780,13 +783,23 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
     catch (e) { setValeurPoint({ titre, etat: "erreur", erreur: message(e) }); }
   }
 
+  const demandeFiche = useRef(0);
   async function ouvrirFiche(coucheId: string, code: string) {
     setVolet("fiche");
     setConsigneEcartee(true);
     if (estTelephone()) setPanneauOuvert(false);
     setFicheEtat({ chargement: true, erreur: null });
-    try { setFiche(await api.fiche(coucheId, code)); setFicheEtat({ chargement: false, erreur: null }); }
-    catch (e) { setFiche(null); setFicheEtat({ chargement: false, erreur: message(e) }); }
+    const demande = ++demandeFiche.current;
+    try {
+      const lue = await api.fiche(coucheId, code);
+      if (demande !== demandeFiche.current) return;
+      setFiche(lue);
+      setFicheEtat({ chargement: false, erreur: null, lecture: new Date().toISOString() });
+    } catch (e) {
+      if (demande !== demandeFiche.current) return;
+      setFiche(null);
+      setFicheEtat({ chargement: false, erreur: message(e) });
+    }
   }
 
   async function ouvrirCarte(id: string, silencieux = false) {
@@ -1522,7 +1535,11 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
   const ficheUnite = zoneCarte && ficheSource && zoneCarte.coucheId === ficheSource.couche.id && zoneCarte.code === ficheSource.code ? ficheSource : null;
 
   // Fiche d'information : un seul élément, rendu à l'identique dans le panneau latéral et dans l'onglet « Fiche d'information ».
-  const ficheObjet = <FicheObjet indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />;
+  const zoneRapport = selection ?? entite;
+  const versionRapport = fiche ? (catalogue?.find(c => c.id === fiche.couche.id) ?? couchesConnues.get(fiche.couche.id))?.version : null;
+  const ficheCourante = !!fiche && zoneRapport?.code === fiche.code && zoneRapport.coucheId === fiche.couche.id
+    && (!versionRapport || (versionRapport.id === fiche.couche.version.id && versionRapport.empreinte === fiche.couche.version.empreinte));
+  const ficheObjet = <FicheObjet lecture={ficheEtat.lecture} courante={ficheCourante} indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />;
 
   return (
     <div ref={racine} className="geodata-page" style={{ height: `calc(100dvh - ${hauteurHaut}px)` }} onKeyDown={clavier} data-geodata-page data-gd-valeurs-affichees={[...valeursAffichees.keys()].join(" ")} data-gd-selection={entite ? `${entite.rang}:${entite.code}` : ""} data-gd-onglet-actif={ongletPage} data-gd-etats-couches={[...etatsCouches].map(([k, v]) => `${k}:${v}`).join(" ")}>
@@ -1734,8 +1751,8 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
               }}
               onAffichage={surAffichageSite} onGarde={surGardeSite} onAnnonce={setAnnonce} />}
             {volet === "champs" && <PanneauChamps onAfficher={surAffichageChamp} onVue={surVueRecit} />}
-            {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
-            {volet === "export" && <Export key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
+            {volet === "site" && <VoletSite soleil={soleil} site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
+            {volet === "export" && <Export fabrication={fabrication} affichee={compositionAffichee} key={`${carte?.id}:${carte?.revision}:${etat.etat}`}
               composition={composition} zone={zoneActive} carte={carte} fond={fondTrouve} couches={couchesConnues} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>
         )}

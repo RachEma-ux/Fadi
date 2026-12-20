@@ -12,6 +12,8 @@ import { DiagrammeEtude } from "./DiagrammeEtude";
 import { ExportContour } from "./ExportContour";
 import { PlanZone } from "./PlanZone";
 import { TamponPonctuel } from "./TamponPonctuel";
+import { Fabrication } from "./Fabrication";
+import { bilanCourant, type BilanFabrication } from "../etat/fabrication";
 import { EchangeVectoriel, SourcesCarte, SourcesExportees } from "./QualificationSorties";
 import { IconeTabler } from "./IconeTabler";
 import { VueEnregistree } from "./VueEnregistree";
@@ -360,14 +362,14 @@ function RapportVue({ imp }: { imp: ImportRecu }) {
   );
 }
 
-export function Export(p: { composition: Composition; zone: ZoneRecue | null; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
+export function Export(p: { composition: Composition; zone: ZoneRecue | null; fabrication: BilanFabrication | undefined; affichee: CarteRecue["composition"]; couches: ReadonlyMap<string, CoucheRecue>; fond: Fond | undefined; carte: CarteRecue | null; enregistree: boolean; analyses: string[]; onExporter(analyseIds: string[]): Promise<ExportRecu> }) {
   const [resultat, setResultat] = useState<ExportRecu | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [inclure, setInclure] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const bouton = useRef<HTMLButtonElement>(null);
-  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><EchangeVectoriel /></>;
-  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><EchangeVectoriel /></>;
+  if (!p.carte) return <><p className="gd-etat">Enregistrez d'abord la carte : l'export porte sur une composition enregistrée et figée.</p><Fabrication bilan={null} /><EchangeVectoriel /></>;
+  if (!p.enregistree) return <><p className="gd-etat">Des modifications ne sont pas enregistrées : enregistrez-les pour exporter exactement ce que vous voyez.</p><Fabrication bilan={null} /><EchangeVectoriel /></>;
   return (
     <div data-gd-export>
       <p>Image PNG de la carte (légende, échelle, attributions) et fiche de sources HTML. Les droits de chaque couche et du fond sont vérifiés par le serveur avant tout export.</p>
@@ -394,6 +396,7 @@ export function Export(p: { composition: Composition; zone: ZoneRecue | null; co
         </div>
       )}
       <ExportContour composition={p.composition} carte={p.carte} zone={p.zone} couches={p.couches} fond={p.fond} />
+      <Fabrication bilan={bilanCourant(p.fabrication, p.carte, p.affichee, p.enregistree)} />
       <EchangeVectoriel />
     </div>
   );

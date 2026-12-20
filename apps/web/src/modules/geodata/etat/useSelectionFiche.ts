@@ -16,7 +16,7 @@ export function useSelectionFiche() {
   const [entite, setEntite] = useState<{ rang: RangAdministratif; code: string; nom: string; coucheId?: string } | null>(null);
   const [entiteContour, setEntiteContour] = useState<unknown | null>(null);
   const [fiche, setFiche] = useState<FicheRecue | null>(null);
-  const [ficheEtat, setFicheEtat] = useState<{ chargement: boolean; erreur: string | null }>({ chargement: false, erreur: null });
+  const [ficheEtat, setFicheEtat] = useState<{ chargement: boolean; erreur: string | null; lecture?: string }>({ chargement: false, erreur: null });
   const [coucheTable, setCoucheTable] = useState<string | null>(null);
   return { valeurPoint, setValeurPoint, selection, setSelection, entite, setEntite, entiteContour, setEntiteContour, fiche, setFiche, ficheEtat, setFicheEtat, coucheTable, setCoucheTable };
 }
