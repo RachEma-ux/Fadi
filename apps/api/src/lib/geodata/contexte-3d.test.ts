@@ -6,10 +6,11 @@ import type { Executeur } from "./terrain/services.js";
 const profil = vi.hoisted(() => vi.fn());
 vi.mock("./terrain/services.js", () => ({ profilTerrain: profil, ServiceRefuse: class extends Error {} }));
 
-const droits = lireDroits({ consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise" });
+const bruts = { consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise", tuiles: "autorise" };
+const droits = lireDroits(bruts);
 const archive = "a".repeat(64);
-const preuve = { pieces: { version: { empreinte: archive } }, fichier: "donnees/test.geojson", archive,
-  attribution: "Témoin", licence: "Test", droits };
+const preuve = { pieces: { version: { empreinte: archive, droits: bruts } }, fichier: "donnees/test.geojson", archive,
+  attribution: "Témoin", licence: "Test", droits, droits_releve: bruts, droits_mesure: droits };
 const terrain = { versionId: "mnt", empreinte: "b".repeat(64) };
 const geo = (lon: number, lat: number) => ({ repere: "geographic" as const, lon, lat });
 function demande(): DemandePlacement {
@@ -64,7 +65,7 @@ describe("G10 · ancre de contexte sur repère contrôlé", () => {
     }
   });
   it("bloque fiche divergente, ambiguïté, droit inconnu et retrait en cours", async () => {
-    for (const rows of [[], [preuve, preuve], [{ ...preuve, droits: {} }], [{ ...preuve, pieces: { version: { empreinte: "autre" } } }]]) {
+    for (const rows of [[], [preuve, preuve], [{ ...preuve, droits: {} }], [{ ...preuve, pieces: { version: { empreinte: "autre", droits: bruts } } }]]) {
       const { lire, query } = banc();
       query.mockResolvedValue({ rows });
       expect((await lire()).valeur).toBeNull();
@@ -125,7 +126,7 @@ it("épingle les deux lectures, la position et le reçu avant tout await", async
 it("refuse une fiche provisoire ou illisible même pour une version publiée", async () => {
   for (const qualification of [{ etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" }, "qualifiee"]) {
     const { lire, query } = banc();
-    query.mockResolvedValue({ rows: [{ ...preuve, pieces: { version: { empreinte: archive, qualification } } }] });
+    query.mockResolvedValue({ rows: [{ ...preuve, pieces: { version: { empreinte: archive, droits: bruts, qualification } } }] });
     expect((await lire()).valeur).toBeNull();
     expect(profil).not.toHaveBeenCalled();
   }
@@ -142,5 +143,26 @@ it("refuse des tags inversés ou des cibles sans relevé indépendant", async ()
     changer(d);
     expect((await lire()).valeur).toBeNull();
     expect(query).not.toHaveBeenCalled();
+  }
+});
+
+it("G10-d · accepte les droits publiés complétés par inconnu hors des usages nécessaires", async () => {
+  expect(droits.export).toBe("inconnu");
+  const { lire, query } = banc();
+  expect((await lire()).valeur?.z).toBe(0);
+  query.mockResolvedValue({ rows: [{ ...preuve, droits: { ...droits, export: "refuse" } }] });
+  expect((await lire()).valeur?.z).toBe(0);
+});
+
+it.each(["consultation", "stockage", "calcul", "commercial"])("G10-d · exige %s dans chacune des quatre preuves", async usage => {
+  const incomplet = { ...bruts, [usage]: "inconnu" };
+  for (const manque of [
+    { pieces: { version: { empreinte: archive, droits: incomplet } } },
+    { droits: incomplet }, { droits_releve: incomplet }, { droits_mesure: incomplet },
+  ]) {
+    const { lire, query } = banc();
+    query.mockResolvedValue({ rows: [{ ...preuve, ...manque }] });
+    expect((await lire()).valeur).toBeNull();
+    expect(profil).not.toHaveBeenCalled();
   }
 });

@@ -36,8 +36,11 @@ export interface DemandePlacement {
 const bloquer = (motif: string) => ({ etat: "blocage qualifié", valeur: null, motif } as const);
 const texte = (s: string) => typeof s === "string" && s.trim().length > 0;
 const sha = (s: string) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
-const permis = (d: DroitsVersion) => d.consultation === "autorise" && d.stockage === "autorise"
-  && d.calcul === "autorise" && d.commercial === "autorise";
+const usages = ["consultation", "stockage", "calcul", "commercial"] as const;
+function permis(...declarations: unknown[]) {
+  const droits = declarations.map(lireDroits);
+  return usages.every(usage => droits.every(d => d[usage] === "autorise"));
+}
 
 function controler({ objet, terrain, repere: r }: DemandePlacement) {
   if (!r || r.axes !== "lon-lat" || r.unite !== "m" || !texte(r.systemeVertical) || !Number.isFinite(r.zero)
@@ -77,9 +80,16 @@ function controler({ objet, terrain, repere: r }: DemandePlacement) {
 }
 
 /** Une fiche et son fichier primaire, actifs et intègres, pour la même édition publique. */
-async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: DemandePlacement["repere"]) {
-  const { rows } = await ex.query<{ pieces: EmpreintesFiche & { version: { qualification?: unknown } }; fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion }>(`
-    SELECT fiche AS pieces, d.chemin AS fichier, d.empreinte AS archive, v.licence, v.attribution, v.droits
+async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: DemandePlacement["repere"], terrainId: string) {
+  // Le rôle « reference » décrit un dossier. Seule une édition qualifiée du même
+  // contenu rattache ces mesures à un producteur distinct de l’objet et du MNT.
+  const { rows } = await ex.query<{
+    pieces: EmpreintesFiche & { version: { qualification?: unknown; droits?: unknown } };
+    fichier: string; archive: string; licence: string; attribution: string; droits: DroitsVersion;
+    droits_releve: unknown; droits_mesure: unknown;
+  }>(`
+    SELECT fiche AS pieces, d.chemin AS fichier, d.empreinte AS archive, v.licence, v.attribution, v.droits,
+      releve->'droits' AS droits_releve, mesure.droits AS droits_mesure
     FROM geodata_sources s JOIN geodata_versions v ON v.source_id = s.id
     JOIN geodata_couches c ON c.version_id = v.id JOIN geodata_objets g ON g.couche_id = c.id
     JOIN geodata_fichiers f ON f.source_cle = s.cle AND f.role = 'fiche' AND f.empreinte = $4
@@ -87,11 +97,25 @@ async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: Deman
       AND d.empreinte = v.controles->'empreinte'->>'calculee'
     JOIN geodata_fichiers t ON t.chemin = $9 AND t.empreinte = $10 AND t.role = 'reference'
       AND t.retire_le IS NULL AND encode(sha256(t.contenu),'hex') = t.empreinte
+    JOIN geodata_terrain_versions mnt ON mnt.id = $12
+    JOIN geodata_sources origine ON origine.cle = t.source_cle AND origine.espace_id IS NULL
+      AND origine.cle <> s.cle AND origine.cle <> mnt.cle AND origine.cle ~ '[^[:space:]]'
+    JOIN geodata_versions mesure ON mesure.source_id = origine.id AND mesure.espace_id IS NULL
+      AND mesure.etat = 'publiee' AND mesure.retiree_le IS NULL AND NOT mesure.synthetique
+      AND mesure.qualification = 'qualifiee' AND mesure.controles->>'ok' = 'true'
+      AND mesure.controles->'empreinte'->>'conforme' = 'true'
+      AND mesure.controles->'empreinte'->>'calculee' = t.empreinte
     CROSS JOIN LATERAL (SELECT convert_from(f.contenu, 'UTF8')::jsonb AS fiche) q
     CROSS JOIN LATERAL (SELECT convert_from(t.contenu, 'UTF8')::jsonb AS releve) a
     WHERE releve->>'nature' = 'releve-independant' AND releve->>'unite' = 'm'
       AND releve->'controles' = $11::jsonb AND releve->'qualification'->>'etat' = 'qualifiee'
-      AND releve->'droits' @> '{"consultation":"autorise","calcul":"autorise","stockage":"autorise","commercial":"autorise"}'::jsonb
+      AND jsonb_typeof(releve->'producteur') = 'string' AND releve->>'cle' = origine.cle AND releve->>'producteur' = origine.producteur
+      AND jsonb_typeof(releve->'methode') = 'string' AND releve->>'methode' ~ '[^[:space:]]'
+      AND fiche->>'producteur' = s.producteur AND origine.producteur ~ '[^[:space:]]' AND s.producteur ~ '[^[:space:]]'
+      AND mnt.declaration->>'producteur' ~ '[^[:space:]]'
+      AND lower(regexp_replace(origine.producteur, '[[:space:]]+', '', 'g')) NOT IN (
+        lower(regexp_replace(s.producteur, '[[:space:]]+', '', 'g')),
+        lower(regexp_replace(mnt.declaration->>'producteur', '[[:space:]]+', '', 'g')))
       AND s.cle = $1 AND v.id = $2 AND v.empreinte = $3 AND s.theme = $5 AND g.code = $6
       AND s.espace_id IS NULL AND v.espace_id IS NULL AND v.etat = 'publiee' AND NOT v.synthetique
       AND v.qualification = 'qualifiee' AND v.controles->>'ok' = 'true' AND v.retiree_le IS NULL
@@ -100,17 +124,17 @@ async function preuveObjet(ex: Executeur, o: DemandePlacement["objet"], r: Deman
       AND fiche->'version'->>'synthetique' = 'false' AND v.controles->'empreinte'->>'conforme' = 'true'
       AND f.chemin !~ '/' AND d.chemin LIKE 'donnees/%'
       AND fiche->'version'->>'fichier' = d.chemin AND fiche->'version'->>'empreinte' = d.empreinte
-      AND fiche->'version'->'droits' = v.droits AND fiche->'version'->>'licence' = v.licence
+      AND fiche->'version'->>'licence' = v.licence
       AND fiche->'version'->>'attribution' = v.attribution AND fiche->'version'->>'libelle' = v.libelle
       AND EXISTS (SELECT 1 FROM ST_DumpPoints(g.geom) p WHERE ST_X(p.geom) = $7 AND ST_Y(p.geom) = $8)
     LIMIT 2`, [o.source, o.versionId, o.empreinte, o.fiche, o.theme, o.code, ...paire(o.ancre),
-      r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles)]);
+      r.releve.chemin, r.releve.empreinte, JSON.stringify(r.controles), terrainId]);
   if (rows.length !== 1 || !rows[0]) return null;
-  const { pieces, ...preuve } = rows[0];
+  const { pieces, droits_releve, droits_mesure, ...preuve } = rows[0];
   const q = validerQualification(pieces.version.qualification);
   if (!q.ok || q.qualification.etat !== "qualifiee") return null;
   return empreinteAttendue(pieces) === o.empreinte && texte(preuve.licence) && texte(preuve.attribution)
-    && permis(lireDroits(preuve.droits)) ? preuve : null;
+    && permis(pieces.version.droits, preuve.droits, droits_releve, droits_mesure) ? preuve : null;
 }
 
 /** Placement d'une ancre, sans extrusion, translation verticale corrective ni repli sur un autre terrain. */
@@ -128,14 +152,14 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
   const position = controler(demande);
   if (!position || repere.zero === null) return bloquer("Repère, emprise ou relevé de contrôle non validés.");
   try {
-    const preuve = await preuveObjet(ex, objet, repere);
-    if (!preuve) return bloquer("Objet, fiche qualifiée, archive, ancre, relevé indépendant ou droits non vérifiés.");
+    const preuve = await preuveObjet(ex, objet, repere, terrain.versionId);
+    if (!preuve) return bloquer("Placement non évalué : objet, fiche, archive, ancre, droits ou provenance indépendante du relevé non vérifiés.");
     const lecture = await profilTerrain(ex, stockage, [paire(objet.ancre), paire(terrain.finProfil)], terrain.pas, "MNT",
       { versionId: terrain.versionId, empreinte: terrain.empreinte });
     const { recu, sources } = lecture;
     const source = sources[0];
     if (!recu || recu.versionId !== terrain.versionId || recu.empreinte !== terrain.empreinte
-      || !permis(lireDroits(recu.droits)) || sources.length !== 1 || source?.versionId !== terrain.versionId) {
+      || !permis(recu.droits) || sources.length !== 1 || source?.versionId !== terrain.versionId) {
       return bloquer("Reçu terrain ou droits non vérifiés.");
     }
     const ref = source.referenceVerticale;
@@ -146,7 +170,7 @@ export async function placerContexte(ex: Executeur, stockage: StockageTerrain | 
     if (!p || !Number.isFinite(p.altitude) || p.chainage !== 0 || p.source !== recu.versionId || p.altitude === null || !Number.isFinite(p.altitude - repere.zero)) {
       return bloquer("Aucune altitude attestée à l’ancre.");
     }
-    if (!await preuveObjet(ex, objet, repere)) return bloquer("Preuves de l’objet retirées pendant la lecture.");
+    if (!await preuveObjet(ex, objet, repere, terrain.versionId)) return bloquer("Placement non évalué : preuve de l’objet ou du relevé perdue pendant la lecture.");
     return { etat: "évalué", valeur: { ...position, z: p.altitude - repere.zero, altitude: p.altitude, interpolee: p.interpolee },
       objet: { ...objet, ...preuve }, terrain: { ...recu, source }, repere } as const;
   } catch (e) {

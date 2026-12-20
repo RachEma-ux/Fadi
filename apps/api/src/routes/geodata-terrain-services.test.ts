@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fromFile } from "geotiff";
-import { validerDeclarationTerrain } from "@parcours/geodata-model";
+import { lireDroits, validerDeclarationTerrain } from "@parcours/geodata-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -479,7 +479,7 @@ describe("services numériques du terrain (TER-04)", () => {
   });
 });
 
-it("G10-c : lie la fiche exacte, son dossier et les points du relevé au reçu MNT", async () => {
+it("G10-d : lie la fiche, ses droits normalisés et le relevé indépendant au reçu MNT", async () => {
   const versionId = await jeu("test-g10-archive", { ...B, valeur: () => 0 });
   const { empreinte } = (await pool.query<{ empreinte: string }>(
     "SELECT empreinte FROM geodata_terrain_fichiers WHERE terrain_version_id = $1 AND role = 'derive' AND nature = 'altitude'",
@@ -489,7 +489,7 @@ it("G10-c : lie la fiche exacte, son dossier et les points du relevé au reçu M
   const finProfil = await lonLat(2662522, 1210492);
   const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
   const json = (v: unknown) => Buffer.from(JSON.stringify(v));
-  const droits = { consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise" };
+  const droits = { tuiles: "autorise", consultation: "autorise", stockage: "autorise", calcul: "autorise", commercial: "autorise" };
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
@@ -499,20 +499,24 @@ it("G10-c : lie la fiche exacte, son dossier et les points du relevé au reçu M
     const contenu = json({ type: "Point", coordinates: ancre });
     const h = sha(contenu);
     const version = { libelle: "test", fichier: "donnees/test.geojson", empreinte: h, licence: "test", attribution: "test", synthetique: false, droits };
-    const fiche = { cle: "test", theme: "bati", version };
+    const fiche = { cle: "test", producteur: "Objets", theme: "bati", version };
     const provisoire = json({ ...fiche, version: { ...version, qualification: { etat: "provisoire", motif: "Validation en cours", decision: "D-GD-54" } } });
     const controles: DemandePlacement["repere"]["controles"] = [
       { reference: "A", point: geo([7.5, 47]), cible: { repere: "local", x: 0, y: 0 } },
       { reference: "B", point: geo([7.5, 47.001]), cible: { repere: "local", x: 0, y: 111.17 } },
     ];
-    const releve = json({ nature: "releve-independant", qualification: { etat: "qualifiee" }, unite: "m", droits, controles });
-    await db.query("INSERT INTO geodata_sources(id,cle,theme) VALUES ('s','test','bati')");
-    await db.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,etat,synthetique,qualification,controles,droits,licence,attribution)
-      VALUES ('v','s','test',$1,'publiee',false,'qualifiee',$2,$3,'test','test')`, [h, { ok: true, empreinte: { calculee: h, conforme: true } }, droits]);
+    const releve = json({ nature: "releve-independant", cle: "mesures", producteur: "Géomètre", methode: "Station totale",
+      qualification: { etat: "qualifiee" }, unite: "m", droits, controles });
+    await db.query("INSERT INTO geodata_sources(id,cle,theme,producteur) VALUES ('s','test','bati','Objets'), ('r','mesures','points','Géomètre')");
+    for (const [id, source, hash] of [["v", "s", h], ["mesure", "r", sha(releve)]]) {
+      await db.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,etat,synthetique,qualification,controles,droits,licence,attribution)
+        VALUES ($1,$2,'test',$3,'publiee',false,'qualifiee',$4,$5,'test','test')`,
+        [id, source, hash, { ok: true, empreinte: { calculee: hash, conforme: true } }, lireDroits(droits)]);
+    }
     await db.query("INSERT INTO geodata_couches(id,version_id) VALUES ('c','v')");
     await db.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ('c','001',ST_SetSRID(ST_MakePoint($1,$2),4326))", ancre);
     const archiver = (chemin: string, role: string, b: Buffer) => db.query(
-      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,'test',$3,$4)", [chemin, role, b, sha(b)]);
+      "INSERT INTO geodata_fichiers(chemin,role,source_cle,contenu,empreinte) VALUES ($1,$2,$3,$4,$5)", [chemin, role, role === "reference" ? "mesures" : "test", b, sha(b)]);
     await archiver("test.json", "fiche", json(fiche));
     await archiver("provisoires/test.json", "fiche", provisoire);
     await archiver(version.fichier, "donnees", contenu);
@@ -526,6 +530,26 @@ it("G10-c : lie la fiche exacte, son dossier et les points du relevé au reçu M
     };
     const lire = () => placerContexte(db, stockage, d);
     expect((await lire()).valeur?.z).toBe(0);
+    for (const sql of [
+      "UPDATE geodata_fichiers SET source_cle = NULL WHERE role = 'reference'",
+      "UPDATE geodata_sources SET producteur = 'Autre' WHERE id = 'r'",
+      "UPDATE geodata_versions SET qualification = 'provisoire' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET controles = '{}' WHERE id = 'mesure'",
+      "UPDATE geodata_versions SET droits = droits - 'calcul' WHERE id = 'v'",
+    ]) {
+      await db.query("SAVEPOINT temoin");
+      await db.query(sql);
+      expect(await lire(), sql).toMatchObject({ valeur: null, motif: expect.stringContaining("non évalué") });
+      await db.query("ROLLBACK TO SAVEPOINT temoin");
+    }
+    // La fiche concorde avec sa source, mais le producteur est aussi celui du relevé.
+    const commun = json({ ...fiche, producteur: " GÉOMÈTRE " });
+    await db.query("SAVEPOINT producteur");
+    await db.query("UPDATE geodata_sources SET producteur = ' GÉOMÈTRE ' WHERE id = 's'");
+    await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [commun, sha(commun)]);
+    d.objet.fiche = sha(commun);
+    expect((await lire()).valeur).toBeNull();
+    await db.query("ROLLBACK TO SAVEPOINT producteur");
     d.objet.fiche = sha(provisoire);
     expect((await lire()).valeur).toBeNull();
     await db.query("UPDATE geodata_fichiers SET contenu=$1, empreinte=$2 WHERE chemin='test.json'", [provisoire, sha(provisoire)]);
