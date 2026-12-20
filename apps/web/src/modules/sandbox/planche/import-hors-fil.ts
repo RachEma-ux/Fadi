@@ -49,6 +49,7 @@ export const borneImport = (trianglesParSeconde: number): number => Math.max(100
 export type IssueImport =
   | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly triangles: number }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly triangles: number; readonly bilan?: BilanAllegement }
+  | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
   | { readonly genre: "erreur"; readonly message: string }
   | { readonly genre: "annule" };
@@ -68,7 +69,9 @@ export interface ImportEnCours {
 
 /** Lance un import ; `pose` (fil principal) est mesurée par l'appelant et rapportée par `noterPose` pour affiner le débit. */
 export function lancerImport(
-  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string } | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement },
+  demande: { readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string }
+    | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly lecture?: LectureScene; readonly echelle: number; readonly axe: AxeHaut; readonly alleger?: OptionsAllegement }
+    | { readonly genre: "reference"; readonly lecture: LectureScene },
   suivre: (e: EtatImport) => void,
   o: { readonly creer?: () => TravailleurImport } = {},
 ): ImportEnCours {
@@ -116,6 +119,8 @@ export function lancerImport(
     } else if (m.genre === "fini-scene") {
       if (total >= 1000 && m.ms > 0) dernierImport = { triangles: total, ms: m.ms };
       clore({ genre: "fini-scene", scene: m.scene, echelle: m.echelle, triangles: total, ...(m.bilan ? { bilan: m.bilan } : {}) });
+    } else if (m.genre === "fini-reference") {
+      clore(m);
     }
   };
   if (borne === null) {
@@ -123,6 +128,11 @@ export function lancerImport(
     w.postMessage({ genre: "etalonner" });
   } else importer();
   return { issue, annuler: () => clore({ genre: "annule" }) };
+}
+
+/** Prépare la représentation du STEP, en mètres et Z haut, sans ajouter d'objets au dessin. */
+export function preparerReferenceFabricant(lecture: LectureScene, suivre: (e: EtatImport) => void): ImportEnCours {
+  return lancerImport({ genre: "reference", lecture }, suivre);
 }
 
 let dernierImport: { triangles: number; ms: number } | null = null;
