@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { affectationsMetreClasse, chiffrer, lignesChiffrables, type PrixChiffrage } from "./chiffrage.js";
 import { coutVarianteChiffrage, csvChiffragePublication } from "./chiffrage-sorties.js";
-import { ajouterRectangle, collerDepuisInstantane, contexte, copier, deplacerVersContexte, echelle, eclater, effacerEntites, grouper, inverserFace, modeleVide, pousserTirer, rendreUnique, renommerOccurrence, transformer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, collerDepuisInstantane, contexte, copier, deplacer, deplacerVersContexte, echelle, eclater, effacerEntites, grouper, inverserFace, modeleVide, pousserTirer, rendreUnique, renommerOccurrence, transformer, type Modele } from "./geometrie-libre.js";
 import { calculerMetreClasse, ecrireClassementMetre, type UniteMetreClasse } from "./metre-classe.js";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, lireModelePlanche } from "./delta.js";
 import { poserMurs } from "./murs.js";
@@ -238,6 +238,7 @@ it.each(["eclatee", "racine"] as const)("F11.4-R3 : la couche historique %s est 
     const copieCouche = copie.rapport.crees.find(id => contexte(copie.modele, mur).occurrences[id])!;
     depart = deplacerVersContexte(copie.modele, [copieCouche], undefined, { dans: mur }).modele;
   }
+  const natif = depart;
   depart = ancienR3(depart);
   const id = Object.values(depart.racine.occurrences).find(o => o.definition === couche.definition)!.id;
   const classeCouche = classerPourChiffrage(depart, [id], "m²");
@@ -249,7 +250,12 @@ it.each(["eclatee", "racine"] as const)("F11.4-R3 : la couche historique %s est 
     expect(devisDuTemoin(modeleLu, "m²").postes[0]).toMatchObject({
       quantite: null, montant: null, motifsQuantite: ["surface-mur-non-qualifiee"],
     });
-    expect(devisDuTemoin(plateauLu, "m²").postes[0]).toMatchObject({ quantite: "1", montant: "10" });
+    expect(devisDuTemoin(plateauLu, "m²").postes[0]).toMatchObject({
+      quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"],
+    });
+    const inverse = renommer ? renommerOccurrence(natif, mur, "Mur repéré").modele : natif;
+    expect(devisDuTemoin(classerPourChiffrage(inverse, [plateau.occurrence], "m²"), "m²").postes[0])
+      .toMatchObject({ quantite: "1", montant: "10" });
   }
   expect(empreintePlanche(classeCouche)).toBe(empreinte);
 });
@@ -296,13 +302,22 @@ it("F11.4-R3 : collage de faces dans un groupe édité, conflit sans mutation", 
   expect(conflit.selection).toEqual([]);
 });
 
-it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur historique est imbriqué (profondeur %s)", profondeur => {
+it.each([1, 2, 4, 8, 12, 16, 24])("F11.4-R4 : la couche éclatée garde sa provenance si le mur historique est imbriqué (profondeur %s)", profondeur => {
   const { modele, mur, couche } = murDeuxCouchesR3();
   const avecPlateau = ajouterRectangle(modele, v3(15, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
   const plateau = grouper(avecPlateau, Object.keys(avecPlateau.racine.faces), { nom: "Plateau indépendant" });
   const copiePlateau = copier(plateau.modele, [plateau.occurrence], v3(0, 2, 0));
   const idPlateauDansMur = copiePlateau.rapport.crees.find(id => copiePlateau.modele.racine.occurrences[id])!;
-  const avecTemoinInverse = deplacerVersContexte(copiePlateau.modele, [idPlateauDansMur], mur).modele;
+  const nom = modele.definitions[couche.definition]!.nom;
+  let courant = renommerOccurrence(copiePlateau.modele, idPlateauDansMur, nom).modele;
+  let enfant = idPlateauDansMur;
+  const niveaux = profondeur === 2 ? 1 : profondeur >= 8 ? 3 : 0;
+  for (let i = 0; i < niveaux; i++) {
+    const g = grouper(courant, [enfant], { nom });
+    courant = g.modele;
+    enfant = g.occurrence;
+  }
+  const avecTemoinInverse = deplacerVersContexte(courant, [enfant], mur).modele;
   const copieMur = copier(avecTemoinInverse, [mur], v3(8, 0, 0));
   const idCopieMur = copieMur.rapport.crees.find(id => copieMur.modele.racine.occurrences[id])!;
   const eclate = eclater(copieMur.modele, idCopieMur).modele;
@@ -320,15 +335,24 @@ it.each([1, 4])("F11.4-R4 : la couche éclatée garde sa provenance si le mur hi
 
   const classe = classerPourChiffrage(ancien, [alias], "m²");
   const empreinte = empreintePlanche(classe);
-  for (const m of [ancien, renommerOccurrence(ancien, mur, "Mur historique", { dans: parentMur }).modele]) {
+  const renomme = renommerOccurrence(ancien, mur, "Mur historique", { dans: parentMur }).modele;
+  const delta = differencePlanche(ancien, renomme)!;
+  const reprise = lireModelePlanche(JSON.parse(JSON.stringify(appliquerDeltaPlanche(ancien, delta))))!;
+  expect(empreintePlanche(reprise)).toBe(empreintePlanche(renomme));
+  const retire = effacerEntites(reprise, [groupe.occurrence]).modele;
+  for (const m of [ancien, renomme, reprise, retire]) {
     const coucheClassee = classerPourChiffrage(m, [alias], "m²");
+    const avantCalcul = empreintePlanche(coucheClassee);
     const calcul = devisDuTemoin(coucheClassee, "m²");
+    expect(empreintePlanche(coucheClassee)).toBe(avantCalcul);
     expect(calcul.postes[0]).toMatchObject({
       quantite: null, montant: null, motifsQuantite: ["surface-mur-non-qualifiee"],
     });
     expect(csvChiffragePublication({ id: "preuve", portee: "metre-classe", bordereau: "1",
       empreinteBordereau: "preuve", date: "2026-12-20", devise: "CHF", calcul })).toContain('"surface-mur-non-qualifiee"');
     expect(devisDuTemoin(classerPourChiffrage(m, [plateau.occurrence], "m²"), "m²").postes[0])
+      .toMatchObject({ quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"] });
+    expect(devisDuTemoin(classerPourChiffrage(groupe.modele, [plateau.occurrence], "m²"), "m²").postes[0])
       .toMatchObject({ quantite: "1", montant: "10" });
   }
   expect(empreintePlanche(classe)).toBe(empreinte);
@@ -431,4 +455,40 @@ it.each([false, true])("F11.4 : une copie entière rangée sous une couche déta
   };
   expect(murs(base)).toEqual([a, b].sort());
   expect(murs(deplacerVersContexte(base, [b], g!).modele)).toEqual([a, b].sort());
+});
+
+it.each(["unique", "décalée"] as const)("F11.4-R5 : couche %s et plateau historique homonyme sans preuve", variante => {
+  const { modele, mur, couche } = murDeuxCouchesR3();
+  const face = ajouterRectangle(modele, v3(15, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+  const plateau = grouper(face, Object.keys(face.racine.faces), { nom: modele.definitions[couche.definition]!.nom });
+  let depart = plateau.modele;
+  if (variante === "décalée") {
+    const alias = copier(depart, [plateau.occurrence], v3(0, 2, 0));
+    const autre = alias.rapport.crees.find(id => alias.modele.racine.occurrences[id])!;
+    const lie = deplacerVersContexte(alias.modele, [autre], mur).modele;
+    depart = deplacer(lie, [couche.id], v3(1, 0, 0), { dans: mur }).modele;
+  }
+  const cp = copier(depart, [mur], v3(8, 0, 0));
+  const eclate = eclater(cp.modele, cp.rapport.crees.find(id => cp.modele.racine.occurrences[id])!).modele;
+  const extraite = Object.values(eclate.racine.occurrences).find(o => o.definition === couche.definition)!.id;
+  const natif = variante === "unique" ? rendreUnique(eclate, extraite).modele : eclate;
+  expect(devisDuTemoin(classerPourChiffrage(natif, [plateau.occurrence], "m²"), "m²").postes[0])
+    .toMatchObject({ quantite: "1", montant: "10" });
+  const ancien = ancienR3(natif);
+  for (const id of [extraite, plateau.occurrence]) {
+    const classe = classerPourChiffrage(ancien, [id], "m²");
+    const renomme = renommerOccurrence(classe, id, "Même nom").modele;
+    const rejoue = appliquerDeltaPlanche(classe, differencePlanche(classe, renomme)!);
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(rejoue)))!;
+    for (const m of [classe, relu]) {
+      const avant = JSON.stringify(m);
+      const calcul = devisDuTemoin(m, "m²");
+      expect(calcul).toMatchObject({ evalues: 0, total: null, postes: [
+        { quantite: null, montant: null, motifsQuantite: ["provenance-non-prouvee"] },
+      ] });
+      expect(csvChiffragePublication({ id: "preuve", portee: "metre-classe", bordereau: "1",
+        empreinteBordereau: "preuve", date: "2026-12-20", devise: "CHF", calcul })).toContain('"provenance-non-prouvee"');
+      expect(JSON.stringify(m)).toBe(avant);
+    }
+  }
 });

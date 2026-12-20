@@ -575,6 +575,7 @@ export interface MesureOccurrenceClassee extends GrandeursMetre {
   readonly genreMetier?: string;
   readonly aAretes: boolean;
   readonly surfaceMurNonQualifiee: boolean;
+  readonly provenanceNonProuvee: boolean;
   readonly orientationIncoherente: boolean;
   readonly relationCoquesNonQualifiee: boolean;
 }
@@ -615,13 +616,16 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
   // couche détachée reste un mur ; les affectations concurrentes parent/enfant relèvent de la garde du classement.
   const definitionsMursEntiers = new Set<Id>();
   const estMurEntier = (definition: Id): boolean => definitionsMursEntiers.has(definition);
-  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
+  function parcourir(c: Contexte, W: Matrice4, prefixe: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean): {
+    acc: Accumulateur; aAretes: boolean; mm: MatiereMetree; surfaceMurNonQualifiee: boolean; provenanceNonProuvee: boolean;
+  } {
     if (prefixe.length > PROFONDEUR_MAX) throw PROFOND;
     const acc = vide();
     engager(budget, 1);
     let aAretes = Object.keys(c.aretes).length > 0;
     mesurerGeometrie(c, W, acc, budget, true);
     let surfaceMurNonQualifiee = dansMur;
+    let provenanceNonProuvee = false;
     let mm: MatiereMetree;
     for (const f of Object.values(c.faces)) {
       const a = f.materiauRecto ?? matiere;
@@ -636,9 +640,10 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
       fusionner(acc, enfant.acc);
       aAretes ||= enfant.aAretes;
       surfaceMurNonQualifiee ||= enfant.surfaceMurNonQualifiee;
+      provenanceNonProuvee ||= enfant.provenanceNonProuvee;
       mm = joindreMatieres(mm, enfant.mm);
     }
-    return { acc, aAretes, mm, surfaceMurNonQualifiee };
+    return { acc, aAretes, mm, surfaceMurNonQualifiee, provenanceNonProuvee };
   }
   function occurrence(o: Contexte["occurrences"][Id], W: Matrice4, parent: readonly Id[], matiere: Id | undefined, balise: Id | undefined, dansMur: boolean) {
     engager(budget, 1);
@@ -652,10 +657,14 @@ export function inventorierOccurrencesMetrees(m: Modele, portee: PorteeMetre): I
     // Une copie d'un mur natif partage sa définition sans annotation propre : le premier niveau de provenance mur
     // (hors couches d'un mur déjà traversé) porte le genre « mur » (revue Codex #835).
     const g = genres.get(o.id) ?? (estMurEntier(o.definition) ? "mur" : undefined);
+    // Une ancienne copie unique peut avoir perdu toute filiation. L’absence de preuve
+    // n’est ni une preuve de mur ni une preuve de groupement indépendant.
+    if (d.genre === "groupe" && !d.provenanceMetre && !g && !estMur(o)) s.provenanceNonProuvee = true;
     objets.push({
       chemin: p, nom: v.nom, aretes: v.aretes, faces: v.faces, nombreFaces: v.nombreFaces,
       volume: v.volume, motifVolume: v.motifVolume, aAretes: s.aAretes,
-      surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, orientationIncoherente: !!s.acc.orientationIncoherente,
+      surfaceMurNonQualifiee: s.surfaceMurNonQualifiee, provenanceNonProuvee: s.provenanceNonProuvee,
+      orientationIncoherente: !!s.acc.orientationIncoherente,
       relationCoquesNonQualifiee: !!s.acc.relationCoquesNonQualifiee,
       ...(b && Object.hasOwn(m.annotations?.balises ?? {}, b) ? { balise: b } : {}),
       ...(s.mm && s.mm !== "absente-ou-mixte" && Object.hasOwn(m.annotations?.materiaux ?? {}, s.mm.id) ? { matiere: s.mm.id } : {}),

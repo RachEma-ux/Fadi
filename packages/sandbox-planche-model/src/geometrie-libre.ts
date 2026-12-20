@@ -209,8 +209,8 @@ export type DonneesExtensions = Readonly<Record<string, Readonly<Record<string, 
 
 export interface MetadonneesDefinition {
   readonly description?: string;
-  /** Provenance native du support : ces faces ne constituent pas une surface contractuelle de mur. */
-  readonly provenanceMetre?: "mur";
+  /** Origine enregistrée à la création. Ne jamais compléter un ancien groupe par défaut. */
+  readonly provenanceMetre?: "mur" | "groupement";
   /** (Protocole des extensions, lot 5) Données attachées au composant par les extensions. */
   readonly donnees?: DonneesExtensions;
   readonly collerA?: "aucun" | "tout" | "horizontal" | "vertical" | "incline";
@@ -3783,7 +3783,7 @@ export function grouper(
     for (const s of [...c.sommets.keys()]) if (!sommetsDehors.has(s)) c.sommets.delete(s);
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...metaDe(o) });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu: g, ...(genre === "groupe" ? { provenanceMetre: "groupement" as const } : {}), ...metaDe(o) });
     const occ = t.id("o");
     // Objets O-6 : origine au coin minimal de la boîte englobante — contenu ramené à l'origine, occurrence translatée d'autant.
     const coin = o.origine === "coin" ? coinMinimal(t, g) : null;

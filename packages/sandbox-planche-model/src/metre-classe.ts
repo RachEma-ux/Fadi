@@ -177,7 +177,7 @@ export function supprimerCategorieMetre(m: Modele, id: Id, detacher: boolean): M
 }
 
 export type MotifQuantiteClassee = "chevauchement" | "non-solide" | "grandeur-absente" |
-  "surface-mur-non-qualifiee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
+  "surface-mur-non-qualifiee" | "provenance-non-prouvee" | "orientation-incoherente" | "relation-coques-non-qualifiee";
 export interface QuantiteMetreClasse {
   readonly chemin: readonly Id[];
   readonly unite: UniteMetreClasse;
@@ -188,6 +188,7 @@ const UNITES: readonly UniteMetreClasse[] = ["u", "m", "m²", "m³"];
 function quantite(o: MesureOccurrenceClassee, unite: UniteMetreClasse, chevauche: boolean): QuantiteMetreClasse {
   if (chevauche) return { chemin: o.chemin, unite, quantite: null, motif: "chevauchement" };
   if (unite === "m²" && o.surfaceMurNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "surface-mur-non-qualifiee" };
+  if (unite === "m²" && o.provenanceNonProuvee) return { chemin: o.chemin, unite, quantite: null, motif: "provenance-non-prouvee" };
   if (unite === "m³" && o.orientationIncoherente) return { chemin: o.chemin, unite, quantite: null, motif: "orientation-incoherente" };
   if (unite === "m³" && o.relationCoquesNonQualifiee) return { chemin: o.chemin, unite, quantite: null, motif: "relation-coques-non-qualifiee" };
   const q = unite === "u" ? 1 : unite === "m" ? (o.aAretes ? o.aretes : null)
