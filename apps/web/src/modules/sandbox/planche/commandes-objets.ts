@@ -318,7 +318,7 @@ export const COMMANDES_DECOUPE: readonly CommandeDecoupe[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "verifier-exigences-bim" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controle-impression-3d" | "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "verifier-exigences-bim" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -327,6 +327,7 @@ export interface CommandeControle {
   readonly raccourci: string;
 }
 export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
+  { id: "controle-impression-3d", ...depuisRegistre("controle-impression-3d"), libelle: "planche.impression.titre", court: "planche.impression.titre" },
   { id: "controler", ...depuisRegistre("controler"), libelle: "planche.controle.controler", court: "planche.controle.court.controler" },
   { id: "nettoyer", ...depuisRegistre("nettoyer"), libelle: "planche.controle.nettoyer", court: "planche.controle.court.nettoyer" },
   // Cas 2, lot 3 : parcours et correction des défauts, fond DAO, volumes, pièces du permis.
@@ -351,7 +352,7 @@ export function disponibiliteControle(
   id: IdCommandeControle,
   s: { readonly aNettoyer: boolean; readonly dansObjet: boolean; readonly lecture: boolean; readonly defauts?: number; readonly corrigeable?: boolean; readonly objetsSelectionnes?: number },
 ): Disponibilite {
-  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds" || id === "verifier-exigences-bim") return { disponible: true, motif: null };
+  if (id === "controle-impression-3d" || id === "controler" || id === "pieces-permis" || id === "objets-lourds" || id === "verifier-exigences-bim") return { disponible: true, motif: null };
   if (id === "defaut-precedent" || id === "defaut-suivant") return (s.defauts ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.aucun-defaut" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
@@ -1381,7 +1382,8 @@ export interface CommandeReseaux {
  * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
  * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
  */
-export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit";
+export type IdCommandePatron = "reunir-patron" | "separer-patron" | "editer-languette";
+export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit" | "deplier" | IdCommandePatron;
 export interface CommandeFabrication {
   readonly id: IdCommandeFabrication;
   readonly picto: Pictogramme;
@@ -1393,9 +1395,34 @@ export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
   { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
 ];
 
-export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
+export const COMMANDES_PATRON: Readonly<Record<IdCommandePatron, CommandeFabrication>> = {
+  "reunir-patron": { id: "reunir-patron", ...depuisRegistre("reunir-patron"), libelle: "planche.patron.reunir" },
+  "separer-patron": { id: "separer-patron", ...depuisRegistre("separer-patron"), libelle: "planche.patron.separer" },
+  "editer-languette": { id: "editer-languette", ...depuisRegistre("editer-languette"), libelle: "planche.patron.editer-languette" },
+};
+export const estCommandePatron = (id: string): id is IdCommandePatron => Object.hasOwn(COMMANDES_PATRON, id);
+
+export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = [
+  ...(["mettre-a-plat", "exporter-gabarit", "deplier"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const })),
+  ...Object.values(COMMANDES_PATRON),
+];
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
-export function disponibiliteFabrication(id: IdCommandeFabrication, s: { readonly lecture: boolean; readonly entites: number; readonly gabarit: boolean }): Disponibilite {
+export function disponibiliteFabrication(id: IdCommandeFabrication, s: {
+  readonly lecture: boolean;
+  readonly entites: number;
+  readonly gabarit: boolean;
+  readonly patron?: { readonly paireReunie: boolean | null };
+}): Disponibilite {
+  if (estCommandePatron(id)) {
+    if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
+    if (!s.patron) return { disponible: false, motif: "planche.patron.motif.selection" };
+    if (s.patron.paireReunie !== (id === "separer-patron")) return { disponible: false, motif: "planche.patron.motif.paire" };
+    return { disponible: true, motif: null };
+  }
+  if (id === "deplier") {
+    if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
+    return s.entites === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.deplier.err.objet" };
+  }
   if (id === "mettre-a-plat") {
     if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
     return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.rien" };

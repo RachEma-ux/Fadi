@@ -11,6 +11,7 @@
  *   FADI_RETENTION_JETONS_JOURS     jours après l'expiration (ou l'usage) d'un jeton de compte
  *   FADI_RETENTION_COURRIELS_JOURS  jours après la création d'un courriel envoyé, échoué ou non envoyé (2 au minimum :
  *                                   le quota glissant de 24 h compte les courriels envoyés)
+ * B6c : FADI_RETENTION_STUDIO_JOBS_JOURS est réglée par l'administration. Sans réglage, les jobs Studio sont conservés.
  * Suppression par lots de 5 000 lignes, sous verrou consultatif (une seule instance à la fois).
  */
 import type { Pool } from "pg";
@@ -19,10 +20,14 @@ export interface ConfigRetention {
   sessionsJours: number | null;
   jetonsJours: number | null;
   courrielsJours: number | null;
+  studioJobsJours?: number | null;
 }
 
 /** D-BD-11 : durée de conservation par défaut, en jours. */
 export const DUREE_RETENTION_JOURS = 30;
+
+/** PostgreSQL : le paramètre `days` de `make_interval` est un entier signé 32 bits. */
+const JOURS_MAX_MAKE_INTERVAL = 2 ** 31 - 1;
 
 function jours(env: NodeJS.ProcessEnv, nom: string, minimum: number): number | null {
   const brut = env[nom];
@@ -33,15 +38,30 @@ function jours(env: NodeJS.ProcessEnv, nom: string, minimum: number): number | n
   return n;
 }
 
+function joursStudioJobs(env: NodeJS.ProcessEnv): number | null {
+  const brut = env["FADI_RETENTION_STUDIO_JOBS_JOURS"]?.trim();
+  if (!brut || brut === "desactive") return null;
+  const duree = Number(brut);
+  if (!Number.isInteger(duree) || duree < 0) {
+    throw new Error("FADI_RETENTION_STUDIO_JOBS_JOURS doit exprimer une durée en jours entiers ou « desactive ».");
+  }
+  if (duree > JOURS_MAX_MAKE_INTERVAL) {
+    throw new Error(`FADI_RETENTION_STUDIO_JOBS_JOURS dépasse la limite du type integer de PostgreSQL (${JOURS_MAX_MAKE_INTERVAL} jours).`);
+  }
+  return duree;
+}
+
 export function configRetention(env: NodeJS.ProcessEnv = process.env): ConfigRetention {
   return {
     sessionsJours: jours(env, "FADI_RETENTION_SESSIONS_JOURS", 1),
     jetonsJours: jours(env, "FADI_RETENTION_JETONS_JOURS", 1),
     courrielsJours: jours(env, "FADI_RETENTION_COURRIELS_JOURS", 2),
+    studioJobsJours: joursStudioJobs(env),
   };
 }
 
-export const retentionActive = (c: ConfigRetention) => c.sessionsJours !== null || c.jetonsJours !== null || c.courrielsJours !== null;
+export const retentionActive = (c: ConfigRetention) => c.sessionsJours !== null || c.jetonsJours !== null
+  || c.courrielsJours !== null || (c.studioJobsJours ?? null) !== null;
 
 const LOT = 5_000;
 
@@ -60,19 +80,37 @@ export const PURGES = {
       SELECT id FROM admin.mail_outbox
        WHERE status IN ('sent', 'failed', 'skipped') AND created_at < now() - make_interval(days => $1)
        LIMIT $2)`,
+  "studio-jobs": `WITH eligibles AS (
+      SELECT job.id FROM studio_jobs AS job
+       WHERE job.kind = 'essai-commandes'
+         AND job.status IN ('echec', 'abandonne')
+         AND job.finished_at IS NOT NULL
+         AND greatest(job.finished_at, job.updated_at) < now() - make_interval(days => $1)
+         AND NOT EXISTS (SELECT 1 FROM studio_revision_events AS evenement WHERE evenement.job_id = job.id)
+         AND NOT EXISTS (SELECT 1 FROM studio_migrations AS migration WHERE migration.job_id = job.id)
+       ORDER BY greatest(job.finished_at, job.updated_at), job.id
+       LIMIT $2
+       FOR UPDATE OF job SKIP LOCKED
+    )
+    DELETE FROM studio_jobs AS job USING eligibles WHERE job.id = eligibles.id`,
 } as const;
 
-export interface BilanRetention { sessions: number; jetons: number; courriels: number; ignore?: "verrou-occupe" }
+export interface BilanRetention { sessions: number; jetons: number; courriels: number; "studio-jobs": number; ignore?: "verrou-occupe" }
 
 export async function runRetentionTechnique(pool: Pool, config: ConfigRetention = configRetention()): Promise<BilanRetention> {
-  const bilan: BilanRetention = { sessions: 0, jetons: 0, courriels: 0 };
+  const bilan: BilanRetention = { sessions: 0, jetons: 0, courriels: 0, "studio-jobs": 0 };
   if (!retentionActive(config)) return bilan;
   const client = await pool.connect();
   try {
     const { rows } = await client.query<{ ok: boolean }>("SELECT pg_try_advisory_lock(hashtext('fadi:retention-technique')) AS ok");
     if (!rows[0]?.ok) return { ...bilan, ignore: "verrou-occupe" };
     try {
-      for (const [cle, duree] of [["sessions", config.sessionsJours], ["jetons", config.jetonsJours], ["courriels", config.courrielsJours]] as const) {
+      for (const [cle, duree] of [
+        ["sessions", config.sessionsJours],
+        ["jetons", config.jetonsJours],
+        ["courriels", config.courrielsJours],
+        ["studio-jobs", config.studioJobsJours ?? null],
+      ] as const) {
         if (duree === null) continue;
         for (;;) {
           const r = await client.query(PURGES[cle], [duree, LOT]);

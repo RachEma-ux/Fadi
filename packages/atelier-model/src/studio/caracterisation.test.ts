@@ -443,6 +443,8 @@ const AJOUTS = {
     // Lot W3-A (X.1-01) : blocs définis par l'utilisateur (`blocs/blocs.ts`) et contraintes géométriques (`contraintes/contraintes.ts`).
     "STUDIO_LIMITES_BLOCS", "validerDefinitionBloc", "validerInsertionBloc", "studioCleNomBloc", "controlerBlocs", "studioComposerTransformationsPlanes", "studioTransformationInsertion", "studioIdElementInsertion", "studioFormesInsertion", "studioPoseTransformee", "studioPointsInsertion", "studioInsertionsParBloc", "insertionSvg", "studioNomsDxfBlocs", "blocsDxf", "insertionDxf", "SCHEMA_DEFINITION_BLOC", "SCHEMA_INSERTION_BLOC",
     "STUDIO_TYPES_CONTRAINTES", "STUDIO_POINTS_CONTRAINTE", "STUDIO_MODES_TANGENCE", "STUDIO_LIMITES_CONTRAINTES", "STUDIO_TOLERANCES_CONTRAINTES", "validerContrainte", "studioRefusContrainte", "studioEvaluerContrainte", "studioModeTangence", "studioResoudreContraintes", "studioPointContrainte", "SCHEMA_CONTRAINTE",
+    // LOD-4 : details de contours du rapport HTML Atelier.
+    "detailsTrousDalles",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
