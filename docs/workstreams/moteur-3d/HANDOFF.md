@@ -53,6 +53,11 @@ Mis à jour : 2026-12-20 (UTC).
 - La [fiche de décision B6e](ce-06/B6E-ARTEFACTS-OBJET.md) a été intégrée par [#805](https://github.com/RachEma-ux/Fadi/pull/805) avec la version initiale de B6c. [Visa documentaire](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475555928) · [Regroupement](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7481937437)
 - Reprendre le workflow manuel B0e de `1ed54181` et la preuve sur volume B6d de `358043cd`. Qualifier B0e et la restauration conjointe PostgreSQL/S3 sur des cibles isolées autorisées. Faire viser dans #825 le support retenu pour chaque famille et ses règles de droits et de purge. [Protocole B0e](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7879711334) · [Remise intégrée B6d](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880865444) · [Coordination](https://github.com/RachEma-ux/Fadi/issues/825)
 
+## Checkpoint CE-00 / CE-07, Voie B · Report B7a (20.12.2026)
+
+- Base Compute `38e50f48`, pièces reprises de `-b0d@3a9aa452`. Les [protocoles B7a](ce-07/B7A-PROTOCOLE-P118.md), [traces de répétabilité](ce-07/B7A-ETAPE-3-REPETABILITE.md) et la [référence B0d](ce-00/B0D-MESURES-REFERENCE.md) gardent le SHA du produit mesuré. [Intégration des mesures](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7874514050) · [Visa du report](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
+- La recette fonctionnelle Studio P.118 a réussi 53 contrôles sur 53 sur `0c9a2c4a`, et les 20 tests ciblés passent. Le corpus autorisé est `p118-exemple-complet`. Une nouvelle série de mesures requiert une comparaison visée. Les suites API sur base attestée restent en CI DB-3. [Visa du report](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7882399142)
+
 ## Checkpoint revue Codex A de #754 (7.12.2026)
 
 - Repli silencieux de `WebGPURenderer` déclaré WebGL2 dans `initialisation.ts`, gardé sans libération (revue de Dot :
