@@ -258,6 +258,9 @@ try {
     await d.getByRole("button", { name: "Rouvrir", exact: true }).click();
     await d.locator(".gd-choix-revision").filter({ hasText: "Publication figée" }).first().click();
     await d.getByText("Révision ouverte", { exact: true }).waitFor();
+    // Comme T07 : focus rendu au diagramme (le bouton de révision cliqué a quitté la liste) avant le raccourci.
+    await d.locator("[data-gd-exporter-diagramme]:not([disabled])").waitFor();
+    await d.locator("section h3").first().click();
     await page.keyboard.press("Alt+n");
     await d.locator('[data-gd-export-verdict="refuse"]').waitFor();
     assert.equal(await d.locator(`[data-gd-export-refus="${altitude}"]`).count(), 1);
@@ -320,7 +323,10 @@ try {
     await d.getByRole("button", { name: "Mise en page", exact: true }).click();
     const cartes = d.locator(".gd-gabarit");
     await cartes.first().waitFor();
-    await page.waitForFunction(() => !document.querySelector(".gd-gabarit p")?.textContent?.includes("Vérification des sources"));
+    // Attendre la lecture du diagramme ET des terrains : tant qu'une carte (celle du relief) affiche « Vérification des
+    // sources », le verdict des autres n'est pas encore calculé sur la révision lue.
+    await page.waitForFunction(() => [...document.querySelectorAll(".gd-gabarit")].length > 0
+      && ![...document.querySelectorAll(".gd-gabarit p")].some((p) => p.textContent?.includes("Vérification des sources")));
     const ui = Object.fromEntries(await Promise.all(gabaritsPlan.map(async (g, i) => [g.id, !(await cartes.nth(i).locator("button").isDisabled())])));
     assert.deepEqual(ui, attendu, "interface conforme au modèle pur");
     for (const [i, g] of gabaritsPlan.entries()) if (!attendu[g.id]) assert.match(await cartes.nth(i).innerText(), /Indisponible/);
