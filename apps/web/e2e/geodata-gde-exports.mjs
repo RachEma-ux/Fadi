@@ -46,11 +46,14 @@ try {
   for (const [lang,width] of [["fr",1280],["en",390]]) {
     const page = await navigateur.newPage({viewport:{width,height:width===390 ? 844 : 900}, acceptDownloads:true});
     page.setDefaultTimeout(12000);
-    const erreurs = [], demandes = [], inconnus = [];
+    await page.clock.install({time: new Date()});
+    const erreurs = [], demandes = [], inconnus = [], telechargements = [];
     page.on("pageerror",e => erreurs.push(e.message));
+    page.on("download",e => telechargements.push(e.suggestedFilename()));
     const fr = lang === "fr", t = (a,b) => fr ? a : b;
-    const versions = [], exports = new Map();
-    let mode = "autorise", remise = "ok";
+    const motifFeuille = "Cette mise en page ne peut pas être exportée. L’export ne reproduit pas l’orientation, la légende et les courbes du terrain.";
+    const versions = [], exports = new Map(), remises = new Map();
+    let mode = "autorise", numeroRecu = 0, refusRemise, prochaineEcheance;
     await page.route(origine+"l05",r=>r.fulfill({contentType:"text/html",body:
       `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/geodata-gde-exports-hote.tsx"></script></body></html>`}));
     await page.route("**/geodata/api/**",r=>{
@@ -74,9 +77,12 @@ try {
         demandes.push({revision, ...corps});
         if (mode === "indisponible") return r.fulfill({status:409,json:{error:"indisponible",actualisationVolontaire:true,
           message:"Diagramme indisponible : une source ou la zone a changé de révision. Actualisez le diagramme avant d'exporter."}});
-        const id = "gdxd-" + (exports.size + 1), expireLe = new Date(Date.UTC(2027,0,20)).toISOString();
-        if (mode === "refuse") return r.fulfill({status:201,json:{id,etat:"refuse",format:corps.format,calque,diagrammeId:"essai",revision,
-          refus:[{coucheId:"beta",titre:titres.beta,motif:"Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision."},
+        const id = "gdxd-" + (++numeroRecu);
+        const expireLe = new Date(prochaineEcheance ?? Date.now() + 30 * 24 * 60 * 60_000).toISOString();
+        prochaineEcheance = undefined;
+        if (mode === "refuse" || mode === "feuille") return r.fulfill({status:201,json:{id,etat:"refuse",format:corps.format,calque,diagrammeId:"essai",revision,
+          refus:mode === "feuille" ? [{coucheId:null,titre:"Témoin L05",motif:motifFeuille}] :
+            [{coucheId:"beta",titre:titres.beta,motif:"Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision."},
             {coucheId:"alpha",titre:titres.alpha,motif:"Export de composition : refusé par les conditions de la source"}],
           attributions:["Jeu témoin"],sources:[],fichier:null,nomFichier:null,expireLe}});
         const f = fichier(id, revision, corps.format, calque);
@@ -87,10 +93,15 @@ try {
           fichier:`/geodata/api/diagrammes/exports/${id}/fichier`,nomFichier,expireLe}});
       }
       const rem = /^diagrammes\/exports\/([^/]+)\/fichier$/.exec(chemin);
-      if (rem && exports.has(rem[1])) {
-        if (remise === "retire") return r.fulfill({status:409,json:{error:"relancer",
-          message:"Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export."}});
-        const f = exports.get(rem[1]);
+      if (rem && methode === "GET") {
+        const [, id] = rem;
+        remises.set(id, (remises.get(id) ?? 0) + 1);
+        const f = exports.get(id);
+        if (!f) return r.fulfill({status:404,json:{error:"not_found",message:"Ressource introuvable."}});
+        if (refusRemise?.id === id) {
+          const {statut, error, message} = refusRemise;
+          return r.fulfill({status:statut,json:{error,message}});
+        }
         return r.fulfill({status:200,contentType:f.mediaType,body:Buffer.from(f.octets)});
       }
       if (chemin.startsWith("diagrammes/essai/")) return r.fulfill({json:versions[Number(chemin.split("/")[2])-1]});
@@ -131,6 +142,13 @@ try {
     await panneau.waitFor();
     const verdict = panneau.locator("[data-gd-export-verdict]");
     const telecharger = panneau.locator("[data-gd-export-telecharger]");
+    const demandeCalqueBeta = {revision:1, format:"svg", calque:"beta"};
+    const estDemandeCalqueBeta = r => {
+      if (r.request().method() !== "POST" ||
+          new URL(r.url()).pathname !== "/geodata/api/diagrammes/essai/1/exports") return false;
+      const corps = r.request().postDataJSON();
+      return corps.format === demandeCalqueBeta.format && corps.calque === demandeCalqueBeta.calque;
+    };
     await panneau.locator('[data-gd-export-verdict="autorise"]').waitFor();
     assert.deepEqual(demandes.at(-1), {revision:1, format:"svg"});
     assert.equal(await d.locator(".gd-edition").count(), 0);
@@ -173,21 +191,91 @@ try {
 
     // Un calque seul : la demande nomme le calque, le SVG n'a que ce groupe.
     await panneau.locator('[data-gd-export-format="svg"] input').check();
-    await panneau.locator('[data-gd-export-portee="calque"] input').check();
-    await panneau.locator("[data-gd-export-calque]").selectOption("beta");
-    await page.waitForFunction(() => document.querySelector("[data-gd-export-verdict]")?.getAttribute("data-gd-export-verdict") === "autorise");
-    assert.deepEqual(demandes.at(-1), {revision:1, format:"svg", calque:"beta"});
+    // Le calque beta peut être le premier proposé. Dans ce cas la portée déclenche déjà le POST.
+    const [reponseCalque] = await Promise.all([
+      page.waitForResponse(estDemandeCalqueBeta),
+      (async () => {
+        await panneau.locator('[data-gd-export-portee="calque"] input').check();
+        const choix = panneau.locator("[data-gd-export-calque]");
+        if (await choix.inputValue() !== "beta") await choix.selectOption("beta");
+      })(),
+    ]);
+    assert.equal(reponseCalque.status(), 201);
+    let recu = await reponseCalque.json();
+    await panneau.locator('[data-gd-export-verdict="autorise"]').waitFor();
+    assert.deepEqual(demandes.at(-1), demandeCalqueBeta);
     const seul = await lire();
     assert.equal(seul.nom, "diagramme-essai-r1-beta.svg");
+    assert.equal(remises.get(recu.id), 1);
     assert.deepEqual(await page.evaluate(texte => [...new DOMParser().parseFromString(texte,"image/svg+xml").querySelectorAll("g[data-couche]")].map(g=>g.getAttribute("data-couche")),
       seul.octets.toString("utf8")), ["beta"]);
 
-    // Source retirée depuis le verdict : la remise répond 409 « relancer », aucun fichier.
-    remise = "retire";
-    await telecharger.click();
-    await panneau.locator("[data-gd-export-remise]").filter({hasText:t("Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.",
-      "The diagram or its sources changed after the verdict. Run the export again.")}).waitFor();
-    remise = "ok";
+    const perime = panneau.locator('[data-gd-export-verdict="perime"]');
+    const verification = perime.getByRole("button",{name:t("Vérifier à nouveau","Check again"),exact:true});
+    const texteAutorise = t("Export autorisé par le serveur","Export authorised by the server");
+    const texteExpire = t("Export expiré : relancez l'export.","Export expired: run the export again.");
+    const recusPerimes = new Map();
+    async function verifierRecuPerime(motif) {
+      await perime.locator("[data-gd-export-remise]").filter({hasText:motif}).waitFor();
+      assert.equal(await panneau.getByText(texteAutorise,{exact:true}).count(), 0);
+      assert.equal(await telecharger.isDisabled(), true);
+      assert.equal(await verification.locator("svg[data-tabler]").count(), 1);
+      // L'activation d'un bouton désactivé ne peut pas redemander le reçu.
+      await telecharger.evaluate(bouton => bouton.click());
+    }
+    async function verifierANouveau(ancien) {
+      const nombreDemandes = demandes.length;
+      const [reponse] = await Promise.all([page.waitForResponse(estDemandeCalqueBeta), verification.click()]);
+      assert.equal(reponse.status(), 201);
+      const nouveau = await reponse.json();
+      assert.notEqual(nouveau.id, ancien.id);
+      assert.equal(nouveau.etat, "autorise");
+      await panneau.locator('[data-gd-export-verdict="autorise"]').waitFor();
+      assert.equal(await telecharger.isDisabled(), false);
+      assert.deepEqual(demandes.slice(nombreDemandes), [demandeCalqueBeta]);
+      assert.equal(remises.get(ancien.id) ?? 0, recusPerimes.get(ancien.id));
+      return nouveau;
+    }
+
+    // Droits retirés, échéance rejetée par le serveur, puis reçu purgé.
+    for (const refus of [
+      {statut:409,error:"relancer",message:"Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.",
+        en:"The diagram or its sources changed after the verdict. Run the export again."},
+      {statut:410,error:"export_expire",message:"Export expiré : relancez l'export.",en:texteExpire},
+      {statut:404,error:"not_found",message:"Export indisponible.",en:"Export unavailable."},
+    ]) {
+      if (refus.statut === 404) assert.equal(exports.delete(recu.id), true);
+      else refusRemise = {...refus, id:recu.id};
+      const avant = remises.get(recu.id) ?? 0;
+      const fichiersAvant = telechargements.length;
+      const [reponse] = await Promise.all([
+        page.waitForResponse(r => r.request().method() === "GET" &&
+          new URL(r.url()).pathname === `/geodata/api/diagrammes/exports/${recu.id}/fichier`),
+        telecharger.click(),
+      ]);
+      assert.equal(reponse.status(), refus.statut);
+      recusPerimes.set(recu.id, avant + 1);
+      await verifierRecuPerime(t(refus.message,refus.en));
+      if (process.env.OUT && refus.statut === 409) await page.screenshot({path:`${process.env.OUT}/gde-l05-${lang}${width}-perime.png`});
+      assert.equal(telechargements.length, fichiersAvant);
+      if (refus.statut === 404) prochaineEcheance = await page.evaluate(() => Date.now() + 60_000);
+      recu = await verifierANouveau(recu);
+    }
+
+    // À l'échéance affichée, l'interface invalide le reçu sans solliciter la remise.
+    const tempsRestant = Date.parse(recu.expireLe) - await page.evaluate(() => Date.now());
+    assert.ok(tempsRestant > 0 && tempsRestant <= 60_000);
+    const remisesAvantEcheance = new Map(remises);
+    const fichiersAvantEcheance = telechargements.length;
+    recusPerimes.set(recu.id, 0);
+    await page.clock.fastForward(tempsRestant + 1);
+    await verifierRecuPerime(texteExpire);
+    assert.deepEqual(remises, remisesAvantEcheance);
+    assert.equal(telechargements.length, fichiersAvantEcheance);
+    recu = await verifierANouveau(recu);
+    assert.equal((await lire()).nom, "diagramme-essai-r1-beta.svg");
+    assert.equal(remises.get(recu.id), 1);
+    for (const [id,nombre] of recusPerimes) assert.equal(remises.get(id) ?? 0, nombre, `Remise répétée du reçu ${id}`);
 
     // Refus motivé par calque : rien n'est omis, Télécharger inactif.
     mode = "refuse";
@@ -198,6 +286,15 @@ try {
     assert.match(await verdict.innerText(), new RegExp(t("Calque matriciel","Raster layer")));
     assert.equal(await telecharger.isDisabled(), true);
     if (process.env.OUT) await page.screenshot({path:`${process.env.OUT}/gde-l05-${lang}${width}-refus.png`});
+
+    // Un refus à l'échelle de la feuille est traduit, le titre du diagramme reste inchangé.
+    mode = "feuille";
+    await panneau.locator('[data-gd-export-format="dxf"] input').check();
+    const feuille = panneau.locator('[data-gd-export-refus="diagramme"]');
+    await feuille.filter({hasText:t(motifFeuille,
+      "This layout cannot be exported. The export does not reproduce the orientation, legend and terrain contours.")}).waitFor();
+    assert.match(await feuille.innerText(), /Témoin L05/);
+    assert.equal(await telecharger.isDisabled(), true);
 
     // Révision périmée : 409 indisponible, actualisation volontaire seulement.
     mode = "indisponible";

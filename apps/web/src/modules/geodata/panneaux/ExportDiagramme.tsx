@@ -5,7 +5,7 @@
  * reste inactif. Un refus liste chaque calque bloquant avec son motif, rien n'est omis en silence. La remise relit les droits
  * (409 relancer si la révision ou une source a changé, 410 expiré). Le fond cartographique n'est jamais inclus, et le fichier le dit.
  */
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FormatExportDiagramme } from "@parcours/geodata-model";
 import { apiExportsDiagramme, ErreurGeoData, type ExportDiagrammeRecu } from "../client";
 import { telecharger } from "../export-png";
@@ -22,9 +22,12 @@ const FORMATS: readonly { format: FormatExportDiagramme; icone: "file-type-svg" 
 ];
 const MENTION = "Le fichier porte la mention « fond non inclus ».";
 
+const EXPIRE = "Export expiré : relancez l'export.";
+
 type Etat =
   | { etape: "verdict" }
   | { etape: "recu"; recu: ExportDiagrammeRecu }
+  | { etape: "perime"; message: string }
   | { etape: "indisponible"; message: string }
   | { etape: "erreur"; message: string };
 
@@ -41,14 +44,18 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
   const [portee, choisirPortee] = useState<"diagramme" | "calque">("diagramme");
   const [calque, choisirCalque] = useState(calques[0]?.coucheId ?? "");
   const [etat, changer] = useState<Etat>({ etape: "verdict" });
+  const [verification, relancer] = useState(0);
+  const courant = useRef<ExportDiagrammeRecu | null>(null);
   const [remise, signaler] = useState("");
   const [envoi, attendre] = useState(false);
   const entete = useRef<HTMLHeadingElement>(null);
   useEffect(() => { entete.current?.focus(); }, []);
   const cible = portee === "calque" ? calque || null : null;
-  useEffect(() => {
+  // Ne jamais afficher le reçu précédent sous une autre sélection, même pendant le nouveau POST.
+  useLayoutEffect(() => {
     let actif = true;
     changer({ etape: "verdict" });
+    attendre(false);
     signaler("");
     if (portee === "calque" && !cible) return;
     apiExportsDiagramme.demander(reference.id, reference.revision, format, cible).then(
@@ -59,22 +66,56 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
         else changer({ etape: "erreur", message: e instanceof Error ? e.message : "Export indisponible." });
       },
     );
-    return () => { actif = false; };
-  }, [reference.id, reference.revision, format, portee, cible]);
+    return () => { actif = false; courant.current = null; };
+  }, [reference.id, reference.revision, format, portee, cible, verification]);
 
   const recu = etat.etape === "recu" ? etat.recu : undefined;
   const autorise = recu?.etat === "autorise" && !!recu.fichier && !!recu.nomFichier;
+  function invalider(message: string) {
+    courant.current = null;
+    attendre(false);
+    signaler("");
+    changer({ etape: "perime", message });
+  }
+
+  // Invalider la remise précédente avant le prochain affichage, même si sa réponse arrive en retard.
+  useLayoutEffect(() => {
+    if (recu?.etat !== "autorise") return;
+    courant.current = recu;
+    const echeance = Date.parse(recu.expireLe);
+    let minuterie: number;
+    function controler() {
+      if (courant.current !== recu) return;
+      const reste = echeance - Date.now();
+      if (!Number.isFinite(reste) || reste <= 0) return invalider(EXPIRE);
+      // La durée du reçu (30 jours) dépasse la limite d'un setTimeout du navigateur.
+      minuterie = window.setTimeout(controler, Math.min(reste, 2_147_483_647));
+    }
+    controler();
+    return () => { window.clearTimeout(minuterie); courant.current = null; };
+  }, [recu]);
+
   async function telechargerFichier() {
-    if (!recu?.fichier || !recu.nomFichier) return;
+    if (!recu?.fichier || !recu.nomFichier || courant.current !== recu || envoi) return;
+    // Un onglet en veille peut avoir différé la minuterie.
+    if (Date.now() >= Date.parse(recu.expireLe)) return invalider(EXPIRE);
     attendre(true);
     signaler("");
     try {
-      telecharger(await apiExportsDiagramme.fichier(recu.fichier), recu.nomFichier);
+      const fichier = await apiExportsDiagramme.fichier(recu.fichier);
+      if (courant.current !== recu) return;
+      if (Date.now() >= Date.parse(recu.expireLe)) return invalider(EXPIRE);
+      telecharger(fichier, recu.nomFichier);
       signaler(`Fichier téléchargé : ${recu.nomFichier}`);
     } catch (e) {
+      if (courant.current !== recu) return;
+      if (e instanceof ErreurGeoData) {
+        if (e.statut === 409 || e.statut === 410) return invalider(e.message);
+        if (e.statut === 404) return invalider("Export indisponible.");
+      }
       signaler(e instanceof Error ? e.message : "Téléchargement impossible.");
     } finally {
-      attendre(false);
+      if (courant.current === recu) attendre(false);
     }
   }
   const choisi = FORMATS.find((f) => f.format === format)!;
@@ -114,6 +155,10 @@ export function ExportDiagramme({ reference, calques, fermer, actualiser }: {
       {etat.etape === "indisponible" && <div role="alert">
         <p>{etat.message}</p>
         <button type="button" onClick={actualiser}><IconeTabler nom="bookmarks" /> Actualiser le diagramme</button>
+      </div>}
+      {etat.etape === "perime" && <div role="alert">
+        <p data-gd-export-remise>{etat.message}</p>
+        <button type="button" onClick={() => relancer(n => n + 1)}><IconeTabler nom="arrow-back-up" /> Vérifier à nouveau</button>
       </div>}
       {etat.etape === "erreur" && <p role="alert">{etat.message}</p>}
       {recu?.etat === "autorise" && <div className="gd-export-ok">
