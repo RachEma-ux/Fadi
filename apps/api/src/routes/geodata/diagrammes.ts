@@ -171,7 +171,8 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
   const ref=d.resultats[0]!;
   if (d.gabarit.id!=="superposition" || d.gabarit.version!=="1" || d.resultats.length!==1 ||
       !d.sources.every(s=>s.analytique) || d.demande.zone.zoneId!==zone.zoneId ||
-      d.presentation.carte.couches.some(c=>!c.visible || c.filtre || c.opacite<=0))
+      // Un filtre change les objets du calcul. Le rendu des couches ne change pas la preuve.
+      d.presentation.carte.couches.some(c=>c.filtre!==null))
     throw new PreuveInvalide("preuve_alteree");
   // Dérive de la zone ou de la composition : même réponse que la réouverture (409 actualisation_requise) ;
   // 422 preuve_alteree reste réservé à une preuve réellement altérée.

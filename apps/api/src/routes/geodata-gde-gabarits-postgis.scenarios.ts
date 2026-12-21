@@ -35,6 +35,8 @@ type Appel = (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Repo
 type Jeu = {
   a: string; espace: string; zoneId: string; versionId: string; coucheId: string; autre: string; port: number;
   carte: Record<string, any>; plan: Record<string, any>; superposition: Record<string, any>; feuille: Record<string, any>;
+  /** Superposition à trois couches analytiques (deux restent visibles) et couche de substitution (L09-R3). */
+  analytique: Record<string, any>; troisieme: string; remplacement: string;
 };
 
 async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promise<void>) {
@@ -65,6 +67,13 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
       VALUES ($1,$2,'T03','polygone',1),($3,$2,'T03 B','polygone',1)`, [coucheId, versionId, autre]);
     await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom) VALUES
       ($1,'T03',ST_MakeEnvelope(0.001,0.001,0.005,0.005,4326)),($2,'T03 B',ST_MakeEnvelope(0.003,0.003,0.007,0.007,4326))`, [coucheId, autre]);
+    // Trois couches analytiques pour garder deux couches visibles, plus un témoin de substitution.
+    const troisieme = randomUUID(), remplacement = randomUUID();
+    for (const id of [troisieme, remplacement]) {
+      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets)
+        VALUES ($1,$2,'T07 témoin','polygone',1)`, [id, versionId]);
+      await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'T07',ST_MakeEnvelope(0.002,0.002,0.006,0.006,4326))", [id]);
+    }
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
     const carte = { ...COMPOSITION_INITIALE, couches: [{ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null }] };
     const saisie = { zoneId, revisionZone: 1, nom: "Témoin synthétique", mode: "cercle", carte,
@@ -73,7 +82,11 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
     const plan = { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], visible: true }] }, feuille };
     const superposition = { ...plan, feuille: { ...feuille, gabarit: "superposition" },
       carte: { ...carte, couches: [...plan.carte.couches, { ...plan.carte.couches[0], coucheId: autre }] } };
-    await verifier(appel, { a, espace, zoneId, versionId, coucheId, autre, port, carte, plan, superposition, feuille });
+    const analytique = { ...superposition, carte: { ...carte, couches: [
+      ...superposition.carte.couches, { ...plan.carte.couches[0], coucheId: troisieme },
+    ] } };
+    await verifier(appel, { a, espace, zoneId, versionId, coucheId, autre, port, carte, plan, superposition, feuille,
+      analytique, troisieme, remplacement });
   } finally {
     serveur.close();
     await pool.query("DELETE FROM geodata_cartes WHERE proprietaire_id=ANY($1::text[])", [[a, b]]);
@@ -85,15 +98,15 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
 async function definitionSuperposition(pool: Pool, j: Jeu) {
   const carteId = randomUUID();
   await pool.query(`INSERT INTO geodata_cartes(id,espace_id,proprietaire_id,nom,composition)
-    VALUES($1,$2,$3,'T07',$4)`, [carteId, j.espace, j.a, j.superposition.carte]);
+    VALUES($1,$2,$3,'T07',$4)`, [carteId, j.espace, j.a, j.analytique.carte]);
   const definition: Record<string, any> = {
     format: "geospatial-diagram/1", id: randomUUID(), revision: 1, gabarit: { id: "superposition", version: "1" },
     demande: { format: "geospatial-diagram-reference/1", methode: METHODE_GDE,
       zone: { zoneId: j.zoneId, revision: 1, crsSource: "OGC:CRS84" }, composition: { carteId, revision: 1 } },
-    sources: [j.coucheId, j.autre].map(coucheId => ({ coucheId, versionId: j.versionId, empreinte: "a".repeat(64),
+    sources: [j.coucheId, j.autre, j.troisieme].map(coucheId => ({ coucheId, versionId: j.versionId, empreinte: "a".repeat(64),
       analytique: true, spatial: spatialGDE("CRS84") })),
     decoupage: { mode: "zone", tolerance: 0, unite: "m" }, disponibilite: { etat: "disponible" }, resultats: [],
-    presentation: { carte: j.superposition.carte, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
+    presentation: { carte: j.analytique.carte, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [] },
   };
   const { reference } = await transaction(db => decouperGDE(db, {
     espaceId: j.espace, cloisonId: j.a,
@@ -123,7 +136,7 @@ export const scenariosGabarits: Scenario[] = [
 
   { nom: "R3 — relirePreuve : preuve L02 relue à l'écriture et à la lecture, preuve_alteree, brouillon analytique sans definition, dérive en 409", executer: pool => contexte(pool, async (appel, j) => {
     const { carteId, definition, reference } = await definitionSuperposition(pool, j);
-    const v = await appel("", { ...j.superposition, definition });
+    const v = await appel("", { ...j.analytique, definition });
     assert.equal(v.status, 200, JSON.stringify(v));
     const lu = await appel(`/${v.id}/1`);
     const publie = await appel(`/${v.id}/publier`, { attendue: 1 });
@@ -131,6 +144,31 @@ export const scenariosGabarits: Scenario[] = [
       assert.deepEqual(lecture.definition.demande, definition["demande"]);
       assert.deepEqual(lecture.definition.resultats, [reference]);
     }
+    // L09-R3 : une modification de présentation (masquage, opacité nulle ou partielle, style) conserve le calcul.
+    const modifier = (patch: Record<string, unknown>) => ({ ...j.analytique, definition, carte: { ...j.analytique.carte,
+      couches: j.analytique.carte.couches.map((k: Record<string, unknown>) => k["coucheId"] === j.troisieme ? { ...k, ...patch } : k) } });
+    for (const patch of [{ visible: false }, { opacite: 0 }, { opacite: 0.5 }, { style: { mode: "simple", couleur: "#115588" } }]) {
+      const saisie = modifier(patch);
+      const premier = await appel("", { ...j.analytique, definition });
+      assert.equal(premier.status, 200, JSON.stringify(premier));
+      const suivant = await appel("", { ...saisie, definition: premier.definition, precedent: { id: premier.id, revision: 1 } });
+      assert.equal(suivant.revision, 2, JSON.stringify(suivant));
+      for (const lecture of [suivant, await appel(`/${premier.id}/2`)]) {
+        assert.deepEqual(lecture.definition.demande, definition["demande"]);
+        assert.deepEqual(lecture.definition.resultats, [reference]);
+        assert.deepEqual(lecture.definition.sources, definition["sources"]);
+        assert.deepEqual(lecture.carte, saisie.carte);
+      }
+    }
+    // Même version et mêmes droits, mais couche différente, y compris masquée : 422 preuve_alteree.
+    assert.equal((await appel("", modifier({ coucheId: j.remplacement, visible: false }))).motif, "preuve_alteree");
+    // Même si la carte et les sources modifiées concordent, le résultat L02 ne leur appartient pas.
+    const substitution = structuredClone(modifier({ coucheId: j.remplacement, visible: false }));
+    substitution.definition["presentation"].carte = substitution.carte;
+    substitution.definition["sources"].find((x: { coucheId: string }) => x.coucheId === j.troisieme).coucheId = j.remplacement;
+    const refusSubstitution = await appel("", substitution);
+    assert.equal(refusSubstitution.status, 422, JSON.stringify(refusSubstitution));
+    assert.equal(refusSubstitution.motif, "preuve_alteree");
     // Preuve réellement altérée : 422 preuve_alteree, rien n'est enregistré.
     for (const muter of [
       (d: any) => { d.resultats[0].empreinte = "0".repeat(64); },
@@ -141,15 +179,15 @@ export const scenariosGabarits: Scenario[] = [
     ]) {
       const faux = structuredClone(definition);
       muter(faux);
-      const refus = await appel("", { ...j.superposition, definition: faux });
+      const refus = await appel("", { ...j.analytique, definition: faux });
       assert.equal(refus.status, 422, JSON.stringify(refus));
       assert.equal(refus.error, "resultat_indisponible");
       assert.equal(refus.motif, "preuve_alteree");
     }
     // Brouillon d'un diagramme analytique sans sa definition : la preuve serait perdue, refus 422 preuve_alteree.
-    const brouillon = await appel("", { ...j.superposition, definition: { ...definition, id: randomUUID() } });
+    const brouillon = await appel("", { ...j.analytique, definition: { ...definition, id: randomUUID() } });
     assert.equal(brouillon.status, 200, JSON.stringify(brouillon));
-    const sansDefinition = await appel("", { ...j.superposition, precedent: { id: brouillon.id, revision: 1 } });
+    const sansDefinition = await appel("", { ...j.analytique, precedent: { id: brouillon.id, revision: 1 } });
     assert.equal(sansDefinition.status, 422, JSON.stringify(sansDefinition));
     assert.equal(sansDefinition.motif, "preuve_alteree");
     // Dérive de la composition d'origine : même réponse que la réouverture, 409 actualisation_requise.
@@ -165,7 +203,7 @@ export const scenariosGabarits: Scenario[] = [
     };
     verifierComposition(derive);
     assert.equal((await appel(`/${v.id}/2`, undefined, true)).status, 404);
-    verifierComposition(await appel("", { ...j.superposition, definition }));
+    verifierComposition(await appel("", { ...j.analytique, definition }));
     // Dérive de la zone : 409 actualisation_requise avec la révision courante.
     await pool.query("UPDATE geodata_cartes SET revision=revision-1 WHERE id=$1", [carteId]);
     await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [j.zoneId]);
