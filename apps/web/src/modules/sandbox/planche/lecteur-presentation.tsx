@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, creerOccultation, matiereCache, rangerEtiquettes, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, cameraLecteurSansTransition, coupeLecteur, decomposerGlb, defilerLecteur, eclairageLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { NOMBRES, nombreEcran } from "../../../lib/i18n";
@@ -165,33 +165,32 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
         const a = amb.current;
         const avecEffets = version === "complete";
         const soleilDir = a.environnement && a.soleil && a.soleil.z > 0 ? versRepereGltf(a.soleil) : null;
-        if (a.environnement) {
-          // Ciel du soir et brume (maquettes p3a à p3c) ; lumière du soleil de la scène, ombres douces hors téléphone.
+        // P.118 bis : ciel, brume, lumière d'ambiance et soleil suivent la hauteur du soleil de la vue (jour, crépuscule,
+        // nuit) ; le ciel du soir des maquettes p3a à p3c ne vaut plus que pour un soleil bas ou absent.
+        const ecl = eclairageLecteur(a.environnement, a.soleil);
+        if (ecl.ciel) {
           const ciel = document.createElement("canvas");
           ciel.width = 4;
           ciel.height = 256;
           const cg = ciel.getContext("2d");
           if (cg) {
             const gr = cg.createLinearGradient(0, 0, 0, 256);
-            gr.addColorStop(0, "#1b2336");
-            gr.addColorStop(0.55, "#5a5470");
-            gr.addColorStop(0.8, "#c98a68");
-            gr.addColorStop(1, "#e8b588");
+            for (const arret of ecl.ciel) gr.addColorStop(arret.position, arret.couleur);
             cg.fillStyle = gr;
             cg.fillRect(0, 0, 4, 256);
             const tex = new THREE.CanvasTexture(ciel);
             tex.colorSpace = THREE.SRGBColorSpace;
             scene3.background = tex;
           }
-          scene3.fog = new THREE.Fog(0x6a5f72, 30, 160);
-          scene3.add(new THREE.HemisphereLight(0x8a90b8, 0x3a3028, 0.9));
-          renderer.toneMappingExposure = 1.05;
-          if (!telephone) {
-            renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-          }
-        } else scene3.add(new THREE.HemisphereLight(0xffffff, 0x55524c, 1.5));
-        const soleil = new THREE.DirectionalLight(a.environnement ? 0xffb27a : 0xffffff, a.environnement ? (soleilDir ? 2.0 : 0.6) : 1.6);
+        }
+        if (ecl.brume) scene3.fog = new THREE.Fog(ecl.brume.couleur, ecl.brume.proche, ecl.brume.lointain);
+        scene3.add(new THREE.HemisphereLight(ecl.hemisphere.ciel, ecl.hemisphere.sol, ecl.hemisphere.intensite));
+        renderer.toneMappingExposure = ecl.exposition;
+        if (a.environnement && !telephone) {
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        }
+        const soleil = new THREE.DirectionalLight(ecl.soleil.couleur, ecl.soleil.intensite);
         if (soleilDir) soleil.position.set(soleilDir[0] * 60, soleilDir[1] * 60, soleilDir[2] * 60);
         else soleil.position.set(-20, 30, 26);
         if (renderer.shadowMap.enabled && soleilDir) {
@@ -221,6 +220,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           if (!m.isMesh) return;
           for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
             mat.clippingPlanes = [coupe];
+            // P.118 bis : les étages coupés ne portent plus d'ombre dans les locaux qu'ils ne cachent plus.
+            mat.clipShadows = true;
             mat.side = THREE.DoubleSide;
           }
         });
@@ -282,15 +283,15 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
           });
         const occultation = creerOccultation(caches);
         const tailles: { l: number; h: number }[] = [];
-        if (a.environnement)
-          poses.slice(0, 12).forEach((x) => {
-            const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
+        if (ecl.lampes.max > 0)
+          poses.slice(0, ecl.lampes.max).forEach((x) => {
+            const l = new THREE.PointLight(0xffc07a, ecl.lampes.intensite, 9, 1.6);
             l.position.copy(x.p).add(new THREE.Vector3(0, 0.8, 0));
             scene3.add(l);
           });
         camera.fov = s.vol.champDeVision;
         camera.updateProjectionMatrix();
-        setEffets([a.environnement && "ciel", soleil.castShadow && "ombres", composer && a.halo && "halo", composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+        setEffets([a.environnement && "ciel", a.environnement && ecl.moment, soleil.castShadow && "ombres", composer && a.halo && "halo", composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
         setScene(s);
         // Boucle : progression lissée vers la visée ; étiquettes et barre posées sans rendu React.
         let courante = -1;
