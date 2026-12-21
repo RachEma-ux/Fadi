@@ -45,9 +45,11 @@ REPO_URL=https://github.com/RachEma-ux/Fadi.git
 APP_URL=http://127.0.0.1:3101
 if [ "$(id -u)" -eq 0 ]; then
   BASE=/opt/fadi-preprod
+  UNITES=/etc/systemd/system
   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 else
   BASE=${FADI_PREPROD_BASE:-/opt/fadi-preprod}
+  UNITES=${FADI_PREPROD_UNITES:-$BASE/systemd}   # tests : jamais les unités de l'hôte
   REPO_URL=${FADI_PREPROD_REPO:-$REPO_URL}
   PATH=${FADI_PREPROD_TEST_BIN:+$FADI_PREPROD_TEST_BIN:}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 fi
@@ -196,6 +198,20 @@ dc() {
   FADI_SRC=$SRC FADI_COMMIT=${c:0:12} FADI_BUILD_COMMIT=$c \
     FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu} docker compose -p "$PROJECT" --project-directory "$COMPOSE_DIR" -f "$COMPOSE_DIR/compose.yml" "${EDGE_ARGS[@]}" \
     --env-file "$ENVF" "$@"
+}
+
+# Image applicative (seule étape lourde : npm run build, environ 6 Go au 21.12.2026). Le 20.12, ce build sans limite
+# a saturé la mémoire d'un hôte sans swap, qui s'est figé. Les étapes RUN de BuildKit tournent dans un cgroup transitoire
+# sous system.slice : aucune limite de docker.service ne les atteint. Quand la slice fadi-build.slice est installée
+# (deploy/preprod/systemd/fadi-build.slice : MemoryHigh, MemoryMax), l'image est construite par buildx avec
+# --cgroup-parent, car docker compose refuse `cgroup_parent` dans une section build. Contexte, Dockerfile, étiquette et
+# arguments sont ceux du service app de compose.yml. Sans la slice, rien ne change : `dc build app`.
+construire_app() {
+  [ -f "$UNITES/fadi-build.slice" ] || { dc build app; return; }
+  local c; c=$(commit)
+  FADI_BUILD_COMMIT=$c FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu} docker buildx build --load --progress plain \
+    --cgroup-parent fadi-build.slice -t "fadi-preprod-app:${c:0:12}" -f "$SRC/Dockerfile" \
+    --build-arg "FADI_COMMIT=$c" --build-arg "FADI_BUILD_DATE=${FADI_BUILD_DATE:-inconnu}" "$SRC"
 }
 
 # ── exécutions et journaux ───────────────────────────────────────────────────────────────────────────────────────────
@@ -597,7 +613,7 @@ case "$cmd" in
     # Dans cet ordre : la recette copie les builds de l'image applicative du même commit (FROM ${APP_IMAGE}), aucun
     # second `npm run build`.
     export FADI_BUILD_DATE; FADI_BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    journal build.log dc build app
+    journal build.log construire_app
     journal build.log dc --profile recette build recette ;;
   nettoyer)
     # Images par commit (étiquette = 12 premiers caractères) : sans nettoyage, chaque déploiement en ajoute deux et le

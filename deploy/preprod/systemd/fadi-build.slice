@@ -1,0 +1,13 @@
+# Slice du build de l'image applicative de la préproduction (fadi-preprod build → construire_app, buildx
+# --cgroup-parent). Mesure du 21.12.2026 : environ 6 Go pour le build, 3,5 Go de fond sur un hôte de 12 Go, plus 4 Go
+# de swap. Au-delà de MemoryHigh, le noyau freine et récupère la mémoire du build. MemoryMax est un plafond dur : un
+# dépassement tue le build (échec du déploiement, version en ligne conservée) au lieu de figer l'hôte.
+# Installation (administrateur) : copier dans /etc/systemd/system/, puis systemctl daemon-reload. Sa seule présence
+# fait passer `fadi-preprod build` par buildx.
+[Unit]
+Description=Build de l'image applicative de la préproduction Fadi (mémoire plafonnée)
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=6.5G
+MemoryMax=7.5G
