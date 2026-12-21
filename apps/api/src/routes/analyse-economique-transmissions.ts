@@ -251,11 +251,15 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   // l'administrateur décide sur les références et les empreintes (aucun montant) ; le rapport ne lui est servi que s'il
   // lit lui-même le projet (rôle de projet ou accès support actif).
   const archivee = p === "archivee";
-  const rapport = !archivee && (await projetPermis(d.projet_id, req.user!.id, "read")) ? p.publication : null;
+  const litProjet = await projetPermis(d.projet_id, req.user!.id, "read");
+  const rapport = !archivee && litProjet ? p.publication : null;
+  // Le texte d'une conclusion est un contenu du projet (il peut citer un montant) : sans lecture du projet, seules
+  // ses références et son empreinte sont servies, comme pour les études.
+  const conclusions = litProjet ? d.conclusions : d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte }));
   res.json({
     id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     etude: String(d.etude_id), publicationId: String(d.publication_id), revision: d.revision, empreinte: d.empreinte,
-    etudes: d.etudes, conclusions: d.conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,
+    etudes: d.etudes, conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,
     publication: rapport,
   });
 });

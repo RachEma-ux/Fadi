@@ -55,7 +55,7 @@ interface Ligne { id: string; etat: Etat; projetCode: string | null; etude: stri
 interface RefK5 { projet: string; etude: string; variante: string; revision: string }
 interface Detail {
   id: string; etat: Etat; projetCode: string | null; creeLe: string; decideLe: string | null; motif: string | null;
-  etudes: { ref: RefK5; empreinte: string }[]; conclusions: { id: string; texte: string; empreinte: string }[];
+  etudes: { ref: RefK5; empreinte: string }[]; conclusions: { id: string; texte?: string; empreinte: string }[];
 }
 
 type Lecture<T> = { etat: "attente" } | { etat: "charge"; donnees: T } | { etat: "erreur"; code: string | null; statut: number | null };
@@ -120,7 +120,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
         {d.etudes.map((e) => <dd key={e.empreinte} className="admin-t06-empreinte" translate="no">{e.empreinte}</dd>)}
         <dt>{M.conclusion}</dt>
         {d.conclusions.length === 0 ? <dd>{M.sansConclusion}</dd> : d.conclusions.map((c) => (
-          <dd key={c.id}><span translate="no">{c.texte}</span><br /><code className="admin-t06-empreinte" translate="no">{c.empreinte}</code></dd>
+          <dd key={c.id}>{c.texte !== undefined && <><span translate="no">{c.texte}</span><br /></>}<code className="admin-t06-empreinte" translate="no">{c.empreinte}</code></dd>
         ))}
       </dl>
       {d.etat !== "retiree" && (

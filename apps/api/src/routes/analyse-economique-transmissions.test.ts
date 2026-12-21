@@ -273,6 +273,10 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       etudeArchivee: false, propre: false, publication: null,
     });
     expect(JSON.stringify(detail.body)).not.toMatch(/totaux|XTS/);
+    // P1 de la revue #881 : le texte de la conclusion n'est pas servi sans lecture du projet, seulement sa référence et son empreinte.
+    expect(detail.body.conclusions).toEqual([{ id: expect.any(String), source: expect.objectContaining({ projet: pa }),
+      empreinte: expect.stringMatching(/^[a-f0-9]{64}$/) }]);
+    expect(JSON.stringify(detail.body)).not.toContain("Conclusion de recette");
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "perimee", motif: null })).status).toBe(400);
     const approuve = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" });
     expect(approuve.body).toEqual({ id: t.body.id, etat: "approuvee" });
@@ -371,7 +375,9 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     // Accès support accordé par le propriétaire : le rapport est servi à l'administrateur.
     expect((await session.get(`${decisions}/${t.body.id}`)).body.publication).toBeNull();
     expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
-    expect((await session.get(`${decisions}/${t.body.id}`)).body.publication).toMatchObject({ empreinte: pub.body.empreinte });
+    const servi = (await session.get(`${decisions}/${t.body.id}`)).body;
+    expect(servi.publication).toMatchObject({ empreinte: pub.body.empreinte });
+    expect(servi.conclusions).toMatchObject([{ texte: "Conclusion de recette." }]);
 
     // Proposition de l'administrateur lui-même : il ne la tranche pas (quatre yeux), ni pour approuver ni pour retirer.
     const pp = await projet(session, "P.832");
