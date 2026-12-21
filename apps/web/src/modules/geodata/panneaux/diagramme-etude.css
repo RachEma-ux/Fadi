@@ -55,3 +55,16 @@
   .gd-diagramme .gd-diagramme-grille:not([data-vue=apercu]) aside{grid-row:1}
   .gd-diagramme footer button{flex:auto}
 }
+.gd-diagramme .gd-gabarit{border:1px solid var(--gd-ligne);border-radius:8px;padding:12px;margin-bottom:10px}
+.gd-diagramme .gd-gabarit button[aria-pressed=true]{color:white;background:var(--gd-accent)}
+.gd-diagramme .gd-gabarit p{margin:6px 0 0}
+.gd-diagramme .gd-edition select{max-width:100%;min-width:0}
+.gd-diagramme .gd-edition details{margin:14px 0}
+.gd-diagramme .gd-edition summary{cursor:pointer}
+.gd-feuille[data-orientation]{margin:12px auto;border:1px solid var(--gd-ligne);padding:12px;background:white;overflow-wrap:anywhere}
+.gd-feuille[data-orientation=paysage]{aspect-ratio:1.414}
+.gd-feuille[data-orientation=portrait]{max-width:510px;aspect-ratio:1/1.414}
+.gd-feuille[data-position=droite]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+.gd-feuille>div{min-width:0}
+.gd-credits{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:760px){.gd-feuille[data-position=droite]{display:block}}
