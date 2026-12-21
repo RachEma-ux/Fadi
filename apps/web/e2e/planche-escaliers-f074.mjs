@@ -79,6 +79,8 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
       await dialogue.getByRole("heading",{name:"Confirmer la réédition native"}).waitFor();
       assert.deepEqual(await instantane(),cree);
       await confirmer();
+      // E-16 : même relecture de la preuve avant l’engagement ; attendre le pas observable.
+      await page.waitForFunction(n=>window.fadiPlanche.pas()===n+1,cree.pas);
       const lu=await instantane();
       assert.equal(lu.escaliers.find(x=>x.id===e.id).parametres.largeurM,.92);
       assert.deepEqual(lu.occurrences[e.occurrence],cree.occurrences[e.occurrence]);
@@ -166,6 +168,12 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   await page.waitForFunction(()=>window.fadiPlanche.apercuEscalier()>0);
   assert.deepEqual(await instantane(),avantCourbe);
   await confirmer();
+  // E-16 (revue B #890) : l’hôte relit la preuve officielle du paquet après la fermeture du dialogue, puis engage
+  // l’opération ; on attend l’état observable (un pas de plus, l’escalier rattaché à la courbe), jamais un délai.
+  await page.waitForFunction(({id,pas})=>{
+    const h=window.fadiPlanche;
+    return h.pas()===pas+1&&Object.values(h.modele().annotations?.escaliersV2??{}).some(x=>x.sourceCourbe===id);
+  },{id:trace.id,pas:avantCourbe.pas});
   const courbe=(await instantane()).escaliers.find(x=>x.sourceCourbe===trace.id);
   assert(courbe?.parametres.trajetM?.length>3);
   assert(courbe.parametres.gironM>0);
