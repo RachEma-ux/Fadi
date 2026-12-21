@@ -32,11 +32,11 @@ const entree = z.strictObject({
 });
 type Saisie = z.infer<typeof entree>;
 export type Portee = { espaceId: string; auteur: string };
-// Un refus nommé : conflit de révision, zone actualisée depuis la saisie, publication figée.
+// Un refus nommé : conflit de révision, zone, couche ou composition actualisée depuis la saisie, publication figée.
 // Tout autre refus reste « indisponible » (404), l'existence d'un objet privé n'est pas révélée.
 export type Motif =
   | { code: "conflit"; revisionCourante: number }
-  | { code: "actualisation_requise"; revisionZone: number }
+  | { code: "actualisation_requise"; cause: "zone" | "couche" | "composition"; revisionZone: number }
   | { code: "publie_fige"; revision: number };
 class FeuilleIndisponible extends Error {
   constructor(readonly motif:MotifGabaritPlan){ super(motifsPlan[motif]); }
@@ -165,13 +165,13 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
     throw new PreuveInvalide("preuve_alteree");
   // Dérive de la zone ou de la composition : même réponse que la réouverture (409 actualisation_requise) ;
   // 422 preuve_alteree reste réservé à une preuve réellement altérée.
-  if (d.demande.zone.revision!==zone.revision) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
+  if (d.demande.zone.revision!==zone.revision) throw new Refus({ code:"actualisation_requise", cause:"zone", revisionZone:zone.revision });
   const origine=d.demande.composition;
   const {rows:[carte]}=await db.query(`SELECT revision FROM geodata_cartes
     WHERE id=$1 AND espace_id=$2 AND proprietaire_id=$3 AND etat='active' FOR SHARE`,
     [origine.carteId,p.espaceId,p.auteur]);
   exiger(carte);
-  if (carte.revision!==origine.revision) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
+  if (carte.revision!==origine.revision) throw new Refus({ code:"actualisation_requise", cause:"composition", revisionZone:zone.revision });
   try {
     const {reference,resultat}=await decouperGDE(db,{
       espaceId:p.espaceId,cloisonId:p.auteur,
@@ -232,9 +232,11 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
     demande:{ ...def.demande, zone }, gabarit:def.gabarit, composition:def.presentation.carte,
     ...preuve, empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
   });
-  // Zone ou couche révisée depuis la publication (dérive) : 409 actualisation_requise avec la révision courante de la
-  // zone, que l'interface affiche ; tout autre motif reste « indisponible » (404).
-  if (lu.etat === "indisponible" && lu.actualisationVolontaire) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
+  // Le modèle ne propose une actualisation qu'après contrôle des droits et des preuves.
+  if (lu.etat === "indisponible" && lu.actualisationVolontaire) {
+    const cause = zone.revision !== def.demande.zone.revision ? "zone" : "couche";
+    throw new Refus({ code:"actualisation_requise", cause, revisionZone:zone.revision });
+  }
   exiger(lu.etat === "disponible");
   return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
     ...(def.resultats.length?{definition:def}:{}),carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
@@ -243,7 +245,7 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
 // La zone a été modifiée depuis la saisie : l'interface doit relire la zone avant d'enregistrer.
 async function zoneAttendue(db: Executeur, p: Portee, zoneId: string, attendue: number) {
   const zone = await zoneCourante(db,p,zoneId);
-  if (zone.revision !== attendue) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
+  if (zone.revision !== attendue) throw new Refus({ code:"actualisation_requise", cause:"zone", revisionZone:zone.revision });
   return zone;
 }
 
@@ -307,8 +309,14 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     const m=e.motif;
     if (!m) return erreur(res,404,"indisponible","Diagramme indisponible.");
     if (m.code==="conflit") return erreur(res,409,m.code,"Une autre révision a été enregistrée.",{revisionCourante:m.revisionCourante});
-    if (m.code==="actualisation_requise")
-      return erreur(res,409,m.code,"La zone a changé : relisez-la avant d'enregistrer.",{revisionZone:m.revisionZone});
+    if (m.code==="actualisation_requise") {
+      const messages = {
+        zone: "La zone a changé : relisez-la avant d'enregistrer.",
+        couche: "Une couche a changé depuis la saisie.",
+        composition: "La carte d'origine a changé : relancez le calcul",
+      };
+      return erreur(res,409,m.code,messages[m.cause],{cause:m.cause,revisionZone:m.revisionZone});
+    }
     erreur(res,409,m.code,"Publication figée : enregistrez un nouveau brouillon.",{revision:m.revision});
   }
 }

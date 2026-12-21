@@ -42,6 +42,7 @@ try {
     const erreurs = [];
     page.on("pageerror",e => erreurs.push(e.message));
     const fr = lang === "fr";
+    const revision={id:"t07-plan",revision:1,revisionZone:zone.revision,nom:zone.nom,etat:"brouillon",creeLe:new Date().toISOString()};
     const peintes=new Set();
     let saisie, correction, premier;
     let refus=false, terrain=false, altitudeLue=false, courbesLues=false;
@@ -59,6 +60,7 @@ try {
         peintes.add(id);
         return r.fulfill({body:Buffer.from(fromGeojsonVt({objets:tuile})),contentType:"application/vnd.mapbox-vector-tile"});
       }
+      if (chemin==="diagrammes" && r.request().method()==="GET") return r.fulfill({json:{revisions:[revision]}});
       if(chemin==="diagrammes" && r.request().method()==="POST") {
         const v=r.request().postDataJSON();
         if(existant && !premier){
@@ -135,7 +137,65 @@ try {
     await bouton("Calques","Layers").click();
     await bouton("Annuler","Undo").click();
     assert.equal(await feuille.locator("select").first().inputValue(),"polygone");
+    // L05-R4 : chaque refus conserve la feuille locale éditée et indique sa seule cause.
+    const avis={
+      zone:fr?"La zone a changé depuis la saisie.":"The zone has changed since this entry.",
+      couche:fr?"Une couche a changé depuis la saisie.":"A layer has changed since you started editing.",
+      composition:fr?"La carte d'origine a changé : relancez le calcul":"The original map has changed: rerun the calculation",
+    };
+    const libelleRevision=fr?"Révision courante de la zone":"Current zone revision";
+    const alertes=d.locator("[data-gd-zone-perimee],[data-gd-couche-perimee],[data-gd-composition-perimee]");
+    async function verifierDerive(chemin,cause,declencher) {
+      const url=new URL("geodata/api/diagrammes/"+chemin,origine);
+      const cible=u=>u.pathname===url.pathname;
+      const revisionZone=cause==="zone"?zone.revision+1:zone.revision;
+      await page.route(cible,r=>r.fulfill({status:409,json:{error:"actualisation_requise",cause,revisionZone}}),{times:1});
+      const [reponse]=await Promise.all([page.waitForResponse(r=>cible(new URL(r.url()))),declencher()]);
+      assert.equal(reponse.request().method(),"GET");
+      assert.equal(reponse.status(),409);
+      if (chemin==="terrains") {
+        const params=new URL(reponse.url()).searchParams;
+        assert.equal(params.get("zoneId"),zone.id);
+        assert.equal(params.get("revisionZone"),String(zone.revision));
+      }
+      const alerte=d.locator(`[role=alert][data-gd-${cause}-perimee]`);
+      await alerte.filter({hasText:avis[cause]}).waitFor();
+      assert.equal(await alertes.count(),1);
+      for (const autre of Object.keys(avis)) {
+        if (autre!==cause) assert.equal(await d.getByText(avis[autre],{exact:true}).count(),0);
+      }
+      if (cause==="zone") await alerte.filter({hasText:libelleRevision+" "+revisionZone}).waitFor();
+      else {
+        assert.equal((await alerte.innerText()).trim(),avis[cause]);
+        assert.equal(await d.getByText(libelleRevision,{exact:true}).count(),0);
+        assert.equal(await d.getByText(/Rouvrez la zone|Reopen the zone/).count(),0);
+      }
+      await feuille.waitFor();
+      assert.equal(await feuille.getAttribute("data-orientation"),"portrait");
+      assert.equal(await feuille.getAttribute("data-position"),"dessous");
+      assert.equal(await feuille.locator("select").first().inputValue(),"polygone");
+      assert.match(await feuille.locator(".gd-credits").innerText(),/beta-v1[\s\S]*alpha-v1/);
+    }
+    await bouton("Révisions","Revisions").click();
+    await bouton("Rouvrir","Reopen").click();
+    const relire=async()=>{
+      await d.locator(".gd-choix-revision").click();
+      await bouton("Confirmer le rechargement","Confirm reload").click();
+    };
+    for (const cause of Object.keys(avis)) await verifierDerive(revision.id+"/"+revision.revision,cause,relire);
+    await bouton("Rouvrir","Reopen").click();
+    await alertes.waitFor({state:"detached"});
+    await dessin.locator("canvas").waitFor();
+    // Même lecture des trois réponses simulées par Mise en page.
+    for (const cause of Object.keys(avis)) {
+      await verifierDerive("terrains",cause,ouvrir);
+      assert.equal(await bouton("Situation","Location").getAttribute("aria-pressed"),"true");
+      await bouton("Calques","Layers").click();
+      await alertes.waitFor({state:"detached"});
+    }
     await ouvrir();
+    await d.getByText(fr?"Terrain publié et courbes qualifiées requis.":"Published terrain and qualified contours are required.",{exact:true}).waitFor();
+    assert.equal(await alertes.count(),0);
     await bouton("Retour à la couche","Back to layer").first().click();
     const cartesActives=d.locator('[data-gd-reglage="carte"]');
     await cartesActives.first().waitFor();
