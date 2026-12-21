@@ -16,7 +16,8 @@ import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
 import { useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
-import { ActionsDiagramme, RevisionsDiagramme } from "./RevisionsDiagramme";
+import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
+import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
@@ -37,7 +38,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition);
-  const [vue,afficher]=useState<"calques"|"revisions"|"feuille"|"apercu">("calques");
+  const [vue,afficher]=useState<"calques"|"revisions"|"feuille"|"apercu"|"export">("calques");
   const etat=r.h.present;
   const courant=useRef(etat);
   courant.current=etat;
@@ -75,6 +76,8 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const valide = !etat.feuille || !!plan.actif;
   const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
+  // GDE-L05 : le panneau d'export prend la place de la colonne Couches, tant que la révision reste exportable.
+  const enExport = vue === "export" && exportable(r, !!lu);
   const boutonPlan = useRef<HTMLButtonElement>(null);
   const etaitEn3D = useRef(false);
   const [modeApercu, choisirApercu] = useState<"plan" | "axonometrie">("plan");
@@ -220,7 +223,11 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
             <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille}
               appliquer={feuille=>{r.modifier({...etat,feuille});relire(t=>t+1);}}/>
           </fieldset>}
-          {vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+          {enExport&&r.lecture&&lu&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision}
+            reference={{id:r.lecture.id,revision:r.lecture.revision}}
+            calques={lignes.filter(k=>k.visible).map(k=>({coucheId:k.coucheId,titre:lu.couches.get(k.coucheId)?.titre??k.coucheId}))}
+            fermer={()=>afficher("calques")} actualiser={()=>afficher("revisions")}/>}
+          {vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&!enExport&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
           <header><h3>Couches</h3><button type="button" disabled={!r.h.passe.length}
             onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
             <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
@@ -257,7 +264,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           </fieldset>}
         </aside>
       </div>
-      <ActionsDiagramme r={r} pret={!!lu&&valide}/>
+      <ActionsDiagramme r={r} pret={!!lu&&valide} exporter={()=>afficher("export")}/>
     </div>
   </dialog>;
 }
