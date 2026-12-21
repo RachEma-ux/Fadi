@@ -16,6 +16,7 @@ import { add, decalerPolyligneArcs, dot, pointsArc, pointsEllipse, pointsPolylig
 import type { Contour, ModeleAtelier, Occurrence, OccurrenceQuelconque, Reference } from "../modele.js";
 import { niveauxOrdonnes, ouverturesDuMur, referencesVers } from "../modele.js";
 import { estOuverture } from "../ontologie.js";
+import { empreinteDe } from "../documents/empreinte.js";
 import { pt, TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { ErreurCommande, effetsVides, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
 
@@ -499,8 +500,7 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
   const aCopier: OccurrenceQuelconque[] = [];
   for (const o of selection) {
     if (estOuverture(o.classe)) continue;
-    // Noyau d'ascenseur : ses liens (gaine, murs, ouvertures) ne sont pas remappés, il n'est pas copié
-    // (comme au presse-papiers) ; une copie partagerait les références et rendrait les deux noyaux non évalués.
+    // Noyau d'ascenseur : traité après les autres copies (remappage explicite de chaque lien, sinon pas de copie).
     if (o.classe === "noyau:ascenseur") continue;
     aCopier.push(o);
     if (o.classe === "mur") for (const ouv of ouverturesDuMur(etat, o.id)) if (!ids.has(ouv.id)) aCopier.push(ouv);
@@ -530,7 +530,46 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
     effets.crees.push(id);
     if (o.niveauId) effets.niveauxTouches.push(o.niveauId);
   }
+  for (const o of selection) {
+    if (o.classe !== "noyau:ascenseur") continue;
+    const copie = copieNoyau(etat, o as Occurrence<"noyau:ascenseur">, objets, nouveauxIds, ctx);
+    if (!copie) continue;
+    objets[copie.id] = copie;
+    effets.crees.push(copie.id);
+    if (copie.niveauId) effets.niveauxTouches.push(copie.niveauId);
+  }
   return { etat: { ...etat, objets }, effets };
+}
+
+/**
+ * Copie d'un noyau d'ascenseur (LOD-6, remappage lors des copies) : seulement si sa gaine, tous ses murs et toutes les
+ * dalles de ses trémies sont copiés avec lui. Chaque lien est remappé vers sa copie ; chaque trémie vers le trou de même
+ * rang de la dalle copiée, si son contour désignait un seul trou de la dalle source. Sinon le noyau n'est pas copié :
+ * aucune copie ne pointe vers la source.
+ */
+function copieNoyau(etat: ModeleAtelier, o: Occurrence<"noyau:ascenseur">, objets: ModeleAtelier["objets"], nouveauxIds: ReadonlyMap<string, string>, ctx: ContexteCommande): Occurrence<"noyau:ascenseur"> | null {
+  const { gaineId, murIds, tremies } = o.params;
+  const gaine = nouveauxIds.get(gaineId);
+  const murs = murIds.map((id) => nouveauxIds.get(id));
+  const gaineCopiee = gaine ? objets[gaine] : undefined;
+  if (!gaine || gaineCopiee?.classe !== "espace" || murs.some((id) => !id)) return null;
+  const refs: { dalleId: string; empreinteContour: string }[] = [];
+  for (const t of tremies) {
+    const source = etat.objets[t.dalleId];
+    const dalleId = nouveauxIds.get(t.dalleId);
+    const copiee = dalleId ? objets[dalleId] : undefined;
+    if (source?.classe !== "dalle" || copiee?.classe !== "dalle" || !dalleId) return null;
+    const rangs = source.params.trous.flatMap((h, i) => (empreinteDe(h) === t.empreinteContour ? [i] : []));
+    const trou = rangs.length === 1 ? copiee.params.trous[rangs[0]!] : undefined;
+    if (!trou) return null;
+    refs.push({ dalleId, empreinteContour: empreinteDe(trou) });
+  }
+  const { verrouille: _v, ...libre } = o;
+  void _v;
+  return {
+    ...libre, id: ctx.ids.nouveau("noyau-ascenseur"), groupeId: null, niveauId: gaineCopiee.niveauId, calqueId: gaineCopiee.calqueId,
+    params: { ...o.params, gaineId: gaine, murIds: murs as string[], tremies: refs },
+  };
 }
 
 /**
