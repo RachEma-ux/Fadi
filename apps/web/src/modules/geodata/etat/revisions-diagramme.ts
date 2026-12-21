@@ -3,7 +3,7 @@ import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { definition?: import("@parcours/geodata-model").DefinitionDiagramme; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -21,7 +21,7 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
     ? {passe:[...passe,present],present:futur[0]!,futur:futur.slice(1)}:h;
   return {passe:[...passe.slice(-49),present],present:action,futur:[]};
 }
-const extraire=({carte,traces,mode,feuille}:Etat):Etat=>({carte,traces,mode,...(feuille?{feuille}:{})});
+const extraire=({carte,traces,mode,feuille,definition}:Etat):Etat=>({carte,traces,mode,...(definition?{definition}:{}),...(feuille?{feuille}:{})});
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
 export function useRevisions(zone:ZoneRecue,composition:Composition) {
   const [h,setH]=useState(()=>pile(initial(composition)));
@@ -62,7 +62,9 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
       }else if(e instanceof ErreurGeoData && e.statut===422){
         const motif=e.corps.motif;
         comparer(undefined);
-        if(e.code==="feuille_indisponible" && typeof motif==="string" && Object.hasOwn(motifsPlan,motif)){
+        if(e.code==="resultat_indisponible"){
+          bloquer(true);informer(motif==="preuve_perimee"?"Preuve de calcul périmée.":"Preuve de calcul altérée ou incohérente.");
+        }else if(e.code==="feuille_indisponible" && typeof motif==="string" && Object.hasOwn(motifsPlan,motif)){
           invalider(motifsPlan[motif as keyof typeof motifsPlan]);
         }else{
           bloquer(true);informer("Diagramme indisponible.");
@@ -93,6 +95,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     informer("Publication figée");lister([]);
   });
   function detacher(actualiser:boolean){
+    if(actualiser && h.present.definition){informer("Preuve de calcul périmée.");return;}
     const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition}:h.present;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");

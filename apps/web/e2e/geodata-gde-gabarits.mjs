@@ -37,13 +37,13 @@ await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
 try {
-  for (const [lang,width] of [["fr",1280],["en",390],["fr",390],["en",1280]]) {
+  for (const [lang,width,existant] of [["fr",1280,true],["en",390,true],["fr",1280],["en",390],["fr",390],["en",1280]]) {
     const page = await navigateur.newPage({viewport:{width,height:width===390 ? 664 : 900}});
     const erreurs = [];
     page.on("pageerror",e => erreurs.push(e.message));
     const fr = lang === "fr";
     const peintes=new Set();
-    let saisie, correction;
+    let saisie, correction, premier;
     let refus=false, terrain=false, altitudeLue=false, courbesLues=false;
     page.setDefaultTimeout(30000);
     await page.route(origine+"g17",r=>r.fulfill({contentType:"text/html",body:
@@ -61,13 +61,17 @@ try {
       }
       if(chemin==="diagrammes" && r.request().method()==="POST") {
         const v=r.request().postDataJSON();
+        if(existant && !premier){
+          premier=v;
+          return r.fulfill({json:{...v,id:"t07",revision:1,etat:"brouillon"}});
+        }
         if(!saisie){
           saisie=v;
           terrain=false;
           return r.fulfill({status:422,json:{error:"feuille_indisponible",motif:"terrain"}});
         }
         correction=v;
-        return r.fulfill({json:{...v,id:"t07",revision:1,etat:"brouillon"}});
+        return r.fulfill({json:{...v,id:"t07",revision:existant?2:1,etat:"brouillon"}});
       }
       if (chemin==="diagrammes/terrains") return r.fulfill({json:{jeux:terrain?[relief]:[]}});
       if (chemin.startsWith("terrain/tuiles/t07-mnt/altitude/")) {
@@ -179,6 +183,12 @@ try {
     });
     const sauver=bouton("Enregistrer le brouillon","Save draft");
     await sauver.click();
+    if(existant){
+      await d.getByText(fr?"Brouillon enregistré":"Draft saved",{exact:true}).waitFor();
+      await dessin.locator("canvas").waitFor();
+      assert.equal(premier.feuille.gabarit,"topographie");
+      await sauver.click();
+    }
     const retry=bouton("Réessayer","Retry");
     await retry.waitFor();
     assert.equal(await dessin.count(),0);
@@ -189,6 +199,7 @@ try {
     await appliquer();
     await Promise.all([page.waitForResponse(r=>r.url().endsWith("/diagrammes")&&r.request().method()==="POST"),sauver.click()]);
     assert.equal(correction.feuille.gabarit,"situation");
+    if(existant)assert.deepEqual(correction.precedent,{id:"t07",revision:1});
     for(const champ of ["nom","carte","traces","mode"])assert.deepEqual(correction[champ],saisie[champ]);
     await d.getByText(fr?"Brouillon enregistré":"Draft saved",{exact:true}).waitFor();
     await dessin.locator("canvas").waitFor();
@@ -198,7 +209,7 @@ try {
     await d.locator("[role=alert]").waitFor();
     assert.equal(await dessin.count(),0);
     assert.deepEqual(erreurs,[]);
-    console.log("T07",lang,width,"OK");
+    console.log("T07",lang,width,existant?"R1 → R2":"initial","OK");
     await page.close();
   }
 } finally {
