@@ -14,6 +14,7 @@ import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, v
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { transmissionApprouvee05 } from "../lib/studio05-transmission-approuvee.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 export const studio05Router = Router();
@@ -402,10 +403,15 @@ studio05Router.post("/:id/archive", async (req, res) => {
     );
     if (!tete) return { statut: 404 as const };
     if (tete.revision !== entree.data.expectedRevision) return { statut: 409 as const, revision: tete.revision };
+    // ASP-L14b2 : une étude dont une publication est transmise au Parcours (décision K5 approuvée) ne s'archive pas.
+    if (!tete.archivee && await transmissionApprouvee05(ex, id)) return { statut: 422 as const };
     if (!tete.archivee) await ex.query("UPDATE studio05_etudes SET archivee = true WHERE id = $1", [id]);
     return { statut: 204 as const };
   });
   if (resultat.statut === 404) return introuvable(res);
   if (resultat.statut === 409) return repondreEcriture(res, resultat);
+  if (resultat.statut === 422) {
+    return erreur(res, 422, "transmission_approved", "Une publication de cette étude est transmise au Parcours : la décision doit être retirée avant l’archivage.");
+  }
   res.sendStatus(204);
 });

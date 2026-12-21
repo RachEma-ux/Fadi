@@ -29,4 +29,8 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
 - c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
 - d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).
 - Tests DB-3 écrits dans `analyse-sites-publications.test.ts`, à confirmer en CI DB-3.
-- Ouverts : récit (tranche b2 sur L13a), écran Livrer (tranche e, après le Web L12), index de `projet_id` (0119 libre).
+- b2 : le rapport cite les cartes de récit L13a à référence enregistrée, relues avant le gel (diagramme par la
+  relecture GeoData, zone Situation à sa révision) ; une carte qui ne se relit pas (dont tout résultat, non enregistré)
+  refuse la publication (422 `recit_reference_unavailable`). Une étude dont une remise est approuvée ne s'archive pas
+  (422 `transmission_approved`), comme Studio 06. Aucune migration.
+- Ouverts : écran Livrer (tranche e, maquette visée, code après le Web L12), index de `projet_id` (0119 libre).

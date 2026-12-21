@@ -8,7 +8,11 @@
  *   référence du site et contexte L04 tels qu'enregistrés, manifeste des sources (identifiant, titre déclaré,
  *   empreinte de version), limites obligatoires et limites déclarées, conclusion de l'auteur. Aucun nombre analytique
  *   n'y entre : aucun résultat de calcul Studio 05 n'est encore enregistré avec l'étude (QA-26 exige que chaque valeur
- *   renvoie à la même révision). Le récit (L13) est absent, avec son motif.
+ *   renvoie à la même révision).
+ * - ASP-L14b2 : le récit (L13a) entre dans le rapport par ses seules cartes à référence enregistrée (`recitCitable`),
+ *   dans l'ordre de l'auteur, chacune relue par le serveur avant le gel ; le modèle refuse une carte dont la
+ *   référence n'a pas été relue. Sans carte citable, une limite obligatoire le dit ; les cartes du prototype, sans
+ *   référence, ne sont jamais citées et une limite le dit aussi.
  * - Rien n'y est présenté comme validé : examen « non examiné », diffusion « non diffusé ». Seule une décision K5
  *   approuvée par l'administrateur de Fadi, relue par le serveur, vaut validation.
  * - Une publication est figée (gelée, liée à l'empreinte de son contenu canonique). Une révision postérieure de l'étude
@@ -21,6 +25,7 @@ import type { ReferenceEtudeStudio } from "./reference-etude-studio.js";
 import { texteContrat } from "./reference-modele.js";
 import type { ContexteSiteStudio05, RevisionEtude } from "./studio-etude.js";
 import { lireConfigurationStudio05 } from "./studio05-configuration.js";
+import { CarteRecitSchema, cleReferenceRecit, lireRecit, recitCitable, type CarteRecit } from "./studio05-recit.js";
 import { empreinteContratValide } from "./validation-contrat.js";
 
 export const FORMAT_RAPPORT_SITE = "studio05.rapport-site/1" as const;
@@ -28,12 +33,26 @@ export const FORMAT_PUBLICATION_SITE = "studio05.publication-site/1" as const;
 /** Préfixe des identifiants Studio 05 transmis au Parcours (études et décisions K5). */
 export const PREFIXE_STUDIO05 = "s05-" as const;
 
-/** Limites que le modèle pose toujours : elles disent ce que le rapport ne contient pas, sans rien affirmer d'autre. */
-export const LIMITES_OBLIGATOIRES_SITE = [
-  { code: "recit-indisponible", texte: "Récit non disponible : lot L13 non commencé" },
-  { code: "resultats-non-enregistres", texte: "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude" },
-] as const;
-export type LimiteObligatoireSite = (typeof LIMITES_OBLIGATOIRES_SITE)[number];
+/** Limites que le modèle pose : elles disent ce que le rapport ne contient pas, sans rien affirmer d'autre. */
+export const LIMITE_RECIT_ABSENT = {
+  code: "recit-absent", texte: "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
+} as const;
+export const LIMITE_CARTES_IMPORTEES = {
+  code: "recit-cartes-importees", texte: "Cartes du prototype non citées : elles ne portent aucune référence enregistrée",
+} as const;
+export const LIMITE_RESULTATS_SITE = {
+  code: "resultats-non-enregistres", texte: "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+} as const;
+export type LimiteObligatoireSite = typeof LIMITE_RECIT_ABSENT | typeof LIMITE_CARTES_IMPORTEES | typeof LIMITE_RESULTATS_SITE;
+
+/** Limites obligatoires d'un rapport selon son récit : cartes citées, cartes du prototype laissées de côté. */
+export function limitesObligatoiresSite(citees: number, importees: number): LimiteObligatoireSite[] {
+  return [
+    ...(citees === 0 ? [LIMITE_RECIT_ABSENT] : []),
+    ...(importees > 0 ? [LIMITE_CARTES_IMPORTEES] : []),
+    LIMITE_RESULTATS_SITE,
+  ].map((l) => ({ ...l }));
+}
 
 /** Texte rédigé par l'auteur ; jamais complété par le modèle. */
 export interface RedactionRapportSite {
@@ -67,6 +86,8 @@ export interface RapportSite {
   readonly referenceSite: unknown;
   readonly contexteSite: ContexteSiteStudio05 | null;
   readonly sources: readonly SourceRapportSite[];
+  /** Cartes de récit citées, dans l'ordre de l'auteur, chacune relue avant le gel (ASP-L14b2). */
+  readonly recit: readonly CarteRecit[];
   readonly limites: { readonly obligatoires: readonly LimiteObligatoireSite[]; readonly declarees: readonly string[] };
   readonly conclusion: string | null;
   readonly statuts: { readonly examen: "non-examine"; readonly diffusion: "non-diffuse" };
@@ -82,7 +103,7 @@ export interface RevisionScelleeSite {
 
 export type RefusRapportSite =
   | "reference-invalide" | "configuration-invalide" | "sources-invalides" | "conclusion-invalide" | "limite-invalide"
-  | "rapport-non-serialisable";
+  | "rapport-non-serialisable" | "recit-non-relu";
 
 const LIMITE_TEXTE = 2000;
 const LIMITES_DECLAREES_MAX = 20;
@@ -128,8 +149,11 @@ function geler<T>(v: T): T {
 /**
  * Compose le rapport d'une révision scellée. Reproductible : mêmes entrées, même rapport et même contenu canonique.
  * Les sources sont celles de la révision, dans leur ordre ; le titre vient de la déclaration de l'étude.
+ * `relues` porte les clés (`cleReferenceRecit`) des références que le serveur vient de relire : une carte citable
+ * dont la référence n'y est pas refuse le rapport (`recit-non-relu`) ; rien d'autre n'est cité.
  */
-export function composerRapportSite(revision: RevisionScelleeSite, redaction: RedactionRapportSite):
+export function composerRapportSite(revision: RevisionScelleeSite, redaction: RedactionRapportSite,
+  relues: ReadonlySet<string> = new Set()):
   { ok: true; rapport: RapportSite } | { ok: false; refus: RefusRapportSite } {
   if (!texteContrat(revision.etude) || !texteContrat(revision.projet) || !Number.isSafeInteger(revision.etudeRevision) || revision.etudeRevision < 1)
     return { ok: false, refus: "reference-invalide" };
@@ -144,6 +168,9 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
   if (redaction.conclusion !== null && !texteContrat(redaction.conclusion, LIMITE_TEXTE)) return { ok: false, refus: "conclusion-invalide" };
   if (redaction.limites.length > LIMITES_DECLAREES_MAX || redaction.limites.some((l) => !texteContrat(l, LIMITE_TEXTE)))
     return { ok: false, refus: "limite-invalide" };
+  const recit = recitCitable(configuration);
+  if (recit.some((c) => !relues.has(cleReferenceRecit(c.reference)))) return { ok: false, refus: "recit-non-relu" };
+  const importees = lireRecit(configuration.recit).length - recit.length;
 
   const titres = new Map(configuration.references.map((r) => [r.id, r.titre]));
   const { nom, question, territoire, phase, scenario } = configuration.cadre;
@@ -154,7 +181,8 @@ export function composerRapportSite(revision: RevisionScelleeSite, redaction: Re
     referenceSite: brut === undefined ? null : brut,
     contexteSite: configuration.schema === "studio05-brouillon/2" ? configuration.contexteSite ?? null : null,
     sources: revision.sources.map((s) => ({ id: s.id, empreinte: s.revision, titre: titres.get(s.id) ?? null })),
-    limites: { obligatoires: LIMITES_OBLIGATOIRES_SITE.map((l) => ({ ...l })), declarees: [...redaction.limites] },
+    recit,
+    limites: { obligatoires: limitesObligatoiresSite(recit.length, importees), declarees: [...redaction.limites] },
     conclusion: redaction.conclusion,
     statuts: { examen: "non-examine", diffusion: "non-diffuse" },
   };
@@ -179,13 +207,29 @@ export interface PublicationSite {
 
 export type RefusPublicationSite = "rapport-invalide" | "empreinte-invalide" | "empreinte-divergente";
 
+/** Récit enregistré : cartes à référence seulement, valides et d'identifiants uniques. */
+function recitEnregistreValide(recit: unknown): recit is CarteRecit[] {
+  try {
+    return Array.isArray(recit) && lireRecit(recit).length === recit.length
+      && recit.every((c) => CarteRecitSchema.safeParse(c).success);
+  } catch {
+    return false;
+  }
+}
+
+/** Limites obligatoires attendues pour ce récit (les cartes du prototype ne se comptent pas : la limite est facultative). */
+function obligatoiresValides(obligatoires: readonly LimiteObligatoireSite[], citees: number): boolean {
+  const lues = canoniqueSite(obligatoires);
+  return [0, 1].some((importees) => canoniqueSite(limitesObligatoiresSite(citees, importees)) === lues);
+}
+
 function rapportBienForme(r: unknown): r is RapportSite {
   const x = r as Partial<RapportSite> | null;
   return !!x && typeof x === "object" && x.format === FORMAT_RAPPORT_SITE && texteContrat(x.etude) && texteContrat(x.projet)
     && Number.isSafeInteger(x.etudeRevision) && (x.etudeRevision ?? 0) >= 1
     && x.statuts?.examen === "non-examine" && x.statuts?.diffusion === "non-diffuse"
     && Array.isArray(x.sources) && Array.isArray(x.limites?.obligatoires) && Array.isArray(x.limites?.declarees)
-    && LIMITES_OBLIGATOIRES_SITE.every((l) => x.limites!.obligatoires.some((o) => o.code === l.code && o.texte === l.texte));
+    && recitEnregistreValide(x.recit) && obligatoiresValides(x.limites.obligatoires, x.recit.length);
 }
 
 /**

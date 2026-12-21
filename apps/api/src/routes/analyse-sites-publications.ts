@@ -31,6 +31,12 @@
  * lecteur doit encore lire le projet, et chaque source doit encore être autorisée à l'export pour le compte de
  * l'auteur ; sinon la publication n'est plus servie (422 source_reference_unavailable), sans être modifiée.
  *
+ * L14b2, récit (ASP-L13a). Le rapport cite les cartes à référence enregistrée de la révision (`recitCitable`), dans
+ * l'ordre de l'auteur. Chaque référence est relue avant le gel : relecture complète hors transaction (un diagramme
+ * peut demander un calcul), puis confirmation sous verrou partagé dans la transaction qui fige. Une carte qui ne se
+ * relit pas refuse la publication (422 recit_reference_unavailable, avec chaque carte et son motif) : l'auteur la
+ * retire ou l'actualise dans une nouvelle révision. Rien d'autre n'est cité.
+ *
  * L14c, remise K5 (migration 0118), décision de Roch reprise de Studio 06 à l'identique. Proposer la remise d'une
  * publication au Parcours est une diffusion : droit `publish` du projet, relu dans la transaction ; une seule
  * proposition vivante par publication (verrou de la publication, et index unique en base). L'administrateur de Fadi
@@ -45,8 +51,8 @@ import { Router } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
-  composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
-  publierRapportSite, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
+  cleReferenceRecit, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
+  publierRapportSite, recitCitable, type CarteRecit, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude,
 } from "@parcours/domain-model";
 import { pool } from "../db/client.js";
@@ -54,6 +60,7 @@ import * as schemaDb from "../db/schema.js";
 import { audit, clientIp } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
+import { confirmerRecit05, relireRecit05, type CarteIndisponible } from "../lib/studio05-recit-relecture.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -171,6 +178,7 @@ const MESSAGES_PUBLICATION = {
   project_not_accessible: "Le projet de rattachement n’est pas modifiable par ce compte.",
   source_reference_unavailable: "Une référence de source n’est pas qualifiée pour cet usage.",
   invalid_stored_configuration: "Configuration d’étude enregistrée invalide.",
+  recit_reference_unavailable: "Une carte du récit cite une référence qui ne se relit plus : retirez-la ou actualisez-la dans une nouvelle révision.",
 } as const;
 
 studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
@@ -180,7 +188,26 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
   if (!entree.success) return erreur(res, 400, "invalid_input", "Demande de publication invalide.");
   const utilisateur = req.user!.id;
   const saisie = entree.data;
-  const r = await transaction(async (ex) => {
+  // ASP-L14b2 : relecture complète des références du récit, hors transaction. Une étude non rattachée est refusée
+  // plus bas sans relecture ; une révision introuvable aussi.
+  const [pre] = await requete<{ projet_id: string | null; configuration: unknown }>(`
+    SELECT e.projet_id, v.configuration FROM studio05_etudes e JOIN studio05_etudes_versions v ON v.etude_id = e.id
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee AND v.revision = $3`, [id, utilisateur, saisie.revision]);
+  if (pre && pre.projet_id !== null) {
+    let cartes: CarteRecit[] | null = null;
+    try {
+      cartes = recitCitable(lireConfigurationStudio05(pre.configuration));
+    } catch {
+      // Configuration illisible : refusée dans la transaction, avec son propre code.
+    }
+    const indisponibles = cartes ? await relireRecit05(utilisateur, cartes) : [];
+    if (indisponibles.length > 0) {
+      return erreur(res, 422, "recit_reference_unavailable", MESSAGES_PUBLICATION.recit_reference_unavailable, { cartes: indisponibles });
+    }
+  }
+  const r = await transaction(async (ex): Promise<
+    | { statut: 404 } | { statut: 409 } | { statut: 422; code: string; cartes?: CarteIndisponible[] }
+    | { statut: 200 | 201; id: string; empreinte: string }> => {
     // Verrou partagé de l'étude : un archivage concurrent attend la fin de la publication.
     const [e] = await requete<{ projet_id: string | null }>(
       "SELECT projet_id FROM studio05_etudes WHERE id = $1 AND utilisateur_id = $2 AND NOT archivee FOR SHARE", [id, utilisateur], ex);
@@ -208,9 +235,14 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
     if (selection && !await resoudreContexteStudio05(ex, utilisateur, selection, "export")) {
       return { statut: 422 as const, code: "source_reference_unavailable" as const };
     }
+    // Récit : ce que la relecture complète a lu n'a pas changé (verrou partagé, sans calcul).
+    const cartes = recitCitable(configuration);
+    const changees = await confirmerRecit05(ex, utilisateur, cartes);
+    if (changees.length > 0) return { statut: 422 as const, code: "recit_reference_unavailable", cartes: changees };
     const compose = composerRapportSite(
       { etude: id, etudeRevision: saisie.revision, projet: e.projet_id, configuration, sources: v.sources },
       { conclusion: saisie.conclusion, limites: saisie.limites },
+      new Set(cartes.map((c) => cleReferenceRecit(c.reference))),
     );
     if (!compose.ok) return { statut: 422 as const, code: compose.refus };
     const empreinte = empreinteSha256(contenuCanoniqueSite(compose.rapport));
@@ -234,7 +266,7 @@ studio05PublicationsRouter.post("/:id/publications", async (req, res) => {
   if (r.statut === 409) return erreur(res, 409, "request_conflict", "Cette demande de publication a déjà été utilisée.");
   if (r.statut === 422) {
     const message = r.code in MESSAGES_PUBLICATION ? MESSAGES_PUBLICATION[r.code as keyof typeof MESSAGES_PUBLICATION] : "Publication refusée.";
-    return erreur(res, 422, r.code, message);
+    return r.cartes ? erreur(res, 422, r.code, message, { cartes: r.cartes }) : erreur(res, 422, r.code, message);
   }
   res.status(r.statut).json({ id: r.id, empreinte: r.empreinte });
 });

@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { lireContenuK5 } from "./contrat-etudes-studio-k5.js";
 import {
-  canoniqueSite, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, LIMITES_OBLIGATOIRES_SITE, memePublicationSite,
-  publierRapportSite, referenceK5PublicationSite, type RevisionScelleeSite,
+  canoniqueSite, composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, LIMITE_CARTES_IMPORTEES, LIMITE_RECIT_ABSENT,
+  LIMITE_RESULTATS_SITE, limitesObligatoiresSite, memePublicationSite, publierRapportSite, referenceK5PublicationSite,
+  type RevisionScelleeSite,
 } from "./studio05-publication.js";
+import { cleReferenceRecit, type CarteRecit } from "./studio05-recit.js";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const configuration = {
@@ -32,11 +34,15 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
       cadre: { nom: "Étude de recette", question: "Question ?", territoire: "Territoire", phase: "Faisabilité", scenario: "B" },
       referenceSite: null, contexteSite: null,
       sources: [{ id: "v-1", empreinte: "e1", titre: "Source déclarée" }, { id: "v-site", empreinte: "e2", titre: null }],
-      limites: { obligatoires: [...LIMITES_OBLIGATOIRES_SITE], declarees: ["Limite déclarée."] },
+      recit: [],
+      limites: { obligatoires: [LIMITE_RECIT_ABSENT, LIMITE_RESULTATS_SITE], declarees: ["Limite déclarée."] },
       conclusion: "Conclusion de l'auteur.",
       statuts: { examen: "non-examine", diffusion: "non-diffuse" },
     });
-    expect(r.rapport.limites.obligatoires.map((l) => l.texte)).toContain("Récit non disponible : lot L13 non commencé");
+    expect(r.rapport.limites.obligatoires.map((l) => l.texte)).toEqual([
+      "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
+      "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+    ]);
     // Les poids et l'état de présentation du brouillon ne sont pas des résultats : ils n'entrent pas dans le rapport.
     expect(JSON.stringify(r.rapport)).not.toContain("poids");
     // Reproductible : même contenu canonique.
@@ -73,6 +79,36 @@ describe("Studio 05 · rapport et publication figée (ASP-L14b)", () => {
     expect(publierRapportSite(sansLimite, sha(canoniqueSite(sansLimite)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
     const examine = { ...r.rapport, statuts: { examen: "accepte", diffusion: "non-diffuse" } };
     expect(publierRapportSite(examine, sha(canoniqueSite(examine)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+  });
+
+  it("cite les cartes de récit relues, dans l'ordre de l'auteur, et jamais les cartes du prototype (ASP-L14b2)", () => {
+    const diagramme = { format: "geospatial-diagram/1" as const, id: "gdd_1", revision: 3, zone: { id: "z1", revision: 1 }, empreinte: "a".repeat(64) };
+    const carte = (id: string, reference: CarteRecit["reference"]): CarteRecit => ({
+      format: "studio05-recit/2", id, titre: `Carte ${id}`, legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective", reference,
+    });
+    const c2 = carte("c2", { genre: "situation", zone: { id: "z1", revision: 2 } });
+    const c1 = carte("c1", { genre: "diagramme", diagramme });
+    const importee = { titre: "Sources et qualité", mode: "Environnemental", vue: "Perspective" };
+    const avecRecit = { ...revision, configuration: { ...configuration, recit: [c2, importee, c1] } };
+    const relues = new Set([cleReferenceRecit(c1.reference), cleReferenceRecit(c2.reference)]);
+    const r = composerRapportSite(avecRecit, redaction, relues);
+    if (!r.ok) throw new Error(r.refus);
+    expect(r.rapport.recit).toEqual([c2, c1]);
+    expect(r.rapport.limites.obligatoires).toEqual([LIMITE_CARTES_IMPORTEES, LIMITE_RESULTATS_SITE]);
+    expect(JSON.stringify(r.rapport)).not.toContain("Sources et qualité");
+    // Une référence non relue par le serveur n'est jamais citée : le rapport est refusé.
+    expect(composerRapportSite(avecRecit, redaction, new Set([cleReferenceRecit(c1.reference)]))).toEqual({ ok: false, refus: "recit-non-relu" });
+    expect(composerRapportSite(avecRecit, redaction)).toEqual({ ok: false, refus: "recit-non-relu" });
+    // Relu tel quel une fois figé ; un récit ou des limites altérés ne se figent pas.
+    const empreinte = sha(contenuCanoniqueSite(r.rapport));
+    expect(publierRapportSite(JSON.parse(JSON.stringify(r.rapport)), empreinte, sha).ok).toBe(true);
+    const sansLimiteRecit = { ...r.rapport, recit: [], limites: { ...r.rapport.limites, obligatoires: [LIMITE_RESULTATS_SITE] } };
+    expect(publierRapportSite(sansLimiteRecit, sha(canoniqueSite(sansLimiteRecit)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    const recitAltere = { ...r.rapport, recit: [importee] };
+    expect(publierRapportSite(recitAltere, sha(canoniqueSite(recitAltere)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    const doublon = { ...r.rapport, recit: [c1, c1] };
+    expect(publierRapportSite(doublon, sha(canoniqueSite(doublon)), sha)).toEqual({ ok: false, refus: "rapport-invalide" });
+    expect(limitesObligatoiresSite(2, 0)).toEqual([LIMITE_RESULTATS_SITE]);
   });
 
   it("canonise les clés dans l'ordre, quel que soit l'ordre d'écriture", () => {

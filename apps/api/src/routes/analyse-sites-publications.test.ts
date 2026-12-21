@@ -9,6 +9,7 @@ import { createApp } from "../app.js";
 import { db, pool } from "../db/client.js";
 import { anonymiseAccount } from "../lib/account-jobs.js";
 import { autoritePortfolioStudio05 } from "../lib/autorite-portfolio-studio05.js";
+import { espacePersonnel } from "../lib/geodata/acces.js";
 import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
@@ -183,7 +184,12 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
       rapport: { cadre: { nom: "Étude publiée" }, sources: [{ id: source.id, empreinte: source.revision, titre: "Source " + source.id }],
         conclusion: "Conclusion de recette.", statuts: { examen: "non-examine", diffusion: "non-diffuse" } },
     } });
-    expect(lu.body.publication.rapport.limites.obligatoires.map((l: { texte: string }) => l.texte)).toContain("Récit non disponible : lot L13 non commencé");
+    // Sans carte de récit à référence : récit vide, et une limite obligatoire le dit (ASP-L14b2).
+    expect(lu.body.publication.rapport.recit).toEqual([]);
+    expect(lu.body.publication.rapport.limites.obligatoires.map((l: { texte: string }) => l.texte)).toEqual([
+      "Récit absent : l’étude ne porte aucune carte de récit à référence enregistrée",
+      "Résultats analytiques non publiés : aucun résultat de calcul n’est enregistré avec l’étude",
+    ]);
 
     // Immuable en base, même en écriture directe.
     await expect(pool.query("UPDATE studio05_publications SET empreinte = $2 WHERE id = $1", [pub.body.id, "0".repeat(64)])).rejects.toThrow();
@@ -251,6 +257,57 @@ describe("Studio 05 · publication figée (ASP-L14b, DB-3)", () => {
     expect((await a.client.post(`${etudes}/${id}/publications`).send(demande(1))).status).toBe(201);
     expect((await a.client.delete(`/projects/${pa}`)).status).toBe(204);
     expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
+  });
+});
+
+describe("Studio 05 · récit cité dans la publication (ASP-L14b2, DB-3)", () => {
+  const carte = (id: string, reference: unknown) => ({
+    format: "studio05-recit/2", id, titre: "Carte " + id, legende: "Texte de l'auteur.", mode: "Environnemental", vue: "Perspective", reference,
+  });
+  const situation = carte("c1", { genre: "situation", zone: { id: "z-l14b2", revision: 2 } });
+  const importee = { titre: "Sources et qualité", mode: "Environnemental", vue: "Perspective" };
+  const resultat = carte("c2", { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: "v", revision: "1" } });
+  const diagramme = carte("c3", { genre: "diagramme", diagramme: {
+    format: "geospatial-diagram/1", id: "gdd_absent", revision: 1, zone: { id: "z-l14b2", revision: 2 }, empreinte: "a".repeat(64) } });
+
+  it("cite les cartes relues, refuse une référence qui ne se relit pas, et ne cite jamais une carte du prototype", async () => {
+    const a = await compte("asp-l14b2-auteur");
+    const pa = await projet(a.client, "P.155");
+    // Zone de l'auteur, dans son espace GeoData personnel, à la révision 2.
+    const espace = await espacePersonnel(a.id);
+    await pool.query(`INSERT INTO geodata_zones(id, espace_id, nature, nom, provenance, geom, revision)
+      VALUES ('z-l14b2', $1, 'zone', 'Zone de recette', 'dessin', ST_MakeEnvelope(6, 46, 6.01, 46.01, 4326), 2)`, [espace.id]);
+    const config = { ...configuration("Étude racontée"), recit: [situation, importee, resultat, diagramme] };
+    const cree = await a.client.post(etudes).send({ creationId: randomUUID(), configuration: config, sources: [] });
+    expect(cree.status).toBe(201);
+    const id = String(cree.body.id);
+    expect((await a.client.put(`${etudes}/${id}/rattachement`).send({ projectId: pa })).status).toBe(200);
+    const base = `${etudes}/${id}/publications`;
+
+    // Un résultat n'est pas enregistré, un diagramme absent ne se relit pas : refus, chaque carte avec son motif.
+    const refus = await a.client.post(base).send(demande(1));
+    expect([refus.status, refus.body.error]).toEqual([422, "recit_reference_unavailable"]);
+    expect(refus.body.cartes).toEqual([
+      { carte: "c2", genre: "resultat", motif: "resultat_non_enregistre" },
+      { carte: "c3", genre: "diagramme", motif: "absent" },
+    ]);
+    expect((await pool.query("SELECT count(*)::int AS n FROM studio05_publications")).rows[0].n).toBe(0);
+
+    // Révision sans ces cartes : la carte Situation relue est citée, la carte du prototype ne l'est pas.
+    const sans = { ...configuration("Étude racontée"), recit: [situation, importee] };
+    expect((await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: 1, configuration: sans, sources: [] })).status).toBe(200);
+    const pub = await a.client.post(base).send(demande(2));
+    expect(pub.status).toBe(201);
+    const rapport = (await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport;
+    expect(rapport.recit).toEqual([situation]);
+    expect(rapport.limites.obligatoires.map((l: { code: string }) => l.code)).toEqual(["recit-cartes-importees", "resultats-non-enregistres"]);
+    expect(JSON.stringify(rapport)).not.toContain("Sources et qualité");
+
+    // La zone a changé depuis : la même révision ne se publie plus, la publication figée reste lisible telle quelle.
+    await pool.query("UPDATE geodata_zones SET revision = 3 WHERE id = 'z-l14b2'");
+    const perimee = await a.client.post(base).send(demande(2));
+    expect([perimee.status, perimee.body.cartes]).toEqual([422, [{ carte: "c1", genre: "situation", motif: "zone_divergente" }]]);
+    expect((await a.client.get(`${base}/${pub.body.id}`)).body.publication.rapport.recit).toEqual([situation]);
   });
 });
 
@@ -341,7 +398,7 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
   it("fait approuver par l'administrateur, quatre yeux compris, puis sert le K5 jusqu'au retrait", async () => {
     const a = await compte("asp-l14c-auteur2");
     const source = await versionDeRecette(true);
-    const { pa, pid, base } = await publicationRattachee(a, "P.152", [source]);
+    const { pa, id, pid, base } = await publicationRattachee(a, "P.152", [source]);
     const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
     expect(t.status).toBe(201);
 
@@ -370,6 +427,9 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     expect(k5.status).toBe(200);
     expect(k5.body.contenu).toMatchObject({ decision: "s05-" + t.body.id, dossier: pa, projetStudio: pa, etudes: [{ ref: { projet: pa, variante: pid, revision: "1" } }] });
     expect(k5.body.contenu.conclusions).toHaveLength(1);
+    // ASP-L14b2 : une étude transmise ne s'archive pas (aligné sur Studio 06, ECO-L08b-4).
+    const archive = await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 });
+    expect([archive.status, archive.body.error]).toEqual([422, "transmission_approved"]);
 
     // Une source retirée après l'approbation : le K5 n'est plus servi.
     await droits(false);
@@ -379,6 +439,8 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     const retrait = await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." });
     expect(retrait.status).toBe(200);
     expect((await a.client.get(`${base}/${t.body.id}/k5`)).status).toBe(409);
+    // Retirée : l'étude s'archive.
+    expect((await a.client.post(`${etudes}/${id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
     // Le contenu d'une décision ne change jamais en base.
     await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
     const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' ORDER BY id");
