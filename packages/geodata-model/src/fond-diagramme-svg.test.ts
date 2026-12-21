@@ -62,6 +62,15 @@ describe("GDE-L04b : fond SVG sans WebGL", () => {
     ]);
   });
 
+  it("calque refusé par le serveur : aucun groupe, déclaré non évalué à sa place", () => {
+    const f = composerFondSvg(P, [
+      { etat: "refuse", coucheId: "privee", titre: "privee" },
+      { etat: "dessine", coucheId: "vide", titre: "Vide", opacite: 1, admis: null, couleur: () => "#000000", objets: [] },
+    ]);
+    expect(f.groupes.map((g) => g.id)).toEqual(["calque-vide"]);
+    expect(f.nonEvalues).toEqual([{ coucheId: "privee", titre: "privee", motif: "refuse" }]);
+  });
+
   it("aucun objet dans la fenêtre : groupe vide, rien d'inventé", () => {
     const f = composerFondSvg(P, [{ etat: "dessine", coucheId: "vide", titre: "Vide", opacite: 1, admis: null, couleur: () => "#000000", objets: [] }]);
     expect(f.groupes).toEqual([{ id: "calque-vide", coucheId: "vide", titre: "Vide", opacite: 1, elements: [] }]);

@@ -70,7 +70,7 @@ export type CalqueFond =
       /** Codes admis par le filtre du calque ; `null` = sans filtre. */
       readonly admis: ReadonlySet<string> | null;
     }
-  | { readonly etat: "raster" | "volume"; readonly coucheId: string; readonly titre: string };
+  | { readonly etat: "raster" | "volume" | "refuse"; readonly coucheId: string; readonly titre: string };
 
 export type ElementFond =
   | { readonly genre: "surface"; readonly d: string; readonly couleur: string }
@@ -90,7 +90,7 @@ export interface FondSvg {
   /** Groupes dans l'ordre de la composition : le premier est dessous. */
   readonly groupes: readonly GroupeFond[];
   /** Calques sans tracé, déclarés « non évalués » (aucun pixel, aucun objet omis en silence). */
-  readonly nonEvalues: readonly { readonly coucheId: string; readonly titre: string; readonly motif: "raster" | "volume" }[];
+  readonly nonEvalues: readonly { readonly coucheId: string; readonly titre: string; readonly motif: "raster" | "volume" | "refuse" }[];
 }
 
 const nombre = (n: number) => Number(n.toFixed(3)).toString();
@@ -134,7 +134,7 @@ function elements(g: GeometrieFond, couleur: string, projection: ProjectionFond,
 /** Fond SVG d'un diagramme : un groupe par calque dessiné, les autres déclarés. */
 export function composerFondSvg(projection: ProjectionFond, calques: readonly CalqueFond[]): FondSvg {
   const groupes: GroupeFond[] = [];
-  const nonEvalues: { coucheId: string; titre: string; motif: "raster" | "volume" }[] = [];
+  const nonEvalues: { coucheId: string; titre: string; motif: "raster" | "volume" | "refuse" }[] = [];
   for (const k of calques) {
     if (k.etat !== "dessine") { nonEvalues.push({ coucheId: k.coucheId, titre: k.titre, motif: k.etat }); continue; }
     const sortie: ElementFond[] = [];
