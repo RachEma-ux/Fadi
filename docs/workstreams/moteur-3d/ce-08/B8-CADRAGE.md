@@ -167,8 +167,18 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
       régénéraient pas l'aperçu).
 - **Changement de comportement voulu.** Avec Worker, il n'y a plus de repli silencieux sur le fil principal (règle de
   B3-b et B8.1, point (a) du visa). Sans Worker, les mêmes traitements s'exécutent directement.
-- **Hors lot.** La comparaison avec une version (`ComparaisonVue`) génère encore la vue de la version sur le fil
-  principal.
+- **B8.2d (fait, visé le 21.12.2026).** La comparaison avec une version (`ComparaisonVue`) passe par le même client :
+  - la vue de la version est générée par le Worker des documents sur son propre canal (`atelier.documents.comparaison`),
+    sans jamais écarter l'aperçu courant ;
+  - une vue par version : la clé porte la définition et l'empreinte des entrées de la vue dans le modèle de la version,
+    et la même clé ne recalcule pas ; une autre version remplace la demande en cours ;
+  - le côté courant reprend la vue déjà générée par l'aperçu ; `svgComparaisonVues` (mise en forme de deux vues
+    générées, sans projection) reste sur le fil principal ;
+  - pendant le calcul, « Génération de la vue de la version… » (`role="status"`) ; une panne est dite (`docs-erreur`),
+    rien n'est rejoué.
+  - Preuves : essai B8.2d de `generation-hors-fil.test.ts` (canaux indépendants, même clé sans recalcul, autre version
+    remplacée, vue identique au code pur) ; la recette `atelier-documents-hors-fil.mjs` compare le résultat
+    (traits retirés et ajoutés) à la comparaison directe, avec une version interceptée.
 - **Preuves.**
   - `generation-caracterisation.test.ts` : empreintes SHA-256 du résultat et du SVG de trois vues et d'une feuille du
     P.118 natif, figées et vertes sur la base avant le lot.
