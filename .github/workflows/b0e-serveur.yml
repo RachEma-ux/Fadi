@@ -68,7 +68,7 @@ jobs:
           git worktree add --detach "$banc/source" "$GITHUB_SHA"
           (
             cd "$banc/source"
-            npm ci --cache "$banc/npm" --userconfig /dev/null --no-audit --no-fund
-            npm run build -w @fadi/api
+            env -u B0E_POSTGRES_PASSWORD npm ci --cache "$banc/npm" --userconfig /dev/null --no-audit --no-fund
+            env -u B0E_POSTGRES_PASSWORD npm run build -w @fadi/api
             node scripts/validation/b0e-serveur.mjs
           )

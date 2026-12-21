@@ -116,7 +116,8 @@ async function observer(c, requete) {
 }
 
 function identifiants(c, utilisateur, password) {
-  return new URL(`postgresql://${utilisateur}:${password}@${HOTE}:${PORT_DB}/${c.base}`).href;
+  // Identifiant et mot de passe encodés : un secret contenant « / », « @ » ou « : » reste une URL valide.
+  return new URL(`postgresql://${encodeURIComponent(utilisateur)}:${encodeURIComponent(password)}@${HOTE}:${PORT_DB}/${c.base}`).href;
 }
 
 async function attesterBase(c, marqueur) {
@@ -331,10 +332,11 @@ async function executer(c, dossier, enfants, rapport, etape) {
   const inspectionAvant = inspecterService(c, true);
   verifier(inspectionAvant === imageId, "L’image du service a changé.");
   await attesterBase(c, marqueur);
-  // Seule une ligne écrite après le début de la coupure prouve la réaction du travailleur (pas un événement antérieur).
-  const journalAvantCoupure = (await readFile(journalTerrain)).length;
   const debutCoupure = performance.now();
   docker(["container", "stop", c.service], { message: "Arrêt du seul service PostgreSQL B0e impossible." });
+  // Borne prise une fois le service arrêté : seule une ligne écrite pendant la coupure prouve la réaction du travailleur
+  // (une ligne écrite entre l'instantané et l'arrêt ne compte pas ; le travailleur continu retente et réécrit le motif).
+  const journalAvantCoupure = (await readFile(journalTerrain)).length;
   inspecterService(c, false);
   const degrade = await patienter(async () => {
     verifier(ecouteVerifiee(api, port), "L'API n'écoute plus pendant la coupure.");
@@ -362,7 +364,9 @@ async function executer(c, dossier, enfants, rapport, etape) {
   etape.nom = "E4 arrêt propre";
   verifier(!api.fini && ecouteVerifiee(api, port), "L'API était déjà arrêtée avant le SIGTERM du banc : E4 non provoqué.");
   const arret = performance.now();
-  await arreter(api, "SIGTERM", ATTENTE_ARRET_CI_MS);
+  // Le signal doit être réellement remis au processus vivant : kill() rend faux si l'enfant a fini entre-temps.
+  verifier(!api.fini && api.processus.kill("SIGTERM") === true, "SIGTERM non remis à l'API : E4 non provoqué.");
+  await patienter(() => api.fini, "Le processus du banc ne s'est pas arrêté.", ATTENTE_ARRET_CI_MS, 50, null);
   verifier(api.code === 0, "L’API n'a pas rendu un arrêt propre.");
   rapport.E4 = { signalEnvoye: "SIGTERM", arretProcessusMs: Math.round(performance.now() - arret), connexions: await observer(c, connexions) };
   await patienter(async () => (await observer(c, connexions)).api === 0,
