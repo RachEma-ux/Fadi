@@ -21,6 +21,7 @@ import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { decoupageGdeRouter } from "./decoupage-gde.js";
 import { diagrammesRouter } from "./diagrammes.js";
+import { exportsDiagrammeRouter } from "./exports-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
@@ -76,6 +77,8 @@ geodataRouter.use(cartesRouter);
 geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
 geodataRouter.use(decoupageGdeRouter);
+// GDE-L05 : exports de diagramme avant les routes génériques `/diagrammes/:id/:numero`.
+geodataRouter.use(exportsDiagrammeRouter);
 geodataRouter.use(diagrammesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
