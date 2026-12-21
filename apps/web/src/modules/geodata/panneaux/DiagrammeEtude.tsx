@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
@@ -8,7 +8,7 @@ import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
-import { CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
+import { LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
 import { FondDiagramme } from "./FondDiagramme";
 import { LIBELLES as cadres } from "./PlanZone";
 import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
@@ -39,6 +39,14 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const r=useRevisions(zone,composition);
   const [vue,afficher]=useState<"calques"|"revisions"|"feuille"|"apercu">("calques");
   const etat=r.h.present;
+  const [retour,cibler]=useState<string>();
+  useLayoutEffect(()=>{
+    if(!retour || vue!=="calques")return;
+    const cible=document.getElementById(titre+retour);
+    if(cible?.matches(":disabled"))cible.closest("fieldset")?.focus();
+    else cible?.focus();
+    cibler(undefined);
+  },[retour,vue,titre]);
   const courant=useRef(etat);
   courant.current=etat;
   const {carte,traces,mode}=etat;
@@ -50,7 +58,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const [incident, refuser] = useState("");
   // Un changement de visibilité, y compris par Annuler, invalide le verdict.
   // Aucun ancien dessin n'est affiché entre la demande et sa résolution.
-  const cle = JSON.stringify([tentative, r.lecture?.id, r.lecture?.revision, r.refus, r.occupe, carte.couches.filter(k => k.visible)
+  const cle = JSON.stringify([tentative, r.lecture?.id, r.lecture?.revision, r.refus, r.motifFeuille, r.occupe, carte.couches.filter(k => k.visible)
     .map(k => JSON.stringify([k.coucheId,k.versionId,k.style,k.filtre])).sort()]);
   useEffect(() => {
     const fenetre = dialogue.current!;
@@ -61,18 +69,21 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
     let actif = true;
     recevoir(undefined);
     refuser("");
-    if(r.refus||r.occupe)return;
+    if(r.refus||r.motifFeuille||r.occupe)return;
     void lireDiagramme(zone, carte).then(resultat => { if (actif) recevoir({ cle, resultat }); });
     return () => { actif = false; };
   }, [cle]);
   const resultat = lecture?.cle === cle ? lecture.resultat : undefined;
-  const erreur = r.refus ? "Diagramme indisponible." : incident || resultat?.erreur;
+  const erreur = r.refus ? "Diagramme indisponible." : r.motifFeuille || incident || resultat?.erreur;
   useLayoutEffect(() => {
     if (erreur) alerte.current?.focus();
   }, [erreur]);
   const lu = resultat?.plan && !erreur ? resultat : undefined;
-  const plan = usePlan(lu,etat.feuille,vue==="feuille");
-  const valide = !etat.feuille || !!plan.actif;
+  const plan = usePlan(lu,etat.feuille,vue==="feuille",carte);
+  const dessin = plan.primitives
+    ? resoudreDessinPlan(plan.primitives,carte.couches,traces)
+    : undefined;
+  const valide = !etat.feuille || (!!plan.actif && !!dessin);
   const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
   const boutonPlan = useRef<HTMLButtonElement>(null);
@@ -172,7 +183,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
       <div className="gd-diagramme-grille" data-vue={vue}>
         <section>
           {erreur ? <div role="alert" tabIndex={-1} ref={alerte}><IconeTabler nom="lock" /> <span>{erreur}</span>
-            {!r.refus&&<button type="button" onClick={() => relire(t => t + 1)}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
+            {!r.refus&&<button type="button" onClick={() => { r.requalifier(); relire(t => t + 1); }}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
           : !lu ? <p role="status">Vérification des sources</p> : <>
             <h3><IconeTabler nom="map-2" /> <span translate="no">{lu.zone.nom}</span></h3>
             <h3>{axono.apercu}</h3>
@@ -191,9 +202,10 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
                 const valeur = lireModeCadreDiagramme(e.target.value);
                 if (valeur) r.modifier({...etat,mode:valeur});
               }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
-              {!valide ? <p role="status">{plan.attente?"Vérification des sources":"Indisponible"}</p>
-                : traces.some(t => t.visible) || lu.couches.size > 0 || plan.terrain
-                ? <Dessin terrain={plan.terrain} lu={lu} etat={etat} mode={mode} refuser={refuser} />
+              {!valide ? <p role="status">{plan.attente?"Vérification des sources":plan.motif??"Indisponible"}</p>
+                : (dessin?.traces ?? traces).some(t => t.visible) || (dessin?.couches.length ?? lu.couches.size) > 0 || dessin?.relief
+                ? <Dessin terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
+                    etat={dessin ? {...etat, carte:{...carte,couches:dessin.couches}, traces:[...dessin.traces]} : etat} mode={mode} refuser={refuser} />
                 : <p role="status">Aucune couche visible.</p>}
               {mode !== "rectangle" && <p>{cadres.avis}</p>}
             </div>
@@ -211,8 +223,9 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
             </div>
             {!!legendes?.length && <PanneauLegende couches={lu.couches} legendes={legendes}
-              onRetour={id => document.getElementById(titre + id)?.focus()} />}
-            {plan.actif && !afficher3D && <CreditsPlan lu={lu} terrain={plan.terrain}/>}
+              onRetour={id=>{afficher("calques");cibler(id);}} />}
+            {!!plan.primitives?.terrain.length && plan.terrain && !afficher3D && <LegendeRelief terrain={plan.terrain}/>}
+            {plan.actif && !afficher3D && <CreditsPlan couches={plan.primitives?.couches??[]} lu={lu} terrain={plan.terrain}/>}
             </div></div>
           </>}
         </section>
@@ -281,7 +294,7 @@ function Reglage(p: {
     interrupteur.current?.focus();
     interrupteur.current?.scrollIntoView({ block: "nearest" });
   }, [p.indice]);
-  return <fieldset disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
+  return <fieldset tabIndex={-1} disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
     <legend translate={p.id ? "no" : undefined}>{p.nom}</legend>
     <div className="gd-details-calque">{p.children}</div>
     <div className="gd-diagramme-actions">
@@ -308,7 +321,7 @@ function Dessin({ terrain, lu, etat, mode, refuser }: {
     : `inset(${pct(forme.x)})`;
   return <figure>
     <div className="gd-diagramme-plan" style={{ clipPath }}>
-      {(lu.couches.size > 0 || terrain) && <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />}
+      {(etat.carte.couches.some(c=>c.visible) || terrain) && <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />}
       <svg viewBox="0 0 220 220" role="img" aria-label={lu.zone.nom}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
           <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />

@@ -2,11 +2,13 @@ import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  schemaFeuillePlan, resoudrePlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
+  schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   lireDroits, validerComposition, verifierUsage, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
+import { stat } from "node:fs/promises";
+import { fromFile } from "geotiff";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { newId } from "../../lib/ids.js";
@@ -31,6 +33,9 @@ type Motif =
   | { code: "conflit"; revisionCourante: number }
   | { code: "actualisation_requise"; revisionZone: number }
   | { code: "publie_fige"; revision: number };
+class FeuilleIndisponible extends Error {
+  constructor(readonly motif:MotifGabaritPlan){ super(motifsPlan[motif]); }
+}
 class Refus extends Error {
   constructor(readonly motif?: Motif) { super(); }
 }
@@ -69,19 +74,39 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
 
 // Un seul couple version/intervalle par choix. La couverture seule ne prouve pas
 // la présence de courbes et une couverture déclarée distante ne suffit pas.
+// Le volume peut avoir été restauré sans les dérivés. Lire un bloc
+// sans réutiliser les caches d’une requête précédente.
+async function lisible(stockage:StockageTerrain,cle:string,taille:unknown){
+  try {
+    const chemin=stockage.chemin(cle);
+    const fichier=await stat(chemin);
+    if (!fichier.isFile() || fichier.size<=0 || String(fichier.size)!==taille) return false;
+    const tiff=await fromFile(chemin);
+    try {
+      const image=await tiff.getImage();
+      const [bloc]=await image.readRasters({window:[0,0,1,1],samples:[0]});
+      return bloc?.length===1;
+    } finally { await tiff.close(); }
+  } catch { return false; }
+}
 async function terrains(db: Executeur, p: Portee, zoneId: string) {
-  if (!terrainActive() || !StockageTerrain.depuisEnvironnement()) return [];
-  const { rows } = await db.query(`SELECT v.id FROM geodata_terrain_versions v
+  if (!terrainActive()) return [];
+  const stockage=StockageTerrain.depuisEnvironnement();
+  if(!stockage)return [];
+  const { rows } = await db.query(`SELECT v.id,f.cle_stockage,f.taille::text AS taille FROM geodata_terrain_versions v
+    JOIN geodata_terrain_fichiers f ON f.terrain_version_id=v.id AND f.role='derive' AND f.nature='altitude'
     WHERE v.etat='publie' AND EXISTS (
       SELECT 1 FROM geodata_terrain_couvertures t JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
       WHERE t.terrain_version_id=v.id AND NOT z.geometrie_reparee AND ST_Covers(t.geom,z.geom))
     ORDER BY v.id FOR SHARE OF v`, [zoneId,p.espaceId]);
   const jeux = [];
   for (const s of await sourcesPubliees(db)) {
-    if (!rows.some(r=>r.id===s.id) || !s.altitude || s.distant || s.qualite.etat!=="conforme" ||
+    const fichier=rows.find(r=>r.id===s.id && r.cle_stockage===s.altitude);
+    if (!fichier || !s.altitude || s.distant || s.qualite.etat!=="conforme" ||
         s.referenceVerticale.statut!=="declaree" || !s.referenceVerticale.libelle.trim() ||
         !Number.isFinite(s.pas) || s.pas<=0 || !s.attribution.trim() || !s.licence.nom.trim() ||
         s.droits.tuiles!=="autorise" || s.droits.stockage!=="autorise") continue;
+    if (!await lisible(stockage,s.altitude,fichier.taille)) continue;
     const minimum = await equidistanceExigeeVersion(db as import("pg").PoolClient,s.id);
     const intervals = await db.query(`SELECT DISTINCT c.equidistance FROM geodata_terrain_courbes c
       JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
@@ -90,6 +115,22 @@ async function terrains(db: Executeur, p: Portee, zoneId: string) {
     for (const r of intervals.rows) jeux.push({...metadonnees(s),equidistance:r.equidistance as number});
   }
   return jeux;
+}
+
+async function verifierFeuille(db:Executeur,p:Portee,zone:Awaited<ReturnType<typeof zoneCourante>>,
+  carte:Composition,couches:Awaited<ReturnType<typeof preuves>>,feuille:Saisie["feuille"]) {
+  if (feuille) {
+    const t = feuille.terrain;
+    const relief=!!t && (await terrains(db,p,zone.zoneId)).some(x=>x.versionId===t.versionId && x.equidistance===t.equidistance);
+    const {rows:[z]}=await db.query("SELECT geometrie_reparee,ST_AsGeoJSON(geom,7)::json AS geometrie FROM geodata_zones WHERE id=$1 AND espace_id=$2",[zone.zoneId,p.espaceId]);
+    const visibles=couches.filter((_,i)=>carte.couches[i]?.visible)
+      .map(c=>({coucheId:c.coucheId,versionId:c.versionId,qualification:c.qualification,empreinte:c.source.empreinte,crs:c.source.spatial.crsSource}));
+    const plan=z?.geometrie_reparee===false && diagrammeZone({id:zone.zoneId,revision:zone.revision,geometrie:z.geometrie});
+    const repere=!!plan && Number.isFinite(plan.barreMetres) && plan.barreMetres>0;
+    if (t&&!relief) throw new FeuilleIndisponible("terrain");
+    const resultat=composerPlan(feuille.gabarit,repere,visibles,relief,feuille.version);
+    if(!resultat.ok)throw new FeuilleIndisponible(resultat.motif);
+  }
 }
 
 const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
@@ -108,14 +149,7 @@ async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   const zone = await zoneCourante(db,p,r.zoneId);
   const couches = await preuves(db,p.espaceId,def.presentation.carte);
   exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
-  if (feuille) {
-    const t = feuille.terrain;
-    if (t) exiger((await terrains(db,p,r.zoneId)).some(x=>x.versionId===t.versionId && x.equidistance===t.equidistance));
-    const {rows:[z]}=await db.query("SELECT geometrie_reparee FROM geodata_zones WHERE id=$1 AND espace_id=$2",[r.zoneId,p.espaceId]);
-    const visibles=couches.filter((_,i)=>def.presentation.carte.couches[i]?.visible)
-      .map(c=>({qualification:c.qualification,empreinte:c.source.empreinte,crs:c.source.spatial.crsSource}));
-    exiger(resoudrePlan(feuille.gabarit,z?.geometrie_reparee===false,visibles,!!t));
-  }
+  await verifierFeuille(db,p,zone,def.presentation.carte,couches,feuille);
   const portee = { espaceId:p.espaceId, cloisonId:p.auteur };
   const lu = rouvrirDiagramme(def, {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
@@ -150,6 +184,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   exiger(validation.ok);
   const carte = validation.composition;
   const couches = await preuves(db,p.espaceId,carte);
+  await verifierFeuille(db,p,zone,carte,couches,s.feuille);
   const id = s.precedent?.id ?? newId("gdd");
   const numero = (s.precedent?.revision ?? 0) + 1;
   const definition = lireDefinitionDiagramme({
@@ -177,6 +212,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     res.json(resultat);
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
+    if (e instanceof FeuilleIndisponible) return erreur(res,422,"feuille_indisponible",e.message,{motif:e.motif});
     if (!(e instanceof Refus)) throw e;
     const m=e.motif;
     if (!m) return erreur(res,404,"indisponible","Diagramme indisponible.");

@@ -1,4 +1,10 @@
 {
+"Repère ou échelle indisponible.": "Reference frame or scale unavailable.",
+"Couche visible non qualifiée.": "Visible layer not qualified.",
+"Empreinte de version indisponible.": "Version fingerprint unavailable.",
+"Nombre de couches visibles insuffisant.": "Not enough visible layers.",
+"Version de gabarit indisponible.": "Template version unavailable.",
+"Courbes maîtresses": "Index contours",
 "Situation": "Location",
 "Topographie et courbes": "Topography and contours",
 "Superposition": "Overlay",

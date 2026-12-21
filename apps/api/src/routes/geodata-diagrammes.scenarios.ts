@@ -106,9 +106,17 @@ export const scenariosDiagrammes: Scenario[] = [
   { nom: "feuille de plan dans sa colonne : deux traces exactement, gabarits refusés sans preuve", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
     const feuille = { gabarit: "situation", version: "1", orientation: "portrait", legende: "dessous", terrain: null };
     const plan = { ...saisie, carte: { ...carte, couches: [{ ...carte.couches[0], visible: true }] }, feuille };
-    assert.equal((await appel("", { ...saisie, feuille })).status, 404);
-    assert.equal((await appel("", { ...plan, feuille: { ...feuille, gabarit: "superposition" } })).status, 404);
-    assert.equal((await appel("", { ...plan, feuille: { ...feuille, gabarit: "topographie", terrain: { versionId: "absente", equidistance: 5 } } })).status, 404);
+    for (const [demande,motif] of [
+      [{ ...saisie, feuille }, "couches"],
+      [{ ...plan, feuille: { ...feuille, gabarit: "superposition" } }, "couches"],
+      [{ ...plan, feuille: { ...feuille, gabarit: "topographie", terrain: { versionId: "absente", equidistance: 5 } } }, "terrain"],
+    ] as const) {
+      const refus = await appel("", demande);
+      assert.equal(refus.status, 422);
+      assert.equal(refus.error, "feuille_indisponible");
+      assert.equal(refus.motif, motif);
+      assert.equal((await appel("", demande, true)).status, 404);
+    }
     assert.equal((await appel(`?zoneId=${zoneId}`)).revisions.length, 0);
     const page = await appel("", plan);
     assert.equal(page.status, 200, JSON.stringify(page));
