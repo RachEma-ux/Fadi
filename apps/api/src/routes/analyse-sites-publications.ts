@@ -45,7 +45,7 @@ import { Router } from "express";
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import {
-  composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
+  composerRapportSite, contenuCanoniqueSite, contenuK5DepuisSite, decisionK5Studio05, lireConfigurationStudio05, lireContenuK5, PREFIXE_STUDIO05,
   publierRapportSite, type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationSite, type ReferenceK5,
   type RevisionEtude,
 } from "@parcours/domain-model";
@@ -286,13 +286,7 @@ export type LigneDecision05 = {
   motif: string | null; cree_le: string;
 };
 
-/** Identifiant K5 d'une décision de Studio 05, et l'inverse (`null` si ce n'est pas une décision de Studio 05). */
-export const decisionK5Id = (id: string) => PREFIXE_STUDIO05 + id;
-export function idDecisionK5(decision: string): string | null {
-  if (!decision.startsWith(PREFIXE_STUDIO05)) return null;
-  const id = decision.slice(PREFIXE_STUDIO05.length);
-  return idValide(id) ? id : null;
-}
+const decisionK5Id = decisionK5Studio05;
 
 export const decisionK5De = (d: LigneDecision05): DecisionK5 =>
   ({ id: decisionK5Id(String(d.id)), dossier: d.projet_id, projetStudio: d.projet_id, etat: d.etat, etudes: d.etudes, conclusions: d.conclusions });
@@ -306,12 +300,14 @@ export const contenuK5De = (d: LigneDecision05): ContenuK5 =>
  * l'auteur et son empreinte) ; et les sources de la publication doivent encore être autorisées à l'export pour son
  * auteur (QA-28). `lireContenuK5` relit de façon synchrone : les relectures sont résolues d'avance.
  */
-export async function droitsK5Studio05(d: LigneDecision05, lecteur: string, ex?: PoolClient): Promise<DroitsReferencesContrat<ReferenceK5>> {
+export async function droitsK5Studio05(
+  d: LigneDecision05, lecteur: string, ex: Executeur, lit: (compte: string) => Promise<boolean>,
+): Promise<DroitsReferencesContrat<ReferenceK5>> {
   const lu = await lirePublication05(String(d.publication_id), ex);
   const valide = lu !== null && lu.publication.projet === d.projet_id
-    && await sourcesEncoreAutorisees(ex ?? pool, lu.ligne.auteur_id, lu.publication);
+    && await sourcesEncoreAutorisees(ex, lu.ligne.auteur_id, lu.publication);
   const lisent = new Map<string, boolean>();
-  for (const compte of new Set([d.demandeur_id, lecteur])) lisent.set(compte, valide && await projetPermis05(d.projet_id, compte, "read", ex));
+  for (const compte of new Set([d.demandeur_id, lecteur])) lisent.set(compte, valide && await lit(compte));
   const relire = (compte: string) => (r: Readonly<ReferenceK5>): ReferenceK5 | null => {
     if (!lu || !lisent.get(compte)) return null;
     const p = lu.publication;
@@ -395,7 +391,7 @@ studio05PublicationsRouter.get("/:id/publications/:pid/transmissions/:did/k5", a
      WHERE d.id = $1 AND d.publication_id = $2 AND p.etude_id = $3`, [did, pid, id]);
   if (!d) return introuvable(res);
   const portee = { dossier: d.projet_id, projetStudio: d.projet_id };
-  const lu = lireContenuK5(contenuK5De(d), portee, decisionK5De(d), await droitsK5Studio05(d, utilisateur));
+  const lu = lireContenuK5(contenuK5De(d), portee, decisionK5De(d), await droitsK5Studio05(d, utilisateur, pool, (compte) => projetPermis05(d.projet_id, compte, "read")));
   if (!lu.ok) return erreur(res, 409, lu.erreur, "Contenu K5 non transmissible.", { etat: d.etat });
   res.json({ contenu: lu.contenu, etat: d.etat });
 });

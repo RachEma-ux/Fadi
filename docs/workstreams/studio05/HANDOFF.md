@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 
 ## Point de reprise
 
@@ -25,3 +25,11 @@ La parité visuelle complète reste à vérifier. Le correctif du témoin Terrai
 ## Arrêt sûr
 
 Les branches de lots et les références d’origine sont conservées pour relecture.
+
+## Reprise ASP-L14 (21.12.2026)
+
+Routes : `apps/api/src/routes/analyse-sites-publications.ts` (rattachement, publications, transmissions, décisions de
+l'administrateur sous `/studio05/api/decisions`). Modèle : `packages/domain-model/src/studio05-publication.ts`.
+Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non montée. Prochaine action : tranche b2 (récit
+L13a cité, références relues avant de figer), puis la maquette et le Web de Livrer (tranche e). Les identifiants K5 de
+Studio 05 sont préfixés `s05-`.

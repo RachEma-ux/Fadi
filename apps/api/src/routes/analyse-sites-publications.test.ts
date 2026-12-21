@@ -6,8 +6,10 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ConfigurationStudio05 } from "@parcours/domain-model";
 import { createApp } from "../app.js";
-import { pool } from "../db/client.js";
+import { db, pool } from "../db/client.js";
 import { anonymiseAccount } from "../lib/account-jobs.js";
+import { autoritePortfolioStudio05 } from "../lib/autorite-portfolio-studio05.js";
+import { validationsPortfolio } from "../lib/portfolio-projet.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
@@ -381,6 +383,51 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     await expect(pool.query("UPDATE studio05_decisions_k5 SET conclusions = '[]' WHERE id = $1", [t.body.id])).rejects.toThrow();
     const traces = await pool.query("SELECT actor_id, metadata->>'apres' AS apres FROM admin.audit_log WHERE action = 'studio05.transmission.decided' ORDER BY id");
     expect(traces.rows).toEqual([{ actor_id: admin.id, apres: "approuvee" }, { actor_id: admin.id, apres: "retiree" }]);
+  });
+
+  const recevoir = (dossier: string, utilisateur: string, ecriture = false) => db.transaction(
+    (tx) => validationsPortfolio(tx, autoritePortfolioStudio05, { dossier, projetStudio: dossier, utilisateur }),
+    ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+
+  it("fait recevoir par le Portfolio la seule publication approuvée, sous les droits courants, jusqu'au retrait (ASP-L14d)", async () => {
+    const a = await compte("asp-l14d-auteur");
+    const tiers = await compte("asp-l14d-tiers");
+    const source = await versionDeRecette(true);
+    const { pa, id, pid, base } = await publicationRattachee(a, "P.154", [source]);
+    const t = await a.client.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+    // Avant décision : rien n'est reçu.
+    expect(await recevoir(pa, a.id)).toEqual([]);
+    const admin = await administrateur("asp-l14d-admin");
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: null })).status).toBe(200);
+
+    const recus = await recevoir(pa, a.id);
+    expect(recus).toEqual([{
+      ref: { famille: "k5", decision: "s05-" + t.body.id, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      titre: "Étude P.154", revision: "1", chemin: null, conclusions: ["Conclusion de recette."],
+    }]);
+    // Même résultat en transaction d'écriture (décision verrouillée en partage).
+    expect(await recevoir(pa, a.id, true)).toEqual(recus);
+    // Un compte qui ne lit pas le projet ne reçoit rien ; ni un autre dossier.
+    expect(await recevoir(pa, tiers.id)).toEqual([]);
+    expect(await recevoir("autre-projet", a.id)).toEqual([]);
+    // Une source retirée de l'export : plus rien n'est reçu (QA-28).
+    await pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
+      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: "refuse" })]);
+    expect(await recevoir(pa, a.id)).toEqual([]);
+    await pool.query("UPDATE geodata_versions SET droits = $2::jsonb WHERE id = $1",
+      [source.id, JSON.stringify({ consultation: "autorise", stockage: "autorise", export: "autorise" })]);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    // Une révision postérieure de l'étude ne change pas ce qui est reçu (QA-27).
+    const config = { ...configuration("Étude modifiée"), references: [{ id: source.id, titre: "Source " + source.id, empreinte: source.revision }] };
+    expect((await a.client.put(`${etudes}/${id}`).send({ requestId: randomUUID(), expectedRevision: 1, configuration: config, sources: [source] })).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual(recus);
+    expect(recus[0]!.revision).toBe("1");
+    expect(pid).toMatch(/^[1-9]\d*$/);
+    // Retrait : plus rien n'est reçu.
+    expect((await admin.session.post(`/studio05/api/decisions/${t.body.id}`).send({ etat: "retiree", motif: "Retirée." })).status).toBe(200);
+    expect(await recevoir(pa, a.id)).toEqual([]);
   });
 
   it("refuse qu'un administrateur tranche sa propre proposition", async () => {

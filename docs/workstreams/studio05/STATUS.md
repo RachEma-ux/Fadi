@@ -1,6 +1,6 @@
 # Studio 05 — STATUS
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 
 ## État
 
@@ -21,3 +21,12 @@ Issue #692 pour le plan d’exécution et les visas du lot L06. Issue #788 pour 
 ## Préconditions de clôture
 
 Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la préproduction.
+
+## ASP-L14 (21.12.2026), tranches a à d
+
+- a : rattachement immuable d'une étude à un projet (migration 0116), purge avec le projet.
+- b : publication figée `studio05.rapport-site/1` depuis la révision scellée, droits courants relus (0117).
+- c : proposition K5 et décision de l'administrateur de Fadi, quatre yeux (0118).
+- d : autorité Portfolio de Studio 05, écrite et testée, non montée (montage composite avec Studio 06 après L08c).
+- Tests DB-3 écrits dans `analyse-sites-publications.test.ts`, à confirmer en CI DB-3.
+- Ouverts : récit (tranche b2 sur L13a), écran Livrer (tranche e, après le Web L12), index de `projet_id` (0119 libre).

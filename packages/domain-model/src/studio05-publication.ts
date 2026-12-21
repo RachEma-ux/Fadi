@@ -207,6 +207,14 @@ export function publierRapportSite(rapport: unknown, empreinte: string, verifier
   };
 }
 
+/** Identifiant K5 d'une décision de Studio 05 (`s05-<id>`), et l'inverse : `null` si ce n'est pas une décision de 05. */
+export const decisionK5Studio05 = (id: string): string => PREFIXE_STUDIO05 + id;
+export function idDecisionK5Studio05(decision: string): string | null {
+  if (!decision.startsWith(PREFIXE_STUDIO05)) return null;
+  const id = decision.slice(PREFIXE_STUDIO05.length);
+  return /^[1-9]\d{0,17}$/.test(id) ? id : null;
+}
+
 /** Référence K5 d'une publication : étude préfixée, variante = identifiant de la publication. */
 export function referenceK5PublicationSite(p: PublicationSite, publicationId: string): ReferenceEtudeStudio | null {
   if (!texteContrat(publicationId) || !texteContrat(p.projet)) return null;
