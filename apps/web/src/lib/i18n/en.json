@@ -18020,5 +18020,6 @@
 "Publication figée : enregistrez un nouveau brouillon.": "Frozen publication: save a new draft.",
 "La zone a changé depuis la saisie.": "The zone has changed since this entry.",
 "Révision courante de la zone": "Current zone revision",
-"Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.": "Reopen the zone before saving. Your local changes are preserved."
+"Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.": "Reopen the zone before saving. Your local changes are preserved.",
+"Trop d'exports demandés : réessayez dans une minute.": "Too many exports requested: try again in a minute."
 }
