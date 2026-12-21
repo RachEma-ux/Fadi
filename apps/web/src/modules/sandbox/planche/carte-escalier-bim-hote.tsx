@@ -4,6 +4,14 @@ import { useEffect, useState } from "react";
 import type { PaquetExtension } from "@parcours/sandbox-planche-model";
 import { preparerActionsBimEscalier, type CapacitesBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
 import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
+import { CHEMINS_ICONES_ESCALIERS, ICONE_ACTION_RESULTAT_BIM, ICONE_COMMANDE_BIM, type NomIconeEscalier } from "./icones-escaliers";
+
+/** Icône Tabler de la commande, au trait, couleur du texte du bouton ; décorative, le libellé reste le nom accessible. */
+function IconeEscalier({ nom }: { nom: NomIconeEscalier }) {
+  return <svg aria-hidden="true" data-tabler={nom} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none" }}><path d={CHEMINS_ICONES_ESCALIERS[nom]} /></svg>;
+}
+const avecIcone = { display: "inline-flex", alignItems: "center", gap: "0.4rem" } as const;
 
 type Actions = NonNullable<ReturnType<typeof preparerActionsBimEscalier>>;
 type Reponse = ReturnType<Actions["executer"]>;
@@ -120,9 +128,9 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     {plansEtat === "chargement" && <p role="status">{langue === "en" ? "Loading opening geometry…" : "Chargement de la géométrie de trémie…"}</p>}
     {plansEtat === "indisponible" && <p role="status">{langue === "en" ? "The opening geometry engine is unavailable." : "Le moteur de géométrie de trémie est indisponible."}</p>}
     <div style={{display: "grid", gap: "0.45rem", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))"}}>
-      {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id}
+      {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id} style={avecIcone}
         disabled={occupee || !("action" in c)}
-        {...("action" in c ? { onClick: commencer(() => c.action === "modifier-forme" ? actions.modifierForme() : actions.executer(c.action)) } : { title: c.motif })}>{c.libelle}</button>
+        {...("action" in c ? { onClick: commencer(() => c.action === "modifier-forme" ? actions.modifierForme() : actions.executer(c.action)) } : { title: c.motif })}><IconeEscalier nom={ICONE_COMMANDE_BIM[c.id]} />{c.libelle}</button>
         {"motif" in c && <small style={{display: "block"}}>{c.motif}</small>}</div>)}
     </div>
     {resultat?.etat === "effectuee" && <p role="status">{"Action effectuée."}</p>}
@@ -143,12 +151,12 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
       <div><dt>{"Tolérances dimensionnelles et conformité réglementaire"}</dt><dd>{ne}</dd></div>
     </dl>}
     {resultat?.etat === "choix-export" && <p>{resultat.formats.map((f) => <button key={f} type="button" disabled={occupee}
-      data-escalier-bim-export={f} onClick={commencer(() => actions.exporter(f))}>{f.toUpperCase()}</button>)}</p>}
+      data-escalier-bim-export={f} style={avecIcone} onClick={commencer(() => actions.exporter(f))}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM[f]} />{f.toUpperCase()}</button>)}</p>}
     {resultat?.etat === "tremie" && <div data-escalier-bim-tremie>
       {resultat.proposition.etat === "a-confirmer" ? <>
         <p>{"Aperçu sur la dalle d’arrivée. Aucun percement appliqué."}</p>
         <Schema traits={[[...resultat.proposition.contour, resultat.proposition.contour[0]!].map((p) => [p.x, p.y])]} titre={"Contour proposé"} />
-        {resultat.confirmable && <button type="button" disabled={occupee} data-escalier-bim-percer onClick={commencer(actions.confirmerTremie)}>{"Demander le percement"}</button>}
+        {resultat.confirmable && <button type="button" disabled={occupee} data-escalier-bim-percer style={avecIcone} onClick={commencer(actions.confirmerTremie)}><IconeEscalier nom={ICONE_ACTION_RESULTAT_BIM.percer} />{"Demander le percement"}</button>}
       </> : <p>{resultat.proposition.etat === "deja-percee" ? "Cette trémie existe déjà." : "Aucune trémie valide sur la dalle d’arrivée."}</p>}
     </div>}
   </section>;

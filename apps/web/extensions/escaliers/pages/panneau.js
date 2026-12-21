@@ -92,10 +92,45 @@
     });
     return x;
   };
-  var btn = function (label) {
+  // Icônes Tabler outline 3.49.0 (MIT, Paweł Kuna), mêmes chemins que src/modules/sandbox/planche/icones-escaliers.ts.
+  var ICONES_TABLER = {
+    "box": "M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5 M12 12l8 -4.5 M12 12l0 9 M12 12l-8 -4.5",
+    "section": "M20 20h.01 M4 20h.01 M8 20h.01 M12 20h.01 M16 20h.01 M20 4h.01 M4 4h.01 M8 4h.01 M12 4h.01 M16 4l0 .01 M4 9a1 1 0 0 1 1 -1h14a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1l0 -6",
+    "calculator": "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -14 M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1l0 -1 M8 14l0 .01 M12 14l0 .01 M16 14l0 .01 M8 17l0 .01 M12 17l0 .01 M16 17l0 .01",
+    "square-dashed": "M5 3a2 2 0 0 0 -2 2 M19 3a2 2 0 0 1 2 2 M21 19a2 2 0 0 1 -2 2 M5 21a2 2 0 0 1 -2 -2 M9 3h1 M9 21h1 M14 3h1 M14 21h1 M3 9v1 M21 9v1 M3 14v1 M21 14v1",
+    "file-export": "M14 3v4a1 1 0 0 0 1 1h4 M11.5 21h-4.5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v5m-5 6h7m-3 -3l3 3l-3 3",
+    "list-check": "M3.5 5.5l1.5 1.5l2.5 -2.5 M3.5 11.5l1.5 1.5l2.5 -2.5 M3.5 17.5l1.5 1.5l2.5 -2.5 M11 6l9 0 M11 12l9 0 M11 18l9 0",
+    "vector-bezier": "M3 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M17 15a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M10 7a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1l0 -2 M10 8.5a6 6 0 0 0 -5 5.5 M14 8.5a6 6 0 0 1 5 5.5 M10 8l-6 0 M20 8l-6 0 M2 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M20 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+    "cut": "M4 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M14 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M9.15 14.85l8.85 -10.85 M6 4l8.85 10.85",
+    "json": "M20 16v-8l3 8v-8 M15 8a2 2 0 0 1 2 2v4a2 2 0 1 1 -4 0v-4a2 2 0 0 1 2 -2 M1 8h3v6.5a1.5 1.5 0 0 1 -3 0v-.5 M7 15a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-2a1 1 0 0 0 -1 -1h-1a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1h1a1 1 0 0 1 1 1",
+    "file-3d": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2 M12 13.5l4 -1.5 M8 11.846l4 1.654v4.5l4 -1.846v-4.308l-4 -1.846l-4 1.846 M8 12v4.2l4 1.8",
+    "eye": "M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0 M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6",
+    "stairs-up": "M22 6h-5v5h-5v5h-5v5h-5 M6 10v-7 M3 6l3 -3l3 3",
+    "spiral": "M10 12.057a1.9 1.9 0 0 0 .614 .743c1.06 .713 2.472 .112 3.043 -.919c.839 -1.513 -.022 -3.368 -1.525 -4.08c-2 -.95 -4.371 .154 -5.24 2.086c-1.095 2.432 .29 5.248 2.71 6.246c2.931 1.208 6.283 -.418 7.438 -3.255c1.36 -3.343 -.557 -7.134 -3.896 -8.41c-3.855 -1.474 -8.2 .68 -9.636 4.422c-1.63 4.253 .823 9.024 5.082 10.576c4.778 1.74 10.118 -.941 11.833 -5.59a9.354 9.354 0 0 0 .577 -2.813",
+    "list-search": "M11 15a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M18.5 18.5l2.5 2.5 M4 6h16 M4 12h4 M4 18h4",
+    "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
+    "stairs": "M22 5h-5v5h-5v5h-5v5h-5",
+  };
+  // Règle d'or : une icône par commande, jamais partagée ; trait en couleur du texte du bouton.
+  var IconeCarteBim = { "modele-3d": "box", "plans-coupes": "section", quantitatifs: "calculator", tremies: "square-dashed",
+    "ifc-json": "file-export", controles: "list-check", "modifier-forme": "vector-bezier" };
+  var icone = function (nom) {
+    var ns = "http://www.w3.org/2000/svg";
+    var s = document.createElementNS(ns, "svg");
+    s.setAttribute("class", "icone");
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("aria-hidden", "true");
+    s.dataset.tabler = nom;
+    var p = document.createElementNS(ns, "path");
+    p.setAttribute("d", ICONES_TABLER[nom]);
+    s.appendChild(p);
+    return s;
+  };
+  var btn = function (label, nomIcone) {
     var x = document.createElement("button");
     x.type = "button";
     x.textContent = label;
+    if (nomIcone && ICONES_TABLER[nomIcone]) x.prepend(icone(nomIcone));
     return x;
   };
   var dessinerTypes = function (champ, select) {
@@ -276,7 +311,7 @@
     var poserDroitDisponible = type === "droit" && onglet === "generer" && Number.isFinite(simulation.largeur) && Number.isFinite(simulation.nombre);
     apercu.hidden = !native && !poserDroitDisponible;
     if (native) {
-      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"));
+      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"), "eye");
       lancer.disabled = typeof native.action !== "string" || !native.action || !!native.motif;
       if (!lancer.disabled) lancer.addEventListener("click", function () { appeler(native.action); });
       apercu.appendChild(lancer);
@@ -287,7 +322,7 @@
       }
     }
     if (poserDroitDisponible) {
-      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"));
+      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"), "stairs-up");
       var etatPose = document.createElement("small");
       poserDroit.dataset.poserDroit = "";
       etatPose.id = "etat-pose-droit";
@@ -364,7 +399,7 @@
     p.hidden = !carte.description;
     carte.commandes.forEach(function (commande) {
       var bloc = document.createElement("div");
-      var b = btn(commande.libelle);
+      var b = btn(commande.libelle, IconeCarteBim[commande.id]);
       b.dataset.commandeBim = commande.id;
       var dispo = typeof commande.action === "string" && !!commande.action && !commande.motif;
       b.disabled = !dispo;
@@ -484,7 +519,7 @@
     });
     var forme = el("champ-type") && el("champ-type").value;
     if (onglet === "generer" && ["palier", "l", "u", "balance", "helicoidal", "courbe"].indexOf(forme) >= 0) {
-      var natif = btn(forme === "courbe" ? t("Prévisualiser depuis la courbe sélectionnée", "Preview from selected curve") : t("Prévisualiser l’escalier natif", "Preview native stair"));
+      var natif = btn(forme === "courbe" ? t("Prévisualiser depuis la courbe sélectionnée", "Preview from selected curve") : t("Prévisualiser l’escalier natif", "Preview native stair"), "stairs");
       natif.dataset.poserFormeNative = "";
       natif.addEventListener("click", function () {
         if (poseFormeEnCours) return;
@@ -687,7 +722,7 @@
     actions.hidden = false;
     el("aide-etudes-natives").hidden = false;
     var estPose = onglet === "generer";
-    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
+    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"), estPose ? "spiral" : "list-search");
     if (estPose) bouton.dataset.poserEtude = "";
     var modifierDroit;
     bouton.addEventListener("click", function () {
@@ -748,7 +783,7 @@
             r.geometrie === "intacte" ? t("Géométrie intacte", "Geometry intact") : t("Géométrie modifiée", "Geometry changed"),
           ].join(" · ");
           if (r.cibleEdition) {
-            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"), "pencil");
             modifierDroit.dataset.modifierDroitNatif = "";
             modifierDroit.addEventListener("click", function () {
               var action = modifierDroit;
@@ -772,7 +807,7 @@
         } else if (r && r.formeParametrable) {
           statut.textContent = t("Escalier natif", "Native stair") + " · " + r.type + " · " + r.contremarches + " " + t("contremarches", "risers");
           if (r.cibleEditionForme) {
-            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"), "vector-bezier");
             modifierDroit.dataset.modifierFormeNative = "";
             modifierDroit.addEventListener("click", function () {
               var action=modifierDroit;

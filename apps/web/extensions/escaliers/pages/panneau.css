@@ -75,3 +75,4 @@ tr.hors td{background:#fdf1ea;color:#9b3b17}
 .section-parametres:not([open]) summary{margin-bottom:0}
 #carte-bim .actions-carte-bim button{min-height:44px;font-size:12px}
 #schema-simulation table{font-size:11px}
+button>svg.icone{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;margin-right:6px}
