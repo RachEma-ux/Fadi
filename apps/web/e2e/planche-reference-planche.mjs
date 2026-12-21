@@ -17,6 +17,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-reference-planche";
@@ -90,7 +91,7 @@ try {
   const g1 = await boiteGroupe(0.35, 0.55);
   const g2 = await boiteGroupe(0.15, 0.3);
   check("deux groupes de la racine", !!g1 && !!g2 && g1 !== g2, `${g1} ${g2}`);
-  await page.waitForFunction(async () => ((await (await fetch("/sandbox/planches", { credentials: "include" })).json()).planches ?? []).length > 0, undefined, { timeout: 30000, polling: 500 });
+  await attendreDansLaPage(page, async () => ((await (await fetch("/sandbox/planches", { credentials: "include" })).json()).planches ?? []).length > 0, undefined, { timeout: 30000, intervalle: 500 });
   const ouverte = (await planchesServeur())[0];
   check("la Planche ouverte est sur le compte", !!ouverte?.id, JSON.stringify(ouverte));
   const modeleDeuxGroupes = await modele();

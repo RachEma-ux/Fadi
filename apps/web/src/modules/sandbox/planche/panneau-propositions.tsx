@@ -29,6 +29,7 @@ const EXECUTION = {
   "selection-vide": "sansElements", "selection-perimee": "introuvable", "peinture-selection": "refusee",
   "matiere-script": "reference", "balise-script": "reference", "selection-verrouillee": "verrouille",
   "arguments-selection": "parametreInvalide", "echelle-script": "parametreInvalide",
+  "selection-edition": "reference",
 } as const satisfies Record<CleErreurScript | "reference" | "natif", string>;
 
 function messageErreur(retour: EchecPropositionLocale): string {

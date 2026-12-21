@@ -16,6 +16,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium, devices } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-filtre-selection";
@@ -107,7 +108,7 @@ await page.keyboard.press("Escape");
 await page.waitForSelector(F, { state: "detached" });
 check("Échap ferme l'encadré", (await page.locator(F).count()) === 0);
 // F20 : la même commande rejoint les récentes et se relance par le vrai bouton.
-await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:filtrer-selection");
+await attendreDansLaPage(page, async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:filtrer-selection");
 await page.locator('[data-planche-commande="repeter-commande"]').click();
 await attendreTotal(page, "40");
 check("Répéter rouvre le filtre, sans toucher au dessin", (await dessin(page)) === dessinAvant);

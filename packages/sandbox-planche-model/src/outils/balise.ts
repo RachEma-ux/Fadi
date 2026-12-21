@@ -8,6 +8,7 @@
  * Correspondance Fadi (P-9) : une balise est un calque de l'Atelier ; les balises vivent dans
  * `annotations.balises` et la correspondance avec les calques est faite à la persistance (lot 7).
  */
+import { operationRejouable } from "../operations-rejouables.js";
 import { type Id, baliserDefinition, baliserOccurrences, contexte } from "../geometrie-libre.js";
 import { contexteSaisie, mesures, messageErreur } from "./commun-formes.js";
 import { consigneDe, viseeElement, vueModif } from "./commun-modif.js";
@@ -53,7 +54,8 @@ export const machineBalise: MachineOutil<EtatBalise> = {
             const memes = Object.values(c.occurrences).filter((x) => x.balise === occ.balise).map((x) => x.id);
             r = baliserOccurrences(ctx.modele, memes, balise, o);
           } else r = baliserOccurrences(ctx.modele, [cible.id], balise, o);
-          return { etat: { ...etat, erreur: null }, modele: r.modele, selection: ctx.selection, operation: "Baliser" };
+          return { etat: { ...etat, erreur: null }, modele: r.modele, selection: ctx.selection, operation: "Baliser",
+            operationRejouable: etat.ctrl || etat.maj ? null : operationRejouable({ genre: "baliser", balise }) };
         } catch (err) {
           return { etat: { ...etat, erreur: messageErreur(err) } };
         }
