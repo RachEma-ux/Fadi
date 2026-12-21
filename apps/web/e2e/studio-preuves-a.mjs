@@ -58,8 +58,7 @@ async function atteindre(barre, selecteur) {
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  // E-16 TEST-036 (#859-R) : requêtes encore ouvertes (page et service workers), journalisées si l'activation du nouveau
-  // service worker n'arrive pas : Chromium n'active un worker en attente qu'une fois les fetch de l'ancien terminés.
+  // E-16 TEST-036 : requêtes encore visibles de Playwright si la mise à jour reste en attente.
   const ouvertes = new Map();
   context.on("request", (r) => ouvertes.set(r, Date.now()));
   context.on("requestfinished", (r) => ouvertes.delete(r));
@@ -94,7 +93,7 @@ try {
 
   await page.goto(url);
   await outils.waitFor();
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30000 });
+  await page.waitForFunction(() => navigator.serviceWorker?.controller?.state === "activated", null, { timeout: 30000 });
   await page.reload();
   await outils.waitFor();
   await attendreEtat("en-ligne");
@@ -114,31 +113,61 @@ try {
   check("TEST-036 : hors ligne, commande locale en attente (enveloppe conservée avec requestId et baseRevisionId)", !!requestId && conserve.plan.base === etude.revision.id && conserve.plan.envoyes === 0, JSON.stringify(conserve?.plan));
 
   // 2. Réseau rétabli, envoi des commandes bloqué : l'enveloppe reste en attente.
-  let bloque = true;
-  await context.route("**/commands", (route) => (bloque ? route.abort("internetdisconnected") : route.continue()));
-  await context.setOffline(false);
-  await page.waitForTimeout(1500);
+  // Attendre l'échec du véritable POST de reprise, pas celui d'un envoi encore hors ligne.
+  const interceptes = new WeakSet();
+  const bloquer = (route) => {
+    const requete = route.request();
+    if (requete.method() !== "POST") return route.continue();
+    interceptes.add(requete);
+    return route.abort("internetdisconnected");
+  };
+  const commandes = `${BASE}${variantePath}/commands`;
+  await page.route(commandes, bloquer);
+  await Promise.all([
+    page.waitForEvent("requestfailed", (r) => interceptes.has(r) && r.postDataJSON()?.requestId === requestId),
+    context.setOffline(false),
+  ]);
   check("TEST-036 : envoi bloqué — rien n'a atteint le serveur, l'enveloppe attend toujours", (await revisions()).length === depart && (await brouillonLocal(page, cle))?.plan?.requestIds?.[0] === requestId);
 
   // 3. Mise à jour du service worker pendant l'attente : nouveau script installé et activé, contrôleur changé.
-  // L'installation du nouveau script remplit tout le précache (application, moteurs) : sur un runner chargé, elle dépasse
-  // parfois 30 s (E-16, main f6601cbc, 21.12). On attend donc que la page soit contrôlée par le nouveau script, sans
-  // course contre un délai fixe dans la page : l'attente est bornée côté recette à 120 s, l'état du worker est journalisé.
-  await page.evaluate(() => navigator.serviceWorker.register(`/sw.js?maj=test-036-${Date.now()}`).then(() => true));
-  const vu = await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL?.includes("maj=test-036") ?? false,
-    null, { timeout: 120000 }).then(() => true, () => false);
-  const maj = await page.evaluate(async (changement) => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    return { changement, script: navigator.serviceWorker.controller?.scriptURL ?? null, actif: reg?.active?.scriptURL ?? null,
-      installation: reg?.installing?.state ?? reg?.waiting?.state ?? null,
-      etats: { installing: reg?.installing?.state ?? null, waiting: reg?.waiting?.state ?? null, active: reg?.active?.state ?? null } };
-  }, vu);
-  if (!vu) console.log(`TEST-036 : activation non observée à l'échéance — requêtes encore ouvertes : ${JSON.stringify(requetesOuvertes())}`);
+  // controllerchange peut précéder la fin de l'activation. L'ancien actif et le nouveau
+  // en attente ne suffisent pas non plus : c'est le script demandé qui doit contrôler la page.
+  const suivi = await page.evaluateHandle(async () => {
+    const sw = navigator.serviceWorker;
+    const cible = new URL(`/sw.js?maj=test-036-${Date.now()}`, location.href).href;
+    const temoin = { cible, changement: false };
+    sw.addEventListener("controllerchange", () => {
+      if (sw.controller?.scriptURL === cible) temoin.changement = true;
+    });
+    const reg = await sw.register(cible);
+    return { reg, temoin };
+  });
+  try {
+    await page.waitForFunction(({ reg, temoin }) =>
+      temoin.changement && reg.active?.scriptURL === temoin.cible && reg.active.state === "activated"
+      && navigator.serviceWorker.controller === reg.active, suivi, { timeout: 120000 });
+  } catch (e) {
+    const etat = await suivi.evaluate(({ reg, temoin }) => {
+      const lire = w => w && { script: w.scriptURL, etat: w.state };
+      return { ...temoin, controleur: lire(navigator.serviceWorker.controller),
+        installing: lire(reg.installing), waiting: lire(reg.waiting), active: lire(reg.active) };
+    });
+    console.log("TEST-036 : activation non observée", etat, requetesOuvertes());
+    throw e;
+  }
+  const maj = await suivi.evaluate(({ reg, temoin }) => ({
+    ...temoin, script: navigator.serviceWorker.controller?.scriptURL, actif: reg.active?.scriptURL,
+    etats: { active: reg.active?.state },
+  }));
+  await suivi.dispose();
+  check("TEST-036 : le contrôleur est bien le nouveau worker activé avant toute réouverture",
+    maj.script !== scriptAvant && maj.actif === maj.script && maj.etats.active === "activated",
+    JSON.stringify({ scriptAvant, ...maj }));
   const apresMaj = await brouillonLocal(page, cle);
   check("TEST-036 : service worker mis à jour pendant l'attente — nouveau script actif, contrôleur de la page changé",
-    maj.changement === true && !!maj.script && maj.script !== scriptAvant && maj.script.includes("maj=test-036"), JSON.stringify({ scriptAvant, ...maj }));
+    maj.changement === true && !!maj.script && maj.script !== scriptAvant && maj.script === maj.cible, JSON.stringify({ scriptAvant, ...maj }));
   check("TEST-036 : file locale intacte après la mise à jour — même requestId, même lot, rien envoyé",
-    apresMaj?.plan?.requestIds?.[0] === requestId && JSON.stringify(apresMaj.plan.lots) === JSON.stringify(conserve.plan.lots) && apresMaj.plan.envoyes === 0 && (await revisions()).length === depart,
+    apresMaj?.plan?.requestIds?.[0] === requestId && apresMaj.plan.base === conserve.plan.base && JSON.stringify(apresMaj.plan.lots) === JSON.stringify(conserve.plan.lots) && apresMaj.plan.envoyes === 0 && (await revisions()).length === depart,
     JSON.stringify(apresMaj?.plan));
 
   // 4. Envoi rétabli, page rouverte sous le nouveau service worker : l'enveloppe part, une seule fois.
@@ -146,10 +175,13 @@ try {
   // (3 s → 30 s) pouvait la réveiller entre le déblocage et le rechargement ; elle envoyait alors l'enveloppe elle-même,
   // et la page rouverte trouvait la file déjà vide (« Version serveur chargée ») — échec aléatoire, attente de 40 s.
   envois.length = 0;
-  const rechargement = page.reload();
-  await page.waitForEvent("framenavigated", { predicate: (f) => f === page.mainFrame() });
-  bloque = false;
-  await rechargement;
+  // À l'événement load, main.tsx redemande /sw.js. Relever le contrôleur dès l'ouverture du document.
+  await page.addInitScript(() => { window.controleurInitial036 = navigator.serviceWorker.controller?.scriptURL; });
+  await page.reload({ waitUntil: "commit" });
+  await page.unroute(commandes, bloquer);
+  await page.waitForLoadState();
+  const controleurInitial = await page.evaluate(() => window.controleurInitial036);
+  check("TEST-036 : page rouverte sous le script de mise à jour", controleurInitial === maj.cible, controleurInitial);
   await outils.waitFor();
   await page.getByRole("status").filter({ hasText: /^Enregistré sur le serveur$/ }).waitFor({ timeout: 40000 });
   await attendreEtat("en-ligne");
