@@ -1,0 +1,207 @@
+/**
+ * GDE-L05 · Exports d'une révision enregistrée de diagramme (SVG multicouche, PDF, DXF) sous verdict serveur.
+ *
+ * La révision est relue par le même chemin que la réouverture (`charger` : droits de consultation, versions,
+ * empreinte) ; une révision périmée est « indisponible », jamais exportée. Puis chaque calque visible (ou le seul
+ * calque demandé) doit avoir le droit `export` autorisé ; un calque matriciel est refusé (pas de capture déguisée en
+ * vectoriel). Un seul refus bloque l'export, avec un motif par calque. Aucun fichier n'est stocké : la remise relit
+ * les droits, régénère le fichier et compare son empreinte à celle du verdict.
+ */
+import { createHash } from "node:crypto";
+import { Router, type Request } from "express";
+import { z } from "zod";
+import {
+  classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
+  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type FormatExportDiagramme, type GeometrieExport,
+} from "@parcours/geodata-model";
+import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
+import { newId } from "../../lib/ids.js";
+import { categoriesDeCouche } from "./consultation.js";
+import { charger, Refus, type Portee } from "./diagrammes.js";
+
+export const exportsDiagrammeRouter = Router();
+
+const DUREE_MS = 30 * 24 * 3_600_000;
+/** Borne des objets lus par calque dans le cadre ; au-delà, refus motivé (aucun objet omis en silence). */
+export const OBJETS_MAX_EXPORT = 5000;
+const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+const demande = z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional() });
+
+/** Entrées de légende par calque catégorisé dans le cartouche. */
+const LEGENDE_MAX = 12;
+export const MOTIFS_EXPORT = {
+  matriciel: "Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision.",
+  volume: `Trop d'objets dans le cadre pour un export vectoriel (plus de ${OBJETS_MAX_EXPORT}).`,
+  dessin: "Le dessin de ce diagramme ne peut pas être exporté (zone ou volume hors des bornes de l'export).",
+} as const;
+
+interface RefusCalque { coucheId: string | null; titre: string; motif: string }
+type Verdict =
+  | { etat: "indisponible" }
+  | { etat: "calque-inconnu" }
+  | { etat: "refuse"; refus: RefusCalque[]; attributions: string[] }
+  | { etat: "autorise"; octets: Uint8Array; mediaType: string; extension: string; empreinte: string; attributions: string[];
+      sources: { coucheId: string; titre: string; licence: string; attribution: string }[]; nom: string };
+
+/** Verdict et fichier d'une révision, recalculés à l'identique à la demande et à la remise. */
+async function verdict(db: Executeur, p: Portee, id: string, numero: number, format: FormatExportDiagramme, calque: string | null, exportId: string): Promise<Verdict> {
+  let lu: Awaited<ReturnType<typeof charger>>;
+  try {
+    lu = await charger(db, p, id, numero);
+  } catch (e) {
+    if (e instanceof Refus) return { etat: "indisponible" };
+    throw e;
+  }
+  const carte = lu.carte as Composition;
+  const visibles = carte.couches.filter((k) => k.visible);
+  if (calque !== null && !visibles.some((k) => k.coucheId === calque)) return { etat: "calque-inconnu" };
+  const cibles = calque === null ? visibles : visibles.filter((k) => k.coucheId === calque);
+  const { rows } = await db.query(`SELECT c.id, c.titre, c.version_id, v.droits, v.attribution, v.licence
+    FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id WHERE c.id = ANY($1::text[])`, [cibles.map((k) => k.coucheId)]);
+  const refus: RefusCalque[] = [];
+  for (const k of cibles) {
+    const r = rows.find((x) => x.id === k.coucheId && x.version_id === k.versionId);
+    if (!r) { refus.push({ coucheId: k.coucheId, titre: k.coucheId, motif: "Couche indisponible." }); continue; }
+    if (k.style.mode === "raster") { refus.push({ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.matriciel }); continue; }
+    const d = verifierUsage(lireDroits(r.droits), "export");
+    if (!d.ok) refus.push({ coucheId: k.coucheId, titre: r.titre, motif: d.motif });
+  }
+  const attributions = [...new Set(rows.map((r) => String(r.attribution)))];
+  if (refus.length) return { etat: "refuse", refus, attributions };
+
+  const { rows: [z0] } = await db.query(`SELECT ST_AsGeoJSON(geom, 7) AS g FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND revision = $3`,
+    [lu.zoneId, p.espaceId, lu.revisionZone]);
+  const zoneGeometrie = z0 ? (JSON.parse(z0.g as string) as GeometrieExport) : null;
+  const projection = zoneGeometrie && projectionDiagramme(zoneGeometrie);
+  if (!zoneGeometrie || !projection) return { etat: "refuse", refus: [{ coucheId: null, titre: lu.nom, motif: MOTIFS_EXPORT.dessin }], attributions };
+  const [ouest, sud, est, nord] = projection.empriseVue;
+  const calques: CalqueExport[] = [];
+  for (const k of cibles) {
+    const r = rows.find((x) => x.id === k.coucheId)!;
+    const params: unknown[] = [k.coucheId, ouest, sud, est, nord, OBJETS_MAX_EXPORT + 1];
+    let filtre = "";
+    if (k.filtre) {
+      const prop = k.filtre.propriete;
+      const expr = prop === "nom" ? "coalesce(o.nom, '')" : prop === "code" ? "o.code" : `coalesce(o.proprietes ->> $${params.push(prop)}, '')`;
+      params.push(k.filtre.valeur);
+      filtre = k.filtre.operateur === "egal" ? `AND lower(${expr}) = lower($${params.length})` : `AND lower(${expr}) LIKE '%' || lower($${params.length}) || '%'`;
+    }
+    const { rows: objets } = await db.query(`SELECT o.code, ST_AsGeoJSON(ST_ClipByBox2D(o.geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 7) AS g
+      FROM geodata_objets o WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) ${filtre} ORDER BY o.code LIMIT $6`, params);
+    if (objets.length > OBJETS_MAX_EXPORT) return { etat: "refuse", refus: [{ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.volume }], attributions };
+    const style = k.style;
+    let couleur: (code: string) => string = () => COULEUR_ABSENTE;
+    let entrees: { libelle: string; couleur: string }[] = [];
+    if (style.mode === "simple") {
+      couleur = () => style.couleur;
+      entrees = [{ libelle: r.titre, couleur: style.couleur }];
+    } else if (style.mode === "categories") {
+      const categories = await categoriesDeCouche(k.coucheId);
+      const rangs = new Map(categories.map((c) => [c.code, couleurCategorie(c.rang)]));
+      couleur = (code) => rangs.get(code) ?? COULEUR_ABSENTE;
+      // Légende : les catégories présentes dans le cadre (au plus 12), le reste compté, jamais omis en silence.
+      const presentes = categories.filter((c) => objets.some((o) => String(o.code) === c.code));
+      entrees = presentes.slice(0, LEGENDE_MAX).map((c) => ({ libelle: c.nom ?? c.code, couleur: couleurCategorie(c.rang) }));
+      if (presentes.length > LEGENDE_MAX) entrees.push({ libelle: `Autres catégories : ${presentes.length - LEGENDE_MAX}`, couleur: COULEUR_ABSENTE });
+      if (objets.some((o) => !rangs.has(String(o.code)))) entrees.push({ libelle: "Catégorie non évaluée", couleur: COULEUR_ABSENTE });
+    } else if (style.mode === "thematique") {
+      const { rows: [indicateur] } = await db.query(`SELECT unite FROM geodata_indicateurs WHERE id = $1 AND couche_id = $2`, [style.indicateurId, k.coucheId]);
+      const { rows: valeurs } = await db.query(`SELECT code, valeur, motif_absence FROM geodata_valeurs WHERE indicateur_id = $1`, [style.indicateurId]);
+      const parCode = new Map(valeurs.map((v) => [String(v.code), v.valeur === null ? { valeur: null, motifAbsence: v.motif_absence } : { valeur: Number(v.valeur), motifAbsence: null }]));
+      couleur = (code) => {
+        const v = parCode.get(code);
+        const rang = v ? classer(v, style.seuils) : "absente";
+        return rang === "absente" ? COULEUR_ABSENTE : style.couleurs[rang] ?? COULEUR_ABSENTE;
+      };
+      const presents = objets.flatMap((o) => { const v = parCode.get(String(o.code)); return v ? [v] : []; });
+      entrees = legende(presents, style.seuils, style.couleurs, (n) => `${n} ${indicateur?.unite ?? ""}`.trim())
+        .map((e) => ({ libelle: e.libelle, couleur: e.couleur }));
+    }
+    calques.push({
+      coucheId: k.coucheId, versionId: k.versionId, titre: r.titre, opacite: k.opacite, legende: entrees,
+      attribution: r.attribution, licence: r.licence,
+      objets: objets.filter((o) => o.g).map((o) => ({ code: String(o.code), geometrie: JSON.parse(o.g as string) as GeometrieExport, couleur: couleur(String(o.code)) })),
+    });
+  }
+  const plan = composerPlanDiagramme({
+    diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
+    cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
+  });
+  if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: calque, titre: lu.nom, motif: MOTIFS_EXPORT.dessin }], attributions };
+  const fichier = encoderExportDiagramme(plan.plan, format);
+  return {
+    etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions, nom: lu.nom,
+    sources: calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
+  };
+}
+
+const portee = async (req: Request): Promise<Portee> => ({ espaceId: (await espacePersonnel(req.user!.id)).id, auteur: req.user!.id });
+const INDISPONIBLE = "Diagramme indisponible : une source ou la zone a changé de révision. Actualisez le diagramme avant d'exporter.";
+
+exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", async (req, res) => {
+  const id = identifiant.safeParse(req.params["id"]);
+  const numero = z.coerce.number().int().positive().safeParse(req.params["numero"]);
+  const corps = demande.safeParse(req.body ?? {});
+  if (!id.success || !numero.success || !corps.success) return erreur(res, 400, "invalid_input", "Format (svg, pdf ou dxf) et calque facultatif attendus.", { champs: ["format", "calque"] });
+  const p = await portee(req);
+  const calque = corps.data.calque ?? null;
+  const exportId = newId("gdxd");
+  const resultat = await transaction(async (db) => {
+    const v = await verdict(db, p, id.data, numero.data, corps.data.format, calque, exportId);
+    if (v.etat === "indisponible" || v.etat === "calque-inconnu") return { v, expireLe: null };
+    const maintenant = new Date();
+    const expireLe = new Date(maintenant.getTime() + DUREE_MS);
+    await db.query(`INSERT INTO geodata_exports_diagramme (id, espace_id, demandeur_id, diagramme_id, diagramme_revision, format, calque, etat, refus, attributions, empreinte, cree_le, expire_le)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13)`,
+    [exportId, p.espaceId, p.auteur, id.data, numero.data, corps.data.format, calque, v.etat, JSON.stringify(v.etat === "refuse" ? v.refus : []),
+      JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe]);
+    return { v, expireLe };
+  });
+  const { v, expireLe } = resultat;
+  if (v.etat === "calque-inconnu") return erreur(res, 400, "invalid_input", "Ce calque n'est pas visible dans cette révision.", { champs: ["calque"] });
+  if (v.etat === "indisponible") {
+    await journal(p.auteur, "diagramme.export.indisponible", id.data, "refus", { revision: numero.data });
+    return erreur(res, 409, "indisponible", INDISPONIBLE, { actualisationVolontaire: true });
+  }
+  await journal(p.auteur, v.etat === "autorise" ? "diagramme.export.autorise" : "diagramme.export.refuse", exportId, v.etat === "autorise" ? "succes" : "refus",
+    { format: corps.data.format, portee: calque === null ? "diagramme" : "calque", refus: v.etat === "refuse" ? v.refus.length : 0 });
+  res.status(201).json({
+    id: exportId, etat: v.etat, format: corps.data.format, calque, diagrammeId: id.data, revision: numero.data,
+    refus: v.etat === "refuse" ? v.refus : [], attributions: v.attributions, sources: v.etat === "autorise" ? v.sources : [],
+    fichier: v.etat === "autorise" ? `/geodata/api/diagrammes/exports/${exportId}/fichier` : null,
+    nomFichier: v.etat === "autorise" ? `diagramme-${id.data}-r${numero.data}${calque ? `-${calque}` : ""}.${v.extension}` : null,
+    expireLe,
+  });
+});
+
+/** Remise : propriétaire seul, avant expiration, droits relus et fichier régénéré identique au verdict. */
+exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", async (req, res) => {
+  const exportId = identifiant.safeParse(req.params["exportId"]);
+  if (!exportId.success) return erreur(res, 404, "not_found", "Ressource introuvable.");
+  const p = await portee(req);
+  const resultat = await transaction(async (db) => {
+    const { rows: [e] } = await db.query(`SELECT diagramme_id, diagramme_revision, format, calque, empreinte, expire_le FROM geodata_exports_diagramme
+      WHERE id = $1 AND espace_id = $2 AND demandeur_id = $3 AND etat = 'autorise'`, [exportId.data, p.espaceId, p.auteur]);
+    if (!e) return { statut: 404 as const };
+    if (new Date(e.expire_le as string) < new Date()) return { statut: 410 as const };
+    const v = await verdict(db, p, e.diagramme_id, e.diagramme_revision, e.format, e.calque, exportId.data);
+    return { statut: 200 as const, v, e };
+  });
+  if (resultat.statut === 404) return erreur(res, 404, "not_found", "Ressource introuvable.");
+  if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
+  const { v, e } = resultat;
+  if (v.etat === "refuse") {
+    await journal(p.auteur, "diagramme.export.remise", exportId.data, "refus", { refus: v.refus.length });
+    return erreur(res, 403, "droit_retire", "Le droit d'export d'une source a été retiré depuis le verdict. Relancez l'export.", { refus: v.refus });
+  }
+  if (v.etat !== "autorise" || v.empreinte !== e.empreinte) {
+    await journal(p.auteur, "diagramme.export.remise", exportId.data, "refus", { motif: v.etat === "autorise" ? "empreinte" : v.etat });
+    return erreur(res, 409, "relancer", "Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.");
+  }
+  await journal(p.auteur, "diagramme.export.remise", exportId.data, "succes", { format: e.format });
+  res.setHeader("Content-Type", v.mediaType);
+  res.setHeader("Content-Disposition", `attachment; filename="diagramme-${e.diagramme_id}-r${e.diagramme_revision}${e.calque ? `-${e.calque}` : ""}.${v.extension}"`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(Buffer.from(v.octets));
+});
