@@ -9,13 +9,12 @@ CREATE TABLE geodata_diagrammes (
   etat text NOT NULL CHECK (etat IN ('brouillon','publie')),
   definition jsonb NOT NULL,
   traces jsonb NOT NULL,
-  feuille jsonb NULL CHECK (feuille IS NULL OR jsonb_typeof(feuille)='object'),
   cree_le timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (espace_id,auteur_id,id,revision),
   CHECK ((definition->>'id'=id AND definition->>'revision'=revision::text
     AND definition->>'format'='geospatial-diagram/1'
     AND definition#>>'{demande,zone,zoneId}'=zone_id
-    AND CASE WHEN jsonb_typeof(traces)='array' THEN jsonb_array_length(traces)=2 ELSE false END) IS TRUE)
+    AND jsonb_typeof(traces)='array') IS TRUE)
 );
 CREATE INDEX geodata_diagrammes_liste ON geodata_diagrammes(espace_id,auteur_id,zone_id,cree_le DESC);
 CREATE FUNCTION geodata_diagramme_immuable() RETURNS trigger
