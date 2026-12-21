@@ -7,7 +7,10 @@ export function preparerFacadesC24(m: Modele, feuille: Id, echelle: number, libe
   const f=m.annotations?.feuilles?.[feuille];
   const non=(erreur:"absent"|"occupee"|"format"|"vide"|"echelle")=>({ok:false as const,erreur,modele:m});
   if (!f) return non("absent");
-  if (f.fenetres.length || f.rouleau !== undefined) return non("occupee");
+  // Une feuille déjà habillée (note, symbole, flèche, tableau de points, cote de contrôle) n'est pas vide : la pose
+  // des quatre façades ne sait pas éviter ces habillages, elle est donc refusée plutôt que de les chevaucher.
+  const habillee=!!(f.habillages?.length || f.symboles?.length || f.fleches?.length || f.controles?.length || f.tableauPoints);
+  if (f.fenetres.length || f.rouleau !== undefined || habillee) return non("occupee");
   const zone=composerFeuille(m,{...f,reperes:true},libelles).zones?.dessin;
   if (!zone) return non("format");
   const r=facadesEchelleCommune(m,echelle);

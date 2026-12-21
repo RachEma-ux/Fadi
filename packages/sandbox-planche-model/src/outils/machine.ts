@@ -278,6 +278,8 @@ export interface ContexteOutil {
   readonly separateurDecimal: "." | ",";
   /** Sélection de cadre : l'interface fournit les ids dont la projection écran est dans / touche le cadre. */
   readonly entitesDansCadre?: (de: { x: number; y: number }, a: { x: number; y: number }, genre: "fenetre" | "croisee") => readonly string[];
+  /** Comparaison neutre des distances pour le clic : la Planche garde tolérance, masques, priorité face/arête et chemin. */
+  readonly distanceDevance?: (distance: number, meilleure: number, marge?: number) => boolean;
   /** (F02, lot 2) Projection écran (pixels) d'un point monde, `null` hors champ : fenêtre de l'outil Étirer. */
   readonly projeterEcran?: (p: Vec3) => { x: number; y: number } | null;
   /** (Ajout lot 2, optionnel) Même chose pour un contour polygonal quelconque (Lasso). */
