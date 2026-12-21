@@ -12,6 +12,11 @@ it("exige une zone et des rôles qualifiés pour chaque famille",()=>{
   expect(resoudrePlan("topographie",true,[],true)?.id).toBe("topographie");
   expect(resoudrePlan("situation",true,[preuve],true)).toBeNull();
 });
+it("lit le repère brut d'un raster ou d'un GeoPackage importé comme le contrat",()=>{
+  for(const crs of ["EPSG:4326 (GeoTIFF)","EPSG:4326 (GeoPackage, table communes)","OGC:CRS84","WGS 84 (CRS84)"])
+    expect(resoudrePlan("situation",true,[{...preuve,crs}],false)?.id).toBe("situation");
+  expect(resoudrePlan("situation",true,[{...preuve,crs:"EPSG:26191 (GeoTIFF)"}],false)).toBeNull();
+});
 it.each([{crs:"inconnu"},{qualification:"provisoire"},{empreinte:""}])("refuse une preuve incomplète %o",defaut=>{
   expect(resoudrePlan("situation",true,[preuve,{...preuve,...defaut}],false)).toBeNull();
 });
