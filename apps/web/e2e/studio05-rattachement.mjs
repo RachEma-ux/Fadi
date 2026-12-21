@@ -115,6 +115,49 @@ try {
     assert.equal((await lire(lien)).project.id, projet.id);
     assert.deepEqual(await lire(chemin), avant);
     assert.deepEqual(await lire(chemin + "/versions/1"), avantVersion);
+    const detacher = bloc.getByRole("button", { name: fr ? "Détacher du projet" : "Unlink from project", exact: true });
+    const valider = bloc.getByRole("button", { name: fr ? "Confirmer le détachement" : "Confirm unlinking", exact: true });
+    let retraits = 0;
+    page.on("request", r => { if (r.method() === "DELETE" && r.url() === base + lien) retraits++; });
+    await detacher.click();
+    await valider.waitFor();
+    await capture("detacher");
+    await bloc.getByRole("button", { name: fr ? "Annuler le détachement" : "Cancel unlinking", exact: true }).click();
+    await lie.waitFor();
+    assert.equal(retraits, 0);
+    await envoyer(lien, { expectedRevision: revision + 1 }, 409, "DELETE");
+    assert.equal((await lire(lien)).project.id, projet.id);
+    // Seul le GET initial est simulé ici. La révocation réelle est testée dans la suite API.
+    await page.route(base + lien, r => {
+      assert.equal(r.request().method(), "GET");
+      return r.fulfill({ json: { revision, project: { indisponible: true }, choices: [] } });
+    }, { times: 1 });
+    await relire();
+    await bloc.getByText(fr ? "Projet indisponible" : "Project unavailable", { exact: true }).waitFor();
+    assert(!(await bloc.innerText()).includes(projet.name));
+    assert(!(await bloc.innerHTML()).includes(projet.id));
+    assert.equal(await choix.count(), 0);
+    await capture("indisponible");
+    await detacher.click();
+    const [suppression] = await Promise.all([
+      page.waitForResponse(r => r.url() === base + lien && r.request().method() === "DELETE"),
+      valider.click(),
+    ]);
+    assert.equal(suppression.status(), 200);
+    assert.deepEqual(suppression.request().postDataJSON(), { expectedRevision: revision });
+    await choix.locator("option").nth(1).waitFor({ state: "attached" });
+    assert.equal(await choix.inputValue(), "");
+    assert.equal(retraits, 1);
+    assert.equal((await lire(lien)).project, null);
+    assert.deepEqual(await lire(chemin + "/versions/1"), avantVersion);
+    await envoyer(lien, data, 200, "PUT");
+    await relire();
+    await lie.waitFor();
+    await detacher.click();
+    await valider.click();
+    await choix.locator("option").nth(1).waitFor({ state: "attached" });
+    assert.equal(retraits, 2);
+    assert.equal((await lire(lien)).project, null);
     await section.locator('input[type="number"]').fill("1");
     await ouvrir.nth(1).click();
     const dupliquer = section.getByRole("button", { name: fr ? "Dupliquer" : "Duplicate", exact: true });
