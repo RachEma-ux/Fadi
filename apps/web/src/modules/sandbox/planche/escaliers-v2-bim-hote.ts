@@ -76,7 +76,9 @@ export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): Capacites
   const natif = lireEscalierNatifParOccurrence(m, occurrence);
   if (natif?.genre === "v2-etude") {
     const { hauteurM, gironM, contremarches } = natif.objet.parametres;
-    const plan = natif.objet.version === 1 && natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
+    // F07.4 P2 : la projection des faces construites vaut aussi pour les formes natives courbe et hélicoïdale ; coupe non évaluée.
+    const projetable = natif.objet.version === 1 || natif.objet.parametres.type === "courbe" || natif.objet.parametres.type === "helicoidal";
+    const plan = projetable && natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
     return {
       controler: () => ({ signatureIntacte: natif.geometrie === "intacte" }),
       ...(plan ? { lirePlansCoupes: () => plan } : {}),

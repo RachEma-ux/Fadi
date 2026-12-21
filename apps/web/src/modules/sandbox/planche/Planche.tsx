@@ -12164,6 +12164,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           vueRef.current.cadrer(boite, margesVue(racineRef.current));
           return true;
         } } : {}),
+        // F07.4 P2 : même réédition native que « Modifier » du panneau, pour l’objet et la révision de la carte.
+        modifierFormeNative: async (c) => correspond(lire()) && (await appelerPanneauExtension(p, "escaliers", panneauExtensionOuvert.titre,
+          ACTION_EDITER_FORME_NATIF, { occurrence: c.occurrence, revision: c.revision })).ok,
         demanderConfirmationPercement: async ({ dalle, contour }) => await dialoguer("Confirmer le percement de la trémie",
           `Percer la dalle d’arrivée (${dalle}).`, contour) && await preuveToujoursActive(),
         percerTremieNativement: (c, p0) => operer(t("planche.escalier.percer.operation"), (m) => {

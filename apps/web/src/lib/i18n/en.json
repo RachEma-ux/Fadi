@@ -18454,5 +18454,16 @@
 "Giron sur foulée": "Going on walking line",
 "Cochez la confirmation explicite.": "Confirm explicitly.",
 "Hauteur à franchir : {0} m": "Height to climb: {0} m",
-"Giron sur foulée : {0} m": "Going on walking line: {0} m"
+"Giron sur foulée : {0} m": "Going on walking line: {0} m",
+"Modifier la forme": "Edit shape",
+"Planche en lecture seule.": "Board is read-only.",
+"Réédition indisponible.": "Editing unavailable.",
+"Forme : hélicoïdal": "Shape: helical",
+"Forme : courbe sur tracé": "Shape: curved along a path",
+"Tracé": "Path",
+"Côté intérieur": "Inner side",
+"Hauteur déclarée": "Declared height",
+"instantané de {0} points": "snapshot of {0} points",
+"Valeurs de l’objet natif. Ce qui n’est pas calculé reste « Non évalué ».": "Values of the native object. Anything not calculated stays “Not evaluated”.",
+"Le tracé est une copie prise à la pose : modifier la courbe d’origine ne change pas l’escalier.": "The path is a copy taken at placement: editing the original curve does not change the stair."
 }

@@ -1,4 +1,4 @@
-import { lireEscalierNatifParOccurrence, proposerTremieFormeEscalier } from "@parcours/sandbox-planche-model";
+import { concevoirEscalierV2, lireEscalierNatifParOccurrence, proposerTremieFormeEscalier, type Modele, type Id } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
 import { useEffect, useState } from "react";
 import type { PaquetExtension } from "@parcours/sandbox-planche-model";
@@ -8,7 +8,7 @@ import { capacitesLectureBimNatives, prouverCarteEscalierActive } from "./escali
 type Actions = NonNullable<ReturnType<typeof preparerActionsBimEscalier>>;
 type Reponse = ReturnType<Actions["executer"]>;
 type Point = readonly [number, number];
-type Service = Pick<CapacitesBimEscalier, "cadrerDansVueNative" | "demanderConfirmationPercement" | "percerTremieNativement" | "enregistrerFichierConfirme">;
+type Service = Pick<CapacitesBimEscalier, "cadrerDansVueNative" | "demanderConfirmationPercement" | "percerTremieNativement" | "enregistrerFichierConfirme" | "modifierFormeNative">;
 
 function Schema({ traits, titre }: { traits: readonly (readonly Point[])[]; titre: string }) {
   const points = traits.flat();
@@ -19,6 +19,43 @@ function Schema({ traits, titre }: { traits: readonly (readonly Point[])[]; titr
   return <svg role="img" aria-label={titre} viewBox="0 0 100 65" style={{ display: "block", width: "100%", maxHeight: 110 }}>
     {traits.map((tr, i) => <polyline key={i} points={tr.map(([px, py]) => `${50 + (px - x - w / 2) * 53 / s},${32.5 - (py - y - h / 2) * 53 / s}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="0.65" />)}
   </svg>;
+}
+
+/**
+ * F07.4 P2 : paramètres enregistrés d’une forme native courbe ou hélicoïdale (objet v2). Rien n’est déduit ; le giron
+ * sur foulée vient du calcul de conception du modèle ; l’échappée n’est pas calculée.
+ */
+export function lireFormeRadiale(m: Modele, occurrence: Id) {
+  const e = lireEscalierNatifParOccurrence(m, occurrence);
+  if (e?.genre !== "v2-etude" || e.objet.version !== 2 || e.geometrie !== "intacte") return null;
+  const p = e.objet.parametres;
+  if (p.type !== "courbe" && p.type !== "helicoidal") return null;
+  const conception = concevoirEscalierV2(p);
+  const gironFouleeM = conception.ok ? conception.conception.gironFouleeM ?? null : null;
+  const commun = { largeurM: p.largeurM, contremarches: p.contremarches, hauteurM: p.hauteurM, gironFouleeM, sens: p.sens };
+  if (p.type === "helicoidal") return { type: "helicoidal" as const, ...commun,
+    rayonInterieurM: p.rayonInterieurM, fouleeM: p.fouleeM ?? null, degagementEntreToursM: p.degagementEntreToursM };
+  return p.trajetM ? { type: "courbe" as const, ...commun, pointsTrace: p.trajetM.length, fouleeM: p.fouleeM } : null;
+}
+
+function BlocForme({ forme, quantite }: { forme: NonNullable<ReturnType<typeof lireFormeRadiale>>; quantite: (v: unknown, unite: string) => string }) {
+  const sens = forme.sens === "gauche" ? "Gauche" : "Droite";
+  const lignes: [string, string][] = forme.type === "helicoidal" ? [
+    ["Sens", sens], ["Rayon intérieur", quantite(forme.rayonInterieurM, "m")], ["Distance de foulée", quantite(forme.fouleeM, "m")],
+    ["Dégagement entre tours", quantite(forme.degagementEntreToursM, "m")],
+  ] : [
+    ["Tracé", `instantané de ${forme.pointsTrace} points`], ["Côté intérieur", sens], ["Distance de foulée", quantite(forme.fouleeM, "m")],
+  ];
+  lignes.push(["Largeur", quantite(forme.largeurM, "m")], ["Contremarches", quantite(forme.contremarches, "")],
+    ["Hauteur déclarée", quantite(forme.hauteurM, "m")], ["Giron sur foulée", quantite(forme.gironFouleeM, "m")], ["Échappée", quantite(null, "m")]);
+  return <div data-escalier-bim-forme={forme.type} style={{ margin: "0.55rem 0 0.2rem", border: "1px solid var(--line, #dce5df)", borderRadius: 5, padding: "0.45rem 0.55rem" }}>
+    <h5 style={{ margin: "0 0 0.25rem" }}>{forme.type === "helicoidal" ? "Forme : hélicoïdal" : "Forme : courbe sur tracé"}</h5>
+    <dl style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "0.1rem 0.7rem", margin: 0 }}>
+      {lignes.map(([nom, valeur]) => <div key={nom} style={{ display: "contents" }}><dt>{nom}</dt><dd style={{ margin: 0, textAlign: "right" }}>{valeur}</dd></div>)}
+    </dl>
+    <p><small>{forme.type === "helicoidal" ? "Valeurs de l’objet natif. Ce qui n’est pas calculé reste « Non évalué »."
+      : "Le tracé est une copie prise à la pose : modifier la courbe d’origine ne change pas l’escalier."}</small></p>
+  </div>;
 }
 
 export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, services, langue }: {
@@ -52,6 +89,7 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
     // Les services sont attachés au panneau ; les callbacks consultent uniquement les refs hôte fraîches.
   }, [paquet, cible.planche, cible.modele, cible.occurrence, cible.revision, cible.lecture, vue, langue]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!actions) return null;
+  const forme = lireFormeRadiale(cible.modele, cible.occurrence);
   const ne = "Non évalué";
   const nombres = new Intl.NumberFormat(langue, { maximumFractionDigits: 3 });
   const quantite = (v: unknown, unite: string) => typeof v === "number" && Number.isFinite(v) ? `${nombres.format(v)} ${unite}`.trim() : ne;
@@ -78,12 +116,13 @@ export function CarteEscalierBimHote({ paquet, cible, lireCible, lirePreuve, ser
   };
   return <section data-carte-escalier-bim-natif={cible.occurrence} data-escalier-bim-moteur-plan={plansEtat} aria-label={actions.carte.titre} style={{padding: "0.7rem", overflowWrap: "anywhere"}}>
     <h4>{actions.carte.titre}</h4><p>{actions.carte.description}</p>
+    {forme && <BlocForme forme={forme} quantite={quantite} />}
     {plansEtat === "chargement" && <p role="status">{langue === "en" ? "Loading opening geometry…" : "Chargement de la géométrie de trémie…"}</p>}
     {plansEtat === "indisponible" && <p role="status">{langue === "en" ? "The opening geometry engine is unavailable." : "Le moteur de géométrie de trémie est indisponible."}</p>}
     <div style={{display: "grid", gap: "0.45rem", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))"}}>
       {actions.carte.commandes.map((c) => <div key={c.id}><button type="button" data-commande-bim={c.id}
         disabled={occupee || !("action" in c)}
-        {...("action" in c ? { onClick: commencer(() => actions.executer(c.action)) } : { title: c.motif })}>{c.libelle}</button>
+        {...("action" in c ? { onClick: commencer(() => c.action === "modifier-forme" ? actions.modifierForme() : actions.executer(c.action)) } : { title: c.motif })}>{c.libelle}</button>
         {"motif" in c && <small style={{display: "block"}}>{c.motif}</small>}</div>)}
     </div>
     {resultat?.etat === "effectuee" && <p role="status">{"Action effectuée."}</p>}
