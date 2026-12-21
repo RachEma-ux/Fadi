@@ -37,6 +37,8 @@ function hote() {
     if (sql.includes("FROM geodata_zones")) return { rows: [z] };
     if (sql.startsWith("SELECT ST_Transform")) return { rows: [{ geom: "plan" }] };
     if (sql.includes("PostGIS_Full_Version")) return { rows: [{ valide: true, aire: 96, moteur: "T02", emprise: "bbox" }] };
+    // Nature de la couche entière (surfacique ou non), lue avant la présélection des candidats.
+    if (sql.includes("AS surface FROM geodata_objets")) return { rows: [{ couches: stock.couches, surface: stock.surface }] };
     if (sql.includes("bool_and(NOT geometrie")) return { rows: [stock] };
     if (sql.includes("ST_Intersection")) return { rows: [{ nombre: 1, ok: true, valide: true, sommets: 5,
       taille: 100, couverture: 96, objets: [] }] };

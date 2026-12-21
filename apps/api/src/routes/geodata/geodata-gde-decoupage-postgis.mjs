@@ -108,6 +108,24 @@ temoin("surface réellement hors zone, aire évaluée nulle", async (db,calcul) 
   await charger(db,[mixte[0],"POLYGON((1 45,1 46,2 46,2 45,1 45))"]);
   assert.equal((await calcul()).resultat.aireCouverteM2,0);
 });
+// Présélection (recette P.118, couche nationale) : un objet hors de la fenêtre (zone élargie de 5°), même non conforme
+// au domaine de la projection, n'est pas lu ; l'objet proche est découpé comme s'il était seul.
+temoin("objet lointain hors fenêtre ignoré, objet proche découpé", async (db,calcul) => {
+  const proche = "POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))";
+  await db.query("SAVEPOINT seul");
+  await charger(db,[proche]);
+  const seul = (await calcul()).resultat;
+  await db.query("ROLLBACK TO seul");
+  await charger(db,[proche,"POLYGON((20 45,24 45,24 52,20 52,20 45))","POLYGON((-17 21,-10 21,-10 30,-17 30,-17 21))"]);
+  const avecLointains = (await calcul()).resultat;
+  assert.ok(Math.abs(seul.aireCouverteM2 - 8762.39) < 0.01);
+  assert.equal(avecLointains.aireCouverteM2,seul.aireCouverteM2);
+  assert.deepEqual(avecLointains.objets.map(o => o.code),["1"]);
+});
+temoin("objet proche hors du domaine de la projection : lot refusé", async (db,calcul) => {
+  await charger(db,["POLYGON((-1 44.994,1 44.994,1 44.997,-1 44.997,-1 44.994))","POLYGON((-2 44,9 44,9 46,-2 46,-2 44))"]);
+  await assert.rejects(calcul(),/geometrie/);
+});
 temoin("DELETE direct interdit à fadi_app", async (db,calcul) => {
   await charger(db,mixte);
   await calcul();
