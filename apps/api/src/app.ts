@@ -21,6 +21,7 @@ import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { studio05Router } from "./routes/analyse-sites-etudes.js";
 import { studio06Router } from "./routes/analyse-economique-etudes.js";
+import { studio06PublicationsRouter } from "./routes/analyse-economique-publications.js";
 import { consultationPubliqueRouter, sandboxConsultationsRouter } from "./routes/sandbox-consultations.js";
 import { presentationLectureRouter, sandboxPresentationsRouter } from "./routes/sandbox-presentations.js";
 import { sandboxPlanchesRouter } from "./routes/sandbox-planches.js";
@@ -164,6 +165,8 @@ export function createApp() {
   app.use("/sites/api", apiLimiter, sitesRouter);
   app.use("/studio05/api/studies", apiLimiter, studio05Router);
   app.use("/studio06/api/etudes", apiLimiter, studio06Router);
+  // ECO-L08b : publications figées des études économiques (migration 0113).
+  app.use("/studio06/api/etudes", apiLimiter, studio06PublicationsRouter);
 
   // Sonde de vie (hébergement, sonde de joignabilité du client) : l'API et sa base répondent-elles ? 503 sinon.
   app.get("/health", async (_req, res) => {

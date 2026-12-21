@@ -28,12 +28,12 @@ const etude = (prixB = 3): EtudeEconomique => ({
   ],
 });
 const redaction = { conclusion: "Le scénario A reste le seul entièrement valorisé.", limites: ["Prix de test, sans source"] };
-const ref = { projet, etude: "economie", variante: "A+B" };
+const ETUDE = "42";
 
 function publier(e: EtudeEconomique, revision: number) {
   const r = composerRapport(e, revision, ["A", "B"], redaction, { reference: "A", compare: "B" });
   if (!r.ok) throw new Error(r.refus);
-  const p = publierRapport(e, r.rapport, ref, sha(contenuCanonique(r.rapport)), sha);
+  const p = publierRapport(e, r.rapport, ETUDE, sha(contenuCanonique(r.rapport)), sha);
   if (!p.ok) throw new Error(p.refus);
   return p.publication;
 }
@@ -69,7 +69,7 @@ describe("publication figée (ECO-A18)", () => {
     const p4 = publier(etude(), 4);
     expect(Object.isFrozen(p4) && Object.isFrozen(p4.rapport.scenarios[1]!.resultat.valorisation.totaux)).toBe(true);
     expect(() => { (p4.rapport as { conclusion: string | null }).conclusion = "autre"; }).toThrow();
-    expect(p4.ref).toEqual({ ...ref, revision: "4" });
+    expect([p4.etude, p4.etudeRevision]).toEqual([ETUDE, 4]);
     expect(situationPublication(p4, etude(), 4)).toEqual({ etat: "a-jour" });
 
     const modifiee = etude(5);
@@ -80,15 +80,16 @@ describe("publication figée (ECO-A18)", () => {
     expect(p5.rapport.scenarios[1]!.resultat.valorisation.totaux.investissement).toBe(10);
   });
 
-  it("refuse une étude autonome, une empreinte invalide ou qui ne correspond pas au contenu", () => {
+  it("publie une étude autonome ; refuse une référence ou une empreinte invalide ou qui ne correspond pas au contenu", () => {
     const e = etude();
     const r = composerRapport(e, 1, ["A"], redaction);
     if (!r.ok) throw new Error("composition");
     const bonne = sha(contenuCanonique(r.rapport));
-    expect(publierRapport({ ...e, rattachement: { type: "autonome" } }, r.rapport, ref, bonne, sha)).toEqual({ ok: false, refus: "etude-autonome" });
-    expect(publierRapport(e, r.rapport, { ...ref, projet: "autre" }, bonne, sha)).toEqual({ ok: false, refus: "reference-invalide" });
-    expect(publierRapport(e, r.rapport, ref, "abc", sha)).toEqual({ ok: false, refus: "empreinte-invalide" });
-    expect(publierRapport(e, r.rapport, ref, "0".repeat(64), sha)).toEqual({ ok: false, refus: "empreinte-divergente" });
+    const autonome = publierRapport({ ...e, rattachement: { type: "autonome" } }, r.rapport, ETUDE, bonne, sha);
+    expect(autonome.ok && autonome.publication.rattachement).toEqual({ type: "autonome" });
+    expect(publierRapport(e, r.rapport, " ", bonne, sha)).toEqual({ ok: false, refus: "reference-invalide" });
+    expect(publierRapport(e, r.rapport, ETUDE, "abc", sha)).toEqual({ ok: false, refus: "empreinte-invalide" });
+    expect(publierRapport(e, r.rapport, ETUDE, "0".repeat(64), sha)).toEqual({ ok: false, refus: "empreinte-divergente" });
   });
 });
 
@@ -99,10 +100,11 @@ describe("transmission au Parcours par K5 (ECO-A19)", () => {
 
   it("transmet les références et empreintes, relues par K5 seulement sous une décision approuvée", () => {
     const p = publier(etude(), 4);
-    const c = contenuK5Depuis([p], [{ id: "conclusion-1", empreinte: sha(redaction.conclusion) }], portee, "decision-1");
+    const c = contenuK5Depuis([{ id: "pub-7", publication: p, conclusion: { id: "conclusion-1", empreinte: sha(redaction.conclusion) } }], portee, "decision-1");
     if (!c.ok) throw new Error(c.refus);
-    expect(c.contenu.etudes).toEqual([{ ref: { ...ref, revision: "4" }, empreinte: p.empreinte }]);
-    expect(c.contenu.conclusions[0]).toMatchObject({ texte: redaction.conclusion, source: { ...ref, revision: "4" } });
+    const ref = { projet, etude: ETUDE, variante: "pub-7", revision: "4" };
+    expect(c.contenu.etudes).toEqual([{ ref, empreinte: p.empreinte }]);
+    expect(c.contenu.conclusions[0]).toMatchObject({ texte: redaction.conclusion, source: ref });
     // Aucun montant ni résultat n'est recopié dans l'enveloppe.
     expect(JSON.stringify(c.contenu)).not.toContain("totaux");
 
@@ -110,25 +112,29 @@ describe("transmission au Parcours par K5 (ECO-A19)", () => {
     const lu = lireContenuK5(JSON.parse(JSON.stringify(c.contenu)), portee, approuvee, droits);
     expect(lu.ok).toBe(true);
     // Même résultat et mêmes limites à la réception : la référence acceptée désigne la publication figée elle-même.
-    expect(lu.ok && memePublication(p, lu.contenu)).toBe(true);
-    expect(memePublication(publier(etude(5), 5), lu.ok ? lu.contenu : c.contenu)).toBe(false);
+    expect(lu.ok && memePublication(p, "pub-7", lu.contenu)).toBe(true);
+    expect(memePublication(p, "pub-8", c.contenu)).toBe(false);
+    expect(memePublication(publier(etude(5), 5), "pub-7", c.contenu)).toBe(false);
 
     for (const etat of ["non-validee", "retiree", "perimee"] as const)
       expect(lireContenuK5(c.contenu, portee, { ...approuvee, etat }, droits)).toEqual({ ok: false, erreur: "decision-non-valide" });
     expect(lireContenuK5(c.contenu, portee, null, droits)).toEqual({ ok: false, erreur: "decision-non-valide" });
   });
 
-  it("refuse une portée divergente, une conclusion absente ou une empreinte invalide", () => {
+  it("refuse une étude autonome, une portée divergente, une conclusion absente ou une empreinte invalide", () => {
     const p = publier(etude(), 4);
-    expect(contenuK5Depuis([], [], portee, "d")).toEqual({ ok: false, refus: "aucune-publication" });
-    expect(contenuK5Depuis([p], [null], { dossier: "autre", projetStudio: "autre" }, "d")).toEqual({ ok: false, refus: "portee-divergente" });
-    expect(contenuK5Depuis([p], [{ id: "c", empreinte: "x" }], portee, "d")).toEqual({ ok: false, refus: "empreinte-invalide" });
+    const t = (publication = p, conclusion: { id: string; empreinte: string } | null = null) => ({ id: "pub-7", publication, conclusion });
+    expect(contenuK5Depuis([], portee, "d")).toEqual({ ok: false, refus: "aucune-publication" });
+    expect(contenuK5Depuis([t()], { dossier: "autre", projetStudio: "autre" }, "d")).toEqual({ ok: false, refus: "portee-divergente" });
+    expect(contenuK5Depuis([t(p, { id: "c", empreinte: "x" })], portee, "d")).toEqual({ ok: false, refus: "empreinte-invalide" });
+    const autonome = { ...etude(), rattachement: { type: "autonome" as const } };
+    expect(contenuK5Depuis([t(publier(autonome, 4))], portee, "d")).toEqual({ ok: false, refus: "etude-autonome" });
     const e = etude();
     const r = composerRapport(e, 2, ["A"], { conclusion: null, limites: [] });
     if (!r.ok) throw new Error("composition");
-    const sans = publierRapport(e, r.rapport, ref, sha(contenuCanonique(r.rapport)), sha);
+    const sans = publierRapport(e, r.rapport, ETUDE, sha(contenuCanonique(r.rapport)), sha);
     if (!sans.ok) throw new Error("publication");
-    expect(contenuK5Depuis([sans.publication], [{ id: "c", empreinte: "a".repeat(64) }], portee, "d")).toEqual({ ok: false, refus: "conclusion-absente" });
-    expect(contenuK5Depuis([sans.publication], [null], portee, "d")).toMatchObject({ ok: true, contenu: { conclusions: [] } });
+    expect(contenuK5Depuis([t(sans.publication, { id: "c", empreinte: "a".repeat(64) })], portee, "d")).toEqual({ ok: false, refus: "conclusion-absente" });
+    expect(contenuK5Depuis([t(sans.publication)], portee, "d")).toMatchObject({ ok: true, contenu: { conclusions: [] } });
   });
 });

@@ -151,35 +151,36 @@ export function contenuCanonique(r: RapportEconomique): string {
 
 export interface PublicationEconomique {
   readonly format: typeof FORMAT_PUBLICATION_ECONOMIQUE;
-  /** Référence de l'étude publiée (projet, étude, variante = scénarios retenus, révision). */
-  readonly ref: ReferenceEtudeStudio;
+  /** Identifiant de l'étude publiée et sa révision. */
+  readonly etude: string;
+  readonly etudeRevision: number;
+  /** Rattachement de l'étude à la publication : seule une étude rattachée à un projet est transmissible (K5). */
+  readonly rattachement: EtudeEconomique["rattachement"];
   readonly empreinte: string;
   /** Clés des entrées de chaque scénario au moment de la publication. */
   readonly cles: readonly { readonly scenario: string; readonly cle: string }[];
   readonly rapport: RapportEconomique;
 }
 
-export type RefusPublication = "etude-autonome" | "empreinte-invalide" | "empreinte-divergente" | "reference-invalide";
+export type RefusPublication = "reference-invalide" | "empreinte-invalide" | "empreinte-divergente";
 
 /**
- * Fige un rapport en publication (ECO-A18). L'appelant fournit l'empreinte qu'il a calculée sur `contenuCanonique` et
- * la relecture de la même empreinte (`verifier`) : une empreinte qui ne correspond pas au contenu est refusée.
- * Une étude autonome n'est rattachée à aucun projet : elle se publie dans son rapport, pas vers le Parcours.
+ * Fige un rapport en publication (ECO-A18), étude autonome comprise : elle se publie dans son rapport ; seule la
+ * transmission au Parcours exige un projet. L'appelant fournit l'empreinte calculée sur `contenuCanonique` et la
+ * fonction qui la recalcule (`verifier`) : une empreinte qui ne correspond pas au contenu est refusée.
  */
 export function publierRapport(
-  etude: EtudeEconomique, rapport: RapportEconomique, ref: Omit<ReferenceEtudeStudio, "revision">,
-  empreinte: string, verifier: (contenu: string) => string,
+  etude: EtudeEconomique, rapport: RapportEconomique, etudeId: string, empreinte: string, verifier: (contenu: string) => string,
 ): { ok: true; publication: PublicationEconomique } | { ok: false; refus: RefusPublication } {
-  if (etude.rattachement.type !== "projet") return { ok: false, refus: "etude-autonome" };
-  if (ref.projet !== etude.rattachement.projectId || ![ref.projet, ref.etude, ref.variante].every((x) => texteContrat(x)))
-    return { ok: false, refus: "reference-invalide" };
+  if (!texteContrat(etudeId)) return { ok: false, refus: "reference-invalide" };
   if (!empreinteContratValide(empreinte)) return { ok: false, refus: "empreinte-invalide" };
   if (verifier(contenuCanonique(rapport)) !== empreinte) return { ok: false, refus: "empreinte-divergente" };
   const cles = rapport.scenarios.map((s) => ({ scenario: s.id, cle: s.resultat.cleEntrees }));
   return {
     ok: true,
     publication: geler(structuredClone({
-      format: FORMAT_PUBLICATION_ECONOMIQUE, ref: { ...ref, revision: String(rapport.etudeRevision) }, empreinte, cles, rapport,
+      format: FORMAT_PUBLICATION_ECONOMIQUE, etude: etudeId, etudeRevision: rapport.etudeRevision,
+      rattachement: etude.rattachement, empreinte, cles, rapport,
     })),
   };
 }
@@ -197,37 +198,49 @@ export function situationPublication(p: PublicationEconomique, etude: EtudeEcono
     if (cle === null) retires.push(c.scenario);
     else if (cle !== c.cle) modifies.push(c.scenario);
   }
-  if (String(revisionCourante) === p.ref.revision && modifies.length === 0 && retires.length === 0) return { etat: "a-jour" };
+  if (revisionCourante === p.etudeRevision && modifies.length === 0 && retires.length === 0) return { etat: "a-jour" };
   return { etat: "revision-posterieure", scenariosModifies: modifies, scenariosRetires: retires };
 }
 
-/** Conclusion transmise : identifiant, texte de l'auteur et son empreinte (calculée par l'appelant). */
-export interface ConclusionTransmise { readonly id: string; readonly empreinte: string }
+/** Référence K5 d'une publication d'une étude rattachée : la variante est l'identifiant de la publication. */
+export function referenceK5Publication(p: PublicationEconomique, publicationId: string): ReferenceEtudeStudio | null {
+  if (p.rattachement.type !== "projet" || !texteContrat(publicationId)) return null;
+  return { projet: p.rattachement.projectId, etude: p.etude, variante: publicationId, revision: String(p.etudeRevision) };
+}
 
-export type RefusTransmission = "aucune-publication" | "portee-divergente" | "conclusion-absente" | "empreinte-invalide";
+/** Publication proposée au Parcours, avec sa conclusion éventuelle (empreinte calculée par l'appelant). */
+export interface PublicationTransmise {
+  readonly id: string;
+  readonly publication: PublicationEconomique;
+  readonly conclusion: { readonly id: string; readonly empreinte: string } | null;
+}
+
+export type RefusTransmission = "aucune-publication" | "etude-autonome" | "portee-divergente" | "conclusion-absente" | "empreinte-invalide";
 
 /**
  * Contenu K5 proposé au Parcours (ECO-A19) : références des publications et de leurs conclusions, avec empreintes,
- * sans copie de montant. La décision nommée n'est qu'un identifiant : sa validité (approuvée, mêmes jeux) est relue
- * par `lireContenuK5` côté serveur, jamais affirmée ici.
+ * sans copie de montant. Une étude autonome n'est pas transmissible (aucun projet fictif, concept §9). La décision
+ * nommée n'est qu'un identifiant : sa validité (approuvée, mêmes jeux) est relue par `lireContenuK5` côté serveur,
+ * jamais affirmée ici.
  */
-export function contenuK5Depuis(
-  publications: readonly PublicationEconomique[], conclusions: readonly (ConclusionTransmise | null)[], portee: PorteeK5, decision: string,
-): { ok: true; contenu: ContenuK5 } | { ok: false; refus: RefusTransmission } {
-  if (publications.length === 0 || conclusions.length !== publications.length) return { ok: false, refus: "aucune-publication" };
-  if (portee.dossier !== portee.projetStudio || publications.some((p) => p.ref.projet !== portee.projetStudio)) return { ok: false, refus: "portee-divergente" };
-  const etudes = publications.map((p) => ({ ref: { ...p.ref }, empreinte: p.empreinte }));
-  const transmises: ContenuK5["conclusions"][number][] = [];
-  for (let i = 0; i < publications.length; i++) {
-    const c = conclusions[i];
-    const texte = publications[i]!.rapport.conclusion;
-    if (c === null || c === undefined) continue;
+export function contenuK5Depuis(transmises: readonly PublicationTransmise[], portee: PorteeK5, decision: string):
+  { ok: true; contenu: ContenuK5 } | { ok: false; refus: RefusTransmission } {
+  if (transmises.length === 0) return { ok: false, refus: "aucune-publication" };
+  const etudes: ContenuK5["etudes"][number][] = [];
+  const conclusions: ContenuK5["conclusions"][number][] = [];
+  for (const t of transmises) {
+    if (t.publication.rattachement.type !== "projet") return { ok: false, refus: "etude-autonome" };
+    const ref = referenceK5Publication(t.publication, t.id);
+    if (!ref || portee.dossier !== portee.projetStudio || ref.projet !== portee.projetStudio) return { ok: false, refus: "portee-divergente" };
+    if (!empreinteContratValide(t.publication.empreinte)) return { ok: false, refus: "empreinte-invalide" };
+    etudes.push({ ref, empreinte: t.publication.empreinte });
+    if (t.conclusion === null) continue;
+    const texte = t.publication.rapport.conclusion;
     if (texte === null) return { ok: false, refus: "conclusion-absente" };
-    if (!empreinteContratValide(c.empreinte)) return { ok: false, refus: "empreinte-invalide" };
-    transmises.push({ id: c.id, source: { ...publications[i]!.ref }, texte, empreinte: c.empreinte });
+    if (!empreinteContratValide(t.conclusion.empreinte)) return { ok: false, refus: "empreinte-invalide" };
+    conclusions.push({ id: t.conclusion.id, source: { ...ref }, texte, empreinte: t.conclusion.empreinte });
   }
-  if (etudes.some((e) => !empreinteContratValide(e.empreinte))) return { ok: false, refus: "empreinte-invalide" };
-  return { ok: true, contenu: structuredClone({ decision, dossier: portee.dossier, projetStudio: portee.projetStudio, etudes, conclusions: transmises }) };
+  return { ok: true, contenu: structuredClone({ decision, dossier: portee.dossier, projetStudio: portee.projetStudio, etudes, conclusions }) };
 }
 
 /**
@@ -235,7 +248,8 @@ export function contenuK5Depuis(
  * révision, même empreinte) ? Si oui, le Parcours affiche les résultats et limites de la publication elle-même,
  * sans ressaisie ni recalcul.
  */
-export function memePublication(p: PublicationEconomique, contenu: ContenuK5): boolean {
-  return contenu.etudes.some((e) => e.empreinte === p.empreinte && e.ref.projet === p.ref.projet && e.ref.etude === p.ref.etude
-    && e.ref.variante === p.ref.variante && e.ref.revision === p.ref.revision);
+export function memePublication(p: PublicationEconomique, publicationId: string, contenu: ContenuK5): boolean {
+  const ref = referenceK5Publication(p, publicationId);
+  return ref !== null && contenu.etudes.some((e) => e.empreinte === p.empreinte && e.ref.projet === ref.projet
+    && e.ref.etude === ref.etude && e.ref.variante === ref.variante && e.ref.revision === ref.revision);
 }

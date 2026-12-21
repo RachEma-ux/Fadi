@@ -136,12 +136,14 @@ export type AuditAction =
   | "review.decision.recorded"
   // OP-6 (lot OP-AUTOCONTROLE) : approbation Studio, avec sa marque d'auto-contrôle.
   | "review.approval.recorded"
-  | "mail.quota_exceeded";
+  | "mail.quota_exceeded"
+  // Studio 06 ECO-L08b : publication figée d'une étude économique ; cible = l'étude ; publication, révision, empreinte.
+  | "studio06.publication.created";
 
 export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
-  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble"; id: string } | undefined;
+  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble" | "studio06_etude"; id: string } | undefined;
   metadata?: Record<string, unknown> | undefined;
   ip?: string | null | undefined;
 }
