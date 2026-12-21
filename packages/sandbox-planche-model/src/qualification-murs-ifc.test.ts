@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modeleVide, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { echelle, modeleVide, rattacherOccurrencesNiveau, transformer, translation } from "./geometrie-libre.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { poserBaie } from "./baies.js";
 import { poserMurs } from "./murs.js";
@@ -93,6 +93,37 @@ describe.each(SCHEMAS_IFC)("LOD-P2 · relecture %s", schema => {
   const fichier = exporterIfcStructure(modele, options);
   const globalId = guidIfc("objet|" + identite.occurrence);
   const attestation = { ...preuve, globalId };
+  it.each([
+    { action: "déplacement de 3 m", matrice: translation(v3(3, 0, 0)),
+      actuelle: { ...attestation, axe: [v3(13, 7, 2), v3(16, 11, 2)] as const }, volume: 2.5 },
+    { action: "doublement de hauteur", matrice: echelle(v3(10, 7, 2), v3(1, 1, 2)),
+      actuelle: { ...attestation, hauteurM: 5 }, volume: 5 },
+  ])("refuse l’ancien STEP après $action, même à révision déclarée identique", ({ matrice, actuelle, volume }) => {
+    const originale = modele.racine.occurrences[identite.occurrence]!;
+    const copie = { ...originale, id: "intact", ifc: { classe: "IfcWall", globalId: guidIfc("intact") } };
+    const avant = { ...modele, racine: { ...modele.racine, occurrences: {
+      ...modele.racine.occurrences, [copie.id]: copie,
+    } } };
+    const intacte = { ...attestation, occurrence: copie.id, globalId: copie.ifc.globalId };
+    const ancien = exporterIfcStructure(avant, options);
+    const apres = transformer(avant, [originale.id], matrice).modele;
+    const courant = exporterIfcStructure(apres, options);
+    expect(courant.contenu).not.toBe(ancien.contenu);
+    const verifier = (step: typeof ancien, piece: PreuveMurIfc) => {
+      const lignes = qualifierMursIfc(apres, step, version, [piece, intacte]);
+      expect(lignes.find(l => l.occurrence === copie.id)).toMatchObject({
+        globalId: intacte.globalId, volumeM3: 2.5, motifs: [],
+      });
+      return lignes.find(l => l.occurrence === originale.id);
+    };
+    expect(verifier(courant, actuelle)).toMatchObject({ globalId, volumeM3: volume, motifs: [] });
+    expect(verifier(courant, attestation)).toMatchObject({ volumeM3: null, motifs: ["corps-ifc-non-concordant"] });
+    for (const piece of [attestation, actuelle]) {
+      expect(verifier(ancien, piece)).toMatchObject({ globalId, niveau: identite.niveau, piece: null,
+        axe: null, epaisseurM: null, hauteurM: null, volumeM3: null, motifs: ["corps-ifc-non-concordant"] });
+    }
+    expect(exporterIfcStructure(apres, options).contenu).toBe(courant.contenu);
+  });
   it("vérifie le mur et son niveau dans le fichier exact, sans en changer les octets", () => {
     const avant = fichier.contenu;
     const rapport = qualifierMursIfc(modele, fichier, version, [attestation]);

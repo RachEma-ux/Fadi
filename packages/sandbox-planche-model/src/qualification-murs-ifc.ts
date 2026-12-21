@@ -2,7 +2,8 @@ import { volumeDuMaillage, type Maillage } from "./maillage.js";
 import { guidIfc } from "./echanges-ifc.js";
 import type { Modele } from "./geometrie-libre.js";
 import { classeurIfc, lireIfcStructure, type ExportIfcStructure } from "./ifc-structure.js";
-import { creerLecteurQualificationIfc, PAS_COORDONNEE_IFC as TOL, type MotifLectureQualificationIfc } from "./lecture-qualification-ifc.js";
+import { coordonneeIfcPlanche, creerLecteurQualificationIfc, PAS_COORDONNEE_IFC as TOL, type MotifLectureQualificationIfc } from "./lecture-qualification-ifc.js";
+import { maillagesPlanche } from "./representation.js";
 import { cross, sub, v3, type Vec3 } from "./vecteur.js";
 
 type Axe = readonly [Vec3, Vec3];
@@ -120,7 +121,33 @@ export function qualifierMurRelu(id: IdentiteMur, corps: Maillage, preuves: read
   return r;
 }
 
-/** Relevé séparé du STEP. Aucune preuve n’est partagée entre les copies d’une définition. */
+// IFC2X3 peut répéter les sommets par face. Comparer les coordonnées absolues,
+// indépendamment des indices et de l’ordre des faces, sans inverser leur orientation.
+function trianglesOrientes({ positions, triangles }: Maillage): string[] | null {
+  if (positions.length % 3 || !triangles.length || triangles.length % 3) return null;
+  const points: string[] = [];
+  for (let i = 0; i < positions.length; i += 3) {
+    const xyz = positions.slice(i, i + 3);
+    if (!xyz.every(Number.isFinite)) return null;
+    points.push(xyz.map(coordonneeIfcPlanche).join(","));
+  }
+  const faces: string[] = [];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = points[triangles[i]!], b = points[triangles[i + 1]!], c = points[triangles[i + 2]!];
+    if (!a || !b || !c || a === b || b === c || c === a) return null;
+    const cycle = a < b && a < c ? [a, b, c] : b < c ? [b, c, a] : [c, a, b];
+    faces.push(cycle.join("|"));
+  }
+  return faces.sort();
+}
+
+function memeCorps(courant: Maillage | null | undefined, relu: Maillage): boolean {
+  if (!courant || courant.triangles.length !== relu.triangles.length) return false;
+  const attendus = trianglesOrientes(courant), lus = trianglesOrientes(relu);
+  return !!attendus && !!lus && attendus.every((face, i) => face === lus[i]);
+}
+
+/** Concordance géométrique par occurrence à la précision du STEP, sans certifier le document entier. */
 export function qualifierMursIfc(modele: Modele, fichier: ExportIfcStructure,
   version: Pick<IdentiteMur, "planche" | "revision">, preuves: readonly PreuveMurIfc[]): MurQualifieIfc[] {
   const lecteur = creerLecteurQualificationIfc(fichier.contenu, lireIfcStructure);
@@ -132,6 +159,10 @@ export function qualifierMursIfc(modele: Modele, fichier: ExportIfcStructure,
     else parOccurrence.set(p.occurrence, [p]);
   }
   const ecrits = new Set(fichier.globalIds);
+  const corps = new Map<string, Maillage | null>();
+  for (const mesh of maillagesPlanche(modele)) {
+    corps.set(mesh.id, corps.has(mesh.id) ? null : mesh);
+  }
   const lignes: MurQualifieIfc[] = [];
   for (const occ of Object.values(modele.racine.occurrences)) {
     if (classe(occ.id).classe !== "IfcWall") continue;
@@ -147,8 +178,13 @@ export function qualifierMursIfc(modele: Modele, fichier: ExportIfcStructure,
         hauteurM: null, volumeM3: null, motifs: [lu?.motif ?? "lien-ifc-non-concordant"] });
       continue;
     }
-    lignes.push(qualifierMurRelu({ ...id, niveau: lu.niveauId, globalId: lu.globalId }, lu.corps,
-      parOccurrence.get(occ.id) ?? []));
+    const identite = { ...id, niveau: lu.niveauId, globalId: lu.globalId };
+    if (!memeCorps(corps.get(occ.id), lu.corps)) {
+      lignes.push({ ...identite, piece: null, axe: null, epaisseurM: null, hauteurM: null,
+        volumeM3: null, motifs: ["corps-ifc-non-concordant"] });
+      continue;
+    }
+    lignes.push(qualifierMurRelu(identite, lu.corps, parOccurrence.get(occ.id) ?? []));
   }
   return lignes;
 }
