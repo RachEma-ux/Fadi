@@ -2,6 +2,8 @@
 
 ## À faire
 
+- [x] SRC-7-R2 — Vérifier la description accessible de Profil et rendre Diagramme/Série obligatoires lorsqu’un SHA intégré est déclaré. [Contre-épreuves SRC-7-R2](source-v4/RECETTE.md#src-7-r2--description-accessible-et-cible-native-déclarée)
+
 - [ ] GEO-SOURCE-687 — PR #790 : vérifier la CI de la branche et traiter les écarts ouverts du [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md),
   faire valider les rattachements fournisseurs et vérifier les deux scénarios réels L8-A/L8-B sur le SHA déployé.
 

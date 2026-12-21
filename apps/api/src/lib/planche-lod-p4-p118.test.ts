@@ -1,0 +1,121 @@
+/** LOD-P4. Parcours réel de P.118 en mémoire, sans serveur ni base de données. */
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, expect, it } from "vitest";
+import { exporterIfc, guidIfc as guidAtelier, importerModeleNatif, type JeuNatif } from "@parcours/atelier-model";
+import {
+  SCHEMAS_IFC, enumDe, exporterIfcStructure, guidIfc, importerIfcStructure, lireIfcStructure, lireStep,
+  modeleVide, qualifierNiveauxIfc, refDe, refsDe, texteDe,
+} from "@parcours/sandbox-planche-model";
+
+type Exemple = JeuNatif & {
+  nativeId: string; exampleId: string; sourceVersion: string; registry: { name: string };
+  domains: { levels: { id: string; elevation: number }[]; floorDesign: { levels: Record<string, { id: string; elevation: number }> } };
+};
+
+const choix = { niveaux: true, trame: false, georef: false };
+const horodatage = "2026-12-20T00:00:00Z"; // Même horloge de recette que Q01.
+
+function importerP118() {
+  const source = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url));
+  expect(createHash("sha256").update(source).digest("hex")).toBe("590d8713f76528a63ef7e822047980332c1cce8d4974e2730be3dd740a4d6285");
+  const jeu = JSON.parse(source.toString("utf8")) as Exemple;
+  // La suite Q01 vérifie l'égalité des modèles qualifié et public sur cette même pièce.
+  // Avant l'import public, contrôler les deux listes brutes sans profiter des replis de l'importeur.
+  const { levels, floorDesign } = jeu.domains;
+  assert(jeu.nativeId && jeu.nativeId === jeu.registry.id && jeu.sourceVersion);
+  assert.equal(levels.length, 6);
+  assert.equal(new Set(levels.map(n => n.id)).size, 6);
+  assert.equal(Object.keys(floorDesign.levels).length, 6);
+  const atelier = importerModeleNatif(jeu).modele;
+  for (const { id, elevation } of levels) {
+    assert(id && Object.hasOwn(floorDesign.levels, id) && Number.isFinite(elevation));
+    assert.equal(floorDesign.levels[id]?.id, id);
+    assert.equal(floorDesign.levels[id]?.elevation, elevation);
+    assert.equal(atelier.niveaux[id]?.elevation, elevation);
+  }
+  const projet = { id: jeu.nativeId, nom: jeu.registry.name, code: jeu.exampleId };
+  const { contenu } = exporterIfc(atelier, { projet, revision: 1, horodatage });
+
+  // Unité explicitement reliée au projet, sans créditer l'échelle de repli du lecteur.
+  const { entites } = lireStep(contenu);
+  const projets = [...entites.values()].filter(e => e.type === "IFCPROJECT");
+  assert.equal(projets.length, 1);
+  const unites = entites.get(refDe(projets[0]!.args[8])!);
+  assert.equal(unites?.type, "IFCUNITASSIGNMENT");
+  const longueurs = refsDe(unites.args[0]).map(id => entites.get(id)).filter(u => enumDe(u?.args[1]) === "LENGTHUNIT");
+  assert.equal(longueurs.length, 1);
+  assert.equal(longueurs[0]?.type, "IFCSIUNIT");
+  assert.equal(longueurs[0].args[2], null);
+  assert.equal(enumDe(longueurs[0].args[3]), "METRE");
+
+  const lecture = lireIfcStructure(contenu);
+  const { modele, niveaux } = importerIfcStructure(modeleVide(), lecture, choix, "atelier.ifc");
+  assert.equal(lecture.etages.length, 6);
+  assert.equal(niveaux, 6);
+  const occurrences = Object.values(modele.racine.occurrences);
+  const parGuid = new Map(occurrences.map(o => [o.ifc?.globalId, o]));
+  assert.equal(parGuid.size, occurrences.length);
+  assert(!parGuid.has(undefined));
+  const preuves = jeu.domains.levels.map(({ id: sourceId, elevation }) => {
+    // Le seul pont d'identité est la contenance des objets IFC de l'étage Atelier.
+    const etage = guidAtelier(`${projet.id}|niveau|${sourceId}`);
+    const entitesEtage = [...entites.values()].filter(e => texteDe(e.args[0]) === etage);
+    assert.equal(entitesEtage.length, 1);
+    assert.equal(entitesEtage[0]?.type, "IFCBUILDINGSTOREY");
+    assert.equal(entitesEtage[0]?.args[9], elevation);
+    const etages = lecture.etages.filter(e => e.globalId === etage);
+    assert.equal(etages.length, 1);
+    assert.equal(etages[0]!.altitude, elevation);
+    const temoins = lecture.objets.filter(o => o.etage === etage).map(o => o.globalId);
+    assert(temoins.length > 0);
+    assert.equal(new Set(temoins).size, temoins.length);
+    const rattachements = new Set(temoins.map(g => parGuid.get(g)?.niveau));
+    assert.equal(rattachements.size, 1);
+    const [niveauId] = rattachements;
+    assert(niveauId);
+    assert.equal(modele.annotations?.niveaux?.[niveauId]?.altitude, elevation);
+    const planId = jeu.domains.floorDesign.levels[sourceId]!.id;
+    return { sourceId, planId, niveauId, altitude: elevation, unite: "m" as const, repere: "local" as const,
+      datum: null, reference: null, temoins };
+  });
+  assert.equal(new Set(preuves.map(p => p.niveauId)).size, 6);
+  return { piece: jeu.nativeId, version: jeu.sourceVersion, modele, preuves };
+}
+
+let exemple: ReturnType<typeof importerP118>;
+beforeAll(() => { exemple = importerP118(); }, 120_000);
+
+it.each(SCHEMAS_IFC)("LOD-P4 P.118 %s : six cotes locales, sans datum ni conservation prouvée au réexport", schema => {
+  const options = { schema, georef: false, reference: null, nom: exemple.piece, maintenant: new Date(horodatage) };
+  const premier = exporterIfcStructure(exemple.modele, options);
+  const lecture = lireIfcStructure(premier.contenu);
+  const { modele, niveaux } = importerIfcStructure(modeleVide(), lecture, choix, premier.nomFichier);
+  const second = exporterIfcStructure(modele, options);
+  assert.equal(niveaux, 6);
+  assert.equal(lecture.etages.length, 6);
+  const guids = new Set(lecture.etages.map(e => e.globalId));
+  assert.equal(guids.size, 6);
+  for (const { sourceId } of exemple.preuves) {
+    assert(!guids.has(guidAtelier(`${exemple.piece}|niveau|${sourceId}`)));
+  }
+  const relus = [...lireStep(second.contenu).entites.values()].filter(e => e.type === "IFCBUILDINGSTOREY")
+    .map(e => texteDe(e.args[0]));
+  assert.equal(relus.length, 6);
+  assert.equal(new Set(relus).size, 6);
+  assert(relus.every(g => g && !guids.has(g)));
+
+  const rapport = qualifierNiveauxIfc({ ...exemple, schema, contenu: premier.contenu, reexport: { modele, contenu: second.contenu } });
+  expect(rapport.acceptationP118).toBe("NE");
+  expect(rapport.lignes).toHaveLength(6);
+  expect(new Set(rapport.lignes.map(l => l.globalIdReexport)).size).toBe(6);
+  for (const { sourceId, niveauId, altitude } of exemple.preuves) {
+    const ligne = rapport.lignes.find(l => l.sourceId === sourceId);
+    expect(ligne).toMatchObject({ niveauId, altitudeLocaleMetres: altitude, datumVertical: null, globalId: guidIfc(`niveau|${niveauId}`),
+      identite: true, zLocal: true, zLocalReexport: true, unite: true, elevation: true, placement: true, datum: false, conserve: false });
+    expect(relus).toContain(ligne?.globalIdReexport);
+    expect(ligne?.globalIdReexport).not.toBe(ligne?.globalId);
+    expect(ligne?.motifs).toEqual(expect.arrayContaining(["datum-absent", "identite-non-conservee"]));
+  }
+}, 120_000);

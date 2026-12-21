@@ -19,6 +19,7 @@ import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.
 import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { newId } from "../../lib/ids.js";
 import { lireGeometriesQualifiees, type ResultatGeometriqueRelu } from "../../lib/geodata/lecture-axonometrie.js";
+import { referenceDe, referenceDiagramme, type MotifRelecture, type ReferenceDiagramme } from "../../lib/geodata/reference-diagramme.js";
 
 export const diagrammesRouter = Router();
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
@@ -501,3 +502,41 @@ diagrammesRouter.post("/diagrammes/:id/publier",(req,res)=>traiter(req,res,async
   if(actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
   return ajouter(db,p,{...actuel,mode:actuel.mode ?? "rectangle",precedent:{id:actuel.id,revision:attendue}},true);
 }));
+
+// GDE-L12b-0 : un module consommateur (Studio 05) désigne une révision publiée sans copie.
+// GeoData relit tout à chaque ouverture ; la lecture reste privée à l'auteur (D1).
+const MAX_PUBLIES = 200;
+diagrammesRouter.get("/diagrammes/publies",(req,res)=>traiter(req,res,async(db,p)=>{
+  const zoneId=identifiant.parse(req.query.zoneId);
+  await zoneCourante(db,p,zoneId);
+  const {rows}=await db.query(`SELECT id,revision,nom,cree_le AS "creeLe",definition FROM geodata_diagrammes
+    WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 AND etat='publie'
+    ORDER BY cree_le DESC,id,revision DESC LIMIT $4`,[p.espaceId,p.auteur,zoneId,MAX_PUBLIES]);
+  return { publies: rows.flatMap(r => {
+    const reference = referenceDe(r.definition, r.id, r.revision);
+    return reference ? [{ nom: r.nom as string, creeLe: r.creeLe, reference }] : [];
+  }) };
+}));
+
+export async function relireReference(db: Executeur, p: Portee, ref: ReferenceDiagramme) {
+  const indisponible = (motif: MotifRelecture) => ({ etat: "indisponible" as const, motif });
+  const { rows: [r] } = await db.query(`SELECT etat,definition FROM geodata_diagrammes
+    WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND revision=$4`, [p.espaceId, p.auteur, ref.id, ref.revision]);
+  if (!r) return indisponible("absent");
+  if (r.etat !== "publie") return indisponible("non_publie");
+  const lue = referenceDe(r.definition, ref.id, ref.revision);
+  if (!lue) return indisponible("preuve_alteree");
+  if (lue.empreinte !== ref.empreinte) return indisponible("empreinte_divergente");
+  if (lue.zone.id !== ref.zone.id || lue.zone.revision !== ref.zone.revision) return indisponible("zone_divergente");
+  try {
+    // Même chemin que la réouverture : zone courante, droits des couches, feuille, preuve L02 et repères.
+    return { etat: "disponible" as const, reference: lue, diagramme: await charger(db, p, ref.id, ref.revision) };
+  } catch (e) {
+    if (e instanceof Refus) return indisponible(e.motif?.code === "actualisation_requise" ? "actualisation_requise" : "indisponible");
+    if (e instanceof PreuveInvalide) return indisponible("preuve_alteree");
+    if (e instanceof FeuilleIndisponible) return indisponible("feuille_indisponible");
+    throw e;
+  }
+}
+diagrammesRouter.post("/diagrammes/relecture",(req,res)=>traiter(req,res,(db,p)=>
+  relireReference(db,p,referenceDiagramme.parse(req.body))));
