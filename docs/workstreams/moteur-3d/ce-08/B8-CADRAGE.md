@@ -139,7 +139,10 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
   | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |
 
-## 7. B8.2 — Publication : émission C5
+## 9. B8.2a et B8.2b — Publication : émission C5
+
+Numérotation : §7 = B8.2c à B8.2e (documents, branche `-jhk8tw-b82c`) ; §8 = B8.3 (import, `-83373l-b83`) ; §9 = cette
+section (`-83373l-b82`). Ainsi, les branches ne portent jamais deux fois le même numéro.
 
 - **B8.2a, le banc** (constat) : `scripts/bench/planche-c5-emission-bench.mts`. Il mesure la partie synchrone de la
   route de partage : empreinte de l'archive, `preparerEmissionC5`, comparaison des octets, et `lireZip` en lecture. Les
