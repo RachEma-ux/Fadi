@@ -55,9 +55,9 @@ export function forgetsSession(err: unknown): boolean {
  * (mémoire et persistance IndexedDB), conflits affichés, lots de l'Atelier, modèles mis en cache, brouillons et versions
  * lues de Studio, utilisateur mémorisé. Appelé à la déconnexion, quand le serveur répond 401 (session expirée ou
  * révoquée) et quand un autre compte se connecte : rien n'est rejoué ni montré sous un autre compte.
- * `sessionExpiree` (401 seulement) : la clé MapTiler que l'utilisateur a demandé de conserver reste, réservée à son compte.
+ * Seule la clé MapTiler que l'utilisateur a demandé de conserver est mise de côté pour son compte, et rendue à son retour.
  */
-export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>, o: { sessionExpiree?: boolean } = {}) {
+export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient>) {
   // D-BD-12 : la quarantaine n'est vidée que si un compte était connu de l'appareil (rien à séparer sinon : premier
   // démarrage après une montée de version, sans session, l'utilisateur doit encore pouvoir la consulter et l'exporter).
   const dernierCompte = readLastUser();
@@ -74,7 +74,7 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   // BD-7.1 (constat A2) : la quarantaine (lignes sans propriétaire) n'est ni lue ni exportée par le compte suivant.
   if (compteConnu) await localStore.quarantaineVider();
   // BD-1.7 : presse-papiers et préférences de l'Atelier, état GeoData, clé MapTiler… (purge-stockage-compte.ts).
-  oublierStockageCompte(o.sessionExpiree ? { sessionExpiree: dernierCompte?.id ?? null } : {});
+  oublierStockageCompte(dernierCompte?.id ?? null);
 }
 
 /**
@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const garde = creerGardeSession({
       connecte: () => userRef.current !== null,
-      purger: async () => { userRef.current = null; setUser(null); await forgetDevice(queryClient, { sessionExpiree: true }); },
+      purger: async () => { userRef.current = null; setUser(null); await forgetDevice(queryClient); },
     });
     return ecouterSessionPerdue(() => { void garde(); });
   }, [queryClient]);
@@ -144,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // serveur re-vérifiera la session, et un 401 réel ramènera à la connexion.
         if (forgetsSession(err)) {
           // Session expirée ou révoquée : ce que le compte précédent a laissé sur l'appareil est oublié (défaut PR #1).
-          await forgetDevice(queryClient, { sessionExpiree: true });
+          await forgetDevice(queryClient);
           return;
         }
         const last = readLastUser();

@@ -77,7 +77,7 @@ Acceptation : mesures datées dans `STATUS.md`, ligne de base archivée.
 | BD-1.4 | `REVOKE` : UPDATE/DELETE sur les journaux, écriture sur `spatial_ref_sys` et `archive_signing_keys`, `TEMP` ; déclencheurs anti-suppression sur `geodata_journal`, `atelier_lock_events` ; vérifier d'abord les purges passant par `fadi_app` | S2 | 0,5 j |
 | BD-1.5 | `docs/deploiement.md` : restauration dans `fadi_restore`, contrôles, bascule, `docker compose run --rm migrate`, démarrage ; retrait de `MIGRATE_ON_START` (l. 11, 48, 63-72) | M12 | 0,25 j |
 | BD-1.6 | Healthchecks constaté et consigné ; sonde du conteneur `backup` (dump de moins de 26 h) ; `/health` avec requête bornée | M13, M17 | 0,5 j |
-| BD-1.7 | `forgetDevice` purge les préfixes `localStorage` du compte ; MapTiler en `sessionStorage` ; e2e A → B | A1 | 0,5 j |
+| BD-1.7 | `forgetDevice` purge les préfixes `localStorage` du compte ; MapTiler en `sessionStorage` ; e2e A → B. Assoupli le 2026-12-21 : clé MapTiler conservée par compte si « Conserver » est coché (`STATUS.md`). | A1 | 0,5 j |
 | BD-1.8 | `bascule.ts` : annuler si un projet est sauté (l. 57) au lieu de supprimer `atelier_store` (l. 117) | M3 | 0,25 j |
 
 Acceptation : `migrate` échoue en moins de 5 s face à un verrou tenu, sans bloquer les lectures ; `SHOW

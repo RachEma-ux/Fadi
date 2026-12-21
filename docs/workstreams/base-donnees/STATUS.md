@@ -33,10 +33,11 @@ Mis à jour : 2026-11-02 (UTC).
 - BD-1.6 `docker-compose.yml` : sonde du conteneur `backup` (dump de moins de 26 h). Activation Healthchecks sur le VPS :
   **non constatée** (administrateur).
 - BD-1.7 `apps/web/src/lib/purge-stockage-compte.ts` + `forgetDevice` + réinitialisation des ensembles en mémoire.
-  Précisé le 2026-12-21 : une clé MapTiler que l'utilisateur a demandé de conserver survit à l'expiration de la session
-  (1 h d'inactivité, 24 h au plus pour un administrateur), marquée au compte (`fadi.maptiler.proprietaire`) ; rendue au
-  même compte, effacée pour un autre, à la déconnexion ou si le compte est inconnu. Tests `purge-stockage-compte.test.ts`,
-  scénario `parcours-scenario.mjs` (401 au démarrage).
+  Précisé le 2026-12-21, à la demande du maître d'ouvrage : une clé MapTiler dont la conservation est cochée est mise de
+  côté pour son compte (`fadi.maptiler.conservee.<compte>`) au départ de celui-ci (session expirée, déconnexion, autre
+  compte), puis rendue à son retour. L'application ne la lit que pour ce compte ; « Oublier la clé » l'efface. La clé reste
+  donc dans le stockage du navigateur entre deux connexions. Tests `purge-stockage-compte.test.ts`, scénario
+  `parcours-scenario.mjs` (401 au démarrage).
 - BD-1.8 `db/bascule.ts` : annulation si un projet est sauté, abandon seulement avec `FADI_BASCULE_IGNORER_SANS_ACTIF=1`.
 - Contrôles locaux : `npm run typecheck` vert ; web 1 357 tests verts ; API 1 152 tests purs verts, 18 fichiers de tests
   sur base non exécutables ici (`TARGET_REQUIRED`, identique à la référence `b9d9897`) ; build de l'API vert ;

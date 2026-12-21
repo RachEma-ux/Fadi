@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLE_PROPRIETAIRE_MAPTILER, PREFIXES_DONNEES_COMPTE, oublierStockageCompte, purgerStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
+import { PREFIXE_CLE_MAPTILER_CONSERVEE, PREFIXES_DONNEES_COMPTE, oublierStockageCompte, purgerStockageCompte, rendreCleMaptiler } from "./purge-stockage-compte";
 
 function stockage(entrees: Record<string, string>) {
   const m = new Map(Object.entries(entrees));
@@ -63,38 +63,47 @@ describe("Clé MapTiler conservée à la demande de l'utilisateur", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("session expirée : la clé reste et revient au même compte, le reste est purgé", () => {
-    oublierStockageCompte({ sessionExpiree: "a" });
-    expect([...local]).toEqual([[CLE_PROPRIETAIRE_MAPTILER, "a"], [CLE, "secret"]]);
+  const deCote = (compte: string) => PREFIXE_CLE_MAPTILER_CONSERVEE + compte;
+
+  it("départ du compte : la clé est mise de côté et revient au même compte, le reste est purgé", () => {
+    oublierStockageCompte("a");
+    expect([...local]).toEqual([[deCote("a"), "secret"]]);
     expect(session.size).toBe(0);
     rendreCleMaptiler("a");
     expect([...local]).toEqual([[CLE, "secret"]]);
   });
-  it("page de connexion rechargée sans session : la clé garde son compte d'origine", () => {
-    oublierStockageCompte({ sessionExpiree: "a" });
-    oublierStockageCompte({ sessionExpiree: null });
-    expect(local.get(CLE_PROPRIETAIRE_MAPTILER)).toBe("a");
-    expect(local.get(CLE)).toBe("secret");
+  it("page de connexion rechargée sans session (compte inconnu) : la clé mise de côté reste à son compte", () => {
+    oublierStockageCompte("a");
+    oublierStockageCompte(null);
+    expect([...local]).toEqual([[deCote("a"), "secret"]]);
   });
-  it("un autre compte se connecte après l'expiration : la clé est effacée", () => {
-    oublierStockageCompte({ sessionExpiree: "a" });
+  it("chaque compte retrouve sa clé, jamais celle d'un autre", () => {
+    oublierStockageCompte("a");
     rendreCleMaptiler("b");
-    expect(local.size).toBe(0);
+    expect(local.get(CLE)).toBeUndefined();
+    local.set(CLE, "secret-b");
+    oublierStockageCompte("b");
+    rendreCleMaptiler("a");
+    expect(local.get(CLE)).toBe("secret");
+    oublierStockageCompte("a");
+    rendreCleMaptiler("b");
+    expect(local.get(CLE)).toBe("secret-b");
   });
-  it("déconnexion, changement de compte ou compte inconnu : rien n'est conservé", () => {
-    oublierStockageCompte();
-    expect(local.size).toBe(0);
-    local.set(CLE, "secret");
-    oublierStockageCompte({ sessionExpiree: null });
-    expect(local.size).toBe(0);
-  });
-  it("sans conservation demandée, la clé de session est oubliée à l'expiration", () => {
+  it("clé oubliée par l'utilisateur : rien ne revient à la connexion suivante", () => {
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
     local.delete(CLE);
-    oublierStockageCompte({ sessionExpiree: "a" });
-    expect(local.size + session.size).toBe(0);
+    oublierStockageCompte("a");
+    rendreCleMaptiler("a");
+    expect(local.size).toBe(0);
   });
-  it("sans expiration en cours, la connexion ne touche pas à la clé", () => {
-    rendreCleMaptiler("b");
-    expect(local.get(CLE)).toBe("secret");
+  it("compte inconnu : la clé active est effacée, sans être mise de côté", () => {
+    oublierStockageCompte(null);
+    expect(local.size).toBe(0);
+  });
+  it("sans conservation demandée, la clé de session est oubliée", () => {
+    local.delete(CLE);
+    oublierStockageCompte("a");
+    expect(local.size + session.size).toBe(0);
   });
 });

@@ -12,10 +12,11 @@
 import { CLE_LOCALE_MAPTILER, CLE_SESSION_MAPTILER } from "@parcours/geodata-model";
 
 /**
- * Compte auquel appartient la clé MapTiler conservée pendant que la session est expirée. Présent seulement entre
- * l'expiration et la connexion suivante : au même compte la clé est rendue, à un autre elle est effacée.
+ * Clé MapTiler que l'utilisateur a demandé de conserver, mise de côté pour son compte pendant qu'il n'est pas connecté
+ * (`<préfixe><identifiant du compte>`). Hors de `PREFIXES_DONNEES_COMPTE` : elle attend le retour de ce compte, et
+ * l'application ne la lit que pour lui.
  */
-export const CLE_PROPRIETAIRE_MAPTILER = "fadi.maptiler.proprietaire";
+export const PREFIXE_CLE_MAPTILER_CONSERVEE = "fadi.maptiler.conservee.";
 
 /** Préfixes (une clé exacte est un préfixe d'elle-même). */
 export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
@@ -28,11 +29,10 @@ export const PREFIXES_DONNEES_COMPTE: readonly string[] = Object.freeze([
   "fadi.sandbox.contexte-travail.",
   // Conflits d'écriture affichés (déjà vidés par `conflictsStore.clearAll`, repris ici par sûreté).
   "fadi.conflicts.",
-  // Clé d'API MapTiler saisie par l'utilisateur : un secret, oublié avec la session. Exception : une clé que
-  // l'utilisateur a demandé de conserver survit à l'expiration (`oublierStockageCompte`), jamais à une déconnexion.
+  // Clé d'API MapTiler active : un secret, retiré avec la session. Si l'utilisateur a demandé de la conserver, elle est
+  // d'abord mise de côté pour son compte (`oublierStockageCompte`), puis rendue à son retour (`rendreCleMaptiler`).
   CLE_LOCALE_MAPTILER,
   CLE_SESSION_MAPTILER,
-  CLE_PROPRIETAIRE_MAPTILER,
 ]);
 
 /** Événement émis après la purge : les modules déjà chargés (Atelier) vident leur état en mémoire. */
@@ -62,25 +62,25 @@ export function purgerStockageCompte(stockage: Pick<Storage, "length" | "key" | 
 
 type StockageCle = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/**
- * Session expirée : la clé MapTiler conservée à la demande de l'utilisateur, avec son compte ; `null` s'il n'y a pas de
- * clé ou si son compte est inconnu (elle est alors effacée). Un marqueur déjà posé l'emporte : la page de connexion
- * rechargée sans session repasse par ici alors que l'appareil ne connaît plus de compte.
- */
-function cleAConserver(stockage: StockageCle, compte: string | null): { cle: string; proprietaire: string } | null {
-  const cle = stockage.getItem(CLE_LOCALE_MAPTILER);
-  const proprietaire = stockage.getItem(CLE_PROPRIETAIRE_MAPTILER) ?? compte;
-  return cle && proprietaire ? { cle, proprietaire } : null;
+/** Départ d'un compte : sa clé conservée est mise de côté ; sans clé (« Oublier la clé »), rien n'est gardé pour lui. */
+function mettreDeCoteCleMaptiler(compte: string, stockage: StockageCle): void {
+  try {
+    const cle = stockage.getItem(CLE_LOCALE_MAPTILER);
+    if (cle) stockage.setItem(PREFIXE_CLE_MAPTILER_CONSERVEE + compte, cle);
+    else stockage.removeItem(PREFIXE_CLE_MAPTILER_CONSERVEE + compte);
+  } catch {
+    /* stockage indisponible ou plein : la clé sera ressaisie */
+  }
 }
 
-/** Connexion d'un compte : la clé conservée pendant l'expiration lui est rendue si elle est à lui, effacée sinon. */
+/** Connexion d'un compte : sa clé mise de côté redevient active. Celles des autres comptes ne sont pas touchées. */
 export function rendreCleMaptiler(compte: string, stockage: StockageCle | null = lireStockage("localStorage")): void {
   if (!stockage) return;
   try {
-    const proprietaire = stockage.getItem(CLE_PROPRIETAIRE_MAPTILER);
-    if (proprietaire === null) return;
-    if (proprietaire !== compte) stockage.removeItem(CLE_LOCALE_MAPTILER);
-    stockage.removeItem(CLE_PROPRIETAIRE_MAPTILER);
+    const cle = stockage.getItem(PREFIXE_CLE_MAPTILER_CONSERVEE + compte);
+    if (!cle) return;
+    stockage.setItem(CLE_LOCALE_MAPTILER, cle);
+    stockage.removeItem(PREFIXE_CLE_MAPTILER_CONSERVEE + compte);
   } catch {
     /* stockage indisponible : aucune clé à rendre */
   }
@@ -91,22 +91,14 @@ function lireStockage(nom: "localStorage" | "sessionStorage"): Storage | null {
 }
 
 /**
- * Purge du `localStorage` et du `sessionStorage`, puis signal aux modules chargés. `sessionExpiree` : compte dont la
- * session vient d'expirer (ou `null` s'il est inconnu) ; absent pour une déconnexion ou un changement de compte, où
- * rien n'est conservé.
+ * Purge du `localStorage` et du `sessionStorage`, puis signal aux modules chargés. `compte` : le compte qui quitte
+ * l'appareil (déconnexion, session expirée, arrivée d'un autre compte), ou `null` s'il est inconnu ; dans ce cas la clé
+ * MapTiler active est effacée sans être mise de côté.
  */
-export function oublierStockageCompte(o: { sessionExpiree?: string | null } = {}): void {
+export function oublierStockageCompte(compte: string | null): void {
   const local = lireStockage("localStorage");
-  let conservee: ReturnType<typeof cleAConserver> = null;
-  try { if (local && o.sessionExpiree !== undefined) conservee = cleAConserver(local, o.sessionExpiree); } catch { /* stockage indisponible */ }
+  if (local && compte) mettreDeCoteCleMaptiler(compte, local);
   purgerStockageCompte(local);
   purgerStockageCompte(lireStockage("sessionStorage"));
-  if (local && conservee) {
-    try {
-      // Le propriétaire d'abord : une clé n'est jamais laissée sans son compte.
-      local.setItem(CLE_PROPRIETAIRE_MAPTILER, conservee.proprietaire);
-      local.setItem(CLE_LOCALE_MAPTILER, conservee.cle);
-    } catch { /* stockage indisponible : la clé sera ressaisie */ }
-  }
   if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENEMENT_OUBLI_COMPTE));
 }
