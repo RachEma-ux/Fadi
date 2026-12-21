@@ -9,6 +9,22 @@ Mis à jour : 2026-12-20 (UTC).
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
+## A15.1 et A15.2, Voie A · consultation spatiale des agents, Planche et Studio (20.12.2026)
+
+- **Livré en patch, non fusionné.** A15.1 : outil Planche `planche_emprises` en lecture seule et `destructiveHint: true` sur les deux propositions (D1 à D4). A15.2 : outil Studio `studio_emprises` en lecture seule, emprises par objet en mètres sur la révision enregistrée, par les seules fonctions géométriques livrées ; familles sans fonction en `non_evalue`. [Fiche A15](A15-AGENT-SPATIAL.md)
+- **Vérifié localement** : vitest `atelier-model` `studio/agents` 19/19, API `routes/studio-agents.test.ts` sur base simulée 16/16, garde `a15-cartographie` 4/4. **Non vérifié** : recettes Chromium des agents, suite `sandbox-agents.test.ts` (PostGIS), préproduction.
+
+## A15.0, Voie A · Agent spatial IA, cartographie des outils d'agent (20.12.2026)
+
+- **Livré en patch, non fusionné.** [Cartographie A15.0](A15-AGENT-SPATIAL.md) et [table](A15-CARTOGRAPHIE.tsv) : 14 outils MCP (9 Planche, 5 Studio) classés par niveau, aucun outil d'agent n'écrit. Les trois preuves du concept V3 (ext. 12 : traçabilité, prévisualisation, refus) sont présentes sur les deux serveurs ; aucun outil n'atteint le noyau 3D (manques M1 à M5). Garde `a15-cartographie.test.mjs` dans `test:scripts`. Vitest ciblés 65 + 15 + 23 verts ; suites API sur base et recettes Chromium non jouées. A15.1 attend les décisions listées.
+
+## CE-04, Voie B · B4-c, clôture du cycle global (20.12.2026)
+
+- **Clos côté navigateur et paquets** à `465f026c` : Atelier et Studio déjà sur le client OCCT commun, typecheck et build verts, suites pures et Web sans échec (8 456 réussis : paquets purs 6 037, Web 2 419 ; à part, 1 508 tests API locaux, 48 fichiers API refusés faute de base attestée), licence OCCT 5/5 sur l'artefact. Les délais des tranches 1 et 2 ne se reproduisent ni au repos ni sur un cœur ; aucun délai relevé. **Reste ouvert** : DB-3 en CI, recettes Chromium `p2-noyau-exact` et `studio-exact`. [Fiche B4-c](../../../analyses/missions/voie-b-lot-4-mission.md#b4--ce-04--b4-c--clôture-du-cycle-global-20122026)
+
+## A9, visionneuse Planche : garder (20.12.2026)
+
+- **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 
