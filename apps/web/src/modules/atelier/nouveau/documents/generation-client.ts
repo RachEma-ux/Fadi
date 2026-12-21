@@ -17,6 +17,11 @@
  *   suivant. En exécution directe, la valeur peut partager des objets avec le modèle : elle n'est pas gelée, pour ne
  *   jamais geler le modèle lui-même.
  * - Réponse validée avant usage (EX-063).
+ * - Empreintes (B8.2e) : l'empreinte des entrées de chaque vue et feuille (fraîcheur, clé d'aperçu) est calculée par le
+ *   même Worker, une demande par modèle pour toutes les définitions, mémorisée par référence de modèle (un modèle de
+ *   l'Atelier n'est jamais modifié en place). Rien n'est haché sur le fil principal quand un Worker existe.
+ * - Vue d'une version (B8.2e) : une version est immuable ; sa clé est la version, sa révision et les paramètres de la
+ *   vue, sans hacher son modèle ; l'empreinte revient avec la vue générée.
  */
 import { empreinteDe, type FeuilleComposee, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet, type VueGeneree } from "@parcours/atelier-model";
 import { serialiserCleCalcul, type CleCalcul } from "../../../../lib/calcul/cle-calcul";
@@ -24,8 +29,8 @@ import { estEcartee, HoteWorker, type ErreurHote } from "../../../../lib/calcul/
 import { executerDirectement } from "../../../../lib/calcul/protocole-worker";
 import { workerModuleDisponible } from "../../../../lib/calcul/worker-module";
 import {
-  motifReponseFeuille, motifReponseVue, NATURE_FEUILLE, NATURE_VUE, TRAITEMENTS_GENERATION, VERSION_GENERATION,
-  type DemandeFeuille, type DemandeVue, type ReponseFeuille, type ReponseVue,
+  motifReponseEmpreintes, motifReponseFeuille, motifReponseVue, NATURE_EMPREINTES, NATURE_FEUILLE, NATURE_VUE, TRAITEMENTS_GENERATION, VERSION_GENERATION,
+  type DemandeEmpreintes, type DemandeFeuille, type DemandeVue, type EmpreintesDocuments, type ReponseEmpreintes, type ReponseFeuille, type ReponseVue,
 } from "./generation-traitements";
 
 /** Borne de sûreté d'une génération (reprise de la composition de feuille de Studio), pas une mesure de performance. */
@@ -34,6 +39,8 @@ export const CANAL_VUE = "atelier.documents.vue";
 export const CANAL_FEUILLE = "atelier.documents.feuille";
 /** Vue d'une version comparée à l'aperçu courant (B8.2d) : canal propre, elle n'écarte jamais l'aperçu. */
 export const CANAL_COMPARAISON = "atelier.documents.comparaison";
+/** Empreintes des documents d'un modèle (B8.2e) : un modèle plus récent écarte le calcul du précédent. */
+export const CANAL_EMPREINTES = "atelier.documents.empreinte";
 
 /** Messages d'interface (français source, traduits par le dictionnaire). */
 export const MESSAGE_GENERATION_INTERROMPUE = "Génération du document interrompue : réessayez, elle sera relancée.";
@@ -72,7 +79,25 @@ export function cleGeneration(nature: string, projetId: string, definitionId: st
   };
 }
 
+/**
+ * Clé de la vue d'une version nommée (B8.2e) : une version est immuable, sa révision la désigne ; les paramètres de la
+ * vue sont portés tels quels (aucun hachage du modèle de la version).
+ */
+export function cleGenerationVersion(projetId: string, definitionId: string, version: { readonly id: string; readonly revision: number }, params: ParamsVue): CleCalcul {
+  return {
+    methode: NATURE_VUE,
+    versionAlgorithme: VERSION_GENERATION,
+    parametres: { version: version.id, revisionVersion: version.revision, vue: params as unknown as CleCalcul["parametres"] },
+    references: [{ id: definitionId, revision: `version:${version.id}@${version.revision}` }],
+    crs: null,
+    unite: "mm",
+    porteeDroits: `atelier.projet:${projetId}`,
+  };
+}
+
 export interface CalculGeneration {
+  /** Empreintes de toutes les vues et feuilles du modèle ; sans cache de clé (la mémoire est par modèle, ci-dessous). */
+  empreintes(demande: DemandeEmpreintes, c: ContexteGeneration): Promise<EmpreintesDocuments>;
   vue(cle: CleCalcul, demande: DemandeVue, c: ContexteGeneration): Promise<VueGeneree>;
   feuille(cle: CleCalcul, demande: DemandeFeuille, c: ContexteGeneration): Promise<FeuilleComposee>;
   arreter(): void;
@@ -97,7 +122,8 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
   const hote = new HoteWorker({
     creer: o.creer ?? (() => new Worker(new URL("./generation.worker.ts", import.meta.url), { type: "module", name: "fadi-documents" })),
     delaiMs: DELAI_GENERATION_MS,
-    valider: (nature, valeur) => (nature === NATURE_VUE ? motifReponseVue(valeur) : nature === NATURE_FEUILLE ? motifReponseFeuille(valeur) : "nature inattendue"),
+    valider: (nature, valeur) =>
+      nature === NATURE_VUE ? motifReponseVue(valeur) : nature === NATURE_FEUILLE ? motifReponseFeuille(valeur) : nature === NATURE_EMPREINTES ? motifReponseEmpreintes(valeur) : "nature inattendue",
     workerDisponible: () => !sansWorker,
     // Sans Worker seulement : avec Worker, une panne est dite, jamais rejouée sur le fil principal.
     ...(sansWorker ? { direct: executerDirectement(TRAITEMENTS_GENERATION) } : {}),
@@ -116,6 +142,12 @@ export function creerCalculGeneration(o: { creer?: () => Worker; workerDisponibl
     return valeur;
   }
   return {
+    empreintes: async (d, c) => {
+      calculs++;
+      const r = await hote.demander<ReponseEmpreintes>(NATURE_EMPREINTES, d, { ...(c.canal !== undefined ? { canal: c.canal } : {}), ...(c.signal ? { signal: c.signal } : {}) });
+      const e: EmpreintesDocuments = { vues: r.vues, feuilles: r.feuilles };
+      return gel ? figer(e) : e;
+    },
     vue: (cle, d, c) => demander(NATURE_VUE, cle, d, c, (r: ReponseVue) => r.vue),
     feuille: (cle, d, c) => demander(NATURE_FEUILLE, cle, d, c, (r: ReponseFeuille) => r.feuille),
     arreter: () => hote.arreter(),
@@ -129,6 +161,30 @@ const calculDeLaPage = (): CalculGeneration => (calcul ??= creerCalculGeneration
 
 export function genererVueHorsFil(etat: ModeleAtelier, params: ParamsVue, definitionId: string, empreinte: string, options: OptionsGeneration, c: ContexteGeneration): Promise<VueGeneree> {
   return calculDeLaPage().vue(cleGeneration(NATURE_VUE, c.projetId, definitionId, empreinte, null, options), { etat, params, definitionId, options }, c);
+}
+
+/** Vue d'une version nommée (B8.2e), clé sans hachage ; canal de la comparaison. */
+export function genererVueVersionHorsFil(modele: ModeleAtelier, params: ParamsVue, definitionId: string, version: { readonly id: string; readonly revision: number }, c: ContexteGeneration): Promise<VueGeneree> {
+  return calculDeLaPage().vue(cleGenerationVersion(c.projetId, definitionId, version, params), { etat: modele, params, definitionId, options: {} }, c);
+}
+
+/** Empreintes mémorisées par modèle (référence) puis par projet (cartouche) ; une demande par modèle. */
+const empreintesParModele = new WeakMap<ModeleAtelier, Map<string, Promise<EmpreintesDocuments>>>();
+
+/**
+ * Empreintes de toutes les vues et feuilles du modèle, calculées hors du fil principal (une seule demande par modèle,
+ * partagée par la liste et le détail). Un échec ou un calcul écarté n'est pas retenu : la demande suivante le relance.
+ */
+export function empreintesDocumentsHorsFil(etat: ModeleAtelier, projet: Projet, c: ContexteGeneration, calcul: CalculGeneration = calculDeLaPage()): Promise<EmpreintesDocuments> {
+  let parProjet = empreintesParModele.get(etat);
+  if (!parProjet) empreintesParModele.set(etat, (parProjet = new Map()));
+  const cle = `${c.projetId}\u0000${projet.code}\u0000${projet.nom}`;
+  const deja = parProjet.get(cle);
+  if (deja) return deja;
+  const p = calcul.empreintes({ etat, projet }, { ...c, canal: c.canal ?? CANAL_EMPREINTES });
+  parProjet.set(cle, p);
+  p.catch(() => { if (parProjet!.get(cle) === p) parProjet!.delete(cle); });
+  return p;
 }
 
 export function composerFeuilleHorsFil(etat: ModeleAtelier, params: ParamsFeuille, revision: number, projet: Projet, definitionId: string, empreinte: string, options: OptionsGeneration, c: ContexteGeneration): Promise<FeuilleComposee> {

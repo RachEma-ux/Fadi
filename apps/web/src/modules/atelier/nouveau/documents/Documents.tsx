@@ -11,8 +11,6 @@ import {
   csvTableau,
   ECHELLES,
   empreinteDe,
-  empreinteFeuille,
-  empreinteVue,
   FORMATS,
   genererTableau,
   grilleTableau,
@@ -43,7 +41,8 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, genererVueHorsFil, messageGeneration } from "./generation-client";
+import { CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, empreintesDocumentsHorsFil, genererVueHorsFil, genererVueVersionHorsFil, messageGeneration } from "./generation-client";
+import type { EmpreintesDocuments } from "./generation-traitements";
 
 export interface PropsDocuments {
   projectId: string;
@@ -89,10 +88,24 @@ function boiteMurs(etat: ModeleAtelier, niveauId: string | null) {
 }
 
 /** État de production d'un document : la dernière production parmi ses formats, comparée à l'état courant. */
-function fraicheur(catalogue: DocumentDescriptor[] | undefined, prefixe: string, empreinte: string, revision: number): { texte: string; etat: "non-produit" | "a-jour" | "perime" | "modele" } {
+type EtatFraicheur = "non-produit" | "a-jour" | "perime" | "modele" | "evaluation" | "non-evaluee";
+const LIBELLE_FRAICHEUR: Record<EtatFraicheur, string> = {
+  "a-jour": "À jour",
+  perime: "Périmée",
+  modele: "À reproduire",
+  "non-produit": "Non produite",
+  evaluation: "Évaluation…",
+  "non-evaluee": "Non évaluée",
+};
+/**
+ * Fraîcheur d'un document. Empreinte `null` (B8.2e : calculée hors du fil principal) : « en cours d'évaluation » pendant
+ * le premier calcul, « non évaluée » après un échec ; jamais une fraîcheur supposée.
+ */
+function fraicheur(catalogue: DocumentDescriptor[] | undefined, prefixe: string, empreinte: string | null, revision: number, echec = false): { texte: string; etat: EtatFraicheur } {
   const produits = (catalogue ?? []).filter((d) => d.kind.startsWith(prefixe) && d.produced).sort((a, b) => (a.produced!.producedAt < b.produced!.producedAt ? 1 : -1));
   const d = produits[0];
   if (!d || !d.produced) return { texte: "Non produit", etat: "non-produit" };
+  if (empreinte === null) return echec ? { texte: "Fraîcheur non évaluée", etat: "non-evaluee" } : { texte: "Fraîcheur en cours d'évaluation…", etat: "evaluation" };
   const fmtDoc = d.kind.split("-").pop()!.toUpperCase();
   if (d.produced.modelRevision === revision && d.produced.inputHash === empreinte) return { texte: `À jour · ${fmtDoc} produit à la révision ${revision}`, etat: "a-jour" };
   if (d.produced.inputHash === empreinte) return { texte: `Dessin inchangé depuis la révision ${d.produced.modelRevision} (modèle modifié ailleurs) · à reproduire pour le catalogue`, etat: "modele" };
@@ -113,7 +126,7 @@ function Telechargements({ href, formats, onProduit }: { href: (f: string) => st
 
 /** Aperçu SVG généré hors du rendu (la façade d'un grand modèle prend une à deux secondes). */
 /** `cle` null : rien à générer (aucune demande, ni « en cours »). */
-function useGeneration<T>(cle: string | null, calcul: () => Promise<T>): { valeur: T | null; enCours: boolean; erreur: string | null } {
+function useGeneration<T>(cle: string | null, calcul: () => Promise<T>, attente = false): { valeur: T | null; enCours: boolean; erreur: string | null } {
   const [etat, setEtat] = useState<{ cle: string; valeur: T | null; erreur: string | null } | null>(null);
   useEffect(() => {
     if (cle === null) return;
@@ -132,9 +145,44 @@ function useGeneration<T>(cle: string | null, calcul: () => Promise<T>): { valeu
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cle]);
-  // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »).
-  if (cle === null) return { valeur: null, enCours: false, erreur: null };
+  // Pendant un nouveau calcul, le résultat précédent reste affiché (marqué « en cours »). Clé encore inconnue en attente
+  // (B8.2e : empreinte en calcul) : de même, le résultat précédent reste affiché, « en cours ».
+  if (cle === null) return attente ? { valeur: etat?.valeur ?? null, enCours: true, erreur: null } : { valeur: null, enCours: false, erreur: null };
   return { valeur: etat?.valeur ?? null, enCours: etat?.cle !== cle, erreur: etat?.cle === cle ? etat.erreur : null };
+}
+
+/** Empreintes du modèle affiché ; pendant un nouveau calcul, celles du modèle précédent restent affichées. */
+interface Empreintes {
+  /** Empreintes du modèle affiché, `null` tant qu'elles ne sont pas calculées. */
+  readonly courantes: EmpreintesDocuments | null;
+  /** Dernières empreintes connues (éventuellement du modèle précédent), pour l'affichage pendant le calcul. */
+  readonly affichees: EmpreintesDocuments | null;
+  readonly enCours: boolean;
+  readonly erreur: string | null;
+}
+
+/**
+ * Compute B8.2e : empreintes de toutes les vues et feuilles, calculées hors du fil principal (une demande par modèle,
+ * partagée par la liste et le détail). Avant : `empreinteVue` / `empreinteFeuille` à chaque rendu (≈ 60 ms pour une
+ * façade de P.118).
+ */
+function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }): Empreintes {
+  const [e, setE] = useState<{ etat: ModeleAtelier; valeur: EmpreintesDocuments | null; erreur: string | null } | null>(null);
+  useEffect(() => {
+    let annule = false;
+    empreintesDocumentsHorsFil(etat, projet, { projetId: projectId }).then(
+      (valeur) => !annule && setE({ etat, valeur, erreur: null }),
+      (err: unknown) => {
+        const message = messageGeneration(err);
+        if (!annule && message !== null) setE({ etat, valeur: null, erreur: message });
+      },
+    );
+    return () => {
+      annule = true;
+    };
+  }, [projectId, etat, projet]);
+  const aJour = e?.etat === etat;
+  return { courantes: aJour ? e.valeur : null, affichees: e?.erreur ? null : (e?.valeur ?? null), enCours: !aJour, erreur: aJour ? e.erreur : null };
 }
 
 export function Documents({ projectId, code, nomProjet, etat, revision, readOnly, niveauId, onNiveau, onCommandes, externes }: PropsDocuments) {
@@ -145,6 +193,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
   const vues = useMemo(() => Object.values(etat.definitions).filter(estVue).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const feuilles = useMemo(() => Object.values(etat.definitions).filter(estFeuille).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const projet = useMemo(() => ({ nom: nomProjet, code }), [nomProjet, code]);
+  const empreintes = useEmpreintes(projectId, etat, projet);
   const niveaux = niveauxOrdonnes(etat);
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
@@ -239,13 +288,13 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <ul>
             {vues.map((d) => {
               const p = paramsDeDefinition(d);
-              const f = fraicheur(catalogue.data?.documents, `atelier-vue-${d.id}-`, empreinteVue(etat, p), revision);
+              const f = fraicheur(catalogue.data?.documents, `atelier-vue-${d.id}-`, empreintes.affichees?.vues[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "vue" && choix.id === d.id ? "true" : undefined} data-vue={d.id} onClick={() => setChoix({ type: "vue", id: d.id })}>
                     <span className="docs-item-titre">{p.titre}</span>
                     <span className="docs-item-meta">{LIBELLES_TYPE[p.type]} · 1:{p.echelle}</span>
-                    <span className={`docs-fraicheur fr-${f.etat}`}>{f.etat === "a-jour" ? "À jour" : f.etat === "perime" ? "Périmée" : f.etat === "modele" ? "À reproduire" : "Non produite"}</span>
+                    <span className={`docs-fraicheur fr-${f.etat}`} aria-busy={empreintes.enCours || undefined}>{LIBELLE_FRAICHEUR[f.etat]}</span>
                   </button>
                 </li>
               );
@@ -274,13 +323,13 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <ul>
             {feuilles.map((d) => {
               const p = d.params as unknown as ParamsFeuille;
-              const f = fraicheur(catalogue.data?.documents, `atelier-feuille-${d.id}-`, empreinteFeuille(etat, p, projet), revision);
+              const f = fraicheur(catalogue.data?.documents, `atelier-feuille-${d.id}-`, empreintes.affichees?.feuilles[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
                   <button type="button" className="docs-item" aria-current={choix?.type === "feuille" && choix.id === d.id ? "true" : undefined} data-feuille={d.id} onClick={() => setChoix({ type: "feuille", id: d.id })}>
                     <span className="docs-item-titre">{p.numero} · {p.titre}</span>
                     <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {p.vues.length} vue(s)</span>
-                    <span className={`docs-fraicheur fr-${f.etat}`}>{f.etat === "a-jour" ? "À jour" : f.etat === "perime" ? "Périmée" : f.etat === "modele" ? "À reproduire" : "Non produite"}</span>
+                    <span className={`docs-fraicheur fr-${f.etat}`} aria-busy={empreintes.enCours || undefined}>{LIBELLE_FRAICHEUR[f.etat]}</span>
                   </button>
                 </li>
               );
@@ -305,10 +354,10 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
       <div className="docs-contenu">
         {erreur && <p className="docs-erreur" role="alert">{erreur}</p>}
         {choix?.type === "vue" && etat.definitions[choix.id] && (
-          <VueDetail key={choix.id} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
+          <VueDetail key={choix.id} empreintes={empreintes} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
         )}
         {choix?.type === "feuille" && etat.definitions[choix.id] && (
-          <FeuilleDetail key={choix.id} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
+          <FeuilleDetail key={choix.id} empreintes={empreintes} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
         )}
         {choix?.type === "tableau" && <TableauDetail type={choix.id} etat={etat} base={base} onProduit={produit} />}
       </div>
@@ -337,11 +386,13 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   const cleParams = JSON.stringify(p);
   // Compute B8.2d : la vue de la version est générée par le Worker des documents, sur son propre canal (elle n'écarte
   // jamais l'aperçu courant) ; une vue par version, la même clé ne recalcule pas ; une panne est dite, rien n'est rejoué.
+  // B8.2e : une version est immuable ; la clé est la version, sa révision et les paramètres, sans hacher son modèle sur
+  // le fil principal (l'empreinte revient avec la vue générée).
   const modeleVersion = version.data?.modele;
-  const empreinteAvant = useMemo(() => (modeleVersion ? empreinteVue(modeleVersion, JSON.parse(cleParams) as ParamsVue) : null), [modeleVersion, cleParams]);
+  const revisionVersion = version.data?.revision;
   const { valeur: avant, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(
-    modeleVersion && empreinteAvant ? `${defId}:${versionId}:${empreinteAvant}` : null,
-    () => genererVueHorsFil(modeleVersion!, JSON.parse(cleParams) as ParamsVue, defId, empreinteAvant!, {}, { projetId: projectId, canal: CANAL_COMPARAISON }),
+    modeleVersion && revisionVersion !== undefined ? `${defId}:${versionId}:${revisionVersion}:${cleParams}` : null,
+    () => genererVueVersionHorsFil(modeleVersion!, JSON.parse(cleParams) as ParamsVue, defId, { id: versionId, revision: revisionVersion! }, { projetId: projectId, canal: CANAL_COMPARAISON }),
   );
   const cmp = useMemo(() => {
     if (!vue || !avant || !version.data) return null;
@@ -376,14 +427,22 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
   );
 }
 
-function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
+function VueDetail({ empreintes, projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { empreintes: Empreintes; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
-  const empreinte = empreinteVue(etat, p);
+  // B8.2e : empreinte calculée hors du fil principal ; la génération attend celle du modèle affiché.
+  const empreinte = empreintes.courantes?.vues[def.id] ?? null;
+  const empreinteAffichee = empreintes.affichees?.vues[def.id] ?? null;
   // La clé porte l'empreinte des traits externes : des traits relus régénèrent l'aperçu (avant B8.2c : seule leur présence).
-  const cleExternes = externes ? empreinteDe(externes) : "-";
-  const { valeur: vue, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${cleExternes}`, () => genererVueHorsFil(etat, p, def.id, empreinte, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_VUE }));
+  const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
+  const generation = useGeneration<VueGeneree>(
+    empreinte !== null ? `${def.id}:${empreinte}:${cleExternes}` : null,
+    () => genererVueHorsFil(etat, p, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_VUE }),
+    empreintes.enCours,
+  );
+  const { valeur: vue, enCours } = generation;
+  const erreurGeneration = generation.erreur ?? empreintes.erreur;
   const svg = useMemo(() => (vue ? svgVue(vue, revision) : ""), [vue, revision]);
-  const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinte, revision);
+  const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinteAffichee, revision, !!empreintes.erreur);
   const [form, setForm] = useState(() => ({
     titre: p.titre,
     echelle: String(p.echelle),
@@ -447,7 +506,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
         <div>
           <h2>{p.titre}</h2>
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
-          <p className="docs-meta">Empreinte du dessin <code>{empreinte}</code> · révision du modèle {revision}{vue ? ` · ${vue.objets.length} objet(s) lus` : ""}</p>
+          <p className="docs-meta">Empreinte du dessin <code>{empreinteAffichee ?? "…"}</code> · révision du modèle {revision}{vue ? ` · ${vue.objets.length} objet(s) lus` : ""}</p>
         </div>
         <Telechargements href={(fo) => `${base}/vues/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
       </header>
@@ -544,13 +603,20 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
 
 // --- Feuille -------------------------------------------------------------------------------------------------------
 
-function FeuilleDetail({ projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
+function FeuilleDetail({ empreintes, projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { empreintes: Empreintes; projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
-  const empreinte = empreinteFeuille(etat, p, projet);
-  const cleExternes = externes ? empreinteDe(externes) : "-";
-  const { valeur: feuille, enCours, erreur: erreurGeneration } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${cleExternes}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, empreinte, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_FEUILLE }));
+  const empreinte = empreintes.courantes?.feuilles[def.id] ?? null;
+  const empreinteAffichee = empreintes.affichees?.feuilles[def.id] ?? null;
+  const cleExternes = useMemo(() => (externes ? empreinteDe(externes) : "-"), [externes]);
+  const generation = useGeneration<FeuilleComposee>(
+    empreinte !== null ? `${def.id}:${empreinte}:${revision}:${cleExternes}` : null,
+    () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, empreinte!, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_FEUILLE }),
+    empreintes.enCours,
+  );
+  const { valeur: feuille, enCours } = generation;
+  const erreurGeneration = generation.erreur ?? empreintes.erreur;
   const svg = useMemo(() => (feuille ? svgFeuille(feuille) : ""), [feuille]);
-  const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
+  const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinteAffichee, revision, !!empreintes.erreur);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
   const [local, setLocal] = useState<string | null>(null);
   // Les places libres se calculent sur la composition de la feuille telle qu'elle est enregistrée, jamais sur une composition en retard.
@@ -566,7 +632,10 @@ function FeuilleDetail({ projectId, def, etat, revision, readOnly, projet, catal
     // Sans canal : la taille d'une vue à placer n'écarte jamais l'aperçu affiché. Une panne est dite, rien n'est placé.
     let vuePlacee: VueGeneree;
     try {
-      vuePlacee = await genererVueHorsFil(etat, pd, d.id, empreinteVue(etat, pd), {}, { projetId: projectId });
+      // B8.2e : l'empreinte de la vue vient du calcul hors fil (mémorisé par modèle), jamais d'un hachage ici.
+      const e = (await empreintesDocumentsHorsFil(etat, projet, { projetId: projectId })).vues[d.id];
+      if (e === undefined) return;
+      vuePlacee = await genererVueHorsFil(etat, pd, d.id, e, {}, { projetId: projectId });
     } catch (e) {
       return setLocal(messageGeneration(e));
     }
@@ -600,7 +669,7 @@ function FeuilleDetail({ projectId, def, etat, revision, readOnly, projet, catal
         <div>
           <h2>{p.numero} · {p.titre}</h2>
           <p className={`docs-fraicheur-texte fr-${f.etat}`} data-fraicheur={f.etat}>{f.texte}</p>
-          <p className="docs-meta">{FORMATS[p.format].largeur} × {FORMATS[p.format].hauteur} mm · empreinte <code>{empreinte}</code></p>
+          <p className="docs-meta">{FORMATS[p.format].largeur} × {FORMATS[p.format].hauteur} mm · empreinte <code>{empreinteAffichee ?? "…"}</code></p>
         </div>
         <Telechargements href={(fo) => `${base}/feuilles/${encodeURIComponent(def.id)}.${fo}`} formats={["pdf", "dxf", "svg"]} onProduit={onProduit} readOnly={readOnly} />
       </header>

@@ -8,11 +8,16 @@
  * Entrée : le modèle (copié, il reste lu par l'interface) et les paramètres du document ; sortie : la vue ou la feuille,
  * objet de primitives sans tampon (aucun transfert). Ni React ni DOM.
  */
-import { composerFeuille, genererVue, type FeuilleComposee, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet, type VueGeneree } from "@parcours/atelier-model";
+import {
+  composerFeuille, empreinteFeuille, empreinteVue, genererVue, paramsDeDefinition,
+  type FeuilleComposee, type ModeleAtelier, type OptionsGeneration, type ParamsFeuille, type ParamsVue, type Projet, type VueGeneree,
+} from "@parcours/atelier-model";
 import type { Traitements } from "../../../../lib/calcul/protocole-worker";
 
 export const NATURE_VUE = "atelier.documents.vue";
 export const NATURE_FEUILLE = "atelier.documents.feuille";
+/** Empreintes des entrées de toutes les vues et feuilles d'un modèle (B8.2e) : fraîcheur et clés d'aperçu. */
+export const NATURE_EMPREINTES = "atelier.documents.empreinte";
 /** Version de l'algorithme de génération (à changer avec `genererVue` / `composerFeuille` s'ils changent de résultat). */
 export const VERSION_GENERATION = "1";
 
@@ -41,6 +46,33 @@ export interface ReponseVue {
 export interface ReponseFeuille {
   readonly feuille: FeuilleComposee;
   readonly ms: number;
+}
+
+/** Demande d'empreintes : le modèle et le projet (cartouche des feuilles). */
+export interface DemandeEmpreintes {
+  readonly etat: ModeleAtelier;
+  readonly projet: Projet;
+}
+
+/** Empreinte de chaque vue et de chaque feuille du modèle, par identifiant de définition. */
+export interface EmpreintesDocuments {
+  readonly vues: Readonly<Record<string, string>>;
+  readonly feuilles: Readonly<Record<string, string>>;
+}
+
+export interface ReponseEmpreintes extends EmpreintesDocuments {
+  readonly ms: number;
+}
+
+/** Mêmes empreintes que `empreinteVue` et `empreinteFeuille` (code pur du serveur), pour toutes les définitions. */
+export function empreintesDocuments(etat: ModeleAtelier, projet: Projet): EmpreintesDocuments {
+  const vues: Record<string, string> = {};
+  const feuilles: Record<string, string> = {};
+  for (const d of Object.values(etat.definitions)) {
+    if (d.classe === ("vue" as typeof d.classe)) vues[d.id] = empreinteVue(etat, paramsDeDefinition(d));
+    else if (d.classe === ("feuille" as typeof d.classe)) feuilles[d.id] = empreinteFeuille(etat, d.params as unknown as ParamsFeuille, projet);
+  }
+  return { vues, feuilles };
 }
 
 const objet = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -73,6 +105,24 @@ export function motifDemandeFeuille(d: unknown): string | null {
   if (!objet(d.params) || !texte(d.params.format) || !texte(d.params.orientation) || !tableau(d.params.vues)) return "paramètres de feuille invalides";
   if (typeof d.revision !== "number" || !Number.isSafeInteger(d.revision)) return "révision invalide";
   if (!objet(d.projet) || !texte(d.projet.nom) || !texte(d.projet.code)) return "projet invalide";
+  return null;
+}
+
+/** Contrôle d'une demande d'empreintes : null = acceptée, sinon motif. */
+export function motifDemandeEmpreintes(d: unknown): string | null {
+  if (!objet(d)) return "demande invalide";
+  if (!objet(d.etat) || !objet(d.etat.definitions) || !objet(d.etat.niveaux)) return "modèle absent";
+  if (!objet(d.projet) || !texte(d.projet.nom) || !texte(d.projet.code)) return "projet invalide";
+  return null;
+}
+
+const EMPREINTE = /^[0-9a-f]{16}$/;
+const table = (v: unknown): boolean => objet(v) && Object.values(v).every((x) => texte(x) && EMPREINTE.test(x));
+
+/** Contrôle d'une réponse d'empreintes (EX-063) : deux tables d'empreintes de 16 chiffres hexadécimaux. */
+export function motifReponseEmpreintes(v: unknown): string | null {
+  if (!objet(v) || !duree(v)) return "réponse invalide";
+  if (!table(v.vues) || !table(v.feuilles)) return "empreintes invalides";
   return null;
 }
 
@@ -111,6 +161,15 @@ export function motifReponseFeuille(v: unknown): string | null {
 }
 
 export const TRAITEMENTS_GENERATION: Traitements = {
+  [NATURE_EMPREINTES]: {
+    executer: (d: DemandeEmpreintes): ReponseEmpreintes => {
+      const motif = motifDemandeEmpreintes(d);
+      if (motif) throw new Error(`Empreintes des documents refusées : ${motif}.`);
+      const t0 = performance.now();
+      const e = empreintesDocuments(d.etat, d.projet);
+      return { ...e, ms: Math.round(performance.now() - t0) };
+    },
+  },
   [NATURE_VUE]: {
     executer: (d: DemandeVue): ReponseVue => {
       const motif = motifDemandeVue(d);

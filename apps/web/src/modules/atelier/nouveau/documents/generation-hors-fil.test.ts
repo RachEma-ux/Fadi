@@ -14,9 +14,10 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { ErreurHote } from "../../../../lib/calcul/hote-worker";
 import {
-  CANAL_COMPARAISON, CANAL_FEUILLE, CANAL_VUE, cleGeneration, creerCalculGeneration, MESSAGE_GENERATION_IMPOSSIBLE, MESSAGE_GENERATION_INDISPONIBLE, MESSAGE_GENERATION_INTERROMPUE, messageGeneration,
+  CANAL_COMPARAISON, CANAL_EMPREINTES, CANAL_FEUILLE, CANAL_VUE, cleGeneration, cleGenerationVersion, creerCalculGeneration, empreintesDocumentsHorsFil, MESSAGE_GENERATION_IMPOSSIBLE, MESSAGE_GENERATION_INDISPONIBLE, MESSAGE_GENERATION_INTERROMPUE, messageGeneration,
 } from "./generation-client";
-import { motifDemandeFeuille, motifDemandeVue, motifReponseFeuille, motifReponseVue, NATURE_FEUILLE, NATURE_VUE } from "./generation-traitements";
+import { motifDemandeEmpreintes, motifDemandeFeuille, motifDemandeVue, motifReponseEmpreintes, motifReponseFeuille, motifReponseVue, NATURE_FEUILLE, NATURE_VUE } from "./generation-traitements";
+import { serialiserCleCalcul } from "../../../../lib/calcul/cle-calcul";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -255,5 +256,64 @@ describe("B8.2c-R : détection du Worker module au départ, valeur retenue gelé
     parWorker.arreter();
     const direct = creerCalculGeneration({ workerDisponible: () => false, figer: true });
     expect(Object.isFrozen(await direct.vue(cleVue("v-plan"), demandeVue("v-plan"), { projetId: PROJET_ID, canal: CANAL_VUE }))).toBe(false);
+  });
+});
+
+describe("B8.2e : empreintes hors du fil principal, vue d'une version sans hachage", () => {
+  const attendues = () => ({
+    vues: Object.fromEntries(["v-coupe", "v-facade", "v-plan"].map((id) => [id, empreinteVue(ETAT, paramsVue(id))])),
+    feuilles: { "f-a3": empreinteFeuille(ETAT, paramsFeuille(), PROJET) },
+  });
+
+  it("les empreintes du Worker (vrai module) et de l'exécution directe sont celles du code pur, pour toutes les vues et feuilles", async () => {
+    const { calcul } = avecFaux("reel");
+    const parWorker = await calcul.empreintes({ etat: ETAT, projet: PROJET }, { projetId: PROJET_ID, canal: CANAL_EMPREINTES });
+    expect(parWorker).toEqual(attendues());
+    calcul.arreter();
+    const direct = creerCalculGeneration({ workerDisponible: () => false });
+    expect(await direct.empreintes({ etat: ETAT, projet: PROJET }, { projetId: PROJET_ID })).toEqual(attendues());
+  });
+
+  it("une demande par modèle, partagée ; un autre modèle relance ; un modèle plus récent écarte le précédent, qui n'est pas retenu", async () => {
+    const { calcul } = avecFaux("reel");
+    const a = empreintesDocumentsHorsFil(ETAT, PROJET, { projetId: PROJET_ID }, calcul);
+    expect(empreintesDocumentsHorsFil(ETAT, PROJET, { projetId: PROJET_ID }, calcul)).toBe(a);
+    expect(await a).toEqual(attendues());
+    expect(calcul.diagnostic.calculs).toBe(1);
+    // Deux modèles nouveaux de suite : le premier est remplacé (jamais rendu), le second rendu.
+    const e1 = { ...ETAT }, e2 = { ...ETAT };
+    const r1 = empreintesDocumentsHorsFil(e1, PROJET, { projetId: PROJET_ID }, calcul);
+    const r2 = empreintesDocumentsHorsFil(e2, PROJET, { projetId: PROJET_ID }, calcul);
+    const x = await r1.catch((e: unknown) => e);
+    expect(x instanceof ErreurHote && x.code).toBe("remplacee");
+    expect(await r2).toEqual(attendues());
+    // Le calcul écarté n'est pas retenu : redemandé, il est relancé.
+    const r1bis = empreintesDocumentsHorsFil(e1, PROJET, { projetId: PROJET_ID }, calcul);
+    expect(r1bis).not.toBe(r1);
+    expect(await r1bis).toEqual(attendues());
+    calcul.arreter();
+  });
+
+  it("validation des empreintes (EX-063)", () => {
+    expect(motifDemandeEmpreintes({ etat: ETAT, projet: PROJET })).toBeNull();
+    expect(motifDemandeEmpreintes({ etat: ETAT })).toBe("projet invalide");
+    expect(motifReponseEmpreintes({ ...attendues(), ms: 1 })).toBeNull();
+    expect(motifReponseEmpreintes({ vues: { v: "pas une empreinte" }, feuilles: {}, ms: 1 })).toBe("empreintes invalides");
+    expect(motifReponseEmpreintes({ vues: {}, ms: 1 })).toBe("empreintes invalides");
+  });
+
+  it("vue d'une version : clé sans empreinte du modèle (version, révision, paramètres) ; l'empreinte revient du Worker", async () => {
+    const version = { id: "ver-1", revision: 11 };
+    const cle = cleGenerationVersion(PROJET_ID, "v-facade", version, paramsVue("v-facade"));
+    const texte = serialiserCleCalcul(cle);
+    expect(texte).not.toContain(empreinteVue(ETAT, paramsVue("v-facade")));
+    expect(serialiserCleCalcul(cleGenerationVersion(PROJET_ID, "v-facade", { ...version, revision: 12 }, paramsVue("v-facade")))).not.toBe(texte);
+    expect(serialiserCleCalcul(cleGenerationVersion(PROJET_ID, "v-facade", version, { ...paramsVue("v-facade"), echelle: 100 }))).not.toBe(texte);
+    const { calcul } = avecFaux("reel");
+    const v = await calcul.vue(cle, demandeVue("v-facade"), { projetId: PROJET_ID, canal: CANAL_COMPARAISON });
+    expect(v.empreinte).toBe(empreinteVue(ETAT, paramsVue("v-facade")));
+    expect(await calcul.vue(cle, demandeVue("v-facade"), { projetId: PROJET_ID, canal: CANAL_COMPARAISON })).toBe(v);
+    expect(calcul.diagnostic.calculs).toBe(1);
+    calcul.arreter();
   });
 });
