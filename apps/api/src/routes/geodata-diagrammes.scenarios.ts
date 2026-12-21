@@ -64,7 +64,7 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
       couches.push({ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null });
     }
     if (avecReperes) {
-      const coucheId = couches[0].coucheId;
+      const coucheId = couches[0]!.coucheId;
       const declarations: Record<string, unknown> = {};
       for (const [statut,valeur] of [["mesure",0],["estime",5],["calcule",12],["absent",null]] as const) {
         const indicateur=randomUUID();
@@ -274,7 +274,7 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.deepEqual(await appel(cheminZone, undefined, true), prive);
   }, true) },
   { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus par calque non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
-    const coucheId = carte.couches[0].coucheId as string;
+    const coucheId = carte.couches[0]!.coucheId as string;
     const fond = (couches: string, revision = 1, autre = false, filtres?: unknown) =>
       appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${encodeURIComponent(couches)}${filtres === undefined ? "" : `&filtres=${encodeURIComponent(JSON.stringify(filtres))}`}`, undefined, autre);
     const lu = await fond(`${coucheId}:${versionId}`);
@@ -339,7 +339,7 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.deepEqual(filtreRefuse.calques, [{ coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" }]);
   }) },
   { nom: "T08 — preuves, zéro, ancre, refus, relecture et retrait", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
-    const coucheId=carte.couches[0].coucheId;
+    const coucheId=carte.couches[0]!.coucheId;
     const demandePreuves={zoneId,revisionZone:1,carte:carte};
     assert.equal((await appel("/reperes",demandePreuves,true)).status,404);
     const catalogue=await appel("/reperes",demandePreuves);
