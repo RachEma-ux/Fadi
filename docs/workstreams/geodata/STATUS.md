@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -8,6 +8,14 @@ Mis à jour : 2026-12-06 (UTC).
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **V02a, chaîne GeoData → Studio → Parcours sur le P.118 (21 décembre 2026)** — **Implémenté (recette et fiche)** :
+  recette `v02-chaine-p118.mjs` (tranche complements, base jetable, hors préproduction) et fiche
+  [`V02-CHAINE-P118.md`](V02-CHAINE-P118.md). Segments 1 (GeoData → Analyse de sites, même empreinte) et 3 (étude
+  Studio du P.118 ↔ étape du Parcours) couverts par la recette. Segment 2 (Analyse de sites → étude du projet) non
+  disponible sur main, non porté par un lot connu. Segment 4 (S04/K5, P01) non disponible sur main, attendu avec
+  voie-d. **Vérifié** : syntaxe, `deploy/preprod/tests/run.sh` 348/348. **Non vérifié** : scénario non exécuté
+  localement, à jouer par la CI.
 
 - **Design Source V4.2, SRC-5b (20 décembre 2026)** — **Implémenté** : routes des retenues montées, bloc 3 et bloc 4
   raccordés au panneau Source, mode Carte sur la composition de rendu, Tableau natif, raccord SU-5 par la fiche.

@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -14,6 +14,11 @@ Mis à jour : 2026-12-06 (UTC).
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **V02a (21 décembre 2026)** : la chaîne P.118 est démontrée telle qu'elle existe sur main, et chaque segment absent
+  est déclaré, sans simulation (fiche [`V02-CHAINE-P118.md`](V02-CHAINE-P118.md)). Prochaines actions : jouer la
+  recette en CI ; ouvrir le lot du segment 2 (rattacher l'étude d'Analyse de sites au projet) ; V02 complète après la
+  fusion de voie-d (S04, P01).
 
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
