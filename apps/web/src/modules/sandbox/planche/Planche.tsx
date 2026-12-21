@@ -12608,11 +12608,22 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
       : diviserCourbeSelection();
     if (execute) noterRecenteRef.current(`commande:${id}`);
   };
-  const executerNavigateur = (id: IdCommandeNavigateur) => (id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage());
+  /** F05.2 : chemin complet de l'objet seul sélectionné dans le contexte ouvert (null sinon). */
+  const cheminSelectionUnique = (): string[] | null => (selectionRef.current.length === 1 ? [...cheminRef.current, selectionRef.current[0]!] : null);
+  const executerNavigateur = (id: IdCommandeNavigateur) => {
+    if (id === "remonter-navigateur") {
+      const c = cheminSelectionUnique();
+      if (c) remonterLigneNavigateur(c);
+      return;
+    }
+    return id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage();
+  };
   /** Commandes du Navigateur avec leur disponibilité : barre du Navigateur et « Outils ▾ ». */
   const commandesNavigateur = () =>
     COMMANDES_NAVIGATEUR.map((c) => {
-      const d = disponibiliteNavigateur(c.id, etatSelectionObjets());
+      const s = disponibiliteNavigateur(c.id, etatSelectionObjets());
+      const ch = c.id === "remonter-navigateur" && s.disponible ? cheminSelectionUnique() : null;
+      const d = ch ? disponibiliteRemonteeNavigateur(hist.present.modele, ch, readOnly) : s;
       return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.objets.motif.vide"), executer: () => executerNavigateur(c.id) };
     });
   executerNavigateurRef.current = executerNavigateur;

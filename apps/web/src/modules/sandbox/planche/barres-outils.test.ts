@@ -324,6 +324,13 @@ describe("Règle d'or — commandes du Navigateur (Objets O-4, D-206)", () => {
     expect(source).toContain("...commandesNavigateur(),");
     const navigateur = readFileSync(new URL("./panneaux-objets.tsx", import.meta.url), "utf8");
     expect(navigateur).toContain("data-planche-navigateur-barre");
+    // F05.2 (revue F2 de #866) : Remonter a son icône Tabler, sa place dans la barre du Navigateur et sa lettre de famille
+    // (porte Modification Maj+Q, lettre M), la même icône dans le menu de ligne.
+    const remonter = COMMANDES_NAVIGATEUR.find((c) => c.id === "remonter-navigateur");
+    expect(remonter?.picto).toMatchObject({ source: "tabler", nom: "corner-left-up" });
+    expect(remonter?.raccourci).toBe("Ctrl+Maj+Espace, Maj+Q, M");
+    expect(navigateur).toContain("<Pictogramme picto={PICTO_REMONTER} />");
+    expect(source).toContain('if (id === "remonter-navigateur")');
   });
 });
 

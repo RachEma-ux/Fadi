@@ -20,10 +20,12 @@ import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
 import { fondVignette } from "./section-texture";
 import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
 import type { RechercheClassification } from "./classifications-client";
-import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
+import { COMMANDE_CLASSER_IFC, COMMANDES_LIGNE_NAVIGATEUR, COMMANDES_NAVIGATEUR, disponibiliteRemonteeNavigateur } from "./commandes-objets";
 import { cleCheminNavigateur, deplierAncetresNavigateur, FILTRES_VIDES, parcoursNavigateur, SANS_BALISE_NAVIGATEUR, type FiltresNavigateur } from "./navigateur-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 import { PanneauRemplacementComposants } from "./panneau-remplacement-composants";
+/** F05.2 : icône de « Remonter » (registre), la même dans le menu de ligne et dans la barre du Navigateur. */
+const PICTO_REMONTER = COMMANDES_NAVIGATEUR.find((c) => c.id === "remonter-navigateur")!.picto;
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
@@ -2448,7 +2450,7 @@ export function NavigateurPlanche({
                   if (motif) return;
                   fermerMenu(id !== "renommer");
                   executer[id]();
-                }}>{t(action)}{motif && <small>{t(motif)}</small>}</button></li>;
+                }}>{id === "remonter" && <Pictogramme picto={PICTO_REMONTER} />}{t(action)}{motif && <small>{t(motif)}</small>}</button></li>;
               })}
             </ul>
           </div>
