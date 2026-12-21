@@ -200,7 +200,7 @@ export function sansPoste(s: ScenarioEconomique, id: string): ScenarioEconomique
 }
 
 /** Sources de valeurs absentes des sources de l'étude (une source retirée de l'onglet Données). */
-export function sourcesOrphelines(etude: Pick<EtudeEconomique, "sources" | "scenarios">): string[] {
+export function sourcesOrphelines(etude: Pick<EtudeEconomique, "sources" | "scenarios" | "diagnostic">): string[] {
   const connues = new Set(etude.sources.map((s) => `${s.id}\u0000${s.revision}`));
   const orphelines = new Set<string>();
   const voir = (v: ValeurEconomique) => {
@@ -210,6 +210,9 @@ export function sourcesOrphelines(etude: Pick<EtudeEconomique, "sources" | "scen
     for (const h of s.hypotheses) voir(h.valeur);
     for (const p of s.postes) (p.valorisation.mode === "unitaire" ? [p.valorisation.quantite, p.valorisation.prixUnitaire] : [p.valorisation.montant]).forEach(voir);
   }
+  // ECO-L05 : indicateurs du diagnostic et taux des étapes de demande.
+  for (const i of etude.diagnostic?.indicateurs ?? []) voir(i.valeur);
+  for (const d of etude.diagnostic?.demandes ?? []) for (const e of d.etapes) voir(e.taux);
   return [...orphelines];
 }
 

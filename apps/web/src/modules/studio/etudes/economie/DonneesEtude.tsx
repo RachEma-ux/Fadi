@@ -1,21 +1,43 @@
 import { useEffect, useState } from "react";
 import { cheminOnglet } from "@parcours/geodata-model";
+import { evaluerDemande, type DiagnosticTerritorial } from "@parcours/domain-model";
 import { apiRequest } from "../../../../lib/api";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { API_ETUDES_ECONOMIQUES } from "./CadrerEtude";
+import { rubriquesDiagnostic } from "./diagnostic";
+import { DiagnosticEtude } from "./DiagnosticEtude";
 import {
-  droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, type DonneeRetenueVue, type SourceVue,
+  droitsAffiches, lireDonneesRetenues, motifSource, noteRetenue, sourceDeDonnee, sourcesDuDocument, type DonneeRetenueVue, type SourceVue,
 } from "./donnees-etude";
-import { MESSAGES_DONNEES as M } from "./messages";
+import { MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as M } from "./messages";
 
 type Retenues = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; donnees: DonneeRetenueVue[] };
 
-const RUBRIQUES = [
-  [M.demographie, M.methodeNonLivree],
-  [M.demande, M.methodeNonLivree],
-  [M.marche, M.methodeNonLivree],
-  [M.programmation, M.programmeNonRattache],
-] as const;
+/** Rubriques de l'étude : Démographie et Demande suivent le diagnostic déclaré (ECO-L05), rien d'autre n'est lu. */
+export function rubriquesEtude(d: DiagnosticTerritorial): { libelle: string; declaree: string | null; motif: string }[] {
+  const evaluees = d.demandes.filter((x) => evaluerDemande(d, x).resultat !== null).length;
+  const r = rubriquesDiagnostic(d, evaluees);
+  return [
+    { libelle: M.demographie, declaree: r.demographie, motif: MG.rubriqueSansIndicateur },
+    { libelle: M.demande, declaree: r.demande, motif: MG.rubriqueDemandeNonEvaluee },
+    { libelle: M.marche, declaree: null, motif: M.methodeNonLivree },
+    { libelle: M.programmation, declaree: null, motif: M.programmeNonRattache },
+  ];
+}
+
+/** Liste des rubriques : « Déclarée » avec son décompte, ou « Non évaluée » avec son motif. */
+export function ListeRubriques({ diagnostic }: { diagnostic: DiagnosticTerritorial }) {
+  return (
+    <dl className="studio-economie-rubriques">
+      {rubriquesEtude(diagnostic).map((r) => (
+        <div key={r.libelle} data-studio-rubrique={r.declaree ? "declaree" : "non-evaluee"}>
+          <dt>{r.libelle}</dt>
+          <dd><strong>{r.declaree ? MG.rubriqueDeclaree : M.nonEvaluee}</strong><small>{r.declaree ?? r.motif}</small></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /** Deux lignes de données de la base (non traduites) ; une valeur absente reste « Non renseigné ». */
 function Lignes({ haut, bas, fort = false }: { haut: string | null; bas: string | null; fort?: boolean }) {
@@ -60,9 +82,12 @@ function TableSources({ sources, retirer, occupe }: { sources: readonly SourceVu
  * Onglet Données (ECO-L02) : sources de l'étude, rubriques non évaluées et données retenues dans GeoData.
  * Les données retenues sont lues une fois à l'ouverture de l'onglet ; aucune n'est retenue ni publiée ici.
  */
-export function DonneesEtude({ sources, modifier, occupe, actif }: {
+export function DonneesEtude({ sources, modifier, occupe, actif, diagnostic, modifierDiagnostic }: {
   sources: readonly SourceVue[];
   modifier: (f: (courantes: SourceVue[]) => SourceVue[]) => void;
+  /** ECO-L05 : diagnostic territorial déclaré dans l'étude. */
+  diagnostic: DiagnosticTerritorial;
+  modifierDiagnostic: (f: (d: DiagnosticTerritorial) => DiagnosticTerritorial) => void;
   occupe: boolean;
   actif: boolean;
 }) {
@@ -100,12 +125,9 @@ export function DonneesEtude({ sources, modifier, occupe, actif }: {
         <section className="studio-economie-bloc" data-studio-etude-rubriques>
           <h2>{M.rubriques}</h2>
           <p>{M.rubriquesInfo}</p>
-          <dl className="studio-economie-rubriques">
-            {RUBRIQUES.map(([libelle, motif]) => (
-              <div key={libelle}><dt>{libelle}</dt><dd><strong>{M.nonEvaluee}</strong><small>{motif}</small></dd></div>
-            ))}
-          </dl>
+          <ListeRubriques diagnostic={diagnostic} />
         </section>
+        <DiagnosticEtude diagnostic={diagnostic} modifier={modifierDiagnostic} sources={sourcesDuDocument(sources)} />
       </div>
       <aside className="studio-economie-colonne">
         <section className="studio-economie-bloc" data-studio-donnees-retenues>

@@ -15,8 +15,10 @@ describe("S02 : analyse économique temporaire", () => {
     const sources = html.match(/<details[^>]+>/)?.[0];
     expect(sources).toContain('data-etat="non-qualifie"');
     expect(sources).not.toMatch(/\sopen(?:[\s=>])/);
-    expect(html).toContain("Source qualifiée absente de cette étude.");
-    expect(html).toContain("Programme non rattaché à cette session.");
+    // ECO-L05 : les rubriques suivent le diagnostic déclaré ; sans déclaration, chacune reste non évaluée avec son motif.
+    expect(html).toContain("Aucun indicateur déclaré dans le diagnostic territorial.");
+    expect(html).toContain("Programme non rattaché (ECO-L03).");
+    expect(html).toContain('data-studio-demande="true" data-etat="sans-scenario"');
     expect(html).not.toContain("data-studio-scenario-economique");
     expect(html).not.toContain('value="MAD"');
   });

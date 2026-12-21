@@ -15,6 +15,7 @@
 | Scénarios et estimation initiale enregistrés avec l'étude | `etudes/economie/EstimationEtude.tsx`, `estimation.ts` | ECO-L03 |
 | Comparaison de deux scénarios et plages de sensibilité, onglet Comparer | `studio06-comparaison.ts`, `etudes/economie/ComparaisonEtude.tsx`, `comparaison.ts` | ECO-L06 |
 | Échéancier des postes, flux par période, VAN / TRI enregistrés | `studio06-flux.ts`, `etudes/economie/FluxEtude.tsx`, `flux.ts` | ECO-L07 |
+| Diagnostic territorial (territoires, indicateurs, agrégations) et demande potentielle par scénario | `studio06-diagnostic.ts`, `etudes/economie/DiagnosticEtude.tsx`, `DemandeEtude.tsx`, `diagnostic.ts` | ECO-L05 |
 
 Hors de ce plan : K5, S04 et P01 (voie D lot 4, Codex D) ; Studio 05 L07 à L09 (Codex D).
 
@@ -74,6 +75,19 @@ les soldes). Le composant reste celui des outils d'analyse de projet (S03), dép
 [ECO-L07-correspondance-bloc-session.md](ECO-L07-correspondance-bloc-session.md). Recette `studio-s02-s03.mjs` migrée
 sur le même cas chiffré (-100 en période 0, 110 en période 1, taux 0 : VAN 10, TRI 10 %). Corpus de référence VAN / TRI
 à solution fermée : `apps/web/src/modules/studio/etudes/scenario-economique.test.ts`.
+
+## Note de passage ECO-L05 (21.12.2026)
+
+Plan visé (points 1 à 4) et maquette visée dans ses quatre états (diagnostic, refus, demande, chaîne incomplète). Sans
+migration : champ facultatif `diagnostic` du document de l'étude (`DiagnosticTerritorialSchema`). Les valeurs et sources
+économiques passent dans `studio06-valeur.ts` (réexportées par `studio06-etude.ts`) pour éviter un import circulaire.
+Agrégations (`evaluerAgregation`) : somme d'effectifs sur territoires disjoints (inclusions déclarées), moyenne pondérée
+par les dénominateurs, moyenne simple toujours refusée (ECO-A10) ; période ou définition différente refusée sauf
+transformation déclarée et justifiée (ECO-A11). Demande potentielle (`evaluerDemande`) : base d'effectif puis étapes
+nommées en %, étape sans taux, chaîne non évaluée ; libellé fixe « pas une prévision de ventes » (ECO-A12). API : sources
+du diagnostic contrôlées comme celles des postes, auteurs forcés, renvois inconnus en 422 `inconsistent_study`
+(`diagnostic:<code>`). Les rubriques Démographie et Demande des onglets Données et Analyser suivent l'état réel du
+diagnostic. Un élément cité ailleurs ne se retire pas avant ce qui y renvoie ; une demande suit son scénario.
 
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 

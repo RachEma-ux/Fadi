@@ -1,5 +1,14 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05 : diagnostic territorial et demande
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L07, correctifs de relecture f1de66f7, ce lot). Plan visé (points 1 à 4 ; lecture automatique G23 inscrite au plan 06 comme suite possible) et maquette visée dans ses quatre états.
+
+- Contrat : `studio06-diagnostic.ts` (territoires, indicateurs, agrégations, demandes ; `controlerDiagnostic`, `evaluerAgregation`, `evaluerDemande`), champ facultatif `diagnostic` de l'étude, valeurs partagées dans `studio06-valeur.ts`. Sans migration.
+- API : sources du diagnostic contrôlées, auteurs des hypothèses, taux et transformations fixés au compte connecté, `inconsistent_study` avec `diagnostic:<code>`.
+- Web : bloc « Diagnostic territorial » dans Données (`DiagnosticEtude.tsx`), bloc « Demande potentielle » avant l'estimation dans Analyser (`DemandeEtude.tsx`), rubriques Démographie et Demande selon l'état réel, traductions.
+- Contrôles locaux : voir le compte rendu de livraison du fil (typecheck, vitest, recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` vertes FR 1 280 / EN 390 ; DB-3 en CI).
+
 ## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07 : flux et calendriers
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L06, correctifs de relecture 29eb4c63, ce lot). Plan visé (points 1 à 3) et maquette visée dans ses quatre états ; retrait du bloc de session accepté avec la table de correspondance (`Studio/06 Analyse economique/ECO-L07-correspondance-bloc-session.md`).

@@ -145,6 +145,11 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     // Une source en double est nommée comme telle, pas comme une contradiction de postes.
     const double = await a.post(etudes).send({ creationId: randomUUID(), etude: etude("x", { sources: [{ id: "s", revision: "1" }, { id: "s", revision: "1" }] }) });
     expect([double.body.message, double.body.problemes]).toEqual(["L’étude se contredit.", ["source-en-double"]]);
+    // ECO-L05 : un renvoi inconnu du diagnostic est nommé avec son préfixe.
+    const diag = { territoires: [], agregations: [], demandes: [], indicateurs: [{
+      id: "i", definition: "Ménages", territoire: "Z", periode: "2024", nature: "effectif", valeur: { etat: "manquante", motif: "Recette" } }] };
+    const incoherent = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...etude("x"), diagnostic: diag } });
+    expect([incoherent.status, incoherent.body.problemes]).toEqual([422, ["diagnostic:territoire-inconnu"]]);
     expect((await a.get(etudes)).body.etudes).toEqual([]);
   });
 
@@ -212,6 +217,28 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
     // La même valeur sans la source dans l'étude est refusée.
     const orpheline = await a.post(etudes).send({ creationId: randomUUID(), etude: { ...estimee, sources: [] } });
     expect([orpheline.status, orpheline.body.error]).toEqual([422, "source_not_in_study"]);
+    // ECO-L05 : diagnostic et demande enregistrés ; une observation sur une source de l'étude est gardée,
+    // l'auteur des hypothèses, des taux et des transformations est le compte connecté.
+    const hypRecue = { etat: "hypothese", valeur: 800, unite: "ménages", justification: "Recette", auteur: "valeur-recue" };
+    const diagnostic = {
+      territoires: [{ id: "A", nom: "Zone A", role: "zone-projet", decoupage: "Recette" }, { id: "B", nom: "Zone B", role: "zone-chalandise", decoupage: "Recette" }],
+      indicateurs: [
+        { id: "mA", definition: "Ménages", territoire: "A", periode: "2023", nature: "effectif", valeur: { etat: "observee", valeur: 1200, unite: "ménages", source: { id: V1, revision: e1 } } },
+        { id: "mB", definition: "Ménages", territoire: "B", periode: "2024", nature: "effectif", valeur: hypRecue },
+      ],
+      agregations: [{ id: "s", nom: "A+B", methode: "somme", indicateurs: ["mA", "mB"], transformation: { enonce: "2023 vers 2024", justification: "Recette", auteur: "valeur-recue" } }],
+      demandes: [{ id: "d", scenario: "A", base: { type: "agregation", id: "s" }, etapes: [{ id: "e", nature: "segment", enonce: "Segment", taux: { ...hypRecue, valeur: 50, unite: "%" } }] }],
+    };
+    const avecDiag = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 2, etude: { ...estimee, diagnostic } });
+    expect(avecDiag.status).toBe(200);
+    const diagRelu = (await a.get(cheminEstime)).body.etude.diagnostic;
+    expect(diagRelu.indicateurs[1].valeur.auteur).toBe(me);
+    expect(diagRelu.agregations[0].transformation.auteur).toBe(me);
+    expect(diagRelu.demandes[0].etapes[0].taux.auteur).toBe(me);
+    expect(diagRelu.indicateurs[0].valeur.source).toEqual({ id: V1, revision: e1 });
+    const autreRevision = { ...diagnostic, indicateurs: [{ ...diagnostic.indicateurs[0], valeur: { ...diagnostic.indicateurs[0]!.valeur, source: { id: V1, revision: "autre" } } }, diagnostic.indicateurs[1]] };
+    const horsDiag = await a.put(cheminEstime).send({ requestId: randomUUID(), expectedRevision: 3, etude: { ...estimee, diagnostic: autreRevision } });
+    expect([horsDiag.status, horsDiag.body.error]).toEqual([422, "source_not_in_study"]);
 
     // Version retirée après l'enregistrement (INV-07 : seul le retrait reste possible) : l'étude s'ouvre, la source
     // est signalée avec son motif, et une révision qui la garde est refusée.

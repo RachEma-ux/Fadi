@@ -20,11 +20,11 @@ const CATEGORIES: Record<CategoriePoste, string> = {
 };
 const ETATS: Record<EtatSaisi, string> = { hypothese: M.hypothese, observee: M.observee, manquante: M.manquante };
 
-function Etiquette({ texte }: { texte: ReactNode }) {
+export function Etiquette({ texte }: { texte: ReactNode }) {
   return <span className="studio-economie-etiquette" aria-hidden="true">{texte}</span>;
 }
 
-function Valeur({ v }: { v: ValeurEconomique }) {
+export function Valeur({ v }: { v: ValeurEconomique }) {
   const etat: EtatSaisi = v.etat === "observee" ? "observee" : v.etat === "hypothese" || v.etat === "calculee" ? "hypothese" : "manquante";
   return (
     <>
@@ -44,8 +44,10 @@ function couvertureAffichee(p: PosteEconomique, libelles: ReadonlyMap<string, st
   return M.autonome;
 }
 
-function ChampValeur({ titre, valeur, modifier, sources, forfait = false }: {
+export function ChampValeur({ titre, valeur, modifier, sources, forfait = false, sansUnite = false }: {
   titre: ReactNode; valeur: SaisieValeur; modifier: (v: SaisieValeur) => void; sources: readonly SourceEconomique[]; forfait?: boolean;
+  /** Unité fixée par l'appelant (taux d'étape de demande en %) : le champ n'est pas proposé. */
+  sansUnite?: boolean;
 }) {
   return (
     <fieldset className="studio-economie-valeur">
@@ -67,10 +69,12 @@ function ChampValeur({ titre, valeur, modifier, sources, forfait = false }: {
             <span>{M.valeur}</span>
             <input inputMode="decimal" value={valeur.valeur} onChange={(e) => modifier({ ...valeur, valeur: e.target.value })} />
           </label>
-          <label>
-            <span>{forfait ? M.uniteForfait : M.unite}</span>
-            <input value={valeur.unite} spellCheck={false} onChange={(e) => modifier({ ...valeur, unite: e.target.value })} />
-          </label>
+          {!sansUnite && (
+            <label>
+              <span>{forfait ? M.uniteForfait : M.unite}</span>
+              <input value={valeur.unite} spellCheck={false} onChange={(e) => modifier({ ...valeur, unite: e.target.value })} />
+            </label>
+          )}
           {valeur.etat === "hypothese" ? (
             <label className="studio-economie-large">
               <span>{M.justification}</span>

@@ -23,3 +23,4 @@ export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio0
 export * from "./studio06-etude.js";
 export * from "./studio06-comparaison.js";
 export * from "./studio06-flux.js";
+export * from "./studio06-diagnostic.js";

@@ -32,6 +32,9 @@ const L = {
     seul: "Poste présent dans le scénario comparé seulement", hypothese: "Hypothèse", basse: "Borne basse", haute: "Borne haute",
     justifPlage: "Justification de la plage", horsBornes: "La valeur actuelle (2\u202f000) doit être comprise entre les bornes.",
     plage: /de 2.160.000 à 2.640.000 XTS/, ecartTotal: /-90.000 XTS/, note: "Plage exploratoire déclarée par l’utilisateur, pas une probabilité.",
+    justifTransformation: "Justification de la transformation", refusPeriodes: "Agrégation refusée : les indicateurs ne portent pas sur la même période.",
+    pasPrevision: "Demande potentielle (scénario), pas une prévision de ventes",
+    sansTaux: "Étape « Choix d’un logement neuf » sans taux : la chaîne s’arrête, la demande reste non évaluée.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
@@ -55,6 +58,9 @@ const L = {
     seul: "Item present in the compared scenario only", hypothese: "Assumption", basse: "Lower bound", haute: "Upper bound",
     justifPlage: "Justification of the range", horsBornes: "The current value (2,000) must lie between the bounds.",
     plage: /from 2,160,000 to 2,640,000 XTS/, ecartTotal: /-90,000 XTS/, note: "Exploratory range declared by the user, not a probability.",
+    justifTransformation: "Justification of the transformation", refusPeriodes: "Aggregation refused: the indicators do not cover the same period.",
+    pasPrevision: "Potential demand (scenario), not a sales forecast",
+    sansTaux: "Step “Choix d’un logement neuf” without a rate: the chain stops, demand stays not evaluated.",
   },
 };
 
@@ -355,6 +361,92 @@ async function verifier(page, appels, etat, langue) {
   assert.deepEqual(etat.ecrits.at(-1).scenarios[0].actualisation, { tauxPourcent: 5, justification: "Taux de recette", auteur: "compte-connecte" });
   assert.deepEqual(etat.ecrits.at(-1).conventions.pas, "annee");
 
+  // ECO-L05, onglet Données : territoires, indicateurs et agrégations déclarés (exemple fictif « Zone A / Zone B »).
+  await page.getByRole("tab", { name: T.donnees, exact: true }).click();
+  const diag = donnees.locator("[data-studio-diagnostic]");
+  const formulaire = (cible) => diag.locator(`[data-studio-diagnostic-formulaire="${cible}"]`);
+  for (const [nom, role] of [["Zone A", "zone-projet"], ["Zone B", "zone-chalandise"]]) {
+    await diag.locator("[data-studio-territoire-ajouter]").click();
+    await formulaire("territoire").locator("[data-studio-territoire-nom]").fill(nom);
+    await formulaire("territoire").locator("[data-studio-territoire-role]").selectOption(role);
+    await formulaire("territoire").locator("[data-studio-territoire-decoupage]").fill("Saisi par l’utilisateur");
+    await formulaire("territoire").locator('[data-studio-diagnostic-appliquer="territoire"]').click();
+  }
+  for (const [territoire, periode, valeur] of [["t1", "2023", "1200"], ["t2", "2024", "800"]]) {
+    await diag.locator("[data-studio-indicateur-ajouter]").click();
+    const f = formulaire("indicateur");
+    await f.locator("[data-studio-indicateur-definition]").fill("Ménages");
+    await f.locator("[data-studio-indicateur-territoire]").selectOption(territoire);
+    await f.locator("[data-studio-indicateur-periode]").fill(periode);
+    await f.locator('input[inputmode="decimal"]').fill(valeur);
+    await f.getByLabel(T.unite, { exact: true }).fill("ménages");
+    await f.getByLabel(T.justification, { exact: true }).fill("Effectif de recette");
+    await f.locator('[data-studio-diagnostic-appliquer="indicateur"]').click();
+  }
+  await diag.locator('[data-studio-indicateur="i2"]').waitFor();
+  // Périodes différentes sans transformation : l'agrégation est refusée avec son motif (ECO-A11).
+  const agreger = async (nom, transformation) => {
+    await diag.locator("[data-studio-agregation-ajouter]").click();
+    const f = formulaire("agregation");
+    await f.locator("[data-studio-agregation-nom]").fill(nom);
+    await f.locator("[data-studio-agregation-methode]").selectOption("somme");
+    await f.locator('[data-studio-agregation-indicateur="i1"]').check();
+    await f.locator('[data-studio-agregation-indicateur="i2"]').check();
+    if (transformation) {
+      await f.locator("[data-studio-agregation-transformation]").fill("Projection 2023 vers 2024");
+      await f.getByLabel(T.justifTransformation, { exact: true }).fill("Hypothèse de recette");
+    }
+    await f.locator('[data-studio-diagnostic-appliquer="agregation"]').click();
+  };
+  await agreger("Ménages, zones A et B", false);
+  await diag.locator('[data-studio-agregation="a1"][data-etat="refusee"]').waitFor();
+  await diag.getByRole("alert").filter({ hasText: T.refusPeriodes }).waitFor();
+  await capturer(page, `eco-l05-donnees-refus-${langue}-${page.viewportSize().width}`);
+  await agreger("Ménages projetés, zones A et B", true);
+  const projetee = diag.locator('[data-studio-agregation="a2"][data-etat="evaluee"] [data-studio-agregation-valeur]');
+  assert.match((await projetee.innerText()).replace(/\s/g, " "), /2.000 ménages/);
+  await donnees.locator('[data-studio-rubrique="declaree"]').first().waitFor();
+  await capturer(page, `eco-l05-donnees-diagnostic-${langue}-${page.viewportSize().width}`);
+
+  // ECO-L05, onglet Analyser : chaîne de demande du scénario A, libellé fixe, étape sans taux puis chaîne complète.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  const demande = analyser.locator("[data-studio-demande]");
+  await demande.getByText(T.pasPrevision, { exact: true }).waitFor();
+  await demande.locator("[data-studio-demande-base]").selectOption("agregation:a2");
+  const etape = async (nature, enonce, taux) => {
+    await demande.locator("[data-studio-demande-ajouter]").click();
+    const f = demande.locator("[data-studio-demande-formulaire]");
+    await f.locator("[data-studio-demande-nature]").selectOption(nature);
+    await f.locator("[data-studio-demande-enonce]").fill(enonce);
+    if (taux === null) {
+      await f.getByLabel(T.etat, { exact: true }).selectOption("manquante");
+      await f.getByLabel(T.motif, { exact: true }).fill("Pas d’enquête de recette");
+    } else {
+      await f.locator('input[inputmode="decimal"]').fill(taux);
+      await f.getByLabel(T.justification, { exact: true }).fill("Hypothèse de recette");
+    }
+    await f.locator("[data-studio-demande-appliquer]").click();
+  };
+  await etape("segment", "Ménages non propriétaires", "64");
+  await etape("comportement", "Choix d’un logement neuf", null);
+  await analyser.locator('[data-studio-demande][data-etat="non-evaluee"]').waitFor();
+  await demande.getByRole("alert").filter({ hasText: T.sansTaux }).waitFor();
+  await capturer(page, `eco-l05-analyser-incomplete-${langue}-${page.viewportSize().width}`);
+  await demande.locator('[data-studio-demande-retirer="e2"]').click();
+  await etape("besoin", "Projet de logement sous 3 ans", "15");
+  await analyser.locator('[data-studio-demande][data-etat="evaluee"]').waitFor();
+  assert.match((await demande.locator("[data-studio-demande-resultat] strong").innerText()).replace(/\s/g, " "), /^192 ménages$/);
+  await capturer(page, `eco-l05-analyser-demande-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(8), { exact: true }).waitFor();
+  const diagnosticEcrit = etat.ecrits.at(-1).diagnostic;
+  assert.deepEqual(diagnosticEcrit.territoires.map((t) => [t.id, t.role]), [["t1", "zone-projet"], ["t2", "zone-chalandise"]]);
+  assert.deepEqual(diagnosticEcrit.agregations[1].transformation, { enonce: "Projection 2023 vers 2024", justification: "Hypothèse de recette", auteur: "compte-connecte" });
+  assert.deepEqual(diagnosticEcrit.demandes, [{ id: "demande-A", scenario: "A", base: { type: "agregation", id: "a2" }, etapes: [
+    { id: "e1", nature: "segment", enonce: "Ménages non propriétaires", taux: { etat: "hypothese", valeur: 64, unite: "%", justification: "Hypothèse de recette", auteur: "compte-connecte" } },
+    { id: "e2", nature: "besoin", enonce: "Projet de logement sous 3 ans", taux: { etat: "hypothese", valeur: 15, unite: "%", justification: "Hypothèse de recette", auteur: "compte-connecte" } },
+  ] }]);
+
   // ECO-L07 : le bloc de session « Scénario local et rentabilité » a quitté la page ; aucune lecture de projet.
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
   await analyser.locator("[data-studio-flux]").waitFor();
@@ -384,7 +476,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglets Cadrer, Données, estimation, comparaison et flux vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglets Cadrer, Données, diagnostic, demande, estimation, comparaison et flux vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

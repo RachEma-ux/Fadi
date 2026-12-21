@@ -13,7 +13,7 @@ const captures = process.env.STUDIO_S02_S03_CAPTURES;
 const labels = {
   fr: {
     economie: "Analyse Économique", session: "Session temporaire : rien n’est enregistré", analyser: "Analyser", sources: "Territoire et sources",
-    sourceAbsente: "Source qualifiée absente de cette étude.", groupe: "Scénario local et rentabilité",
+    sourceAbsente: "Aucun indicateur déclaré dans le diagnostic territorial.", groupe: "Scénario local et rentabilité",
     devise: "Devise (code à trois lettres)", periode: "Période des flux et des taux", taux: "Taux d’actualisation par période (%)",
     flux: "Flux de la période", effacer: "Effacer le scénario", nonEvaluee: "Non évaluée",
     outils: "Outils d’analyse", ouvrirEconomique: "Voir dans Analyse économique",
@@ -30,7 +30,7 @@ const labels = {
   },
   en: {
     economie: "Economic Analysis", session: "Temporary session: nothing is saved", analyser: "Analyse", sources: "Territory and sources",
-    sourceAbsente: "This study has no qualified source.", groupe: "Local scenario and profitability",
+    sourceAbsente: "No indicator declared in the territorial diagnosis.", groupe: "Local scenario and profitability",
     devise: "Currency (three-letter code)", periode: "Cash-flow and rate period", taux: "Discount rate per period (%)",
     flux: "Cash flow for period", effacer: "Clear scenario", nonEvaluee: "Not evaluated",
     outils: "Analysis tools", ouvrirEconomique: "View in Economic Analysis",
@@ -146,6 +146,7 @@ async function verifierS02(page, appels, langue) {
 
   const sources = page.locator("details").filter({ has: page.getByText(L.sources, { exact: true }) });
   await ouvrirBloc(sources);
+  // ECO-L05 : sans diagnostic déclaré, la Démographie reste non évaluée avec son motif.
   await sources.getByText(L.sourceAbsente, { exact: true }).first().waitFor();
 
   // ECO-L07 : le bloc de session est remplacé par les flux de l'étude ; même cas chiffré (-100 puis 110, taux 0).

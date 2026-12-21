@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique, type ScenarioEconomique, type Sensibilite } from "@parcours/domain-model";
+import {
+  controlerDiagnostic, controlerSensibilites, diagnosticVide, lireEtudeEconomique, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique,
+  type Sensibilite,
+} from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -8,7 +11,7 @@ import {
 } from "./cadre-etude";
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
 import { sourcesOrphelines } from "./estimation";
-import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
+import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -131,6 +134,7 @@ export function useEtudeEconomique() {
   const [sources, setSources] = useState<SourceVue[]>([]);
   const [scenarios, setScenarios] = useState<ScenarioEconomique[]>([]);
   const [sensibilites, setSensibilites] = useState<Sensibilite[]>([]);
+  const [diagnostic, setDiagnostic] = useState<DiagnosticTerritorial>(diagnosticVide);
   const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
@@ -159,6 +163,7 @@ export function useEtudeEconomique() {
       setSources(lues);
       setScenarios(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
+      setDiagnostic(etude.diagnostic ?? diagnosticVide());
       setOuverte(o);
       setAvis(null);
     } catch {
@@ -174,16 +179,21 @@ export function useEtudeEconomique() {
     setSources([]);
     setScenarios([]);
     setSensibilites([]);
+    setDiagnostic(diagnosticVide());
     setOuverte(null);
     setAvis(null);
     setOccupe(false);
   }, []);
 
   const enregistrer = useCallback(async () => {
-    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites);
+    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic);
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
     if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
+    if (doc.etude.diagnostic && controlerDiagnostic(doc.etude.diagnostic, doc.etude.scenarios.map((x) => x.id), doc.etude.sources.map((x) => x.id)).length > 0) {
+      setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent });
+      return;
+    }
     controleur.current?.abort();
     const c = new AbortController();
     controleur.current = c;
@@ -203,6 +213,7 @@ export function useEtudeEconomique() {
       setSources(lues);
       setScenarios(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
+      setDiagnostic(etude.diagnostic ?? diagnosticVide());
       setAvis({ ton: "info", texte: M.enregistre });
       void charger();
     } catch (e) {
@@ -217,9 +228,9 @@ export function useEtudeEconomique() {
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
-  }, [saisie, sources, scenarios, sensibilites, ouverte, charger]);
+  }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger]);
 
-  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, sensibilites, setSensibilites, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
 }
 
 export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {

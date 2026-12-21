@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { DiagnosticTerritorial } from "@parcours/domain-model";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
 import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
 import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
-import { DonneesEtude } from "./DonneesEtude";
+import { DonneesEtude, ListeRubriques } from "./DonneesEtude";
+import { DemandeEtude } from "./DemandeEtude";
+import { sansDemandesOrphelines } from "./diagnostic";
 import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
@@ -12,25 +15,20 @@ import { EstimationEtude } from "./EstimationEtude";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
-const SOURCES = [
-  [M.demographie, M.sourceAbsente],
-  [M.demande, M.besoinAbsent],
-  [M.marche, M.sourceAbsente],
-  [M.programme, M.programmeAbsent],
-] as const;
-
-function SourcesEconomiques() {
+/**
+ * Rubriques « Territoire et sources » de l'onglet Analyser : mêmes états que l'onglet Données, la Démographie et
+ * la Demande suivant le diagnostic déclaré (ECO-L05).
+ */
+function SourcesEconomiques({ diagnostic }: { diagnostic: DiagnosticTerritorial }) {
+  const declare = diagnostic.territoires.length > 0 || diagnostic.indicateurs.length > 0;
   return (
-    <details className="studio-economie-sources" data-studio-analyse-economique-rubriques data-etat="non-qualifie">
+    <details className="studio-economie-sources" data-studio-analyse-economique-rubriques data-etat={declare ? "declare" : "non-qualifie"}>
       <summary><IconeAnalyse nom="chevron-down" taille={18} />{M.sources}</summary>
       <div className="studio-economie-sources-corps">
-        <p>{M.territoire}</p>
+        {diagnostic.territoires.length === 0 ? <p>{M.territoire}</p>
+          : <p translate="no">{diagnostic.territoires.map((t) => t.nom).join(", ")}</p>}
         <h2>{M.statutSources}</h2>
-        <dl className="studio-economie-rubriques">
-          {SOURCES.map(([libelle, motif]) => (
-            <div key={libelle}><dt>{libelle}</dt><dd><strong>{M.nonEvaluee}</strong><small>{motif}</small></dd></div>
-          ))}
-        </dl>
+        <ListeRubriques diagnostic={diagnostic} />
       </div>
     </details>
   );
@@ -49,10 +47,12 @@ export default function PageAnalyseEconomique() {
   const titre = useRef<HTMLHeadingElement>(null);
   useEffect(() => { titre.current?.focus(); }, []);
   // Un poste, un scénario ou un mode de valorisation retiré emporte la plage qui portait sur sa valeur.
-  const { scenarios, setSensibilites } = etude;
+  const { scenarios, setSensibilites, setDiagnostic } = etude;
   useEffect(() => {
     setSensibilites((c) => { const r = sansPlagesOrphelines(scenarios, c); return r.length === c.length ? c : r; });
-  }, [scenarios, setSensibilites]);
+    // ECO-L05 : la demande d'un scénario retiré disparaît avec lui.
+    setDiagnostic((d) => sansDemandesOrphelines(d, scenarios));
+  }, [scenarios, setSensibilites, setDiagnostic]);
   const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
   const devise = deviseDeclaree(conventions.devise);
   const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
@@ -99,13 +99,16 @@ export default function PageAnalyseEconomique() {
         </div>
       </div>
       <div role="tabpanel" id="studio-economie-panneau-donnees" aria-labelledby="studio-economie-onglet-donnees" hidden={onglet !== "donnees"}>
-        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"} />
+        <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"}
+          diagnostic={etude.diagnostic} modifierDiagnostic={etude.setDiagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
+        <DemandeEtude key={`demande-${version}`} diagnostic={etude.diagnostic} modifier={etude.setDiagnostic} scenarios={etude.scenarios}
+          sources={sourcesDuDocument(etude.sources)} />
         <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
           date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
           devise={devise} />
-        <SourcesEconomiques />
+        <SourcesEconomiques diagnostic={etude.diagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>
         <ComparaisonEtude key={version} scenarios={etude.scenarios}

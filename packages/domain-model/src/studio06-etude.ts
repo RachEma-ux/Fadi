@@ -13,34 +13,11 @@ export const FORMAT_RESULTAT_ECONOMIQUE = "studio06.resultat-economique/1" as co
 /** Identifiant et version de la méthode de valorisation des postes (§6.2). */
 export const METHODE_VALORISATION = { id: "studio06.valorisation-postes", version: "1" } as const;
 
-const texte = z.string().trim().min(1).max(2000);
-const identifiant = z.string().trim().min(1).max(200);
-const devise = z.string().regex(/^[A-Z]{3}$/);
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const fini = z.number().refine(Number.isFinite, "nombre fini");
+import { dateIso, devise, fini, identifiant, texte, ValeurEconomiqueSchema, SourceEconomiqueSchema, type ValeurEconomique } from "./studio06-valeur.js";
+import { controlerDiagnostic, DiagnosticTerritorialSchema, type ProblemeDiagnostic } from "./studio06-diagnostic.js";
 
-/** Référence à une source autorisée : renvoi seulement, jamais une valeur embarquée (§7). */
-export const SourceEconomiqueSchema = z.strictObject({ id: identifiant, revision: identifiant, titre: texte.optional() });
-export type SourceEconomique = z.infer<typeof SourceEconomiqueSchema>;
-
-/**
- * Les six états d'une entrée (§4.3). Une valeur numérique porte toujours son unité ; une observation
- * porte sa source ; une hypothèse sa justification ; une valeur calculée sa méthode.
- */
-export const ValeurEconomiqueSchema = z.discriminatedUnion("etat", [
-  z.strictObject({ etat: z.literal("observee"), valeur: fini, unite: identifiant, source: SourceEconomiqueSchema, periode: texte.optional() }),
-  z.strictObject({
-    etat: z.literal("hypothese"), valeur: fini, unite: identifiant, justification: texte, auteur: identifiant,
-    source: SourceEconomiqueSchema.optional(),
-  }),
-  z.strictObject({ etat: z.literal("calculee"), valeur: fini, unite: identifiant, methode: identifiant }),
-  z.strictObject({ etat: z.literal("manquante"), motif: texte }),
-  z.strictObject({ etat: z.literal("non-applicable"), motif: texte }),
-  z.strictObject({ etat: z.literal("non-accessible"), motif: texte }),
-]);
-export type ValeurEconomique = z.infer<typeof ValeurEconomiqueSchema>;
-export type EtatValeurEconomique = ValeurEconomique["etat"];
-export const ETATS_NUMERIQUES: readonly EtatValeurEconomique[] = ["observee", "hypothese", "calculee"];
+export { ETATS_NUMERIQUES, SourceEconomiqueSchema, ValeurEconomiqueSchema } from "./studio06-valeur.js";
+export type { EtatValeurEconomique, SourceEconomique, ValeurEconomique } from "./studio06-valeur.js";
 
 /** Conventions de l'étude (§6.1). Une convention non déclarée vaut `null`, jamais une valeur choisie. */
 export const ConventionsEconomiquesSchema = z.strictObject({
@@ -141,6 +118,8 @@ export const EtudeEconomiqueSchema = z.strictObject({
   scenarios: z.array(ScenarioEconomiqueSchema).max(50),
   /** Absent des études antérieures à ECO-L06 : aucune plage déclarée. */
   sensibilites: z.array(SensibiliteSchema).max(500).optional(),
+  /** Diagnostic territorial et demande potentielle (ECO-L05) ; absent des études antérieures. */
+  diagnostic: DiagnosticTerritorialSchema.optional(),
 });
 export type EtudeEconomique = z.infer<typeof EtudeEconomiqueSchema>;
 
@@ -149,7 +128,8 @@ export type ProblemeEtude =
   | { code: "scenario-en-double"; scenario: string }
   | { code: "source-en-double"; source: string }
   | { code: "poste-inconnu"; scenario: string; poste: string; reference: string }
-  | { code: "couverture-circulaire"; scenario: string; poste: string };
+  | { code: "couverture-circulaire"; scenario: string; poste: string }
+  | { code: "diagnostic"; detail: ProblemeDiagnostic };
 
 export type LectureEtude =
   | { ok: true; etude: EtudeEconomique; problemes: ProblemeEtude[] }
@@ -198,6 +178,9 @@ export function controlerEtude(etude: EtudeEconomique): ProblemeEtude[] {
       }
     }
   }
+  if (etude.diagnostic)
+    for (const detail of controlerDiagnostic(etude.diagnostic, etude.scenarios.map((s) => s.id), etude.sources.map((x) => x.id)))
+      problemes.push({ code: "diagnostic", detail });
   return problemes;
 }
 

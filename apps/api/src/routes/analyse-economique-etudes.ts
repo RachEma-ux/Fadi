@@ -49,8 +49,13 @@ export function contientProgramme(etude: EtudeEconomique): boolean {
 export function valeurHorsSources(etude: EtudeEconomique): boolean {
   const connues = new Set(etude.sources.map((s) => `${s.id}\u0000${s.revision}`));
   const hors = (v: Valeur) => "source" in v && v.source !== undefined && !connues.has(`${v.source.id}\u0000${v.source.revision}`);
-  return etude.scenarios.some((s) => s.hypotheses.some((h) => hors(h.valeur)) || s.postes.some((p) => valeursDe(p).some(hors)));
+  return etude.scenarios.some((s) => s.hypotheses.some((h) => hors(h.valeur)) || s.postes.some((p) => valeursDe(p).some(hors)))
+    || valeursDiagnostic(etude).some(hors);
 }
+
+/** Valeurs du diagnostic territorial (ECO-L05) : indicateurs et taux des étapes de demande. */
+const valeursDiagnostic = (etude: EtudeEconomique): Valeur[] =>
+  etude.diagnostic ? [...etude.diagnostic.indicateurs.map((i) => i.valeur), ...etude.diagnostic.demandes.flatMap((d) => d.etapes.map((e) => e.taux))] : [];
 
 /** L'auteur d'une hypothèse est le compte connecté, jamais une valeur reçue. */
 function avecAuteur(v: Valeur, utilisateur: string): Valeur {
@@ -68,7 +73,7 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
     // Postes, scénarios ou sources en double, renvois inconnus ou circulaires : les codes disent lequel.
     return {
       ok: false, statut: 422, code: "inconsistent_study", message: "L’étude se contredit.",
-      detail: { problemes: lu.problemes.map((p) => p.code) },
+      detail: { problemes: lu.problemes.map((p) => (p.code === "diagnostic" ? `diagnostic:${p.detail.code}` : p.code)) },
     };
   }
   if (lu.etude.rattachement.type !== "autonome") {
@@ -85,7 +90,7 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (refus.length > 0) {
     return { ok: false, statut: 422, code: "sensitivity_refused", message: "Une plage de sensibilité est refusée.", detail: { refus } };
   }
-  // Le responsable et l'auteur des hypothèses, des taux et des plages sont le compte connecté, jamais une valeur reçue.
+  // Le responsable et l'auteur des hypothèses, des taux, des plages et du diagnostic sont le compte connecté, jamais une valeur reçue.
   const scenarios = lu.etude.scenarios.map((s) => ({
     ...s,
     ...(s.actualisation ? { actualisation: { ...s.actualisation, auteur: utilisateur } } : {}),
@@ -98,7 +103,17 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
     })),
   }));
   const sensibilites = lu.etude.sensibilites?.map((p) => ({ ...p, auteur: utilisateur }));
-  return { ok: true, etude: { ...lu.etude, responsable: utilisateur, scenarios, ...(sensibilites ? { sensibilites } : {}) } };
+  const d = lu.etude.diagnostic;
+  const diagnostic = d && {
+    ...d,
+    indicateurs: d.indicateurs.map((i) => ({ ...i, valeur: avecAuteur(i.valeur, utilisateur) })),
+    agregations: d.agregations.map((a) => (a.transformation ? { ...a, transformation: { ...a.transformation, auteur: utilisateur } } : a)),
+    demandes: d.demandes.map((dem) => ({ ...dem, etapes: dem.etapes.map((e) => ({ ...e, taux: avecAuteur(e.taux, utilisateur) })) })),
+  };
+  return {
+    ok: true,
+    etude: { ...lu.etude, responsable: utilisateur, scenarios, ...(sensibilites ? { sensibilites } : {}), ...(diagnostic ? { diagnostic } : {}) },
+  };
 }
 
 function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {

@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05
+
+Branche `claude/project-thread-3as8t1`. ECO-L05 livré (diagnostic territorial et demande potentielle, sans migration). Reste : ECO-L04 et ECO-L08 après fusion de la voie D (contrats K2 et K5), puis ECO-L09 (recette transversale). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
 ## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07
 
 Branche `claude/project-thread-3as8t1`. ECO-L07 livré (échéancier des postes, flux par période et VAN / TRI enregistrés ; bloc de session retiré de la page Studio 06, conservé pour S03). Prochains lots : ECO-L05 (diagnostic et demande, éventuellement confié à un agent externe), ECO-L04 et ECO-L08 après fusion de la voie D, ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

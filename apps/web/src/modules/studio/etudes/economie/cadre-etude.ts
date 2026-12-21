@@ -4,7 +4,7 @@
  */
 import {
   FORMAT_ETUDE_ECONOMIQUE, conventionsManquantes, lireEtudeEconomique,
-  type ConventionsEconomiques, type EtudeEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
+  type ConventionsEconomiques, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique, type Sensibilite, type SourceEconomique,
 } from "@parcours/domain-model";
 import { MESSAGES_CADRE as M } from "./messages";
 
@@ -68,7 +68,7 @@ export type DocumentCadre = { ok: true; etude: EtudeEconomique } | { ok: false; 
  */
 export function documentDeSaisie(
   s: SaisieCadre, langue: LangueDate = "fr", sources: readonly SourceEconomique[] = [], scenarios: readonly ScenarioEconomique[] = [],
-  sensibilites: readonly Sensibilite[] = [],
+  sensibilites: readonly Sensibilite[] = [], diagnostic: DiagnosticTerritorial | null = null,
 ): DocumentCadre {
   if (!s.question.trim() || !s.perimetre.trim()) return { ok: false, motif: M.motifCadre };
   if (dateIso(s.dateReference, langue) === undefined) return { ok: false, motif: M.motifDate };
@@ -81,6 +81,8 @@ export function documentDeSaisie(
     format: FORMAT_ETUDE_ECONOMIQUE, question: s.question.trim(), responsable: "compte-connecte", perimetre: s.perimetre.trim(),
     usage: ouNull(s.usage), rattachement: { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
     ...(sensibilites.length ? { sensibilites: [...sensibilites] } : {}),
+    // ECO-L05 : un diagnostic vide n'est pas écrit (les études antérieures n'en ont pas).
+    ...(diagnostic && Object.values(diagnostic).some((l) => l.length > 0) ? { diagnostic } : {}),
   });
   return lu.ok ? { ok: true, etude: lu.etude } : { ok: false, motif: M.motifInvalide };
 }
