@@ -22,7 +22,8 @@ export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}:
   const {timeline} = narration;
   const id = useId();
   const [position, placer] = useState<number | null>(auDebut ? 0 : null);
-  const [lecture, jouer] = useState(false);
+  const [depart, jouer] = useState<number | null>(null);
+  const lecture = depart !== null;
   const p = position ?? 0;
   const etat = useMemo(() => etatTimeline(timeline, p), [timeline, p]);
   const dureeMs = timeline.etapes.length * DUREE_CHAPITRE_MS;
@@ -30,22 +31,22 @@ export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}:
     appliquer(position !== null && etat.etat === "presente" ? etat : null);
   }, [appliquer, etat, position, narration, reduit]);
   useEffect(() => {
-    if (!lecture) return;
-    if (reduit) { placer(1); jouer(false); return; }
-    let avant = performance.now();
+    if (depart === null) return;
+    if (reduit) { placer(1); jouer(null); return; }
+    // Une seule origine par lecture ou reprise, même si des images sont sautées.
+    const origine = performance.now();
     let image: number;
-    function avancer(t: number) {
-      const delta = t - avant;
-      avant = t;
-      placer(v => avancerTimeline(v ?? 0, 1, delta, { dureeMs, mouvementReduit: false }));
-      image = requestAnimationFrame(avancer);
-    }
+    const avancer = (t: number) => {
+      const progression = avancerTimeline(depart, 1, t - origine, { dureeMs, mouvementReduit: false });
+      placer(progression);
+      if (progression === 1) jouer(null);
+      else image = requestAnimationFrame(avancer);
+    };
     image = requestAnimationFrame(avancer);
     return () => cancelAnimationFrame(image);
-  }, [lecture, reduit, dureeMs]);
-  useEffect(() => { if (position === 1) jouer(false); }, [position]);
+  }, [depart, reduit, dureeMs]);
   if (etat.etat !== "presente") return null;
-  const aller = (v: number | null) => { jouer(false); placer(v); };
+  const aller = (v: number | null) => { jouer(null); placer(v); };
   const avant = chapitreVoisin(timeline, p, "precedent");
   const apres = chapitreVoisin(timeline, p, "suivant");
   const visibles = calques.filter(c => position === null || etat.couches.includes(c.coucheId));
@@ -60,8 +61,10 @@ export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}:
         <button type="button" aria-label="Précédent" disabled={avant === null} onClick={() => aller(avant)}>{icone(precedent)}</button>
         <button type="button" data-gd-lecture onClick={() => {
           if (reduit) { aller(1); return; }
-          if (!lecture && (position === null || p === 1)) placer(0);
-          jouer(!lecture);
+          if (lecture) { jouer(null); return; }
+          const debutLecture = p === 1 ? 0 : p;
+          placer(debutLecture);
+          jouer(debutLecture);
         }}>{icone(lecture ? pause : lire)}<span>{lecture ? "Mettre en pause" : "Lire"}</span></button>
         <button type="button" aria-label="Suivant" disabled={apres === null} onClick={() => aller(apres)}>{icone(suivant)}</button>
       </div>

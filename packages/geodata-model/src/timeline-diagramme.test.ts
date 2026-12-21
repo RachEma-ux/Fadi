@@ -225,4 +225,20 @@ describe("GDE-L10-R · frontières de lecture", () => {
     expect(etatTimeline(t,p)).toMatchObject({chapitre:"crue",fraction:0,instantMs:1000,couches:["sol","eau"]});
     expect(chapitreVoisin(t,p,"precedent")).toBe(0);
   });
+  it.each([100, 50])("atteint les deux transitions de T06 par pas de %i ms", dt => {
+    const couches = ["sol", "eau", "volumes"];
+    const t = { etat: "presente", etapes: TROIS.map((e, i) => ({ ...e, couches: couches.slice(0, i + 1) })) } as const;
+    let p = 0;
+    for (let ms = dt; ms <= 9000; ms += dt) {
+      p = avancerTimeline(p, 1, dt, { dureeMs: 9000, mouvementReduit: false });
+      if (ms === 3000 || ms === 6000) {
+        const index = ms / 3000;
+        expect(etatTimeline(t, p)).toMatchObject({
+          index, fraction: 0, instantMs: TROIS[index]!.instantMs, couches: couches.slice(0, index + 1),
+        });
+        expect(chapitreVoisin(t, p, "precedent")).toBe((index - 1) / 3);
+      }
+    }
+    expect(p).toBe(1);
+  });
 });

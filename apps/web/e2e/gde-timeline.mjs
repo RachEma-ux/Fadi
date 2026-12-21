@@ -75,13 +75,14 @@ const recette = await createServer({
   server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/gde-axonometrie-hote.tsx"] },
 });
 let navigateur;
+const echecs = [];
 try {
   await recette.listen();
   const origine = recette.resolvedUrls.local[0];
   navigateur = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
-  for (const [langue, width, reducedMotion] of [["fr", 1280, "no-preference"], ["en", 390, "reduce"]]) {
+  for (const [langue, width, reducedMotion] of [["fr", 1280, "no-preference"], ["en", 390, "no-preference"], ["en", 390, "reduce"]]) {
     const page = await navigateur.newPage({ viewport: { width, height: 900 }, reducedMotion, hasTouch: width === 390 });
     try {
       const erreurs = [], mutations = [], lectures = [];
@@ -166,6 +167,52 @@ try {
       const reseau = [];
       const compter = r => reseau.push(r.url());
       page.on("request", compter);
+      if (reducedMotion === "no-preference") {
+        // L’horloge Playwright reste arrêtée. Livrer les rappels par lots
+        // jusqu’à chaque frontière pour ne pas dépendre de la vitesse du GPU.
+        await page.evaluate(() => {
+          const raf = window.requestAnimationFrame, annuler = window.cancelAnimationFrame;
+          const file = new Map();
+          let id = -1, temps = performance.now();
+          window.requestAnimationFrame = rappel => { file.set(--id, rappel); return id; };
+          window.cancelAnimationFrame = cle => { if (!file.delete(cle)) annuler.call(window, cle); };
+          window.cadence = {
+            avancer(pas) {
+              for (let ecoule = 0; ecoule < 3000; ecoule += pas) {
+                temps += pas;
+                const image = Array.from(file.values());
+                file.clear();
+                for (const rappel of image) rappel(temps);
+              }
+            },
+            reinitialiser() { temps = performance.now(); },
+            restaurer() {
+              window.requestAnimationFrame = raf;
+              window.cancelAnimationFrame = annuler;
+              for (const rappel of file.values()) requestAnimationFrame(rappel);
+            },
+          };
+        });
+        for (const pas of [100, 50]) {
+          await curseur.press("Home");
+          await page.evaluate(() => window.cadence.reinitialiser());
+          await lecture.press("Space");
+          for (const index of [1, 2]) {
+            await page.evaluate(dt => window.cadence.avancer(dt), pas);
+            const instant = index === 1 ? "1000" : "61000";
+            await page.waitForFunction(ms => document.querySelector(".gd-instant strong").textContent.replace(/[^0-9]/g,"") === ms,
+              instant, { polling: 20, timeout: 3000 });
+            const actif = await chapitre.evaluateAll(elements => elements.findIndex(b => b.getAttribute("aria-pressed") === "true"));
+            const visibles = await recit.locator(".gd-chapitres ~ div[translate=no]").allTextContents();
+            console.log("Cadence", langue, width, pas, index * 3000, actif + 1, visibles);
+            assert.equal(actif, index);
+            assert.deepEqual(visibles, ids.slice(0, index + 1));
+          }
+          await lecture.press("Space");
+        }
+        await page.evaluate(() => window.cadence.restaurer());
+        await curseur.press("Home");
+      }
       const jouer = async () => {
         await lecture.press("Space");
         const etapes = [];
@@ -175,7 +222,7 @@ try {
           etapes.push({ p: Number(await curseur.inputValue()), matrice: await image() });
         }
         assert.equal(etapes[2].p,1);
-        if (francais) {
+        if (reducedMotion === "no-preference") {
           assert.ok(etapes[0].p > 0 && etapes[0].p < 1/3);
           assert.ok(etapes[1].p > 1/3 && etapes[1].p < 2/3);
           assert.notDeepEqual(etapes[0].matrice[0],etapes[1].matrice[0]);
@@ -222,7 +269,7 @@ try {
       await page.clock.runFor(320);
       await lecture.press("Space");
       await page.clock.runFor(160);
-      if (francais) {
+      if (reducedMotion === "no-preference") {
         await lecture.press("Space");
         await page.clock.runFor(64);
         const arret = await curseur.inputValue();
@@ -257,8 +304,9 @@ try {
       }
       assert.deepEqual(erreurs,[]);
       console.log("T06",langue,width,reducedMotion,"deux lectures identiques, requêtes",reseau.length);
-    } finally { await page.close(); }
+    } catch (erreur) { echecs.push(erreur); } finally { await page.close(); }
   }
+  if (echecs.length) throw new AggregateError(echecs, "T06");
 } finally {
   await navigateur?.close();
   await recette.close();

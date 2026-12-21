@@ -152,9 +152,14 @@ export function avancerTimeline(courante: number, cible: number, dtMs: number,
   if (!(dtMs > 0) || !Number.isFinite(dtMs) || !(options.dureeMs > 0) || !Number.isFinite(options.dureeMs)) {
     return de;
   }
-  const pas = dtMs / options.dureeMs;
-  const ecart = vers - de;
-  return Math.abs(ecart) <= pas ? vers : de + Math.sign(ecart) * pas;
+  // Conserver les pas entiers en millisecondes. La conversion depuis une
+  // progression normalisée peut décaler un instant entier d’un ulp.
+  const ms = de * options.dureeMs;
+  const entier = Math.round(ms);
+  const origine = Math.abs(ms - entier) <= Number.EPSILON * ms ? entier : ms;
+  if (de === vers) return vers;
+  const suivant = (origine + Math.sign(vers - de) * dtMs) / options.dureeMs;
+  return vers > de ? Math.min(vers, suivant) : Math.max(vers, suivant);
 }
 
 /** Nouvel état de rendu dont seul `instantMs` change ; timeline absente → null. */
