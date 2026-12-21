@@ -1,0 +1,26 @@
+.analyse-sites .as-projet {
+  display: grid;
+  grid-template-columns: 35% 65%;
+  border: 1px solid #41413b;
+  background: #1b1b1a;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.as-projet > div { padding: 28px; min-width: 0 }
+.as-projet-info { background: #20211f; border-right: 1px solid #41413b }
+.as-projet-info small { display: block; border-top: 1px solid #40413b; padding-top: 18px; color: #aebfb8; text-transform: uppercase; letter-spacing: 1px }
+.as-projet h3, .as-projet-actions, .as-projet button, .as-projet-avis { display: flex; align-items: center; gap: 10px }
+.as-projet h3 { margin: 0 0 12px }
+.as-projet svg { flex-shrink: 0 }
+.as-projet-info svg { color: var(--acc) }
+.as-projet select { width: 100%; margin-top: 8px; min-height: 44px }
+.as-projet-avis { align-items: start; background: #30291f; color: #ffe2c0; padding: 13px 16px; border-left: 3px solid var(--acc) }
+.as-projet-avis[data-lie=true] { background: #1d302b; border-color: #89c8b1; color: #a6e2cc }
+.as-projet-actions { flex-wrap: wrap; justify-content: end; margin-top: 20px }
+.as-projet-actions button { min-height: 46px; justify-content: center }
+@media (max-width: 700px) {
+  .analyse-sites .as-projet { display: block }
+  .as-projet > div { padding: 16px }
+  .as-projet-info { border: 0; border-bottom: 1px solid #41413b }
+  .as-projet-actions { flex-direction: column-reverse; align-items: stretch }
+}

@@ -17504,5 +17504,19 @@
 "La sélection n’a pas été enregistrée. Réessayez.": "The selection was not saved. Try again.",
 "Seules les données retenues consultables sont présentées.": "Only selected data that can be consulted is presented.",
 "Les données retenues sont affichées sur la carte de Source.": "The selected data is shown on the Source map.",
-"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version."
+"La carte affiche déjà cette donnée masquée ou dans une autre version.": "The map already shows this data hidden or in another version.",
+"Autorisation non évaluée. Droit d’écriture absent ou non vérifiable. Aucun rattachement effectué.": "Permission not assessed. Write access is missing or cannot be verified. No project was linked.",
+"Autorisation non évaluée. Accès à l’étude ou au projet indisponible.": "Permission not assessed. Study or project access is unavailable.",
+"Le rattachement ou la révision a changé. Rouvrez l’étude.": "The link or revision has changed. Reopen the study.",
+"Le projet est verrouillé. Rattachement impossible.": "The project is locked. Cannot link the study.",
+"Rattachement non vérifié. Rouvrez l’étude.": "Link not verified. Reopen the study.",
+"Étude ouverte": "Open study",
+"Aucun projet lié": "No linked project",
+"Projet lié": "Linked project",
+"Rattacher cette étude": "Link this study",
+"Le rattachement ne partage pas votre étude et ne modifie pas les droits du projet.": "Linking does not share your study or change project permissions.",
+"Étude rattachée à": "Study linked to",
+"Vous allez rattacher cette étude au projet": "You are about to link this study to",
+"Annuler le rattachement": "Cancel",
+"Confirmer le rattachement": "Confirm link"
 }

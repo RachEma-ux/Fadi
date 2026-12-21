@@ -2167,6 +2167,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio05-analyse-sites.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 05 — rattachement explicite au projet (apps/web/e2e/studio05-rattachement.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/studio05-rattachement node apps/web/e2e/studio05-rattachement.mjs 2>&1 | tee -a e2e.log
       - name: Recette Studio 05 « Terrain et contexte » (ASP-L04a / J1) — lectures Sites, Zones et MNT, profil avec version, datum et lacunes, observations datées (apps/web/e2e/studio05-terrain.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

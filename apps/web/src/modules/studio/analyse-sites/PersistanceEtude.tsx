@@ -1,3 +1,4 @@
+import { ProjetEtude } from "./ProjetEtude";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   RevisionEtudeSchema,
@@ -412,6 +413,17 @@ export function PersistanceEtude({
             <p role="status">{statut}</p>
           </div>
         </fieldset>
+        {visible && ouvert && etude && !occupe && !apercu && !conflit && !etude.historique
+          && instantane === empreinteBrouillon && selection === etude.id && revisionMax === etude.revision && (
+          <ProjetEtude key={etude.id + "/" + etude.revision} chemin={cheminEtude(etude.id)}
+            revision={etude.revision} nom={etude.configuration.cadre.nom || M.sansTitre}
+            fermer={() => {
+              if (panneau.current) {
+                panneau.current.open = false;
+                panneau.current.querySelector("summary")?.focus();
+              }
+            }} />
+        )}
       </details>
     </section>
   );

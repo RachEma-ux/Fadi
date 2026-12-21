@@ -15,6 +15,7 @@ import { erreur, introuvable, requete, transaction, type Executeur } from "../li
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { projetEtude } from "./analyse-sites-projet.js";
 
 export const studio05Router = Router();
 studio05Router.use((_req, res, next) => {
@@ -22,6 +23,7 @@ studio05Router.use((_req, res, next) => {
   next();
 });
 studio05Router.use(requireAuth);
+studio05Router.use(projetEtude);
 
 const configuration = z.custom<ConfigurationStudio05>(value => {
   try {

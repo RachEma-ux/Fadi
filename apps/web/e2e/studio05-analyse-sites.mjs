@@ -233,6 +233,11 @@ try {
       const req = r.request();
       const path = new URL(req.url()).pathname;
       const method = req.method();
+      if (method === "GET" && path.endsWith("/project")) {
+        const etude = path.split("/").at(-2);
+        const revision = etude === id ? tete : etude === idLiee ? versionsLiees.size : 1;
+        return r.fulfill({ json: { revision, project: null, choices: [] } });
+      }
       if (method === "GET" && path === racineEtudes) {
         const studies = tete === 0 ? [] : [{ id, revision: tete, nom: versions.get(tete).configuration.cadre.nom }];
         if (versionsLiees.size) {
@@ -762,6 +767,9 @@ try {
     });
     await referencesPage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
       const req = r.request(), path = new URL(req.url()).pathname;
+      if (req.method() === "GET" && path === etude + "/project") {
+        return r.fulfill({ json: { revision: tete, project: null, choices: [] } });
+      }
       if (req.method() === "GET" && path === etudes) {
         return r.fulfill({ json: { studies: [{ id, revision: tete, nom: revisions.get(tete).configuration.cadre.nom }] } });
       }
@@ -1049,6 +1057,9 @@ try {
 
     await contextePage.route(url => url.pathname === etudes || url.pathname.startsWith(etudes + "/"), async r => {
       const req = r.request(), path = new URL(req.url()).pathname;
+      if (req.method() === "GET" && path === chemin + "/project") {
+        return r.fulfill({ json: { revision: revisionCourante, project: null, choices: [] } });
+      }
       if (req.method() === "GET" && path === etudes) {
         const resultat = revisions.get(revisionCourante);
         return r.fulfill({ json: { studies: resultat ? [{
