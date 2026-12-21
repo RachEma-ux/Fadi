@@ -1,3 +1,10 @@
+export const motifsModeTroisD = {
+  lectureEnCours: "Vérification des données retenues pour la 3D.",
+  lectureImpossible: "Impossible de vérifier les données retenues pour la 3D.",
+  aucuneRetenueConsultable: "Aucune donnée retenue consultable pour la 3D.",
+  surfaceNonQualifiee: "Aucune surface numérique qualifiée pour les données retenues.",
+} as const;
+
 export const qualification = {
   titre: "Qualification des fournisseurs et des données",
   chargement: "Chargement des résultats",

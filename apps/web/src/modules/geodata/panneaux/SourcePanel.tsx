@@ -153,7 +153,13 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
   // Bloc 4 : un seul mode actif, et seulement s'il reste disponible pour les retenues relues.
   // Sélection mixte : les retenues que la carte ne rendra pas sont signalées, jamais omises en silence.
   const omisesCarte = refsCouches.length - couchesRetenuesRenduesCarte(couchesNatives ?? [], refsCouches, couchesRetenuesRelues).length;
-  const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives);
+  const modesExistants = modesPresentationSource(refsCouches, couchesRetenuesRelues, carteDisponible, couchesNatives, {
+    etatSelection: selection.lecture.etat,
+    revisionSelection,
+    revisionRelue: relues.revision,
+    ecriture: selection.ecriture,
+    echecCatalogue: relectureEchouee,
+  });
   const couchesConsultables = useMemo(() => couchesRetenuesPourPresentation(refsCouches, couchesRetenuesRelues, "tableau"),
     [refsCouches, couchesRetenuesRelues]);
   const lecturesNatives = useLecturesModesSource(couchesConsultables, zone?.code ?? null, zone?.rang ?? null, zone?.pays ?? null, signalerRetraitCouche);
