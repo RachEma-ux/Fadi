@@ -146,6 +146,8 @@ export interface MoteurCarte {
    * composition (jamais enregistré), masqué à l'export comme le contour territorial.
    */
   afficherSite(site: { lon: number; lat: number; rayonM: number } | null): void;
+  /** Aperçu de mesure ponctuelle : jamais sauvegardé, ni diffusé avec une carte exportée. */
+  afficherTampon?(anneau: readonly (readonly [number, number])[] | null): void;
   /**
    * Site de projet privé (SU-3) : contour (GeoJSON WGS 84, repère geographic) et cercles des périmètres définis ; calque
    * hors composition (jamais enregistré), masqué à l'export et à l'impression ; null : retiré.

@@ -3,11 +3,11 @@
 | Champ | Valeur |
 |---|---|
 | Lots | SRC-2a + SRC-2b + SRC-2c (PR-S3) |
-| Auteur (seul auteur de la branche) | Dot |
-| Branche | `claude/project-thread-38ykf3-src-2abc` (créée depuis `origin/main` à jour) |
-| Intégration / push | Fil intégrateur (patchs de Dot) ; push et PR au signal de la veille ; une PR à la fois sur les fichiers chauds |
+| Auteur (seul auteur de la branche) | Codex C, [réaffectation du 19 décembre](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7870035081) |
+| Branche | `codex/src-2abc-qualification` (créée depuis `origin/main` à jour) |
+| Intégration / push | Publication au signal de Claude dans #692, créneau exclusif sur les fichiers partagés |
 | Revue croisée | Codex A (lecture seule, rapport dans #692) |
-| Échéances proposées | plan à la fusion de PR-S2 · patch +1 jour |
+| Échéances proposées | Plan le 19 décembre, livraison proposée sous un jour après visa, fusion de PR-S2 et ouverture du créneau partagé |
 | Références | `analyses/concepts/Fadi-Concept-Source-Regroupement-Exploration-Navigation-Presentation-V4.2.md` ; `analyses/concepts/Fadi-Mission-Design-Source-Plan-Implementation-V1.md` (§3, ligne de chaque lot) |
 
 ## But
@@ -28,13 +28,13 @@ PR-S2 fusionnée.
 
 ## Preuves attendues
 
-Nature et preuve séparées ; huit droits en pastilles ; ordre du registre avec sa mention ; Aperçu et Qualité « non évalué » sans donnée publiée ; captures FR/EN. Toujours : `npm run typecheck`, `npm test` (suites refusées par DB-3 déclarées), `npm run build`, `node scripts/check-module-deps.mjs`, `independance.test.ts`, liste des fichiers modifiés comparée au périmètre gelé par SRC-0a, contrôle non joué déclaré, trailer `Fil: <titre du fil>`.
+Nature et preuve séparées ; huit droits en pastilles ; ordre du registre avec sa mention ; Aperçu et Qualité « non évalué » sans donnée publiée ; captures FR/EN. Toujours : `npm run typecheck`, `npm test` (suites refusées par DB-3 déclarées), `npm run build`, `node scripts/check-module-deps.mjs`, `independance.test.ts`, liste des fichiers modifiés comparée au périmètre gelé par SRC-0a, contrôle non joué déclaré, trailer `Fil: Codex Voie C`.
 
 ## Marche à suivre
 
-1. Créer la branche `claude/project-thread-38ykf3-src-2abc` depuis `origin/main`.
+1. Créer la branche `codex/src-2abc-qualification` depuis `origin/main`.
 2. **Premier commit** : ce fichier de mission (`analyses/missions/SRC-2abc-mission.md`) et le plan d'exécution de la branche `analyses/missions/SRC-2abc-plan-execution.md` (étapes, fichiers touchés, tests, risques, échéances) — **avant tout code**.
-3. Poster le plan dans #692 (`Dot · PLAN SRC-2abc`) et attendre le visa du coordinateur.
+3. Poster le plan dans #692 (`[CODEX C → CLAUDE] PLAN`) et attendre le visa du coordinateur.
 4. Un commit par sous-lot ; tests verts ; rebase sur `origin/main` ; annoncer `[PR PRÊTE]` (Codex) ou livrer le patch (Dot) ; la veille ouvre la file.
 
 ## Mise à jour 7 h 20 : référence d'acceptation

@@ -9,8 +9,10 @@
  * `baliserOccurrences`, `redimensionner`) : elles passent par le chantier `Travail`, donc par un pas d'annulation.
  */
 import type { Reserve } from "./reserves.js";
+import type { ParcoursVisite } from "./parcours-visite.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { ProfilMurSousToiture } from "./murs-sous-toiture.js";
 import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
@@ -486,6 +488,8 @@ export interface Mur {
   readonly couches?: readonly CoucheMur[];
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Type de mur (`annotations.typesMurs`) dont le mur reprend les couches. */
   readonly type?: Id;
+  /** Sous-face maîtresse du pignon, enregistrée pour toute régénération native des couches et des baies. */
+  readonly profilToiture?: ProfilMurSousToiture;
 }
 
 /**
@@ -541,6 +545,8 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F08.8 : projection d’un caisson vivant, sans changer les scènes de la Planche. */
+  readonly atelierBois?: import("./atelier-bois-projection.js").FenetreAtelierBois;
   /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
   readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
   readonly facade?: import("./facades-communes.js").FacadePlacee;
@@ -758,6 +764,8 @@ export interface Annotations {
   readonly enveloppe?: ReglagesEnveloppe;
   /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
   readonly planDeVol?: PlanDeVol;
+  /** (A16b) Parcours privé et ordonné de la visite, au sein de la Planche. */
+  readonly parcoursVisite?: ParcoursVisite;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
@@ -765,6 +773,7 @@ export interface Annotations {
   /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
   readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
   readonly fluides?: import("./fluides.js").Fluides;
+  readonly classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -816,10 +825,12 @@ export interface AnnotationsMutables {
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
+  parcoursVisite?: ParcoursVisite;
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
   zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
   fluides?: import("./fluides.js").Fluides;
+  classementMetre?: import("./metre-classe.js").ClassementMetre;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

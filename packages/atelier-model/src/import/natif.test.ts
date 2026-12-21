@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyseModel } from "@parcours/domain-model";
+import { exporterIfc } from "../echanges/ifc.js";
+import { empreinteDe } from "../documents/empreinte.js";
 import { objetsDeClasse, ouverturesDuMur } from "../modele.js";
 import { projeterPourAnalyse } from "../projection/analyse.js";
 import { quantites } from "../quantites.js";
@@ -156,4 +158,19 @@ describe("importeur P.118 (section 6, R7 : rien d'omis, aucun arrondi)", () => {
     }
     expect(type.floors.map((f) => [f.id, f.gross, f.slabNet, f.columns, f.stairs, f.count])).toEqual(natif.floors.map((f) => [f.id, f.gross, f.slabNet, f.columns, f.stairs, f.count]));
   });
+});
+
+it("Q06 · P.118 : les 13 zones ne constituent pas un noyau déclaré", () => {
+  const source = empreinteDe(JEU);
+  const { modele } = importerModeleNatif(JEU);
+  const avant = empreinteDe(modele);
+  expect(objetsDeClasse(modele, "zone")).toHaveLength(13);
+  expect(objetsDeClasse(modele, "noyau:ascenseur")).toHaveLength(0);
+  const { contenu, rapport } = exporterIfc(modele, {
+    projet: { id: "temoin", code: "Q06", nom: "Témoin" }, revision: 1, horodatage: "2026-12-20T00:00:00Z",
+  });
+  expect(rapport.noyaux).toEqual({ etat: "non-evalue", motif: "aucun-noyau-natif", declares: 0, qualifies: 0, details: [] });
+  expect(contenu).not.toContain("=IFCRELASSIGNSTOPRODUCT(");
+  expect(empreinteDe(modele)).toBe(avant);
+  expect(empreinteDe(JEU)).toBe(source);
 });

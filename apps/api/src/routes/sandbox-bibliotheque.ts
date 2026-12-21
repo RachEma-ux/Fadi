@@ -21,6 +21,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import { lireBibliotheque } from "../lib/sandbox-bibliotheque.js";
 import { lireBibliothequeMatieres, lireImageTexture } from "../lib/sandbox-bibliotheque-matieres.js";
 import { lireNuanciers } from "../lib/sandbox-nuanciers.js";
+import { lireBibliothequeBois } from "../lib/sandbox-catalogue-bois.js";
 
 export const sandboxBibliothequeRouter = Router();
 sandboxBibliothequeRouter.use(requireAuth);
@@ -46,4 +47,9 @@ sandboxBibliothequeRouter.get("/textures/:empreinte", async (req, res) => {
   res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.type(image.type).send(image.contenu);
+});
+
+sandboxBibliothequeRouter.get("/bois", async (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(await lireBibliothequeBois());
 });

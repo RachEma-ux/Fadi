@@ -10,6 +10,8 @@ import { modeleVide } from "../modele.js";
 import { aireNette } from "../geometrie.js";
 import { pt, TOLERANCE_AIRE_ABS, TOLERANCE_AIRE_REL, type Point2, type SommetParcelle } from "../unites.js";
 
+import { evaluerMursNatifs, lireLignesMursEtBaies, PREUVE_MUR_Q02, signatureMurQ02 } from "./qualification-murs.js";
+
 type Brut = Record<string, unknown>;
 type Paire = [number, number];
 
@@ -76,6 +78,7 @@ function restes(brut: Brut, consommes: readonly string[]): Record<string, Propri
 export function importerModeleNatif(jeu: JeuNatif): { modele: ModeleAtelier; rapport: RapportImport } {
   const nativeId = jeu.nativeId ?? jeu.registry?.id ?? "natif";
   const d = jeu.domains;
+  const lignesQualificationSource = lireLignesMursEtBaies(d);
   const levelsBrut = Array.isArray(d.levels) ? (d.levels as Brut[]) : [];
   const floor = (typeof d.floorDesign === "object" && d.floorDesign ? d.floorDesign : {}) as Brut;
   const floorLevels = (typeof floor["levels"] === "object" && floor["levels"] ? floor["levels"] : {}) as Record<string, Brut>;
@@ -454,6 +457,20 @@ export function importerModeleNatif(jeu: JeuNatif): { modele: ModeleAtelier; rap
   );
 
   const resultat: ModeleAtelier = { ...modele, niveaux, objets, relations, definitions, calques, problemes: Object.fromEntries(problemes.map((p) => [p.id, p])) };
+  // Avant de perdre les tableaux source, croiser les valeurs brutes et l'occurrence
+  // effectivement conservée. Ne pas réattester une géométrie issue d'un repli.
+  const altitudes = new Map<string, number | null>();
+  for (const l of levelsBrut) {
+    const id = chaine(l["id"]);
+    if (id) altitudes.set(id, altitudes.has(id) ? null : nombre(l["elevation"]));
+  }
+  const preuves = evaluerMursNatifs(lignesQualificationSource, resultat);
+  for (const mur of preuves.geometries.values()) {
+    const niveauId = mur.niveauId;
+    if (!niveauId || altitudes.get(niveauId) !== niveaux[niveauId]?.elevation) continue;
+    if (mur.definitionId !== "mur" && mur.definitionId !== "cloison") continue;
+    mur.proprietes[PREUVE_MUR_Q02] = importee(signatureMurQ02(mur, resultat));
+  }
   return { modele: resultat, rapport: { nativeId, lignes, problemes, rolesInconnus: [...rolesInconnus], calquesCrees } };
 }
 

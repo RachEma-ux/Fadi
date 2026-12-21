@@ -1,0 +1,32 @@
+.planche-metre-classe { display: grid; gap: .65rem; min-width: 0; }
+.planche-metre-classe button, .planche-metre-classe select, .planche-metre-classe-editeur button,
+.planche-metre-classe-editeur input:not([type=checkbox]), .planche-metre-classe-editeur select { min-height: 44px; }
+.planche-metre-classe button:focus-visible, .planche-metre-classe-editeur :is(input,select,button):focus-visible {
+  outline: 2px solid currentColor; outline-offset: 2px;
+}
+.planche-metre-classe-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem; }
+.planche-metre-classe-lot { border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 21%, transparent); border-radius: .5rem; padding: .5rem; }
+.planche-metre-classe-lot h3, .planche-metre-classe-editeur h3 { margin-block: 0 .45rem; font-size: 1em; }
+.planche-metre-classe-lot ul, .planche-metre-classe-editeur ul { margin: 0 0 .45rem; padding-inline-start: 1.1rem; }
+.planche-metre-classe-ligne { display: flex; justify-content: space-between; text-align: start; gap: .5rem; width: 100%; }
+.planche-metre-classe-ligne small { display: block; }
+.planche-metre-classe [aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -2px; }
+.planche-metre-classe-ligne span { overflow-wrap: anywhere; }
+.planche-metre-classe-editeur {
+  color: #183d32; background: #fbfcfa; border: 1px solid #dce5df; border-radius: .75rem;
+  width: min(30rem, calc(100vw - 1.2rem)); max-height: min(85vh, 46rem); overflow: auto;
+}
+.planche-metre-classe-editeur::backdrop { background: #102b2480; }
+.planche-metre-classe-editeur header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.planche-metre-classe-editeur form { display: grid; gap: .5rem; }
+.planche-metre-classe-editeur label { display: grid; gap: .2rem; }
+.planche-metre-classe-editeur input, .planche-metre-classe-editeur select { max-width: 100%; }
+@media (max-width: 600px) {
+  .planche-metre-classe-ligne { display: grid; gap: .25rem; }
+  .planche-metre-classe-ligne span { display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; }
+}
+
+.planche-metre-classe-puce { display: inline-block; width: .7em; height: .7em; margin-inline-end: .3em; border: 1px solid currentColor; }
+.planche-metre-classe-apercu-liste { max-height: 11rem; overflow: auto; }
+
+.planche-metre-classe-motif { display: block; }
