@@ -6,21 +6,31 @@ Mis à jour : 2026-12-21 (UTC).
 ## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
 
 - **Intégré sur la pile GDE, non fusionné.** Suite DB-3 `geodata-gde-gabarits-postgis` (T07, R3, `preuves()`, topographie et COG avec les témoins L04-R4), jouée en local sur base migrée (4/4) ; tuile d'altitude décodée par `pngjs`. Écart `preuves()` / `VERSION_CONSULTABLE` (consultation, stockage, tuiles, registre des prix) documenté. [Fiche](GDE-L04-GABARITS.md)
+
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## A14.3, appel d'un schéma par un paquet métier (21.12.2026)
+
+- **Livré en patch, non fusionné** sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` : protocole des extensions
+  1.15, `schemas.lister` et `schemas.executer` (CG-9), refus `schema_refuse` (CG-7). Preuves locales : tsc modèle et web,
+  12 tests de modèle et 5 tests de l'hôte (CG §12). Écarts visés : pas de graine, pas de recette navigateur.
+  [Fiche](../../../analyses/missions/voie-a-lot-14-mission.md#a143--appel-dun-schéma-par-un-paquet-protocole-115-21122026)
 
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
 - **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
 
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
+
 ## GDE-L05, exports SVG, PDF et DXF du diagramme (21.12.2026)
 
 - **Remis pour vérification** sur la base GDE `4b94e4c7`. Export d'une révision enregistrée sous verdict serveur (migration 0078, remise revérifiée : 409 relancer, 410 ; le 403 initial est retiré à l'intégration, car il était inatteignable), bouton Exporter et Alt+N, panneau `ExportDiagramme.tsx`. [Fiche](GDE-L05-EXPORTS.md)
 - **GDE-L05-R3 proposé** (sur `-gde-l05-r2` `33835da9`, sans migration) : composition et encodage hors transaction, débit par compte (demande et remise, 429), purge des exports expirés au fil des demandes, noms de calques DXF uniques, textes DXF sur une ligne. Preuves : `export-diagramme.test.ts` (11), `exports-diagramme-debit.test.ts` (2) ; T04 complété, non joué par l'auteur. [Fiche](GDE-L05-EXPORTS.md)
 - **GDE-L05-R4 en vérification** sur `b0d49d53`. Reçu périmé retiré, bouton de nouvelle vérification, refus motivé des feuilles L04, filtre des objets paramétré. T07 Chromium réussi en FR 1 280 et EN 390. T04 étendu, à exécuter sur la base attestée DB-3. [Fiche](GDE-L05-EXPORTS.md)
 - Preuves de l'auteur : tests du modèle, typecheck web et API, tests GeoData web, contrôles de frontières et de migration. T04 (PostGIS) et T07 (Chromium) écrits mais non joués sur le poste : à attester par l'intégration. Intégration (21.12) : T04 converti en suite DB-3 `geodata-diagrammes-exports.test.ts`, joué en local sur base migrée ; T07 joué en Chromium FR 1 280 et EN 390.
+
 ## GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
 
 - **Livré en patch, non fusionné**, sur la base GDE `ae0d5613`. Sans WebGL, le plan du diagramme dessine les calques vectoriels en SVG (titre, description, avis visible) au lieu de « Rendu cartographique indisponible » ; aucun pixel inventé. [Fiche](GDE-L04b-REPLI-SVG.md)
@@ -47,6 +57,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## A9, visionneuse Planche : garder (20.12.2026)
 
 - **Décision documentée, visée** : la visionneuse hors ligne reste autonome (WebGL 1, 17 101 octets de script), sans convergence sur `lib/moteur-3d`. Mesures : three réduit 539 755 octets, lecteur commun 1 450 504 octets, échec de three sans WebGL2. [Fiche A9](A9-VISIONNEUSE.md). Garde `visionneuse-a9.test.ts` (CSP, aucune ressource externe, octets reproductibles, WebGL 1, plafond 20 480 octets). Aucun changement de produit.
+
 ## GDE-d · L06, aperçu axonométrique (20.12.2026)
 
 - **Remis pour vérification** sur la base GDE `e83d2ac1`. L’aperçu Études charge l’adaptateur GeoData à la demande et installe le lecteur WebGL2 commun après qualification. Picking par couche, version et objet, caméra orthographique et repli sur le plan courant.

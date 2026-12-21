@@ -8,7 +8,7 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.10.0";
+var VERSION = "1.10.1";
 var PANNEAU = "site";
 var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser", "giration"];
 var MAX_POINTS = 1000;
@@ -4591,6 +4591,11 @@ function tirerPoints(r, hasard) {
     }
     return { points: l };
   }
+  // Les hôtes plus anciens sans cet utilitaire local conservent le tirage historique.
+  if (typeof planche.geometrie.tirerSurfaceSite === "function") {
+    var partage = planche.geometrie.tirerSurfaceSite(z, dispersion.exclusions, r);
+    if (partage) return partage;
+  }
   var xs = z.poly.map(function (q) { return q[0]; }), ys = z.poly.map(function (q) { return q[1]; });
   var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
   // Tirage uniforme sur la boîte de la zone : la densité attendue est la même partout dans la zone.
@@ -4612,6 +4617,7 @@ async function posesDispersion(r) {
   var hasard = tirage(r.graine);
   var tp = tirerPoints(r, hasard);
   if (tp.trop) return { trop: tp.trop };
+  if (tp.suivant) hasard = tp.suivant;
   var t = await terrains();
   var choix = terrainAnalyse(t);
   var idx = null;
@@ -4672,7 +4678,7 @@ async function disperser(refaire) {
     var g = await planche.modele.grouper(nouveaux, y.nomGroupe(n));
     var b = await planche.balises.creer(y.balise);
     await planche.balises.appliquer([g], b);
-    await planche.donnees.ecrire(g, "dispersion", { graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
+    await planche.donnees.ecrire(g, "dispersion", { versionAlgorithme: "dispersion@" + VERSION, graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
     dispersion.baliseVisible = true;
     await planche.balises.afficher(b, true);
   });

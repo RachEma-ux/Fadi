@@ -5,6 +5,7 @@
  * dessin ; ce panneau n'exécute rien lui-même.
  */
 import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, scriptDeMacro, type NumeroMacro, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
+import { PanneauSchemas, type ProprietesSchemas } from "./panneau-schemas";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -65,6 +66,7 @@ export function PanneauScripts({
   executer,
   disponibilite,
   onArreter,
+  schemas,
   prise,
   macros,
 }: {
@@ -80,10 +82,12 @@ export function PanneauScripts({
   executer: (id: IdCommandeScripts) => void;
   disponibilite: (id: IdCommandeScripts) => Disponibilite;
   onArreter: () => void;
+  schemas?: ProprietesSchemas;
   prise?: { readonly active: boolean; readonly disponible: boolean; readonly note: string | null; readonly basculer: () => void };
   macros?: { readonly choisir: (n:NumeroMacro,id:string|null)=>void;
     readonly lancer: (n:NumeroMacro)=>void; readonly disponible: (n:NumeroMacro)=>Disponibilite };
 }) {
+  const [onglet,setOnglet]=useState<"scripts"|"schemas">("scripts");
   const [refus, setRefus] = useState<RefusEnregistrement | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const valeur = edite.source === "nouveau" ? "nouveau" : `${edite.source}:${edite.id}`;
@@ -135,8 +139,14 @@ export function PanneauScripts({
   const erreurMacro = e?.cle === "execution" && (e.args.macro === "contexte" || e.args.macro === "sans-effet") ? e.args.macro : null;
   const texteErreur = erreurMacro ? t(`planche.macro.erreur.${erreurMacro}`) : erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`)
     : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
+  const onglets=schemas&&<div className="planche-debit-barre planche-schema-onglets">
+    <button type="button" aria-pressed={onglet==="scripts"} onClick={()=>setOnglet("scripts")}>{t("planche.schemas.onglet-scripts")}</button>
+    <button type="button" aria-pressed={onglet==="schemas"} onClick={()=>setOnglet("schemas")} data-planche-schema-onglet>{t("planche.schemas.onglet")}</button>
+  </div>;
+  if(onglet==="schemas"&&schemas)return <div>{onglets}<PanneauSchemas {...schemas}/></div>;
   return (
     <div className="planche-controle planche-scripts" data-planche-scripts={enCours ? "encours" : "pret"}>
+      {onglets}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scripts.barre")}>
         <button type="button" disabled={!d.disponible} title={`${t(commande.libelle)} (${afficherRaccourci(commande.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(commande.libelle)} onClick={() => executer("executer-script")} data-planche-commande="executer-script">
           <Pictogramme picto={commande.picto} /> {t(commande.court)}

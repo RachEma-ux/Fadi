@@ -23,6 +23,11 @@
  *  - lot 4 : panneau (permission « panneau »). L'extension envoie des données à la page de son panneau ou l'ouvre ;
  *    une action de la page est une demande comme une commande (`appeler("demande", "panneau.<id>.<action>", …)`).
  *
+ *  - protocole 1.15 (A14.3, CG-9) : `schemas.executer`, pendant une commande. Les services préparent l'appel (schéma
+ *    enregistré, surcharge contrôlée, instantané isolé), le code du schéma tourne dans le Worker de script de la Planche
+ *    (`lancerScript`, son propre délai), puis les services posent le dessin dans l'opération de l'extension. Le délai de
+ *    la commande est suspendu pendant ce temps ; la fin de l'appel, quelle qu'elle soit, arrête le schéma en cours.
+ *
  * Aucune interface ici : la Planche fournit l'accès au modèle, l'affichage des avis et la fenêtre de saisie.
  */
 import {
@@ -31,6 +36,7 @@ import {
   type ErreurDemarrageExtension, type ErreurProtocole, type MessageProtocole, type PaquetExtension, type ValeursSaisie,
 } from "@parcours/sandbox-planche-model";
 import type { DemarrageExtension, DemarrageRendu } from "./extension-planche.worker";
+import { lancerScript as lancerScriptPlanche, type ExecutionScript } from "./scripts-execution";
 
 export type IssueAppelExtension =
   | { readonly genre: "fini"; readonly resultat: unknown }
@@ -112,6 +118,8 @@ export interface OptionsHoteExtension {
     readonly envoyer: (panneau: string, donnees: unknown) => boolean;
     readonly ouvrir: (panneau: string) => boolean;
   };
+  /** (1.15) Lance le code d'un schéma (défaut : Worker de script de la Planche) ; remplacé dans les tests. */
+  readonly lancerScript?: typeof lancerScriptPlanche;
 }
 
 const creerWorkerExtension = (): WorkerExtension => new Worker(new URL("./extension-planche.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-extension" }) as unknown as WorkerExtension;
@@ -144,10 +152,15 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
   let saisie: { readonly fermer: () => void } | null = null;
   /** (1.1) Fichiers en flux de l'appel en cours : oubliés à la fin de l'appel. */
   const reserve = creerReserveFichiers();
+  /** (1.15) Schéma en cours d'exécution pour l'appel en cours : au plus un. */
+  let schema: ExecutionScript | null = null;
   const fermerSaisie = () => {
     const s = saisie;
     saisie = null;
     s?.fermer();
+    const x = schema;
+    schema = null;
+    x?.arreter();
   };
   let file: Promise<unknown> = Promise.resolve();
   /** Avance à chaque arrêt demandé : un appel mis en file avant l'arrêt ne relance pas l'extension. */
@@ -287,6 +300,31 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     w?.postMessage(reponseProtocole(m.id, id));
   };
 
+  /** (1.15) Schéma paramétrique : pendant une commande seulement, un à la fois, délai de la commande suspendu. */
+  const servirSchema = (m: Extract<MessageProtocole, { sorte: "demande" }>) => {
+    const appel = enCours;
+    if (!services || !appel || appel.id === "demarrage") return void w?.postMessage(refusProtocole(m.id, "demande_inconnue", m.nom));
+    if (appel.sorte !== "demande") return void w?.postMessage(refusProtocole(m.id, "argument_invalide", "schemas.executer : pendant une commande seulement"));
+    if (schema) return void w?.postMessage(refusProtocole(m.id, "argument_invalide", "schemas.executer : un schéma est déjà en cours"));
+    const p = services.preparerSchema(m.donnees);
+    if (!p.ok) return void w?.postMessage(refusProtocole(m.id, p.erreur, p.detail));
+    const { preparation } = p;
+    appel.suspendre();
+    const lancement = (o.lancerScript ?? lancerScriptPlanche)({
+      modele: preparation.scratch, code: preparation.code, selection: [],
+      ...(preparation.schema.version === 2 ? { lectureSchema: { modele: preparation.lecture, selection: p.selection, nomGroupe: preparation.schema.nom } } : {}),
+    });
+    schema = lancement;
+    void lancement.issue.then((r) => {
+      // Appel déjà clos (arrêt, délai) : le schéma a été arrêté, son issue n'a plus de destinataire.
+      if (schema !== lancement || enCours !== appel) return;
+      schema = null;
+      const rep = services.poserSchema(preparation, r.genre !== "fini" ? r.genre : r.erreur || !r.modele ? "execution" : r.modele);
+      appel.reprendre();
+      w?.postMessage(rep.ok ? reponseProtocole(m.id, rep.resultat) : refusProtocole(m.id, rep.erreur, rep.detail));
+    });
+  };
+
   /** Sert une demande de l'extension : journal, avis et saisie ici ; modèle, opération et sélection par les services. */
   const servir = (m: Extract<MessageProtocole, { sorte: "demande" }>) => {
     const jugement = jugerDemandeExtension(paquet.fiche, m.nom);
@@ -295,6 +333,7 @@ export function creerHoteExtension(paquet: PaquetExtension, o: OptionsHoteExtens
     if (m.nom === "minuterie.armer" || m.nom === "minuterie.annuler") return servirMinuterie(m);
     if (m.nom.startsWith("fichiers.")) return servirFichiers(m);
     if (m.nom === "panneau.envoyer" || m.nom === "panneau.ouvrir") return servirPanneau(m);
+    if (m.nom === "schemas.executer") return servirSchema(m);
     if (m.nom !== "journal.afficher") {
       // Hors d'un appel (aucune commande ni événement en cours), une extension ne lit ni ne modifie rien.
       if (!services || !enCours || enCours.id === "demarrage") return void w?.postMessage(refusProtocole(m.id, "demande_inconnue", m.nom));
