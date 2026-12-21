@@ -191,7 +191,8 @@ try {
       langue === "fr" ? /même profil pour les deux volées/ : /Both flights share the same profile/);
     assert.equal(await page.evaluate(() =>
       window.appels.filter(a => a.nom === "poser-etude-native").every(a => a.donnees.mode === "simulation")), true);
-    // Un rafraîchissement du Worker peut remplacer le bouton pendant l’accord natif.
+    // Un rafraîchissement du Worker pendant l’accord natif est différé (E-16, 3a4cac4e) : le bouton n’est pas
+    // reconstruit, reste désactivé, et l’état reçu s’applique à la fin de la pose.
     const boutonEtude = page.locator("#actions-etudes-natives button");
     const lancerEtude = async () => {
       await page.evaluate(() => { window.terminerPoseEtude = null; });
@@ -207,8 +208,9 @@ try {
     await lancerEtude();
     await page.evaluate(() => { window.ancienBoutonEtude = document.querySelector("#actions-etudes-natives button"); });
     await changerEtude("courbe");
-    await page.waitForFunction(() => !window.ancienBoutonEtude.isConnected);
+    assert.equal(await page.evaluate(() => window.ancienBoutonEtude.isConnected), true, "rendu différé pendant la pose");
     assert.equal(await boutonEtude.isDisabled(), true, "pas de deuxième pose après le rafraîchissement");
+    assert.equal(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-etude-native" && a.donnees.mode !== "simulation").length), 1);
     await changerEtude("droit");
     await page.evaluate(() => window.terminerPoseEtude("succès"));
     const succès = langue === "fr" ? "Étude implantée" : "Study placed";

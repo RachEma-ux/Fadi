@@ -1495,6 +1495,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
+      # Panneau de la carte Escaliers seul, Worker remplacé par des états contractuels (sans API) : typologies, vues 2D,
+      # actions BIM conditionnelles, pose d'étude différée pendant un rafraîchissement (E-16), boutons de pose au clavier.
+      # E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette du panneau Escaliers V2 — typologies, carte BIM, pose d'étude et boutons de pose au clavier, FR et EN (apps/web/e2e/planche-escaliers-v2-carte.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-escaliers-v2-carte.mjs 2>&1 | tee -a e2e.log
       - name: Recette cas 4 C3.2 et C3.3 — fusionner un levé (Maj+T, Y), parcelle, limite et insertion géoréférencée (Maj+K, B, U), 1 280 px et 390 px (apps/web/e2e/planche-c3-site.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
