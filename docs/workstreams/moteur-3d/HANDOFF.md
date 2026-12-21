@@ -17,6 +17,11 @@ Mis à jour : 2026-12-21 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)
+
+- Rejouer depuis la racine, sur base jetable migrée avec l'API locale : `FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=/tmp/gde-p118 node apps/web/e2e/gde-p118.mjs`. Rapport dans `OUT`.
+- Prochaine action : au report de L10a et des lots L06 à L11, remplacer chaque emplacement « à compléter » par sa vérification ; baselines de performance avec Dot (L13). [Fiche](GDE-L13a-P118.md)
+
 ## Checkpoint A14.3 · schémas appelés par un paquet (21.12.2026)
 
 - Patch sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` (protocole 1.15). Reporté sur `claude/project-thread-1sgn9b-f18-angles`

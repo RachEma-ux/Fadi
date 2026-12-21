@@ -11,6 +11,10 @@ Mis à jour : 2026-12-21 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## GDE-L13a, jeu P.118 et recette transversale (21.12.2026)
+
+- **Remis pour vérification** sur `f5d7e0ba` : manifeste `apps/web/e2e/donnees/gde-p118.json` (références et empreintes de fiches qualifiées), recette `gde-p118.mjs` (L01 à L05, L10a si présent ; L06 à L09, L10b, L11 « à compléter »), rapport par lot. En `E2E_HORS`, CI `complements`. Non jouée sur le poste (ni PostgreSQL ni Chromium). [Fiche](GDE-L13a-P118.md)
+
 ## A14.3, appel d'un schéma par un paquet métier (21.12.2026)
 
 - **Livré en patch, non fusionné** sur `claude/project-thread-6oy8qh-f18-angles@7990a7cc` : protocole des extensions
