@@ -32,6 +32,7 @@ const M = {
   empreinte: "Empreinte de la publication",
   conclusion: "Conclusion transmise",
   sansConclusion: "Aucune conclusion transmise.",
+  sourceIndisponible: "Une source du rapport n’est plus disponible : son contenu n’est plus servi.",
   info: "Approuver transmet au Parcours la référence et la conclusion, jamais un montant. Une décision approuvée peut ensuite être retirée.",
   motif: "Motif (facultatif)",
   motifAide: "Motif communiqué au demandeur",
@@ -56,6 +57,8 @@ interface RefK5 { projet: string; etude: string; variante: string; revision: str
 interface Detail {
   id: string; etat: Etat; projetCode: string | null; creeLe: string; decideLe: string | null; motif: string | null;
   etudes: { ref: RefK5; empreinte: string }[]; conclusions: { id: string; texte?: string; empreinte: string }[];
+  /** Revue D #881 : sources du rapport devenues indisponibles (contenu suspendu). */
+  sourcesIndisponibles?: string[];
 }
 
 type Lecture<T> = { etat: "attente" } | { etat: "charge"; donnees: T } | { etat: "erreur"; code: string | null; statut: number | null };
@@ -111,6 +114,7 @@ function Decision({ id, relire }: { id: string; relire: () => void }) {
       <p className="admin-t06-ligne"><Pastille etat={d.etat} /><small translate="no">{gabarit(T.proposee, dateDuJour(d.creeLe))}</small>
         {d.decideLe && <small translate="no">{gabarit(T.decidee, dateDuJour(d.decideLe))}</small>}</p>
       {d.motif && <p><span>{M.motifEnregistre}</span>{" "}<span translate="no">{d.motif}</span></p>}
+      {(d.sourcesIndisponibles?.length ?? 0) > 0 && <p role="alert" data-admin-t06-source-indisponible>{M.sourceIndisponible}</p>}
       <dl className="admin-t06-definitions">
         <dt>{M.references}</dt>
         {d.etudes.map((e) => (

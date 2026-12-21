@@ -452,14 +452,24 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(avant.body).toMatchObject({ usage: { etat: "permis" }, publication: { rapport: { conclusion: "Conclusion de recette." } } });
       expect(await recevoir(pa, auteur)).toHaveLength(1);
       expect((await a.get(`${chemin}/${p1.body.id}/transmissions/${t.body.id}/k5`)).status).toBe(200);
+      // Version Portfolio enregistrée avant le retrait, relue après (2e lecture de D).
+      const portfolio = `/projects/${pa}/portfolio`;
+      const element = (await a.get(`${portfolio}/validations`)).body.elements[0];
+      expect((await a.post(`${portfolio}/versions`).send({ demande: randomUUID(), parent: null, sources: [element.ref] })).status).toBe(201);
+      expect((await a.get(`${portfolio}/versions/1`)).body).toMatchObject({ elements: [element], familles: { k5: { sourceIndisponible: false } } });
+      // Détail administrateur avec accès au projet (support) : rapport et texte servis tant que la source est disponible.
+      const adminId = String((await session.get("/auth/me")).body.id);
+      expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
+      expect((await session.get(`/studio06/api/decisions/${t.body.id}`)).body).toMatchObject({ sourcesIndisponibles: [], conclusions: [{ texte: "Conclusion de recette." }] });
 
       // Retrait de la version (INV-07) : le rapport reste figé en base mais n'est plus servi ; sa remise est requalifiée.
       await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V]);
       const apres = await a.get(`${chemin}/${p1.body.id}`);
       expect(apres.status).toBe(200);
       expect(apres.body.usage).toEqual({ etat: "suspendu", motif: "source_indisponible", sources: [V] });
-      expect(apres.body.publication).not.toHaveProperty("rapport");
+      expect(Object.keys(apres.body.publication).sort()).toEqual(["empreinte", "etude", "etudeRevision", "format", "rattachement"]);
       expect(apres.body.publication).toMatchObject({ empreinte: p1.body.empreinte, etudeRevision: 1 });
+      expect(JSON.stringify(apres.body)).not.toMatch(/"cles"|XTS/);
       expect(JSON.stringify(apres.body)).not.toContain("Conclusion de recette.");
       expect(apres.body.sources).toMatchObject([{ id: V, disponible: false, motif: "version_retiree" }]);
       expect((await pool.query("SELECT rapport IS NOT NULL AS fige FROM studio06_publications WHERE id = $1", [p1.body.id])).rows).toEqual([{ fige: true }]);
@@ -469,7 +479,11 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(k5.status).toBe(409);
       expect(await recevoir(pa, auteur)).toEqual([]);
       expect(await recevoir(pa, auteur, true)).toEqual([]);
-      expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
+      expect((await a.get(`${portfolio}/validations`)).body.elements).toEqual([]);
+      expect((await a.get(`${portfolio}/versions/1`)).body).toMatchObject({ elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
+      const admin = (await session.get(`/studio06/api/decisions/${t.body.id}`)).body;
+      expect(admin).toMatchObject({ sourcesIndisponibles: [V], publication: null });
+      expect(JSON.stringify(admin)).not.toContain("Conclusion de recette.");
     } finally {
       // Comme la suite des études : les comptes emportent études, sources scellées et publications, puis le registre.
       await resetTestDatabase(pool, ["users", "sessions", "projects"]);
