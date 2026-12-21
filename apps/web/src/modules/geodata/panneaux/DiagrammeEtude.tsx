@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
@@ -9,6 +9,7 @@ import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
 import { useAnnotations, PanneauAnnotations, LegendeAnnotations, ReperesSVG } from "./AnnotationsPlan";
+import { CatalogueThematique } from "./CatalogueThematique";
 import { LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
 import { FondDiagramme } from "./FondDiagramme";
 import { FondDiagrammeSvg, avisFondSvg, useFondSvg } from "./FondDiagrammeSvg";
@@ -41,7 +42,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
   const r=useRevisions(zone,composition);
-  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export">("calques");
+  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"catalogue">("calques");
   const etat=r.h.present;
   const [retour,cibler]=useState<string>();
   useLayoutEffect(()=>{
@@ -54,7 +55,16 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const courant=useRef(etat);
   courant.current=etat;
   const {carte,traces,mode}=etat;
-  const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier({...etat,...suivant});
+  const selectionCatalogue = useMemo(() => ({ zoneId: zone.id, revision: zone.revision, carte }),
+    [zone.id, zone.revision, carte]);
+  // Une autre composition ou un gabarit ordinaire ne doit pas hériter de la preuve précédente.
+  const sansPreuve = (): Etat => {
+    const { definition: _definition, ...reste } = etat;
+    return reste;
+  };
+  const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier({
+    ...(suivant.carte === carte ? etat : sansPreuve()), ...suivant,
+  });
   const [sortie,confirmerSortie]=useState(false);
   const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
@@ -187,12 +197,28 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           <IconeTabler nom="file-description"/> Mise en page</button>
         <button type="button" aria-pressed={vue==="annotations"} onClick={()=>{changerApercu("plan");afficher("annotations");}}>
           <IconeTabler nom="pencil"/> Annotations</button>
+        <button type="button" aria-pressed={vue==="catalogue"} onClick={()=>{changerApercu("plan");afficher("catalogue");}}>
+          <IconeTabler nom="stack-2"/> Catalogue thématique</button>
         <button type="button" aria-pressed={vue==="revisions"} onClick={()=>afficher("revisions")}><IconeTabler nom="bookmarks"/> Révisions</button>
         {vue==="annotations"&&<button type="button" aria-pressed={!!notes.visible}
           disabled={notes.lectureSeule||notes.visible===undefined} onClick={notes.basculer}>
           <IconeTabler nom={notes.visible?"eye":"eye-off"}/><span>{notes.visible?"Calque visible":"Calque masqué"}</span></button>}
       </nav>
-      <div className="gd-diagramme-grille" data-vue={vue}>
+      {vue==="catalogue" && erreur && <p role="alert">{erreur}</p>}
+      {vue==="catalogue" && !r.conflit && <fieldset className="gd-edition">
+        <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue}
+          lectureSeule={r.publie || r.occupe || r.refus || !lu}
+          utiliser={async (_, definition) => {
+            if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
+                definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
+            const suivant: typeof etat = { ...etat, definition, feuille: { gabarit: "superposition", version: "1", terrain: null,
+              orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
+            r.modifier(suivant);
+            relire(t => t + 1);
+            afficher("feuille");
+          }} />
+      </fieldset>}
+      <div className="gd-diagramme-grille" data-vue={vue} style={vue==="catalogue" && !r.conflit ? {display:"none"} : undefined}>
         <section>
           {erreur ? <div role="alert" tabIndex={-1} ref={alerte}><IconeTabler nom="lock" /> <span>{erreur}</span>
             {!r.refus&&<button type="button" onClick={() => { r.requalifier(); relire(t => t + 1); }}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
@@ -247,7 +273,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           {vue==="feuille"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
             <legend>Gabarits</legend>
             <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille}
-              appliquer={feuille=>{r.modifier({...etat,feuille});relire(t=>t+1);}}/>
+              appliquer={feuille=>{r.modifier({...sansPreuve(),feuille});relire(t=>t+1);}}/>
           </fieldset>}
           {enExport&&r.lecture&&lu&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision}
             reference={{id:r.lecture.id,revision:r.lecture.revision}}
