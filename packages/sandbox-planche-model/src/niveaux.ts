@@ -35,6 +35,12 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 
 /** Niveau reçu (document, delta) : jamais cru sur parole. */
 export function estNiveau(id: Id, v: unknown): v is Niveau {
+  if (estObjet(v) && v["ifc"] !== undefined) {
+    const source = v["ifc"];
+    if (!estObjet(source) || typeof source["globalId"] !== "string") return false;
+    const refus = source["refus"];
+    if (refus !== undefined && refus !== "globalid-absent" && refus !== "globalid-invalide" && refus !== "globalid-conflit") return false;
+  }
   return estObjet(v) && v["id"] === id && typeof v["nom"] === "string" && v["nom"].trim() !== "" && v["nom"].length <= NOM_NIVEAU_MAX && fini(v["altitude"]) && fini(v["hauteur"]) && v["hauteur"] > 0 && (v["coupe"] === undefined || (fini(v["coupe"]) && v["coupe"] > 0 && v["coupe"] <= v["hauteur"])) && (v["solFini"] === undefined || (fini(v["solFini"]) && v["solFini"] >= 0 && v["solFini"] < v["hauteur"])) && (v["lien"] === undefined || estLien(id, v["lien"])) && (v["arase"] === undefined || estArase(v["arase"]));
 }
 
@@ -133,7 +139,7 @@ export function modifierNiveau(m: Modele, id: Id, v: ValeursNiveau): ResultatNiv
     const coupe = n.coupe !== undefined && n.coupe <= v.hauteur ? { coupe: n.coupe } : {};
     // L'épaisseur de sol fini reste si elle tient encore dans l'étage ; sinon elle redevient « non évaluée ».
     const solFini = n.solFini !== undefined && n.solFini < v.hauteur ? { solFini: n.solFini } : {};
-    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe, ...solFini, ...(n.lien ? { lien: n.lien } : {}), ...(n.arase ? { arase: n.arase } : {}) };
+    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe, ...solFini, ...(n.ifc ? { ifc: n.ifc } : {}), ...(n.lien ? { lien: n.lien } : {}), ...(n.arase ? { arase: n.arase } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }

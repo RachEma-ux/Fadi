@@ -401,12 +401,16 @@ export interface LienPiece {
   readonly haut?: Vec3;
 }
 
+export type RefusGuidEtage = "globalid-absent" | "globalid-invalide" | "globalid-conflit";
+
 /**
  * (Cas 4 du catalogue, étape 1 : niveaux d'étage, D4-F5-001) Niveau d'étage nommé : altitude relative au ±0,00 du
  * dessin (z = 0, en mètres) et hauteur d'étage déclarée. Les objets de la racine qui portent ce niveau
  * (`Occurrence.niveau`) suivent son altitude. Opérations dans `niveaux.ts`.
  */
 export interface Niveau {
+  /** Provenance de l’étage importé. Une identité refusée ne sert jamais de clé de rattachement. */
+  readonly ifc?: { readonly globalId: string; readonly refus?: RefusGuidEtage };
   readonly id: Id;
   readonly nom: string;
   readonly altitude: number;
