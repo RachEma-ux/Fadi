@@ -18538,5 +18538,21 @@
 "Remonter d’un niveau": "Move up one level",
 "Cet objet est déjà à la racine.": "This object is already at the root.",
 "Cette ligne appartient à un contexte partagé.": "This row belongs to a shared context.",
-"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object."
+"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object.",
+"Trous de dalle": "Slab openings",
+"Contour à cette révision": "Outline at this revision",
+"Aire brute": "Gross area",
+"Aire des vides": "Area of voids",
+"Aire nette": "Net area",
+"Aire du trou": "Opening area",
+"Signalement": "Flag",
+"Contour de dalle non fiable": "Unreliable slab outline",
+"Contour de trou non fiable": "Unreliable opening outline",
+"Trou hors dalle ou en contact avec son bord": "Opening outside the slab or touching its edge",
+"Trous en contact ou en recouvrement": "Openings touching or overlapping",
+"1 sous-section rendue": "1 sub-section shown",
+"{0} sous-sections rendues": "{0} sub-sections shown",
+"· empreinte avec sous-sections": "· fingerprint with sub-sections",
+"Détail de lecture, hors total et hors CSV.": "Reading detail, not in the total or the CSV.",
+"Une ligne par dalle, puis une ligne par contour.": "One row per slab, then one row per outline."
 }

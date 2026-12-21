@@ -393,9 +393,13 @@ export function genererTableau(etat: ModeleAtelier, type: TypeTableau): Tableau 
     }
   }
   const details = sousSections ? { sousSections } : {};
-  // Les feuilles et leurs sorties figent cette empreinte historique : elles ne rendent pas les sous-sections (LOD-4c).
+  // Empreinte historique du tableau seul (CSV, catalogue) ; ce qui rend aussi les sous-sections lit `empreinteAvecSousSections`.
   return { type, titre: TABLEAUX[type], colonnes, unites, lignes, total, ...details, empreinte: empreinteDe({ type, colonnes, lignes, total }) };
 }
+
+/** Empreinte de ce qui est rendu : celle du tableau seul s'il n'a pas de sous-section, sinon tableau et sous-sections (LOD-4c). */
+export const empreinteAvecSousSections = (t: Tableau): string =>
+  t.sousSections ? empreinteDe({ tableau: t.empreinte, sousSections: t.sousSections }) : t.empreinte;
 
 const cellCsv = (v: Cellule) => (v === null ? `"${NON_EVALUEE}"` : typeof v === "number" ? String(v) : `"${v.replace(/"/g, '""')}"`);
 
@@ -428,8 +432,7 @@ export function rapportQuantitesHtml(etat: ModeleAtelier, projet: { nom: string;
     }),
     total: null,
   };
-  const preuves = tableaux.map((t) => t.sousSections
-    ? empreinteDe({ tableau: t.empreinte, sousSections: t.sousSections }) : t.empreinte);
+  const preuves = tableaux.map(empreinteAvecSousSections);
   if (noyaux.lignes.length) preuves.push(empreinteDe({ noyaux, references: occurrencesNoyaux.map((n) => ({ id: n.id, params: n.params })) }));
   const empreinte = empreinteDe(preuves);
   const table = (t: SectionTableau, format = fmt) =>
