@@ -9,7 +9,7 @@ Mis à jour : 2026-12-20 (UTC).
 ## CE-08, B8.0 cadrage (20.12.2026)
 
 - **Proposé, non fusionné** : [fiche B8.0](ce-08/B8-CADRAGE.md). Preuve : `npx vitest run src/lib/calcul/b8-candidats.test.ts` (apps/web), 2/2 ; l'essai échoue si un Worker est retiré de la fiche (contrôlé). B8 reste subordonné à B7b et B7c.
-- **B8.4a constat, non fusionné** (branche `claude/project-thread-83373l-b84`, sur B8.0) : graphe de visite mesuré (p95 ≈ 130 ms à 148 locaux, ≈ 890 ms à 326 ; seuil de 50 ms franchi), puis B8.4b (mémoire des boîtes : ≈ 21 ms à 148, ≈ 68 ms à 326, même graphe), aucune Planche de P.118 dans le dépôt. Preuves : banc `scripts/bench/planche-visite-bench.mts`, rapport `ce-08/b84-banc-visite.json`, caractérisation `graphe-visite-caracterisation.test.ts` ([fiche §10](ce-08/B8-CADRAGE.md)).
+- **B8.4a constat, non fusionné** (branche `claude/project-thread-83373l-b84`, sur B8.0) : graphe de visite mesuré (p95 ≈ 130 ms à 148 locaux, ≈ 890 ms à 326 ; seuil de 50 ms franchi), puis B8.4b (mémoire des boîtes : ≈ 21 ms à 148, ≈ 68 ms à 326, même graphe), puis B8.4d (porte d’un mur sans niveau : local choisi par la géométrie, cas ambigu « raccord-ambigu », trois témoins, empreinte inchangée), aucune Planche de P.118 dans le dépôt. Preuves : banc `scripts/bench/planche-visite-bench.mts`, rapport `ce-08/b84-banc-visite.json`, caractérisation `graphe-visite-caracterisation.test.ts` ([fiche §10](ce-08/B8-CADRAGE.md)).
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 

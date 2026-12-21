@@ -13,7 +13,7 @@ import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js"
 import { construireGrapheVisite } from "./graphe-visite.js";
 import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
-import { ajouterNiveau, modifierSolFini, rattacherAuNiveau } from "./niveaux.js";
+import { ajouterNiveau, modifierSolFini, rattacherAuNiveau, rattacherNouveauxObjets } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
 function ok<T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> {
@@ -78,14 +78,13 @@ describe("B8.4a — caractérisation du graphe de visite", () => {
 const EMPREINTE = "d039e2ea341f3fc78eebb57f82f17996ed97ffef8ca5d6c1c9f871567fafa8ff";
 
 /**
- * Témoin ROUGE d'un constat de B8.4a (21.12.2026), consigné dans la fiche B8 §10 et laissé en attente d'attribution :
- * dans la Planche, un mur posé depuis des arêtes n'est pas rattaché au niveau de travail. Dès que deux niveaux se
- * superposent, chaque porte de ce mur a deux locaux candidats (un par niveau) et la visite la refuse
- * (« raccord-indisponible ») : la porte n'est pas franchissable alors qu'elle est posée au sol du local. Ce témoin
- * passera quand le graphe choisira le local par l'altitude du pied de la baie, ou quand la pose rattachera le mur.
+ * Constat B8.4a (21.12.2026, fiche B8 §10) : une porte d'un mur sans niveau, entre deux niveaux superposés, avait deux
+ * locaux candidats (un par niveau) et la visite la refusait (« raccord-indisponible »). Dans la Planche, un mur posé avec
+ * un niveau de travail est rattaché par poserHistorique (rattacherNouveauxObjets) ; restent les murs posés sans niveau de
+ * travail et les murs anciens. B8.4d : le graphe garde le local dont la baie encadre le sol fini, sans rattacher le mur.
  */
-describe("constat B8.4a — porte d'un mur sans niveau entre deux niveaux superposés", () => {
-  it.skip("la porte raccorde les deux locaux de son niveau (rouge aujourd'hui : raccord-indisponible)", () => {
+describe("B8.4d — porte d'un mur entre deux niveaux superposés", () => {
+  const modele = () => {
     let m = modeleVide();
     const niveaux: string[] = [];
     for (const z of [0, 3]) {
@@ -94,10 +93,42 @@ describe("constat B8.4a — porte d'un mur sans niveau entre deux niveaux superp
       niveaux.push(nv.id);
     }
     for (const z of [0, 3]) { m = local(m, `A${z}`, 0, 0, z); m = local(m, `B${z}`, 4.2, 0, z); }
+    return { m, niveaux };
+  };
+  const porte = (m: Modele, mur: string) =>
+    construireGrapheVisite(ok(poserBaie(m, mur, { genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" })).modele);
+
+  it("mur sans niveau : la porte raccorde les deux locaux du niveau dont elle encadre le sol", () => {
+    const { m } = modele();
     const mur = ok(poserMurs(m, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
-    const g = construireGrapheVisite(ok(poserBaie(mur.modele, mur.ids[0]!, { genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" })).modele);
+    expect(mur.modele.racine.occurrences[mur.modele.annotations!.murs![mur.ids[0]!]!.occurrence]?.niveau).toBeUndefined();
+    const g = porte(mur.modele, mur.ids[0]!);
+    expect(g.indisponibilites).toEqual([]);
+    expect(g.liaisons.map((l) => l.genre)).toEqual(["baie"]);
+    const n0 = new Set(g.locaux.filter((l) => l.centre.z < 1).map((l) => l.id));
+    expect(n0.has(g.liaisons[0]!.de) && n0.has(g.liaisons[0]!.vers)).toBe(true);
+  });
+
+  it("cas ambigu : deux niveaux dont la porte encadre le sol, la porte reste non évaluée, sans choix par défaut", () => {
+    let m = modeleVide();
+    for (const z of [0, 1]) {
+      const nv = ok(ajouterNiveau(m, { nom: `N${z}`, altitude: z, hauteur: 3 }));
+      m = ok(modifierSolFini(nv.modele, nv.id, 0)).modele;
+    }
+    for (const z of [0, 1]) { m = local(m, `A${z}`, 0, 0, z); m = local(m, `B${z}`, 4.2, 0, z); }
+    const mur = ok(poserMurs(m, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const g = porte(mur.modele, mur.ids[0]!);
+    expect(g.liaisons.filter((l) => l.genre === "baie")).toEqual([]);
+    expect(g.indisponibilites.filter((i) => i.genre === "baie").map((i) => i.motif)).toEqual(["raccord-ambigu"]);
+  });
+
+  it("mur posé au niveau de travail (chemin de poserHistorique) : rattaché et raccordé", () => {
+    const { m, niveaux } = modele();
+    const mur = ok(poserMurs(m, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const rattache = rattacherNouveauxObjets(m, mur.modele, niveaux[0]!);
+    expect(rattache.racine.occurrences[rattache.annotations!.murs![mur.ids[0]!]!.occurrence]?.niveau).toBe(niveaux[0]);
+    const g = porte(rattache, mur.ids[0]!);
     expect(g.indisponibilites).toEqual([]);
     expect(g.liaisons.map((l) => l.genre)).toEqual(["baie"]);
   });
 });
-

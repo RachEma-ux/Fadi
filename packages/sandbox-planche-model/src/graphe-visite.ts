@@ -38,7 +38,7 @@ export interface LiaisonVisite {
 
 type MotifVisite =
   | "contour-indisponible" | "niveau-absent" | "hauteur-absente"
-  | "baie-non-traversable" | "geometrie-indisponible" | "raccord-indisponible";
+  | "baie-non-traversable" | "geometrie-indisponible" | "raccord-indisponible" | "raccord-ambigu";
 
 export interface IndisponibiliteVisite {
   readonly source: Id;
@@ -289,12 +289,27 @@ export function construireGrapheVisite(m: Modele, options?: OptionsGeometrieVisi
       // Le passage se fait au sol fini des locaux voisins : la baie, tracée au pied du mur, doit l'encadrer
       // (pied au plus au sol fini, dégagement positif au-dessus) — revue Codex #839.
       const pied = a!.z;
+      // Un mur sans niveau (posé sans niveau de travail, ou ancien) voit les locaux de tous les niveaux superposés : seul
+      // compte celui dont la baie encadre le sol fini, la règle appliquée plus bas ; le mur n'est jamais rattaché ici (B8.4d).
+      const encadre = (l: LocalVisite): boolean => {
+        const z = l.triangles[0]![0].z;
+        return pied <= z + TOL && pied + b.hauteur - z > TOL;
+      };
+      // Plusieurs locaux superposés sous un côté et pas exactement un qui encadre la baie : non évalué, jamais de choix
+      // par défaut (visa du 21.12.2026).
+      let ambigu = false;
       const surLocal = (p: Vec3): LocalVisite | null => {
-        const candidats = locaux.filter((l) => (niveau === undefined || l.niveau === niveau)
+        const sous = locaux.filter((l) => (niveau === undefined || l.niveau === niveau)
           && contient(l.triangles, planter(p, l.triangles[0]![0].z)));
+        const candidats = niveau === undefined && sous.length > 1 ? sous.filter(encadre) : sous;
+        if (niveau === undefined && sous.length > 1 && candidats.length !== 1) ambigu = true;
         return candidats.length === 1 ? candidats[0]! : null;
       };
       const de = surLocal(milieu(a!, c!)), vers = surLocal(milieu(d!, e!));
+      if (ambigu) {
+        refuser(b.id, "baie", "raccord-ambigu");
+        continue;
+      }
       const sol = de?.triangles[0]![0].z;
       const degagement = sol === undefined ? 0 : pied + b.hauteur - sol;
       const raccordable = !!de && !!vers && de.id !== vers.id && de.niveau === vers.niveau && sol !== undefined

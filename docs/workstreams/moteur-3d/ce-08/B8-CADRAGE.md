@@ -110,12 +110,17 @@ Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à 
 - **Profil** (3 × 6 × 8, 5 passages) : environ la moitié du temps propre se passe dans `boiteOccurrence`
   (`geometrie-libre.ts`), appelée par les contrôles des murs et des baies. Une correction de l'algorithme (boîtes
   mémorisées par occurrence pendant un même calcul) pourrait suffire, sans Worker. C'est à mesurer avant de choisir.
-- **Constat (anomalie visible)** : dans la Planche, un mur posé depuis des arêtes (`executerMur`) n'est pas rattaché au
-  niveau de travail. Dès que deux niveaux se superposent, chaque porte de ce mur a deux locaux candidats, un par niveau.
-  La visite la refuse alors (« raccord-indisponible ») : la porte n'est pas franchissable, alors qu'elle est posée au
-  sol du local. Témoin rouge, en attente d'attribution : `it.skip` annoté dans `graphe-visite-caracterisation.test.ts`.
-  Deux corrections sont possibles : choisir le local par l'altitude du pied de la baie, ou rattacher le mur au niveau
-  de travail quand on le pose. Le banc, lui, rattache chaque mur à son niveau.
+- **Constat (anomalie visible), corrigé par B8.4d** : une porte d'un mur sans niveau, entre deux niveaux superposés,
+  avait deux locaux candidats, un par niveau, et la visite la refusait (« raccord-indisponible »). Rectification du
+  21.12.2026 : `executerMur` passe par `poserHistorique`, qui rattache déjà chaque nouvel objet au niveau de travail
+  (`rattacherNouveauxObjets`) ; le défaut ne touchait que les murs posés sans niveau de travail (« Tous les étages ») et
+  les murs anciens. Rattacher ces murs serait inventer un niveau.
+- **B8.4d (visée le 21.12.2026, faite)** : pour un mur sans niveau, `construireGrapheVisite` garde, de chaque côté, le
+  seul local superposé dont la baie encadre le sol fini (pied au plus au sol, dégagement positif), la règle déjà
+  appliquée au raccord. Aucun mur n'est modifié, aucune migration. S'il reste zéro ou plusieurs candidats, la porte
+  n'est pas raccordée : motif « raccord-ambigu » (« Passage non évalué… »), jamais de choix par défaut. Trois témoins
+  dans `graphe-visite-caracterisation.test.ts` : mur sans niveau raccordé, cas ambigu, mur posé au niveau de travail.
+  L'empreinte de caractérisation est inchangée.
 - **Caractérisation** : `packages/sandbox-planche-model/src/graphe-visite-caracterisation.test.ts` porte sur deux
   niveaux, 14 locaux, 8 portes et un escalier. L'empreinte sha256 couvre les données et les réponses de `contient`,
   `segmentPraticable`, `trajetLocal` et `obstacle`. Elle a été relevée avant B8.4b et doit rester identique.
