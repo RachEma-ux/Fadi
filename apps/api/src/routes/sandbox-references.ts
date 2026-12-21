@@ -20,7 +20,7 @@ import { verifierEnteteLaz } from "@parcours/sandbox-planche-model";
 import express, { Router, type Request, type RequestHandler, type Response } from "express";
 import { pool } from "../db/client.js";
 import { newId } from "../lib/ids.js";
-import { formatEnteteStep, lireStepSandbox } from "../lib/sandbox-step.js";
+import { formatEnteteStep, LIMITE_CORPS_STEP_OCTETS, lireStepSandbox } from "../lib/sandbox-step.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 /** Taille maximale d'un fichier de référence (choix Fadi : maquette d'un bâtiment courant, relevé décimé). */
@@ -133,7 +133,7 @@ function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | 
       const resultat = await lireStepSandbox(octets, annulation.signal);
       if (annulation.signal.aborted) return;
       if (resultat.ok) return void res.type("application/json").send(resultat.contenu);
-      const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_indisponible: 503 }[resultat.code];
+      const statut = { step_fichier: 422, step_unite: 422, step_solides: 422, step_limite: 413, step_trop_long: 422, step_indisponible: 503 }[resultat.code];
       res.status(statut).json({ error: resultat.code });
     } finally {
       res.removeListener("close", annuler);
@@ -142,14 +142,21 @@ function lectureStep(charger: (req: Request, res: Response) => Promise<Buffer | 
   };
 }
 
-const corpsStep = express.raw({ type: ["application/octet-stream", "application/step"], limit: LIMITE_FICHIER_REFERENCE, inflate: false });
+// Corps STEP borné à ce qui se lit dans le délai (B8.3b), sous la limite commune des références.
+const corpsStep = express.raw({ type: ["application/octet-stream", "application/step"], limit: LIMITE_CORPS_STEP_OCTETS, inflate: false });
 sandboxReferencesRouter.post("/lire-step", lectureStep(async (req, res) => {
   const encodage = req.get("Content-Encoding");
   if (encodage && encodage.toLowerCase() !== "identity") {
     res.status(415).json({ error: "step_fichier" });
     return null;
   }
-  await new Promise<void>((resolve, reject) => corpsStep(req, res, (erreur) => erreur ? reject(erreur) : resolve()));
+  try {
+    await new Promise<void>((resolve, reject) => corpsStep(req, res, (erreur) => erreur ? reject(erreur) : resolve()));
+  } catch (erreur) {
+    if ((erreur as { type?: string }).type !== "entity.too.large") throw erreur;
+    res.status(413).json({ error: "step_limite" });
+    return null;
+  }
   return Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
 }));
 
@@ -167,6 +174,8 @@ sandboxReferencesRouter.get("/:id/scene-step", lectureStep(async (req, res) => {
 sandboxReferencesRouter.post("/", express.raw({ type: () => true, limit: LIMITE_FICHIER_REFERENCE }), async (req, res) => {
   const format = String(req.headers["x-fadi-format"] ?? "").trim().toLowerCase() as FormatReference;
   const octets = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  // Un STEP archivé doit pouvoir être relu (scène) : même borne que la prélecture (B8.3b).
+  if (format === "step" && octets.length > LIMITE_CORPS_STEP_OCTETS) return void res.status(413).json({ error: "step_limite" });
   if (format === "step" && formatEnteteStep(octets) === "step" && !stepTermine(octets)) return void res.status(422).json({ error: "step_fichier", message: "Fichier STEP incomplet : la fin END-ISO-10303-21 est absente." });
   if (!FORMATS.includes(format) || !contenuConforme(format, octets)) return void res.status(415).json({ error: "unsupported_media_type", message: "Fichier OBJ, STL, IFC, IFCZIP, PDF, glTF, GLB, PLY, 3MF, DAE, 3DS, FBX, KML, KMZ, PRJ, LAS, LAZ, XYZ, PTS, SVG ou STEP attendu, conforme au format annoncé." });
   let nom: string;

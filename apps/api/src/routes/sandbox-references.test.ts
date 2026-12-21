@@ -13,6 +13,7 @@ import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { contenuConforme, stepTermine } from "./sandbox-references.js";
+import { LIMITE_CORPS_STEP_OCTETS } from "../lib/sandbox-step.js";
 
 const app = createApp();
 beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
@@ -190,6 +191,22 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect(occupees[0]).toEqual({ status: 429, body: { error: "step_occupe" }, retry: "1" });
     expect((await enCours).status).toBe(200);
     expect((await lire()).status).toBe(200);
+  }, 60_000);
+
+  it("STEP : corps borné à 40 Mio en prélecture comme en archive, refus à 40 Mio + 1 sans rien écrire (B8.3b)", async () => {
+    const a = await compte("reference-step-limite@example.com");
+    expect(LIMITE_CORPS_STEP_OCTETS).toBe(40 * 1024 * 1024);
+    const entete = Buffer.from("ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN'));\nENDSEC;\nDATA;\n");
+    const trop = Buffer.concat([entete, Buffer.alloc(LIMITE_CORPS_STEP_OCTETS + 1 - entete.length, 0x20)]);
+    expect(trop.length).toBe(LIMITE_CORPS_STEP_OCTETS + 1);
+    const prelecture = await a.post("/sandbox/references/lire-step").type("application/octet-stream").send(trop);
+    expect(prelecture.status).toBe(413);
+    expect(prelecture.body).toEqual({ error: "step_limite" });
+    const archive = await a.post("/sandbox/references").type("application/octet-stream")
+      .set("X-Fadi-Format", "step").set("X-Fadi-Nom", "trop.step").send(trop);
+    expect(archive.status).toBe(413);
+    expect(archive.body).toEqual({ error: "step_limite" });
+    expect((await pool.query("SELECT count(*)::int AS n FROM sandbox_references_fichiers")).rows[0].n).toBe(0);
   }, 60_000);
 
   it("STEP terminé : END-ISO-10303-21 en fin de fichier, blancs et commentaires tolérés après (F15.3)", () => {

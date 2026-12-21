@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 
-export type RefusLectureStep = "step_fichier" | "step_unite" | "step_limite" | "step_solides" | "step_indisponible";
+export type RefusLectureStep = "step_fichier" | "step_unite" | "step_limite" | "step_solides" | "step_trop_long" | "step_indisponible";
 
 export type ResultatLectureStep =
   | { readonly ok: true; readonly contenu: string }
@@ -30,10 +30,20 @@ export function formatEnteteStep(octets: Buffer): "step" | "ifc" | null {
   return null;
 }
 
-const DELAI_LECTURE_STEP_MS = 15_000;
+/** Délai d'une lecture ; au-delà, le travailleur est arrêté et la lecture refusée (`step_trop_long`, B8.3b). */
+export const DELAI_LECTURE_STEP_MS = 15_000;
 
-/** Le lecteur OCCT peut être arrêté sans interrompre le traitement des autres requêtes HTTP. */
-export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Promise<ResultatLectureStep> {
+/**
+ * Corps STEP le plus grand qui se lit dans le délai (B8.3b, banc `scripts/bench/sandbox-step-bench.mts` : ≈ 9,8 s pour
+ * 38,9 Mio, 15 s dépassées à 60 Mio, conteneur cloud de 4 cœurs). À revérifier sur la préproduction.
+ */
+export const LIMITE_CORPS_STEP_OCTETS = 40 * 1024 * 1024;
+
+/**
+ * Le lecteur OCCT peut être arrêté sans interrompre le traitement des autres requêtes HTTP. `delaiMs` ne sert qu'aux
+ * témoins : la route garde le délai par défaut.
+ */
+export async function lireStepSandbox(octets: Buffer, signal: AbortSignal, options: { readonly delaiMs?: number } = {}): Promise<ResultatLectureStep> {
   if (signal.aborted) return { ok: false, code: "step_indisponible" };
   if (formatEnteteStep(octets) !== "step") return { ok: false, code: "step_fichier" };
   const source = new URL("./sandbox-step.worker-dev.mjs", import.meta.url);
@@ -64,7 +74,7 @@ export async function lireStepSandbox(octets: Buffer, signal: AbortSignal): Prom
       void worker.terminate().then(() => resolve(resultat), () => resolve({ ok: false, code: "step_indisponible" }));
     };
     const annuler = () => finir({ ok: false, code: "step_indisponible" });
-    const minuterie = setTimeout(() => finir({ ok: false, code: "step_limite" }), DELAI_LECTURE_STEP_MS);
+    const minuterie = setTimeout(() => finir({ ok: false, code: "step_trop_long" }), options.delaiMs ?? DELAI_LECTURE_STEP_MS);
     worker.once("message", finir);
     worker.once("error", annuler);
     worker.once("exit", annuler);

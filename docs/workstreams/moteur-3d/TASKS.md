@@ -8,7 +8,7 @@
 
 ## En cours
 
-- [ ] CE-08 B8.0 — Cadrage de l'extension progressive du Compute (fiche `ce-08/B8-CADRAGE.md`) ; B8.1 SIG à autoriser après B7c. B8.4a (mesure du graphe de visite) et B8.4b (correction de l’algorithme, sans Worker) et B8.4d (porte d’un mur sans niveau) faites. B8.2f (mesure de l’actualité des publications Studio) faite, constat seul. B8.3b (bornage de la lecture STEP serveur) mesurée, propositions à viser.
+- [ ] CE-08 B8.0 — Cadrage de l'extension progressive du Compute (fiche `ce-08/B8-CADRAGE.md`) ; B8.1 SIG à autoriser après B7c. B8.4a (mesure du graphe de visite) et B8.4b (correction de l’algorithme, sans Worker) et B8.4d (porte d’un mur sans niveau) faites. B8.2f (mesure de l’actualité des publications Studio) faite, constat seul. B8.3b (bornage de la lecture STEP serveur) faite : corps STEP à 40 Mio (à revérifier en préproduction), code `step_trop_long`.
 
 - [ ] GDE-8.0 — Cadrage et audit, Issue #682 ; documentation proposée, audit de code complet et tests à réaliser.
 

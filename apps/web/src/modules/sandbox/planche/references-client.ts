@@ -41,7 +41,7 @@ export async function lireFichierReference(id: string): Promise<ArrayBuffer> {
   return r.arrayBuffer();
 }
 
-const ERREURS_STEP = ["step_fichier", "step_unite", "step_limite", "step_solides", "step_occupe", "step_indisponible"] as const;
+const ERREURS_STEP = ["step_fichier", "step_unite", "step_limite", "step_solides", "step_trop_long", "step_occupe", "step_indisponible"] as const;
 type CodeStep = (typeof ERREURS_STEP)[number];
 
 /** Erreur passagère de relecture STEP : la référence reste à relire, jamais marquée « introuvable ». */

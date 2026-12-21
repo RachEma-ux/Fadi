@@ -1,7 +1,7 @@
 import { MoteurExact } from "@parcours/geometry-exact";
 import type { LectureStepFabricant } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
-import { formatEnteteStep, lireStepSandbox } from "./sandbox-step.js";
+import { DELAI_LECTURE_STEP_MS, formatEnteteStep, lireStepSandbox } from "./sandbox-step.js";
 
 const texte = (entete: string) => Buffer.from(`ISO-10303-21;\nHEADER;\n${entete}\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;`);
 
@@ -53,5 +53,16 @@ describe("Lecture STEP du Sandbox", () => {
     const inconnue = step.replaceAll("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.INCONNUE.,.METRE.)");
     expect(inconnue).not.toBe(step);
     expect(await lireStepSandbox(Buffer.from(inconnue), new AbortController().signal)).toEqual({ ok: false, code: "step_unite" });
+  });
+
+  it("arrête le travailleur au délai et rend un code distinct de la taille (B8.3b)", async () => {
+    const moteur = await MoteurExact.charger();
+    const profil = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+    const step = moteur.exporterStepPieces([{ nom: "Bloc", solides: [{ extrusion: { profil, z0: 0, hauteur: 3 } }] }], {
+      horodatage: "2026-12-21T00:00:00", nomFichier: "temoin-delai.step",
+    });
+    // Délai réglable pour le témoin seulement : le chargement d'OCCT dure à lui seul bien plus d'une milliseconde.
+    expect(await lireStepSandbox(Buffer.from(step), new AbortController().signal, { delaiMs: 1 })).toEqual({ ok: false, code: "step_trop_long" });
+    expect(DELAI_LECTURE_STEP_MS).toBe(15_000);
   });
 });

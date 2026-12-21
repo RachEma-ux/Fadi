@@ -213,3 +213,12 @@ joué dans un conteneur de développement, 4 cœurs, 15 Gio).
   délai à la limite actuelle, avec la mesure de la préproduction ; (b) un code distinct pour le délai dépassé, pour que
   le message dise « trop long à lire » et non « trop volumineux ». Le témoin du délai demanderait un délai réglable (un
   essai à 15 s réels serait trop lourd pour la CI).
+- **Correctifs visés (coordinateur, 21.12.2026), faits** :
+  - (b) le délai dépassé rend `step_trop_long` (422) et non plus `step_limite` : message « La lecture du STEP a dépassé
+    le délai. Utilisez un fichier plus léger ou découpez l’assemblage. » (FR et EN dans `messages.ts`, code connu de
+    `references-client.ts`). `lireStepSandbox` accepte un délai réglable (`delaiMs`) pour son témoin seulement ; la route
+    garde 15 s. Témoin : `sandbox-step.test.ts` (délai de 1 ms → `step_trop_long`).
+  - (a) le corps STEP est borné à 40 Mio (`LIMITE_CORPS_STEP_OCTETS`), en prélecture (`/lire-step`) comme en archive
+    d'un fichier annoncé STEP, avec 413 `step_limite` et rien d'écrit. **Cette borne vient du banc cloud (≈ 9,8 s pour
+    38,9 Mio) ; elle est à revérifier en préproduction.** Les autres formats gardent la limite commune de 60 Mio.
+    Témoin : `sandbox-references.test.ts` (40 Mio + 1 refusé dans les deux routes), 9/9 sur base DB-3 locale.
