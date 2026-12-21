@@ -33,7 +33,7 @@ function Cote({ ligne, poste, devise }: { ligne: LignePoste | null; poste: Poste
   const a = ligneAffichee(ligne, poste.couverture.relation);
   if (a.etat === "valorise") return <Montant valeur={a.montant} devise={devise} />;
   if (a.etat === "non-evalue") return <>{M.nonEvaluee}</>;
-  return <span className="studio-economie-motif">{a.texte}</span>;
+  return <span className="studio-economie-motif" translate="no">{a.texte}</span>;
 }
 
 function Sensibilites({ document, valeurs, sensibilites, modifier, devise }: {

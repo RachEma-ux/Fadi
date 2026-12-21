@@ -3,13 +3,14 @@ import {
   CATEGORIES_POSTE, FORMAT_ETUDE_ECONOMIQUE, valoriserScenario, type CategoriePoste, type EtudeEconomique, type PosteEconomique,
   type ScenarioEconomique, type SourceEconomique, type ValeurEconomique,
 } from "@parcours/domain-model";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { LANGUE, LOCALE, modeleInterface } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
   avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
   posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
 import { FluxEtude } from "./FluxEtude";
+import { gabarit } from "./gabarit";
 import { requalifierScenarios, sourceIndisponible, useIndisponibles } from "./requalification";
 import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
@@ -61,10 +62,11 @@ export function Valeur({ v }: { v: ValeurEconomique }) {
 function couvertureAffichee(p: PosteEconomique, libelles: ReadonlyMap<string, string>): string {
   const c = p.couverture;
   const nom = (id: string) => libelles.get(id) ?? id;
-  if (c.relation === "inclus-dans") return M.inclusDans.replace("{0}", () => nom(c.poste));
-  if (c.relation === "remplace-par") return M.remplacePar.replace("{0}", () => c.postes.map(nom).join(", "));
-  if (c.relation === "exclu") return M.exclu.replace("{0}", () => c.motif);
-  return M.autonome;
+  // Revue G1 (suite #881) : gabarit localisé puis valeur posée une fois ; rendu hors traduction du DOM.
+  if (c.relation === "inclus-dans") return gabarit(modeleInterface(M.inclusDans, LANGUE), nom(c.poste));
+  if (c.relation === "remplace-par") return gabarit(modeleInterface(M.remplacePar, LANGUE), c.postes.map(nom).join(", "));
+  if (c.relation === "exclu") return gabarit(modeleInterface(M.exclu, LANGUE), c.motif);
+  return modeleInterface(M.autonome, LANGUE);
 }
 
 export function ChampValeur({ titre, valeur, modifier, sources, forfait = false, sansUnite = false }: {
@@ -280,7 +282,7 @@ function TotalPartiel({ valorises, comptes, liste }: { valorises: number; compte
       <span translate="no">{CHIFFRES.totalPartiel.replace("{0}", String(valorises)).replace("{1}", String(comptes))}</span>{" "}
       <span>{MP.nonEvalueListe}</span>
       {liste.map((p, i) => (
-        <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span>{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
+        <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span translate="no">{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
       ))}
     </>
   );
@@ -456,16 +458,16 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
                         <Etiquette texte={MONTANT} />
                         {a?.etat === "valorise" ? <strong translate="no">{NOMBRE.format(a.montant)} {devise}</strong>
                           : a?.etat === "non-evalue" ? <strong>{M.nonEvaluee}</strong>
-                          : <span className="studio-economie-motif">{a?.etat === "hors-total" ? a.texte : ""}</span>}
+                          : <span className="studio-economie-motif" translate="no" data-studio-poste-hors-total>{a?.etat === "hors-total" ? a.texte : ""}</span>}
                       </td>
                       <td data-studio-poste-origine>
                         <Etiquette texte={MP.colOrigine} />
                         {a?.etat === "valorise" ? (
                           <button type="button" className="studio-economie-lien" aria-expanded={origine === p.id}
                             onClick={() => setOrigine(origine === p.id ? null : p.id)} data-studio-poste-origine-detail={p.id}>{origineAffichee(p, a)}</button>
-                        ) : <span className="studio-economie-motif">{origineAffichee(p, a)}</span>}
+                        ) : <span className="studio-economie-motif" translate={a?.etat === "non-evalue" ? "no" : undefined}>{origineAffichee(p, a)}</span>}
                       </td>
-                      <td><Etiquette texte={M.colCouverture} />{couvertureAffichee(p, libelles)}</td>
+                      <td><Etiquette texte={M.colCouverture} /><span translate="no" data-studio-poste-couverture>{couvertureAffichee(p, libelles)}</span></td>
                       <td>
                         <div className="studio-economie-actions">
                           <button type="button" onClick={() => setEdition({ saisie: saisieDePoste(p), nouveau: false })} data-studio-poste-modifier={p.id}>
