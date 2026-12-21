@@ -55,5 +55,11 @@ export function diagrammeZone(zone: { id: string; revision: number; geometrie: {
   const chemins = polygones.map(polygone => polygone.map(tracerAnneau).join(" "));
   const latitudeCentrale = Math.atan(Math.sinh((ordonnee(nord) + ordonnee(sud)) / 2));
   const barreMetres = 50 * RAYON_MOYEN_M * Math.cos(latitudeCentrale) / facteur;
-  return { definition, barreMetres, chemins };
+  function projeter([lon,lat]:readonly [number,number]):[number,number] {
+    return [x0+(lon-ouest)*Math.PI/180*facteur, y0+(ordonnee(nord)-ordonnee(lat))*facteur];
+  }
+  function inverser(x:number,y:number):[number,number] {
+    return [ouest+(x-x0)/facteur*180/Math.PI, Math.atan(Math.sinh(ordonnee(nord)-(y-y0)/facteur))*180/Math.PI];
+  }
+  return { definition, barreMetres, chemins, projeter, inverser };
 }

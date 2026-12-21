@@ -855,6 +855,60 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
+      # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
+      - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
+      # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
+      # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
+      - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
+      # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
+      # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
+      - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-gabarits.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-b — axonométrie des calques (apps/web/e2e/gde-axonometrie.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-eclate.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L10 — lecture narrative de l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-timeline.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
+      # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
+      # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
+      - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.

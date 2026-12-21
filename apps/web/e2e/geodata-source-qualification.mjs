@@ -11,7 +11,7 @@ const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-quali
 mkdirSync(join(sortie, "captures"), { recursive: true });
 const bundle = await build({
     entryPoints: [join(ici, "geodata-source-qualification-hote.tsx")],
-    platform: "browser", loader: { ".md": "text" }, format: "iife", write: false, bundle: true, jsx: "automatic", outdir: sortie,
+    platform: "browser", loader: { ".md": "text", ".svg": "dataurl" }, format: "iife", write: false, bundle: true, jsx: "automatic", outdir: sortie,
     define: { "process.env.NODE_ENV": '"production"' }
 });
 const asset = suffix => bundle.outputFiles.find(f => f.path.endsWith(suffix)).text;

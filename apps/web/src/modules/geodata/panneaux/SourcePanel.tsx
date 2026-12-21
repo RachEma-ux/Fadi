@@ -13,7 +13,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CoucheComposee } from "@parcours/geodata-model";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type CoucheRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
+import { api, ErreurGeoData, type CoucheRecue, type ZoneRecue, type DiagnosticSourceRecu, type ProjectionsSourceRecues, type RegistreSourcesRecu } from "../client";
 import { FournisseursSource } from "./FournisseursSource";
 import { GuideSource } from "./GuideSource";
 import { PlansAcquisition } from "./PlansAcquisition";
@@ -60,7 +60,8 @@ export interface PresentationCarteSource {
   readonly couches: readonly CoucheRecue[];
 }
 
-export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+export function SourcePanel({ zoneEtude, contexte, couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer, carteDisponible = false, couchesNatives = [], onPresentationCarte }: {
+  zoneEtude?: ZoneRecue | null;
   contexte?: ReactNode;
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
@@ -642,7 +643,7 @@ export function SourcePanel({ contexte, couches, erreurCatalogue, territoire, zo
         {modeActif === "tableau" && <ModeTableau retenues={refsCouches} couchesRelues={couchesRetenuesRelues}
           couplesRetires={couplesRetires} onIndisponible={signalerRetraitCouche}
           selection={choixCourants?.tableau ?? null} onSelection={(cle) => choisirDansMode("tableau", cle)} />}
-        {modeActif === "diagramme" && <ModeDiagramme diagrammes={diagrammes.diagrammes}
+        {modeActif === "diagramme" && <ModeDiagramme key={territoireChoix} zoneEtude={zoneEtude} diagrammes={diagrammes.diagrammes}
           selection={choixCourants?.diagramme ?? null} onSelection={(cle) => choisirDansMode("diagramme", cle)} />}
         {modeActif === "serie" && <ModeSerie series={series.series}
           selection={choixCourants?.serie ?? null} onSelection={(cle) => choisirDansMode("serie", cle)} />}

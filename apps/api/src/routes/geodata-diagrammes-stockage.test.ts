@@ -1,5 +1,5 @@
 /**
- * GDE-b D3 (migration 0076) sur la base PostGIS créée, migrée et attestée par le job API DB-3 : présence de la table
+ * GDE-b D3 (migrations 0076, 0082 et 0083) sur la base PostGIS créée, migrée et attestée par le job API DB-3 : présence de la table
  * geodata_diagrammes et de son déclencheur, refus du doublon, de la modification et de la suppression directes,
  * suppression en cascade avec l'espace ou l'auteur seulement.
  */
@@ -19,7 +19,7 @@ async function jeu() {
   await pool.query("INSERT INTO geodata_espaces(id,proprietaire_id) VALUES ($1,$2)", [espace, auteur]);
   const inserer = (revision: number, etat = "brouillon") => pool.query(
     `INSERT INTO geodata_diagrammes(espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
-     VALUES ($1,$2,$3,$4,$5,'D3',$6,$7,'[]'::jsonb)`,
+     VALUES ($1,$2,$3,$4,$5,'D3',$6,$7,'[{"type":"contour","visible":true,"opacite":1},{"type":"sommets","visible":true,"opacite":1}]'::jsonb)`,
     [espace, auteur, id, revision, zoneId, etat, JSON.stringify(definition(id, revision, zoneId))]);
   const compter = async () => Number((await pool.query(
     "SELECT count(*) FROM geodata_diagrammes WHERE id=$1", [id])).rows[0].count);

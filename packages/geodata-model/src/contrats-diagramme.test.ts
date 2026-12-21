@@ -331,3 +331,19 @@ describe("GDE-L01-R2 · D2 distingue preuve incohérente et révision périmée"
     }
   });
 });
+
+describe("GDE-L10 · poses narratives facultatives", () => {
+  it("valide les poses sans modifier les entrées du calcul", () => {
+    const d = exemple();
+    const avant = entreesCanoniquesDiagramme(d);
+    const etape = d.presentation.timeline![0]!;
+    etape.camera = { azimutDeg: -35, elevationDeg: 12, zoom: 1.2 };
+    etape.espacementM = 0;
+    expect(lireDefinitionDiagramme(d)).toEqual(d);
+    expect(entreesCanoniquesDiagramme(d)).toEqual(avant);
+    for (const invalide of [{espacementM:-1},{camera:{}},{camera:{...etape.camera,zoom:0}},
+      {camera:{...etape.camera,elevationDeg:91}},{camera:{...etape.camera,azimutDeg:NaN}}]) {
+      expect(lireDefinitionDiagramme({...d,presentation:{...d.presentation,timeline:[{...etape,...invalide}]}})).toBeNull();
+    }
+  });
+});

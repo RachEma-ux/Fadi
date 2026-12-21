@@ -13,11 +13,12 @@ const texteValeur = (v: number) => formaterNombre(v) ?? "";
 const couleurCategorie = (c: string) => `var(--gd-cat-${c})`;
 
 /** Pyramide : hommes à gauche, femmes à droite, tranche la plus âgée en haut ; échelle commune aux deux côtés. */
-export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libellesDonnees = false, formaterValeur = texteValeur }: {
+export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libelleAbsent = "n. d.", libellesDonnees = false, formaterValeur = texteValeur }: {
   titre: string;
   tranches: readonly { libelle: string; masculin: number | null; feminin: number | null }[];
   max: number;
   largeurSvg?: number;
+  libelleAbsent?: string;
   libellesDonnees?: boolean;
   formaterValeur?: (valeur: number) => string;
 }) {
@@ -48,7 +49,7 @@ export function PyramideSvg({ titre, tranches, max, largeurSvg = 560, libellesDo
   const lignes = [...tranches].reverse();
   const cote = (v: number | null, gauche: boolean, y: number, libelle: string, sexe: "masculin" | "feminin") => {
     const depart = gauche ? cx - demi : cx + demi;
-    if (v === null) return <text x={gauche ? depart - 4 : depart + 4} y={y + hBarre - 3} textAnchor={gauche ? "end" : "start"} className="gd-txt gd-txt-nd">n. d.</text>;
+    if (v === null) return <text x={gauche ? depart - 4 : depart + 4} y={y + hBarre - 3} textAnchor={gauche ? "end" : "start"} className="gd-txt gd-txt-nd">{libelleAbsent}</text>;
     const w = Math.max(1, (v / echelle) * larg);
     const valeur = formaterValeur(v);
     const libelleSexe = libellesDonnees ? sexesInfobulle[sexe] : LIBELLES_SEXE[sexe];
