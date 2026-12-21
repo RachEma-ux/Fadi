@@ -61,7 +61,7 @@ try{
     await select.waitFor();
     await btn("Annotations","Annotations").click();
     const onglets=d.locator("nav button");
-    assert.equal(await onglets.count(),6);
+    assert.equal(await onglets.count(),7); // + Catalogue thématique (GDE-L09)
     for(const b of await onglets.all()){
       assert.ok(await b.isVisible());assert.equal(await b.locator("svg").count(),1);
       const rect=await b.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width);
