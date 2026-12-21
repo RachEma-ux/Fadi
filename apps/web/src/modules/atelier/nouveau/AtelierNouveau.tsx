@@ -8,6 +8,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives } from "@parcours/atelier-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
+import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
 import { api, ApiError } from "../../../lib/api";
 import { useOnline, useReachable } from "../../../components/SyncIndicator";
 import { exporter, type TypeExport } from "./exports";
@@ -21,6 +22,7 @@ import { actionImmediate, lotSuppression, OUTILS_IMMEDIATS } from "./actions";
 import { etatUi, useEtatUi, visibleSelonFiltres, type PanneauMobile } from "./etat-ui";
 import { FAMILLES, OUTILS_PAR_ID, outilsVisibles, type Famille, type Outil } from "./outils";
 import { Inspecteur } from "./panneaux/Inspecteur";
+import { EntreeOutilsNoyauAscenseur } from "./panneaux/NoyauAscenseur";
 import { Modifications } from "./panneaux/Modifications";
 import { Navigateur } from "./panneaux/Navigateur";
 import { brancherSyncEnsembles } from "./sync-ensembles";
@@ -52,6 +54,8 @@ const Planche = lazy(() => import("./planche/Planche").then((m) => ({ default: m
 export interface PropsAtelierNouveau {
   projectId: string;
   readOnly: boolean;
+  /** Terrain qualifié pour le site et la révision affichés par cet hôte. */
+  terrainA10?: TerrainSceneA10;
   /** Référence protégée de l'exemple : la première modification validée ouvre une copie de travail et s'y enregistre. */
   protectedReference?: boolean;
   /** Code du projet (noms des fichiers exportés). */
@@ -78,7 +82,7 @@ function champSaisie(t: EventTarget | null): boolean {
 
 const CLE_PRESSE_PAPIERS = "fadi-atelier-presse-papiers";
 
-export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false }: PropsAtelierNouveau) {
+export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false, terrainA10 }: PropsAtelierNouveau) {
   const online = useOnline();
   const reachable = useReachable();
   const navigate = useNavigate();
@@ -98,7 +102,14 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
   const documentsExternes = useMemo(() => (!signatureRefs ? [] : referencesExternes.data ? referencesExternes.data.references.map((r) => ({ id: r.id, traits: r.representation?.traits ?? null })) : undefined), [signatureRefs, referencesExternes.data]);
   const niveauxTries = useMemo(() => Object.values(inst.etat.niveaux).sort((a, b) => a.elevation - b.elevation).map((n) => ({ id: n.id, nom: n.nom })), [inst.etat.niveaux]);
   const readOnly = readOnlyProjet || consultation !== null;
+  const contexteBcf = () => {
+    const courant = client.getSnapshot();
+    if (consultation || !online || !reachable || courant.horsLigne || courant.chargement !== "pret" || !courant.nativeId
+      || courant.revision !== courant.revisionServeur || courant.lots.length || courant.envoiEnCours) return undefined;
+    return { source: { flux: "atelier" as const, projet: projectId, modele: courant.nativeId, revision: courant.revisionServeur }, etat: courant.etat };
+  };
   const etat = consultation?.etat ?? inst.etat;
+  const terrainScene = (consultation ? undefined : terrainA10) ?? terrainSceneSansRecu(!!(etat.site.parcelle || etat.site.emprise));
   // Filtres d'affichage locaux (D-066) : le plan et la vue 3D ne voient que les objets affichés ; le modèle est intact.
   const etatAffiche = useMemo((): ModeleAtelier => {
     const f = ui.filtres;
@@ -151,6 +162,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
   // Grille des outils étendus (D-156) : fermée au clic extérieur et à Échap.
   const [etendus, setEtendus] = useState(false);
+  const [demandeOutilsNoyau, setDemandeOutilsNoyau] = useState(false);
   const etenduOuvert = useRef(false);
   etenduOuvert.current = etendus;
   const grilleEtendus = useRef<HTMLDivElement | null>(null);
@@ -466,6 +478,14 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
     return () => window.removeEventListener("keydown", surTouche);
   }, [client, etat, readOnly, projectId, executer, appliquerResultat, choisir, finir, cadrer, validerPrecision, setPrecision]);
 
+  const ouvrirNoyauDepuisOutils = () => {
+    if (readOnly) return;
+    setEtendus(false);
+    etatUi.choisirOutil("selection");
+    etatUi.set({ selection: [], panneauMobile: "inspecteur", panneauFlottant: "entite" });
+    setDemandeOutilsNoyau(true);
+  };
+
   const outilsBarre = useMemo(() => {
     // Une ontologie activée ajoute ses outils à la barre à leur famille (T01, maquette P2-0) ; désactivée, ils n'y sont pas.
     const actives = ontologiesActives(etat);
@@ -589,7 +609,8 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
                   title={t === "png" && ui.mode !== "3d" ? "Passez en 3D pour exporter l'image de la vue" : t === "svg" && ui.mode !== "2d" ? "Passez en Plan pour exporter le dessin" : undefined}
                   onClick={(e) => {
                     fermerMenus(e.currentTarget);
-                    void exporter(t, { projectId, code, etat, niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
+                    const pr = contexteBcf();
+                    void exporter(t, { projectId, code, etat, ...(pr && pr.etat === etat ? { sourceBcf: pr.source } : {}), niveauId: ui.niveauId, mode: ui.mode === "planche" ? "documents" : ui.mode })
                       .then((nom) => etatUi.set({ aide: `Exporté et enregistré au catalogue des documents : ${nom}` }))
                       .catch((err: unknown) => setErreur(err instanceof Error ? err.message : String(err)));
                   }}
@@ -741,6 +762,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               <summary>{FAMILLES[f]}</summary>
               <div className="outils-famille-liste">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={choisir} />)}
+                {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
               </div>
             </details>
           ))}
@@ -757,6 +779,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
               <h4>{FAMILLES[f]}</h4>
               <div className="canevas-grille">
                 {liste.map((o) => <BoutonOutil key={o.id} o={o} touche={libelleTouche(raccourciDe(o, ui.raccourcis))} actif={ui.outil === o.id} raison={disponibilite(o)} onChoisir={(x) => { setEtendus(false); choisir(x); }} />)}
+                {f === "creer" && <EntreeOutilsNoyauAscenseur readOnly={readOnly} onOuvrir={ouvrirNoyauDepuisOutils} />}
               </div>
             </section>
           ))}
@@ -778,7 +801,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           </Suspense>
         ) : ui.mode === "3d" ? (
           <Suspense fallback={<p role="status" className="vue3d-etat">Chargement de la vue 3D…</p>}>
-            <Vue3D etat={etatAffiche} ui={ui} readOnly={readOnly} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
+            <Vue3D etat={etatAffiche} ui={ui} contexteBcf={contexteBcf} readOnly={readOnly} relief={terrainScene.tuiles} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? undefined : externes} />
           </Suspense>
         ) : (
           <Plan2D etat={etatAffiche} ui={ui} readOnly={readOnly} onResultat={appliquerResultat} onTerminer={finir} onCommandes={(c, l) => void executer(c, l, false)} externes={consultation ? [] : externes} />
@@ -813,7 +836,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
 
       <aside className="atelier-n-droite" aria-label="Inspecteur et modifications">
         <div className="droite-inspecteur">
-          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
+          <Inspecteur etat={etat} ui={ui} readOnly={readOnly} demandeOutilsNoyau={demandeOutilsNoyau ? () => setDemandeOutilsNoyau(false) : undefined} projectId={consultation ? undefined : projectId} onCommandes={(c, l) => void executer(c, l, false)} onRelire={(rev) => client.relireServeur(rev)} />
         </div>
         <div className="droite-modifications">
           <Modifications projectId={projectId} instantane={inst} readOnly={readOnly} onDecider={(id, d) => void client.decider(id, d)} onReprendre={(id, commandes, label) => void client.decider(id, "abandonner").then(() => executer(commandes, label, false))} onAller={(id) => { etatUi.selectionner([id]); centrerSur(id); }} onConsulterRevision={(revision) => void api.getAtelierModelARevision(projectId, revision).then((r) => { setConsultation({ libelle: `révision ${revision}`, etat: r.modele }); etatUi.set({ selection: [] }); }).catch((err: unknown) => setErreur(err instanceof ApiError ? (err.serverMessage ?? `Révision ${revision} inaccessible`) : String(err)))} />
@@ -846,7 +869,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           )}
           {ui.panneauFlottant === "affichage" && (
             <CadrePanneau id="affichage" titre={msg("panneau.affichage")}>
-              <AffichagePanneau ui={ui} etat={etat} />
+              <AffichagePanneau ui={ui} etat={etat} terrain={terrainScene} />
             </CadrePanneau>
           )}
           {ui.panneauFlottant === "materiaux" && (

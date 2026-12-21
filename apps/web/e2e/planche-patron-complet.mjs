@@ -99,6 +99,8 @@ try{
   assert.equal(sans.definitions[natif.definition].donnees.fabrication.edition.languettes.length,0);
   await choisir([natif.id]);
   const reunir = panneau.locator('[data-patron-commande="reunir-patron"]');
+  // E-16 : le bouton contextuel se rend après la sélection ; attendre son picto avant de le compter (intermittent 19.12, 20.12).
+  await reunir.locator('svg[data-picto="tabler:arrows-join-2"]').first().waitFor({ state: "attached", timeout: 15000 });
   assert.equal(await reunir.locator('svg[data-picto="tabler:arrows-join-2"]').count(), 1);
   const raccourci = (await reunir.getAttribute("title"))?.match(/Maj\+I, (Maj\+)?([A-Z])\)$/);
   assert(raccourci, "Le raccourci par familles de Réunir doit figurer sur le bouton contextuel.");

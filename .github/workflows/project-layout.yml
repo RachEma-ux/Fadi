@@ -15,9 +15,19 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  # Job moyen (Roch, 20.12.2026) : runner auto-hébergé lourd s'il en reste un de libre, GitHub sinon.
+  aiguillage:
+    permissions:
+      actions: read
+    uses: ./.github/workflows/aiguillage-moyen.yml
+    with:
+      github: ubuntu-24.04
   project-layout:
+    needs: aiguillage
+    # !cancelled() : une panne de l'aiguillage retombe sur GitHub au lieu de sauter le contrôle.
+    if: ${{ !cancelled() }}
     # Playwright 1.56 ne prend pas en charge ubuntu-26.04 (nouvelle image de ubuntu-latest) : image fixée.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.aiguillage.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     services:
       postgres:
@@ -55,7 +65,7 @@ jobs:
       - run: npm run db:migrate
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Start production application
         run: |
           nohup node apps/api/dist/server.js > api.log 2>&1 &
