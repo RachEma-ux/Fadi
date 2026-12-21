@@ -61,6 +61,16 @@ describe("GeoData — module autonome (GEO 04)", () => {
     expect(client).not.toMatch(/https?:\/\//);
   });
 
+  it("le raccord K1 accède seulement à l'API GeoData depuis la frontière neutre", () => {
+    const chemin = join(SRC, "lib/contrats-projet/lecture-terrain-k1.ts");
+    const raccord = sansCommentaires(code(chemin));
+    expect(raccord).toContain('const RACINE_API = "/geodata/api";');
+    expect([...raccord.matchAll(/fetch\(([^,)]+)/g)].map(m => m[1]!.trim())).toEqual(["RACINE_API + chemin"]);
+    expect(raccord).not.toMatch(PROJET);
+    expect(raccord).not.toMatch(/\b(?:localStorage|sessionStorage|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b/);
+    expect(imports(chemin).some(i => /\bmodules\/|\broutes\/|lib\/api/.test(i))).toBe(false);
+  });
+
   it("D-GD-60 : lit les Blocs en GET avec la seule référence exacte du quartier", async () => {
     const quartier = { coucheId: "couche/1", code: "001 & A", versionId: "v+1" };
     const selection = { ...quartier, nom: "Libellé local" };

@@ -12,6 +12,7 @@ const PRODUCTEUR_G25 = "apps/api/src/lib/geodata/enveloppe-site-k1.ts";
 const ACCES_GEODATA = "apps/api/src/lib/geodata/acces.ts";
 const ROUTE_SITES = "apps/api/src/routes/geodata/sites.ts";
 const DOSSIER = "apps/web/src/lib/contrats-projet/";
+const LECTURE_TERRAIN = `${DOSSIER}lecture-terrain-k1.ts`;
 const TEMOIN = "apps/web/e2e/a10-terrain-rendu-temoin.ts";
 
 function fichiers(dossier) {
@@ -46,7 +47,7 @@ test("K1-M1 : une route GeoData et un assembleur K1 dans la frontière neutre", 
   assert.doesNotMatch(lire(PRODUCTEUR_G25), /SET TRANSACTION/);
   assert.match(lire(CONTRAT), /export function constituerContratK1\(/);
   const assembleurs = sources.filter((f) => !estTest(f) && /constituerContratK1\s*\(/.test(lire(f)));
-  assert.deepEqual(assembleurs, [CONTRAT], "un hôte assemble déjà K1 : mettre à jour la fiche K1");
+  assert.deepEqual(assembleurs.sort(), [CONTRAT, LECTURE_TERRAIN].sort(), "assembler K1 reste dans la frontière neutre");
   const producteurs = sources.filter((f) => !estTest(f) && f !== CONTRAT && /format:\s*FORMAT_K1/.test(lire(f)));
   assert.deepEqual(producteurs, []);
 });
@@ -57,8 +58,13 @@ test("contrat importé seulement dans lib/contrats-projet, les tests et le témo
   assert.deepEqual(hors, [], "un hôte lit K1 sans passer par terrain-scene-a10");
 });
 
-test("K1-M2 : aucun hôte n'appelle preparerTerrainSceneA10 (sinon mettre à jour K1-CLOTURE.md)", () => {
+test("K1-M2b : seul le raccord neutre appelle preparerTerrainSceneA10", () => {
   const appelants = sources.filter((f) => f !== `${DOSSIER}terrain-scene-a10.ts` && f !== TEMOIN && !estTest(f)
     && /preparerTerrainSceneA10\s*\(/.test(lire(f)));
-  assert.deepEqual(appelants, []);
+  assert.deepEqual(appelants, [LECTURE_TERRAIN]);
+});
+
+test("K1-M2c : l'appel du raccord par un hôte doit mettre à jour K1-CLOTURE.md", () => {
+  const hotes = sources.filter((f) => f !== LECTURE_TERRAIN && !estTest(f) && /lecture-terrain-k1["']/.test(lire(f)));
+  assert.deepEqual(hotes, []);
 });
