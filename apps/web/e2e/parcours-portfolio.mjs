@@ -62,6 +62,9 @@ async function services(context, scenario) {
   for (const dossier of [projetA, projetB]) {
     const racine = `/projects/${dossier}`;
     const portfolio = cheminPortfolio(dossier);
+    // Les autres lectures du dossier (bandeau : programme, revue de conception…) restent absentes, jamais servies par le
+    // vrai serveur : son 401 fermerait la session. Enregistrée d'abord, cette réponse passe après les routes ci-dessous.
+    await context.route(url => url.pathname.startsWith(`${racine}/`), (r) => r.fulfill({ status: 404, json: { error: "not_found" } }));
     await context.route(url => url.pathname === racine, (r) => r.fulfill({ json: projet(dossier, scenario !== "editeur") }));
     await context.route(url => url.pathname === `${racine}/steps`, (r) => r.fulfill({ json: etapes }));
     await context.route(url => url.pathname === portfolio || url.pathname.startsWith(`${portfolio}/`), (r) => {
