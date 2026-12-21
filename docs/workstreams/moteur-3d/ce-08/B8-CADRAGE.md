@@ -173,5 +173,6 @@ chiffres.
   nombre de dossiers de l'étude et ne passe le seuil de 50 ms qu'à 500 dossiers d'une variante de 500 objets. Elle ne
   régénère rien : son coût est celui des vues ligne par ligne (validation et JSON canonique des manifestes), et une clé
   « manifeste + têtes » n'économiserait que la comparaison, pas la relecture des lignes.
-- **Proposition** : constat seul, sans cache. Si une étude réelle approche quelques centaines de dossiers, la pagination
-  de la liste serait la correction adaptée, pas une clé de calcul. Décision du coordinateur attendue.
+- **Décision (coordinateur, 21.12.2026)** : constat seul, sans cache ni clé de calcul.
+- **Suivi** : paginer la liste des publications d'une étude dès qu'une étude réelle atteint quelques centaines de
+  dossiers ; ce n'est pas une clé de calcul.
