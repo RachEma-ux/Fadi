@@ -9,7 +9,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
 ## GDE-L05, exports SVG, PDF et DXF du diagramme (21.12.2026)
 
-- **Remis pour vérification** sur la base GDE `4b94e4c7`. Export d'une révision enregistrée sous verdict serveur (migration 0078, remise revérifiée : 403, 409, 410), bouton Exporter et Alt+N, panneau `ExportDiagramme.tsx`. [Fiche](GDE-L05-EXPORTS.md)
+- **Remis pour vérification** sur la base GDE `4b94e4c7`. Export d'une révision enregistrée sous verdict serveur (migration 0078, remise revérifiée : 409 relancer, 410 ; le 403 initial est retiré à l'intégration, car il était inatteignable), bouton Exporter et Alt+N, panneau `ExportDiagramme.tsx`. [Fiche](GDE-L05-EXPORTS.md)
 - Preuves de l'auteur : tests du modèle, typecheck web et API, tests GeoData web, contrôles de frontières et de migration. T04 (PostGIS) et T07 (Chromium) écrits mais non joués sur le poste : à attester par l'intégration.
 
 ## GDE-d · L06, aperçu axonométrique (20.12.2026)
