@@ -71,29 +71,47 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
   }
   const ordre:NoeudSchema[]=[], etats=new Map<string,1|2>(), types=new Map<string,TypeSchema>();
   // CG v1.0, CG-1.4 et D5 : chaque nœud porte une dimension [exposant des degrés, des mètres, des radians], tirée des
-  // seuls paramètres déclarés (« degres », « m ») et du nœud « radians » ; les nœuds de lecture, les appels natifs et
-  // les paramètres sans unité déclarée sont sans dimension. Produit et division additionnent et soustraient les
-  // exposants (un quotient de deux angles en degrés est un rapport sans unité, un produit de deux angles n'est plus un
-  // angle) ; addition, soustraction et série gardent la dimension de leurs opérandes et refusent deux dimensions
-  // différentes (degrés + radians, angle + longueur). « radians » n'accepte qu'un angle en degrés et rend un angle en
-  // radians ; sinus et cosinus n'acceptent qu'un angle en radians ou un nombre sans dimension.
+  // paramètres déclarés (« degres », « m », « sans ») et du nœud « radians ». Une dimension est explicite quand elle
+  // vient d'une déclaration (y compris « sans ») ou d'un calcul qui en lit une ; elle est implicite pour un paramètre
+  // non déclaré, une lecture ou un appel natif, qui s'accordent avec toute dimension (convention historique).
+  // Produit et division additionnent et soustraient les exposants (un quotient de deux angles en degrés est un rapport
+  // sans unité, un produit de deux angles n'est plus un angle) ; addition, soustraction et série refusent deux
+  // dimensions explicites différentes (degrés + radians, angle + longueur, angle + nombre déclaré « sans »).
+  // « radians » n'accepte qu'un angle en degrés et rend un angle en radians ; sinus et cosinus n'acceptent qu'un
+  // angle en radians ou un nombre sans dimension. L'élément d'une série (« indice ») garde la dimension de la série.
+  // Le port « degres » des appels natifs (tourner) n'accepte qu'un angle en degrés ou une valeur non annotée.
   type Dimension=readonly [number,number,number];
+  interface Unite{d:Dimension;explicite:boolean}
   const SANS:Dimension=[0,0,0], DEGRES:Dimension=[1,0,0], RADIANS:Dimension=[0,0,1];
-  const dims=new Map<string,Dimension>();
-  const dim=(id:string):Dimension=>dims.get(id)??SANS;
+  const IMPLICITE:Unite={d:SANS,explicite:false};
+  const dims=new Map<string,Unite>();
+  const dim=(id:string):Unite=>dims.get(id)??IMPLICITE;
   const egale=(a:Dimension,b:Dimension)=>a[0]===b[0]&&a[1]===b[1]&&a[2]===b[2];
   const sansDim=(d:Dimension)=>egale(d,SANS);
-  const fusion=(a:Dimension,b:Dimension):Dimension|null=>sansDim(a)?b:sansDim(b)||egale(a,b)?a:null;
-  const dimension=(n:NoeudSchema):Dimension|null=>{
-    if(n.type==="parametre"){const u=controles[n.id]?.unite;return u==="degres"?DEGRES:u==="m"?[0,1,0]:SANS;}
+  const fusion=(a:Unite,b:Unite):Unite|null=>!a.explicite?b:!b.explicite||egale(a.d,b.d)?a:null;
+  const unite=(n:NoeudSchema):Unite|null=>{
+    if(n.type==="parametre"){
+      const u=controles[n.id]?.unite;
+      return u===undefined?IMPLICITE:{d:u==="degres"?DEGRES:u==="m"?[0,1,0]:SANS,explicite:true};
+    }
     if(n.type==="serie")return fusion(dim(n.debut),dim(n.pas));
-    if(n.type!=="calcul")return SANS;
-    const a=dim(n.a), b=n.b===undefined?SANS:dim(n.b);
+    if(n.type==="indice")return dim(n.liste);
+    if(n.type==="appel"){
+      const s=SIGNATURES_SCHEMA[n.fonction];
+      const ok=n.entrees.every((id,i)=>{
+        if(s.entrees[i]?.id!=="degres")return true;
+        const u=dim(id);return !u.explicite||egale(u.d,DEGRES);
+      });
+      return ok?IMPLICITE:null;
+    }
+    if(n.type!=="calcul")return IMPLICITE;
+    const a=dim(n.a), b=n.b===undefined?IMPLICITE:dim(n.b);
+    const explicite=a.explicite||b.explicite;
     switch(n.operation){
-      case "radians":return egale(a,DEGRES)?RADIANS:null;
-      case "sinus":case "cosinus":return sansDim(a)||egale(a,RADIANS)?SANS:null;
-      case "produit":return [a[0]+b[0],a[1]+b[1],a[2]+b[2]];
-      case "division":return [a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+      case "radians":return egale(a.d,DEGRES)?{d:RADIANS,explicite:true}:null;
+      case "sinus":case "cosinus":return sansDim(a.d)||egale(a.d,RADIANS)?{d:SANS,explicite:true}:null;
+      case "produit":return {d:[a.d[0]+b.d[0],a.d[1]+b.d[1],a.d[2]+b.d[2]],explicite};
+      case "division":return {d:[a.d[0]-b.d[0],a.d[1]-b.d[1],a.d[2]-b.d[2]],explicite};
       default:return fusion(a,b);
     }
   };
@@ -118,9 +136,9 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
       default:type=typeSchemaNatif(n,types);
     }
     if(type===null)return erreur("type",n.id);
-    const d=dimension(n);
-    if(d===null)return erreur("unite",n.id);
-    if(!sansDim(d))dims.set(n.id,d);
+    const u=unite(n);
+    if(u===null)return erreur("unite",n.id);
+    if(u.explicite)dims.set(n.id,u);
     types.set(n.id,type);
     etats.set(n.id,2);ordre.push(n);return null;
   }

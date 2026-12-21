@@ -22,7 +22,7 @@ const erreurs = {
   quotas: "planche.varier.err.quotas",
 } as const;
 /** Transformation neutre : choisie explicitement (bouton), jamais pré-remplie (revue F2 #877). Seuls les champs vides la reçoivent. */
-const NEUTRE: Partial<Record<Chiffre, string>> = { ecart: "0", r0: "0", r1: "0", e0: "1", e1: "1", dx: "0", dy: "0", dz: "0", retirer: "0", proportion: "0" };
+const NEUTRE: Partial<Record<Chiffre, string>> = { ecart: "0", r0: "0", r1: "0", e0: "1", e1: "1", dx: "0", dy: "0", dz: "0", retirer: "0" };
 const nombre = (s: string) => /^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(s.trim()) ? Number(s.trim().replace(",", ".")) : NaN;
 
 /** Le même panneau dynamique héberge hasard, dispersion et la rubrique de variation déterministe. */

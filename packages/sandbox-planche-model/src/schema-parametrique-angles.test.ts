@@ -89,6 +89,66 @@ describe("CG v1.0 · D5 · unité des angles dans les schémas",()=>{
       {id:"t",type:"calcul" as const,operation:"addition" as const,a:"r",b:"r"}];
     expect(validerSchema(hauteurBoite("t",radiansSeuls)).ok).toBe(true);
   });
+  it("un nombre déclaré « sans » n'est pas une unité implicite : 90° + 1 est refusé, le zéro non annoté reste admis (seconde lecture E #877, P2)",()=>{
+    const somme=[{id:"plus",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"un"},
+      {id:"rp",type:"calcul" as const,operation:"radians" as const,a:"plus"}];
+    const s={...hauteurBoite("rp",somme),controles:{angle:{min:0,max:180,unite:"degres" as const},un:{min:0,max:2,unite:"sans" as const}}};
+    expect(validerSchema(s)).toEqual({ok:false,raison:"unite",noeud:"plus"});
+    const zero=[{id:"plus",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"zero"},
+      {id:"rp",type:"calcul" as const,operation:"radians" as const,a:"plus"}];
+    expect(validerSchema(hauteurBoite("rp",zero)).ok).toBe(true);
+  });
+  it("l'élément d'une série garde l'unité de la série (seconde lecture E #877, P1)",()=>{
+    const serie=(debut:string)=>[p("nb",2),{id:"x",type:"serie" as const,nombre:"nb",debut,pas:debut},
+      {id:"el",type:"indice" as const,liste:"x",indice:"zero"}];
+    expect(validerSchema(hauteurBoite("el",serie("angle")))).toEqual({ok:false,raison:"unite",noeud:"s"});
+    const apres=[...serie("angle"),{id:"rel",type:"calcul" as const,operation:"radians" as const,a:"el"}];
+    const c=compilerSchema(hauteurBoite("rel",apres));
+    expect(c.ok).toBe(true);
+    if(!c.ok)throw new Error("schéma refusé");
+    expect(Math.abs(zMax(c.code)-1)).toBeLessThan(TOL);
+    const avant=[{id:"r",type:"calcul" as const,operation:"radians" as const,a:"angle"},...serie("r")];
+    expect(validerSchema(hauteurBoite("el",avant)).ok).toBe(true);
+    const metres={...hauteurBoite("el",serie("angle")),controles:{angle:{min:0,max:180,unite:"m" as const}}};
+    expect(validerSchema(metres)).toEqual({ok:false,raison:"unite",noeud:"s"});
+  });
+});
+
+describe("CG v1.0 · D5 · port natif de rotation (seconde lecture E #877, P2)",()=>{
+  const rotation=(controles:Record<string,{min:number;max:number;unite:"degres"|"m"|"sans"}>,entree="angle",extra:readonly object[]=[])=>({
+    version:2 as const,id:"rot",nom:"Rotation",controles,
+    noeuds:[p("zero",0),p("un",1),p("deux",2),p("angle",90),...extra,
+      {id:"o",type:"point" as const,xyz:["zero","zero","zero"] as [string,string,string]},
+      {id:"axe",type:"point" as const,xyz:["zero","zero","un"] as [string,string,string]},
+      {id:"forme",type:"appel" as const,fonction:"boite" as const,entrees:["o","deux","un","un"]},
+      {id:"tour",type:"appel" as const,fonction:"tourner" as const,entrees:["forme","o","axe",entree]},
+    ],
+  });
+  const yMax=(code:string)=>{
+    const r=executerScript(code,modeleVide());
+    expect(r.erreur).toBeNull();
+    const ys=Object.values(r.modele.definitions).flatMap(d=>Object.values(d.contenu.sommets).map(s=>s.position.y))
+      .concat(Object.values(r.modele.racine.sommets).map(s=>s.position.y));
+    return Math.max(...ys);
+  };
+  it("accepte un angle déclaré en degrés et tourne de 90°",()=>{
+    const c=compilerSchema(rotation({angle:{min:0,max:180,unite:"degres"}}));
+    expect(c.ok).toBe(true);
+    if(!c.ok)throw new Error("schéma refusé");
+    expect(Math.abs(yMax(c.code)-2)).toBeLessThan(TOL);
+  });
+  it("garde la convention historique en degrés pour une valeur non annotée",()=>{
+    expect(validerSchema(rotation({})).ok).toBe(true);
+  });
+  it("refuse un angle converti en radians, une longueur et un nombre déclaré « sans »",()=>{
+    const rad=[{id:"r",type:"calcul" as const,operation:"radians" as const,a:"angle"}];
+    expect(validerSchema(rotation({angle:{min:0,max:180,unite:"degres"}},"r",rad))).toEqual({ok:false,raison:"unite",noeud:"tour"});
+    expect(validerSchema(rotation({angle:{min:0,max:180,unite:"m"}}))).toEqual({ok:false,raison:"unite",noeud:"tour"});
+    expect(validerSchema(rotation({angle:{min:0,max:180,unite:"sans"}}))).toEqual({ok:false,raison:"unite",noeud:"tour"});
+  });
+});
+
+describe("CG v1.0 · D5 · paramètre déclaré sans unité",()=>{
   it("un angle sans unité déclarée reste lu en radians, comme les schémas existants",()=>{
     const s={...hauteurBoite("angle"),controles:{angle:{min:0,max:180,unite:"sans" as const}}};
     expect(validerSchema(s).ok).toBe(true);

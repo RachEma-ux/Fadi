@@ -36,10 +36,14 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   refusent deux dimensions différentes (un angle plus une longueur, des degrés
   plus des radians). `rad` n'accepte qu'un angle en degrés et rend un angle en
   radians ; `sin` et `cos` n'acceptent qu'un angle en radians ou un nombre sans
-  dimension (ni degrés, ni mètres). Tout
-  écart refuse le schéma (`unite`). Un paramètre sans unité déclarée est lu tel
-  quel, comme avant. Les nœuds de lecture et les appels natifs ne portent
-  aucune unité.
+  dimension (ni degrés, ni mètres). Un paramètre déclaré `sans` porte une
+  dimension explicite : `90° + 1` est refusé quand `1` est déclaré `sans`.
+  L'élément d'une série (`indice`) garde la dimension de la série. Le port
+  `degres` de `tourner` n'accepte qu'un angle en degrés ou une valeur non
+  annotée (convention historique), jamais des radians, des mètres ni un
+  nombre déclaré `sans`. Tout écart refuse le schéma (`unite`). Un paramètre
+  sans unité déclarée est lu tel quel et s'accorde avec toute dimension, comme
+  avant. Les nœuds de lecture et les appels natifs ne portent aucune unité.
 - Trace d'exécution : `schemas.executer` rend la version du schéma
   (`schema-v1` ou `schema-v2`), celle du paquet appelant (`paquet`,
   `identifiant@version`) et la version d'algorithme de la clé de calcul qui les

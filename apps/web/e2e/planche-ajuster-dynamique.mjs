@@ -21,7 +21,8 @@ try{
   const urlPlanche=`${base}/sandbox/planches/${id}`;
   const requetes=new Set();
   const ecriture=req=>req.method()==="PUT"&&req.url()===urlPlanche;
-  p.on("request",req=>{if(ecriture(req))requetes.add(req);});
+  let dernierEnvoi=0;
+  p.on("request",req=>{if(ecriture(req)){requetes.add(req);dernierEnvoi=Date.now();}});
   p.on("requestfinished",req=>requetes.delete(req));
   p.on("requestfailed",req=>requetes.delete(req));
   const r=await ctx.request.put(urlPlanche,{data:{nom:"Ajuster F18.4",modele:f.modele,versionBase:0,operations:[]}});
@@ -35,6 +36,8 @@ try{
     return ecriture(req)&&verifier(req.postDataJSON().modele);
   });
   await p.exposeFunction("f18EnvoisPlancheEnVol",()=>requetes.size);
+  // Règle des recettes Planche : recharger seulement après 1,5 s sans aucun PUT (aucun envoi en vol ni récent).
+  await p.exposeFunction("f18PlancheAuRepos",()=>requetes.size===0&&Date.now()-dernierEnvoi>=1500);
   const accuse=async rep=>{
     assert(rep.ok(),`${rep.status()} ${await rep.text()}`);
     await rep.finished();
@@ -108,7 +111,7 @@ try{
 
   // Les deux révisions ont été acquittées par des PUT distincts. Ne pas recharger un brouillon en cours de sauvegarde.
   await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({state:"attached"});
-  await attendreDansLaPage(p,async()=>await window.f18EnvoisPlancheEnVol()===0);
+  await attendreDansLaPage(p,async()=>await window.f18PlancheAuRepos());
   const lu=await ctx.request.get(urlPlanche);
   assert(lu.ok(),`${lu.status()} ${await lu.text()}`);
   const serveur=await lu.json();
