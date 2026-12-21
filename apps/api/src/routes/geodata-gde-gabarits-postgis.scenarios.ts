@@ -344,9 +344,10 @@ export const scenariosGabarits: Scenario[] = [
       const autreFiche = validerDeclarationTerrain(ficheSynthetique({ cle: autreCle, fichier: { nom: autreNom, format: "GeoTIFF" } }));
       assert.ok(autreFiche.ok);
       const autreTerrain = await publierTemoin(autreFiche.declaration, 600);
-      // Le client de préparation reste réservé : aucun autre client n'est retenu par le routeur quand le calcul débute.
-      const calculs: [string, number][] = [];
-      const surCalcul = (m: unknown) => { calculs.push([(m as { versionId: string }).versionId, pool.totalCount - pool.idleCount]); };
+      // Calculs d'empreinte COG observés par leur canal. Le pool gardé DB-3 n'expose aucun compteur de clients :
+      // le nombre de connexions retenues pendant le calcul n'est pas observable ici, seul le nombre de calculs l'est.
+      const calculs: string[] = [];
+      const surCalcul = (m: unknown) => { calculs.push((m as { versionId: string }).versionId); };
       channel("geodata.diagramme.calcul-cog").subscribe(surCalcul);
       try {
       await db.query(`INSERT INTO geodata_zones(id,espace_id,nature,nom,provenance,geom)
@@ -388,14 +389,14 @@ export const scenariosGabarits: Scenario[] = [
       const cleCog = (await sourcePubliee(db, terrain)).altitude;
       assert.ok(cleCog);
       const cog = stockage.chemin(cleCog);
-      assert.deepEqual(calculs, [[terrain, 1]]);
+      assert.deepEqual(calculs, [terrain]);
       const original = await readFile(cog);
       // Cache borné par chemin, taille, mtime, périphérique, inode et ctime : un fichier réécrit à taille
       // et mtime égaux change de ctime et repasse par le calcul.
       const date = new Date(Math.floor(Date.now() / 1000) * 1000 - 10000);
       await utimes(cog, date, date);
       assert.deepEqual((await appel(`${ref}/2`)).feuille, topo);
-      assert.deepEqual(calculs, [[terrain, 1], [terrain, 1]]);
+      assert.deepEqual(calculs, [terrain, terrain]);
       const avantAlteration = await stat(cog, { bigint: true });
       const degrade = Buffer.from(original);
       degrade[degrade.length - 1]! ^= 1;
@@ -408,7 +409,7 @@ export const scenariosGabarits: Scenario[] = [
       assert.equal((await appel(`${ref}/2`)).motif, "empreinte");
       assert.equal((await appel(`/${double.id}/publier`, { attendue: 1 })).motif, "empreinte");
       assert.ok(!(await appel(chemin)).jeux.some((e: { versionId: string }) => e.versionId === terrain));
-      assert.deepEqual(calculs, [[terrain, 1], [terrain, 1], [terrain, 1]]);
+      assert.deepEqual(calculs, [terrain, terrain, terrain]);
       // COG absent : feuille indisponible ; une correction vers une feuille sans terrain reste possible.
       await writeFile(cog, original);
       // Ancien reçu encore valide au moment de la perte du fichier (GDE-L04-R5).
