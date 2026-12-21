@@ -180,13 +180,17 @@ for(const action of ["liste","partage","decision","archive"] as const){
   const chemin=route+(action==="decision"?"/:piece/decisions":action==="archive"?"/:piece/archive":"");
   const methode=action==="liste"||action==="archive"?"get":"post";
   emissionsC5[methode](chemin,async(req,res,next)=>{
-    const c=await pool.connect();
     try{
       const projet=String(req.params["projet"]),user=req.user!.id,piece=String(req.params["piece"]);
-      const transaction=(a:Action,corps:unknown)=>drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,projet,user,a,piece,corps));
+      // Une connexion du pool par transaction, rendue aussitôt : aucune n'est tenue pendant le calcul (B8.2b, relecture P2-2).
+      const transaction=async(a:Action,corps:unknown)=>{
+        const c=await pool.connect();
+        try{return await drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,projet,user,a,piece,corps));}
+        finally{c.release();}
+      };
       let resultat=await transaction(action,req.body);
       if(action==="partage"){
-        // B8.2b : la régénération du lot tourne hors de la transaction (verrous relâchés) et hors de la boucle de l'API.
+        // B8.2b : la régénération du lot tourne hors de la transaction (verrous et connexion rendus) et hors de la boucle de l'API.
         const prepare=resultat as PartagePrepare;
         const calcul=await preparerEmissionC5HorsFil({jalon:prepare.jalon,contenu:prepare.contenu,jeu:prepare.b});
         resultat=await transaction("conserver",{prepare,calcul});
@@ -196,6 +200,6 @@ for(const action of ["liste","partage","decision","archive"] as const){
     }catch(e){
       if(e instanceof Refus)res.status(e.status).json({error:e.motif});
       else next(e);
-    }finally{c.release();}
+    }
   });
 }

@@ -1,7 +1,8 @@
 /**
  * Compute Engine, lot B8.2b (option A, 21.12.2026) : le partage d'une émission C5 régénère le lot hors de la boucle de
  * l'API et hors de toute transaction. Preuves sur base attestée (DB-3) :
- *  - pendant le calcul, le projet n'est pas verrouillé : une autre transaction prend son verrou d'écriture ;
+ *  - pendant le calcul, le projet n'est pas verrouillé : une autre transaction prend son verrou d'écriture, et la route
+ *    ne tient aucune connexion du pool (relecture P2-2) ;
  *  - un jalon changé entre les deux transactions (planche recréée : autre incarnation) donne 409 « jalon », rien n'est écrit ;
  *  - un délai ou une panne du travailleur donne 503 motivé, rien n'est écrit.
  * La caractérisation des codes et des octets reste celle de `sandbox-planches.test.ts` (inchangée).
@@ -22,8 +23,31 @@ vi.mock("../lib/planche-c5-emission-calcul.js", async (original) => {
   };
 });
 
+// Connexions du pool prises par l'application et non rendues. Le pool attesté et ses clients sont figés : on les
+// enveloppe sans les modifier (connect compté, le reste délégué).
+const connexions = vi.hoisted(() => ({ tenues: 0 }));
+vi.mock("../db/client.js", async (original) => {
+  const reel = await original<typeof import("../db/client.js")>();
+  const p = reel.pool;
+  const enveloppe = {
+    connect: async () => {
+      const c = await p.connect();
+      connexions.tenues++;
+      let rendue = false;
+      return { query: c.query, release: (...a: unknown[]) => { if (!rendue) { rendue = true; connexions.tenues--; } return (c.release as (...x: unknown[]) => void)(...a); } };
+    },
+    query: (...a: unknown[]) => (p.query as (...x: unknown[]) => unknown)(...a),
+    end: () => p.end(),
+    on: (...a: unknown[]) => (p.on as (...x: unknown[]) => unknown)(...a),
+    get totalCount() { return p.totalCount; },
+    reel: p,
+  };
+  return { ...reel, pool: enveloppe };
+});
+
 const { createApp } = await import("../app.js");
-const { pool } = await import("../db/client.js");
+const { pool: enveloppe } = await import("../db/client.js");
+const pool = (enveloppe as unknown as { reel: typeof enveloppe }).reel;
 const { resetTestDatabase } = await import("../testing/guarded-test-pool.js");
 const { inscrire } = await import("../test-helpers/inscription.js");
 
@@ -57,7 +81,9 @@ describe("B8.2b — émission C5 hors des verrous et de la boucle de l'API", () 
   it("pendant le calcul, une autre transaction prend le verrou du projet ; le partage aboutit ensuite", async () => {
     const s = await scene("b82-verrou@example.com");
     let verrouPris = false;
+    let connexionsTenues = -1;
     crochet.avant = async () => {
+      connexionsTenues = connexions.tenues;
       const c = await pool.connect();
       try {
         await c.query("BEGIN");
@@ -69,6 +95,7 @@ describe("B8.2b — émission C5 hors des verrous et de la boucle de l'API", () 
     };
     const r = await s.depot().expect(200);
     expect(verrouPris).toBe(true);
+    expect(connexionsTenues).toBe(0);
     expect(r.body.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(await s.emissions()).toBe(1);
   }, 60_000);

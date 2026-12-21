@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { creerFeuille, modeleVide, poserJalon, poserRevision, preparerEmissionC5, registreVide } from "@parcours/sandbox-planche-model";
-import { motifSortieEmissionC5, preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
+import { CALCULS_C5_SIMULTANES_MAX, calculsC5EnCours, motifSortieEmissionC5, preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
 
 const date = "2026-12-20T09:10:00.000Z";
 function jalon() {
@@ -46,6 +46,20 @@ describe("B8.2b — émission C5 hors de la boucle de l'API", () => {
     const panne = new URL("data:text/javascript,throw new Error('panne')");
     expect(await preparerEmissionC5HorsFil({ jalon: j.jalon, contenu: j.contenu, jeu }, { cible: panne })).toEqual({ ok: false, motif: "emission_indisponible" });
   });
+
+  it("au plus deux calculs simultanés : le troisième est refusé « emission_indisponible », la place se libère ensuite", async () => {
+    const { j } = jalon();
+    const lent = new URL("data:text/javascript,setInterval(() => {}, 1000)");
+    const e = { jalon: j.jalon, contenu: j.contenu, jeu };
+    expect(CALCULS_C5_SIMULTANES_MAX).toBe(2);
+    const occupes = [preparerEmissionC5HorsFil(e, { cible: lent, delaiMs: 2_000 }), preparerEmissionC5HorsFil(e, { cible: lent, delaiMs: 2_000 })];
+    expect(calculsC5EnCours()).toBe(2);
+    expect(await preparerEmissionC5HorsFil(e)).toEqual({ ok: false, motif: "emission_indisponible" });
+    expect(await Promise.all(occupes)).toEqual([{ ok: false, motif: "emission_delai" }, { ok: false, motif: "emission_delai" }]);
+    expect(calculsC5EnCours()).toBe(0);
+    const r = await preparerEmissionC5HorsFil(e);
+    expect(r.ok).toBe(true);
+  }, 60_000);
 
   it("sortie validée : forme, taille, empreintes", () => {
     const ok = { ok: true, octets: new Uint8Array(3), archive: "a.zip", empreinteManifeste: "a".repeat(64), sha256: "b".repeat(64) };

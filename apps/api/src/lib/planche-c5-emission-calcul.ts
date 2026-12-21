@@ -38,8 +38,27 @@ export function motifSortieEmissionC5(v: unknown): string | null {
   return hex64(s.empreinteManifeste) && hex64(s.sha256) ? null : "empreinte invalide";
 }
 
+/**
+ * Plafond des régénérations simultanées dans ce processus (relecture P2-1) : chaque calcul occupe un travailleur et sa
+ * mémoire. Au-delà, refus immédiat « emission_indisponible » (503), sans file d'attente : le client peut reprendre.
+ */
+export const CALCULS_C5_SIMULTANES_MAX = 2;
+let calculsEnCours = 0;
+/** Nombre de régénérations en cours (essais). */
+export const calculsC5EnCours = (): number => calculsEnCours;
+
 /** Régénère le lot d'un jalon dans un travailleur ; ne lève jamais. */
-export function preparerEmissionC5HorsFil(entree: EntreeEmissionC5, o: { delaiMs?: number; cible?: URL } = {}): Promise<SortieEmissionC5 | { readonly ok: false; readonly motif: MotifCalculC5 }> {
+export async function preparerEmissionC5HorsFil(entree: EntreeEmissionC5, o: { delaiMs?: number; cible?: URL } = {}): Promise<SortieEmissionC5 | { readonly ok: false; readonly motif: MotifCalculC5 }> {
+  if (calculsEnCours >= CALCULS_C5_SIMULTANES_MAX) return { ok: false, motif: "emission_indisponible" };
+  calculsEnCours++;
+  try {
+    return await calculer(entree, o);
+  } finally {
+    calculsEnCours--;
+  }
+}
+
+function calculer(entree: EntreeEmissionC5, o: { delaiMs?: number; cible?: URL }): Promise<SortieEmissionC5 | { readonly ok: false; readonly motif: MotifCalculC5 }> {
   const source = new URL("./planche-c5-emission.worker-dev.mjs", import.meta.url);
   const cible = o.cible ?? (existsSync(source) ? source : new URL("./planche-c5-emission.worker.js", import.meta.url));
   return new Promise((resolve) => {

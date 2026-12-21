@@ -157,12 +157,25 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
 
   Un jalon changé donne 409 « jalon ». Un délai ou une panne donne 503 (`emission_delai`, `emission_indisponible`). Dans
   les deux cas, rien n'est écrit.
+
+  Relecture (21.12.2026) :
+  - **Plafond** : au plus 2 régénérations simultanées par processus (`CALCULS_C5_SIMULTANES_MAX`). Au-delà, refus
+    immédiat 503 `emission_indisponible`, sans file d'attente.
+  - **Connexions** : chaque transaction prend sa connexion du pool et la rend aussitôt. Aucune connexion n'est tenue
+    pendant le calcul.
+  - **Durée** : une requête de partage peut durer jusqu'à 60 s (délai du travailleur, plus les deux transactions). Le
+    délai du proxy et celui du client doivent être au moins égaux, sinon le client voit une coupure alors que le
+    serveur termine.
+  - **Reprise** : elle reste idempotente. Après un 503 ou une coupure, le client renvoie la même demande. Un partage
+    déjà écrit rend le même identifiant (clé projet, propriétaire, planche, incarnation, jalon, empreinte de
+    l'archive), jamais une seconde émission.
 - **Preuves B8.2b** :
   - `sandbox-planches.test.ts`, caractérisation des codes et des octets, inchangée et verte ;
   - `sandbox-planches-c5-hors-fil.db3.test.ts` : verrou du projet pris par une autre transaction pendant le calcul,
-    planche recréée pendant le calcul, délai et panne ;
-  - `planche-c5-emission-calcul.test.ts` : le vrai travailleur rend les mêmes octets, avec refus, délai, panne et
-    validation de la sortie.
+    aucune connexion du pool tenue pendant le calcul (rouge avant la relecture), planche recréée pendant le calcul,
+    délai et panne ;
+  - `planche-c5-emission-calcul.test.ts` : le vrai travailleur rend les mêmes octets, avec refus, délai, panne,
+    plafond de 2 calculs simultanés et validation de la sortie.
 - **File durable (option B)** : à reprendre seulement si une mesure montre des calculs de plusieurs dizaines de
   secondes (décision du coordinateur). Elle demanderait une migration (0109 au 21.12), une réponse 202 et une maquette.
 - **B8.2c** (générateur de documents de l'Atelier sur le protocole commun) : confié à une autre session.
