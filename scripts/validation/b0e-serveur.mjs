@@ -285,6 +285,12 @@ async function executer(c, dossier, enfants, rapport, etape) {
     CREATE TABLE b0e_identite.service (jeton text NOT NULL);
     INSERT INTO b0e_identite.service VALUES (:'marqueur');`, ["-v", `marqueur=${marqueur}`]);
   rapport.postgres = { imageId, ...await attesterBase(c, marqueur) };
+  // Le journal du service est imprimé par le runner : une requête en erreur (ALTER ROLE … PASSWORD compris) n'y est
+  // jamais recopiée. Réglage écrit dans le PGDATA jetable, donc conservé à travers la coupure E3.
+  psqlService(c, "ALTER SYSTEM SET log_min_error_statement = 'panic'; SELECT pg_reload_conf();");
+  await patienter(async () => psqlService(c, "SHOW log_min_error_statement;") === "panic",
+    "Le journal du service recopierait les requêtes en erreur.", CONNEXION_MS, 200);
+  rapport.postgres.requetesEnErreurJournalisees = false;
 
   etape.nom = "migrations";
   const password = randomBytes(24).toString("hex");
@@ -374,6 +380,17 @@ async function executer(c, dossier, enfants, rapport, etape) {
   await arreter(api, "SIGTERM", ATTENTE_ARRET_CI_MS);
 }
 
+/**
+ * Détruit le conteneur du service et ses volumes (le PGDATA vit dans sa couche inscriptible, qui survit à un arrêt),
+ * puis vérifie qu'il n'existe plus. Seul l'ID Actions attesté est visé.
+ */
+function detruireService(c) {
+  docker(["container", "rm", "--force", "--volumes", c.service], { message: "Destruction du service PostgreSQL B0e impossible." });
+  const r = spawnSync("docker", ["--host=unix:///var/run/docker.sock", "container", "inspect", c.service],
+    { cwd: RACINE, env: { PATH: envCI.PATH }, timeout: ATTENTE_CI_MS, encoding: "utf8" });
+  verifier(r.status !== 0, "Le service PostgreSQL B0e existe encore après sa destruction.");
+}
+
 /** Nom et code d'une erreur, jamais son message (il peut contenir une URL de connexion avec son mot de passe). */
 function natureErreur(erreur) {
   const nom = erreur && typeof erreur.name === "string" ? erreur.name.slice(0, 64) : typeof erreur;
@@ -395,9 +412,10 @@ async function main() {
   };
   process.once("SIGINT", interrompre);
   process.once("SIGTERM", interrompre);
+  let observe = false;
   try {
     await executer(c, dossier, enfants, rapport, etape);
-    rapport.verdict = "E1 à E5 et reprise du travailleur observés";
+    observe = true;
   } catch (erreur) {
     rapport.incident = { etape: etape.nom, motif: erreur instanceof ErreurBanc ? erreur.message : "Un contrôle technique n’a pas abouti.",
       erreur: natureErreur(erreur) };
@@ -411,6 +429,15 @@ async function main() {
       process.exitCode = 1;
     }
     await rm(dossier, { recursive: true, force: true });
+    // Le verdict n'est rendu qu'après la destruction confirmée de la base : un arrêt du job ne laisse aucune donnée.
+    try {
+      detruireService(c);
+      rapport.destruction = "Service PostgreSQL et PGDATA détruits, absence vérifiée.";
+      if (observe) rapport.verdict = "E1 à E5 et reprise du travailleur observés";
+    } catch (erreur) {
+      rapport.destruction = { motif: "Destruction du service non confirmée.", erreur: natureErreur(erreur) };
+      process.exitCode = 1;
+    }
     const json = JSON.stringify(rapport, null, 2);
     console.log(json);
     await appendFile(c.resume, `## B0e · banc serveur isolé\n\n\`\`\`json\n${json}\n\`\`\`\n`);
