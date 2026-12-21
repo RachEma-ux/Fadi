@@ -19,6 +19,8 @@ _EMPREINTE = re.compile(r"[0-9a-f]{64}")
 _CHEMIN = re.compile(r"donnees/[A-Za-z0-9][A-Za-z0-9._/-]{0,191}")
 _DERIVE = re.compile(r"donnees/[a-z0-9-]+\.geojson")
 MOTIF_BATI = "couverture source absente sur l’emprise"
+MOTIF_BATI_HORS_PERIMETRE = "présent dans la source, hors du périmètre de ce lot (aucune couche bâtie préparée)"
+MOTIFS_BATI = (MOTIF_BATI, MOTIF_BATI_HORS_PERIMETRE)
 MOTIF_OVERTURE = "non joué, lecteur Parquet absent"
 
 
@@ -57,8 +59,15 @@ def fiche_voirie(
     empreinte_derive: str,
     archives: Mapping[str, Mapping[str, object]],
     synthetique: bool,
+    motif_bati: str = MOTIF_BATI,
 ) -> dict[str, object]:
-    """Construit la seule fiche importable. L'appelant contrôle les octets du lot."""
+    """Construit la seule fiche importable. L'appelant contrôle les octets du lot.
+
+    `motif_bati` dit l'état du bâti dans la source (absent, ou présent hors du périmètre du lot) : la fiche ne décrit
+    jamais que la voirie.
+    """
+    if motif_bati not in MOTIFS_BATI:
+        raise ValueError("État du bâti non reconnu.")
     if type(synthetique) is not bool or cle != (
         "temoin-osm-voirie" if synthetique else "osm-p118-voirie"
     ):
@@ -99,7 +108,7 @@ def fiche_voirie(
             "Voies portant la propriété highway, reprises en entier depuis la réponse Overpass. "
             "Les nœuds de ces voies peuvent sortir de la fenêtre de requête. "
             f"Le cadrage de l'acquisition repose sur {source['hypotheseCrs']}. "
-            f"Bâti, {MOTIF_BATI}. Overture, {MOTIF_OVERTURE}."
+            f"Bâti, {motif_bati}. Overture, {MOTIF_OVERTURE}."
         ),
         "provenance": {**source, "emprise": emprise},
         "origine": pieces["brutVoirie"],

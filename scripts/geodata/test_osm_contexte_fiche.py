@@ -50,6 +50,15 @@ class FicheVoirieTest(unittest.TestCase):
         self.assertEqual(fiche["provenance"], arguments["provenance"])
         self.assertEqual(json.dumps(fiche), json.dumps(fiche_voirie(**arguments)))
 
+    def test_etat_du_bati_dit_sans_couche_batie(self):
+        absent = fiche_voirie(**self.arguments())
+        self.assertIn("Bâti, couverture source absente sur l’emprise.", absent["description"])
+        present = fiche_voirie(**self.arguments(), motif_bati="présent dans la source, hors du périmètre de ce lot (aucune couche bâtie préparée)")
+        self.assertIn("Bâti, présent dans la source, hors du périmètre de ce lot", present["description"])
+        self.assertEqual(present["couche"]["proprietesExposees"], ["code", "highway", "largeur_m", "motif_largeur"])
+        with self.assertRaisesRegex(ValueError, "État du bâti"):
+            fiche_voirie(**self.arguments(), motif_bati="bâti complet")
+
     def test_largeur_et_motif_d_absence_sont_exposes(self):
         fiche = fiche_voirie(**self.arguments())
         couche = fiche["couche"]

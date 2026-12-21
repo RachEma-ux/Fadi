@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -9,15 +9,17 @@ Mis à jour : 2026-12-20 (UTC).
 
 ## Faits vérifiés
 
-- **GL-OSM-R2 P.118 (21 décembre 2026)** — le manifeste normalisé `/2` attesté par le GeoJSON détermine
-  les pièces attendues lors de la publication. Le contrôle est commun à la CLI et à l'API. Un inventaire
-  incomplet ou divergent laisse la version en préparation avec un motif de refus. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236)
-
-- **GL-OSM-R P.118 (21 décembre 2026)** — correction de qualification de la provenance. Le manifeste attesté fournit la
-  mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées Overture. Les sept pièces déclarées
-  sont relues et contrôlées avant publication. **Vérifié sur base jetable** : refus d'écrasement, refus de publication
-  par la CLI et l'API pour une pièce retirée ou des octets divergents, puis publication après réarchivage des octets
-  attestés. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** — connecteur de voirie OpenStreetMap autour de
+  P.118 (la couche se génère depuis l'archive de référence, elle n'est pas versionnée). Le manifeste normalisé `/2`
+  attesté par le GeoJSON fournit la mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées
+  Overture ; il détermine les pièces attendues à la publication. Le contrôle est commun à la CLI et à l'API : un
+  inventaire incomplet ou divergent laisse la version en préparation avec un motif de refus. Le bâti n'est jamais
+  couvert par ce lot : absent de la source sur l'emprise à la base du 21 décembre, ou déclaré présent hors périmètre
+  si une base ultérieure en contient, sans bloquer la voirie. **Vérifié sur base jetable (fil d'origine)** : refus
+  d'écrasement, refus de publication par la CLI et l'API pour une pièce retirée ou des octets divergents, puis
+  publication après réarchivage des octets attestés. **Vérifié en relecture** : tests du connecteur 25/25, archives
+  29/29. [Guide](OSM-P118-CONTEXTE.md), mandats [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+  et [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
 
 - **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
   `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).

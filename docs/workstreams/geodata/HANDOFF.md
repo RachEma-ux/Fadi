@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -16,14 +16,15 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
-- **GL-OSM-R2 P.118 (21 décembre 2026)** : contrôle de complétude à partir du manifeste `/2` attesté.
-  Pour préparer une édition, conserver ensemble le manifeste, les sommes du fournisseur et les originaux
-  qu'il référence. Une publication refusée laisse la version en préparation. Examiner le motif et vérifier
-  l'inventaire et les octets archivés avant de relancer la publication. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236)
-
-- **GL-OSM-R P.118 (21 décembre 2026)** : correctif du lot local `9af1ea95`. Générer le manifeste de provenance `/2`
-  avec la commande du guide et contrôler les pièces archivées avant de publier la voirie. Le bâti reste indisponible
-  sur l'emprise fournie. Le statut Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md) · [Mandat](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551)
+- **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** : connecteur de voirie OpenStreetMap autour de P.118
+  (`scripts/geodata/preparer_osm_contexte.py`), manifeste de provenance `/2` attesté et contrôle de complétude des
+  pièces archivées, commun à la CLI et à l'API. Pour préparer une édition, conserver ensemble le manifeste, les sommes
+  du fournisseur et les originaux qu'il référence, puis suivre le guide. Une publication refusée laisse la version en
+  préparation : examiner le motif, vérifier l'inventaire et les octets archivés avant de relancer. La voirie seule est
+  préparée : le bâti est déclaré (absent de la source sur l'emprise, ou présent hors du périmètre du lot) sans couche ;
+  Overture reste non joué. [Guide](OSM-P118-CONTEXTE.md), mandats
+  [R](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7898853551) et
+  [R2](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7900312236).
 
 - **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
   relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil

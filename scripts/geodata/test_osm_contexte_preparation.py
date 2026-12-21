@@ -143,12 +143,38 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Empreinte de l'inventaire"):
             self.preparer()
 
-    def test_refuse_resultat_bati_non_vide(self):
+    def test_bati_present_reste_hors_perimetre_sans_bloquer_la_voirie(self):
         bati = json.loads((self.originaux / "bati.osm.json").read_bytes())
-        bati["elements"] = [{"type": "way", "id": 7}]
+        bati["elements"] = [{"type": "way", "id": 7, "tags": {"building": "yes"}, "nodes": [1, 2, 3, 1]},
+                            {"type": "node", "id": 1, "lat": 0, "lon": 0}]
         self.ecrire_json("bati.osm.json", bati)
         self.recalculer_sommes()
-        with self.assertRaisesRegex(ValueError, "absence de bâti"):
+        resultat = self.preparer()
+        statut = resultat["statuts"]["bati"]
+        self.assertEqual(statut["etat"], "hors-perimetre")
+        self.assertEqual(statut["objets"], 1)
+        self.assertEqual(statut["motif"], "présent dans la source, hors du périmètre de ce lot (aucune couche bâtie préparée)")
+        self.assertEqual(resultat["statuts"]["voirie"]["etat"], "preparee")
+        fiche = json.loads((self.sortie / resultat["fiche"]).read_bytes())
+        self.assertIn("Bâti, présent dans la source, hors du périmètre de ce lot", fiche["description"])
+        self.assertNotIn("couverture source absente", fiche["description"])
+        self.assertEqual(sorted(p.name for p in (self.sortie / "donnees").glob("*.geojson")), [Path(fiche["version"]["fichier"]).name])
+
+    def test_reponse_sans_batiment_reste_couverture_absente(self):
+        bati = json.loads((self.originaux / "bati.osm.json").read_bytes())
+        bati["elements"] = [{"type": "node", "id": 1, "lat": 0, "lon": 0}]
+        self.ecrire_json("bati.osm.json", bati)
+        self.recalculer_sommes()
+        statut = self.preparer()["statuts"]["bati"]
+        self.assertEqual((statut["etat"], statut["motif"]), ("indisponible", "couverture source absente sur l’emprise"))
+        self.assertIn("réponse sans bâtiment", statut["preuve"])
+
+    def test_refuse_generateurs_differents(self):
+        bati = json.loads((self.originaux / "bati.osm.json").read_bytes())
+        bati["generator"] = "Overpass API 0.0.0 autre"
+        self.ecrire_json("bati.osm.json", bati)
+        self.recalculer_sommes()
+        with self.assertRaisesRegex(ValueError, "générateur"):
             self.preparer()
         self.assertFalse(self.sortie.exists())
 

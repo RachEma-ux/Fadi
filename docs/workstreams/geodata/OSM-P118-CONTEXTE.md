@@ -1,11 +1,11 @@
 # Contexte GeoData de P.118 par OpenStreetMap
 
-Le lot fournit la couche de voirie `osm-p118-voirie` pour l'emprise de P.118. Il réutilise l'archivage, la préparation et la publication de référence de GeoData. [Décision et extrait vérifié](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7897968530)
+Le lot fournit le connecteur qui prépare la couche de voirie `osm-p118-voirie` pour l'emprise de P.118 ; la fiche et le GeoJSON ne sont pas versionnés, ils se génèrent depuis l'archive de référence (section suivante). Il réutilise l'archivage, la préparation et la publication de référence de GeoData. [Décision et extrait vérifié](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7897968530)
 
 | Source et thème | État | Preuve et limite |
 | --- | --- | --- |
 | OpenStreetMap, voirie | Couche qualifiable | 25 voies entières, 433 nœuds distincts, base du `2026-12-21T00:44:36Z`. Largeur non évaluée pour chaque voie. |
-| OpenStreetMap, bâti | Couverture source absente sur l’emprise | La requête `building` a renvoyé une réponse vide sur cette même base. Le contrôle du fournisseur sur une boîte plus large a donné des bâtiments. Cet état n'a pas de fiche de couche. |
+| OpenStreetMap, bâti | Couverture source absente sur l’emprise | La requête `building` a renvoyé une réponse vide sur cette même base. Le contrôle du fournisseur sur une boîte plus large a donné des bâtiments. Cet état n'a pas de fiche de couche. Sur une base où des bâtiments apparaissent dans l'emprise, le connecteur prépare toujours la voirie et déclare le bâti « présent dans la source, hors du périmètre de ce lot », avec leur nombre : aucune couche bâtie n'est préparée. |
 | Overture | Non joué, lecteur Parquet absent | Publication `2026-12-16.0`, schéma `v2.1.0`. Le serveur d'acquisition a constaté l'absence de lecteur autorisé. |
 
 La fenêtre Overpass WGS 84 est `[-7.325328, 33.703494, -7.313990, 33.712969]` dans l'ordre ouest, sud, est, nord. Le dossier fournisseur la rattache à la parcelle du corpus P.118 avec une marge de 500 m, après conversion depuis `EPSG:26191 sous hypothèse`. Le connecteur relit la mention de la parcelle dans le manifeste attesté et exige sa concordance exacte avec l'argument `--hypothese-crs`. La description de la source et la provenance GeoData reprennent cette mention. La publication et le schéma Overture sont repris lorsqu'ils figurent dans la pièce attestée. Les axes conservent l'ordre de leurs nœuds et toute leur longueur, y compris hors fenêtre. L'identifiant `way/<id>` conserve la référence OSM et `highway` le classement déclaré par la source.
@@ -49,7 +49,7 @@ Les déclencheurs de `init.sql` qui protègent les objets et les valeurs d'une v
 python3 -m unittest discover -s scripts/geodata -p 'test_osm_contexte_*.py'
 ```
 
-Les tests utilisent des réponses OSM synthétiques identifiées. Ils couvrent l'identité des originaux archivés, la concordance de la fenêtre et de la date, les références de nœuds, la conservation des axes entiers, les largeurs absentes ou ambiguës, le résultat bâti vide et la stabilité de l'empreinte. `--temoin-synthetique` exige un manifeste portant la mention et génère la clé distincte `temoin-osm-voirie`.
+Les tests utilisent des réponses OSM synthétiques identifiées. Ils couvrent l'identité des originaux archivés, la concordance de la fenêtre et de la date, les références de nœuds, la conservation des axes entiers, les largeurs absentes ou ambiguës, l'état du bâti (réponse vide, réponse sans bâtiment, bâtiments présents hors périmètre sans blocage de la voirie) et la stabilité de l'empreinte. `--temoin-synthetique` exige un manifeste portant la mention et génère la clé distincte `temoin-osm-voirie`.
 
 La recette sur deux bases PostgreSQL 16.4 et PostGIS 3.4.3 jetables a vérifié les octets archivés, la publication par rôle, les refus de mutation et les réimports idempotents. La couche réelle et sa table répondent HTTP 200. Les 25 axes et 470 occurrences de sommets sont conservés sans réparation. Le témoin synthétique conserve ses trois axes et les distingue par une mesure explicite de largeur et deux absences motivées. Les deux bases ont été fermées après recette.
 

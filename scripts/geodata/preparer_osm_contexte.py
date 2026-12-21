@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 
-from osm_contexte_fiche import MOTIF_BATI, MOTIF_OVERTURE, fiche_voirie
+from osm_contexte_fiche import MOTIF_BATI, MOTIF_BATI_HORS_PERIMETRE, MOTIF_OVERTURE, fiche_voirie
 from osm_contexte_geometries import normaliser_voirie
 
 
@@ -165,6 +165,22 @@ def overture_non_joue(document):
     return statut
 
 
+def statut_bati(bati):
+    """État du bâti dans la source, sans jamais bloquer la voirie ni préparer de couche bâtie.
+
+    Réponse sans bâtiment : couverture source absente sur l'emprise. Bâtiments présents : ils restent hors du
+    périmètre de ce lot, comptés et dits comme tels ; la voirie se prépare dans les deux cas.
+    """
+    batiments = sum(1 for e in bati["elements"] if isinstance(e, dict) and e.get("type") in ("way", "relation")
+                    and isinstance(e.get("tags"), dict) and "building" in e["tags"])
+    if not batiments:
+        reponse = "réponse vide" if not bati["elements"] else "réponse sans bâtiment"
+        return {"etat": "indisponible", "motif": MOTIF_BATI,
+                "preuve": f"Requête building valide, {reponse} à la date de la base OSM."}
+    return {"etat": "hors-perimetre", "motif": MOTIF_BATI_HORS_PERIMETRE, "objets": batiments,
+            "preuve": f"Requête building valide, {batiments} bâtiment(s) à la date de la base OSM, non repris dans ce lot."}
+
+
 def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventaire, temoin=False):
     if sortie.exists() or sortie.is_symlink():
         raise ValueError("Le dossier de sortie existe déjà.")
@@ -186,8 +202,8 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
     verifier_requete(originaux["bati.requete.overpassql"], [("way", "building"), ("relation", "building")], emprise)
     voirie = lire_reponse(originaux["voirie.osm.json"], base_le)
     bati = lire_reponse(originaux["bati.osm.json"], base_le)
-    if bati["generator"] != voirie["generator"] or bati["elements"]:
-        raise ValueError("Les extraits doivent partager le générateur et attester l'absence de bâti.")
+    if bati["generator"] != voirie["generator"]:
+        raise ValueError("Les extraits doivent partager le générateur.")
     couche = normaliser_voirie(voirie)
     if not 0 < len(couche["features"]) <= OBJETS_MAX:
         raise ValueError("La voirie est vide ou au-delà de la borne de l'import de référence.")
@@ -198,8 +214,7 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
                   "service": SERVICE, "generateur": voirie["generator"]}
     statuts = {
         "voirie": {"etat": "preparee", "objets": len(couche["features"])},
-        "bati": {"etat": "indisponible", "motif": MOTIF_BATI,
-                 "preuve": "Requête building valide, réponse vide à la date de la base OSM."},
+        "bati": statut_bati(bati),
         "overture": overture_non_joue(document),
     }
     archives = {}
@@ -231,7 +246,7 @@ def preparer(dossier, sortie, emprise, base_le, hypothese_crs, empreinte_inventa
         somme_derive = empreinte(derive)
         chemin_derive = f"donnees/{cle}-{somme_derive}.geojson"
         (lot / chemin_derive).write_bytes(derive)
-        fiche = fiche_voirie(cle, provenance, chemin_derive, somme_derive, archives, temoin)
+        fiche = fiche_voirie(cle, provenance, chemin_derive, somme_derive, archives, temoin, statuts["bati"]["motif"])
         nom_fiche = f"{cle}.json"
         (lot / nom_fiche).write_bytes(encoder(fiche))
         lot.rename(sortie)
