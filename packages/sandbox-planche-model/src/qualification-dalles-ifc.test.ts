@@ -195,3 +195,46 @@ describe("Revue D #878 · l'unité de la dalle est attestée par le projet de so
     expect(lu.motifs).toEqual(["lien-ifc-non-concordant"]);
   });
 });
+
+describe("Contre-revue D #878 · chaîne complète des ascendants de l'étage", () => {
+  // Relit la ligne de l'unique site et la relation projet → site du témoin exporté.
+  function chaine(contenu: string) {
+    const projet = /^#(\d+)=IFCPROJECT\(/m.exec(contenu)?.[1];
+    const site = /^#(\d+)=IFCSITE\(/m.exec(contenu)?.[1];
+    assert(projet && site);
+    const ligneSite = contenu.split("\n").find(l => l.startsWith(`#${site}=`));
+    const relation = contenu.split("\n").find(l => /^#\d+=IFCRELAGGREGATES\(/.test(l) && l.includes(`,#${projet},(#${site})`));
+    assert(ligneSite && relation);
+    return { projet, site, ligneSite, relation };
+  }
+
+  it.each(SCHEMAS_IFC)("%s : un site intermédiaire relu entre le projet et le site garde les métrages", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const { projet, site, ligneSite, relation } = chaine(contenu);
+    // Projet → site englobant #99990 → site de l'étage : deux niveaux d'imbrication spatiale, tous relus.
+    const englobant = ligneSite.replace(`#${site}=`, "#99990=").replace(/'[0-9A-Za-z_$]{22}'/, () => `'${"S".repeat(22)}'`);
+    const relations = relation.replace(`,#${projet},(#${site})`, ",#99990,(#" + site + ")")
+      + "\n" + `#99991=IFCRELAGGREGATES('${"R".repeat(22)}',$,$,$,#${projet},(#99990));`;
+    const lu = qualifierDalleIfc(creerLecteurQualificationIfc(
+      contenu.replace(relation, () => relations).replace(ligneSite, () => ligneSite + "\n" + englobant), lireIfcStructure), demande, preuve);
+    expect(lu).toMatchObject({ motifs: [], aireBruteM2: 20, aireNetteM2: 16, epaisseurM: 0.25 });
+  });
+
+  it.each(SCHEMAS_IFC)("%s : un ascendant absent de la carte rompt le rattachement, même si l'index atteint le projet", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const { ligneSite } = chaine(contenu);
+    // Le site disparaît ; ses relations (bâtiment → site, site → projet) restent dans l'index.
+    const lu = qualifierDalleIfc(creerLecteurQualificationIfc(contenu.replace(ligneSite + "\n", ""), lireIfcStructure), demande, preuve);
+    expect(lu).toMatchObject({ aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, epaisseurM: null });
+    expect(lu.motifs).toEqual(["lien-ifc-non-concordant"]);
+  });
+
+  it.each(SCHEMAS_IFC)("%s : un ascendant non spatial rompt le rattachement", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const { ligneSite } = chaine(contenu);
+    const autre = ligneSite.replace("=IFCSITE(", "=IFCBUILDINGELEMENTPROXY(");
+    const lu = qualifierDalleIfc(creerLecteurQualificationIfc(contenu.replace(ligneSite, () => autre), lireIfcStructure), demande, preuve);
+    expect(lu.motifs).toEqual(["lien-ifc-non-concordant"]);
+    expect(lu.aireNetteM2).toBeNull();
+  });
+});

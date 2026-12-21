@@ -105,30 +105,37 @@ function verifierMetre(fichier: FichierStep): boolean | "definition-step-dupliqu
     && longueur.args[2] === null && enumDe(longueur.args[3]) === "METRE";
 }
 
+/** Classes spatiales admises entre l'étage et le projet (imbrication de sites, bâtiments ou étages). */
+const ASCENDANTS_SPATIAUX = new Set(["IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY"]);
+
 /**
- * Remonte les agrégations depuis l'étage (étage → bâtiment → site → projet). Le projet qui porte l'unité doit être
- * l'ancêtre de l'étage ; une agrégation exclue sur le chemin rend le rattachement ambigu.
+ * Relit toute la chaîne d'agrégation depuis l'étage jusqu'au projet qui porte l'unité. Chaque relation est unique
+ * pour son membre, chacun de ses membres est résolu, et chaque ascendant est relu dans la carte avec une classe
+ * spatiale ; un ascendant absent, une référence pendante ou un cycle rompent le rattachement. Une définition répétée
+ * ou une agrégation exclue sur le chemin le rend ambigu.
  */
 function rattachementAuProjet(fichier: FichierStep, etageId: number): boolean | "definition-step-dupliquee" {
-  const parents = new Map<number, number[]>();
+  const relations = new Map<number, EntiteIfcStep[]>();
   for (const e of fichier.entites.values()) {
     if (e.type !== "IFCRELAGGREGATES") continue;
-    const parent = refDe(e.args[4]);
-    for (const enfant of refsDe(e.args[5])) {
-      const liste = parents.get(enfant) ?? [];
-      liste.push(parent ?? -1);
-      parents.set(enfant, liste);
-    }
+    for (const enfant of refsDe(e.args[5])) relations.set(enfant, [...(relations.get(enfant) ?? []), e]);
   }
-  const vus = new Set<number>();
-  for (let courant = etageId; !vus.has(courant); ) {
-    vus.add(courant);
-    if (fichier.ambiguites?.agregations.has(courant)) return "definition-step-dupliquee";
-    const entite = fichier.entites.get(courant);
-    if (entite?.type === "IFCPROJECT") return true;
-    const liste = parents.get(courant);
-    if (liste?.length !== 1 || liste[0]! < 0) return false;
-    courant = liste[0]!;
+  const visites = new Set<number>([etageId]);
+  let courant = fichier.entites.get(etageId);
+  while (courant) {
+    // Comme pour les niveaux : la chaîne se lit par numéro ; une identité partagée ailleurs ne la rompt pas.
+    if (fichier.ambiguites?.agregations.has(courant.id)) return "definition-step-dupliquee";
+    if (courant.type === "IFCPROJECT") return true;
+    if (courant.id !== etageId && !ASCENDANTS_SPATIAUX.has(courant.type)) return false;
+    const liens = relations.get(courant.id);
+    if (liens?.length !== 1) return false;
+    const relation = liens[0]!;
+    const parentId = refDe(relation.args[4]);
+    if (parentId !== null && fichier.definitionsRepetees?.has(parentId)) return "definition-step-dupliquee";
+    if (refsDe(relation.args[5]).some(id => !fichier.entites.has(id) && !fichier.definitionsRepetees?.has(id))) return false;
+    if (parentId === null || visites.has(parentId)) return false;
+    visites.add(parentId);
+    courant = fichier.entites.get(parentId);
   }
   return false;
 }
