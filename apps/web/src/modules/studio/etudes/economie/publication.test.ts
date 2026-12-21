@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lireProjet, lirePublications, lireTransmissions, nomsScenarios,
+  usageRefuseDepuisPublication,
 } from "./publication";
 
 const S = [{ id: "A", nom: "Programme A" }, { id: "B", nom: "Programme B" }, { id: "C", nom: "Programme C" }];
@@ -86,5 +87,21 @@ describe("L08c : logique de l'onglet Publier", () => {
 
   it("nomme les scénarios d'une situation, en gardant l'identifiant d'un scénario retiré", () => {
     expect(nomsScenarios(["B", "Z"], S)).toBe("Programme B, Z");
+  });
+});
+
+describe("ECO-A17 : usage refusé depuis la publication (relecture P3)", () => {
+  const tout = { consultation: "autorise", stockage: "autorise", calcul: "autorise" } as const;
+  it("signale le calcul puis le stockage, refusés ou non qualifiés, comme la règle de publication du serveur", () => {
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: tout })).toBeNull();
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: { ...tout, calcul: "refuse" } })).toBe("calcul");
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: { ...tout, stockage: "refuse" } })).toBe("stockage");
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: { ...tout, calcul: "refuse", stockage: "refuse" } })).toBe("calcul");
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: { ...tout, stockage: "inconnu" } })).toBe("stockage");
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: { consultation: "autorise", calcul: "autorise" } })).toBe("stockage");
+    expect(usageRefuseDepuisPublication({ disponible: true, droits: null })).toBe("calcul");
+  });
+  it("laisse une source déjà indisponible à son propre motif", () => {
+    expect(usageRefuseDepuisPublication({ disponible: false, droits: { ...tout, calcul: "refuse" } })).toBeNull();
   });
 });

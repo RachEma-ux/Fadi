@@ -153,6 +153,10 @@ Maquette visée (sources dans Publier, suite de la liste d'administration), sans
   la liste reste lisible (témoin DB-3).
 - Relecture P3 : le Portfolio fige le motif d'un refus `source_indisponible` une fois le catalogue relu ; la recette
   transversale ne garde plus `etat.publiees`.
+- Relecture de la relivraison (P3) : le détail d'une publication signale aussi une source encore consultable dont le
+  calcul ou le stockage est refusé depuis la publication (même règle que la publication) ; le Portfolio annonce un refus
+  `source_indisponible` par un texte de repli quand la relecture du catalogue échoue ; `studio06-publier.mjs` éprouve
+  l'échec puis le nouvel essai de la suite de la liste d'administration.
 
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 

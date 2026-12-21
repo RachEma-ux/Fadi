@@ -26,6 +26,8 @@ const L = {
     sourceIndisponible: "Source devenue indisponible depuis la publication : version retirée. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
     affichees: (n) => `${n} demandes affichées, les plus récentes d’abord.`, toutesAffichees: (n) => `Toutes les demandes sont affichées (${n}).`,
     plusAnciennes: "Afficher les demandes plus anciennes",
+    calculRefuse: "Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+    suiteIndisponible: "Suite de la liste indisponible.",
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
@@ -44,6 +46,8 @@ const L = {
     sourceIndisponible: "Source no longer available since publication: version withdrawn. A new publication of the study will be refused until the source is replaced in the Data tab.",
     affichees: (n) => `${n} requests shown, most recent first.`, toutesAffichees: (n) => `All requests are shown (${n}).`,
     plusAnciennes: "Show older requests",
+    calculRefuse: "Calculation refused for this source since publication. The publication remains viewable; a new publication of the study will be refused until the source is replaced in the Data tab.",
+    suiteIndisponible: "Rest of the list unavailable.",
   },
 };
 
@@ -70,6 +74,8 @@ const SOURCE_PUBLIEE = { revision: "e".repeat(64), fournisseur: "Fournisseur de 
 const SOURCES_PUBLICATION = [
   { ...SOURCE_PUBLIEE, id: "gdver_recette_a", titre: "Source de recette A", droits: { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "autorise" }, disponible: true, motif: null, usage: null },
   { ...SOURCE_PUBLIEE, id: "gdver_recette_b", titre: "Source de recette B", droits: { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "refuse" }, disponible: false, motif: "version_retiree", usage: null },
+  // Toujours consultable, calcul refusé depuis la publication : une nouvelle publication serait refusée (relecture P3).
+  { ...SOURCE_PUBLIEE, id: "gdver_recette_c", titre: "Source de recette C", droits: { consultation: "autorise", stockage: "autorise", calcul: "refuse", export: "autorise" }, disponible: true, motif: null, usage: null },
 ];
 // Pages de la liste d'administration réduites à 2 lignes (200 au serveur) pour éprouver la suite.
 const PAGE_DECISIONS = 2;
@@ -173,6 +179,8 @@ async function intercepter(context, appels, etat) {
       if (etat.mfa) return json({ error: "mfa_required", message: "Double authentification requise." }, 403);
       if (pathname === "/studio06/api/decisions") {
         const filtre = u.searchParams.get("etat"), avant = u.searchParams.get("avant");
+        // Échec ponctuel de la suite (relecture P3) : la lecture suivante réussit.
+        if (avant && etat.suiteEnEchec) { etat.suiteEnEchec = false; return json({ error: "unavailable" }, 503); }
         const retenues = etat.decisions.filter((d) => (!filtre || d.etat === filtre) && (!avant || Number(d.id) < Number(avant)))
           .sort((a, b) => Number(b.id) - Number(a.id));
         const page = retenues.slice(0, PAGE_DECISIONS);
@@ -270,10 +278,17 @@ async function verifier(page, appels, etat, langue) {
   const sources = panneau.locator("[data-studio-publication-sources]");
   await sources.getByRole("heading", { name: T.sourcesPublication, exact: true }).waitFor();
   await sources.getByText(T.colDroitsRelus, { exact: true }).first().waitFor();
-  assert.equal(await sources.locator("[data-studio-etude-source]").count(), 2);
+  assert.equal(await sources.locator("[data-studio-etude-source]").count(), 3);
   assert.equal(await sources.locator('[data-studio-etude-source="gdver_recette_b"]').getAttribute("data-disponible"), "non");
   assert.equal(await sources.locator('[data-studio-publication-source-indisponible="gdver_recette_b"]').innerText(), T.sourceIndisponible);
   assert.equal(await sources.locator("[data-studio-publication-source-indisponible]").count(), 1);
+  // Calcul refusé depuis la publication, source encore consultable : une alerte propre, la ligne reste disponible.
+  assert.equal(await sources.locator('[data-studio-etude-source="gdver_recette_c"]').getAttribute("data-disponible"), "oui");
+  const usageRefuse = sources.locator("[data-studio-publication-source-usage-refuse]");
+  assert.equal(await usageRefuse.count(), 1);
+  assert.equal(await usageRefuse.getAttribute("data-studio-publication-source-usage-refuse"), "gdver_recette_c");
+  assert.equal(await usageRefuse.getAttribute("data-usage"), "calcul");
+  assert.equal(await usageRefuse.innerText(), T.calculRefuse);
   assert.equal(await sources.locator("[data-studio-source-retirer]").count(), 0, "Une publication est figée : aucune source ne s'y retire.");
   await capturer(page, `eco-a17-sources-${langue}-${largeur}`);
   const transmettre = panneau.locator("[data-studio-transmettre]");
@@ -413,11 +428,21 @@ async function verifier(page, appels, etat, langue) {
   await admin.locator('[data-admin-t06-ouvrir="2"]').click();
   await admin.locator('[data-admin-t06-detail="2"]').waitFor();
   await capturer(page, `l08c-admin-suite-${langue}-${largeur}`);
+  // Échec de la suite : alerte, la liste et la demande ouverte restent, le bouton permet de réessayer.
+  etat.suiteEnEchec = true;
+  await suite.getByRole("button", { name: T.plusAnciennes, exact: true }).click();
+  await suite.getByRole("alert").filter({ hasText: T.suiteIndisponible }).waitFor();
+  assert.equal(await admin.locator("[data-admin-t06-ligne]").count(), 2);
+  assert.equal(await admin.locator('[data-admin-t06-detail="2"]').count(), 1);
+  assert.equal(etat.suiteEnEchec, false, "La suite a bien été demandée et refusée une fois.");
+  // Nouvel essai : la suite s'ajoute et l'alerte disparaît.
   await suite.getByRole("button", { name: T.plusAnciennes, exact: true }).click();
   await admin.locator('[data-admin-t06-suite="fin"]').getByText(T.toutesAffichees(3), { exact: true }).waitFor();
   assert.deepEqual(await admin.locator("[data-admin-t06-ligne]").evaluateAll((l) => l.map((x) => x.getAttribute("data-admin-t06-ligne"))), ["3", "2", "1"]);
   assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions").at(-1).search, "?avant=2");
   assert.equal(await admin.locator("[data-admin-t06-plus-anciennes]").count(), 0);
+  assert.equal(await admin.getByText(T.suiteIndisponible, { exact: true }).count(), 0, "L'alerte disparaît après le nouvel essai.");
+  assert.equal(appels.filter((a) => a.pathname === "/studio06/api/decisions" && a.search === "?avant=2").length, 2, "Un échec puis un nouvel essai.");
   // La demande ouverte reste ouverte pendant la lecture de la suite.
   assert.equal(await admin.locator('[data-admin-t06-detail="2"]').count(), 1);
 }
