@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { fromFile } from "geotiff";
-import { mkdtemp, rename, rm, truncate, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdtemp, rename, rm, truncate, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
@@ -17,7 +17,7 @@ const racine=await mkdtemp(join(tmpdir(),"gde-t07-"));
 process.env.GEODATA_TERRAIN_DIR=racine;
 const { pool } = await import("../../db/client.ts");
 const { terrainRouter }=await import("./terrain.ts");
-const { diagrammesRouter } = await import("./diagrammes.ts");
+const { diagrammesRouter, verifierCogDiagramme } = await import("./diagrammes.ts");
 const a=randomUUID(), b=randomUUID(), zoneId=randomUUID(), espace=randomUUID();
 const serveur=express().use(express.json()).use((req,res,next)=>{
   req.user={ id:req.get("X-Temoin")==="b"?b:a }; next();
@@ -41,11 +41,12 @@ try {
   await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
     VALUES ($1,$2,'T03',repeat('a',64),'T03','T03',$3,'CRS84','preparation','qualifiee')`,[versionId,source,DROITS_IMPORT_PERSONNEL]);
   await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets)
-    VALUES ($1,$2,'T03','point',1)`,[coucheId,versionId]);
-  await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'T03',ST_Point(0,0,4326))",[coucheId]);
+    VALUES ($1,$2,'T03','polygone',1)`,[coucheId,versionId]);
+  await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'T03',ST_MakeEnvelope(0.001,0.001,0.005,0.005,4326))",[coucheId]);
   const autre=randomUUID();
   await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets)
-    VALUES ($1,$2,'T03 B','point',1)`,[autre,versionId]);
+    VALUES ($1,$2,'T03 B','polygone',1)`,[autre,versionId]);
+  await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'T03 B',ST_MakeEnvelope(0.003,0.003,0.007,0.007,4326))",[autre]);
   await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1",[versionId]);
   const carte={...COMPOSITION_INITIALE,couches:[{coucheId,versionId,style:{mode:"categories"},visible:false,opacite:1,filtre:null}]};
   const saisie={zoneId,revisionZone:1,nom:"Témoin synthétique",mode:"cercle",carte,
@@ -59,6 +60,73 @@ try {
   assert.equal(duo.status,200,JSON.stringify(duo));
   assert.deepEqual((await appel("/"+duo.id+"/publier",{attendue:1})).feuille,superposition.feuille);
   assert.deepEqual((await appel("/"+duo.id+"/2")).feuille,superposition.feuille);
+
+  // R3 : vérification serveur réelle du calcul L02 et des révisions depuis Chromium.
+  const {decouperGDE,spatialGDE,METHODE_GDE}=await import("../../lib/geodata/decoupage-gde.ts");
+  const {etatsDeVersions}=await import("./cartes.ts");
+  const {chromium}=await import("playwright");
+  const carteId=randomUUID();
+  await pool.query(`INSERT INTO geodata_cartes(id,espace_id,proprietaire_id,nom,composition)
+    VALUES($1,$2,$3,'T07',$4)`,[carteId,espace,a,superposition.carte]);
+  const definition={
+    format:"geospatial-diagram/1",id:randomUUID(),revision:1,gabarit:{id:"superposition",version:"1"},
+    demande:{format:"geospatial-diagram-reference/1",methode:METHODE_GDE,
+      zone:{zoneId,revision:1,crsSource:"OGC:CRS84"},composition:{carteId,revision:1}},
+    sources:[coucheId,autre].map(coucheId=>({coucheId,versionId,empreinte:"a".repeat(64),
+      analytique:true,spatial:spatialGDE("CRS84")})),
+    decoupage:{mode:"zone",tolerance:0,unite:"m"},disponibilite:{etat:"disponible"},resultats:[],
+    presentation:{carte:superposition.carte,legende:[],masque:null,projection:"orthographique",espacementM:0,annotations:[]},
+  };
+  const {transaction}=await import("../../lib/geodata/acces.ts");
+  const {reference}=await transaction(db=>decouperGDE(db,{
+    espaceId:espace,cloisonId:a,versionsPubliees:async ids=>{
+      const etats=await etatsDeVersions(espace,ids,db);
+      return ids.every(id=>etats.get(id)?.etat==="publiee");
+    },
+  },definition,false,()=>false));
+  definition.resultats=[reference];
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  const enregistres=[];
+  try {
+    for (const [locale,width] of [["fr",1280],["en",390]]) {
+      const page=await browser.newPage({locale,viewport:{width,height:900}});
+      await page.goto("http://127.0.0.1:"+serveur.address().port+"/diagrammes?zoneId="+zoneId);
+      const requete=(chemin,corps,statut=200)=>page.evaluate(async ({chemin,corps,statut})=>{
+        const r=await fetch("/diagrammes"+chemin,corps?{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(corps)}:{});
+        const lu=await r.json();
+        if(r.status!==statut)throw new Error(JSON.stringify({statut:r.status,lu}));
+        return lu;
+      },{chemin,corps,statut});
+      const v=await requete("",{...superposition,definition});
+      enregistres.push(v.id);
+      const lu=await requete("/"+v.id+"/1");
+      const publie=await requete("/"+v.id+"/publier",{attendue:1});
+      for(const lecture of [v,lu,publie,await requete("/"+v.id+"/2")]){
+        assert.deepEqual(lecture.definition.demande,definition.demande);
+        assert.deepEqual(lecture.definition.resultats,[reference]);
+      }
+      for(const muter of [
+        d=>{d.resultats[0].empreinte="0".repeat(64);},
+        d=>{d.resultats[0].empreinteEntrees="0".repeat(64);},
+        d=>{d.resultats[0].version="2";},
+        d=>{d.demande.methode.version="autre";},
+        d=>{d.resultats=[];},
+      ]){
+        const faux=structuredClone(definition);
+        muter(faux);
+        assert.equal((await requete("",{...superposition,definition:faux},422)).motif,"preuve_alteree");
+      }
+      await page.close();
+      console.log("R3",locale,width,"application, enregistrement, relecture et publication OK");
+    }
+  } finally { await browser.close(); }
+  await pool.query("UPDATE geodata_cartes SET revision=revision+1 WHERE id=$1",[carteId]);
+  for(const id of enregistres){
+    assert.equal((await appel("/"+id+"/2")).motif,"preuve_perimee");
+    assert.equal((await appel("/"+id+"/2",undefined,true)).status,404);
+  }
+  assert.equal((await appel("",{...superposition,definition})).motif,"preuve_perimee");
 
   // Même contrôle de domaine que le plan client, sans persistance résiduelle.
   const pole=randomUUID();
@@ -74,7 +142,7 @@ try {
   const { importerTerrain }=await import("../../lib/geodata/terrain/import.ts");
   const { traiterVersion, controlerQualite, deciderRevue }=await import("../../lib/geodata/terrain/traitement.ts");
   const { publierVersion, sourcePubliee }=await import("../../lib/geodata/terrain/services.ts");
-  const { StockageTerrain }=await import("../../lib/geodata/terrain/stockage.ts");
+  const { StockageTerrain, empreinteFichier }=await import("../../lib/geodata/terrain/stockage.ts");
   const stockage=new StockageTerrain(racine);
   await stockage.preparer();
   const cle="t03-"+randomUUID(), nom=cle+".tif", zoneT=randomUUID();
@@ -125,13 +193,41 @@ try {
     assert.ok((await courbes.arrayBuffer()).byteLength>0);
     const double=await appel("",demande);
     assert.equal(double.status,200);
-    const cog=stockage.chemin((await sourcePubliee(db,terrain)).altitude);
+    const cleCog=(await sourcePubliee(db,terrain)).altitude;
+    const cog=stockage.chemin(cleCog);
+    const original=await readFile(cog);
+    const degrade=Buffer.from(original);
+    degrade[degrade.length-1]^=1;
+    await writeFile(cog,degrade);
+    assert.equal((await appel(ref+"/2")).motif,"empreinte");
+    assert.equal((await appel("/"+double.id+"/publier",{attendue:1})).motif,"empreinte");
+    assert.ok(!(await appel(chemin)).jeux.some(t=>t.versionId===terrain));
+    await writeFile(cog,original);
     await rename(cog,cog+".absent");
     assert.ok(!(await appel(chemin)).jeux.some(t=>t.versionId===terrain));
     assert.equal((await appel(ref+"/2")).status,422);
+    const aCorriger={...demande,precedent:{id:double.id,revision:1}};
+    assert.equal((await appel("",aCorriger)).motif,"terrain");
+    const situation={...aCorriger,feuille};
+    assert.equal((await appel("",situation,true)).status,404);
+    const corrige=await appel("",situation);
+    assert.equal(corrige.id,double.id);
+    assert.equal(corrige.revision,2);
+    assert.deepEqual((await appel("/"+double.id+"/2")).feuille,feuille);
+    assert.equal((await appel("",situation)).error,"conflit");
+    assert.equal((await appel("/"+double.id+"/1")).status,422);
     // Restauration partielle. Le premier bloc se lit encore, le centre est perdu.
     execFileSync("gdal_translate",["-q","-of","COG","-co","BLOCKSIZE=128","-co","COMPRESS=DEFLATE",
       "-outsize","400","400",cog+".absent",cog]);
+    // Caler la longueur du témoin sur celle de la contre-épreuve (remplissage hors blocs).
+    const taille=12026;
+    const utile=(await stat(cog)).size;
+    assert.ok(utile<=taille,String(utile));
+    await truncate(cog,taille);
+    const {empreinte}=await empreinteFichier(cog);
+    const verifier=hash=>verifierCogDiagramme(stockage,cleCog,String(taille),hash);
+    assert.equal(await verifier(empreinte),true);
+    assert.equal(await verifier(null),"empreinte");
     const complet=await fromFile(cog);
     try {
       const raster=await complet.getImage();
@@ -139,6 +235,20 @@ try {
       assert.equal(Math.ceil(raster.getWidth()/raster.getTileWidth())*Math.ceil(raster.getHeight()/raster.getTileHeight()),16);
       const fin=Number(await dir.loadValueIndexed("TileOffsets",0))+Number(await dir.loadValueIndexed("TileByteCounts",0));
       assert.ok(fin<Number(await dir.loadValueIndexed("TileOffsets",5)) && fin!==(await stat(cog+".absent")).size);
+      const centre=Number(await dir.loadValueIndexed("TileOffsets",5));
+      const intact=await readFile(cog);
+      const corrompu=Buffer.from(intact);
+      corrompu[centre]^=255;
+      await writeFile(cog,corrompu);
+      assert.equal((await stat(cog)).size,taille);
+      const altere=await fromFile(cog);
+      try {
+        const image=await altere.getImage();
+        assert.equal((await image.readRasters({window:[0,0,1,1]}))[0].length,1);
+        await assert.rejects(image.readRasters({window:[200,200,201,201]}));
+      } finally {await altere.close();}
+      assert.equal(await verifier(empreinte),"empreinte");
+      await writeFile(cog,intact);
       await truncate(cog,fin);
     } finally { await complet.close(); }
     const partiel=await fromFile(cog);
@@ -150,8 +260,8 @@ try {
     assert.ok(!(await appel(chemin)).jeux.some(t=>t.versionId===terrain));
     assert.equal((await appel(ref+"/2")).status,422);
     assert.equal((await appel("",demande)).status,422);
-    assert.equal((await appel("/"+double.id+"/publier",{attendue:1})).status,422);
-    assert.equal((await db.query("SELECT id FROM geodata_diagrammes WHERE id=$1",[double.id])).rowCount,1);
+    assert.equal((await appel("/"+double.id+"/publier",{attendue:1})).status,409);
+    assert.equal((await db.query("SELECT id FROM geodata_diagrammes WHERE id=$1",[double.id])).rowCount,2);
     await rename(cog+".absent",cog);
     assert.deepEqual((await appel(ref+"/2")).feuille,topo);
     await db.query("UPDATE geodata_terrain_versions SET etat='retire',etat_le=now() WHERE id=$1",[terrain]);
