@@ -833,6 +833,13 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
+      # verdict réel est couvert par geodata-gde-exports-postgis.mjs sur base jetable). Captures FR 1 280 et EN 390.
+      - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
