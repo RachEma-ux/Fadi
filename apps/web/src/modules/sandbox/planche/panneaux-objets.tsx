@@ -1338,7 +1338,14 @@ function InfoTransformationObjet({modele,id,chemin,lecture,separateur,appliquer}
           z: saisie[2] === z ? valeur.position.z : c.valeur,
         });
       }}>
-        <label>{t("planche.f05.4.repere")} <select data-planche-transformation-repere value={repere} onChange={e=>setRepere(e.currentTarget.value==="parent"?"parent":"modele")}>
+        <label>{t("planche.f05.4.repere")} <select data-planche-transformation-repere value={repere} onChange={e=>{
+          // Le changement de repère recharge la saisie dans le même rendu : aucune valeur refusée ne reste affichée.
+          const suivant:RepereObjet=e.currentTarget.value==="parent"?"parent":"modele";
+          const lu=lireTransformationObjet(modele,id,chemin,suivant);
+          setRepere(suivant);
+          setSaisie(lu?AXES_TRANSFORMATION_OBJET.map(k=>nombre(lu.position[k])):["","",""]);
+          setErreur(false);
+        }}>
           <option value="modele">{t("planche.f05.4.modele")}</option><option value="parent">{t("planche.f05.4.parent")}</option>
         </select></label>
         {AXES_TRANSFORMATION_OBJET.map((k,i)=><label key={k}>{k.toUpperCase()} (m) <input disabled={!permis} data-planche-transformation-axe={k} maxLength={32}
