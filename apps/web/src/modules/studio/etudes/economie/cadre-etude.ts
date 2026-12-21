@@ -19,10 +19,12 @@ export interface SaisieCadre {
   readonly definitionSurface: string;
   readonly pas: "" | "mois" | "annee";
   readonly horizon: string;
+  /** ECO-L08d : identifiant du projet de rattachement choisi ; vide : étude autonome. */
+  readonly projet: string;
 }
 
 export function nouvelleSaisieCadre(): SaisieCadre {
-  return { question: "", perimetre: "", usage: "", devise: "", dateReference: "", taxes: "", montants: "", definitionSurface: "", pas: "", horizon: "" };
+  return { question: "", perimetre: "", usage: "", devise: "", dateReference: "", taxes: "", montants: "", definitionSurface: "", pas: "", horizon: "", projet: "" };
 }
 
 const ouNull = (s: string) => (s.trim() === "" ? null : s.trim());
@@ -79,7 +81,7 @@ export function documentDeSaisie(
   }
   const lu = lireEtudeEconomique({
     format: FORMAT_ETUDE_ECONOMIQUE, question: s.question.trim(), responsable: "compte-connecte", perimetre: s.perimetre.trim(),
-    usage: ouNull(s.usage), rattachement: { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
+    usage: ouNull(s.usage), rattachement: s.projet ? { type: "projet", projectId: s.projet } : { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
     ...(sensibilites.length ? { sensibilites: [...sensibilites] } : {}),
     // ECO-L05 : un diagnostic vide n'est pas écrit (les études antérieures n'en ont pas).
     ...(diagnostic && Object.values(diagnostic).some((l) => l.length > 0) ? { diagnostic } : {}),
@@ -94,6 +96,7 @@ export function saisieDeDocument(e: EtudeEconomique, langue: LangueDate = "fr"):
     dateReference: c.dateReference === null ? "" : dateAffichee(c.dateReference, langue),
     taxes: c.taxes ?? "", montants: c.montants ?? "", definitionSurface: c.definitionSurface ?? "", pas: c.pas ?? "",
     horizon: c.horizon === null ? "" : String(c.horizon),
+    projet: e.rattachement.type === "projet" ? e.rattachement.projectId : "",
   };
 }
 
@@ -105,4 +108,33 @@ const LIBELLES_CONVENTIONS: Record<keyof ConventionsEconomiques, string> = {
 /** Libellés des conventions requises non déclarées (vide si toutes le sont). */
 export function conventionsNonDeclarees(s: SaisieCadre, langue: LangueDate = "fr"): string[] {
   return conventionsManquantes(conventionsDeSaisie(s, langue)).map((k) => LIBELLES_CONVENTIONS[k]);
+}
+
+/** ECO-L08d : projet proposé au rattachement (code et nom affichés). */
+export interface ProjetRattachable { readonly id: string; readonly code: string; readonly nom: string }
+
+/**
+ * Projets que le compte peut modifier, lus de GET /projects : seuls le propriétaire et l'éditeur peuvent rattacher une
+ * étude (droit d'écriture exigé par le serveur). Une entrée mal formée est ignorée.
+ */
+export function projetsRattachables(brut: unknown): ProjetRattachable[] {
+  if (!Array.isArray(brut)) return [];
+  return brut.flatMap((p: { id?: unknown; code?: unknown; name?: unknown; role?: unknown }) =>
+    typeof p?.id === "string" && typeof p.code === "string" && typeof p.name === "string" && (p.role === "proprietaire" || p.role === "editeur")
+      ? [{ id: p.id, code: p.code, nom: p.name }] : []);
+}
+
+export const projetAffiche = (p: Pick<ProjetRattachable, "code" | "nom">) => `${p.code}, ${p.nom}`;
+
+/**
+ * Première révision rattachée : le rattachement ne change plus une fois enregistré, la recherche est donc dichotomique
+ * sur les révisions 1 à `tete` (`rattachee(r)` lit la révision r).
+ */
+export async function revisionDuRattachement(tete: number, rattachee: (revision: number) => Promise<boolean>): Promise<number> {
+  let bas = 1, haut = tete;
+  while (bas < haut) {
+    const milieu = Math.floor((bas + haut) / 2);
+    if (await rattachee(milieu)) haut = milieu; else bas = milieu + 1;
+  }
+  return bas;
 }

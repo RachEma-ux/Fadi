@@ -1,9 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, saisieDeDocument, type SaisieCadre } from "./cadre-etude";
-import { ColonneEtudes, FormulaireCadre } from "./CadrerEtude";
+import {
+  conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetsRattachables, revisionDuRattachement, saisieDeDocument, type SaisieCadre,
+} from "./cadre-etude";
+import { ColonneEtudes, FormulaireCadre, type Rattachement } from "./CadrerEtude";
 import PageAnalyseEconomique from "./AnalyseEconomique";
+
+const autonome: Rattachement = { choix: { etat: "ferme" }, enregistre: null, refus: false, proposer: () => undefined, rester: () => undefined };
 
 const remplie: SaisieCadre = {
   ...nouvelleSaisieCadre(), question: "Comparer deux programmes", perimetre: "Investissement initial", devise: "xts",
@@ -47,13 +51,44 @@ describe("ECO-L01 : onglet Cadrer", () => {
   });
 
   it("affiche responsable et rattachement en lecture seule et l'avis des conventions manquantes", () => {
-    const html = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: nouvelleSaisieCadre(), modifier: vi.fn() }));
+    const html = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: nouvelleSaisieCadre(), modifier: vi.fn(), rattachement: autonome }));
     expect(html).toContain("Vous (compte connecté)");
     expect(html).toContain("Étude autonome, sans projet");
     expect(html).toContain('data-etat="manquantes"');
     expect(html).toContain("Conventions non déclarées :");
-    const complet = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: remplie, modifier: vi.fn() }));
+    const complet = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: remplie, modifier: vi.fn(), rattachement: autonome }));
     expect(complet).toContain("Toutes les conventions requises sont déclarées.");
+  });
+
+  it("ECO-L08d : rattachement proposé à la demande, choix annoncé définitif, rattachement relu en lecture, refus", () => {
+    const html = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: nouvelleSaisieCadre(), modifier: vi.fn(), rattachement: autonome }));
+    expect(html).toContain("data-studio-rattachement-proposer");
+    expect(html).toContain("Le projet n’est lu qu’à votre demande.");
+    const liste = { ...autonome, choix: { etat: "liste" as const, projets: [{ id: "p1", code: "R-01", nom: "Maison de recette" }] } };
+    const choix = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: { ...remplie, projet: "p1" }, modifier: vi.fn(), rattachement: liste }));
+    expect(choix).toContain("À l’enregistrement, l’étude sera rattachée au projet R-01, Maison de recette. Ce rattachement ne pourra plus changer.");
+    const refus = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: { ...remplie, projet: "p1" }, modifier: vi.fn(), rattachement: { ...liste, refus: true } }));
+    expect(refus).toContain("data-studio-rattachement-refus");
+    expect(refus).not.toContain("data-studio-rattachement-avis");
+    const lue = renderToStaticMarkup(createElement(FormulaireCadre, { saisie: { ...remplie, projet: "p1" }, modifier: vi.fn(),
+      rattachement: { ...autonome, enregistre: { id: "p1", code: "R-01", nom: "Maison de recette", revision: 3 } } }));
+    expect(lue).toContain("Projet R-01, Maison de recette");
+    expect(lue).toContain("Rattachement définitif, enregistré à la révision 3.");
+    expect(lue).not.toContain("data-studio-rattachement-projet");
+  });
+
+  it("ECO-L08d : document rattaché, projets modifiables seuls, première révision rattachée trouvée par dichotomie", async () => {
+    const r = documentDeSaisie({ ...remplie, projet: "p1" });
+    expect(r).toMatchObject({ ok: true, etude: { rattachement: { type: "projet", projectId: "p1" } } });
+    if (r.ok) expect(saisieDeDocument(r.etude).projet).toBe("p1");
+    expect(projetsRattachables([
+      { id: "a", code: "A", name: "Propre", role: "proprietaire" }, { id: "b", code: "B", name: "Édité", role: "editeur" },
+      { id: "c", code: "C", name: "Lu", role: "lecteur" }, { id: 4, code: "D", name: "Mal formé", role: "editeur" },
+    ])).toEqual([{ id: "a", code: "A", nom: "Propre" }, { id: "b", code: "B", nom: "Édité" }]);
+    const lues: number[] = [];
+    expect(await revisionDuRattachement(9, async (n) => { lues.push(n); return n >= 6; })).toBe(6);
+    expect(lues.length).toBeLessThanOrEqual(4);
+    expect(await revisionDuRattachement(1, async () => true)).toBe(1);
   });
 
   it("liste les études du compte et les révisions de l'étude ouverte", () => {

@@ -18736,5 +18736,13 @@
   "Quantité × prix unitaire, valorisé dans la devise de l’étude": "Quantity × unit price, valued in the study currency",
   "Forfait, valorisé dans la devise de l’étude": "Lump sum, valued in the study currency",
   "Ce document lie un poste à un métré de la Planche : ce raccordement n’est pas encore ouvert. Ressaisissez la quantité pour enregistrer une révision.": "This document links an item to a Planche take-off: this connection is not open yet. Re-enter the quantity to save a revision.",
-  "Le raccordement des métrés de la Planche n’est pas encore ouvert.": "The connection of Planche take-offs is not open yet."
+  "Le raccordement des métrés de la Planche n’est pas encore ouvert.": "The connection of Planche take-offs is not open yet.",
+  "Rattacher à un projet": "Attach to a project",
+  "Le projet n’est lu qu’à votre demande. Seuls les projets que vous pouvez modifier sont proposés.": "The project is read only at your request. Only projects you can edit are offered.",
+  "Projet de rattachement": "Project to attach to",
+  "Rester autonome": "Stay standalone",
+  "Lecture de vos projets…": "Reading your projects…",
+  "Aucun projet que vous pouvez modifier.": "No project you can edit.",
+  "Vos projets n’ont pas pu être lus. Réessayez.": "Your projects could not be read. Try again.",
+  "Le projet choisi n’est pas modifiable par ce compte : l’étude n’est pas rattachée. Choisissez un autre projet ou restez autonome.": "The chosen project cannot be edited by this account: the study is not attached. Choose another project or stay standalone."
 }

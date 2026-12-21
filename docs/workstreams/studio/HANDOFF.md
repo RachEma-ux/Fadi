@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d
+
+Branche `claude/project-thread-3as8t1`. ECO-L08d livré (rattachement d'une étude à un projet dans Cadrer). Suivant : appliquer ECO-L08c (Publier, Transmettre, page admin) de la session serveur et harmoniser `cadre-etude.ts`, puis le volet « publier puis modifier » de la recette transversale et la matrice (A18, A19).
+
 ## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09
 
 Branche `claude/project-thread-3as8t1`. ECO-L09 livré (recette transversale et matrice d'acceptation). Reste : ECO-L08c et L08d (interface de publication et de transmission, session serveur), puis volet « publier puis modifier » de la recette transversale et mise à jour de la matrice (A17 exports, A18, A19). Voir la [matrice](../../../Studio/06%20Analyse%20economique/ECO-L09-matrice-acceptation.md).

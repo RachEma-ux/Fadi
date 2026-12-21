@@ -94,7 +94,7 @@ export default function PageAnalyseEconomique() {
       </div>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
-          <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} /></div>
+          <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
           <ColonneEtudes liste={etude.liste} ouverte={etude.ouverte} occupe={etude.occupe} ouvrir={(id) => void etude.ouvrir(id)} />
         </div>
       </div>

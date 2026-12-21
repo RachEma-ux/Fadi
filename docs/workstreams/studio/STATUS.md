@@ -1,5 +1,12 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d : rattachement à un projet
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L09, ECO-L08b-4 et L08b-5 de la session serveur, ce lot). Maquette visée en quatre états ; décision du maître d'ouvrage : chaque projet a sa propre étude.
+
+- Web : champ « Rattachement » de l'onglet Cadrer (projets lus à la demande, modifiables seuls, avis définitif, refus 422 `project_not_accessible`, rattachement relu en lecture avec sa révision) ; `cadre-etude.ts` (`projet`, `projetsRattachables`, `revisionDuRattachement`) ; icônes `link` et `x`.
+- Recette `apps/web/e2e/studio06-rattachement.mjs` branchée en CI (complements) ; recettes Studio 06 voisines vertes.
+
 ## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L09 : recette transversale
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L04b/c 8afd47d6, ECO-L08b-1 à 3 de la session serveur, ce lot). Plan visé tel quel ; pas d'écran nouveau ni de migration.

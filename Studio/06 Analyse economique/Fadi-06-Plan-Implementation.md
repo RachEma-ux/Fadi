@@ -111,6 +111,16 @@ retrait), API Studio 06 hors cache du service worker. Matrice des critères :
 au maître d'ouvrage) ; ECO-A18 et A19 « En attente » jusqu'à L08c et L08d, après quoi la recette reçoit un volet
 « publier puis modifier ». Aucun critère déclaré accepté.
 
+## Note de passage ECO-L08d (21.12.2026)
+
+Décision du maître d'ouvrage (21.12) : chaque projet a sa propre étude économique. Maquette visée en quatre états
+(autonome, choix, rattachée, refus). Onglet Cadrer : bouton « Rattacher à un projet » qui lit GET /projects seulement à la
+demande (ECO-A01 tenu : ouvrir Studio 06 ne lit aucun projet), projets modifiables seuls proposés (propriétaire, éditeur),
+avis « ce rattachement ne pourra plus changer », refus 422 `project_not_accessible` affiché dans le bloc sans révision
+écrite ; une étude rattachée affiche « Projet code, nom » en lecture et la révision où le rattachement a été enregistré
+(recherche dichotomique sur les révisions, le rattachement étant immuable). Écrans Publier et Transmettre : ECO-L08c.
+Recette `apps/web/e2e/studio06-rattachement.mjs`.
+
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 
 - Lecture automatique G23 : lire dans GeoData les indicateurs d’une source retenue (territoire, période, définition) pour préremplir le diagnostic territorial de ECO-L05. Hors ECO-L05, qui ne connaît que les valeurs déclarées dans l’étude ; à engager comme lot distinct.

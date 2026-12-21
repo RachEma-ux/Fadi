@@ -7,11 +7,14 @@ import { ApiError, apiRequest } from "../../../../lib/api";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
-  conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, saisieDeDocument, type SaisieCadre,
+  conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, projetAffiche, projetsRattachables, revisionDuRattachement, saisieDeDocument,
+  type ProjetRattachable, type SaisieCadre,
 } from "./cadre-etude";
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
 import { postesLiesMetre, sourcesOrphelines } from "./estimation";
-import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP } from "./messages";
+import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP,
+  MESSAGES_RATTACHEMENT as MR, TEXTES_RATTACHEMENT_STUDIO06,
+} from "./messages";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -34,11 +37,90 @@ export interface EtudeOuverte { id: string; revision: number; revisions: Revisio
 type Liste = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
 type Avis = { ton: "info" | "erreur"; texte: string } | null;
 
+/** ECO-L08d : liste des projets rattachables, lue seulement à la demande (aucun projet lu à l'ouverture de Studio 06). */
+type ChoixProjets = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur" } | { etat: "liste"; projets: ProjetRattachable[] };
+/** Projet enregistré de l'étude ouverte : code et nom relus, première révision rattachée. */
+type ProjetEnregistre = { id: string; code: string | null; nom: string | null; revision: number } | null;
+export interface Rattachement {
+  choix: ChoixProjets;
+  enregistre: ProjetEnregistre;
+  refus: boolean;
+  proposer: () => void;
+  rester: () => void;
+}
+const TR = TEXTES_RATTACHEMENT_STUDIO06[LANGUE];
+
+/** Lit le projet d'une étude rattachée (code, nom) et la révision où le rattachement a été enregistré. */
+async function lireProjetEnregistre(id: string, etude: EtudeEconomique, tete: number, signal: AbortSignal): Promise<ProjetEnregistre> {
+  if (etude.rattachement.type !== "projet") return null;
+  const projet = etude.rattachement.projectId;
+  const lu = await apiRequest<{ code?: unknown; name?: unknown }>(`/projects/${encodeURIComponent(projet)}`, { cache: "no-store", signal }).catch(() => null);
+  const revision = await revisionDuRattachement(tete, async (r) => {
+    if (r === tete) return true;
+    const v = await apiRequest<{ etude?: { rattachement?: { type?: string } } }>(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}/versions/${r}`, { cache: "no-store", signal });
+    return v?.etude?.rattachement?.type === "projet";
+  });
+  return { id: projet, code: typeof lu?.code === "string" ? lu.code : null, nom: typeof lu?.name === "string" ? lu.name : null, revision };
+}
+
 function ChampFixe({ libelle, valeur }: { libelle: string; valeur: string }) {
   return <div className="studio-economie-champ"><span>{libelle}</span><span className="studio-economie-fixe">{valeur}</span></div>;
 }
 
-export function FormulaireCadre({ saisie, modifier }: { saisie: SaisieCadre; modifier: (s: SaisieCadre) => void }) {
+/** Champ « Rattachement » du bloc Étude (ECO-L08d, maquette visée en quatre états). */
+function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; r: Rattachement }) {
+  const libelle = <span translate="no">{TR.libelle}</span>;
+  if (r.enregistre) {
+    const p = r.enregistre;
+    return (
+      <>
+        <div className="studio-economie-champ" data-studio-rattachement="rattachee">
+          {libelle}
+          <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", p.code !== null && p.nom !== null ? projetAffiche({ code: p.code, nom: p.nom }) : p.id)}</span>
+        </div>
+        <p className="studio-economie-motif studio-economie-large" translate="no" data-studio-rattachement-definitif>{TR.definitif.replace("{0}", String(p.revision))}</p>
+      </>
+    );
+  }
+  if (r.choix.etat === "ferme") {
+    return (
+      <>
+        <div className="studio-economie-champ" data-studio-rattachement="autonome">{libelle}<span className="studio-economie-fixe">{M.autonome}</span></div>
+        <div className="studio-economie-champ">
+          <span aria-hidden="true">&nbsp;</span>
+          <button type="button" onClick={r.proposer} data-studio-rattachement-proposer><IconeAnalyse nom="link" taille={18} />{MR.rattacher}</button>
+        </div>
+        <p className="studio-economie-motif studio-economie-large">{MR.aide}</p>
+      </>
+    );
+  }
+  const projets = r.choix.etat === "liste" ? r.choix.projets : [];
+  const choisi = projets.find((p) => p.id === saisie.projet);
+  return (
+    <>
+      <label data-studio-rattachement="choix">
+        <span>{MR.projet}</span>
+        <select aria-label={MR.projet} value={saisie.projet} disabled={r.choix.etat !== "liste"}
+          onChange={(e) => modifier({ ...saisie, projet: e.target.value })} data-studio-rattachement-projet>
+          <option value="">{MR.choisir}</option>
+          {projets.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
+        </select>
+      </label>
+      <div className="studio-economie-champ">
+        <span aria-hidden="true">&nbsp;</span>
+        <button type="button" onClick={r.rester} data-studio-rattachement-rester><IconeAnalyse nom="x" taille={18} />{MR.rester}</button>
+      </div>
+      {r.refus ? <p className="studio-economie-message studio-economie-large" data-ton="erreur" role="alert" data-studio-rattachement-refus>{MR.refus}</p>
+        : r.choix.etat === "chargement" ? <p className="studio-economie-motif studio-economie-large" role="status">{MR.chargement}</p>
+        : r.choix.etat === "erreur" ? <p className="studio-economie-message studio-economie-large" data-ton="erreur" role="alert">{MR.lectureImpossible}</p>
+        : projets.length === 0 ? <p className="studio-economie-motif studio-economie-large">{MR.aucun}</p>
+        : choisi ? <p className="studio-economie-message studio-economie-large" data-ton="info" role="status" translate="no" data-studio-rattachement-avis>{TR.avis.replace("{0}", projetAffiche(choisi))}</p>
+        : null}
+    </>
+  );
+}
+
+export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; rattachement: Rattachement }) {
   const champ = <K extends keyof SaisieCadre>(cle: K) => (valeur: SaisieCadre[K]) => modifier({ ...saisie, [cle]: valeur });
   const manquantes = conventionsNonDeclarees(saisie, LANGUE);
   return (
@@ -50,7 +132,7 @@ export function FormulaireCadre({ saisie, modifier }: { saisie: SaisieCadre; mod
             <textarea value={saisie.question} maxLength={2000} onChange={(e) => champ("question")(e.target.value)} data-studio-cadre-question />
           </label>
           <ChampFixe libelle={M.responsable} valeur={M.vous} />
-          <ChampFixe libelle={M.rattachement} valeur={M.autonome} />
+          <ChampRattachement saisie={saisie} modifier={modifier} r={rattachement} />
           <label><span>{M.perimetre}</span>
             <input value={saisie.perimetre} maxLength={2000} onChange={(e) => champ("perimetre")(e.target.value)} data-studio-cadre-perimetre />
           </label>
@@ -141,6 +223,9 @@ export function useEtudeEconomique() {
   const [liste, setListe] = useState<Liste>({ etat: "chargement" });
   const [avis, setAvis] = useState<Avis>(null);
   const [occupe, setOccupe] = useState(false);
+  const [choix, setChoix] = useState<ChoixProjets>({ etat: "ferme" });
+  const [projetEnregistre, setProjetEnregistre] = useState<ProjetEnregistre>(null);
+  const [refusProjet, setRefusProjet] = useState(false);
   const controleur = useRef<AbortController | null>(null);
 
   const charger = useCallback(async () => {
@@ -167,6 +252,10 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
+      setProjetEnregistre(await lireProjetEnregistre(o.id, etude, o.revision, c.signal));
+      if (c.signal.aborted) return;
+      setChoix({ etat: "ferme" });
+      setRefusProjet(false);
       setOuverte(o);
       setAvis(null);
     } catch {
@@ -184,6 +273,9 @@ export function useEtudeEconomique() {
     setEnregistres([]);
     setSensibilites([]);
     setDiagnostic(diagnosticVide());
+    setChoix({ etat: "ferme" });
+    setProjetEnregistre(null);
+    setRefusProjet(false);
     setOuverte(null);
     setAvis(null);
     setOccupe(false);
@@ -220,6 +312,10 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
+      setProjetEnregistre(await lireProjetEnregistre(o.id, etude, o.revision, c.signal));
+      if (c.signal.aborted) return;
+      setChoix({ etat: "ferme" });
+      setRefusProjet(false);
       setAvis({ ton: "info", texte: M.enregistre });
       void charger();
     } catch (e) {
@@ -230,6 +326,7 @@ export function useEtudeEconomique() {
         return;
       }
       if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
+      if (e instanceof ApiError && e.status === 422 && e.code === "project_not_accessible") { setRefusProjet(true); setAvis(null); return; }
       if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre }); return; }
       setAvis({ ton: "erreur", texte: e instanceof ApiError && e.status === 409 ? M.conflit : e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echec });
     } finally {
@@ -237,7 +334,27 @@ export function useEtudeEconomique() {
     }
   }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger]);
 
-  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  const proposer = useCallback(async () => {
+    setChoix({ etat: "chargement" });
+    try {
+      setChoix({ etat: "liste", projets: projetsRattachables(await apiRequest<unknown>("/projects", { cache: "no-store" })) });
+    } catch {
+      setChoix({ etat: "erreur" });
+    }
+  }, []);
+  const rester = useCallback(() => {
+    setSaisie((s) => ({ ...s, projet: "" }));
+    setChoix({ etat: "ferme" });
+    setRefusProjet(false);
+  }, []);
+  const choisirSaisie = useCallback((s: SaisieCadre) => {
+    // Un autre projet choisi efface le refus du précédent.
+    if (s.projet !== saisie.projet) setRefusProjet(false);
+    setSaisie(s);
+  }, [saisie.projet]);
+  const rattachement: Rattachement = { choix, enregistre: projetEnregistre, refus: refusProjet, proposer: () => void proposer(), rester };
+
+  return { saisie, setSaisie: choisirSaisie, rattachement, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
 }
 
 export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {

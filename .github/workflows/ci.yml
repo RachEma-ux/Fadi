@@ -2336,6 +2336,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-transversale.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio 06 rattachement à un projet (ECO-L08d) — projets lus seulement à la demande, projets modifiables seuls proposés, avis de rattachement définitif, refus 422 project_not_accessible sans révision, rattachement relu en lecture avec sa révision après rechargement, 1 280 px et 390 px (apps/web/e2e/studio06-rattachement.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio06-rattachement.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

@@ -530,3 +530,32 @@ export const MESSAGES_POSTES = {
   calculForfait: "Forfait, valorisé dans la devise de l’étude",
   refusMetre: "Ce document lie un poste à un métré de la Planche : ce raccordement n’est pas encore ouvert. Ressaisissez la quantité pour enregistrer une révision.",
 } as const;
+
+/** ECO-L08d : rattachement de l'étude à un projet, une seule fois, avec le droit d'écriture sur le projet. */
+export const MESSAGES_RATTACHEMENT = {
+  rattacher: "Rattacher à un projet",
+  aide: "Le projet n’est lu qu’à votre demande. Seuls les projets que vous pouvez modifier sont proposés.",
+  projet: "Projet de rattachement",
+  choisir: "Choisir un projet",
+  rester: "Rester autonome",
+  chargement: "Lecture de vos projets…",
+  aucun: "Aucun projet que vous pouvez modifier.",
+  lectureImpossible: "Vos projets n’ont pas pu être lus. Réessayez.",
+  refus: "Le projet choisi n’est pas modifiable par ce compte : l’étude n’est pas rattachée. Choisissez un autre projet ou restez autonome.",
+} as const;
+
+/** Libellés et phrases porteuses de données (code et nom du projet, révision) : hors traduction, dans les deux langues. */
+export const TEXTES_RATTACHEMENT_STUDIO06 = {
+  fr: {
+    libelle: "Rattachement",
+    projet: "Projet {0}",
+    avis: "À l’enregistrement, l’étude sera rattachée au projet {0}. Ce rattachement ne pourra plus changer.",
+    definitif: "Rattachement définitif, enregistré à la révision {0}.",
+  },
+  en: {
+    libelle: "Attachment",
+    projet: "Project {0}",
+    avis: "On saving, the study will be attached to project {0}. This attachment can no longer change.",
+    definitif: "Permanent attachment, saved at revision {0}.",
+  },
+} as const;
