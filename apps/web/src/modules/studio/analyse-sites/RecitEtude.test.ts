@@ -24,7 +24,7 @@ describe("ASP-L13b · éditeur du récit", () => {
   });
   it("affiche le texte de l'auteur comme tel et la carte importée sans référence", () => {
     const html = rendre({ recit: [situation, importee], vueCourante: { etat: "disponible", reference: { genre: "situation", zone: { id: "z-1", revision: 3 } },
-      mode: "Territorial / SIG", vue: "Plan 2D", titre: "Situation", libelle: "situation de la zone, révision 3" } });
+      mode: "Territorial / SIG", vue: "Plan 2D", libelle: "situation de la zone, révision 3" } });
     expect(html).toContain("2 cartes sur 24");
     expect(html).toContain(MESSAGES_RECIT.texteAuteur);
     expect(html).toContain('translate="no" class="as-recit-legende">Texte saisi.</p>');
@@ -33,6 +33,13 @@ describe("ASP-L13b · éditeur du récit", () => {
     expect(html).toContain('data-recit-carte="importee"');
     expect(html).toMatch(/<button type="button" disabled=""><svg[^>]*data-tabler-icon="arrow-up"/);
     expect(html).toMatch(/<button type="button"><svg[^>]*data-tabler-icon="player-play"/);
+  });
+  it("un titre vide n'est pas inventé : libellé par défaut traduit, à l'affichage seulement", () => {
+    const sansTitre: EntreeRecit = { ...situation, id: "c-2", titre: "" } as EntreeRecit;
+    const html = rendre({ recit: [sansTitre, situation] });
+    expect(html).toContain(`<span data-recit-titre-defaut="">${MESSAGES_RECIT.titresDefaut.situation}</span>`);
+    expect(html).toContain('<span translate="no">Situation (témoin)</span>');
+    expect(html).not.toContain('translate="no">' + MESSAGES_RECIT.titresDefaut.situation);
   });
   it("n'emploie aucun symbole Unicode proscrit dans l'interface", () => {
     const textes = [...Object.values(MESSAGES_RECIT).flatMap(v => typeof v === "string" ? [v] : Object.values(v)), ...Object.values(MOTIFS_RECIT)];

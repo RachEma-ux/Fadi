@@ -12,6 +12,7 @@ describe("ASP-L13c · raccord du Récit à l'étude", () => {
   it("rend citable la zone d'étude retenue, et rien d'autre", () => {
     const v = vueCouranteRecit(selection, false, "Territorial / SIG", "Plan 2D");
     expect(v).toMatchObject({ etat: "disponible", reference: { genre: "situation", zone: { id: "z-1", revision: 2 } }, mode: "Territorial / SIG", vue: "Plan 2D" });
+    expect(v).not.toHaveProperty("titre");
     expect(vueCouranteRecit(selection, true, "Territorial / SIG", "Plan 2D")).toEqual({ etat: "sans_reference" });
     expect(vueCouranteRecit(null, false, "Territorial / SIG", "Plan 2D")).toEqual({ etat: "sans_reference" });
     expect(vueCouranteRecit({ ...selection, zones: [{ role: "zone-etude", zone: { id: "z-1", revision: "abc" } }] }, false, "Territorial / SIG", "Plan 2D"))
@@ -20,7 +21,7 @@ describe("ASP-L13c · raccord du Récit à l'étude", () => {
   it("ajoute la vue courante une fois, puis refuse le doublon", () => {
     const v = vueCouranteRecit(selection, false, "Territorial / SIG", "Plan 2D");
     if (v.etat !== "disponible") throw new Error("vue attendue");
-    const carte = (id: string) => ({ format: FORMAT_CARTE_RECIT, id, titre: v.titre, legende: "", mode: v.mode, vue: v.vue, reference: v.reference });
+    const carte = (id: string) => ({ format: FORMAT_CARTE_RECIT, id, titre: "", legende: "", mode: v.mode, vue: v.vue, reference: v.reference });
     const un = ajouterCarteRecit([], carte("c-1"));
     expect(un.ok).toBe(true);
     if (!un.ok) return;

@@ -69,18 +69,23 @@ async function servicesDeRecette(page, journal) {
 
 const nouveauJournal = () => ({ projets: [], calculs: [], relectures: [], zones: 0 });
 
-// Brouillon exporté (Livrer) puis réimporté (Cadrer) avec le récit voulu : chemin réel de l'interface.
-async function remplacerRecit(page, module, t, recit) {
-  // Onglets de l'étude atteints par leur adresse (?onglet=), identique dans les deux langues.
-  const onglet = (id) => module.locator(`nav a[href*="onglet=${id}"]`);
-  await onglet("livrer").click();
+// Brouillon courant, tel que Livrer l'exporte.
+async function configurationExportee(page, module, t) {
+  await module.locator('nav a[href*="onglet=livrer"]').click();
   const [telechargement] = await Promise.all([
     page.waitForEvent("download"),
     module.getByRole("button", { name: t.exporter, exact: true }).click(),
   ]);
   let json = "";
   for await (const morceau of await telechargement.createReadStream()) json += morceau.toString();
-  const configuration = JSON.parse(json);
+  return JSON.parse(json);
+}
+
+// Brouillon exporté (Livrer) puis réimporté (Cadrer) avec le récit voulu : chemin réel de l'interface.
+async function remplacerRecit(page, module, t, recit) {
+  // Onglets de l'étude atteints par leur adresse (?onglet=), identique dans les deux langues.
+  const onglet = (id) => module.locator(`nav a[href*="onglet=${id}"]`);
+  const configuration = await configurationExportee(page, module, t);
   configuration.recit = recit;
   await onglet("cadrer").click();
   await module.locator('input[type="file"]').setInputFiles({ name: "studio05-recit.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(configuration)) });
@@ -105,7 +110,7 @@ const FR = {
   texteAuteur: "Texte de l’auteur", modifier: "Modifier", monter: "Monter", descendre: "Descendre", retirer: "Retirer",
   titre: "Titre", enregistrer: "Enregistrer", fermer: "Fermer", precedent: "Précédent", suivant: "Suivant",
   lecteurPrefixe: "^Récit, carte ", lecteurTitre: (n, total) => `Récit, carte ${n} sur ${total}`,
-  auto: "Lecture automatique, 5 s par carte", indispo: "Carte indisponible",
+  auto: "Lecture automatique, 5 s par carte", indispo: "Carte indisponible", titreDiagramme: "Diagramme GeoData publié",
 };
 const EN = {
   presenterOnglets: "Present", recit: "Story",
@@ -116,6 +121,7 @@ const EN = {
   titre: "Title", enregistrer: "Save", fermer: "Close", precedent: "Previous", suivant: "Next",
   lecteurPrefixe: "^Story, card ", lecteurTitre: (n, total) => `Story, card ${n} of ${total}`,
   auto: "Autoplay, 5 s per card", autoCoupee: "Autoplay off: your system asks to reduce motion.", indispo: "Card unavailable",
+  titreDiagramme: "Published GeoData diagram",
 };
 
 try {
@@ -159,8 +165,14 @@ try {
     await cartes.nth(1).getByRole("button", { name: t.modifier }).click();
     const edition = page.getByRole("dialog");
     const champTitre = edition.getByLabel(t.titre, { exact: true });
+    // Titre vide permis : rien n'est enregistré à sa place, l'interface affiche le libellé par défaut traduit.
     await champTitre.fill("");
-    assert.equal(await edition.getByRole("button", { name: t.enregistrer }).isDisabled(), true);
+    assert.equal(await champTitre.getAttribute("placeholder"), t.titreDiagramme);
+    await edition.getByRole("button", { name: t.enregistrer }).click();
+    await edition.waitFor({ state: "detached" });
+    assert.equal((await titres(panneau))[1], t.titreDiagramme);
+    assert.equal(await cartes.nth(1).locator("[data-recit-titre-defaut]").count(), 1);
+    await cartes.nth(1).getByRole("button", { name: t.modifier }).click();
     await champTitre.fill("Usages au sol, relus (recette)");
     await edition.getByRole("button", { name: t.enregistrer }).click();
     await edition.waitFor({ state: "detached" });
@@ -240,6 +252,19 @@ try {
     assert.ok(await lire.evaluate((el) => document.activeElement === el));
     assert.equal(await presenter.getByRole("tab", { name: t.recit, exact: true }).getAttribute("aria-selected"), "true");
     assert.deepEqual(await titres(panneau), [CARTES[0].titre, "Usages au sol, relus (recette)", CARTES[2].titre]);
+
+    // Un retour du navigateur pendant la lecture rétablit aussi le mode et la vue de l'étude (revue, P2-1).
+    const etude = await configurationExportee(page, module, t);
+    assert.notDeepEqual([etude.mode, etude.vue], [CARTES[2].mode, CARTES[2].vue]);
+    await module.locator('nav a[href*="onglet=presenter"]').click();
+    await presenter.getByRole("tab", { name: t.recit, exact: true }).click();
+    await lire.click();
+    await page.keyboard.press("End");
+    await carteAffichee(lecteur, t, 3, 3);
+    await page.goBack();
+    await lecteur.waitFor({ state: "detached" });
+    const apres = await configurationExportee(page, module, t);
+    assert.deepEqual([apres.mode, apres.vue], [etude.mode, etude.vue], "la vue de la dernière carte ne reste pas dans l'étude");
 
     assert.deepEqual(journal.projets, [], "le récit reste indépendant des projets");
     assert.deepEqual(journal.calculs, [], "présenter ne relance aucun calcul");

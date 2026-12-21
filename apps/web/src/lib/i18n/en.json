@@ -18514,6 +18514,8 @@
 "Carte indisponible": "Card unavailable",
 "Situation de la zone, révision {0}": "Zone situation, revision {0}",
 "Diagramme GeoData publié, révision {0}, zone révision {1}": "Published GeoData diagram, revision {0}, zone revision {1}",
+"Diagramme GeoData publié": "Published GeoData diagram",
+"Résultat enregistré": "Saved result",
 "Résultat enregistré, révision {0}": "Saved result, revision {0}",
 "Cette vue ne peut pas devenir une carte du récit.": "This view cannot become a story card.",
 "La vue courante n’est adossée à aucune révision enregistrée.": "The current view is not backed by any saved revision.",

@@ -20,7 +20,7 @@ export function vueCouranteRecit(selection: SelectionContexteStudio05 | null, in
   return {
     etat: "disponible", reference: { genre: "situation", zone: { id: zone.id, revision } },
     mode: mode as CarteRecit["mode"], vue: vue as CarteRecit["vue"],
-    titre: R.titreSituation, libelle: remplir(R.genres.situation, revision),
+    libelle: remplir(R.genres.situation, revision),
   };
 }
 

@@ -5,7 +5,9 @@
  * - le récit ne cite que ce qui est enregistré : une carte présentable porte une référence exacte vers un objet
  *   enregistré (révision publiée d'un diagramme GeoData, contour Situation d'une zone à sa révision, ou résultat et
  *   représentation d'étude), relue par l'interface à chaque affichage ;
- * - aucun texte généré : titre et légende sont saisis par l'auteur. Le modèle ne fabrique aucune phrase.
+ * - aucun texte généré : titre et légende sont saisis par l'auteur. Le modèle ne fabrique aucune phrase. Un titre
+ *   peut rester vide (décision du coordinateur, 21.12.2026) : il reste vide en base et en publication, et
+ *   l'interface affiche alors un libellé par défaut traduit, jamais enregistré.
  *
  * Les cartes du prototype (`{ titre, mode, vue }`, titre pris parmi les familles) restent lisibles comme cartes
  * importées, sans référence : elles ne sont ni présentées ni citées (`recitCitable`).
@@ -32,11 +34,11 @@ export const ReferenceCarteRecitSchema = z.discriminatedUnion("genre", [
 ]);
 export type ReferenceCarteRecit = z.infer<typeof ReferenceCarteRecitSchema>;
 
-/** Titre et légende sont le texte de l'auteur ; la référence ne change plus après l'ajout. */
+/** Titre et légende sont le texte de l'auteur, vides permis ; la référence ne change plus après l'ajout. */
 export const CarteRecitSchema = z.strictObject({
   format: z.literal(FORMAT_CARTE_RECIT),
   id: identifiant,
-  titre: z.string().min(1).max(MAX_TITRE_RECIT).refine(v => v.trim() === v, "espaces autour du titre"),
+  titre: z.string().max(MAX_TITRE_RECIT).refine(v => v.trim() === v, "espaces autour du titre"),
   legende: z.string().max(MAX_LEGENDE_RECIT),
   mode: parmi(modes),
   vue: parmi(vues),

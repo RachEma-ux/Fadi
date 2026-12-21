@@ -24,6 +24,7 @@ import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
+import { MESSAGES_RECIT } from "./messages-recit";
 import { relireRecit, vueCouranteRecit } from "./recit-raccord";
 
 const relireSituationRecit = relireRecit();
@@ -668,7 +669,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               <h3>Récit</h3>
               {dossier.recit.map((c, i) => (
                 <p key={i}>
-                  {c.titre} · {c.mode} · {c.vue}
+                  {c.titre ? <span translate="no">{c.titre}</span> : "format" in c ? MESSAGES_RECIT.titresDefaut[c.reference.genre] : null}
+                  {" · "}{c.mode} · {c.vue}
                 </p>
               ))}
               <h3>Limites</h3>

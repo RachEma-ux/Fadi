@@ -4,7 +4,6 @@ import type { MotifDiagrammeIndisponible } from "../../geodata/public/diagramme"
 
 export const MESSAGES_RECIT = {
   titre: "Récit",
-  titreSituation: "Situation de la zone d’étude",
   compteVide: "0 carte sur 24",
   compteUne: "{0} carte sur 24",
   comptePlusieurs: "{0} cartes sur 24",
@@ -42,6 +41,12 @@ export const MESSAGES_RECIT = {
   glisser: "Glissez à gauche ou à droite pour changer de carte.",
   lecture: "Relecture de la référence",
   indisponibleTitre: "Carte indisponible",
+  // Libellés par défaut d'une carte sans titre d'auteur : affichés et traduits, jamais enregistrés.
+  titresDefaut: {
+    situation: "Situation de la zone d’étude",
+    diagramme: "Diagramme GeoData publié",
+    resultat: "Résultat enregistré",
+  },
   genres: {
     situation: "Situation de la zone, révision {0}",
     diagramme: "Diagramme GeoData publié, révision {0}, zone révision {1}",

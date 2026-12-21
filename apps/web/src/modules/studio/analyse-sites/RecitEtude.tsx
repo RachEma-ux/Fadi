@@ -15,7 +15,7 @@ import "./recit-etude.css";
 
 /** Vue courante de Présenter, adossée ou non à un objet enregistré. */
 export type VueCouranteRecit =
-  | { etat: "disponible"; reference: ReferenceCarteRecit; mode: CarteRecit["mode"]; vue: CarteRecit["vue"]; titre: string; libelle: string }
+  | { etat: "disponible"; reference: ReferenceCarteRecit; mode: CarteRecit["mode"]; vue: CarteRecit["vue"]; libelle: string }
   | { etat: "sans_reference" };
 
 /** Relecture d'une situation ou d'un résultat, fournie par l'étude ; le diagramme est relu par GeoData (D6). */
@@ -42,6 +42,14 @@ function libelleReference(r: ReferenceCarteRecit) {
   return remplir(M.genres.resultat, r.resultat.revision);
 }
 
+/**
+ * Titre affiché d'une carte : le texte de l'auteur, sinon un libellé par défaut traduit selon le genre.
+ * Le libellé par défaut n'est jamais enregistré (décision du coordinateur, 21.12.2026).
+ */
+function TitreCarte({ carte }: { carte: CarteRecit }) {
+  return carte.titre ? <span translate="no">{carte.titre}</span> : <span data-recit-titre-defaut="">{M.titresDefaut[carte.reference.genre]}</span>;
+}
+
 function Bouton({ icone, children, ...p }: { icone: NomIconeRecit; children: ReactNode } & ComponentProps<"button">) {
   return <button type="button" {...p}><IconeRecit nom={icone} /> {children}</button>;
 }
@@ -57,7 +65,7 @@ export function RecitEtude({ recit, modifier, vueCourante, relire, presenter, le
     if (op.ok) { signaler(undefined); modifier(op.recit); } else signaler(op.motif);
   };
   const saisie = () => vueCourante.etat === "disponible" ? {
-    format: FORMAT_CARTE_RECIT, id: nouvelId(), titre: vueCourante.titre, legende: "",
+    format: FORMAT_CARTE_RECIT, id: nouvelId(), titre: "", legende: "",
     mode: vueCourante.mode, vue: vueCourante.vue, reference: vueCourante.reference,
   } : { reference: null };
   // Retour du focus sur le bouton qui a ouvert l'édition.
@@ -67,6 +75,12 @@ export function RecitEtude({ recit, modifier, vueCourante, relire, presenter, le
     retour.current = undefined;
   }, [edition]);
   const enEdition = recit.find((e): e is CarteRecit => estCarteCitable(e) && e.id === edition);
+  // Le focus revient sur « Lire le récit » quand le lecteur se ferme, sans attendre une image (P1-1).
+  const lecteurOuvert = useRef(false);
+  useEffect(() => {
+    if (lecture) lecteurOuvert.current = true;
+    else if (lecteurOuvert.current) { lecteurOuvert.current = false; boutonLire.current?.focus(); }
+  }, [lecture]);
   return <section className="as-recit" aria-label={M.titre}>
     <header className="as-recit-tete"><h3>{M.titre}</h3> <span>{compte(recit.length)}</span></header>
     {recit.length === 0 && <p>{M.vide}</p>}
@@ -95,7 +109,7 @@ export function RecitEtude({ recit, modifier, vueCourante, relire, presenter, le
       enregistrer={texte => { appliquer(modifierCarteRecit(recit, enEdition.id, texte)); editer(undefined); }} />}
     {lecture && presentables.length > 0 && <LecteurRecit cartes={presentables} relire={relire}
       presenter={presenter}
-      fermer={() => { lire(false); presenter?.(null); requestAnimationFrame(() => boutonLire.current?.focus()); }} />}
+      fermer={() => lire(false)} />}
   </section>;
 }
 
@@ -108,7 +122,7 @@ function CarteEditeur({ entree, rang, dernier, lectureSeule, rattachable, relire
     <span className="as-recit-rang" aria-hidden="true">{rang + 1}</span>
     <div className="as-recit-vignette">{citable ? <Apercu carte={entree} relire={relire} /> : <IconeRecit nom="eye-off" taille={24} />}</div>
     <div className="as-recit-corps">
-      <h4 data-recit-titre translate="no">{entree.titre}</h4>
+      <h4 data-recit-titre>{citable ? <TitreCarte carte={entree} /> : <span translate="no">{entree.titre}</span>}</h4>
       {citable ? <p className="as-recit-faits">{libelleReference(entree.reference)}</p>
         : <p className="as-recit-avis" role="note"><IconeRecit nom="link" /> <strong>{M.importee}</strong><br />{M.importeeTexte}</p>}
       <p className="as-recit-pastilles"><span>{entree.mode}</span> <span>{entree.vue}</span></p>
@@ -142,7 +156,7 @@ function Apercu({ carte, relire, signaler }: {
     relire(r).catch((): RelectureRecit => ({ etat: "indisponible", motif: "indisponible" })).then(v => {
       if (!actif) return;
       recevoir(v);
-      signaler?.(v.etat === "disponible" ? { etat: "disponible", nom: carte.titre } : v);
+      signaler?.(v.etat === "disponible" ? { etat: "disponible", nom: carte.titre || M.titresDefaut[carte.reference.genre] } : v);
     });
     return () => { actif = false; };
     // Une relecture par montage de la carte, pas à chaque rendu.
@@ -165,11 +179,12 @@ function EditionCarte({ carte, rang, fermer, enregistrer }: {
     return () => d.close();
   }, []);
   const propre = titre.trim();
+  const defaut = M.titresDefaut[carte.reference.genre];
   return <dialog ref={dialogue} className="as-recit-dialogue" aria-labelledby={id + "t"} onCancel={e => { e.preventDefault(); fermer(); }}>
     <header><h2 id={id + "t"}>{remplir(M.modifierTitre, rang)}</h2>
       <Bouton icone="x" onClick={fermer}>{M.fermer}</Bouton></header>
-    <form method="dialog" onSubmit={e => { e.preventDefault(); if (propre) enregistrer({ titre: propre, legende }); }}>
-      <label>{M.champTitre}<input value={titre} maxLength={MAX_TITRE_RECIT} translate="no" onChange={e => changerTitre(e.target.value)} /></label>
+    <form method="dialog" onSubmit={e => { e.preventDefault(); enregistrer({ titre: propre, legende }); }}>
+      <label>{M.champTitre}<input value={titre} maxLength={MAX_TITRE_RECIT} translate="no" placeholder={defaut} onChange={e => changerTitre(e.target.value)} /></label>
       <small>{remplir(M.compteurTitre, titre.length)}</small>
       <label>{M.texteAuteur}<textarea value={legende} maxLength={MAX_LEGENDE_RECIT} rows={4} translate="no" onChange={e => changerLegende(e.target.value)} /></label>
       <small>{remplir(M.compteurTexte, legende.length)}</small>
@@ -180,7 +195,7 @@ function EditionCarte({ carte, rang, fermer, enregistrer }: {
       </dl>
       <p>{M.figesNote}</p>
       <div className="as-recit-actions">
-        <button type="submit" className="as-primary" disabled={!propre}><IconeRecit nom="device-floppy" /> {M.enregistrer}</button>
+        <button type="submit" className="as-primary"><IconeRecit nom="device-floppy" /> {M.enregistrer}</button>
         <button type="button" onClick={fermer}>{M.annuler}</button>
       </div>
     </form>
@@ -208,6 +223,8 @@ function LecteurRecit({ cartes, relire, presenter, fermer }: {
     if (i === index) return;
     aller(i); compter(n => n + 1); recevoir({ etat: "lecture" });
   };
+  const rappel = useRef(presenter);
+  rappel.current = presenter;
   useEffect(() => {
     const d = dialogue.current!;
     d.showModal();
@@ -215,10 +232,10 @@ function LecteurRecit({ cartes, relire, presenter, fermer }: {
     const requete = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
     const suivre = () => { reduire(!!requete?.matches); if (requete?.matches) lancer(false); };
     requete?.addEventListener("change", suivre);
-    return () => { requete?.removeEventListener("change", suivre); d.close(); };
+    // Seul chemin de restauration : tout démontage du lecteur (Fermer, Échap, retour du navigateur, changement
+    // d'onglet ou de route) rétablit le mode et la vue de l'étude (P2-1).
+    return () => { requete?.removeEventListener("change", suivre); d.close(); rappel.current?.(null); };
   }, []);
-  const rappel = useRef(presenter);
-  rappel.current = presenter;
   useEffect(() => { rappel.current?.(carte); }, [carte]);
   // La minuterie ne repart qu'à un changement de carte ou de bascule, pas quand une relecture se termine.
   useEffect(() => {
@@ -253,7 +270,7 @@ function LecteurRecit({ cartes, relire, presenter, fermer }: {
         if (i !== null) montrer(i);
       }}
       onPointerCancel={() => { depart.current = undefined; }}>
-      <h3 translate="no">{carte.titre}</h3>
+      <h3><TitreCarte carte={carte} /></h3>
       {indispo
         ? <p className="as-recit-avis" role="alert"><IconeRecit nom="alert-triangle" /> <strong>{M.indisponibleTitre}</strong><br />{MOTIFS_RECIT[indispo]}</p>
         : <p className="as-recit-faits" aria-busy={etat.etat === "lecture"}>{libelleReference(carte.reference)}</p>}
