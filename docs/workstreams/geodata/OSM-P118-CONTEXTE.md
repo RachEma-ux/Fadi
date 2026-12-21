@@ -39,7 +39,7 @@ Les données portent l'attribution « © les contributeurs d'OpenStreetMap ». U
    npm run geodata:import-reference -w apps/api -- --fiche osm-p118-voirie --preparateur "$gestionnaire_geodata" --publier-par "$publieur_geodata"
    ```
 
-5. Relire la version publiée, vérifier son immutabilité et relancer l'import pour constater son idempotence. La fiche GeoData expose les états du bâti et d'Overture dans la description de la source. Son adresse source désigne le service d'acquisition. Les pièces archivées permettent de relire l'extrait daté et sa requête exacte. La consultation de géométries de référence pour F09.9 relève de son propre contrat.
+5. Relire la version publiée, vérifier son immutabilité et relancer l'import pour constater son idempotence. La fiche GeoData expose les états du bâti et d'Overture dans la description de la source. Son adresse source désigne le service d'acquisition. Les pièces archivées permettent de relire l'extrait daté et sa requête exacte. La consultation de géométries de référence pour F09.9 passe par la route en lecture seule `GET /geodata/api/couches/:id/objets-emprise` (géométrie exacte, droits consultation et export, voir `docs/planche/reference/ecarts-fadi-contexte-emplacement.md`).
 
 Les déclencheurs de `init.sql` qui protègent les objets et les valeurs d'une version publiée couvrent les `INSERT` et `UPDATE`. Un `DELETE` direct sur ces tables reste hors de ces déclencheurs. La recette ci-dessus porte sur l'archive et les voies applicatives de préparation et de publication.
 

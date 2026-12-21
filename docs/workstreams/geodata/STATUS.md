@@ -9,6 +9,14 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## Faits vérifiés
 
+- **F09.9, lecture des objets exacts d'une emprise (21 décembre 2026)** — route en lecture seule
+  `GET /couches/:id/objets-emprise?version=&bbox=` : géométrie exacte (GeoJSON, sept décimales, ni découpe ni
+  simplification), source, licence et attribution de la version. Couche consultable, version publiée attendue, droits
+  consultation **et** export ; un refus rend le même 404 que l'absence ; emprise bornée à 0,02° ; au-delà de 5 000
+  objets, 413 sans objet. Aucune écriture, aucune migration, aucun contexte de projet. Écart déclaré à la règle
+  « aucun code GeoData modifié » (visa du plan F09.9). **Vérifié localement** : validation sans base 3/3, tsc api.
+  **Non joué ici** : scénario base jetable de la suite des diagrammes (DB-3). [Écarts](../../planche/reference/ecarts-fadi-contexte-emplacement.md)
+
 - **GL-OSM P.118 (lot, R et R2), livré ici (21 décembre 2026)** — connecteur de voirie OpenStreetMap autour de
   P.118 (la couche se génère depuis l'archive de référence, elle n'est pas versionnée). Le manifeste normalisé `/2`
   attesté par le GeoJSON fournit la mention exacte du CRS de la parcelle et, lorsqu'elles y figurent, les métadonnées
