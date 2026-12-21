@@ -89,8 +89,13 @@ async function droitsDecision(tx: Tx, d: LigneDecision, lecteur: string): Promis
 export const autoritePortfolioStudio06: AutoritePortfolio = {
   familles: ["k5"],
   async identifiants(tx, c) {
+    // Toutes les décisions approuvées du dossier, sans plafond silencieux (ECO-L08b-4) : la dernière par publication. Le
+    // serveur n'admet qu'une proposition vivante par publication ; le nombre est donc borné par celui des publications.
     const ids = await lignes<{ id: string }>(tx, sql`
-      SELECT id FROM studio06_decisions_k5 WHERE projet_id = ${c.dossier} AND etat = 'approuvee' ORDER BY id DESC LIMIT 200`);
+      SELECT id FROM (
+        SELECT DISTINCT ON (publication_id) id FROM studio06_decisions_k5
+         WHERE projet_id = ${c.dossier} AND etat = 'approuvee' ORDER BY publication_id, id DESC
+      ) d ORDER BY id DESC`);
     return ids.map((l) => ({ famille: "k5" as const, decision: String(l.id) }));
   },
   async decision(tx, c, id) {

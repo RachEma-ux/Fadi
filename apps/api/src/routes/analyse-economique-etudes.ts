@@ -5,7 +5,10 @@
  * responsable (le compte). Chaque révision est immuable (migration 0103). Rattachement (ECO-L08b-2, migration
  * 0114, décision de Roch du 21.12.2026 : chaque projet a sa propre étude économique) : une étude se rattache une
  * fois à un projet que le compte peut modifier, et n'en change plus ; aucun projet n'est créé. Les droits du projet
- * sont relus à chaque geste : sans lecture du projet, l'étude rattachée est introuvable (404).
+ * sont relus à chaque geste : sans lecture du projet, l'étude rattachée est introuvable (404). ECO-L08b-4 : le droit
+ * d'écriture est relu dans la transaction qui écrit ; une étude dont une publication est transmise au Parcours
+ * (décision K5 approuvée) ne s'archive pas (422 transmission_approved) ; la suppression du projet efface ses études
+ * (migration 0115).
  *
  * Sources (ECO-L02, migration 0104) : les sources de l'étude sont des versions du registre GeoData,
  * scellées par leur empreinte. Leur droit de stockage est relu à chaque enregistrement, leur droit de
@@ -15,13 +18,16 @@
  *
  *   GET  /donnees-retenues → { donnees } : données retenues dans GeoData, avec leur référence versionnée.
  */
+import { drizzle } from "drizzle-orm/node-postgres";
 import { Router, type Response } from "express";
+import type { PoolClient } from "pg";
 import { z } from "zod";
 import { controlerSensibilites, lireEtudeEconomique, type EtudeEconomique } from "@parcours/domain-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { donneesRetenues, lireSourcesEtude, type SourceEtudeLue } from "../lib/studio06-sources.js";
 import { accessAllows, loadProjectAccess, type ProjectNeed } from "../lib/owned-project.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import * as schemaDb from "../db/schema.js";
 
 export const studio06Router = Router();
 studio06Router.use((_req, res, next) => {
@@ -125,11 +131,30 @@ function refuser(res: Response, l: Extract<Lecture, { ok: false }>): void {
   erreur(res, l.statut, l.code, l.message, l.detail);
 }
 
-/** Droit du compte sur le projet d'une étude rattachée ; une étude autonome n'en demande aucun. */
-export async function projetPermis(projet: string | null, utilisateur: string, besoin: ProjectNeed): Promise<boolean> {
+/**
+ * Droit du compte sur le projet d'une étude rattachée ; une étude autonome n'en demande aucun. Avec `client`, le droit
+ * est relu dans la transaction de l'appelant (ECO-L08b-4) : un droit retiré entre le contrôle d'entrée et l'écriture
+ * n'est plus ignoré.
+ */
+export async function projetPermis(projet: string | null, utilisateur: string, besoin: ProjectNeed, client?: PoolClient): Promise<boolean> {
   if (projet === null) return true;
-  const acces = await loadProjectAccess(projet, utilisateur);
+  const acces = await loadProjectAccess(projet, utilisateur, client ? drizzle(client, { schema: schemaDb }) : undefined);
   return acces !== null && accessAllows(acces, besoin);
+}
+
+/** Droits d'un compte sur plusieurs projets, chaque projet lu une seule fois (liste des études, ECO-L08b-4). */
+export async function projetsPermis(projets: readonly (string | null)[], utilisateur: string, besoin: ProjectNeed): Promise<Map<string | null, boolean>> {
+  const permis = new Map<string | null, boolean>([[null, true]]);
+  for (const projet of new Set(projets)) if (!permis.has(projet)) permis.set(projet, await projetPermis(projet, utilisateur, besoin));
+  return permis;
+}
+
+/** Une décision K5 approuvée porte-t-elle sur une publication de l'étude ? (archivage refusé, ECO-L08b-4) */
+export async function transmissionApprouvee(ex: Executeur, etude: string): Promise<boolean> {
+  const [l] = await requete(`
+    SELECT 1 FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
+     WHERE p.etude_id = $1 AND d.etat = 'approuvee' LIMIT 1`, [etude], ex);
+  return l !== undefined;
 }
 
 const projetDe = (etude: EtudeEconomique): string | null => (etude.rattachement.type === "projet" ? etude.rattachement.projectId : null);
@@ -145,8 +170,9 @@ studio06Router.get("/", async (req, res) => {
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision
      WHERE e.utilisateur_id = $1 AND NOT e.archivee
      ORDER BY v.enregistre_le DESC, e.id DESC`, [req.user!.id]);
+  const permis = await projetsPermis(lignes.map((l) => l.projet_id), req.user!.id, "read");
   const etudes = [];
-  for (const { projet_id, ...e } of lignes) if (await projetPermis(projet_id, req.user!.id, "read")) etudes.push({ ...e, projet: projet_id });
+  for (const { projet_id, ...e } of lignes) if (permis.get(projet_id)) etudes.push({ ...e, projet: projet_id });
   res.json({ etudes });
 });
 
@@ -187,6 +213,8 @@ studio06Router.post("/", async (req, res) => {
   const document = JSON.stringify(lu.etude);
   const { creationId } = entree.data;
   const resultat = await transaction(async ex => {
+    // Droit d'écriture sur le projet relu dans la transaction (ECO-L08b-4).
+    if (!(await projetPermis(projet, utilisateur, "write", ex))) return { statut: "projet" as const };
     const refus = indisponibles(await lireSourcesEtude(ex, utilisateur, lu.etude.sources, "stockage"));
     if (refus) return refus;
     const [nouvelle] = await requete<{ id: string }>(`
@@ -209,6 +237,7 @@ studio06Router.post("/", async (req, res) => {
     [utilisateur, creationId, document], ex);
     return rejeu?.identique ? { statut: 200 as const, id: rejeu.id, revision: rejeu.revision } : { statut: 409 as const };
   });
+  if (resultat.statut === "projet") return refuserProjet(res);
   if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) return erreur(res, 409, "revision_conflict", "Cette création a déjà été utilisée.");
   res.status(resultat.statut).json({ id: resultat.id, revision: resultat.revision });
@@ -275,6 +304,8 @@ studio06Router.put("/:id", async (req, res) => {
     if (!tete) return { statut: 404 as const };
     // Rattachement relu sous verrou : une requête concurrente a pu rattacher l'étude entre-temps.
     if (tete.projet_id !== null && tete.projet_id !== projet) return { statut: 409 as const, revision: tete.revision };
+    // Droit d'écriture relu dans la transaction (ECO-L08b-4).
+    if (!(await projetPermis(projet, utilisateur, "write", ex))) return { statut: "projet" as const };
     const [rejeu] = await requete<{ revision: number; identique: boolean }>(
       "SELECT revision, document = $3::jsonb AS identique FROM studio06_etudes_versions WHERE etude_id = $1 AND requete_id = $2",
       [id, requestId, document], ex,
@@ -298,6 +329,7 @@ studio06Router.put("/:id", async (req, res) => {
     return { statut: 200 as const, revision };
   });
   if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === "projet") return refuserProjet(res);
   if (resultat.statut === 422) return refuserSources(res, resultat);
   if (resultat.statut === 409) {
     return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
@@ -315,12 +347,18 @@ studio06Router.post("/:id/archive", async (req, res) => {
       "SELECT revision, archivee, projet_id FROM studio06_etudes WHERE id = $1 AND utilisateur_id = $2 FOR UPDATE",
       [id, req.user!.id], ex,
     );
-    if (!tete || !(await projetPermis(tete.projet_id, req.user!.id, "read"))) return { statut: 404 as const };
+    if (!tete || !(await projetPermis(tete.projet_id, req.user!.id, "read", ex))) return { statut: 404 as const };
     if (tete.revision !== entree.data.expectedRevision) return { statut: 409 as const, revision: tete.revision };
+    // ECO-L08b-4 : une étude dont une publication est transmise au Parcours (décision K5 approuvée) ne s'archive pas ;
+    // la transmission serait retirée en silence. Refus explicite : la décision doit d'abord être retirée.
+    if (!tete.archivee && await transmissionApprouvee(ex, id)) return { statut: 422 as const };
     if (!tete.archivee) await ex.query("UPDATE studio06_etudes SET archivee = true WHERE id = $1", [id]);
     return { statut: 204 as const };
   });
   if (resultat.statut === 404) return introuvable(res);
+  if (resultat.statut === 422) {
+    return erreur(res, 422, "transmission_approved", "Une publication de cette étude est transmise au Parcours : la décision doit être retirée avant l’archivage.");
+  }
   if (resultat.statut === 409) {
     return erreur(res, 409, "revision_conflict", "La révision attendue ne correspond plus.", { revision: resultat.revision });
   }

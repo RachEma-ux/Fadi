@@ -131,6 +131,38 @@ describe("Studio 06 · rattachement à un projet et transmission K5 (ECO-L08b-2,
   });
 });
 
+describe("Studio 06 · relecture serveur (ECO-L08b-4, DB-3)", () => {
+  it("efface avec le projet les études qui lui sont rattachées, leurs publications et leurs décisions", async () => {
+    const a = await compte("eco-l08b4-purge");
+    const pa = await projet(a, "P.821");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    const pub = await a.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    expect((await a.post(`${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false })).status).toBe(201);
+    const autonome = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });
+    // Hors purge, l'étude reste protégée : elle s'archive, elle ne s'efface pas.
+    await expect(pool.query("DELETE FROM studio06_etudes WHERE id = $1", [cree.body.id])).rejects.toThrow();
+
+    expect((await a.delete(`/projects/${pa}`)).status).toBe(204);
+    const compter = async (table: string, colonne: string, id: string) =>
+      Number((await pool.query(`SELECT count(*) AS n FROM ${table} WHERE ${colonne} = $1`, [id])).rows[0].n);
+    expect(await compter("studio06_etudes", "id", String(cree.body.id))).toBe(0);
+    expect(await compter("studio06_etudes_versions", "etude_id", String(cree.body.id))).toBe(0);
+    expect(await compter("studio06_publications", "etude_id", String(cree.body.id))).toBe(0);
+    expect(await compter("studio06_decisions_k5", "projet_id", pa)).toBe(0);
+    // L'étude autonome du même compte n'est pas touchée.
+    expect(await compter("studio06_etudes", "id", String(autonome.body.id))).toBe(1);
+  });
+
+  it("répond comme un rejeu à une publication concurrente identique", async () => {
+    const a = await compte("eco-l08b4-rejeu");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "autonome" }) });
+    const d = publication(1);
+    const [x, y] = await Promise.all([1, 2].map(() => a.post(`${etudes}/${cree.body.id}/publications`).send(d)));
+    expect([x!.status, y!.status].sort()).toEqual([200, 201]);
+    expect(x!.body).toEqual(y!.body);
+  });
+});
+
 // ECO-L08b-3 : route d'approbation jouée par une session d'administrateur à double authentification simulée (même
 // procédé que les recettes d'administration de app.test.ts), puis autorité Portfolio de Studio 06 appelée directement.
 describe("Studio 06 · approbation par l'administrateur et réception Portfolio (ECO-L08b-3, DB-3)", () => {
@@ -198,7 +230,13 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     expect((await session.get(`${decisions}?etat=non-validee`)).body.decisions).toMatchObject([
       { id: t.body.id, etat: "non-validee", projet: pa, publication: String(pub.body.id), empreinte: pub.body.empreinte },
     ]);
-    expect((await session.get(`${decisions}/${t.body.id}`)).body).toMatchObject({ id: t.body.id, publication: { empreinte: pub.body.empreinte } });
+    // Sans accès au projet (règle D-2 / UM-4) : références et empreintes seulement, aucun montant (ECO-L08b-4).
+    const detail = await session.get(`${decisions}/${t.body.id}`);
+    expect(detail.body).toMatchObject({
+      id: t.body.id, etude: String(cree.body.id), publicationId: String(pub.body.id), revision: 1, empreinte: pub.body.empreinte,
+      etudeArchivee: false, propre: false, publication: null,
+    });
+    expect(JSON.stringify(detail.body)).not.toMatch(/totaux|XTS/);
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "perimee", motif: null })).status).toBe(400);
     const approuve = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" });
     expect(approuve.body).toEqual({ id: t.body.id, etat: "approuvee" });
@@ -224,5 +262,59 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     // Retrait par l'administrateur : la référence n'est plus reçue.
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
     expect(await recevoir(pa, auteur)).toEqual([]);
+  });
+  it("quatre yeux, rapport réservé à l'accès au projet, une proposition vivante, archivage refusé, liste paginée (ECO-L08b-4)", async () => {
+    const a = await compte("eco-l08b4-auteur");
+    const pa = await projet(a, "P.831");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    const pub = await a.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    const base = `${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`;
+    const t = await a.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+    // Une seule proposition vivante par publication.
+    const double = await a.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([double.status, double.body.error, double.body.decision]).toEqual([409, "transmission_pending", t.body.id]);
+
+    const { id: adminId, session } = await administrateur("eco-l08b4-admin");
+    const decisions = "/studio06/api/decisions";
+    // Accès support accordé par le propriétaire : le rapport est servi à l'administrateur.
+    expect((await session.get(`${decisions}/${t.body.id}`)).body.publication).toBeNull();
+    expect((await a.post(`/projects/${pa}/support-grants`).send({ adminId, hours: 1, purpose: "Examen de la transmission" })).status).toBe(201);
+    expect((await session.get(`${decisions}/${t.body.id}`)).body.publication).toMatchObject({ empreinte: pub.body.empreinte });
+
+    // Proposition de l'administrateur lui-même : il ne la tranche pas (quatre yeux), ni pour approuver ni pour retirer.
+    const pp = await projet(session, "P.832");
+    const sienne = await session.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pp }) });
+    const spub = await session.post(`${etudes}/${sienne.body.id}/publications`).send(publication(1));
+    const st = await session.post(`${etudes}/${sienne.body.id}/publications/${spub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+    expect(st.status).toBe(201);
+    for (const etat of ["approuvee", "retiree"]) {
+      const r = await session.post(`${decisions}/${st.body.id}`).send({ etat, motif: null });
+      expect([r.status, r.body.error]).toEqual([422, "four_eyes"]);
+    }
+    expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [st.body.id])).rows[0].etat).toBe("non-validee");
+
+    // Liste paginée : la page suivant la plus récente ne contient que la plus ancienne.
+    const liste = await session.get(decisions);
+    expect(liste.body.suite).toBeNull();
+    expect(liste.body.decisions.map((d: { id: string; propre: boolean }) => [d.id, d.propre])).toEqual([[st.body.id, true], [t.body.id, false]]);
+    expect((await session.get(`${decisions}?avant=${st.body.id}`)).body.decisions.map((d: { id: string }) => d.id)).toEqual([t.body.id]);
+    expect((await session.get(`${decisions}?avant=abc`)).status).toBe(400);
+
+    // Approuvée : l'étude ne s'archive plus (refus explicite) ; retirée : elle s'archive.
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" })).status).toBe(200);
+    const archive = await a.post(`${etudes}/${cree.body.id}/archive`).send({ expectedRevision: 1 });
+    expect([archive.status, archive.body.error]).toEqual([422, "transmission_approved"]);
+    const encore = await a.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect([encore.status, encore.body.error]).toEqual([409, "transmission_pending"]);
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).status).toBe(200);
+    // Après retrait, une nouvelle proposition est admise ; non validée, elle ne bloque pas l'archivage.
+    const t2 = await a.post(base).send({ requestId: randomUUID(), conclusion: false });
+    expect(t2.status).toBe(201);
+    expect((await a.post(`${etudes}/${cree.body.id}/archive`).send({ expectedRevision: 1 })).status).toBe(204);
+    // Étude archivée : signalée comme telle (ni invalide ni servie), et sa proposition ouverte ne s'approuve pas.
+    expect((await session.get(`${decisions}/${t2.body.id}`)).body).toMatchObject({ etudeArchivee: true, publication: null });
+    const tardive = await session.post(`${decisions}/${t2.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([tardive.status, tardive.body.error]).toEqual([422, "study_archived"]);
   });
 });

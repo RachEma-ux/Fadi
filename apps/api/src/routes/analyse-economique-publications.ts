@@ -82,12 +82,13 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
   const d = entree.data;
   if (!(await etudeDuCompte(id, utilisateur, "write"))) return introuvable(res);
   const resultat = await transaction(async (ex): Promise<Resultat> => {
-    const [ligne] = await requete<{ document: unknown }>(`
-      SELECT v.document FROM studio06_etudes e
+    const [ligne] = await requete<{ document: unknown; projet_id: string | null }>(`
+      SELECT v.document, e.projet_id FROM studio06_etudes e
         JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = $3
        WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee
        FOR SHARE OF e`, [id, utilisateur, d.revision], ex);
-    if (!ligne) return { statut: 404 };
+    // Droit d'écriture sur le projet relu dans la transaction (ECO-L08b-4).
+    if (!ligne || !(await projetPermis(ligne.projet_id, utilisateur, "write", ex))) return { statut: 404 };
     const lu = lireEtudeEconomique(ligne.document);
     if (!lu.ok) return { statut: 422, code: "invalid_stored_study", message: "Étude économique enregistrée invalide." };
     const etude: EtudeEconomique = lu.etude;
@@ -98,10 +99,15 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
     if (!publie.ok) return { statut: 422, code: publie.refus, message: "Publication refusée." };
     const { rapport, cles } = publie.publication;
 
-    const [rejeu] = await requete<{ id: string; revision: number; empreinte: string }>(
-      "SELECT id, revision, empreinte FROM studio06_publications WHERE etude_id = $1 AND requete_id = $2", [id, d.requestId], ex);
-    if (rejeu) return rejeu.revision === d.revision && rejeu.empreinte === empreinte
-      ? { statut: 200, id: String(rejeu.id), revision: rejeu.revision, empreinte } : { statut: 409 };
+    const rejouer = async (): Promise<Resultat | null> => {
+      const [rejeu] = await requete<{ id: string; revision: number; empreinte: string }>(
+        "SELECT id, revision, empreinte FROM studio06_publications WHERE etude_id = $1 AND requete_id = $2", [id, d.requestId], ex);
+      if (!rejeu) return null;
+      return rejeu.revision === d.revision && rejeu.empreinte === empreinte
+        ? { statut: 200, id: String(rejeu.id), revision: rejeu.revision, empreinte } : { statut: 409 };
+    };
+    const rejeu = await rejouer();
+    if (rejeu) return rejeu;
 
     // Résultats dérivés des sources : leur calcul et leur conservation doivent être permis à la publication.
     for (const usage of ["calcul", "stockage"] as const) {
@@ -115,8 +121,8 @@ studio06PublicationsRouter.post("/:id/publications", async (req, res) => {
       VALUES ($1, $2, $3, $4, $5::text[], $6::jsonb, $7::jsonb)
       ON CONFLICT (etude_id, requete_id) DO NOTHING RETURNING id`,
     [id, d.revision, d.requestId, empreinte, d.scenarios, JSON.stringify(cles), JSON.stringify(rapport)], ex);
-    // Même demande publiée entre-temps par une requête concurrente : traitée comme un rejeu.
-    if (!nouvelle) return { statut: 409 };
+    // Même demande publiée entre-temps par une requête concurrente : traitée comme un rejeu (200 si identique, sinon 409).
+    if (!nouvelle) return (await rejouer()) ?? { statut: 409 };
     await tracer(ex, utilisateur, id, { publication: String(nouvelle.id), revision: d.revision, empreinte, scenarios: d.scenarios });
     return { statut: 201, id: String(nouvelle.id), revision: d.revision, empreinte };
   });

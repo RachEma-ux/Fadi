@@ -10,9 +10,18 @@
  *   GET  /studio06/api/etudes/:id/publications/:pid/transmissions          → { transmissions }
  *   GET  /studio06/api/etudes/:id/publications/:pid/transmissions/:did/k5  → { contenu } relu par `lireContenuK5`
  * Administrateur :
- *   GET  /studio06/api/decisions?etat=non-validee                          → { decisions }
+ *   GET  /studio06/api/decisions?etat=non-validee&avant=<id>               → { decisions, suite }
  *   GET  /studio06/api/decisions/:did                                      → décision et publication à examiner
  *   POST /studio06/api/decisions/:did                                      { etat: approuvee | retiree, motif }
+ *
+ * ECO-L08b-4 (relecture serveur) :
+ * - proposer une transmission demande le droit de diffusion du projet (`publish`), relu dans la transaction ; une seule
+ *   proposition vivante (non validée ou approuvée) par publication ;
+ * - règle des quatre yeux : l'administrateur qui a lui-même proposé la transmission ne la tranche pas (422) ;
+ * - le détail administrateur ne montre que les références et les empreintes ; le rapport (montants compris) n'est
+ *   servi qu'à un administrateur qui a lui-même accès au projet (règle D-2 / UM-4 : le rôle plateforme seul ne donne
+ *   jamais accès à un projet) ;
+ * - la liste administrateur est paginée (`avant`), et une étude archivée est signalée comme telle.
  *
  * Le contenu K5 (références et empreintes de l'étude et de sa conclusion, aucun montant) est composé par le modèle
  * (`contenuK5Depuis`) : une étude autonome est refusée. Il n'est servi comme contenu K5 que relu par `lireContenuK5`
@@ -48,19 +57,28 @@ async function tracer(ex: Executeur, acteur: string, action: string, cible: stri
 
 type LignePublication = { etude_id: string; revision: number; empreinte: string; rapport: RapportEconomique; document: unknown; projet_id: string | null };
 
-/** Publication figée, relue et revérifiée (empreinte) ; `null` si absente ou invalide. */
-async function publicationFigee(etude: string, publication: string, ex?: Executeur) {
-  const [l] = await requete<LignePublication>(`
-    SELECT p.etude_id, p.revision, p.empreinte, p.rapport, v.document, e.projet_id
+/**
+ * Publication figée, relue et revérifiée (empreinte) ; `null` si absente ou invalide, « archivee » si son étude est
+ * archivée (ECO-L08b-4 : signalée comme telle, jamais confondue avec une publication invalide).
+ */
+async function lirePublicationFigee(etude: string, publication: string, ex?: Executeur) {
+  const [l] = await requete<LignePublication & { archivee: boolean }>(`
+    SELECT p.etude_id, p.revision, p.empreinte, p.rapport, v.document, e.projet_id, e.archivee
       FROM studio06_publications p
       JOIN studio06_etudes e ON e.id = p.etude_id
       JOIN studio06_etudes_versions v ON v.etude_id = p.etude_id AND v.revision = p.revision
-     WHERE p.id = $1 AND p.etude_id = $2 AND NOT e.archivee`, [publication, etude], ex);
+     WHERE p.id = $1 AND p.etude_id = $2`, [publication, etude], ex);
   if (!l) return null;
+  if (l.archivee) return "archivee" as const;
   const lu = lireEtudeEconomique(l.document);
   if (!lu.ok) return null;
   const fige = publierRapport(lu.etude, l.rapport, String(l.etude_id), l.empreinte, empreinteSha256);
   return fige.ok ? { publication: fige.publication, projet: l.projet_id } : null;
+}
+
+async function publicationFigee(etude: string, publication: string, ex?: Executeur) {
+  const p = await lirePublicationFigee(etude, publication, ex);
+  return p === "archivee" ? null : p;
 }
 
 type LigneDecision = {
@@ -103,17 +121,37 @@ studio06TransmissionsRouter.use(requireAuth);
 
 const proposition = z.strictObject({ requestId: z.uuid(), conclusion: z.boolean() });
 
+/** Proposition vivante (non validée ou approuvée) sur la publication : une seule à la fois (ECO-L08b-4). */
+async function propositionVivante(ex: Executeur, publication: string): Promise<{ id: string; etat: string } | null> {
+  const [l] = await requete<{ id: string; etat: string }>(
+    "SELECT id, etat FROM studio06_decisions_k5 WHERE publication_id = $1 AND etat IN ('non-validee', 'approuvee') ORDER BY id DESC LIMIT 1",
+    [publication], ex);
+  return l ? { id: String(l.id), etat: l.etat } : null;
+}
+
 studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (req, res) => {
   const { id, pid } = req.params;
   if (!idValide(id) || !idValide(pid)) return introuvable(res);
   const entree = proposition.safeParse(req.body);
   if (!entree.success) return erreur(res, 400, "invalid_input", "Demande de transmission invalide.");
   const utilisateur = req.user!.id;
-  const etude = await etudeDuCompte(id, utilisateur, "write");
+  // Pousser une étude vers le Parcours est une diffusion : droit `publish` du projet (propriétaire, ou diffuseur).
+  const etude = await etudeDuCompte(id, utilisateur, "read");
   if (!etude) return introuvable(res);
+  if (!(await projetPermis(etude.projet, utilisateur, "publish"))) return erreur(res, 403, "publish_not_allowed", "Ce compte ne peut pas diffuser les études de ce projet.");
   const r = await transaction(async (ex) => {
+    // Verrou de la publication : les propositions concurrentes sur la même publication sont sérialisées.
+    const [verrou] = await requete("SELECT 1 FROM studio06_publications WHERE id = $1 AND etude_id = $2 FOR UPDATE", [pid, id], ex);
+    if (!verrou) return { statut: 404 as const };
     const p = await publicationFigee(id, pid, ex);
     if (!p) return { statut: 404 as const };
+    if (!(await projetPermis(p.projet, utilisateur, "publish", ex))) return { statut: 403 as const };
+    const [rejeu] = await requete<{ id: string; etat: string; conclusions: unknown[] }>(
+      "SELECT id, etat, conclusions FROM studio06_decisions_k5 WHERE publication_id = $1 AND requete_id = $2", [pid, entree.data.requestId], ex);
+    if (rejeu) return (rejeu.conclusions.length > 0) === entree.data.conclusion
+      ? { statut: 200 as const, id: String(rejeu.id), etat: rejeu.etat } : { statut: 409 as const };
+    const vivante = await propositionVivante(ex, pid);
+    if (vivante) return { statut: "vivante" as const, ...vivante };
     const portee = { dossier: p.projet ?? "", projetStudio: p.projet ?? "" };
     const texte = p.publication.rapport.conclusion;
     const c = contenuK5Depuis([{
@@ -125,17 +163,17 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
       INSERT INTO studio06_decisions_k5 (publication_id, projet_id, requete_id, demandeur_id, etudes, conclusions)
       VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb) ON CONFLICT (publication_id, requete_id) DO NOTHING RETURNING id, etat`,
     [pid, p.projet, entree.data.requestId, utilisateur, JSON.stringify(c.contenu.etudes), JSON.stringify(c.contenu.conclusions)], ex);
-    if (!n) {
-      const [rejeu] = await requete<{ id: string; etat: string; conclusions: unknown[] }>(
-        "SELECT id, etat, conclusions FROM studio06_decisions_k5 WHERE publication_id = $1 AND requete_id = $2", [pid, entree.data.requestId], ex);
-      return rejeu && (rejeu.conclusions.length > 0) === entree.data.conclusion
-        ? { statut: 200 as const, id: String(rejeu.id), etat: rejeu.etat } : { statut: 409 as const };
-    }
+    // Impossible sous le verrou de la publication ; gardé par prudence.
+    if (!n) return { statut: 409 as const };
     await tracer(ex, utilisateur, "studio06.transmission.proposed", id, { publication: pid, decision: String(n.id), projet: p.projet });
     return { statut: 201 as const, id: String(n.id), etat: n.etat };
   });
   if (r.statut === 404) return introuvable(res);
+  if (r.statut === 403) return erreur(res, 403, "publish_not_allowed", "Ce compte ne peut pas diffuser les études de ce projet.");
   if (r.statut === 409) return erreur(res, 409, "request_conflict", "Cette demande de transmission a déjà été utilisée.");
+  if (r.statut === "vivante") {
+    return erreur(res, 409, "transmission_pending", "Une transmission de cette publication est déjà proposée ou approuvée.", { decision: r.id, etat: r.etat });
+  }
   if (r.statut === 422) return erreur(res, 422, r.code, "Transmission refusée.");
   res.status(r.statut).json({ id: r.id, etat: r.etat });
 });
@@ -169,31 +207,54 @@ export const studio06DecisionsRouter = Router();
 studio06DecisionsRouter.use(sansCache);
 studio06DecisionsRouter.use(requirePlatformRole("admin"));
 
+const PAGE_DECISIONS = 200;
+
 studio06DecisionsRouter.get("/", async (req, res) => {
   const etat = req.query["etat"];
+  const avant = req.query["avant"];
   if (etat !== undefined && etat !== "non-validee" && etat !== "approuvee" && etat !== "retiree") return erreur(res, 400, "invalid_input", "État inconnu.");
-  const lignes = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string }>(`
+  if (avant !== undefined && (typeof avant !== "string" || !idValide(avant))) return erreur(res, 400, "invalid_input", "Curseur invalide.");
+  // Page de 200, de la plus récente à la plus ancienne ; `suite` est le curseur de la page suivante (ECO-L08b-4).
+  const page = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string }>(`
     SELECT d.*, p.etude_id, p.revision, p.empreinte FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
-     WHERE ($1::text IS NULL OR d.etat = $1) ORDER BY d.id DESC LIMIT 200`, [etat ?? null]);
-  res.json({ decisions: lignes.map((d) => ({
+     WHERE ($1::text IS NULL OR d.etat = $1) AND ($2::bigint IS NULL OR d.id < $2::bigint) ORDER BY d.id DESC LIMIT ${PAGE_DECISIONS + 1}`,
+  [etat ?? null, avant ?? null]);
+  const lignes = page.slice(0, PAGE_DECISIONS);
+  const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
+  res.json({ suite, decisions: lignes.map((d) => ({
     id: String(d.id), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id), publication: String(d.publication_id),
     revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
+    propre: d.demandeur_id === req.user!.id,
   })) });
 });
 
 studio06DecisionsRouter.get("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
-  const [d] = await requete<LigneDecision & { etude_id: string }>(
-    "SELECT d.*, p.etude_id FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id WHERE d.id = $1", [did]);
+  const [d] = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string }>(`
+    SELECT d.*, p.etude_id, p.revision, p.empreinte FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
+     WHERE d.id = $1`, [did]);
   if (!d) return introuvable(res);
-  const p = await publicationFigee(String(d.etude_id), String(d.publication_id));
+  const p = await lirePublicationFigee(String(d.etude_id), String(d.publication_id));
   if (!p) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
+  // Règle D-2 / UM-4 : le rôle plateforme seul ne donne jamais accès au contenu d'un projet. Sans accès au projet,
+  // l'administrateur décide sur les références et les empreintes (aucun montant) ; le rapport ne lui est servi que s'il
+  // lit lui-même le projet (rôle de projet ou accès support actif).
+  const archivee = p === "archivee";
+  const rapport = !archivee && (await projetPermis(d.projet_id, req.user!.id, "read")) ? p.publication : null;
   res.json({
     id: String(d.id), etat: d.etat, projet: d.projet_id, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
-    etudes: d.etudes, conclusions: d.conclusions, publication: p.publication,
+    etude: String(d.etude_id), publicationId: String(d.publication_id), revision: d.revision, empreinte: d.empreinte,
+    etudes: d.etudes, conclusions: d.conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,
+    publication: rapport,
   });
 });
+
+const MESSAGES_DECISION = {
+  four_eyes: "Une transmission ne se tranche pas par la personne qui l’a proposée.",
+  study_archived: "L’étude est archivée : la transmission ne peut pas être approuvée.",
+  invalid_stored_publication: "Publication enregistrée invalide.",
+} as const;
 
 const decision = z.strictObject({ etat: z.enum(["approuvee", "retiree"]), motif: z.string().trim().min(1).max(2000).nullable() });
 
@@ -207,10 +268,18 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
     const [d] = await requete<LigneDecision & { etude_id: string }>(
       "SELECT d.*, p.etude_id FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id WHERE d.id = $1 FOR UPDATE OF d", [did], ex);
     if (!d) return { statut: 404 as const };
+    // Règle des quatre yeux (ECO-L08b-4) : le demandeur ne tranche pas sa propre proposition.
+    if (d.demandeur_id === admin) return { statut: 422 as const, code: "four_eyes" as const };
     const permise = (d.etat === "non-validee") || (d.etat === "approuvee" && entree.data.etat === "retiree");
     if (!permise) return { statut: 409 as const, etat: d.etat };
-    // Une publication devenue invalide ne s'approuve pas.
-    if (entree.data.etat === "approuvee" && !(await publicationFigee(String(d.etude_id), String(d.publication_id), ex))) return { statut: 422 as const };
+    if (entree.data.etat === "approuvee") {
+      // Étude verrouillée en partage : un archivage concurrent attend la fin de la décision (et la voit ensuite).
+      await requete("SELECT 1 FROM studio06_etudes WHERE id = $1 FOR SHARE", [d.etude_id], ex);
+      const p = await lirePublicationFigee(String(d.etude_id), String(d.publication_id), ex);
+      if (p === "archivee") return { statut: 422 as const, code: "study_archived" as const };
+      // Une publication devenue invalide ne s'approuve pas.
+      if (!p) return { statut: 422 as const, code: "invalid_stored_publication" as const };
+    }
     await ex.query("UPDATE studio06_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
       [did, entree.data.etat, admin, entree.data.motif]);
     await tracer(ex, admin, "studio06.transmission.decided", String(d.etude_id), { decision: did, publication: String(d.publication_id), avant: d.etat, apres: entree.data.etat });
@@ -218,6 +287,6 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
   });
   if (r.statut === 404) return introuvable(res);
   if (r.statut === 409) return erreur(res, 409, "decision_transition", "Cette décision ne peut plus passer à cet état.", { etat: r.etat });
-  if (r.statut === 422) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
+  if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
   res.json({ id: did, etat: entree.data.etat });
 });
