@@ -12,7 +12,11 @@ import { IFC_ESSAI } from "./import-caracterisation-ifc";
 /** Issue d'un import, sans durée mesurée. `lu` : triangles annoncés avant la construction. */
 interface Issue { readonly lu: number | null; readonly fin: Record<string, unknown> }
 
-/** Passerelle vers le travailleur (protocole d'avant B8.3 : messages `genre`). */
+/**
+ * Passerelle vers le travailleur, protocole commun (B8.3) : le vrai module branche la table sur la portée simulée ;
+ * la demande `{ id, nature, charge }` reçoit des progressions puis une valeur. `lu` = progression « lu ».
+ */
+const NATURES: Record<string, string> = { importer: "planche.import.importer", scene: "planche.import.scene", reference: "planche.import.reference" };
 async function executer(demande: Record<string, unknown>): Promise<Issue> {
   vi.resetModules();
   const recus: Record<string, unknown>[] = [];
@@ -22,17 +26,20 @@ async function executer(demande: Record<string, unknown>): Promise<Issue> {
     onmessage: null as ((e: { data: unknown }) => unknown) | null,
     postMessage(m: Record<string, unknown>) {
       recus.push(m);
-      if (String(m.genre).startsWith("fini") || m.genre === "trop-gros" || m.genre === "erreur" || m.genre === "fbx-lu") fini();
+      if ("valeur" in m || "erreur" in m) fini();
     },
   };
   (globalThis as { self?: unknown }).self = porte;
   await import("./import-planche.worker");
-  void porte.onmessage?.({ data: demande });
+  const { genre, ...charge } = demande;
+  void porte.onmessage?.({ data: { id: 1, nature: NATURES[genre as string], charge } });
   await termine;
-  const lu = recus.find((m) => m.genre === "lu");
-  const fin = { ...recus.at(-1)! };
+  const lu = recus.find((m) => (m.progression as { etape?: string } | undefined)?.etape === "lu");
+  const derniere = recus.at(-1)!;
+  if (!("valeur" in derniere)) throw new Error(String(derniere.erreur));
+  const fin = { ...(derniere.valeur as Record<string, unknown>) };
   delete fin.ms;
-  return { lu: lu ? (lu.triangles as number) : null, fin };
+  return { lu: lu ? ((lu.progression as { total: number }).total) : null, fin };
 }
 
 /** Sérialisation canonique : tableaux typés en octets (base64), clés triées. */
