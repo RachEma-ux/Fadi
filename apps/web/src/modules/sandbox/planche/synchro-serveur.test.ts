@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { modeleVide, type Modele, type OperationDeclaree } from "@parcours/sandbox-planche-model";
-import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
+import { ajouterRectangle, modeleVide, v3, type Modele, type OperationDeclaree } from "@parcours/sandbox-planche-model";
+import { creerSynchroServeur, estDessinVide, type EtatServeur } from "./synchro-serveur";
 import type { IssueEnvoi } from "./planches-client";
 
-function banc(reponses: IssueEnvoi[]) {
+function banc(reponses: IssueEnvoi[], vide?: (m: Modele) => boolean) {
   const envois: { id: string; base: number; ops: readonly OperationDeclaree[] }[] = [];
   const annonces: [string, EtatServeur][] = [];
   let versions: Record<string, number> = {};
@@ -15,6 +15,7 @@ function banc(reponses: IssueEnvoi[]) {
     lireVersions: async () => versions,
     ecrireVersions: async (v) => { versions = { ...v }; },
     annoncer: (id, e) => annonces.push([id, e]),
+    ...(vide ? { vide } : {}),
   });
   return { s, envois, annonces, versions: () => versions };
 }
@@ -116,5 +117,51 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     expect(versions).toEqual({});
     await s.reprendre();
     expect(envois).toEqual(["p"]);
+  });
+});
+
+describe("P.118 bis, constat c — navigateur neuf : 409 sur le brouillon", () => {
+  // Banc du constat : le serveur a déjà le brouillon du compte (version 3) ; ce navigateur ne le connaît pas (version 0).
+  function navigateurNeuf() {
+    const envois: number[] = [];
+    const annonces: EtatServeur[] = [];
+    const s = creerSynchroServeur({
+      envoyer: async (_id, _nom, _m, base) => {
+        envois.push(base);
+        return base === 3 ? { genre: "enregistre", version: 4, modifieLe: "t4" } : { genre: "conflit", serveur: { id: "brouillon", nom: "Maison", version: 3, modifieLe: "t3" } };
+      },
+      lireVersions: async () => ({}),
+      ecrireVersions: async () => undefined,
+      annoncer: (_id, e) => annonces.push(e),
+      vide: estDessinVide,
+    });
+    return { s, envois, annonces };
+  }
+  const trace = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+
+  it("le brouillon vide enregistré à l'ouverture ne part pas : ni requête, ni conflit", async () => {
+    const n = navigateurNeuf();
+    await n.s.enregistre("brouillon", "Brouillon", modeleVide());
+    expect(n.envois).toEqual([]);
+    expect(n.annonces).toEqual([{ genre: "inconnu" }]);
+  });
+  it("au premier trait, il part sur la version 0 : le conflit voulu (rien n'est écrasé) s'ouvre", async () => {
+    const n = navigateurNeuf();
+    await n.s.enregistre("brouillon", "Brouillon", modeleVide());
+    await n.s.enregistre("brouillon", "Brouillon", trace);
+    expect(n.envois).toEqual([0]);
+    expect(n.annonces.at(-1)?.genre).toBe("conflit");
+  });
+  it("une Planche déjà connue du serveur part même vidée (l'effacement est un dessin)", async () => {
+    const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }, { genre: "enregistre", version: 2, modifieLe: "t2" }], estDessinVide);
+    await b.s.enregistre("p", "P", trace);
+    expect(b.envois).toHaveLength(1);
+    await b.s.enregistre("p", "P", modeleVide());
+    expect(b.envois.map((e) => e.base)).toEqual([0, 1]);
+  });
+  it("dessin vide : rien de créé", () => {
+    expect(estDessinVide(modeleVide())).toBe(true);
+    expect(estDessinVide(trace)).toBe(false);
+    expect(estDessinVide({ ...modeleVide(), prochainId: 2 })).toBe(false);
   });
 });

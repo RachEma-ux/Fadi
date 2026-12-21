@@ -8,7 +8,10 @@
  *    synchronisation : le serveur refuse d'écraser une Planche du même identifiant, c'est un conflit, rien n'est perdu) ;
  *  - la Planche donne avec chaque dessin les opérations d'extension qu'il contient et que le serveur n'a pas encore
  *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
- *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
+ *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`) ;
+ *  - (P.118 bis, constat c) un dessin vide jamais envoyé ne part pas : à l'ouverture d'un navigateur neuf, le brouillon
+ *    vide s'enregistrait ici puis partait sur la version 0, et le serveur, qui a déjà le brouillon du compte, répondait
+ *    409 (conflit sur une Planche où il n'y a rien à garder). Il part au premier trait, sur la version 0 (conflit voulu).
  */
 import type { Modele, OperationDeclaree, OperationRefusee } from "@parcours/sandbox-planche-model";
 import type { IssueEnvoi, PlancheServeur } from "./planches-client";
@@ -29,6 +32,15 @@ export interface DependancesSynchro {
   readonly annoncer: (id: string, etat: EtatServeur) => void;
   /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
   readonly envoye?: (id: string, nom: string, modele: Modele) => void;
+  /** (P.118 bis) Dessin sans rien : jamais envoyé tant que le serveur n'a aucune version connue de cette Planche. */
+  readonly vide?: (modele: Modele) => boolean;
+}
+
+/** (P.118 bis) Dessin vide : rien créé (ni élément, ni définition, ni annotation), tel que `modeleVide()`. */
+export function estDessinVide(m: Modele): boolean {
+  const r = m.racine;
+  return m.prochainId === 1 && m.annotations === undefined && Object.keys(m.definitions).length === 0
+    && [r.sommets, r.aretes, r.faces, r.courbes, r.occurrences].every((x) => Object.keys(x).length === 0);
 }
 
 interface Demande {
@@ -55,6 +67,10 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
+    if (base === 0 && d.vide?.(demande.modele)) {
+      d.annoncer(id, { genre: "inconnu" });
+      return;
+    }
     d.annoncer(id, { genre: "envoi" });
     const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
     switch (issue.genre) {
