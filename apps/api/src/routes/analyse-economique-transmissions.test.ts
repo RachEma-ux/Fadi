@@ -306,6 +306,54 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     expect(await recevoir(pa, auteur)).toEqual([]);
     expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
   });
+  it("enregistre une version du Portfolio de production avec la référence K5 06 approuvée, et la refuse après retrait (L08c, P1-1)", async () => {
+    const a = await compte("eco-l08c-pf-auteur");
+    const lecteur = await compte("eco-l08c-pf-lecteur");
+    const tiers = await compte("eco-l08c-pf-tiers");
+    const pa = await projet(a, "P.821");
+    await partagerEnBase(pa, String((await lecteur.get("/auth/me")).body.id), "lecteur");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    const pub = await a.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    expect(pub.status).toBe(201);
+    const t = await a.post(`${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+    const { session } = await administrateur("eco-l08c-pf-admin");
+    const decisions = "/studio06/api/decisions";
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" })).body.etat).toBe("approuvee");
+
+    // L'élément servi par /validations est celui que l'on enregistre, sans ressaisie (ECO-A19).
+    const portfolio = `/projects/${pa}/portfolio`;
+    const servis = (await a.get(`${portfolio}/validations`)).body.elements;
+    expect(servis).toHaveLength(1);
+    const element = servis[0];
+    expect(element.ref).toMatchObject({ famille: "k5", decision: t.body.id });
+    const corps = { demande: randomUUID(), parent: null, sources: [element.ref] };
+    const v1 = await a.post(`${portfolio}/versions`).send(corps);
+    expect(v1.status).toBe(201);
+    expect(v1.body).toMatchObject({ version: 1, parent: null });
+    const rejeu = await a.post(`${portfolio}/versions`).send(corps);
+    expect([rejeu.status, rejeu.body]).toEqual([200, v1.body]);
+    const alteree = await a.post(`${portfolio}/versions`).send({ demande: randomUUID(), parent: 1, sources: [{ ...element.ref, sha256: "0".repeat(64) }] });
+    expect([alteree.status, alteree.body]).toEqual([409, { error: "source_indisponible" }]);
+    const suivante = () => ({ demande: randomUUID(), parent: 1, sources: [element.ref] });
+    expect((await lecteur.post(`${portfolio}/versions`).send(suivante())).status).toBe(403);
+    expect((await tiers.post(`${portfolio}/versions`).send(suivante())).status).toBe(404);
+    const lue = await a.get(`${portfolio}/versions/1`);
+    expect(lue.status).toBe(200);
+    expect(lue.body).toMatchObject({ version: v1.body, elements: [element], familles: { k5: { qualifiee: true, sourceIndisponible: false } } });
+    expect(JSON.stringify(lue.body)).not.toMatch(/totaux|montant|XTS/);
+    expect((await a.get(portfolio)).body).toMatchObject({ tete: 1, versions: [{ version: 1, parent: null }] });
+
+    // Retrait : la même référence est refusée ; la version 1 reste servie, sans l'élément et signalée indisponible.
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
+    const apres = await a.post(`${portfolio}/versions`).send(suivante());
+    expect([apres.status, apres.body]).toEqual([409, { error: "source_indisponible" }]);
+    const retiree = await a.get(`${portfolio}/versions/1`);
+    expect(retiree.status).toBe(200);
+    expect(retiree.body).toMatchObject({ version: v1.body, elements: [], familles: { k5: { qualifiee: true, sourceIndisponible: true } } });
+    expect((await a.get(portfolio)).body.tete).toBe(1);
+  });
+
   it("quatre yeux, rapport réservé à l'accès au projet, une proposition vivante, archivage refusé, liste paginée (ECO-L08b-4)", async () => {
     const a = await compte("eco-l08b4-auteur");
     const pa = await projet(a, "P.831");

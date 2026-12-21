@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c intégré, ECO-L09 complété
+
+Branche `claude/project-thread-3as8t1`. ECO-L08c (session serveur) appliqué et intégré, relecture serveur traitée (P1-1 DB-3 Portfolio, P2-2 motif par familles). Recette transversale : volet « publier puis modifier » ; matrice ECO-A18 et A19 « Vérifié ». Studio 06 est complet sur la pile ; la PR attend le signal du fil « Relancer les travaux de Fadi ». Condition d'ordre : à l'intégration de Studio 05 (ASP-L14d), monter une autorité Portfolio composite 05 + 06 avec sa recette DB-3. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
 ## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d
 
 Branche `claude/project-thread-3as8t1`. ECO-L08d livré (rattachement d'une étude à un projet dans Cadrer). Suivant : appliquer ECO-L08c (Publier, Transmettre, page admin) de la session serveur et harmoniser `cadre-etude.ts`, puis le volet « publier puis modifier » de la recette transversale et la matrice (A18, A19).

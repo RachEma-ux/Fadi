@@ -18794,5 +18794,7 @@
 "Motif communiqué au demandeur": "Reason given to the requester",
 "Décision enregistrée.": "Decision saved.",
 "Décision impossible.": "Decision failed.",
-"Étude enregistrée, révision {0}": "Saved study, revision {0}"
+"Étude enregistrée, révision {0}": "Saved study, revision {0}",
+"Enregistrement refusé : une famille choisie n’a plus de source d’approbation qualifiée.": "Save refused: a chosen family no longer has a qualified approval source.",
+"Enregistrement refusé : une validation choisie a été retirée ou a changé. Revoyez votre sélection.": "Save refused: a chosen validation was withdrawn or has changed. Review your selection."
 }

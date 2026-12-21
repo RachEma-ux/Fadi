@@ -2331,7 +2331,7 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio06-cadrer.mjs 2>&1 | tee -a e2e.log
-      - name: Recette transversale Studio 06 (ECO-L09) — autonomie sans projet ni site, poste incomplet (total partiel, couverture n/m), affichage sans recalcul ni écriture, reprise après rechargement (document réenregistré identique), concurrence de deux onglets (409 sans écrasement), révocation d'une source (indisponible, 422, retrait), API Studio 06 hors cache du service worker, 1 280 px et 390 px (apps/web/e2e/studio06-transversale.mjs)
+      - name: Recette transversale Studio 06 (ECO-L09) — autonomie sans projet ni site, poste incomplet (total partiel, couverture n/m), affichage sans recalcul ni écriture, reprise après rechargement (document réenregistré identique), concurrence de deux onglets (409 sans écrasement), révocation d'une source (indisponible, 422, retrait), publier puis modifier (publication figée, révision postérieure signalée, nouvelle publication distincte), API Studio 06 hors cache du service worker, 1 280 px et 390 px (apps/web/e2e/studio06-transversale.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail

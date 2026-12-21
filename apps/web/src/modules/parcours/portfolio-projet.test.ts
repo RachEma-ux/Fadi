@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import type { ElementPortfolio, LectureVersionPortfolio } from "@parcours/domain-model";
-import { ContenuVersionPortfolio } from "./PortfolioProjet";
+import { ContenuVersionPortfolio, motifRefusPortfolio } from "./PortfolioProjet";
 import { MESSAGES_PORTFOLIO as M } from "./messages";
 
 const modele: ElementPortfolio = {
@@ -49,5 +49,16 @@ describe("Portfolio du projet — familles historiques", () => {
     expect(html).toContain(modele.titre);
     expect(html).toContain(`href="${modele.chemin}"`);
     expect(html).toContain(M.voirSource);
+  });
+});
+
+describe("Portfolio du projet — motif d’un refus source_indisponible (relecture L08c, P2-2)", () => {
+  const nonQualifiee = { qualifiee: false, sourceIndisponible: false };
+  it("dit « famille » quand une famille refusée n’a plus d’autorité, « source » sinon", () => {
+    expect(motifRefusPortfolio(["k5"], { k4: nonQualifiee, k5: qualifiee })).toBe("source");
+    expect(motifRefusPortfolio(["k5"], { k4: qualifiee, k5: nonQualifiee })).toBe("famille");
+    expect(motifRefusPortfolio(["k4", "k5"], { k4: nonQualifiee, k5: qualifiee })).toBe("famille");
+    expect(motifRefusPortfolio([], { k4: nonQualifiee, k5: qualifiee })).toBe("source");
+    expect(M.refusFamille).not.toBe(M.refusSource);
   });
 });

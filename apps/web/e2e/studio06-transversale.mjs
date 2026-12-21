@@ -1,5 +1,5 @@
 // Recette ECO-L09 (Studio 06, recette transversale) : autonomie, reprise, concurrence, révocation, affichage sans
-// recalcul et poste incomplet, sur l'interface construite avec un serveur d'études simulé (révisions, conflit 409,
+// recalcul, poste incomplet et publier puis modifier (ECO-A18), sur l'interface construite avec un serveur d'études simulé (révisions, conflit 409,
 // sources relues). La preuve du serveur réel est dans apps/api/src/routes/analyse-economique-etudes.test.ts (DB-3).
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -18,6 +18,9 @@ const L = {
     refus: "Enregistrement refusé : une source n’est pas disponible. Retirez-la pour enregistrer une révision.",
     aucuneSource: "Aucune source retenue pour cette étude.",
     partiel: "Total partiel : 2 poste(s) valorisé(s) sur 3. Non évalué : « Aléas » (Montant manquant : chiffrage attendu).",
+    publier: "Publier", publierRapport: "Publier le rapport", conclusion: "Conclusion de l’auteur (facultatif)", limite: "Limite d’usage",
+    revisionN: (n) => `Révision ${n}`, aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
+    retour: "Revenir aux publications", autonome: "Étude autonome.",
   },
   en: {
     enregistree: (n) => `Saved study, revision ${n}`, cadrer: "Scope", donnees: "Data", analyser: "Analyse", comparer: "Compare",
@@ -27,13 +30,17 @@ const L = {
     refus: "Save refused: a source is not available. Remove it to save a revision.",
     aucuneSource: "No source selected for this study.",
     partiel: "Partial total: 2 valued item(s) out of 3. Not evaluated: “Aléas” (Amount missing: chiffrage attendu).",
+    publier: "Publish", publierRapport: "Publish the report", conclusion: "Author’s conclusion (optional)", limite: "Limit of use",
+    revisionN: (n) => `Revision ${n}`, aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
+    retour: "Back to publications", autonome: "Standalone study.",
   },
 };
 
 async function capturer(page, nom) {
   if (!captures) return;
   await mkdir(captures, { recursive: true });
-  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  // Sans focus et en haut de page : un élément fixe (lien d'évitement) se dessinerait sinon au décalage du défilement.
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: join(captures, `${nom}.png`), fullPage: true });
 }
 
@@ -64,7 +71,19 @@ const ETUDE = {
 const SOURCE = { titre: "Source de recette A", fournisseur: "Producteur de recette", version: "Édition de recette 1", periode: "Période de recette",
   licence: "Licence de recette", attribution: "Attribution de recette", droits: { consultation: "autorise", stockage: "autorise", calcul: "autorise", export: "refuse" } };
 
-/** Serveur d'études en mémoire, partagé par les onglets du contexte : révisions, conflit 409, source retirée en 422. */
+/**
+ * Situation d'une publication face à la tête de l'étude (ECO-A18), comme le serveur : à jour tant qu'aucune révision
+ * ne suit ; sinon scénarios modifiés ou retirés depuis la révision publiée.
+ */
+function situation(etat, p) {
+  if (p.revision === etat.versions.length) return { etat: "a-jour" };
+  const publies = etat.versions[p.revision - 1].etude.scenarios, tete = etat.versions.at(-1).etude.scenarios;
+  return { etat: "revision-posterieure",
+    scenariosModifies: publies.filter((s) => { const t = tete.find((x) => x.id === s.id); return t && JSON.stringify(t) !== JSON.stringify(s); }).map((s) => s.id),
+    scenariosRetires: publies.filter((s) => !tete.some((x) => x.id === s.id)).map((s) => s.id) };
+}
+
+/** Serveur d'études en mémoire, partagé par les onglets du contexte : révisions, conflit 409, source retirée en 422, publications figées. */
 async function intercepter(context, appels, etat) {
   await context.route("**/*", async (route) => {
     const requete = route.request();
@@ -106,6 +125,25 @@ async function intercepter(context, appels, etat) {
       etat.versions.push({ etude: { ...corps.etude, responsable: "compte-recette-eco-l09" }, le: `2026-12-21T1${etat.versions.length}:00:00Z` });
       etat.ecrits.push(corps.etude);
       return json({ id: "1", revision: etat.versions.length });
+    }
+    if (pathname === "/studio06/api/etudes/1/publications" && methode === "GET") {
+      return json({ publications: etat.publications.map((p) => ({ id: p.id, revision: p.revision, empreinte: p.empreinte, scenarios: p.corps.scenarios,
+        publieLe: "2026-12-21T15:00:00Z", situation: situation(etat, p) })).reverse() });
+    }
+    if (pathname === "/studio06/api/etudes/1/publications" && methode === "POST") {
+      const corps = requete.postDataJSON();
+      const p = { id: String(etat.publications.length + 1), revision: corps.revision, corps, empreinte: `empreinte-recette-${etat.publications.length + 1}` };
+      etat.publications.push(p);
+      etat.publiees.push(structuredClone(p));
+      return json({ id: p.id, revision: p.revision, empreinte: p.empreinte }, 201);
+    }
+    const pub = /^\/studio06\/api\/etudes\/1\/publications\/(\d+)(\/transmissions)?$/.exec(pathname);
+    if (pub && methode === "GET") {
+      const p = etat.publications.find((x) => x.id === pub[1]);
+      if (!p) return json({ error: "not_found" }, 404);
+      if (pub[2]) return json({ projet: null, transmissions: [] });
+      return json({ id: p.id, publieLe: "2026-12-21T15:00:00Z", situation: situation(etat, p), sources: [],
+        publication: { etudeRevision: p.revision, rapport: { question: etat.versions[p.revision - 1].etude.question, conclusion: p.corps.conclusion, limites: p.corps.limites } } });
     }
     return json({ error: "not_found" }, 404);
   });
@@ -223,6 +261,50 @@ async function verifier(contexte, page, appels, etat, langue) {
   await page.getByRole("button", { name: T.revision, exact: true }).click();
   await page.getByText(T.enregistree(5), { exact: true }).waitFor();
   assert.deepEqual(etat.ecrits.at(-1).sources, []);
+
+  // Publier puis modifier (ECO-A18) : la publication fige la révision 5 ; la révision 6 ne la change pas, elle est
+  // signalée « Révision postérieure » avec le scénario modifié, et se publie à son tour comme une publication distincte.
+  await page.getByRole("tab", { name: T.publier, exact: true }).click();
+  const publier = page.locator("#studio-economie-panneau-publier");
+  const formulaire = publier.locator("[data-studio-publier-formulaire]");
+  assert.equal(espaces(await formulaire.locator("[data-studio-publier-revision]").innerText()), T.revisionN(5));
+  await formulaire.getByLabel(T.conclusion, { exact: true }).fill("Conclusion de recette sur la révision 5");
+  await formulaire.getByLabel(T.limite, { exact: true }).fill("Limite de recette : ordre de grandeur seulement");
+  await formulaire.getByRole("button", { name: T.publierRapport, exact: true }).click();
+  const p1 = publier.locator('[data-studio-publication="1"]');
+  await p1.locator('[data-studio-publication-situation="a-jour"]').waitFor();
+  assert.equal(espaces(await p1.locator("[data-studio-publication-situation]").innerText()), T.aJour);
+  assert.ok(espaces(await p1.innerText()).includes(T.revisionN(5)));
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await analyser.locator("[data-studio-scenario-nom]").fill("Variante révisée après publication");
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(6), { exact: true }).waitFor();
+  await page.getByRole("tab", { name: T.publier, exact: true }).click();
+  await p1.locator('[data-studio-publication-situation="revision-posterieure"]').waitFor();
+  const ligne = espaces(await p1.innerText());
+  assert.equal(espaces(await p1.locator("[data-studio-publication-situation]").innerText()), T.posterieure);
+  assert.ok(ligne.includes(T.revisionN(5)), "La publication garde la révision publiée.");
+  assert.ok(ligne.includes(`${T.modifies} Variante révisée après publication`), "Le scénario modifié depuis est nommé.");
+  assert.equal(espaces(await formulaire.locator("[data-studio-publier-revision]").innerText()), T.revisionN(6));
+  await capturer(page, `eco-l09-publier-modifier-${langue}-${page.viewportSize().width}`);
+  await p1.locator('[data-studio-publication-ouvrir="1"]').click();
+  const detail = publier.locator('[data-studio-publication-detail="1"]');
+  await detail.waitFor();
+  assert.ok(espaces(await detail.locator(".studio-economie-motif").first().innerText()).startsWith(T.revisionN(5)));
+  await detail.locator('[data-studio-publication-situation="revision-posterieure"]').waitFor();
+  await detail.locator("[data-studio-transmettre-autonome]").getByText(T.autonome, { exact: true }).waitFor();
+  await detail.getByRole("button", { name: T.retour, exact: true }).click();
+  await formulaire.getByRole("button", { name: T.publierRapport, exact: true }).click();
+  const p2 = publier.locator('[data-studio-publication="2"]');
+  await p2.locator('[data-studio-publication-situation="a-jour"]').waitFor();
+  assert.ok(espaces(await p2.innerText()).includes(T.revisionN(6)));
+  assert.equal(await p1.getAttribute("data-studio-publication"), "1");
+  assert.ok(espaces(await p1.innerText()).includes(T.revisionN(5)));
+  assert.deepEqual(etat.publications.map((p) => p.revision), [5, 6], "Deux publications distinctes, une par révision.");
+  assert.deepEqual(etat.publications, etat.publiees, "Aucune publication n'est réécrite.");
+  assert.deepEqual(etat.publiees[0].corps.limites, ["Limite de recette : ordre de grandeur seulement"]);
+  assert.deepEqual(appels.filter((a) => a.methode !== "GET" && /\/publications/.test(a.pathname)).map((a) => `${a.methode} ${a.pathname}`),
+    ["POST /studio06/api/etudes/1/publications", "POST /studio06/api/etudes/1/publications"], "Aucune autre écriture de publication.");
   // Aucune réponse de l'API Studio 06 n'est gardée par le service worker : le préfixe passe en réseau seul.
   const sw = await (await fetch(new URL("/sw.js", base))).text();
   assert.match(sw, /studio06\\\/api/);
@@ -241,7 +323,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
     const appels = [], incidents = [];
     page.on("pageerror", (error) => incidents.push(error.message));
     try {
-      const etat = { versions: [{ etude: ETUDE, le: "2026-12-21T09:00:00Z" }], ecrits: [], retiree: false };
+      const etat = { versions: [{ etude: ETUDE, le: "2026-12-21T09:00:00Z" }], ecrits: [], retiree: false, publications: [], publiees: [] };
       await intercepter(contexte, appels, etat);
       await verifier(contexte, page, appels, etat, langue);
     } catch (cause) {
@@ -251,7 +333,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, recette transversale (autonomie, reprise, concurrence, révocation, affichage, poste incomplet) vérifiée (${langue}, ${width} px).`);
+    console.log(`Studio 06, recette transversale (autonomie, reprise, concurrence, révocation, publier puis modifier, affichage, poste incomplet) vérifiée (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

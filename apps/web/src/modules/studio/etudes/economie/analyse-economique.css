@@ -230,6 +230,8 @@
 .studio-economie-cases, .studio-economie-limites { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .studio-economie-cases legend, .studio-economie-limites legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
 .studio-economie-cases label, .studio-economie-case { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+/* Dans la grille des champs, une case reste sur la ligne de son libellé (la règle des champs empile sinon). */
+.studio-shell .studio-economie-champs .studio-economie-cases label { flex-direction: row; }
 .studio-economie-cases input, .studio-economie-case input { width: 20px; height: 20px; }
 .studio-shell .studio-economie-limites input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px; border: 1px solid #b9cbd0; border-radius: 7px; font: inherit; background: #fff; }
 .studio-economie-limites button { justify-self: start; }

@@ -1,5 +1,12 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 16:10) — Studio 06 ECO-L08c et fin de ECO-L09
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L08d, ECO-L08c de la session serveur et son intégration 38d44329, ce lot).
+- Recettes `studio06-transversale.mjs` (volet publier puis modifier), `studio06-publier.mjs`, `studio06-rattachement.mjs`, `studio06-cadrer.mjs`, `parcours-portfolio.mjs` (refus `source_indisponible` expliqué par les familles) vertes en local.
+- DB-3 ajoutée : version du Portfolio de production avec la référence K5 06 approuvée (`analyse-economique-transmissions.test.ts`) ; elle tourne en CI, qui fait foi.
+- Matrice : A18 et A19 vérifiés ; A17 vérifié pour l'étude, publications en suite hors lot ; aucun critère déclaré accepté.
+
 ## Checkpoint 2026-12-21 (heure suisse 15:05) — Studio 06 ECO-L08d : rattachement à un projet
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L09, ECO-L08b-4 et L08b-5 de la session serveur, ce lot). Maquette visée en quatre états ; décision du maître d'ouvrage : chaque projet a sa propre étude.

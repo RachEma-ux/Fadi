@@ -111,6 +111,25 @@ retrait), API Studio 06 hors cache du service worker. Matrice des critères :
 au maître d'ouvrage) ; ECO-A18 et A19 « En attente » jusqu'à L08c et L08d, après quoi la recette reçoit un volet
 « publier puis modifier ». Aucun critère déclaré accepté.
 
+## Note de passage ECO-L08c et fin de ECO-L09 (21.12.2026)
+
+ECO-L08c (onglet Publier, transmission, page d'administration des transmissions) livré par la session serveur et intégré
+sur la pile : rattachement relu depuis le projet renvoyé par GET /etudes/:id, règle L08b-4 gardée dans les routes
+d'administration (rapport masqué sans lecture du projet, quatre yeux, pagination `suite`), LIMIT paramétré, cliquet
+design tenu avec des valeurs existantes, onglets resserrés sous 480 px. Relecture serveur : P1-1 traité (recette DB-3
+d'une version du Portfolio de production enregistrée avec la référence K5 06 approuvée : 201, rejeu 200, empreinte
+altérée 409, lecteur 403, tiers 404, refus après retrait) ; P2-2 traité (le Portfolio explique un refus
+`source_indisponible` par l'état relu des familles : famille sans autorité ou validation retirée). La recette
+transversale reçoit le volet « publier puis modifier » ; ECO-A18 et ECO-A19 passent en « Vérifié » dans la
+[matrice](ECO-L09-matrice-acceptation.md).
+
+Suites hors lot (acceptées par le coordinateur) :
+- page d'administration des transmissions sans la pagination `suite` (200 décisions les plus récentes) ;
+- autorité Portfolio composite 05 + 06, à faire à l'intégration d'ASP-L14d (relecture L08c, P2-1) ;
+- garde par ligne de `situationPublication` dans la liste des publications (relecture L08c, P3) ;
+- ECO-A17 côté publications : droits relus par le serveur, à éprouver par une recette ou un DB-3 et à afficher dans le
+  détail d'une publication.
+
 ## Note de passage ECO-L08d (21.12.2026)
 
 Décision du maître d'ouvrage (21.12) : chaque projet a sa propre étude économique. Maquette visée en quatre états

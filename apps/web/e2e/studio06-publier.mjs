@@ -40,7 +40,7 @@ const L = {
 async function capturer(page, nom) {
   if (!captures) return;
   await mkdir(captures, { recursive: true });
-  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: join(captures, `${nom}.png`), fullPage: true });
 }
 
@@ -238,6 +238,8 @@ async function verifier(page, appels, etat, langue) {
   const propose = appels.filter((a) => a.methode === "POST" && /\/transmissions$/.test(a.pathname));
   assert.equal(propose.length, 1);
   assert.equal(propose[0].corps.conclusion, true);
+  // ECO-A19 : la transmission désigne la publication figée ; rien n'est ressaisi ni recalculé (aucun montant, aucune limite renvoyée).
+  assert.deepEqual(Object.keys(propose[0].corps).sort(), ["conclusion", "requestId"]);
   assert.match(propose[0].corps.requestId, /^[0-9a-f-]{36}$/);
   await capturer(page, `l08c-transmettre-${langue}-${largeur}`);
   await panneau.locator("[data-studio-publication-retour]").click();
