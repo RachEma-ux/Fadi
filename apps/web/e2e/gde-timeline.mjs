@@ -89,7 +89,7 @@ try {
       page.on("pageerror", e => erreurs.push(e.message));
       await page.clock.install();
       await page.addInitScript(observerWebGL);
-      await page.route(origine + "gde-timeline", route => route.fulfill({
+      await page.route(new RegExp("/gde-timeline(?:[?].*)?$"), route => route.fulfill({
         contentType: "text/html",
         body: `<!doctype html><html lang="${langue}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/gde-axonometrie-hote.tsx"></script></body></html>`,
       }));
@@ -111,6 +111,23 @@ try {
       const dialogue = page.getByRole("dialog");
       const axonometrie = dialogue.getByRole("button", { name: francais ? "Axonométrie" : "Axonometric", exact: true });
       await dialogue.locator("svg[role=img]").waitFor();
+      // Témoin hors produit, sur le lecteur réellement utilisé par le panneau.
+      await page.evaluate(async () => {
+        const {LecteurScene3D} = await import("/src/lib/moteur-3d/lecteur-scene.ts");
+        const proto = LecteurScene3D.prototype;
+        const {liberer, rendreImage} = proto;
+        const trace = window.traceRecit = {images:0, sorties:[]};
+        const pose = c => [c.zoom, ...c.position.toArray(), ...c.quaternion.toArray(), c.near, c.far];
+        proto.rendreImage = function(...args) {
+          trace.images++;
+          trace.pose = pose(this.parallele);
+          return rendreImage.apply(this,args);
+        };
+        proto.liberer = function() {
+          trace.sorties.push({pose:pose(this.parallele),images:trace.images});
+          return liberer.call(this);
+        };
+      });
       await axonometrie.click();
       const recit = dialogue.locator("[data-gd-recit]");
       const curseur = recit.getByRole("slider");
@@ -147,7 +164,8 @@ try {
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
       const image = () => page.evaluate(() => window.temoinEclate.images.filter(v => v.length).at(-1));
       const reseau = [];
-      page.on("request", r => reseau.push(r.url()));
+      const compter = r => reseau.push(r.url());
+      page.on("request", compter);
       const jouer = async () => {
         await lecture.press("Space");
         const etapes = [];
@@ -171,6 +189,7 @@ try {
       const premier = await jouer();
       const second = await jouer();
       assert.deepEqual(second,premier);
+      page.off("request", compter);
       assert.deepEqual(reseau,[]);
       assert.deepEqual(mutations,[]);
       const retour = recit.getByRole("button", { name: francais ? "Vue initiale" : "Initial view" });
@@ -178,6 +197,21 @@ try {
       await page.clock.runFor(64);
       assert.equal(await compteur.count(),0);
       assert.equal(await recit.locator("[aria-pressed=true]").count(),0);
+      const initiale = await page.evaluate(() => window.traceRecit.pose);
+      await chapitre.last().press("Enter");
+      await page.clock.runFor(64);
+      assert.notDeepEqual(await page.evaluate(() => window.traceRecit.pose), initiale);
+      const verifierSortie = async () => {
+        await page.clock.runFor(400);
+        const trace = await page.evaluate(() => window.traceRecit);
+        const sortie = trace.sorties.at(-1);
+        assert.equal(trace.images,sortie.images);
+        sortie.pose.forEach((v,i)=>assert.ok(Math.abs(v-initiale[i]) < 1e-10, "Pose non restaurée : "+v+" au lieu de "+initiale[i]));
+      };
+      await dialogue.locator("[data-gd-modes-apercu]").getByRole("button",{name:"Plan",exact:true}).press("Enter");
+      await verifierSortie();
+      await axonometrie.press("Enter");
+      await page.clock.runFor(120);
       await chapitre.first().press("Enter");
       await page.clock.runFor(64);
       const ecartement = dialogue.locator("[data-gd-eclatement]").getByRole("spinbutton");
@@ -199,6 +233,28 @@ try {
       await page.locator("[data-gd-revoquer]").evaluate(el => el.click());
       await page.clock.runFor(100);
       assert.equal(await recit.count(),0);
+      await verifierSortie();
+      await page.clock.resume();
+      for (const cas of ["long","absent"]) {
+        await page.goto(origine+"gde-timeline?"+cas);
+        await page.locator("[data-gd-diagramme]").click();
+        await dialogue.locator("svg[role=img]").waitFor();
+        await axonometrie.click();
+        if (cas==="long") {
+          await chapitre.nth(21).waitFor();
+          await aller(15);
+          assert.match(await compteur.innerText(),francais?/Chapitre 16 sur 22/:/Chapter 16 of 22/);
+          await recit.getByRole("button",{name:francais?"Suivant":"Next"}).click();
+          assert.equal(await chapitre.nth(16).getAttribute("aria-pressed"),"true");
+        } else {
+          const vide=dialogue.locator("[data-gd-sans-recit]");
+          await vide.waitFor({timeout:5000});
+          assert.match(await vide.innerText(),francais?/Aucune narration disponible/:/No narrative available/);
+          for (const id of ids) assert.ok((await vide.innerText()).includes(id));
+          assert.equal(await vide.locator("button,input").count(),0);
+          assert.equal(await recit.count(),0);
+        }
+      }
       assert.deepEqual(erreurs,[]);
       console.log("T06",langue,width,reducedMotion,"deux lectures identiques, requêtes",reseau.length);
     } finally { await page.close(); }

@@ -90,16 +90,23 @@ export function chapitresTimeline(t: TimelineDiagramme): readonly ChapitreTimeli
   })));
 }
 
-function indexActif(n: number, p: number): number {
-  return Math.min(n - 1, Math.floor(p * n));
+// Un aller-retour i / n * n ou des pas cumulés peuvent tomber quelques
+// unités de précision de part et d'autre d'une borne. Employer le même
+// repère pour la fraction, l'affichage et les deux sens de navigation.
+function positionChapitre(n: number, p: number) {
+  const brute = p * n;
+  const borne = Math.round(brute);
+  const proche = Math.abs(brute - borne) <= 8 * Number.EPSILON * Math.max(1, borne);
+  const position = proche ? borne : brute;
+  const index = Math.min(n - 1, Math.floor(position));
+  return { index, fraction: position - index };
 }
 
 export function etatTimeline(t: TimelineDiagramme, progression: number): EtatTimeline {
   if (t.etat === "absente") return ETAT_ABSENT;
   const n = t.etapes.length;
   const p = bornerProgression(progression);
-  const index = indexActif(n, p);
-  const fraction = Math.min(1, Math.max(0, p * n - index));
+  const { index, fraction } = positionChapitre(n, p);
   const etape = t.etapes[index]!;
   const suivante = t.etapes[index + 1];
   const instantMs = suivante
@@ -125,10 +132,10 @@ export function chapitreVoisin(t: TimelineDiagramme, progression: number, sens: 
   if (t.etat === "absente") return null;
   const n = t.etapes.length;
   const p = bornerProgression(progression);
-  const index = indexActif(n, p);
+  const { index, fraction } = positionChapitre(n, p);
   if (sens === "suivant") return index + 1 < n ? (index + 1) / n : null;
   const debut = index / n;
-  if (p > debut) return debut;
+  if (fraction > 0) return debut;
   return index > 0 ? (index - 1) / n : null;
 }
 

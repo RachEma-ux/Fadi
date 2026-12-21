@@ -1,5 +1,5 @@
 import { poseNarrative, type Instant } from "../etat/pose-narrative";
-import { RecitDiagramme } from "./diagramme/RecitDiagramme";
+import { RecitDiagramme, SansRecit } from "./diagramme/RecitDiagramme";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import rotationGauche from "@tabler/icons/outline/rotate.svg";
 import rotationDroite from "@tabler/icons/outline/rotate-clockwise.svg";
@@ -143,6 +143,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       return id != null && objets.has(id) ? id : null;
     }));
   }
+  let restaurerAvantLiberation: (() => void) | undefined;
   function detruire() {
     if (!actif) return;
     actif = false;
@@ -153,6 +154,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     canvas.removeEventListener("pointerup", fin);
     canvas.removeEventListener("pointercancel", annulerClic);
     animation?.liberer();
+    restaurerAvantLiberation?.();
     orbite?.dispose();
     lecteur.scene.remove(monde);
     libererObjet(monde);
@@ -245,7 +247,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     function capturer(espacementM: number) {
       const axe = camera.position.clone().sub(controle.target);
       return {
-        cible: controle.target.clone(), position: camera.position.clone(), distance: axe.length(),
+        cible: controle.target.clone(), position: camera.position.clone(), orientation: camera.quaternion.clone(), distance: axe.length(),
         zoom: camera.zoom, demiVue, near: camera.near, far: camera.far, espacementM,
         camera: {
           azimutDeg: THREE.MathUtils.radToDeg(Math.atan2(axe.y, axe.x)),
@@ -255,6 +257,24 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       };
     }
     let initiale: ReturnType<typeof capturer> | undefined;
+    restaurerAvantLiberation = () => {
+      if (!initiale) return;
+      // Ne pas appeler controle.update(), espacer() ni rendre() après retrait.
+      controle.target.copy(initiale.cible);
+      camera.position.copy(initiale.position);
+      camera.quaternion.copy(initiale.orientation);
+      camera.zoom = initiale.zoom;
+      camera.near = initiale.near;
+      camera.far = initiale.far;
+      demiVue = initiale.demiVue;
+      lecteur.echelleParallele = echellePourTaille(lecteur.largeur, lecteur.hauteur);
+      lecteur.ajusterParallele();
+      camera.updateMatrixWorld();
+      for (const groupe of groupes) {
+        groupe.objet.visible = true;
+        groupe.objet.position.z = groupe.rang * initiale.espacementM;
+      }
+    };
     function raconter(instant: Instant | null, espacementM: number) {
       if (!actif || !vue.narration) return false;
       if (!instant && !initiale) return true;
@@ -404,8 +424,8 @@ function VueAvecEclatement({ vue, selection, selectionner, replier, presentation
       <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
       {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
-    {vue.narration && <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques}
-      reduit={mouvementReduit} appliquer={raconter} />}
+    {vue.narration ? <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques}
+      reduit={mouvementReduit} appliquer={raconter} /> : <SansRecit calques={vue.calques} />}
     <PresentationEclatee presentation={reglage} modifier={regler}
       horsCapacite={horsCapacite} />
   </div>;

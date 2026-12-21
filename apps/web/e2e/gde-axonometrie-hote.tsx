@@ -58,7 +58,9 @@ const definition: DefinitionDiagramme = {
   sources, disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
   presentation: {
     carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
-    ...(avecRecit ? {timeline:[
+    ...(avecRecit && parametres.has("long") ? {timeline:Array.from({length:22}, (_,i) => ({
+      id:"c"+i, instantMs:i*1000, couches:[ids[i%ids.length]!],
+    }))} : avecRecit && !parametres.has("absent") ? {timeline:[
       {id:"relief", instantMs:0, couches:[ids[0]!]},
       {id:"parcelles", instantMs:1000, couches:ids.slice(0,2), espacementM:1,
         camera:{azimutDeg:15,elevationDeg:40,zoom:1.1}},

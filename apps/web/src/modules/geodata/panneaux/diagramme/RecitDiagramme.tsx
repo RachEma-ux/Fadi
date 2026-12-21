@@ -16,7 +16,7 @@ const icone = (src: string) => <img src={src} alt="" width="18" height="18" />;
 const DUREE_CHAPITRE_MS = 3000;
 
 export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}: {
-  auDebut: boolean; narration: Narration; calques: readonly {coucheId: string}[]; reduit: boolean;
+  auDebut: boolean; narration: Narration; calques: Calques; reduit: boolean;
   appliquer(instant: Instant | null): void;
 }) {
   const {timeline} = narration;
@@ -78,10 +78,25 @@ export function RecitDiagramme({narration, calques, reduit, appliquer, auDebut}:
           onClick={() => aller(progressionDuChapitre(timeline, e.id))}>
           <small translate="no">{String(i + 1).padStart(2, "0")}</small><span translate="no">{e.id}</span>
         </button>)}</div>
+      <CalquesVisibles visibles={visibles} />
+      <small>L’espacement est graphique. Les altitudes restent inchangées.</small>
+    </div>
+  </div>;
+}
+
+type Calques = readonly {coucheId: string}[];
+
+function CalquesVisibles({visibles}: {visibles: Calques}) {
+  return <>
       <h3>Calques visibles</h3>
       {visibles.map(c => <div key={c.coucheId} translate="no">{c.coucheId}</div>)}
       {!visibles.length && <span>Aucun calque visible</span>}
-      <small>L’espacement est graphique. Les altitudes restent inchangées.</small>
-    </div>
+  </>;
+}
+
+export function SansRecit({calques}: {calques: Calques}) {
+  return <div className="gd-recit" data-gd-sans-recit>
+    <div><h3>{icone(recit)} <span>Aucune narration disponible.</span></h3></div>
+    <div><CalquesVisibles visibles={calques} /></div>
   </div>;
 }

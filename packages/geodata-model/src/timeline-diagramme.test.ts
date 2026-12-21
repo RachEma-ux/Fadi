@@ -204,3 +204,25 @@ describe("GDE-L10a · T06 lecture animée", () => {
     expect(RENDU.instantMs).toBeNull();
   });
 });
+
+describe("GDE-L10-R · frontières de lecture", () => {
+  it("retrouve les 22 identifiants et leurs voisins aux accès directs", () => {
+    const etapes = Array.from({length:22}, (_, i) => ({id:"c"+i, instantMs:i*1000, couches:["sol"]}));
+    const t = lireTimeline(definition(etapes));
+    for (const [i, e] of etapes.entries()) {
+      const p = progressionDuChapitre(t,e.id)!;
+      expect(etatTimeline(t,p)).toMatchObject({chapitre:e.id, index:i, fraction:0, instantMs:e.instantMs});
+      expect(chapitreVoisin(t,p,"suivant")).toBe(i === 21 ? null : (i+1)/22);
+      expect(chapitreVoisin(t,p,"precedent")).toBe(i === 0 ? null : (i-1)/22);
+    }
+    expect(etatTimeline(t,15/22 - 1e-10)).toMatchObject({chapitre:"c14"});
+  });
+  it.each([100,50])("atteint la deuxième étape en 3000 ms par pas de %i ms", dt => {
+    const t = lireTimeline(definition());
+    let p = 0;
+    for (let ms = 0; ms < 3000; ms += dt)
+      p = avancerTimeline(p,1,dt,{dureeMs:9000,mouvementReduit:false});
+    expect(etatTimeline(t,p)).toMatchObject({chapitre:"crue",fraction:0,instantMs:1000,couches:["sol","eau"]});
+    expect(chapitreVoisin(t,p,"precedent")).toBe(0);
+  });
+});
