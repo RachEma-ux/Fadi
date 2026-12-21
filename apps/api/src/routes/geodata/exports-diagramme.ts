@@ -23,7 +23,7 @@ import {
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
 import { categoriesDeCouche } from "./consultation.js";
-import { charger, Refus, type Portee } from "./diagrammes.js";
+import { charger, Refus, transactionDiagramme, type Portee } from "./diagrammes.js";
 
 export const exportsDiagrammeRouter = Router();
 
@@ -164,7 +164,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
 
 /** Verdict final : lectures dans une transaction courte, composition après, verrous relâchés. */
 async function verdict(p: Portee, id: string, numero: number, format: FormatExportDiagramme, calque: string | null, exportId: string): Promise<Verdict> {
-  const l = await transaction((db) => lire(db, p, id, numero, calque, exportId));
+  const l = await transactionDiagramme(p, (db, porteeLue) => lire(db, porteeLue, id, numero, calque, exportId));
   return l.etat === "entrees" ? composer(l, format) : l;
 }
 
@@ -232,12 +232,12 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", debitRemises
   const exportId = identifiant.safeParse(req.params["exportId"]);
   if (!exportId.success) return erreur(res, 404, "not_found", "Ressource introuvable.");
   const p = await portee(req);
-  const resultat = await transaction(async (db) => {
+  const resultat = await transactionDiagramme(p, async (db, porteeLue) => {
     const { rows: [e] } = await db.query(`SELECT diagramme_id, diagramme_revision, format, calque, empreinte, expire_le FROM geodata_exports_diagramme
       WHERE id = $1 AND espace_id = $2 AND demandeur_id = $3 AND etat = 'autorise'`, [exportId.data, p.espaceId, p.auteur]);
     if (!e) return { statut: 404 as const };
     if (new Date(e.expire_le as string) < new Date()) return { statut: 410 as const };
-    const l = await lire(db, p, e.diagramme_id, e.diagramme_revision, e.calque, exportId.data);
+    const l = await lire(db, porteeLue, e.diagramme_id, e.diagramme_revision, e.calque, exportId.data);
     return { statut: 200 as const, l, e };
   });
   if (resultat.statut === 404) return erreur(res, 404, "not_found", "Ressource introuvable.");
