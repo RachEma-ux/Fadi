@@ -43,7 +43,7 @@ function dossier(largeur = 5, hauteur = 5, maintenant = new Date("2026-12-21T15:
     grille: { origine, rangs }, candidat,
     tuilage: { cellulesParTuile: 4, tuiles: [{ colonne: 0, ligne: 0, pas: 1 }] },
   };
-  return { requete, reponseSite, reference, trou: rangs[1]![1]!, zero: rangs[0]![0]! };
+  return { requete, reponseSite, reference, trou: rangs[1]![1]!, hors: rangs[hauteur - 1]![largeur - 1]!, zero: rangs[0]![0]! };
 }
 
 function egalPoint(a: Point, b: Point) { return a[0] === b[0] && a[1] === b[1]; }
@@ -53,10 +53,10 @@ type ReponseGrille = ReturnType<typeof reponseGrille>;
 
 function reponseGrille(lot: CorpsLot, exemple: ReturnType<typeof dossier>) {
   const rangs = lot.rangs.map(rang => rang.map(([lon, lat]) => {
-    const trou = egalPoint([lon, lat], exemple.trou);
+    const motif = egalPoint([lon, lat], exemple.trou) ? "sans-donnee-sur-derive"
+      : egalPoint([lon, lat], exemple.hors) ? "hors-emprise-declaree" : null;
     return {
-      lon, lat, altitude: trou ? null : egalPoint([lon, lat], exemple.zero) ? 0 : 1,
-      motif: trou ? "sans-donnee-sur-derive" : null,
+      lon, lat, altitude: motif === null ? (egalPoint([lon, lat], exemple.zero) ? 0 : 1) : null, motif,
     };
   }));
   return { rangs, recu: { versionId: candidat.versionId, empreinte: candidat.empreinteVersion, produit: candidat.produit,
@@ -124,7 +124,7 @@ function differe<T>() {
 }
 
 describe("K1-M2b · lecture GeoData et raccord au Worker B2", () => {
-  it("revalide le site, atteste le repère déclaré et rend le zéro sans combler la lacune", async () => {
+  it("revalide le site, rend le zéro et conserve les deux motifs de lacune hors du reçu du Worker", async () => {
     const exemple = dossier();
     const { lecture, charges } = banc(exemple.requete);
     const { espion, demandesSite, corpsGrilles } = reseau(exemple);
@@ -140,16 +140,22 @@ describe("K1-M2b · lecture GeoData et raccord au Worker B2", () => {
       expect(charge.repere.nord).toBe(0);
       expect(charge.repere.systemeVertical).toBe(candidat.systemeVertical);
       expect(charge.terrain.profils[1]?.[1]).toMatchObject({ couverte: false });
-      expect(charge.recu.profils[1]?.[1]?.altitude).toBeNull();
+      expect(charge.recu.profils[1]?.[1]).toEqual({ lon: exemple.trou[0], lat: exemple.trou[1], altitude: null });
+      expect(charge.recu.profils[4]?.[4]).toEqual({ lon: exemple.hors[0], lat: exemple.hors[1], altitude: null });
       expect(charge.recu.profils[0]?.[0]?.altitude).toBe(0);
       expect(charge.recu.empreinteSite).toBe(exemple.reponseSite.enveloppe.empreinte);
       expect(r).toMatchObject({ ok: true, scene: { etat: "evalue", qualification: { attribution: source.attribution } } });
       if (!r.ok || r.scene.etat !== "evalue") throw Error("Relief attendu");
+      expect(r.motifsParPoint[0]?.[0]).toBeNull();
+      expect(r.motifsParPoint[1]?.[1]).toBe("sans-donnee-sur-derive");
+      expect(r.motifsParPoint[4]?.[4]).toBe("hors-emprise-declaree");
+      expect(r.scene.positionnement).toMatchObject({ etat: "non-evalue", motif: "points-controle-absents" });
       const tuile = r.scene.tuiles[0]!;
       const i = tuile.echantillons.indexOf(0);
       expect(i).toBeGreaterThanOrEqual(0);
       expect(tuile.positions[3 * i + 2]).toBe(0);
       expect(tuile.echantillons.includes(6)).toBe(false);
+      expect(tuile.echantillons.includes(24)).toBe(false);
     } finally {
       lecture.arreter();
       espion.mockRestore();
@@ -196,15 +202,25 @@ describe("K1-M2b · lecture GeoData et raccord au Worker B2", () => {
     const { lecture, charges } = banc(exemple.requete);
     const { espion, corpsGrilles } = reseau(exemple);
     try {
-      expect((await lecture.charger(exemple.requete)).ok).toBe(true);
+      const resultat = await lecture.charger(exemple.requete);
+      if (!resultat.ok) throw Error(resultat.motif);
       expect(corpsGrilles.length).toBeGreaterThan(4);
       for (const corps of corpsGrilles) {
         const lu: CorpsLot = JSON.parse(corps);
         expect(new TextEncoder().encode(corps).length).toBeLessThanOrEqual(256 * 1024);
         expect(lu.rangs.flat().length).toBeLessThanOrEqual(10_000);
       }
-      expect(charges[0]?.recu.profils.map(r => r.length)).toEqual([20_000, 20_000]);
-      expect(charges[0]?.recu.profils.map(r => r.map(p => [p.lon, p.lat]))).toEqual(exemple.requete.grille.rangs);
+      const profils = charges[0]!.recu.profils;
+      expect(profils.map(rang => rang.length)).toEqual([20_000, 20_000]);
+      // Vérifie toutes les coordonnées dans l'ordre par comparaison numérique, sans recopier la grille pour le comparateur de tests.
+      profils.forEach((rang, y) => {
+        const attendu = exemple.requete.grille.rangs[y]!;
+        const divergence = rang.findIndex(({ lon, lat }, x) => !Object.is(lon, attendu[x]![0]) || !Object.is(lat, attendu[x]![1]));
+        expect(divergence, "premier échantillon différent au rang " + y).toBe(-1);
+      });
+      expect(resultat.motifsParPoint.map(rang => rang.length)).toEqual([20_000, 20_000]);
+      expect(resultat.motifsParPoint[1]?.[1]).toBe("sans-donnee-sur-derive");
+      expect(resultat.motifsParPoint[1]?.[19_999]).toBe("hors-emprise-declaree");
     } finally {
       lecture.arreter();
       espion.mockRestore();
@@ -220,6 +236,7 @@ describe("K1-M2b · lecture GeoData et raccord au Worker B2", () => {
       [r => ({ ...r, recu: { ...r.recu, referenceVerticale: { ...datum, code: "EPSG:3855" } } }), "datum-different"],
       [r => ({ ...r, rangs: [...r.rangs].reverse() }), "recu-incompatible"],
       [r => ({ ...r, rangs: r.rangs.map(rang => rang.map(p => p.altitude === null ? { ...p, motif: null } : p)) }), "recu-incompatible"],
+      [r => ({ ...r, rangs: r.rangs.map(rang => rang.map(p => p.altitude === 0 ? { ...p, motif: "hors-emprise-declaree" } : p)) }), "recu-incompatible"],
     ];
     for (const [modifier, motif] of cas) {
       const { lecture, charges } = banc(exemple.requete);

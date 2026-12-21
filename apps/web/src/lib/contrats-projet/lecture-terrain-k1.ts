@@ -21,6 +21,8 @@ type PointWgs84 = readonly [lon: number, lat: number];
 type RangsWgs84 = readonly (readonly PointWgs84[])[];
 type Echantillon = RecuTerrainNumeriqueK1["profils"][number][number];
 
+export type MotifLacuneTerrainK1 = "hors-emprise-declaree" | "sans-donnee-sur-derive";
+
 export interface CandidatTerrainK1 {
   readonly versionId: string;
   readonly empreinteVersion: string;
@@ -52,7 +54,12 @@ type EchecLecture = {
   readonly serveur?: { readonly statut: number; readonly code: string | null };
 };
 
-export type ResultatLectureTerrainK1 = { readonly ok: true; readonly scene: TerrainSceneA10 } | EchecLecture;
+export type ResultatLectureTerrainK1 = {
+  readonly ok: true;
+  readonly scene: TerrainSceneA10;
+  /** Même rang et colonne que la grille demandée. Un point doté d'une altitude n'a pas de motif de lacune. */
+  readonly motifsParPoint: readonly (readonly (MotifLacuneTerrainK1 | null)[])[];
+} | EchecLecture;
 export type ResultatCatalogueTerrainK1 = { readonly ok: true; readonly candidats: readonly CandidatTerrainK1[] } | EchecLecture;
 
 class RefusLecture extends Error {
@@ -220,14 +227,18 @@ function lireLot(valeur: unknown, lot: LotGrille, candidat: CandidatTerrainK1, d
   const rangs = lot.rangs.map((attendu, y) => {
     const recu = rangsRecus[y];
     if (!Array.isArray(recu) || recu.length !== attendu.length) return refuser("recu-incompatible");
-    return attendu.map(([lon, lat], x): Echantillon => {
+    const motifs: (MotifLacuneTerrainK1 | null)[] = [];
+    const echantillons = attendu.map(([lon, lat], x): Echantillon => {
       const point: unknown = recu[x];
       if (!objet(point) || point["lon"] !== lon || point["lat"] !== lat) return refuser("recu-incompatible");
       const { altitude, motif } = point;
-      if (altitude === null && (motif === "hors-emprise-declaree" || motif === "sans-donnee-sur-derive")) return { lon, lat, altitude };
-      if (fini(altitude) && motif === null) return { lon, lat, altitude };
-      return refuser("recu-incompatible");
+      if (motif !== null && motif !== "hors-emprise-declaree" && motif !== "sans-donnee-sur-derive") return refuser("recu-incompatible");
+      if (altitude !== null && !fini(altitude)) return refuser("recu-incompatible");
+      if ((altitude === null) !== (motif !== null)) return refuser("recu-incompatible");
+      motifs.push(motif);
+      return { lon, lat, altitude };
     });
+    return { echantillons, motifs };
   });
   return { rangs, source };
 }
@@ -284,12 +295,17 @@ export class LectureTerrainK1 {
         return refuser("reference-substituee");
 
       const profils: Echantillon[][] = grille.rangs.map(() => []);
+      const motifsParPoint: (MotifLacuneTerrainK1 | null)[][] = grille.rangs.map(() => []);
       let source: Record<string, unknown> | null = null;
       for (const lot of lots) {
         const valeur = await appeler("/terrain/grille-attestee", enCours.signal, lot.corps);
         controlerRevision();
         const lu = lireLot(valeur, lot, candidat, repere.systemeVertical);
-        lu.rangs.forEach((rang, i) => profils[lot.premiereLigne + i]!.push(...rang));
+        lu.rangs.forEach(({ echantillons, motifs }, i) => {
+          const ligne = lot.premiereLigne + i;
+          profils[ligne]!.push(...echantillons);
+          motifsParPoint[ligne]!.push(...motifs);
+        });
         source = lu.source;
       }
 
@@ -320,7 +336,7 @@ export class LectureTerrainK1 {
         revision, contrat: production.valeur, portee, recu, demande: demande.tuilage,
       }, { domaineQualifie: null }, qualification, enCours.signal);
       controlerRevision();
-      return { ok: true, scene };
+      return { ok: true, scene, motifsParPoint };
     } catch (e) {
       if (enCours.signal.aborted) return { ok: false, motif: "annulee" };
       if (this.options.revisionCourante() !== revision) return { ok: false, motif: "revision-perimee" };
