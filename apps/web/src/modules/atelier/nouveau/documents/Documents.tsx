@@ -166,7 +166,7 @@ interface Empreintes {
  * partagée par la liste et le détail). Avant : `empreinteVue` / `empreinteFeuille` à chaque rendu (≈ 60 ms pour une
  * façade de P.118).
  */
-function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }): Empreintes {
+function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }, demande: string): Empreintes {
   const [e, setE] = useState<{ etat: ModeleAtelier; valeur: EmpreintesDocuments | null; erreur: string | null } | null>(null);
   useEffect(() => {
     let annule = false;
@@ -180,7 +180,9 @@ function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: st
     return () => {
       annule = true;
     };
-  }, [projectId, etat, projet]);
+    // `demande` (document choisi) : après un échec, le choix suivant relance le calcul (un échec n'est pas mémorisé) ;
+    // des empreintes déjà calculées pour ce modèle sont reprises sans nouvelle demande.
+  }, [projectId, etat, projet, demande]);
   const aJour = e?.etat === etat;
   return { courantes: aJour ? e.valeur : null, affichees: e?.erreur ? null : (e?.valeur ?? null), enCours: !aJour, erreur: aJour ? e.erreur : null };
 }
@@ -193,7 +195,10 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
   const vues = useMemo(() => Object.values(etat.definitions).filter(estVue).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const feuilles = useMemo(() => Object.values(etat.definitions).filter(estFeuille).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const projet = useMemo(() => ({ nom: nomProjet, code }), [nomProjet, code]);
-  const empreintes = useEmpreintes(projectId, etat, projet);
+  // Document demandé ; avant le choix par défaut (effet ci-dessous), le même document que ce choix : l'ouverture ne compte
+  // qu'une demande d'empreintes.
+  const demande = choix ? `${choix.type}:${choix.id}` : vues[0] ? `vue:${vues[0].id}` : feuilles[0] ? `feuille:${feuilles[0].id}` : "tableau:synthese";
+  const empreintes = useEmpreintes(projectId, etat, projet, demande);
   const niveaux = niveauxOrdonnes(etat);
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
