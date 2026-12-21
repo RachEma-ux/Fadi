@@ -1834,6 +1834,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
       <Bascule cle="plansDeCoupe" libelle={t("planche.affichage.plans")} options={options} onOptions={onOptions} />
       <Bascule cle="axes" libelle={t("planche.affichage.axes")} options={options} onOptions={onOptions} />
       <Bascule cle="guides" libelle={t("planche.affichage.guides")} options={options} onOptions={onOptions} />
+      <Bascule cle="etiquettesLocaux" libelle={t("planche.affichage.etiquettes-locaux")} options={options} onOptions={onOptions} />
       <button type="button" disabled={lecture} onClick={onSupprimerGuides} data-planche-supprimer-guides>{t("planche.affichage.supprimer-guides")}</button>
     </div>
   );
