@@ -80,12 +80,12 @@ export function RemarquesBcfC5({modele,planche,demande,telecharger,appliquer}:{
     </select></label>
     <label>Remarque de coordination<select value={cle} onChange={e=>{designer(e.target.value);cibler([]);commenter("");}}>
       <option value="">Aucune remarque sélectionnée</option>
-      {donnees?.remarques.map(x=><option key={x.cle} value={x.cle} translate="no">{x.cle} · {x.texte}</option>)}
+      {donnees?.remarques.map(x=><option key={x.cle} value={x.cle} translate="no">{x.cle} {x.texte}</option>)}
     </select></label>
-    <p>Révision · {adresse?<span translate="no">{adresse.revision}</span>:<span>Non évaluée</span>}</p>
-    <p>Point de vue · {r?.vue&&r.scene?<span translate="no">{r.scene}</span>:<span>Non évalué</span>}</p>
+    <p>Révision {adresse?<span translate="no">{adresse.revision}</span>:<span>Non évaluée</span>}</p>
+    <p>Point de vue {r?.vue&&r.scene?<span translate="no">{r.scene}</span>:<span>Non évalué</span>}</p>
     <label>Objets IFC<select multiple value={objets} disabled={!r?.vue} onChange={e=>cibler(Array.from(e.currentTarget.selectedOptions,x=>x.value))}>
-      {[...donnees?.produits??[]].map(([g,id])=><option key={g} value={g} translate="no">{id} · {g}</option>)}
+      {[...donnees?.produits??[]].map(([g,id])=><option key={g} value={g} translate="no">{id} {g}</option>)}
     </select></label>
     {!r?.vue||!objets.length?<p>Choisissez une remarque liée à une vue et aux objets de la même révision.</p>:<>
       <label>Auteur déclaré<input value={auteur} onChange={e=>signer(e.target.value)}/></label>
@@ -103,14 +103,14 @@ export function RemarquesBcfC5({modele,planche,demande,telecharger,appliquer}:{
     {message&&<p role="status">{message}</p>}
     {apercu&&<article>
       <strong translate="no">{apercu.titre}</strong>
-      <p translate="no">{apercu.auteur} · {apercu.date} · {apercu.revision}</p>
-      <p translate="no">{apercu.composants.join(" · ")}</p>
-      {apercu.commentaires.map((c,i)=><p key={i} translate="no">{c.auteur} · {c.texte}</p>)}
+      <p translate="no">{apercu.auteur} {apercu.date} {apercu.revision}</p>
+      <p translate="no">{apercu.composants.join(", ")}</p>
+      {apercu.commentaires.map((c,i)=><p key={i} translate="no">{c.auteur} {c.texte}</p>)}
       <button type="button" onClick={()=>{const ok=appliquer(apercu);montrer(null);signaler(ok?"":refus);}}>Importer cette remarque</button>
     </article>}
     {donnees?.sujets.map(s=><article key={s.cle} translate="no">
-      <strong>{s.titre}</strong> · {s.revision}
-      {s.commentaires.map((c,i)=><p key={i}>{c.auteur} · {c.texte}</p>)}
+      <strong>{s.titre}</strong> {s.revision}
+      {s.commentaires.map((c,i)=><p key={i}>{c.auteur} {c.texte}</p>)}
     </article>)}
   </details>;
 }

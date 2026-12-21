@@ -1,5 +1,5 @@
 import {REGLAGES_DEFAUT} from "./annotations.js";
-import {empreintePlanche} from "./delta.js";
+import {empreintePlanche,serialisationStable} from "./delta.js";
 import {changerDonneesExtension,lireDonneesExtension,lireValeurDonnee} from "./donnees-extensions.js";
 import {estIdentiteIfc,type Modele} from "./geometrie-libre.js";
 import {cross,len,scale,sub,v3,type Vec3} from "./vecteur.js";
@@ -15,7 +15,7 @@ export function revisionBcfC5(m:Modele){
   const copie=r.valeur?.modele??m;
   const traces=lireDonneesExtension(m,espace,projet);
   if(copie.annotations&&traces.ok&&traces.valeur["sans-reglages"]===true&&
-     JSON.stringify(copie.annotations.reglages)===JSON.stringify(REGLAGES_DEFAUT)){
+     serialisationStable(copie.annotations.reglages)===serialisationStable(REGLAGES_DEFAUT)){
     const {reglages:_,...annotations}=copie.annotations;
     return empreintePlanche({...copie,annotations});
   }
@@ -76,7 +76,7 @@ export function recevoirBcfC5(m:Modele,s:SujetBcfC5){
   const valeur=lireValeurDonnee(s);
   if(!donnees.ok||!valeur)return {etat:"invalide"} as const;
   const precedent=donnees.valeur[cle];
-  if(precedent!==undefined)return {etat:JSON.stringify(precedent)===JSON.stringify(s)?"identique":"conflit"} as const;
+  if(precedent!==undefined)return {etat:serialisationStable(precedent)===serialisationStable(s)?"identique":"conflit"} as const;
   let cible=m;
   if(!m.annotations?.reglages){
     const marqueur=changerDonneesExtension(m,espace,projet,{cle:"sans-reglages",valeur:{valeur:true}});

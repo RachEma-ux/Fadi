@@ -39,3 +39,23 @@ it("034 refuse un GlobalId ambigu ou porté par un proxy",()=>{
   expect(produitsBcfC5(ambigu).size).toBe(0);
   expect(produitsBcfC5({...m,racine:{...m.racine,occurrences:{[o.id]:{...o,ifc:{classe:"IfcBuildingElementProxy",globalId}}}}}).size).toBe(0);
 });
+
+for(const champ of ["reglages","sujet"] as const){
+  it("034 relit une copie avec les clés réordonnées du bloc "+champ,()=>{
+    const s=sujet();
+    s.commentaires=["Premier","Second"].map(texte=>({texte,auteur:s.auteur,date:s.date}));
+    const r=recevoirBcfC5(copie(),s);
+    if(r.etat!=="pret")throw Error(r.etat);
+    const cle=champ==="reglages"?"reglages":"s-"+s.sujet;
+    let inverse=false;
+    const relu=lireModelePlanche(JSON.parse(JSON.stringify(r.modele),(k,v)=>{
+      if(k!==cle)return v;
+      inverse=Object.keys(v).length>1;
+      return Object.fromEntries(Object.entries(v).reverse());
+    }))!;
+    expect(inverse).toBe(true);
+    expect(empreintePlanche(relu)).toBe(empreintePlanche(r.modele));
+    expect(recevoirBcfC5(relu,s).etat).toBe("identique");
+    expect(recevoirBcfC5(relu,{...s,commentaires:[...s.commentaires].reverse()}).etat).toBe("conflit");
+  });
+}
