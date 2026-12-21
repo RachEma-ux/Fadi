@@ -11,10 +11,14 @@ export const MESSAGES_TERRAIN_A10 = {
     },
     "version-numerique-non-attestee": {
       titre: "Version numérique non attestée",
-      detail: "Attestation de la version numérique requise pour évaluer le relief.",
+      detail: "Surface du terrain non évaluée. Reçu absent ou invalide.",
     },
     evalue: { titre: "Relief affiché", detail: null },
   },
+  ouvrir: "Ouvrir un document K1",
+  verification: "Vérification du document K1 en cours.",
+  aide: "Le serveur vérifie les droits et relit le terrain avant affichage.",
+  echec: "Surface du terrain non évaluée. Maillage indisponible.",
   source: "Source",
   sourceNonAttestee: "Non attestée",
   couverture: "Couverture",
@@ -24,6 +28,6 @@ export const MESSAGES_TERRAIN_A10 = {
   precision: "Précision",
   precisionNonEvaluee: "Non évaluée",
   attribution: "Attribution",
-  positionnementNonEvalue: "Positionnement non évalué.",
+  positionnementNonEvalue: "Positionnement non évalué. Aucun appui indépendant qualifié.",
   positionnementEvalue: "Positionnement évalué.",
 } as const;

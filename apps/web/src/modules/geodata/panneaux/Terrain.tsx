@@ -9,7 +9,7 @@
  * seulement). Une valeur absente est « non évaluée » ou « indisponible », jamais zéro. L'étiquette d'un jeu (« Données
  * suisses de démonstration », « test seulement »…) est toujours affichée avec lui.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PALETTE_ALTITUDE, PALETTE_PENTE, type ProduitTerrain } from "@parcours/geodata-model";
 import { api, ErreurGeoData, type AltitudeRecue, type JeuTerrainRecu, type ProfilRecu, type SourceTerrainRecue } from "../client";
 import type { AffichageTerrain, EtatTuilesTerrain, OutilCarte } from "../carte/moteur";
@@ -190,13 +190,25 @@ export function useTerrain(lireEmprise: () => Emprise | null) {
       if (courant()) setPoint({ etat: "ok", recu });
     } catch (e) { if (courant()) setPoint({ etat: "erreur", message: message(e) }); }
   };
+  const lectureProfil = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setProfil(null);
+    setSurvol(null);
+    return () => {
+      generation.current.profil += 1;
+      lectureProfil.current?.abort();
+    };
+  }, [versionId, jeu?.empreinte, produit]);
   const tracerProfil = async (ligne: [number, number][]) => {
     const courant = jeton("profil");
+    lectureProfil.current?.abort();
+    const controle = new AbortController();
+    lectureProfil.current = controle;
     setProfil({ etat: "chargement", ligne });
     setSurvol(null);
     const fins = (jeux ?? []).map((j) => j.pas.metres);
     const pas = pasProfil(longueurApprochee(ligne), fins.length ? Math.min(...fins) : null);
-    try { const recu = await api.terrainProfil(ligne, pas, produit); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
+    try { const recu = await api.terrainProfil(ligne, pas, produit, jeu, controle.signal); if (courant()) setProfil({ etat: "ok", recu, ligne }); } catch (e) { if (courant()) setProfil({ etat: "erreur", message: message(e), ligne }); }
   };
   /** Clic ou tracé terminé avec un outil du terrain (moteur). */
   const surTrace = (o: OutilCarte, sommets: readonly [number, number][]) => {

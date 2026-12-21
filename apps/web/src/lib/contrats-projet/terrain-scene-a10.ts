@@ -1,3 +1,4 @@
+import { verifierRecuProfil, versionDuProfil } from "@parcours/geodata-model";
 import { preparerRepereK1, type DemandeRepereA10, type PorteeRepereA10, type RepereA10 } from "./adaptateur-k1-terrain";
 import { lireContratK1, type VersionK1 } from "./contrat-geodata-k1";
 import type { DemandeTuilageK1, HoteTuilageK1 } from "./tuilage-k1";
@@ -59,3 +60,6 @@ export async function preparerTerrainSceneA10(
     && qualification.versionId === terrain.versionId && qualification.empreinteVersion === terrain.empreinteVersion;
   return { etat: "evalue", tuiles: resultat.valeur.tuiles, qualification: qualifiee ? qualification : null, positionnement };
 }
+
+/** Validations pures à fournir au lecteur de rangs de l’hôte, sans client HTTP. */
+export const controleProfilA10 = { verifierRecuProfil, versionDuProfil } as const;

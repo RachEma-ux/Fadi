@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import type { ModeleAtelier } from "@parcours/atelier-model";
 import { etatUi, type EtatUi } from "../etat-ui";
 import { arborescence, infoModele, masquer, materiauxEnUsage, reafficherDernier, reafficherTout, type NoeudArbre } from "../panneaux-modele";
+import type { CommandeK1 } from "../../../../lib/contrats-projet/useTerrainK1";
 import { PanneauRelief } from "../../../../components/terrain-a10/PanneauRelief";
 import type { TerrainSceneA10 } from "../../../../lib/contrats-projet/terrain-scene-a10";
 import { LOCALE } from "../../../../lib/i18n";
@@ -24,7 +25,7 @@ export function masquerSelection(ui: EtatUi): void {
   etatUi.set({ ...r, selection: [], aide: `${n} objet(s) masqué(s) pour vous ; le modèle n'est pas modifié.` });
 }
 
-export function AffichagePanneau({ ui, etat, terrain }: { ui: EtatUi; etat: ModeleAtelier; terrain: TerrainSceneA10 }) {
+export function AffichagePanneau({ ui, etat, terrain, commande }: { ui: EtatUi; etat: ModeleAtelier; terrain: TerrainSceneA10; commande: CommandeK1 | null }) {
   const masquesPresents = ui.masques.filter((id) => etat.objets[id]).length;
   return (
     <div className="affichage-panneau" data-affichage-panneau>
@@ -53,7 +54,7 @@ export function AffichagePanneau({ ui, etat, terrain }: { ui: EtatUi; etat: Mode
         Ombres en 3D
       </label>
       <p className="inspecteur-aide">Ombres d'affichage : lumière de direction fixe, ce n'est pas une étude d'ensoleillement (orientation, date et heure non évaluées).</p>
-      <PanneauRelief terrain={terrain} />
+      <PanneauRelief terrain={terrain} commande={commande} />
     </div>
   );
 }

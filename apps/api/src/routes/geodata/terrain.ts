@@ -11,10 +11,13 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
-import { capacites, erreur, journal } from "../../lib/geodata/acces.js";
+import { capacites, erreur, espacePersonnel, journal, rolesDe } from "../../lib/geodata/acces.js";
+import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
+import { resoudreK1 } from "../../lib/geodata/terrain/raccord-k1.js";
+import { etatsDeVersions } from "./cartes.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import {
-  altitudePoint, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
+  altitudePoint, empreinteAltitude, exigerUsage, metadonnees, plageEmprise, plageVersion, profilTerrain, publierVersion, ServiceRefuse, sourcePubliee, sourceRestituable, sourcesPubliees, statistiquesTerrain, terrainActive,
   tuileCourbesDistante, tuileTerrain, type SourceTerrain, type StyleTuile,
 } from "../../lib/geodata/terrain/services.js";
 import { equidistanceDistante, equidistancesDistantes } from "../../lib/geodata/terrain/fond-mondial.js";
@@ -79,7 +82,7 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
   for (const s of filtrees) {
     const minimale = await equidistanceExigeeVersion(pool as unknown as import("pg").PoolClient, s.id);
     jeux.push({
-      ...metadonnees(s), couverture: couvertures.get(s.id) ?? null, droits: s.droits, plageAltitude: await plage(s),
+      ...metadonnees(s), empreinte: await empreinteAltitude(pool, s), couverture: couvertures.get(s.id) ?? null, droits: s.droits, plageAltitude: await plage(s),
       courbes: { equidistanceMinimale: minimale, calculees: s.distant ? equidistancesDistantes(minimale) : (calculees.get(s.id) ?? []) },
       // Fond mondial lu à la demande (TER-09) : zooms minimaux d'affichage, couverture déclarée (lacunes possibles).
       fondMondial: s.distant ? { zoomMinimal: zoomMinimalTuiles(s.distant), zoomMinimalCourbes: LIMITES_FOND_MONDIAL.zoomMinCourbes, couverture: "declaree" as const } : null,
@@ -87,6 +90,32 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
   }
   res.setHeader("Cache-Control", "private, no-store");
   res.json({ jeux });
+}));
+
+/** Émission et réouverture suivent la même vérification. Le contexte ne confère aucun accès. */
+terrainRouter.post("/terrain/k1", service(async (req,res) => {
+  res.setHeader("Cache-Control","private, no-store");
+  const compte = req.user!.id;
+  const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,async site => {
+    if (!site.sources.length) return;
+    const ids = [...new Set(site.sources.map(s => s.versionId))];
+    const etats = await etatsDeVersions((await espacePersonnel(compte)).id,ids);
+    const caps = capacitesPrixDe(await rolesDe(compte));
+    const { rows } = await pool.query<{ id: string; source_id: string; empreinte: string; prix: boolean }>(
+      `SELECT v.id, v.source_id, v.empreinte,
+        EXISTS (SELECT 1 FROM geodata_prix_sources p WHERE p.fiche_geodata=s.cle) AS prix
+       FROM geodata_versions v JOIN geodata_sources s ON s.id=v.source_id
+       WHERE v.id=ANY($1::text[]) AND v.espace_id IS NULL AND v.etat='publiee'
+         AND v.droits->>'consultation'='autorise' AND v.droits->>'partage'='autorise'
+         AND v.droits->>'export'='autorise'`,[ids]);
+    if (!site.sources.every(s => etats.get(s.versionId)?.etat === "publiee" &&
+      rows.some(v => v.id === s.versionId && v.empreinte === s.empreinteVersion &&
+        (s.sourceId === null || s.sourceId === v.source_id) &&
+        ((!v.prix && s.rubrique !== "prix") || caps.has("prix-exporter"))))) {
+      throw new ServiceRefuse(403,"k1_indisponible","Une version du site n’est plus transmissible.");
+    }
+  });
+  res.json(sortie);
 }));
 
 /**

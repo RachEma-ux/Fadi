@@ -41,7 +41,7 @@ const source = (versionId, titre, pas) => ({
   date: "2026-01-15", publieeLe: "2026-11-01T09:00:00.000Z", attribution: "Fixture de test Fadi", licence: { nom: "Fixture de test", url: null },
 });
 const JEU_A = { ...source("ter-test-a", "Jeu synthétique A", 0.5), couverture: { type: "MultiPolygon", coordinates: COUV }, droits: { consultation: "autorise", calcul: "autorise", tuiles: "autorise", export: "autorise" }, plageAltitude: [480, 620], courbes: { equidistanceMinimale: 0.25, calculees: [0.25] } };
-const JEU_B = { ...source("ter-test-b", "Jeu synthétique B", 2), couverture: { type: "MultiPolygon", coordinates: [[[[7.01, 46.99], [7.03, 46.99], [7.03, 47.01], [7.01, 47.01], [7.01, 46.99]]]] }, droits: JEU_A.droits, plageAltitude: [590, 700], courbes: { equidistanceMinimale: 1, calculees: [1] } };
+const JEU_B = { acces: "local", empreinte: "b".repeat(64), ...source("ter-test-b", "Jeu synthétique B", 2), couverture: { type: "MultiPolygon", coordinates: [[[[7.01, 46.99], [7.03, 46.99], [7.03, 47.01], [7.01, 47.01], [7.01, 46.99]]]] }, droits: JEU_A.droits, plageAltitude: [590, 700], courbes: { equidistanceMinimale: 1, calculees: [1] } };
 
 /** PNG 1 × 1 opaque (tuile d'image valide). */
 function png1x1() {
@@ -94,6 +94,13 @@ async function intercepter(ctx) {
       return json({ disponible: true, lon, lat, altitude: 512.3456, echantillonnage: "bilineaire", source: source("ter-test-a", "Jeu synthétique A", 0.5) });
     }
     if (p === "/profil") {
+      const demande = req.postDataJSON();
+      if (demande.versionId === JEU_B.versionId) {
+        const point = { lon: 7.02, lat: 47, source: JEU_B.versionId, interpolee: false };
+        const points = [{ ...point, chainage: 0, altitude: 0 }, { ...point, lon: 7.021, chainage: 100, altitude: 1 }];
+        return json({ points, transitions: [], lacunes: [], sources: [JEU_B], referencesEcartees: [],
+          recu: { versionId: JEU_B.versionId, empreinte: JEU_B.empreinte, droits: JEU_B.droits, echantillons: points } });
+      }
       const pts = [];
       for (let i = 0; i <= 40; i++) pts.push({ chainage: i * 25, lon: 7 + i * 0.0003, lat: 47, altitude: i >= 18 && i <= 22 ? null : 500 + i * 2, source: i >= 18 && i <= 22 ? null : i < 18 ? "ter-test-a" : "ter-test-b", interpolee: i > 30 });
       return json({ points: pts, transitions: [{ chainage: 450, de: "ter-test-a", vers: null }, { chainage: 575, de: null, vers: "ter-test-b" }], lacunes: [{ debut: 450, fin: 550 }], sources: [source("ter-test-a", "Jeu synthétique A", 0.5), source("ter-test-b", "Jeu synthétique B", 2)], referencesEcartees: [], chainage: "mètres, projection transverse de Mercator locale (WGS 84) centrée sur le premier sommet" });
@@ -223,6 +230,20 @@ check("profil : lacune grisée (jamais comblée), raccords entre jeux, segment i
 check("profil : lacunes listées et raccords nommés", /450 m – 550 m/.test(await page.locator("[data-gd-profil-lacunes]").textContent()) && /Jeu synthétique A/.test(await page.locator("[data-gd-profil-raccords]").textContent()));
 check("G09 : bilan d'échantillonnage distinct de la précision du profil", (await page.locator("[data-gd-profil-natifs]").textContent()) === "26" && (await page.locator("[data-gd-profil-interpoles]").textContent()) === "10" && (await page.locator("[data-gd-profil-sans-altitude]").textContent()) === "5");
 await page.screenshot({ path: join(OUT, "03-profil.png") });
+// La version locale impose le couple choisi. Changer de version retire immédiatement le profil.
+await page.locator("[data-gd-terrain-jeu='ter-test-b'] input").check();
+await page.locator("[data-gd-terrain-profil]").waitFor({ state: "detached" });
+await page.evaluate(() => document.activeElement?.blur());
+if ((await page.locator("[data-gd-terrain-outil='profil']").getAttribute("aria-pressed")) !== "true")
+  await page.keyboard.press("Alt+u");
+const appelLocal = page.waitForRequest(r => r.url().endsWith("/terrain/profil"));
+await page.mouse.click(canevas.x + 400, canevas.y + 300);
+await page.mouse.dblclick(canevas.x + 700, canevas.y + 400);
+const local = (await appelLocal).postDataJSON();
+check("Profil local lié à sa version et son empreinte", local.versionId === JEU_B.versionId && local.empreinte === JEU_B.empreinte && !("projectId" in local));
+await page.locator("[data-gd-terrain-profil]").waitFor();
+await page.locator("[data-gd-terrain-jeu='ter-test-a'] input").check();
+await page.locator("[data-gd-terrain-profil]").waitFor({ state: "detached" });
 
 // ——— Point hors couverture : jamais chiffré ———
 await page.evaluate(() => document.activeElement?.blur());

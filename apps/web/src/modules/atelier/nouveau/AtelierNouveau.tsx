@@ -8,8 +8,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { CLASSES, commandesColler, copierSelection, ensemblesPartages, lirePressePapiers, ErreurCommande, exporterBibliotheque, niveauxOrdonnes, type Commande, type ModeleAtelier, type OccurrenceQuelconque, LIBELLES_ONTOLOGIE, ontologiesActives } from "@parcours/atelier-model";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import { terrainSceneSansRecu, type TerrainSceneA10 } from "../../../lib/contrats-projet/terrain-scene-a10";
-import { api, ApiError } from "../../../lib/api";
+import { useTerrainK1 } from "../../../lib/contrats-projet/useTerrainK1";
+import { api, apiRequest, ApiError } from "../../../lib/api";
 import { useOnline, useReachable } from "../../../components/SyncIndicator";
 import { exporter, type TypeExport } from "./exports";
 import { MenuImport, RapportEchangeDialogue, exporterMaquetteIfc, type RapportAffiche } from "./panneaux/Echanges";
@@ -54,8 +54,6 @@ const Planche = lazy(() => import("./planche/Planche").then((m) => ({ default: m
 export interface PropsAtelierNouveau {
   projectId: string;
   readOnly: boolean;
-  /** Terrain qualifié pour le site et la révision affichés par cet hôte. */
-  terrainA10?: TerrainSceneA10;
   /** Référence protégée de l'exemple : la première modification validée ouvre une copie de travail et s'y enregistre. */
   protectedReference?: boolean;
   /** Code du projet (noms des fichiers exportés). */
@@ -82,7 +80,13 @@ function champSaisie(t: EventTarget | null): boolean {
 
 const CLE_PRESSE_PAPIERS = "fadi-atelier-presse-papiers";
 
-export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false, terrainA10 }: PropsAtelierNouveau) {
+function relireTerrainK1(demande: unknown, signal: AbortSignal) {
+  return apiRequest<unknown>("/geodata/api/terrain/k1", {
+    method: "POST", signal, cache: "no-store", body: JSON.stringify(demande),
+  });
+}
+
+export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedReference = false, code = "", nomProjet = "", harmonie = false }: PropsAtelierNouveau) {
   const online = useOnline();
   const reachable = useReachable();
   const navigate = useNavigate();
@@ -109,7 +113,10 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
     return { source: { flux: "atelier" as const, projet: projectId, modele: courant.nativeId, revision: courant.revisionServeur }, etat: courant.etat };
   };
   const etat = consultation?.etat ?? inst.etat;
-  const terrainScene = (consultation ? undefined : terrainA10) ?? terrainSceneSansRecu(!!(etat.site.parcelle || etat.site.emprise));
+  const revisionK1 = useMemo(() => ({ projectId, modele: inst.etat, revision: inst.revisionServeur }),
+    [projectId, inst.etat, inst.revisionServeur]);
+  const { scene: terrainScene, commande: commandeK1 } = useTerrainK1(revisionK1,
+    !!(etat.site.parcelle || etat.site.emprise), !consultation && !inst.horsLigne && online && reachable, relireTerrainK1);
   // Filtres d'affichage locaux (D-066) : le plan et la vue 3D ne voient que les objets affichés ; le modèle est intact.
   const etatAffiche = useMemo((): ModeleAtelier => {
     const f = ui.filtres;
@@ -869,7 +876,7 @@ export function AtelierNouveau({ projectId, readOnly: readOnlyProjet, protectedR
           )}
           {ui.panneauFlottant === "affichage" && (
             <CadrePanneau id="affichage" titre={msg("panneau.affichage")}>
-              <AffichagePanneau ui={ui} etat={etat} terrain={terrainScene} />
+              <AffichagePanneau ui={ui} etat={etat} terrain={terrainScene} commande={commandeK1} />
             </CadrePanneau>
           )}
           {ui.panneauFlottant === "materiaux" && (

@@ -4,6 +4,7 @@
  * valeur avec sa provenance, ou « non évaluée » avec son motif — jamais zéro. La référence du site (renvoi aux versions
  * lues, aucune valeur) se copie pour être transmise.
  */
+import { TransmissionK1 } from "./TransmissionK1";
 import { useState, type ReactNode } from "react";
 import { formatNombre, libelleAbsence, libelleNonEvalue, type LectureSite, type Provenance, type Rubrique } from "@parcours/geodata-model";
 
@@ -50,6 +51,7 @@ function RubriqueSite<T>({ id, titre, r, rendu }: { id: string; titre: string; r
 }
 
 export function VoletSite(p: {
+  capacites: readonly string[];
   site: EtatSite | null; rayonM: number;
   onLire(lieu: { lon: number; lat: number; libelle: string }): void;
   /** Copie la référence du site ; rend le message à annoncer. */
@@ -106,6 +108,7 @@ export function VoletSite(p: {
           </div>
           {copie && <p role="status" className="gd-discret" data-gd-site-copie>{copie}</p>}
           <p className="gd-discret">La référence renvoie aux versions lues (identifiant, empreinte, source) : elle ne contient aucune valeur et n'expire pas.</p>
+          <TransmissionK1 lecture={s.lecture} capacites={p.capacites} />
         </>
       )}
       <form className="gd-formulaire" data-gd-site-coordonnees onSubmit={(e) => {
