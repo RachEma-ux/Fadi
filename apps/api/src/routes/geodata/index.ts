@@ -27,6 +27,9 @@ import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { fondsRelaisRouter } from "./fonds-relais.js";
+import { db } from "../../db/client.js";
+import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
+import { fondsServeur } from "../../lib/fournisseurs-carte/fonds.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { gardeSitesPrives, sitesRouter } from "./sites.js";
@@ -54,7 +57,11 @@ geodataRouter.get("/espace", async (req, res) => {
   res.json({
     espace: { id: espace.id, type: espace.type, creeLe: espace.cree_le },
     roles, capacites: [...capacitesDe(roles)].sort(),
-    fonds: fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+    fonds: [
+      ...fondsConfigures().map((f) => ({ id: f.id, libelle: f.libelle, type: f.type, tuiles: f.tuiles ?? null, attribution: f.attribution, export: f.export, zoomMax: f.zoomMax ?? null })),
+      // T11-4 : fonds des fournisseurs administrés (`serveur:*`) ; relais absents tant qu'un site privé est actif.
+      ...(await fondsServeur(db, { relaisPermis: sortieRefusee("fond-relais") === null })),
+    ],
     geocodage: { externe: false, message: "Recherche locale des unités et coordonnées « lon … lat … » ; aucun géocodeur externe n'est configuré." },
   });
 });

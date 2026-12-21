@@ -1,0 +1,66 @@
+/**
+ * Fonds de carte fournis par la plateforme (T11-4), rendus par `GET /geodata/api/espace` sous l'identifiant
+ * `serveur:<fournisseur>:<style>` :
+ *
+ * - `relais` (conditions qui l'autorisent, jamais MapTiler) : adresse de tuiles de Fadi (`/geodata/api/fonds-relais/…`),
+ *   aucune clé au navigateur. Absent tant qu'un site privé est actif (sortie gardée `fond-relais`).
+ * - `cle-derivee` : modèle du fournisseur avec la clé restreinte posée par l'admin (jamais une clé principale).
+ *
+ * Un fournisseur inactif, ou dont la clé requise est absente ou illisible, ne donne aucun fond (jamais un fond présenté
+ * comme fonctionnel à tort). Export : seulement si ses conditions déclarées l'autorisent.
+ */
+import { PREFIXE_FOND_SERVEUR } from "@parcours/geodata-model";
+import { lireFournisseurCarte, lireFournisseursCarte, ouvrirSecret, type Ex } from "./depot.js";
+import { cleRequise, type LigneFournisseur, type StyleCarte } from "./modele.js";
+
+export interface FondServeur {
+  readonly id: string;
+  readonly libelle: string;
+  readonly type: "raster";
+  readonly tuiles: string[];
+  readonly attribution: string;
+  readonly export: boolean;
+  readonly zoomMax: number | null;
+}
+
+const RELAIS = "/geodata/api/fonds-relais";
+const libelle = (l: LigneFournisseur, s: StyleCarte) => (l.styles.length > 1 ? `${l.nom} — ${s.libelle}` : l.nom);
+export const idFondServeur = (fournisseur: string, style: string) => `${PREFIXE_FOND_SERVEUR}${fournisseur}:${style}`;
+const relaye = (l: LigneFournisseur) => l.mode === "relais" && l.conditions.relaisAutorise && l.type !== "maptiler";
+
+export async function fondsServeur(ex: Ex, opts: { relaisPermis: boolean }): Promise<FondServeur[]> {
+  const fonds: FondServeur[] = [];
+  for (const { ligne: l, secrets } of await lireFournisseursCarte(ex)) {
+    if (!l.actif) continue;
+    const requise = cleRequise(l.styles);
+    if (requise && !secrets.some((s) => s.nature === "cle-api")) continue;
+    if (relaye(l)) {
+      if (!opts.relaisPermis) continue;
+      for (const s of l.styles) {
+        fonds.push({ id: idFondServeur(l.id, s.id), libelle: libelle(l, s), type: "raster", tuiles: [`${RELAIS}/${l.id}/${s.id}/{z}/{x}/{y}`], attribution: l.attribution, export: l.conditions.exportAutorise, zoomMax: l.zoomMax });
+      }
+      continue;
+    }
+    if (l.mode !== "cle-derivee") continue;
+    let cle = "";
+    if (requise) {
+      try { cle = (await ouvrirSecret(ex, l.id, "cle-api")) ?? ""; } catch { cle = ""; }
+      if (!cle) continue;
+    }
+    for (const s of l.styles) {
+      fonds.push({ id: idFondServeur(l.id, s.id), libelle: libelle(l, s), type: "raster", tuiles: [s.modele.replaceAll("{cle}", encodeURIComponent(cle))], attribution: l.attribution, export: l.conditions.exportAutorise, zoomMax: l.zoomMax });
+    }
+  }
+  return fonds;
+}
+
+/** Fond `serveur:*` d'une composition, pour l'export : libellé, attribution et droit d'export, sans ouvrir de clé. */
+export async function fondServeurPourExport(ex: Ex, id: string): Promise<{ libelle: string; attribution: string; export: boolean } | null> {
+  if (!id.startsWith(PREFIXE_FOND_SERVEUR)) return null;
+  const [fournisseur, style] = id.slice(PREFIXE_FOND_SERVEUR.length).split(":");
+  if (!fournisseur || !style) return null;
+  const f = await lireFournisseurCarte(ex, fournisseur);
+  const s = f?.ligne.styles.find((x) => x.id === style);
+  if (!f || !f.ligne.actif || !s) return null;
+  return { libelle: libelle(f.ligne, s), attribution: f.ligne.attribution, export: f.ligne.conditions.exportAutorise };
+}
