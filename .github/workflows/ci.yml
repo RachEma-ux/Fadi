@@ -1503,6 +1503,14 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-escaliers-v2-carte.mjs 2>&1 | tee -a e2e.log
+      # Banc F07.4 : sous-recette planche-escaliers-f074 rejouée seule sur une fixture synthétique (RDC, R+1, dalle,
+      # tracé de Bézier) servie par la vraie API. Les sous-recettes v2-etude et v2-raccord n'ont pas d'exécutable propre :
+      # elles sont jouées par planche-escalier.mjs (étape ci-dessus). E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Banc F07.4 — formes natives palier, U, balancé, hélicoïdal, courbe sur tracé et L avec réédition et trémie, Undo (apps/web/e2e/recette-f074-banc.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/recette-f074-banc.mjs 2>&1 | tee -a e2e.log
       - name: Recette cas 4 C3.2 et C3.3 — fusionner un levé (Maj+T, Y), parcelle, limite et insertion géoréférencée (Maj+K, B, U), 1 280 px et 390 px (apps/web/e2e/planche-c3-site.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

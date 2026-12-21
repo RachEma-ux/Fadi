@@ -43,6 +43,22 @@ export async function verifierEtudeEscalierV2({ page }) {
     }
   };
 
+  // Depuis c17e4726, le dialogue de pose ne reprend que ce que la carte déclare : un nombre
+  // non déclaré s'affiche vide et un choix reste « Non renseigné ». La recette déclare donc
+  // elle-même les valeurs qu'elle préremplissait par défaut (niveaux finis dans l'ordre, pied
+  // à l'origine, orientation nulle, marche de 10 cm, rayon de 1,5 m, bois, intérieur, gauche).
+  const declarerDialogue = async () => {
+    const champ = (id) => dialogue.locator(`[data-saisie-champ="${id}"]`);
+    await champ("depart").selectOption({ index: 1 });
+    await champ("arrivee").selectOption({ index: 2 });
+    for (const [id, valeur] of Object.entries({ piedX: "0", piedY: "0", orientation: "0", epaisseur: "0,10", rayon: "1,5" })) {
+      if (await champ(id).inputValue() === "") await champ(id).fill(valeur);
+    }
+    for (const [id, valeur] of Object.entries({ materiau: "bois", contexte: "interieur", sens: "gauche" })) {
+      if (await champ(id).inputValue() === "") await champ(id).selectOption(valeur);
+    }
+  };
+
   const etat = () => page.evaluate(() => {
     const h = window.fadiPlanche, m = h.modele();
     return {
@@ -68,6 +84,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   assert.deepEqual(await etat(), avant);
 
   await demanderCourbe();
+  await declarerDialogue();
   await dialogue.locator('[data-saisie-champ="largeur"]').fill("1,05");
   await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
@@ -117,6 +134,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   // Un tronçon reste facultatif. Un retrait qui ne peut pas porter le pied ne crée même pas l'escalier.
   const demanderGarde = async (retrait) => {
     await demanderCourbe();
+    await declarerDialogue();
     const rive = dialogue.locator('[data-saisie-champ="gardeRive"]');
     assert.equal(await rive.inputValue(), "aucune");
     await rive.selectOption("principale-g");
