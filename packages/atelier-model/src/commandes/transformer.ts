@@ -17,6 +17,7 @@ import type { Contour, ModeleAtelier, Occurrence, OccurrenceQuelconque, Referenc
 import { niveauxOrdonnes, ouverturesDuMur, referencesVers } from "../modele.js";
 import { estOuverture } from "../ontologie.js";
 import { empreinteDe } from "../documents/empreinte.js";
+import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { pt, TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { ErreurCommande, effetsVides, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
 
@@ -530,15 +531,35 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
     effets.crees.push(id);
     if (o.niveauId) effets.niveauxTouches.push(o.niveauId);
   }
+  // Noyaux d'ascenseur (LOD-6) : une copie au plus par noyau source, seulement d'un noyau évalué, et gardée seulement
+  // si elle est elle-même évaluée sur l'état copié ; sinon aucune copie (jamais de noyau non attestable).
+  const noyauxVus = new Set<string>();
   for (const o of selection) {
-    if (o.classe !== "noyau:ascenseur") continue;
+    if (o.classe !== "noyau:ascenseur" || noyauxVus.has(o.id)) continue;
+    noyauxVus.add(o.id);
+    if (!lireNoyauAscenseur(etat, o as Occurrence<"noyau:ascenseur">).evalue) continue;
     const copie = copieNoyau(etat, o as Occurrence<"noyau:ascenseur">, objets, nouveauxIds, ctx);
-    if (!copie) continue;
+    if (!copie || !lireNoyauAscenseur({ ...etat, objets: { ...objets, [copie.id]: copie } }, copie).evalue) continue;
     objets[copie.id] = copie;
     effets.crees.push(copie.id);
     if (copie.niveauId) effets.niveauxTouches.push(copie.niveauId);
   }
   return { etat: { ...etat, objets }, effets };
+}
+
+/**
+ * Après un changement de niveau des copies (niveau cible, réseau sur les niveaux, niveau dupliqué) : un noyau
+ * d'ascenseur créé qui n'est plus évalué sur l'état final est retiré (LOD-6, jamais de noyau non attestable).
+ */
+function sansNoyauxNonAttestables(r: ResultatCommande): ResultatCommande {
+  const retires = r.effets.crees.filter((id) => {
+    const o = r.etat.objets[id];
+    return o?.classe === "noyau:ascenseur" && !lireNoyauAscenseur(r.etat, o as Occurrence<"noyau:ascenseur">).evalue;
+  });
+  if (!retires.length) return r;
+  const objets = { ...r.etat.objets };
+  for (const id of retires) delete objets[id];
+  return { ...r, etat: { ...r.etat, objets }, effets: { ...r.effets, crees: r.effets.crees.filter((id) => !retires.includes(id)) } };
 }
 
 /**
@@ -597,7 +618,7 @@ function etagerCopies(r: ResultatCommande, k: number): ResultatCommande {
     if ((o.classe === "mur" || o.classe === "espace") && o.params.niveauHautId) objets[id] = { ...o, niveauId, params: { ...o.params, niveauHautId: monte(o.params.niveauHautId, `${id} (niveau haut)`) } } as OccurrenceQuelconque;
     else objets[id] = { ...o, niveauId } as OccurrenceQuelconque;
   }
-  return { etat: { ...etat, objets }, effets: { ...r.effets, niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches])] } };
+  return sansNoyauxNonAttestables({ etat: { ...etat, objets }, effets: { ...r.effets, niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches])] } });
 }
 
 /**
@@ -633,7 +654,7 @@ function versNiveau(r: ResultatCommande, ids: readonly string[], niveauCible: st
   }
   const effets = { ...r.effets, modifies: [...r.effets.modifies], niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches, niveauCible])] };
   for (const id of changes) if (!effets.crees.includes(id) && !effets.modifies.includes(id)) effets.modifies.push(id);
-  return { ...r, etat: { ...etat, objets }, effets };
+  return sansNoyauxNonAttestables({ ...r, etat: { ...etat, objets }, effets });
 }
 
 export const reducteursTransformer = {
@@ -1633,7 +1654,7 @@ export function dupliquerNiveau(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
     objets[id] = copie;
   }
   const effets = fusionnerEffets(r1.effets, r2.effets);
-  return { etat: { ...r2.etat, objets }, effets: { ...effets, niveauxTouches: [...new Set([...effets.niveauxTouches, nouveau])] } };
+  return sansNoyauxNonAttestables({ etat: { ...r2.etat, objets }, effets: { ...effets, niveauxTouches: [...new Set([...effets.niveauxTouches, nouveau])] } });
 }
 
 

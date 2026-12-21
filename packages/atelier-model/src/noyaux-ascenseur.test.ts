@@ -113,6 +113,33 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     expect(objetsDeClasse(lot(ambigu, "ambigu", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout }).etat, "noyau:ascenseur")).toHaveLength(1);
   });
 
+  it("jamais de noyau copié non attestable : niveau cible, sélection répétée, niveau dupliqué (revue de B sur #847)", () => {
+    const { etat, params } = exemple();
+    const ajoute = enregistrer(etat, params).etat;
+    const source = noyau(ajoute);
+    const tout = [source.id, "gaine", "mur", "dalle"];
+    // Copie vers un autre niveau : gaine et dalle sur le même niveau, traversée incohérente, donc pas de copie du noyau.
+    const cible = lot(ajoute, "copie-n1", { type: "transformer.copier", params: { dx: 20, dy: 0, niveauCible: "n1" }, cibles: tout });
+    expect(objetsDeClasse(cible.etat, "noyau:ascenseur")).toEqual([source]);
+    expect(cible.effets.crees).toHaveLength(3);
+    for (const id of cible.effets.crees) expect(cible.etat.objets[id]).toBeDefined();
+    expect(lot(cible.etat, "annuler-n1", cible.inverse).etat).toEqual(ajoute);
+    // Le même noyau sélectionné deux fois : une seule copie, évaluée.
+    const double = lot(ajoute, "copie-double", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: [source.id, ...tout] });
+    const noyaux = objetsDeClasse(double.etat, "noyau:ascenseur");
+    expect(noyaux).toHaveLength(2);
+    for (const n of noyaux) expect(lireNoyauAscenseur(double.etat, n).evalue).toBe(true);
+    // Source non évaluée (mur éloigné de la gaine) : ni la copie ni le niveau dupliqué ne créent de noyau.
+    const deplace = lot(ajoute, "eloigner", { type: "objet.modifier", params: { id: "mur", params: { a: pt(100, 100), b: pt(104, 100) } } }).etat;
+    expect(lireNoyauAscenseur(deplace, source).evalue).toBe(false);
+    expect(objetsDeClasse(lot(deplace, "copie-non-evalue", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout }).etat, "noyau:ascenseur")).toHaveLength(1);
+    const duplique = lot(deplace, "dupliquer", { type: "niveau.dupliquer", params: { source: "n0", id: "n9", nom: "Niveau copié", elevation: 20 } });
+    expect(objetsDeClasse(duplique.etat, "noyau:ascenseur")).toEqual([noyau(deplace)]);
+    expect(Object.values(duplique.etat.objets).filter((o) => o.niveauId === "n9").length).toBeGreaterThan(0);
+    // Niveau dupliqué depuis une source évaluée : les dalles traversées ne suivent pas, donc pas de noyau non plus.
+    expect(objetsDeClasse(lot(ajoute, "dupliquer-evalue", { type: "niveau.dupliquer", params: { source: "n0", id: "n9", nom: "Niveau copié", elevation: 20 } }).etat, "noyau:ascenseur")).toEqual([source]);
+  });
+
   it("un mur hors de la gaine laisse le noyau non évalué, comme dans l’inspecteur (P2 de Dot sur #817)", () => {
     const { etat, params } = exemple();
     const loin = lot(etat, "mur-loin", { type: "mur.tracer", params: { id: "loin", niveauId: "n0", a: pt(100, 100), b: pt(104, 100), epaisseur: m(.2), hauteur: m(3) } }).etat;
