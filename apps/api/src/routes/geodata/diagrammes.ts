@@ -147,7 +147,7 @@ async function verifierFeuille(db:Executeur,p:Portee,zone:Awaited<ReturnType<typ
 }
 
 class PreuveInvalide extends Error {
-  constructor(readonly motif:"preuve_alteree"|"preuve_perimee") { super(motif); }
+  constructor(readonly motif:"preuve_alteree") { super(motif); }
 }
 
 // L02 relit le calcul immuable dans la portée de l'auteur, sans le recalculer.
@@ -163,12 +163,15 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
       !d.sources.every(s=>s.analytique) || d.demande.zone.zoneId!==zone.zoneId ||
       d.presentation.carte.couches.some(c=>!c.visible || c.filtre || c.opacite<=0))
     throw new PreuveInvalide("preuve_alteree");
-  if (d.demande.zone.revision!==zone.revision) throw new PreuveInvalide("preuve_perimee");
+  // Dérive de la zone ou de la composition : même réponse que la réouverture (409 actualisation_requise) ;
+  // 422 preuve_alteree reste réservé à une preuve réellement altérée.
+  if (d.demande.zone.revision!==zone.revision) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
   const origine=d.demande.composition;
   const {rows:[carte]}=await db.query(`SELECT revision FROM geodata_cartes
     WHERE id=$1 AND espace_id=$2 AND proprietaire_id=$3 AND etat='active' FOR SHARE`,
     [origine.carteId,p.espaceId,p.auteur]);
-  if (!carte || carte.revision!==origine.revision) throw new PreuveInvalide("preuve_perimee");
+  exiger(carte);
+  if (carte.revision!==origine.revision) throw new Refus({ code:"actualisation_requise", revisionZone:zone.revision });
   try {
     const {reference,resultat}=await decouperGDE(db,{
       espaceId:p.espaceId,cloisonId:p.auteur,
@@ -204,10 +207,9 @@ async function precedent(db:Executeur,p:Portee,id:string){
   return {zoneId:r.zoneId,revision:r.revision,etat:r.etat,analytique:def.resultats.length>0};
 }
 
-const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
 /** Exporté pour GDE-L05 : l'export relit la révision par le même chemin que la réouverture. */
 export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
-  const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces,feuille FROM geodata_diagrammes
+  const { rows: [r] } = await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition,traces,feuille FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
   exiger(r);
@@ -299,7 +301,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
   } catch(e) {
     if (e instanceof z.ZodError) return erreur(res,400,"invalid_input","Diagramme invalide.");
     if(e instanceof PreuveInvalide) return erreur(res,422,"resultat_indisponible",
-      e.motif==="preuve_perimee"?"Preuve de calcul périmée.":"Preuve de calcul altérée ou incohérente.",{motif:e.motif});
+      "Preuve de calcul altérée ou incohérente.",{motif:e.motif});
     if (e instanceof FeuilleIndisponible) return erreur(res,422,"feuille_indisponible",e.message,{motif:e.motif});
     if (!(e instanceof Refus)) throw e;
     const m=e.motif;
