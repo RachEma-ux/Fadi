@@ -1,5 +1,5 @@
 /**
- * GDE-L05 · Exports d'une révision enregistrée de diagramme (SVG multicouche, PDF, DXF) sous verdict serveur.
+ * GDE-L05 et L11 · Exports d'une révision enregistrée (SVG, PDF, DXF, GLB) sous verdict serveur.
  *
  * La révision est relue par le même chemin que la réouverture (`charger` : droits de consultation, versions,
  * empreinte) ; une révision périmée est « indisponible », jamais exportée. Puis chaque calque visible (ou le seul
@@ -18,12 +18,17 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import {
   classer, composerPlanDiagramme, COULEUR_ABSENTE, couleurCategorie, encoderExportDiagramme, FORMATS_EXPORT_DIAGRAMME, legende,
-  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme, type GeometrieExport,
+  lireDroits, projectionDiagramme, verifierUsage, type CalqueExport, type Composition, type DemandePlanDiagramme, type FormatExportDiagramme,
+  type GeometrieExport, type LectureAxonometrie,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
+import { exporterGlbDiagramme, preparerSceneGlb, SurfaceGlbInrepresentable, type SourceGlbDiagramme } from "../../lib/geodata/glb-diagramme.js";
+import { lireGeometriesQualifiees, MOTIFS_GEOMETRIE } from "../../lib/geodata/lecture-axonometrie.js";
 import { categoriesDeCouche } from "./consultation.js";
-import { charger, FeuilleIndisponible, Refus, transactionDiagramme, type Portee } from "./diagrammes.js";
+import {
+  charger, chargerAvecContexte, FeuilleIndisponible, MESSAGE_PREUVE_ALTEREE, PreuveInvalide, Refus, transactionDiagramme, type Portee,
+} from "./diagrammes.js";
 
 export const exportsDiagrammeRouter = Router();
 
@@ -31,7 +36,11 @@ const DUREE_MS = 30 * 24 * 3_600_000;
 /** Borne des objets lus par calque dans le cadre ; au-delà, refus motivé (aucun objet omis en silence). */
 export const OBJETS_MAX_EXPORT = 5000;
 const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
-const demande = z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional() });
+const demande = z.discriminatedUnion("format", [
+  z.strictObject({ format: z.enum(FORMATS_EXPORT_DIAGRAMME), calque: identifiant.nullable().optional() }),
+  z.strictObject({ format: z.literal("glb"), espacementM: z.number().nonnegative() }),
+]);
+type DemandeExport = z.infer<typeof demande>;
 
 /** Entrées de légende par calque catégorisé dans le cartouche. */
 const LEGENDE_MAX = 12;
@@ -40,25 +49,51 @@ export const MOTIFS_EXPORT = {
   volume: `Trop d'objets dans le cadre pour un export vectoriel (plus de ${OBJETS_MAX_EXPORT}).`,
   feuille: "Cette mise en page ne peut pas être exportée. L’export ne reproduit pas l’orientation, la légende et les courbes du terrain.",
   dessin: "Le dessin de ce diagramme ne peut pas être exporté (zone ou volume hors des bornes de l'export).",
+  geometrie: MOTIFS_GEOMETRIE.preuve,
+  precisionGlb: "Certaines faces ne peuvent pas être représentées à la précision du format GLB.",
 } as const;
 
 interface RefusCalque { coucheId: string | null; titre: string; motif: string }
 type Verdict =
   | { etat: "indisponible" }
+  | { etat: "preuve_alteree" }
   | { etat: "calque-inconnu" }
   | { etat: "refuse"; refus: RefusCalque[]; attributions: string[] }
   | { etat: "autorise"; octets: Uint8Array; mediaType: string; extension: string; empreinte: string; attributions: string[];
       sources: { coucheId: string; titre: string; licence: string; attribution: string }[]; nom: string };
 
 /** Entrées lues d'un export autorisé à ce stade (droits vérifiés, objets lus), à composer hors transaction. */
-interface Entrees { etat: "entrees"; demande: DemandePlanDiagramme; calques: CalqueExport[]; attributions: string[]; nom: string }
-type Lecture = Exclude<Verdict, { etat: "autorise" }> | Entrees;
+interface Entrees { etat: "entrees"; format: FormatExportDiagramme; demande: DemandePlanDiagramme; calques: CalqueExport[]; attributions: string[]; nom: string }
+interface EntreesGlb {
+  etat: "entrees-glb"; lecture: LectureAxonometrie; sources: readonly SourceGlbDiagramme[];
+  espacementM: number; attributions: string[]; nom: string;
+}
+type Lecture = Exclude<Verdict, { etat: "autorise" }> | Entrees | EntreesGlb;
 
 /** Composition du plan et encodage du fichier, hors transaction (aucun verrou tenu pendant le calcul). */
-function composer(e: Entrees, format: FormatExportDiagramme): Verdict {
+function composer(e: Lecture): Verdict {
+  if (e.etat === "entrees-glb") {
+    const refuser = (motif: string): Verdict =>
+      ({ etat: "refuse", refus: [{ coucheId: null, titre: e.nom, motif }], attributions: e.attributions });
+    const scene = preparerSceneGlb(e.lecture, e.sources, e.espacementM);
+    if (!scene) return refuser(MOTIFS_EXPORT.geometrie);
+    try {
+      const octets = exporterGlbDiagramme(scene);
+      return {
+        etat: "autorise", octets, mediaType: "model/gltf-binary", extension: "glb",
+        empreinte: createHash("sha256").update(octets).digest("hex"), attributions: e.attributions, nom: e.nom,
+        sources: scene.calques.map(c => ({ coucheId: c.source.coucheId, titre: c.titreCalque, licence: c.licence, attribution: c.attribution })),
+      };
+    } catch (incident) {
+      if (incident instanceof SurfaceGlbInrepresentable) return refuser(MOTIFS_EXPORT.precisionGlb);
+      if (incident instanceof RangeError) return refuser(MOTIFS_GEOMETRIE.triangulation);
+      throw incident;
+    }
+  }
+  if (e.etat !== "entrees") return e;
   const plan = composerPlanDiagramme(e.demande);
   if (!plan.ok) return { etat: "refuse", refus: [{ coucheId: e.demande.calqueSeul, titre: e.nom, motif: MOTIFS_EXPORT.dessin }], attributions: e.attributions };
-  const fichier = encoderExportDiagramme(plan.plan, format);
+  const fichier = encoderExportDiagramme(plan.plan, e.format);
   return {
     etat: "autorise", ...fichier, empreinte: createHash("sha256").update(fichier.octets).digest("hex"), attributions: e.attributions, nom: e.nom,
     sources: e.calques.map((c) => ({ coucheId: c.coucheId, titre: c.titre, licence: c.licence, attribution: c.attribution })),
@@ -66,16 +101,20 @@ function composer(e: Entrees, format: FormatExportDiagramme): Verdict {
 }
 
 /** Lectures d'une révision (droits, zone, objets), identiques à la demande et à la remise ; dans une transaction. */
-async function lire(db: Executeur, p: Portee, id: string, numero: number, calque: string | null, exportId: string): Promise<Lecture> {
+async function lire(db: Executeur, p: Portee, id: string, numero: number, requete: DemandeExport, exportId: string): Promise<Lecture> {
   let lu: Awaited<ReturnType<typeof charger>>;
+  let lectureGlb: Awaited<ReturnType<typeof chargerAvecContexte>> | undefined;
   try {
-    lu = await charger(db, p, id, numero);
+    if (requete.format === "glb") lectureGlb = await chargerAvecContexte(db, p, id, numero);
+    lu = lectureGlb?.diagramme ?? await charger(db, p, id, numero);
   } catch (e) {
     if (e instanceof Refus || e instanceof FeuilleIndisponible) return { etat: "indisponible" };
+    if (requete.format === "glb" && e instanceof PreuveInvalide) return { etat: e.motif };
     throw e;
   }
+  const calque = requete.format === "glb" ? null : requete.calque ?? null;
   const carte = lu.carte as Composition;
-  const visibles = carte.couches.filter((k) => k.visible);
+  const visibles = carte.couches.filter((k) => k.visible && (requete.format !== "glb" || k.opacite > 0));
   if (calque !== null && !visibles.some((k) => k.coucheId === calque)) return { etat: "calque-inconnu" };
   const cibles = calque === null ? visibles : visibles.filter((k) => k.coucheId === calque);
   const { rows } = await db.query(`SELECT c.id, c.titre, c.version_id, v.droits, v.attribution, v.licence
@@ -83,16 +122,29 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
   const refus: RefusCalque[] = [];
   // Le plan libre ne sait pas reproduire une feuille L04, même pour un seul calque.
   // Ce contrôle commun à la demande et à la remise couvre aussi les reçus délivrés avant R4.
-  if (lu.feuille) refus.push({ coucheId: null, titre: lu.nom, motif: MOTIFS_EXPORT.feuille });
+  if (lu.feuille && requete.format !== "glb") refus.push({ coucheId: null, titre: lu.nom, motif: MOTIFS_EXPORT.feuille });
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId && x.version_id === k.versionId);
     if (!r) { refus.push({ coucheId: k.coucheId, titre: k.coucheId, motif: "Couche indisponible." }); continue; }
-    if (k.style.mode === "raster") { refus.push({ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.matriciel }); continue; }
+    if (k.style.mode === "raster") {
+      refus.push({ coucheId: k.coucheId, titre: r.titre, motif: requete.format === "glb" ? MOTIFS_GEOMETRIE.surface : MOTIFS_EXPORT.matriciel });
+      continue;
+    }
     const d = verifierUsage(lireDroits(r.droits), "export");
     if (!d.ok) refus.push({ coucheId: k.coucheId, titre: r.titre, motif: d.motif });
   }
   const attributions = [...new Set(rows.map((r) => String(r.attribution)))];
   if (refus.length) return { etat: "refuse", refus, attributions };
+  if (requete.format === "glb") {
+    if (!lectureGlb) return { etat: "indisponible" };
+    const { definition, contexte, resultatLocal } = lectureGlb;
+    const lecture = await lireGeometriesQualifiees(db, definition, contexte, resultatLocal, lu.nom);
+    if (lecture.etat === "indisponible") return { etat: "refuse", refus: lecture.refus, attributions };
+    return {
+      etat: "entrees-glb", lecture: { definition, contexte, geometries: lecture.geometries }, sources: lecture.sources,
+      espacementM: requete.espacementM, attributions, nom: lu.nom,
+    };
+  }
 
   const { rows: [z0] } = await db.query(`SELECT ST_AsGeoJSON(geom, 7) AS g FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND revision = $3`,
     [lu.zoneId, p.espaceId, lu.revisionZone]);
@@ -159,13 +211,13 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
     diagramme: { id, revision: numero, nom: lu.nom }, zone: { id: lu.zoneId, revision: lu.revisionZone, geometrie: zoneGeometrie },
     cadre: lu.mode ?? "rectangle", traces: lu.traces as never, calques, decisionExportId: exportId, calqueSeul: calque,
   };
-  return { etat: "entrees", demande, calques, attributions, nom: lu.nom };
+  return { etat: "entrees", format: requete.format, demande, calques, attributions, nom: lu.nom };
 }
 
 /** Verdict final : lectures dans une transaction courte, composition après, verrous relâchés. */
-async function verdict(p: Portee, id: string, numero: number, format: FormatExportDiagramme, calque: string | null, exportId: string): Promise<Verdict> {
-  const l = await transactionDiagramme(p, (db, porteeLue) => lire(db, porteeLue, id, numero, calque, exportId));
-  return l.etat === "entrees" ? composer(l, format) : l;
+async function verdict(p: Portee, id: string, numero: number, requete: DemandeExport, exportId: string): Promise<Verdict> {
+  const l = await transactionDiagramme(p, (db, porteeLue) => lire(db, porteeLue, id, numero, requete, exportId));
+  return composer(l);
 }
 
 /** Débit par compte (GDE-L05-R3), en plus de la limite par adresse de l'API ; réglable par l'environnement. */
@@ -190,20 +242,30 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
   const id = identifiant.safeParse(req.params["id"]);
   const numero = z.coerce.number().int().positive().safeParse(req.params["numero"]);
   const corps = demande.safeParse(req.body ?? {});
-  if (!id.success || !numero.success || !corps.success) return erreur(res, 400, "invalid_input", "Format (svg, pdf ou dxf) et calque facultatif attendus.", { champs: ["format", "calque"] });
+  if (!id.success || !numero.success || !corps.success) {
+    if (req.body?.format === "glb")
+      return erreur(res, 400, "invalid_input", "Espacement de présentation attendu pour le GLB.", { champs: ["format", "espacementM"] });
+    return erreur(res, 400, "invalid_input", "Format (svg, pdf ou dxf) et calque facultatif attendus.", { champs: ["format", "calque"] });
+  }
+  const requete = corps.data;
   const p = await portee(req);
-  const calque = corps.data.calque ?? null;
+  const calque = requete.format === "glb" ? null : requete.calque ?? null;
+  const espacementM = requete.format === "glb" ? requete.espacementM : null;
   const exportId = newId("gdxd");
-  const lu = await verdict(p, id.data, numero.data, corps.data.format, calque, exportId);
+  const lu = await verdict(p, id.data, numero.data, requete, exportId);
+  if (lu.etat === "preuve_alteree") {
+    await journal(p.auteur, "diagramme.export.indisponible", id.data, "refus", { revision: numero.data, motif: lu.etat });
+    return erreur(res, 422, "resultat_indisponible", MESSAGE_PREUVE_ALTEREE, { motif: lu.etat });
+  }
   const resultat: { v: Verdict; expireLe: Date | null } = lu.etat === "indisponible" || lu.etat === "calque-inconnu" ? { v: lu, expireLe: null } : await transaction(async (db) => {
     const v = lu;
     await db.query(`DELETE FROM geodata_exports_diagramme WHERE id IN (SELECT id FROM geodata_exports_diagramme WHERE expire_le < now() LIMIT $1)`, [PURGE_PAR_DEMANDE]);
     const maintenant = new Date();
     const expireLe = new Date(maintenant.getTime() + DUREE_MS);
-    await db.query(`INSERT INTO geodata_exports_diagramme (id, espace_id, demandeur_id, diagramme_id, diagramme_revision, format, calque, etat, refus, attributions, empreinte, cree_le, expire_le)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13)`,
-    [exportId, p.espaceId, p.auteur, id.data, numero.data, corps.data.format, calque, v.etat, JSON.stringify(v.etat === "refuse" ? v.refus : []),
-      JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe]);
+    await db.query(`INSERT INTO geodata_exports_diagramme (id, espace_id, demandeur_id, diagramme_id, diagramme_revision, format, calque, etat, refus, attributions, empreinte, cree_le, expire_le, espacement_m)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12, $13, $14)`,
+    [exportId, p.espaceId, p.auteur, id.data, numero.data, requete.format, calque, v.etat, JSON.stringify(v.etat === "refuse" ? v.refus : []),
+      JSON.stringify(v.attributions), v.etat === "autorise" ? v.empreinte : null, maintenant, expireLe, espacementM]);
     return { v, expireLe };
   }).catch((e: unknown) => {
     // 23503 : la révision a disparu entre la lecture et l'inscription (deux transactions) : « indisponible », jamais 500.
@@ -217,9 +279,10 @@ exportsDiagrammeRouter.post("/diagrammes/:id/:numero/exports", debitDemandes, as
     return erreur(res, 409, "indisponible", INDISPONIBLE, { actualisationVolontaire: true });
   }
   await journal(p.auteur, v.etat === "autorise" ? "diagramme.export.autorise" : "diagramme.export.refuse", exportId, v.etat === "autorise" ? "succes" : "refus",
-    { format: corps.data.format, portee: calque === null ? "diagramme" : "calque", refus: v.etat === "refuse" ? v.refus.length : 0 });
+    { format: requete.format, portee: calque === null ? "diagramme" : "calque", refus: v.etat === "refuse" ? v.refus.length : 0 });
   res.status(201).json({
-    id: exportId, etat: v.etat, format: corps.data.format, calque, diagrammeId: id.data, revision: numero.data,
+    id: exportId, etat: v.etat, format: requete.format, calque, diagrammeId: id.data, revision: numero.data,
+    ...(espacementM === null ? {} : { espacementM }),
     refus: v.etat === "refuse" ? v.refus : [], attributions: v.attributions, sources: v.etat === "autorise" ? v.sources : [],
     fichier: v.etat === "autorise" ? `/geodata/api/diagrammes/exports/${exportId}/fichier` : null,
     nomFichier: v.etat === "autorise" ? `diagramme-${id.data}-r${numero.data}${calque ? `-${calque}` : ""}.${v.extension}` : null,
@@ -233,23 +296,25 @@ exportsDiagrammeRouter.get("/diagrammes/exports/:exportId/fichier", debitRemises
   if (!exportId.success) return erreur(res, 404, "not_found", "Ressource introuvable.");
   const p = await portee(req);
   const resultat = await transactionDiagramme(p, async (db, porteeLue) => {
-    const { rows: [e] } = await db.query(`SELECT diagramme_id, diagramme_revision, format, calque, empreinte, expire_le FROM geodata_exports_diagramme
+    const { rows: [e] } = await db.query(`SELECT diagramme_id, diagramme_revision, format, calque, empreinte, expire_le, espacement_m FROM geodata_exports_diagramme
       WHERE id = $1 AND espace_id = $2 AND demandeur_id = $3 AND etat = 'autorise'`, [exportId.data, p.espaceId, p.auteur]);
     if (!e) return { statut: 404 as const };
     if (new Date(e.expire_le as string) < new Date()) return { statut: 410 as const };
-    const l = await lire(db, porteeLue, e.diagramme_id, e.diagramme_revision, e.calque, exportId.data);
+    const requete = demande.safeParse(e.format === "glb" ? { format: e.format, espacementM: e.espacement_m } : { format: e.format, calque: e.calque });
+    const l = requete.success ? await lire(db, porteeLue, e.diagramme_id, e.diagramme_revision, requete.data, exportId.data) : { etat: "indisponible" as const };
     return { statut: 200 as const, l, e };
   });
   if (resultat.statut === 404) return erreur(res, 404, "not_found", "Ressource introuvable.");
   if (resultat.statut === 410) return erreur(res, 410, "export_expire", "Export expiré : relancez l'export.");
   const { l, e } = resultat;
   // Composition et encodage hors transaction : les verrous de lecture sont déjà relâchés.
-  const v = l.etat === "entrees" ? composer(l, e.format) : l;
+  const v = composer(l);
   // Droits, styles et objets d'une version publiée sont figés (geodata_version_immuable) : un verdict autorisé ne peut
   // changer à la remise que par un retrait, une zone révisée ou une version effacée, qui rendent la révision indisponible.
   // Tout écart répond donc 409 « relancer » ; un refus recalculé (défense) porte ses motifs.
   if (v.etat !== "autorise" || v.empreinte !== e.empreinte) {
     await journal(p.auteur, "diagramme.export.remise", exportId.data, "refus", { motif: v.etat === "autorise" ? "empreinte" : v.etat });
+    if (v.etat === "preuve_alteree") return erreur(res, 409, "relancer", MESSAGE_PREUVE_ALTEREE, { motif: v.etat });
     return erreur(res, 409, "relancer", "Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.",
       v.etat === "refuse" ? { refus: v.refus } : {});
   }

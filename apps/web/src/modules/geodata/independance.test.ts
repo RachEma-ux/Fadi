@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { api } from "./client";
+import { api, apiExportsDiagramme, lireAxonometrieDiagramme } from "./client";
 
 const RACINE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(RACINE, "../..");
@@ -73,6 +73,37 @@ describe("GeoData — module autonome (GEO 04)", () => {
       expect(url).toBe("/geodata/api/source/blocs?coucheId=couche%2F1&code=001+%26+A&versionId=v%2B1");
       expect(options?.method ?? "GET").toBe("GET");
       expect(options?.body).toBeUndefined();
+    } finally {
+      appel.mockRestore();
+    }
+  });
+
+  it("demande le ticket GLB sous /geodata/api avec la révision et la pose seules", async () => {
+    const reponse = { id: "recu-synthetique", etat: "refuse", format: "glb", calque: null, espacementM: 1.25 };
+    const appel = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json(reponse));
+    try {
+      await expect(apiExportsDiagramme.demanderGlb("diagramme-synthetique", 2, 1.25)).resolves.toEqual(reponse);
+      expect(appel).toHaveBeenCalledTimes(1);
+      const [url, options] = appel.mock.calls[0]!;
+      expect(url).toBe("/geodata/api/diagrammes/diagramme-synthetique/2/exports");
+      expect(options?.method).toBe("POST");
+      expect(JSON.parse(String(options?.body))).toEqual({ format: "glb", espacementM: 1.25 });
+    } finally {
+      appel.mockRestore();
+    }
+  });
+
+  it("lit la géométrie de la seule révision demandée sous /geodata/api", async () => {
+    const signal = new AbortController().signal;
+    const appel = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ etat: "indisponible" }));
+    try {
+      await expect(lireAxonometrieDiagramme("diagramme-synthetique", 2, signal)).resolves.toEqual({ etat: "indisponible", refus: [] });
+      expect(appel).toHaveBeenCalledTimes(1);
+      const [url, options] = appel.mock.calls[0]!;
+      expect(url).toBe("/geodata/api/diagrammes/diagramme-synthetique/2/axonometrie");
+      expect(options?.method ?? "GET").toBe("GET");
+      expect(options?.body).toBeUndefined();
+      expect(options?.signal).toBe(signal);
     } finally {
       appel.mockRestore();
     }

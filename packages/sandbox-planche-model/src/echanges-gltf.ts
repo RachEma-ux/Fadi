@@ -284,7 +284,7 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
 }
 
 /** En-tête GLB (12 octets), bloc JSON complété d'espaces, bloc BIN complété de zéros, tous alignés sur 4. */
-function empaqueterGlb(json: Json, morceaux: readonly Uint8Array[], longueurBin: number): Uint8Array {
+export function empaqueterGlb(json: Json, morceaux: readonly Uint8Array[], longueurBin: number): Uint8Array {
   const texte = new TextEncoder().encode(JSON.stringify(json));
   const jsonLong = Math.ceil(texte.byteLength / 4) * 4;
   const binLong = longueurBin > 0 ? Math.ceil(longueurBin / 4) * 4 : 0;

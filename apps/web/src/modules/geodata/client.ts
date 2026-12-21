@@ -7,7 +7,10 @@ import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRas
 import type { MoodParameters, PaletteV1, SessionColorgram, StyleApplique } from "@parcours/geodata-model";
 import type { capacitesRendu, ChampRegulier, NiveauScientifique, RecitAnalytique, RecitEvalue, ResultatAnalytique } from "@parcours/geodata-model";
 import type { FiltresSelectionSource, ReferenceObjetBloc, ReferenceSelectionSource, RevisionBloc } from "@parcours/geodata-model";
-import type { FormatExportDiagramme } from "@parcours/geodata-model";
+import {
+  entreesCanoniquesDiagramme, lireDefinitionDiagramme, type FormatExportDiagramme,
+  type LectureAxonometrie, type LectureAxonometrieTransmise, type RefusGeometrieDiagramme,
+} from "@parcours/geodata-model";
 export const RACINE_API = "/geodata/api";
 
 /** Erreur d'un appel : `statut` HTTP (0 = réseau indisponible), code métier et corps reçu. */
@@ -683,13 +686,38 @@ export interface ExportDiagrammeRecu {
   sources: { coucheId: string; titre: string; licence: string; attribution: string }[];
   fichier: string | null; nomFichier: string | null; expireLe: string;
 }
+export type ExportDiagrammeGlbRecu = Omit<ExportDiagrammeRecu, "format" | "calque"> & {
+  format: "glb"; calque: null; espacementM: number;
+};
 export const apiExportsDiagramme = {
   /** 409 `indisponible` (révision périmée), 400 (calque non visible) : `ErreurGeoData`. */
   demander: (id: string, revision: number, format: FormatExportDiagramme, calque: string | null) =>
     envoyer<ExportDiagrammeRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", calque === null ? { format } : { format, calque }),
+  demanderGlb: (id: string, revision: number, espacementM: number) =>
+    envoyer<ExportDiagrammeGlbRecu>(`/diagrammes/${encodeURIComponent(id)}/${revision}/exports`, "POST", { format: "glb", espacementM }),
   /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
   fichier: (chemin: string) => appelerFichier(chemin),
 };
+
+/** Lecture de la géométrie d'une seule révision, après ouverture de son aperçu. */
+export type LectureAxonometrieRecue =
+  | { etat: "disponible"; lecture: LectureAxonometrie }
+  | { etat: "indisponible"; refus: readonly RefusGeometrieDiagramme[] };
+
+export async function lireAxonometrieDiagramme(id: string, revision: number, signal: AbortSignal): Promise<LectureAxonometrieRecue> {
+  const lecture = await appeler<LectureAxonometrieTransmise>(`/diagrammes/${encodeURIComponent(id)}/${revision}/axonometrie`, { signal });
+  if (lecture?.etat === "indisponible") return { etat: "indisponible", refus: Array.isArray(lecture.refus) ? lecture.refus : [] };
+  if (lecture?.etat !== "disponible") return { etat: "indisponible", refus: [] };
+  const { contexte, geometries, empreinteEntrees } = lecture;
+  const definition = lireDefinitionDiagramme(lecture.definition);
+  if (!definition || definition.id !== id || definition.revision !== revision || !contexte?.demande?.zone ||
+      !Array.isArray(contexte.couches) || contexte.couches.some(c => !c?.source) || !Array.isArray(geometries?.couches) ||
+      typeof empreinteEntrees !== "string" || !/^[0-9a-f]{64}$/.test(empreinteEntrees)) return { etat: "indisponible", refus: [] };
+  const entree = entreesCanoniquesDiagramme(definition);
+  return { etat: "disponible", lecture: {
+    definition, geometries, contexte: { ...contexte, empreinteEntrees: valeur => valeur === entree ? empreinteEntrees : "" },
+  } };
+}
 export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
   selection?: import("@parcours/geodata-model").SelectionCatalogue) {
   return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });

@@ -60,4 +60,7 @@ export * from "./gabarits-plan.js";
 export * from "./crs-diagramme.js";
 export * from "./export-diagramme.js";
 export * from "./annotations-plan.js";
+
+export * from "./presentation-diagramme.js";
+export * from "./axonometrie-diagramme.js";
 export * from "./timeline-diagramme.js";
