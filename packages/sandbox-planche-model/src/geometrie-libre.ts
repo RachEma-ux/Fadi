@@ -1701,9 +1701,10 @@ export function ajouterSegment(m: Modele, p: Vec3, q: Vec3, o: OptionsContexte =
  * milliers : un segment par opération recopierait le modèle à chaque fois. Mêmes règles que `ajouterSegment`
  * (découpe aux croisements, faces automatiques) ; un segment de longueur nulle est ignoré.
  */
-export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
+export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte & { readonly sansFaces?: boolean } = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
-    insererGeometrie(t, c, segments.filter(([p, q]) => dist(p, q) > TOL).map(([a, b]) => ({ a, b })), [], true);
+    // `sansFaces` (F09.9) : des axes de voirie restent des arêtes, une boucle d'axes ne devient pas une surface.
+    insererGeometrie(t, c, segments.filter(([p, q]) => dist(p, q) > TOL).map(([a, b]) => ({ a, b })), [], !o.sansFaces);
   });
 }
 
