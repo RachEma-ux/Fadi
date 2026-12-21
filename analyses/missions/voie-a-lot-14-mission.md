@@ -29,9 +29,19 @@ Visa du plan par le coordinateur le 20.12.2026 (22 h 42, heure suisse) : A14.1 e
 - Schémas : la version d'algorithme est `schema-v<version>` ; elle se lit dans le schéma enregistré avec le groupe (`annotations.schemasParametriques`), sans champ nouveau.
 - Dispersion : la donnée `dispersion` du groupe porte désormais `versionAlgorithme: "dispersion@<version du paquet>"` en plus de la graine ; paquet Site passé en **1.9.2** (fiche, code, paquet assemblé). Témoin : `extension-site.test.ts`, cas « disperse sur la zone… reproductibles ».
 
-## A14.3 · Backlog, sans attribution
+## A14.3 · Appel d'un schéma par un paquet (protocole 1.15, 21.12.2026)
 
-- Appel d'un schéma enregistré par un paquet métier au moyen d'une commande du protocole des extensions : **nouvelle API du protocole des extensions, décision à prendre** (coordinateur, 20.12.2026).
+- Décision du coordinateur (21.12.2026) : option (A), nouvelle API du protocole des extensions ; surcharge des paramètres de
+  projet pour l'appel seul, sans écriture. Plan et maquette visés le même jour.
+- `planche.schemas.lister()` (`modele.lire`) : schémas enregistrés, paramètres du projet lus, contrôles déclarés.
+- `planche.schemas.executer(id, { parametres })` (`modele.modifier`), pendant une commande : préparation pure
+  (`schemas-extensions.ts`), code du schéma dans le Worker de script de la Planche, pose F18.6 dans l'opération de
+  l'extension (un pas, validé ou abandonné par l'hôte, CG-9). Rend `{ groupe, schema: { id, version: "schema-v<n>" },
+  parametres, crees }`, données de reproduction (D3). Refus nommé `schema_refuse`, motif F18 en détail (CG-7).
+- Écarts acceptés au visa : pas de graine (aucun nœud de schéma n'est aléatoire) ; preuve par les tests de l'hôte
+  (exécutant réel dans le fil) au lieu d'une recette navigateur, faute d'API et de base dans l'environnement de l'auteur.
+- Témoins (CG §12) : `packages/sandbox-planche-model/src/schemas-extensions.test.ts` (12 cas) et le bloc « protocole
+  1.15 » de `apps/web/src/modules/sandbox/planche/hote-extensions.test.ts` (5 cas).
 
 ## Verdict proposé (rapprochement du 20.12, avant CG v1.0)
 
