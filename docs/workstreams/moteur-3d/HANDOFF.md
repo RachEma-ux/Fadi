@@ -2,6 +2,10 @@
 
 Mis à jour : 2026-12-21 (UTC).
 
+
+## GDE-L04 · reprise (21.12.2026)
+
+- Pile GDE linéaire refondue : L05-R4 (C) et L04-R4, raccord L05, L08-R4 (G2) posés ; témoins de l'ancienne recette `.mjs` reportés en DB-3. Reste : L09-R3 (réserve serveur visible/opacité), L04-R5. [Fiche](GDE-L04-GABARITS.md)
 ## Point de reprise
 
 - B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.

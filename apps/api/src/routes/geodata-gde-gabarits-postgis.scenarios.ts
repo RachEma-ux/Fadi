@@ -175,27 +175,41 @@ export const scenariosGabarits: Scenario[] = [
     assert.equal(zone.revisionZone, 2);
   }) },
 
-  { nom: "preuves() suit VERSION_CONSULTABLE (état, espace, droit de consultation, qualification, sources provisoires)", executer: pool => contexte(pool, async (appel, j) => {
+  { nom: "preuves() suit VERSION_CONSULTABLE et exige en plus consultation, stockage et tuiles déclarés par la version, hors registre des prix", executer: pool => contexte(pool, async (appel, j) => {
     const autreEspace = randomUUID(), autreProprietaire = randomUUID();
     await pool.query("INSERT INTO users(id,email,password_hash) VALUES ($1,$2,'inactif')", [autreProprietaire, `${autreProprietaire}@example.invalid`]);
     try {
       await pool.query("INSERT INTO geodata_espaces(id,proprietaire_id) VALUES ($1,$2)", [autreEspace, autreProprietaire]);
-      const cas: { versionId: string; coucheId: string; consultation: string }[] = [];
+      type Cas = { versionId: string; coucheId: string; usages: Record<string, string>; prix: boolean };
+      const cas: Cas[] = [];
+      const plans: { espaceId: string | null; usages: Record<string, string>; qualification: string; etat: string; prix: boolean }[] = [];
       for (const espaceId of [null, j.espace, autreEspace]) for (const consultation of ["autorise", "refuse"])
-        for (const qualification of ["qualifiee", "provisoire"]) for (const etat of ["publiee", "retiree"]) {
-          const source = randomUUID(), versionId = randomUUID(), coucheId = randomUUID();
+        for (const qualification of ["qualifiee", "provisoire"]) for (const etat of ["publiee", "retiree"])
+          plans.push({ espaceId, usages: { consultation }, qualification, etat, prix: false });
+      // Stockage ou tuiles refusés, dans l'espace privé (cas minimal) et en source commune : consultable, mais refusé.
+      for (const espaceId of [j.espace, null]) for (const usage of ["stockage", "tuiles"])
+        plans.push({ espaceId, usages: { [usage]: "refuse" }, qualification: "qualifiee", etat: "publiee", prix: false });
+      // Source commune inscrite au registre des prix : consultable, toujours exclue du diagramme.
+      plans.push({ espaceId: null, usages: {}, qualification: "qualifiee", etat: "publiee", prix: true });
+      for (const { espaceId, usages, qualification, etat, prix } of plans) {
+          const source = "vc-" + randomUUID(), versionId = randomUUID(), coucheId = randomUUID();
           await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture,espace_id)
             VALUES ($1,$1,'VC','VC','VC','VC',$2)`, [source, espaceId]);
           await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification,
               qualification_motif,qualification_decision,espace_id)
             VALUES ($1,$2,'VC',repeat('c',64),'VC','VC',$3,'CRS84','preparation',$4,$5,$6,$7)`,
-            [versionId, source, { ...DROITS_IMPORT_PERSONNEL, consultation }, qualification,
+            [versionId, source, { ...DROITS_IMPORT_PERSONNEL, ...usages }, qualification,
               qualification === "provisoire" ? "Témoin synthétique VC" : null, qualification === "provisoire" ? "D-GD-54" : null, espaceId]);
           await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,'VC','polygone',1)`, [coucheId, versionId]);
           await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'VC',ST_MakeEnvelope(0.001,0.001,0.002,0.002,4326))", [coucheId]);
           await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
           if (etat === "retiree") await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='Témoin VC' WHERE id=$1", [versionId]);
-          cas.push({ versionId, coucheId, consultation });
+          // Source de prix active et revue (VERSION_SOURCE_PRIX_AUTORISEE l'admet) : seul le diagramme l'écarte.
+          if (prix) await pool.query(`INSERT INTO geodata_prix_sources(cle,titre,couche,produit,statut,editeur,fiche_geodata,
+              licence,empreinte_registre,revue_le,revue_avant)
+            VALUES ($1,'Témoin VC','officielle','agregat-publie','active','Témoin VC',$1,'Témoin VC',repeat('d',64),
+              (statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date - 1,(statement_timestamp() AT TIME ZONE 'Europe/Zurich')::date + 30)`, [source]);
+          cas.push({ versionId, coucheId, usages: { ...DROITS_IMPORT_PERSONNEL, ...usages }, prix });
         }
       const avant = process.env["GEODATA_SOURCES_PROVISOIRES"];
       try {
@@ -208,9 +222,14 @@ export const scenariosGabarits: Scenario[] = [
           for (const c of cas) {
             const carte = { ...j.carte, couches: [{ ...j.carte.couches[0], coucheId: c.coucheId, versionId: c.versionId, visible: true }] };
             const r = await appel("", { ...j.plan, carte, feuille: undefined });
-            // Même ensemble que VERSION_CONSULTABLE ; en plus, le diagramme exige le droit de consultation déclaré par la
-            // version elle-même (verifierUsage), y compris pour une version privée de l'espace.
-            const attendu = consultables.has(c.versionId) && c.consultation === "autorise";
+            // Même ensemble que VERSION_CONSULTABLE ; en plus, le diagramme exige les droits de consultation, de stockage
+            // et de tuiles déclarés par la version elle-même (droitsCouchePlan), y compris pour une version privée de
+            // l'espace, et exclut toute source commune inscrite au registre des prix.
+            const attendu = consultables.has(c.versionId) && !c.prix &&
+              ["consultation", "stockage", "tuiles"].every(u => c.usages[u] === "autorise");
+            if (c.prix || c.usages["stockage"] === "refuse" || c.usages["tuiles"] === "refuse") {
+              assert.ok(consultables.has(c.versionId), `écart non exercé : ${JSON.stringify(c)}`);
+            }
             assert.equal(r.status, attendu ? 200 : 404, `${provisoires || "non"} ${JSON.stringify(c)} ${JSON.stringify(r)}`);
           }
         }
@@ -219,6 +238,7 @@ export const scenariosGabarits: Scenario[] = [
         else process.env["GEODATA_SOURCES_PROVISOIRES"] = avant;
       }
     } finally {
+      await pool.query("DELETE FROM geodata_prix_sources WHERE titre='Témoin VC'");
       await pool.query("DELETE FROM users WHERE id=$1", [autreProprietaire]);
     }
   }) },
@@ -291,7 +311,10 @@ export const scenariosGabarits: Scenario[] = [
       const service = `http://127.0.0.1:${j.port}/terrain/`;
       const altitude = await fetch(`${service}tuiles/${terrain}/altitude/${tuile(20)}.png`);
       assert.equal(altitude.status, 200);
-      assert.ok((await altitude.arrayBuffer()).byteLength > 0);
+      // pngjs (dépendance de qrcode, sans types) : au moins un pixel non transparent dans la tuile servie.
+      const { PNG } = await import("pngjs" as string) as { PNG: { sync: { read(b: Buffer): { data: Buffer } } } };
+      const image = PNG.sync.read(Buffer.from(await altitude.arrayBuffer()));
+      assert.ok(image.data.some((octet, i) => i % 4 === 3 && octet > 0));
       const courbes = await fetch(`${service}courbes/${terrain}/${tuile(16)}.pbf?equidistance=${t.equidistance}`);
       assert.equal(courbes.status, 200);
       assert.ok((await courbes.arrayBuffer()).byteLength > 0);
