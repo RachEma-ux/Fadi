@@ -376,6 +376,11 @@ await page.screenshot({ path: `${OUT}/5-documents-mobile.png` });
 // Contre-revue D (LOD-4c) : une vue au nom long ne pousse plus la liste « Placer une vue » hors du panneau à 390 px.
 // La largeur du document reste à 390 px même quand le panneau déborde : on mesure le panneau et la liste eux-mêmes.
 await page.locator("[data-feuille]").first().click();
+await page.waitForSelector('[data-detail="feuille"]', { timeout: 30000 });
+// Toutes les vues sont déjà placées à ce stade : la liste « Placer une vue » n'apparaît qu'après le retrait de l'une d'elles.
+if (await page.locator('[data-detail="feuille"] [data-placer="vue"]').count() === 0) {
+  await page.locator('[data-detail="feuille"] li button', { hasText: "Retirer" }).first().click();
+}
 await page.waitForSelector('[data-detail="feuille"] [data-placer="vue"]', { timeout: 30000 });
 {
   const mesure = await page.evaluate(() => {
