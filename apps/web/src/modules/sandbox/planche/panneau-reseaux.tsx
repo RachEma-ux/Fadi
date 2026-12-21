@@ -318,7 +318,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
         </>
       )}
       {p.onglet === "fluides" && <>{p.fluides}{p.controleFluides}</>}
-      {p.onglet === "nomenclature" && <><Nomenclature {...p} />{p.nomenclatureFluides}</>}
+      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
 }
@@ -686,10 +686,12 @@ function FormulaireSolaire(p: PropsPanneauReseaux & { readonly pose: SolaireVue 
 /** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
 function Nomenclature(p: PropsPanneauReseaux) {
   const n = p.nomenclature ?? { appareils: [], cables: [] };
-  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const electrique = n.appareils.length > 0 || n.cables.length > 0;
+  if (!electrique && !p.nomenclatureFluides) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
   const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
   return (
     <div data-planche-reseaux-nomenclature>
+      {electrique && <>
       <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
       <table className="planche-reseaux-table">
         <thead>
@@ -743,12 +745,14 @@ function Nomenclature(p: PropsPanneauReseaux) {
           ))}
         </tbody>
       </table>
+      </>}
+      {p.nomenclatureFluides}
       <div className="planche-reseaux-boutons">
         <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
           {t("planche.reseaux.nomenclature.exporter")}
         </button>
       </div>
-      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
+      {electrique && <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>}
     </div>
   );
 }
