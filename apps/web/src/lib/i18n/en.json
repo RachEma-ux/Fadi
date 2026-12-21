@@ -43,7 +43,6 @@
 "Trop d'objets dans le cadre pour un export vectoriel (plus de {0}).": "Too many features in the frame for a vector export (more than {0}).",
 "Le dessin de ce diagramme ne peut pas être exporté (zone ou volume hors des bornes de l'export).": "This diagram's drawing cannot be exported (area or volume outside the export limits).",
 "Ce calque n'est pas visible dans cette révision.": "This layer is not visible in this revision.",
-"Le droit d'export d'une source a été retiré depuis le verdict. Relancez l'export.": "A source's export right was withdrawn after the verdict. Run the export again.",
 "Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.": "The diagram or its sources changed after the verdict. Run the export again.",
 "Export expiré : relancez l'export.": "Export expired: run the export again.",
 "Format (svg, pdf ou dxf) et calque facultatif attendus.": "Format (svg, pdf or dxf) and optional layer expected.",
