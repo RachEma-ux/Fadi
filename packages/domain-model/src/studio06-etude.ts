@@ -40,6 +40,26 @@ export const CouverturePosteSchema = z.discriminatedUnion("relation", [
 ]);
 export type CouverturePoste = z.infer<typeof CouverturePosteSchema>;
 
+/** Grandeurs du métré F11 de la Planche reprises comme quantités (ECO-L04), avec l'unité native du contrat K2. */
+export const UNITES_GRANDEUR_METRE = Object.freeze({ aretes: "m", faces: "m2", volume: "m3" } as const);
+export type GrandeurMetre = keyof typeof UNITES_GRANDEUR_METRE;
+
+/**
+ * Lien d'une quantité vers une ligne d'un métré F11 capturé (contrat K2, ECO-L04) : révision exacte du modèle,
+ * clé de la ligne et grandeur. Le lien ne change que par adoption explicite d'une actualisation (ECO-A08).
+ */
+export const LienMetreSchema = z.strictObject({
+  origine: z.literal("planche.f11"),
+  modele: z.strictObject({
+    origine: z.enum(["atelier", "planche"]),
+    id: identifiant,
+    revision: z.union([identifiant, z.number().int().min(0)]),
+  }),
+  ligne: identifiant,
+  grandeur: z.enum(["aretes", "faces", "volume"]),
+});
+export type LienMetre = z.infer<typeof LienMetreSchema>;
+
 export const CATEGORIES_POSTE = ["investissement", "exploitation", "recette", "ajustement"] as const;
 export type CategoriePoste = (typeof CATEGORIES_POSTE)[number];
 
@@ -65,6 +85,8 @@ export const PosteEconomiqueSchema = z.strictObject({
     .min(1).max(1201).optional(),
   /** Sens du flux d'un ajustement (les autres catégories ont un sens fixe : recette en entrée, le reste en sortie). */
   sens: z.enum(["sortie", "entree"]).optional(),
+  /** Quantité reprise d'un métré F11 (ECO-L04) ; absent : quantité saisie ou issue d'une autre source. */
+  metre: LienMetreSchema.optional(),
 });
 export type PosteEconomique = z.infer<typeof PosteEconomiqueSchema>;
 
