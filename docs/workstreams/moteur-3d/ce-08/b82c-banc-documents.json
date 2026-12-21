@@ -1,0 +1,72 @@
+{
+  "banc": "atelier-documents",
+  "commit": "d220f3d6",
+  "node": "v22.24.0",
+  "processeurs": 8,
+  "modele": "AMD EPYC-Genoa Processor",
+  "repetitions": 7,
+  "jeu": "P.118 natif",
+  "modeleAtelier": {
+    "octetsJson": 2500540,
+    "structuredCloneModele": {
+      "medianeMs": 32.39,
+      "minMs": 29.31,
+      "maxMs": 33.08
+    }
+  },
+  "vues": [
+    {
+      "id": "v-plan",
+      "type": "plan",
+      "primitives": 3187,
+      "genererVue": {
+        "medianeMs": 217.51,
+        "minMs": 207.27,
+        "maxMs": 233.89
+      },
+      "structuredCloneReponse": {
+        "medianeMs": 5.53,
+        "minMs": 5.47,
+        "maxMs": 7.18
+      }
+    },
+    {
+      "id": "v-facade",
+      "type": "facade",
+      "primitives": 722,
+      "genererVue": {
+        "medianeMs": 995.49,
+        "minMs": 962.03,
+        "maxMs": 1080.27
+      },
+      "structuredCloneReponse": {
+        "medianeMs": 1.17,
+        "minMs": 1.14,
+        "maxMs": 1.21
+      }
+    },
+    {
+      "id": "v-coupe",
+      "type": "coupe",
+      "primitives": 2636,
+      "genererVue": {
+        "medianeMs": 911.98,
+        "minMs": 894.02,
+        "maxMs": 945.66
+      },
+      "structuredCloneReponse": {
+        "medianeMs": 4.7,
+        "minMs": 4.6,
+        "maxMs": 6.29
+      }
+    }
+  ],
+  "feuille": {
+    "id": "f-a3",
+    "composerFeuille": {
+      "medianeMs": 1315.63,
+      "minMs": 1258.25,
+      "maxMs": 1383.54
+    }
+  }
+}
