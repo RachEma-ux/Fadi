@@ -25,7 +25,6 @@ const PARALLELES = 50;
 const PLAFOND_API = 10;
 const PLAFOND_TERRAIN = 4;
 const UTILISATEUR_ADMIN = "postgres";
-const MOT_DE_PASSE_FIXTURE = "fadi_b0e_fixture";
 const VOLUME_IMAGE = "/var/lib/postgresql/data";
 const PGDATA = "/tmp/fadi-b0e-pgdata";
 const PORT_CONTENEUR = "5432/tcp";
@@ -44,14 +43,17 @@ function configurer() {
     && envCI.RUNNER_ENVIRONMENT === "self-hosted" && process.platform === "linux", "Contexte GitHub Actions inattendu.");
   const { GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: tentative, B0E_POSTGRES_ID: service,
     B0E_POSTGRES_NETWORK: reseau, B0E_POSTGRES_PORT: port, GITHUB_SHA: sha,
-    RUNNER_TEMP: temporaire, GITHUB_STEP_SUMMARY: resume } = envCI;
+    RUNNER_TEMP: temporaire, GITHUB_STEP_SUMMARY: resume, B0E_POSTGRES_PASSWORD: motDePasseAdmin } = envCI;
   verifier(/^\d+$/.test(run ?? "") && /^\d+$/.test(tentative ?? "") && /^[a-f0-9]{40}$/.test(sha ?? "")
     && /^[a-f0-9]{64}$/.test(service ?? "") && /^github_network_[a-f0-9]+$/.test(reseau ?? "")
     && port === String(PORT_DB) && temporaire && resume && envCI.PATH, "Identité ou port du service non attesté.");
+  // Aucun mot de passe littéral : l'administrateur du service jetable vient du secret de CI B0E_POSTGRES_PASSWORD.
+  verifier(typeof motDePasseAdmin === "string" && motDePasseAdmin.length >= 16,
+    "Secret B0E_POSTGRES_PASSWORD absent ou trop court (16 caractères au moins).");
   verifier(!existsSync(join(RACINE, ".env")), "Configuration locale .env présente dans le checkout.");
   const base = `fadi_b0e_${run}_${tentative}`;
   verifier(base.length <= 63, "Identifiant de base trop long.");
-  return { run, tentative, service, reseau, base, sha, temporaire, resume };
+  return { run, tentative, service, reseau, base, sha, temporaire, resume, motDePasseAdmin };
 }
 
 function commande(fichier, args, options = {}) {
@@ -103,7 +105,7 @@ function optionsConnexion(c, utilisateur, password) {
 }
 
 async function observer(c, requete) {
-  const client = new pg.Client(optionsConnexion(c, UTILISATEUR_ADMIN, MOT_DE_PASSE_FIXTURE));
+  const client = new pg.Client(optionsConnexion(c, UTILISATEUR_ADMIN, c.motDePasseAdmin));
   client.on("error", () => { /* La sonde en cours et le relevé de santé portent leur propre verdict. */ });
   try {
     await client.connect();
@@ -295,7 +297,7 @@ async function executer(c, dossier, enfants, rapport, etape) {
 
   etape.nom = "migrations";
   const password = randomBytes(24).toString("hex");
-  const admin = identifiants(c, UTILISATEUR_ADMIN, MOT_DE_PASSE_FIXTURE);
+  const admin = identifiants(c, UTILISATEUR_ADMIN, c.motDePasseAdmin);
   const env = environnement(dossier, identifiants(c, "fadi_app", password));
   await mkdir(env.GEODATA_TERRAIN_DIR, { mode: 0o700 });
   const migration = lancer(enfants, API, [], {
@@ -329,6 +331,8 @@ async function executer(c, dossier, enfants, rapport, etape) {
   const inspectionAvant = inspecterService(c, true);
   verifier(inspectionAvant === imageId, "L’image du service a changé.");
   await attesterBase(c, marqueur);
+  // Seule une ligne écrite après le début de la coupure prouve la réaction du travailleur (pas un événement antérieur).
+  const journalAvantCoupure = (await readFile(journalTerrain)).length;
   const debutCoupure = performance.now();
   docker(["container", "stop", c.service], { message: "Arrêt du seul service PostgreSQL B0e impossible." });
   inspecterService(c, false);
@@ -338,7 +342,7 @@ async function executer(c, dossier, enfants, rapport, etape) {
     return r.code === 503 && r.db === "unavailable" && r;
   }, "Aucun état dégradé 503 observé pendant la coupure.");
   rapport.E3 = { codeEnCoupure: degrade.code, observation503ApresMs: Math.round(performance.now() - debutCoupure) };
-  await patienter(async () => !terrain.fini && (await readFile(journalTerrain, "utf8")).includes("Base injoignable ("),
+  await patienter(async () => !terrain.fini && (await readFile(journalTerrain)).subarray(journalAvantCoupure).toString("utf8").includes("Base injoignable ("),
     "Le tour interrompu du travailleur terrain n'a pas été observé.");
   inspecterService(c, false);
   const reprise = performance.now();
@@ -356,10 +360,11 @@ async function executer(c, dossier, enfants, rapport, etape) {
   await arreter(terrain, "SIGTERM");
 
   etape.nom = "E4 arrêt propre";
+  verifier(!api.fini && ecouteVerifiee(api, port), "L'API était déjà arrêtée avant le SIGTERM du banc : E4 non provoqué.");
   const arret = performance.now();
   await arreter(api, "SIGTERM", ATTENTE_ARRET_CI_MS);
   verifier(api.code === 0, "L’API n'a pas rendu un arrêt propre.");
-  rapport.E4 = { arretProcessusMs: Math.round(performance.now() - arret), connexions: await observer(c, connexions) };
+  rapport.E4 = { signalEnvoye: "SIGTERM", arretProcessusMs: Math.round(performance.now() - arret), connexions: await observer(c, connexions) };
   await patienter(async () => (await observer(c, connexions)).api === 0,
     "Une connexion API reste après l'arrêt propre.", ATTENTE_ARRET_CI_MS);
   rapport.E4.connexionsRenduesApresMs = Math.round(performance.now() - arret);

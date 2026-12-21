@@ -20,8 +20,8 @@ jobs:
         image: postgis/postgis:16-3.4
         env:
           POSTGRES_USER: postgres
-          # Identifiant de fixture réservé au conteneur du job. Aucun secret GitHub.
-          POSTGRES_PASSWORD: fadi_b0e_fixture
+          # Administrateur du seul conteneur jetable : secret de CI, jamais de mot de passe littéral dans le dépôt.
+          POSTGRES_PASSWORD: ${{ secrets.B0E_POSTGRES_PASSWORD }}
           POSTGRES_DB: fadi_b0e_${{ github.run_id }}_${{ github.run_attempt }}
           # Le layer du conteneur survit à stop/start (coupure E3) ; le banc détruit le conteneur et ses volumes avant
           # de rendre son verdict. Le tmpfs neutralise le VOLUME hérité de l'image.
@@ -49,6 +49,7 @@ jobs:
           B0E_POSTGRES_ID: ${{ job.services.postgres.id }}
           B0E_POSTGRES_NETWORK: ${{ job.services.postgres.network }}
           B0E_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+          B0E_POSTGRES_PASSWORD: ${{ secrets.B0E_POSTGRES_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
