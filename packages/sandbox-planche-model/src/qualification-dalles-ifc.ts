@@ -46,8 +46,11 @@ interface TrouDalleIfc {
 
 /**
  * Contrat de retour. `globalId` n'est rendu que pour une identité relue dans l'IFC. `niveauId` reprend le niveau
- * DEMANDÉ : il n'atteste pas le rattachement, que seul `motifs` vide établit. Dès qu'un motif est présent, les
- * métrages valent `null` (non évalués) et l'interface doit afficher le motif, jamais une valeur par défaut.
+ * DEMANDÉ : il n'atteste pas le rattachement, que seul `motifs` vide établit pour l'ensemble de la dalle.
+ * Le statut se lit MESURE PAR MESURE : chaque métrage (`epaisseurM`, `aireBruteM2`, `aireVidesM2`, `aireNetteM2`,
+ * aire de chaque trou) est soit un nombre attesté, soit `null` (non évalué). Un motif n'annule pas forcément toutes
+ * les mesures : une épaisseur peut rester attestée alors que les aires sont `null` (ex. `corps-ifc-non-concordant`).
+ * L'interface affiche chaque mesure `null` avec les motifs, jamais une valeur par défaut.
  */
 export interface QualificationDalleIfc {
   readonly source: ReferenceDalleSource;
