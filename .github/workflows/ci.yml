@@ -852,6 +852,13 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
+      # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
+      # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
+      - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
