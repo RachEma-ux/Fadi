@@ -489,17 +489,26 @@ diagrammesRouter.post("/diagrammes/:id/publier",(req,res)=>traiter(req,res,async
 
 // GDE-L12b-0 : un module consommateur (Studio 05) désigne une révision publiée sans copie.
 // GeoData relit tout à chaque ouverture ; la lecture reste privée à l'auteur (D1).
-const MAX_PUBLIES = 200;
+// La liste est bornée avant validation : `suite` dit qu'au-delà des MAX_PUBLIES plus récentes, d'autres révisions
+// publiées existent. Une révision dont la définition ne se relit plus n'est jamais listée ni silencieusement omise :
+// `indisponibles` la compte avec son motif, sans nom, identifiant ni contenu.
+export const MAX_PUBLIES = 200;
+export type IndisponiblesPublies = { nombre: number; motif: "preuve_alteree" } | null;
 diagrammesRouter.get("/diagrammes/publies",(req,res)=>traiter(req,res,async(db,p)=>{
   const zoneId=identifiant.parse(req.query.zoneId);
   await zoneCourante(db,p,zoneId);
   const {rows}=await db.query(`SELECT id,revision,nom,cree_le AS "creeLe",definition FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 AND etat='publie'
-    ORDER BY cree_le DESC,id,revision DESC LIMIT $4`,[p.espaceId,p.auteur,zoneId,MAX_PUBLIES]);
-  return { publies: rows.flatMap(r => {
+    ORDER BY cree_le DESC,id,revision DESC LIMIT $4`,[p.espaceId,p.auteur,zoneId,MAX_PUBLIES+1]);
+  const publies: { nom: string; creeLe: unknown; reference: NonNullable<ReturnType<typeof referenceDe>> }[] = [];
+  let illisibles = 0;
+  for (const r of rows.slice(0, MAX_PUBLIES)) {
     const reference = referenceDe(r.definition, r.id, r.revision);
-    return reference ? [{ nom: r.nom as string, creeLe: r.creeLe, reference }] : [];
-  }) };
+    if (reference) publies.push({ nom: r.nom as string, creeLe: r.creeLe, reference });
+    else illisibles++;
+  }
+  const indisponibles: IndisponiblesPublies = illisibles ? { nombre: illisibles, motif: "preuve_alteree" } : null;
+  return { publies, suite: rows.length > MAX_PUBLIES, indisponibles };
 }));
 
 export async function relireReference(db: Executeur, p: Portee, ref: ReferenceDiagramme) {

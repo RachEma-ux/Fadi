@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireDonneesExtension, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -89,7 +89,7 @@ const MOTEUR: AdaptateurBooleens = {
 };
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele, dans?: Id) {
+function planche(modele: Modele, dans?: Id, paquet: PaquetExtension = PAQUET) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -106,7 +106,7 @@ function planche(modele: Modele, dans?: Id) {
     selectionner: (ids) => void (etat.selection = [...ids]),
     booleens: () => MOTEUR,
   };
-  const h = creerHoteExtension(PAQUET, {
+  const h = creerHoteExtension(paquet, {
     creer: creerFaux,
     acces,
     surAvis: (a) => void etat.avis.push(a),
@@ -1555,8 +1555,8 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
 describe("extension « Site et terrain » — disperser des composants (famille F09, lot 7)", () => {
   // Terrain plat de 40 m × 40 m à la cote 10 ; composant « Arbre » (carré de 1 m, origine du dessin) posé hors du terrain.
   const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
-  const tracer = async () => {
-    const p = planche(modeleVide());
+  const tracer = async (paquet: PaquetExtension = PAQUET) => {
+    const p = planche(modeleVide(), undefined, paquet);
     p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
     await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
     await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
@@ -1607,6 +1607,44 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     return { p, arbre, def };
   };
 
+  it("F18.2 : la boucle commune et le repli historique donnent toutes les poses F09 bit à bit et dans l’ordre", async () => {
+    const garde = 'typeof planche.geometrie.tirerSurfaceSite === "function"';
+    expect(PAQUET.code).toContain(garde);
+    const ancien = { ...PAQUET, code: PAQUET.code.replace(garde, "false") };
+    const jouer = async (paquet: PaquetExtension, manque: boolean, graine: string) => {
+      const p = await tracer(paquet);
+      const a = composant(p, "Parité A", 100), b = composant(p, "Parité B", 103);
+      const defs = new Set([p.etat.modele.racine.occurrences[a]!.definition, p.etat.modele.racine.occurrences[b]!.definition]);
+      p.etat.selection = [a, b];
+      await p.action("prendre-composants", { onglet: "disperser" });
+      p.etat.selection = [nouvelleFace(p, manque ? -10 : 4, 3, 20, 20)];
+      await p.action("prendre-zone", { onglet: "disperser" });
+      p.etat.selection = [nouvelleFace(p, 9, 9, 3, 4, 5)];
+      await p.action("ajouter-exclusion", { onglet: "disperser" });
+      const pas = p.etat.pas.length;
+      await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, graine, densite: "17", distanceMin: "0,8", proportions: "2;1", rotationMax: "80" } });
+      expect(p.etat.pas.length).toBe(pas + 1);
+      const poses: { definition: string; bits: string }[] = [];
+      const parcourir = (c: typeof p.etat.modele.racine) => {
+        for (const o of Object.values(c.occurrences)) {
+          if (o.id === a || o.id === b) continue;
+          if (defs.has(o.definition)) {
+            const bits = Buffer.alloc(o.transformation.length * 8);
+            o.transformation.forEach((x, i) => bits.writeDoubleBE(x, 8 * i));
+            poses.push({ definition: o.definition, bits: bits.toString("hex") });
+          } else parcourir(p.etat.modele.definitions[o.definition]!.contenu);
+        }
+      };
+      parcourir(p.etat.modele.racine);
+      expect(poses.length).toBeGreaterThan(8);
+      expect(new Set(poses.map((x) => x.definition)).size).toBe(2);
+      return poses;
+    };
+    for (const [manque, graine] of [[false, "1"], [true, "782473"]] as const) {
+      expect(await jouer(PAQUET, manque, graine)).toEqual(await jouer(ancien, manque, graine));
+    }
+  }, 30000);
+
   it("disperse sur la zone à la densité saisie : instances du même composant, à la cote du terrain, en un pas, reproductibles", async () => {
     const { p, def } = await preparer();
     const pas = p.etat.pas.length;
@@ -1628,6 +1666,10 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))).toHaveLength(1);
     const apres = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(apres).toEqual(avant);
+    // A14.2 (CG v1.0, CG-5 et décision D3) : la variante garde sa graine et la version de l'algorithme qui l'a tirée.
+    const groupe = occurrences(p.etat.modele).find((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))!;
+    const donnee = lireDonneesExtension(p.etat.modele, "site", { genre: "objet", id: groupe.id });
+    expect(donnee.ok && donnee.valeur.dispersion).toMatchObject({ versionAlgorithme: `dispersion@${PAQUET.fiche.version}`, graine: 1 });
     await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "1" } });
     const autre = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
     expect(autre).not.toEqual(avant);

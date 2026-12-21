@@ -1,3 +1,4 @@
+import { ProjectAssistantPolicy } from "./ProjectAssistantPolicy";
 /**
  * Module Collaboration — accès et partage (propriétaire, votre rôle, membres
  * invités par leur adresse : lecteur ou éditeur, droits vérifiés par le
@@ -648,6 +649,7 @@ export function CollaborationModule({ projectId }: { projectId: string }) {
         </div>
         <p className="programme-note">{v.access.sharing.reason}</p>
         <p className="programme-note">{v.sync.offline.reason}</p>
+        {v.access.role === "proprietaire" && <ProjectAssistantPolicy key={projectId} projectId={projectId} />}
       </section>
 
       <section className="biz-card" aria-labelledby="collab-communication">

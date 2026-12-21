@@ -373,6 +373,31 @@ await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(300);
 check("390 px : mode Documents sans défilement horizontal", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 await page.screenshot({ path: `${OUT}/5-documents-mobile.png` });
+// Contre-revue D (LOD-4c) : une vue au nom long ne pousse plus la liste « Placer une vue » hors du panneau à 390 px.
+// La largeur du document reste à 390 px même quand le panneau déborde : on mesure le panneau et la liste eux-mêmes.
+await page.locator("[data-feuille]").first().click();
+await page.waitForSelector('[data-detail="feuille"]', { timeout: 30000 });
+// Toutes les vues sont déjà placées à ce stade : la liste « Placer une vue » n'apparaît qu'après le retrait de l'une d'elles.
+if (await page.locator('[data-detail="feuille"] [data-placer="vue"]').count() === 0) {
+  await page.locator('[data-detail="feuille"] li button', { hasText: "Retirer" }).first().click();
+}
+await page.waitForSelector('[data-detail="feuille"] [data-placer="vue"]', { timeout: 30000 });
+{
+  const mesure = await page.evaluate(() => {
+    const liste = document.querySelector('[data-detail="feuille"] [data-placer="vue"]');
+    const option = document.createElement("option");
+    option.textContent = "Coupe longitudinale de l’aile nord, de l’entrée principale jusqu’au jardin d’hiver, niveau 2";
+    liste.appendChild(option);
+    const panneau = document.querySelector('[data-detail="feuille"]');
+    const p = panneau.getBoundingClientRect(), l = liste.getBoundingClientRect();
+    const bouton = document.querySelector('[data-detail="feuille"] [data-placer="ok"]').getBoundingClientRect();
+    const r = { panneau: [p.left, p.right, panneau.scrollWidth, panneau.clientWidth], liste: [l.left, l.right], bouton: bouton.right };
+    option.remove();
+    return r;
+  });
+  check("390 px : liste « Placer une vue » au nom long et bouton « Placer » dans le panneau",
+    mesure.liste[1] <= mesure.panneau[1] + 1 && mesure.bouton <= mesure.panneau[1] + 1 && mesure.panneau[2] <= mesure.panneau[3] + 1, JSON.stringify(mesure));
+}
 
 check("aucune erreur JavaScript", erreursPage.length === 0, erreursPage.join(" | "));
 console.log(JSON.stringify({ mesures }));

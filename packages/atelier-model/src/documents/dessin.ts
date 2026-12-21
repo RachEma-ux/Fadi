@@ -57,6 +57,8 @@ export interface PrimitiveTexte {
   angle: number;
   trait: Trait;
   objetId: string | null;
+  /** Donnée nommée par l'auteur (cellule d'une sous-section) : l'aperçu à l'écran ne la traduit jamais (D-163). */
+  donnee?: true;
 }
 
 export interface PrimitiveCercle {

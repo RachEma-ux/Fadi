@@ -239,6 +239,8 @@ export interface ResultatScript {
 }
 
 export interface OptionsScript {
+  /** Pour le graphe généré : instantané en lecture seule, dessin dans un autre modèle. */
+  readonly lectureSchema?: {readonly modele:Modele;readonly selection:readonly Id[];readonly nomGroupe:string};
   /** Exécution Macro : le premier refus d’une action bloque toute application, même intercepté par le script. */
   readonly macro?: boolean;
   /** Sélection courante, lue par `planche.selection()`. */
@@ -692,6 +694,15 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
     },
   });
 
+  const lecture=options.lectureSchema;
+  let api=f.api;
+  if(lecture){
+    const l=creerFonctionsPlanche(lecture.modele,{selection:lecture.selection}).api;
+    const choisir=(fonction:"genre"|"aire"|"longueur"|"points"|"nom")=>(id:unknown)=>
+      typeof id==="string"&&f.existe(id)?f.api[fonction](id):l[fonction](id);
+    api=Object.freeze({...api,selection:l.selection,faces:l.faces,aretes:l.aretes,objets:l.objets,parametre:l.parametre,
+      genre:choisir("genre"),aire:choisir("aire"),longueur:choisir("longueur"),points:choisir("points"),nom:choisir("nom")});
+  }
   let fn: (planche: unknown) => unknown;
   try {
     fn = new Function("planche", `"use strict";\n${code}`) as (planche: unknown) => unknown;
@@ -702,10 +713,15 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
   options.avantExecution?.();
   try {
     // Le SDK des extensions et les agents gardent f.api à l'identique.
-    fn(Object.freeze({...f.api,...f.editionPersonnelle}));
+    fn(Object.freeze({...api,...f.editionPersonnelle}));
     const r=f.refusEdition();
     if(r)return refus(r);
-
+    if(lecture){
+      const racine=f.modele().racine;
+      const ids=[...Object.keys(racine.aretes),...Object.keys(racine.faces),...Object.keys(racine.occurrences)];
+      if(!ids.length)throw new Error("F18_SCHEMA_GEOMETRY");
+      f.api.grouper(ids,lecture.nomGroupe);
+    }
   } catch (e) {
     const brut = ligneDansPile(e instanceof Error ? e.stack : undefined);
     const lignes = code.split("\n").length;

@@ -71,11 +71,13 @@ OWNER_UID=$(id -u)
 # geodata-gde-decoupage (GDE-L02, T02) exige FADI_RECETTE_JETABLE=oui : imports et découpages sur la base jetable de CI.
 # Sauf aussi studio-preuves-e : elle écrit directement en SQL et démarre une seconde API sur la même base (base jetable).
 # Sauf enfin extensions-administration : elle promeut son compte en administrateur de la plateforme par SQL (base jetable).
+# Sauf atelier-sous-sections (LOD-4c) : elle crée un compte par le courriel de recette (lecture transitive), un projet
+# et des commandes, sans nettoyage (base jetable).
 # La liste n'est plus écrite ici : e2e_defaut la lit dans le ci.yml du commit approuvé ($SRC), dans l'ordre de la CI,
 # sans les scénarios de E2E_HORS ni ceux qui lisent les courriels (lib-invitations, MAILPIT, API_LOG). Une recette
 # ajoutée à la CI entre donc d'elle-même dans la recette complète, sans changer ce script (tests/run.sh vérifie l'égalité
 # avec la référence calculée en Python).
-E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies"
+E2E_HORS="comptes-api comptes-securite comptes-admin geodata geodata-src6c geodata-gde-decoupage geodata-gde-catalogue studio-preuves-e extensions-administration extensions-ecarts planche-bibliotheque planche-matieres-bibliotheque planche-matieres-nuanciers planche-textures planche-textures-servies planche-site-dispersion atelier-sous-sections"
 e2e_defaut() {
   local ci=$SRC/.github/workflows/ci.yml s
   [ -f "$ci" ] || die "liste e2e : $ci absent"

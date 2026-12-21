@@ -447,6 +447,8 @@ const AJOUTS = {
     "detailsTrousDalles",
     // LOD-6 : lecture des références attestées d’un noyau d’ascenseur.
     "lireNoyauAscenseur", "murBordeGaine",
+    // LOD-4c : empreinte d'un tableau rendu avec ses sous-sections (écran Tableaux et feuilles).
+    "empreinteAvecSousSections",
   ]),
 };
 function sansAjouts(value: unknown): unknown {
