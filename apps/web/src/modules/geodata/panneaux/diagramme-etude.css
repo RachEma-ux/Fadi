@@ -27,10 +27,80 @@
 .gd-diagramme-legende i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px}
 .gd-diagramme-legende .contour{border:2px solid var(--gd-accent);background:color-mix(in srgb,var(--gd-accent) 25%,white)}
 .gd-diagramme-legende .sommets{border:2px solid var(--gd-alerte);background:color-mix(in srgb,var(--gd-cat-rural) 30%,white);border-radius:50%}
+.gd-diagramme [data-gd-modes-apercu] button[aria-pressed=true]{background:var(--gd-accent);color:var(--surface);border-color:var(--gd-accent)}
+.gd-diagramme-canevas{
+  display:block;width:100%;height:clamp(220px,44dvh,520px);min-width:0;box-sizing:border-box;
+  background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px;
+}
+.gd-diagramme .gd-diagramme-grille>section{container:gd-apercu / inline-size}
+.gd-diagramme [data-gd-axonometrie]{display:grid;gap:14px;align-items:start}
+.gd-diagramme .gd-axonometrie-scene,.gd-diagramme [data-gd-eclatement]{min-width:0}
+.gd-diagramme [data-gd-eclatement]{margin:8px 0 0;padding:12px;border:1px solid var(--gd-ligne);border-radius:8px}
+.gd-diagramme [data-gd-eclatement] label{align-items:baseline}
+.gd-diagramme [data-gd-eclatement] input{width:100%;flex:1 1 9rem;min-height:44px;box-sizing:border-box}
+@container gd-apercu (min-width:640px){
+  .gd-diagramme [data-gd-axonometrie]{grid-template-columns:minmax(0,1fr) minmax(220px,28%)}
+}
 @media(max-width:700px){
   .gd-diagramme .geodata-page{padding:10px}
   .gd-diagramme-grille{display:block}
   .gd-diagramme aside{border:0;border-top:1px solid var(--gd-ligne)}
   .gd-diagramme-grille>section,.gd-diagramme aside{padding:10px}
   .gd-diagramme h2{font-size:16px}
+}
+.gd-diagramme .gd-edition{margin:0;padding:0;border:0}
+.gd-diagramme .gd-retablir{display:inline-flex;transform:scaleX(-1)}
+.gd-diagramme .gd-details-calque{font-size:13px}
+.gd-diagramme details{margin:8px 0}
+.gd-diagramme summary{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:44px}
+.gd-diagramme .gd-choix-revision{width:100%;flex-wrap:wrap;margin:6px 0}
+.gd-diagramme .gd-diagramme-grille[data-vue=apercu]{grid-template-columns:1fr}
+.gd-diagramme .gd-diagramme-grille[data-vue=apercu] aside{display:none}
+.gd-diagramme input,.gd-diagramme select,.gd-diagramme button,.gd-diagramme label{max-width:100%;min-width:0}
+.gd-diagramme nav button[aria-pressed=true]{border-bottom:3px solid var(--gd-accent)}
+.gd-diagramme .gd-revisions button{margin:3px}
+.gd-diagramme .gd-revisions .gd-diagramme-avis{display:block}
+@media(max-width:700px){
+  .gd-diagramme .gd-diagramme-grille:not([data-vue=apercu]) aside{grid-row:1}
+  .gd-diagramme footer button{flex:auto}
+}
+.gd-diagramme .gd-gabarit{border:1px solid var(--gd-ligne);border-radius:8px;padding:12px;margin-bottom:10px}
+.gd-diagramme .gd-gabarit button[aria-pressed=true]{color:white;background:var(--gd-accent)}
+.gd-diagramme .gd-gabarit p{margin:6px 0 0}
+.gd-diagramme .gd-edition select{max-width:100%;min-width:0}
+.gd-diagramme .gd-edition details{margin:14px 0}
+.gd-diagramme .gd-edition summary{cursor:pointer}
+.gd-feuille[data-orientation]{margin:12px auto;border:1px solid var(--gd-ligne);padding:12px;background:white;overflow-wrap:anywhere}
+.gd-feuille[data-orientation=paysage]{aspect-ratio:1.414}
+.gd-feuille[data-orientation=portrait]{max-width:510px;aspect-ratio:1/1.414}
+.gd-feuille[data-position=droite]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px}
+.gd-feuille>div{min-width:0}
+.gd-credits{font-size:13px;overflow-wrap:anywhere}
+@media(max-width:760px){.gd-feuille[data-position=droite]{display:block}}
+/* GDE-L05 : panneau d'export (formats, portée, verdict serveur). */
+.gd-diagramme .gd-export-diagramme fieldset{border:0;border-bottom:1px solid var(--gd-ligne);margin:0 0 12px;padding:0 0 12px}
+.gd-diagramme .gd-export-diagramme legend{font-weight:700;margin-bottom:6px}
+.gd-diagramme .gd-export-choix{display:flex;gap:8px;flex-wrap:wrap}
+.gd-diagramme .gd-export-choix label{border:1px solid var(--gd-ligne);border-radius:6px;padding:0 12px;min-height:44px}
+.gd-diagramme .gd-export-choix label:has(input:checked){border-color:var(--gd-accent);box-shadow:inset 0 0 0 1px var(--gd-accent)}
+.gd-diagramme .gd-export-diagramme select{min-height:44px;width:100%}
+.gd-diagramme .gd-export-diagramme small{display:block;margin:6px 0}
+.gd-diagramme .gd-export-ok{background:color-mix(in srgb,var(--gd-succes) 8%,var(--surface));color:var(--gd-succes);padding:12px;border-radius:6px}
+.gd-diagramme .gd-export-verdict ul{margin:6px 0 0;padding-left:18px}
+.gd-diagramme .gd-export-verdict [role=alert]{display:block;border-radius:6px}
+.gd-diagramme kbd{font:12px ui-monospace,monospace;border:1px solid var(--gd-ligne);border-radius:4px;padding:1px 5px}
+.gd-reperes,.gd-repere-style{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.gd-diagramme .gd-reperes button{text-align:left;justify-content:flex-start;overflow-wrap:anywhere}
+.gd-reperes [aria-pressed=true]{background:color-mix(in srgb,var(--gd-accent) 12%,var(--gd-fond));border-color:var(--gd-accent)}
+.gd-annotation,.gd-repere-champs{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.gd-annotation input,.gd-annotation select{width:100%;min-height:44px}
+.gd-justification{padding:10px;background:color-mix(in srgb,var(--gd-accent) 6%,var(--gd-fond));border-radius:6px}
+/* Dans le viewBox 220 × 220 de la feuille, 7 unités suivent le facteur d’impression
+   du plan, comme le cartouche SVG de 98 × 34. Ce ne sont pas 7 px fixes à l’écran. */
+.gd-repere-texte{background:var(--gd-fond);border:0.6px solid color-mix(in srgb,var(--gd-encre) 50%,var(--gd-fond));border-radius:3px;padding:2px 4px;font:7px/1.4 Arial;color:var(--gd-encre)}
+.gd-repere-texte strong{display:inline-block;vertical-align:middle;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.gd-diagramme [data-gd-repere] [tabindex]:focus-visible{outline:2px solid var(--gd-accent)}
+@media(max-width:700px){
+  .gd-diagramme .geodata-page>nav.gd-diagramme-actions{display:flex;flex-wrap:wrap;gap:5px}
+  .gd-diagramme .geodata-page>nav.gd-diagramme-actions button{flex:1 1 42%;padding:6px;font-size:13px}
 }

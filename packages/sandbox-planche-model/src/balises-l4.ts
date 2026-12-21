@@ -325,14 +325,17 @@ export function capturerEtatScene(m: Modele, style?: string): EtatScene {
 }
 
 /** Rappelle l'état mémorisé (n° 11) : visibilité des balises, plans actifs, objets masqués de la racine. */
-export function appliquerEtatScene(m: Modele, e: EtatScene): Modele {
-  const visibles = new Set(e.balisesVisibles);
-  const actifs = new Set(e.plansActifs);
-  const masques = new Set(e.masques);
-  let r = modifierAnnotations(m, (a) => {
-    for (const b of Object.values(a.balises)) if (b.visible !== visibles.has(b.id)) a.balises[b.id] = { ...b, visible: visibles.has(b.id) };
-    for (const p of Object.values(a.plansDeCoupe)) if (p.actif !== actifs.has(p.id)) a.plansDeCoupe[p.id] = { ...p, actif: actifs.has(p.id) };
-  }).modele;
+export function appliquerEtatScene(m: Modele, e: Partial<EtatScene>): Modele {
+  const visibles = e.balisesVisibles === undefined ? null : new Set(e.balisesVisibles);
+  const actifs = e.plansActifs === undefined ? null : new Set(e.plansActifs);
+  const masques = e.masques === undefined ? null : new Set(e.masques);
+  const bChange = visibles && Object.values(m.annotations?.balises ?? {}).some((b) => b.visible !== visibles.has(b.id));
+  const cChange = actifs && Object.values(m.annotations?.plansDeCoupe ?? {}).some((p) => p.actif !== actifs.has(p.id));
+  let r = bChange || cChange ? modifierAnnotations(m, (a) => {
+    for (const b of Object.values(a.balises)) if (visibles && b.visible !== visibles.has(b.id)) a.balises[b.id] = { ...b, visible: visibles.has(b.id) };
+    for (const p of Object.values(a.plansDeCoupe)) if (actifs && p.actif !== actifs.has(p.id)) a.plansDeCoupe[p.id] = { ...p, actif: actifs.has(p.id) };
+  }).modele : m;
+  if (!masques) return r;
   const changes = Object.values(r.racine.occurrences).filter((o) => (o.masquee === true) !== masques.has(o.id));
   if (changes.length) {
     r = {
@@ -356,7 +359,7 @@ export interface ChangementScene {
   /** Dénominateur de l'échelle nominale ; `null` retire l'échelle. */
   readonly echelle?: number | null;
   readonly soleil?: SoleilScene | null;
-  readonly etat?: EtatScene | null;
+  readonly etat?: Partial<EtatScene> | null;
   readonly nom?: string;
 }
 

@@ -1,3 +1,4 @@
+import { FORMAT_REFERENCE_SITE_ETUDE } from "@parcours/geodata-model";
 import type { ReferenceSiteEtude } from "./references-etude";
 import { MESSAGES_PERSISTANCE as M } from "./messages";
 
@@ -12,7 +13,7 @@ export function SiteRepris({ reference }: { reference: ReferenceSiteEtude }) {
   const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
   const { nature, point, unite, zoneId, rayonM } = lecture.entree;
   const typesEntree = { point: M.point, unite: M.unite, zone: M.zone };
-  const perimetres = reference.format === "geodata.reference-site/2" ? reference.perimetres : [];
+  const perimetres = reference.format === FORMAT_REFERENCE_SITE_ETUDE ? reference.perimetres : [];
   return (
     <div className="as-site-reference">
       <h3>{M.referenceSite}</h3>

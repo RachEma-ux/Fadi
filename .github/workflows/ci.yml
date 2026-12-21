@@ -28,7 +28,7 @@ permissions:
 # tsc --noEmit d'apps/web atteint la limite par défaut du tas de Node (2 Go sur les runners) : main rouge le 7.12
 # (8903e129, OOM dans validate et toutes les tranches e2e). Même plafond que la construction de l'image (Dockerfile).
 env:
-  NODE_OPTIONS: --max-old-space-size=4096
+  NODE_OPTIONS: --max-old-space-size=6144
 jobs:
   # Jobs moyens (image, Studio V1) : runner auto-hébergé lourd seulement s'il en reste deux de libres, sinon GitHub
   # (aiguillage-moyen.yml). Sauté en recette de nuit (événement de l'appelant) comme les jobs qu'il aiguille.
@@ -112,7 +112,7 @@ jobs:
       - if: ${{ steps.perimetre.outputs.studio == 'true' }}
         run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Installation bornée (10 min par essai, 3 essais) : un miroir figé ne bloque plus le job jusqu'à son annulation.
       - name: Installer le Chromium attendu par Playwright
         if: ${{ steps.perimetre.outputs.studio == 'true' }}
@@ -287,7 +287,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # TR-EX-101 : une modification de Worker / registre / géométrie / projection est rattachée à ses tests pertinents ;
       # tout affaiblissement d'assertion (skip, only, matcher plus faible, précision abaissée, test retiré) est refusé.
       - name: Régressions pertinentes (EX-101) — tests rattachés aux Workers / registre / géométrie / projections modifiés, affaiblissement d'assertion refusé
@@ -371,7 +371,7 @@ jobs:
           fi
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Licence et provenance du noyau exact (TR-EX-096, D-177) vérifiées sur l'artefact distribué (apps/web/dist).
       - name: Licence et provenance du noyau exact distribué (TR-EX-096) — binaire non modifié, version, LGPL-2.1, notice, chargement séparé
         run: node apps/web/scripts/controle-licence-occt.mjs apps/web/dist
@@ -530,7 +530,7 @@ jobs:
           docker exec "$pg" psql -U fadi -d fadi_e2e -tAc "SHOW fsync"
       - run: npm run build
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=6144
       # Clé de signature des archives propre à l'exécution (jamais écrite dans le dépôt, masquée dans les journaux) :
       # partagée par l'API et la seconde API de la recette de restauration Studio (même « serveur »).
       - name: Clé de signature des archives de l'exécution
@@ -594,6 +594,16 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/studio-navigation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Studio S02/S03 — Analyse économique et étude, services synthétiques, FR/EN (apps/web/e2e/studio-s02-s03.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/studio-s02-s03.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du Portfolio du Parcours (K5, S04, P01) — réception privée, versions, services synthétiques (apps/web/e2e/parcours-portfolio.mjs)
+        if: ${{ matrix.shard == 'parcours' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/parcours-portfolio.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'étude exemple Studio P.118 — installée à l'import, 6 variantes par niveau, murs et ouvertures = convertisseur, bouton sur un projet sans étude, idempotence, archive (apps/web/e2e/studio-exemple-p118.mjs)
         if: ${{ matrix.shard == 'parcours' }}
         run: |
@@ -823,16 +833,82 @@ jobs:
         run: |
           set -o pipefail
           GEODATA_AMORCAGE=1 OUT=atelier-captures/geodata-source-retenues node apps/web/e2e/geodata-source-retenues.mjs 2>&1 | tee -a e2e.log
+      # SRC-4c : modes natifs Diagramme et Série du panneau Source réel, réponses GeoData synthétiques réservées à la
+      # recette, FR/EN à 1 280 et 390 px. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData — modes Diagramme et Série de Source, FR/EN bureau et mobile (apps/web/e2e/geodata-source-modes.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-g17.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L02 (T02) — découpage analytique par zone, références immuables, base jetable (apps/web/e2e/geodata-gde-decoupage.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-decoupage.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-11 — verdicts et export SVG du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde11.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde11.mjs 2>&1 | tee -a e2e.log
+      # GDE-b (T03, T07, axonométrie) : hôte Études avec témoins synthétiques, sans base ni source réelle ; le stockage
+      # réel des instantanés est vérifié par la suite DB-3 geodata-diagrammes.test.ts. E2E_DEFAUT reprend ces appels.
+      - name: Recette GeoData GDE-b — calques et révisions du diagramme, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-calques.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-calques.mjs 2>&1 | tee -a e2e.log
+      # GDE-L04b : Chromium sans WebGL, fond 2D du diagramme en repli SVG (GET /diagrammes/fond interceptée), MapLibre et
+      # tuiles jamais demandés ; la route réelle est vérifiée par la suite DB-3 geodata-diagrammes.test.ts.
+      - name: Recette GeoData GDE-L04b — fond du diagramme sans WebGL, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-sans-webgl.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
+      # GDE-L09 : archive du catalogue L09.0 (TSV, geodata_fichiers, idempotente) puis T07, catalogue thématique monté dans
+      # DiagrammeEtude, relecture de preuve, verrou commun avec l'enregistrement. Crée des comptes : exclue de la préproduction.
+      - name: Recette GeoData GDE-L09 — catalogue thématique des 36 familles, activation sur preuve, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-catalogue.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          DATABASE_URL=postgresql://fadi:fadi_ci_password@localhost:5432/fadi_e2e node --import tsx apps/api/src/db/geodata-gde-catalogue.ts
+          FADI_RECETTE_JETABLE=oui NODE_OPTIONS=--import=tsx node apps/web/e2e/geodata-gde-catalogue.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/geodata-gde-gabarits.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-b — axonométrie des calques (apps/web/e2e/gde-axonometrie.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-axonometrie.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L07 — éclaté et empilement des calques, FR 1 280 et EN 390 px (apps/web/e2e/gde-eclate.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-eclate.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L10 — lecture narrative de l'axonométrie, FR 1 280 et EN 390 px (apps/web/e2e/gde-timeline.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
+      # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
+      # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
+      - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-gde-exports node apps/web/e2e/geodata-gde-exports.mjs 2>&1 | tee -a e2e.log
       # Recette transversale SU-7 (#687, P7) : site de projet (KML lu dans le navigateur), garde de confidentialité, Source,
       # Champs et récits, Colorgram. En CI, KML SYNTHÉTIQUE créé à la volée ; la recette P.118 (fichier privé hors dépôt,
       # P118_KMZ) se lance hors CI et son rapport n'est jamais versionné.
@@ -1177,6 +1253,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-objets node apps/web/e2e/planche-objets.mjs 2>&1 | tee -a e2e.log
+      - name: Planche F05.4 — position, transformations et pas de déplacement
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/planche-transformations-objet.mjs 2>&1 | tee -a e2e.log
       - name: Recette du clavier de la Planche (lot 9) — frappes seules des modificateurs, barres au clavier (apps/web/e2e/planche-clavier.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1362,6 +1443,31 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-debit-panneaux node apps/web/e2e/planche-debit-panneaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des caissons et du catalogue bois (F08.3, F08.4) — import administrateur aperçu puis atomique et versionné, Maj+B 3 caisson natif en un pas (apps/web/e2e/planche-caissons-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-caissons-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-caissons-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'agencement de caissons (F08.5, F08.6) — façades et tiroirs, linéaire en niche, Maj+B 5 et 6 (apps/web/e2e/planche-agencement-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-agencement-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-agencement-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la quincaillerie et des sorties d'atelier (F08.7, F08.8) — perçages en cercles, quincaillerie au débit, Maj+B 7, plan d'atelier Maj+S J, liste de commande A4 Maj+S Maj+J (apps/web/e2e/planche-atelier-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-atelier-bois FADI_BOIS_BASE_JETABLE=1 node apps/web/e2e/planche-atelier-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette charpente native à partir de la toiture (F08.9, apps/web/e2e/planche-charpente-bois.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-charpente-bois node apps/web/e2e/planche-charpente-bois.mjs 2>&1 | tee -a e2e.log
+      - name: Recette trouver les pièces (F11.5) — aperçu des contours fermés par niveau, extrémités ouvertes, création des locaux cochés en un pas (apps/web/e2e/planche-trouver-pieces.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-trouver-pieces node apps/web/e2e/planche-trouver-pieces.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de coupe (F08, lot 2) — porte Mise en page O et Maj+O, trait de scie saisi, placement guillotine, résumé et plan dans la vue, non évalué sans trait, plans-de-coupe.pdf (apps/web/e2e/planche-plan-decoupe.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1977,6 +2083,31 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-dispersion node apps/web/e2e/planche-site-dispersion.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20 enregistrement de gestes, série Dot 1-3 (apps/web/e2e/planche-f20-enregistrement.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f20-enregistrement node apps/web/e2e/planche-f20-enregistrement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20 traces, série Dot 1-3 (apps/web/e2e/planche-f20-traces.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f20-traces node apps/web/e2e/planche-f20-traces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette images de scènes, série Dot 1-3 (apps/web/e2e/planche-images-scenes.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-images-scenes node apps/web/e2e/planche-images-scenes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F11.7 jeux jusqu'au voisin, série Dot 1-3 (apps/web/e2e/planche-jeux-voisins.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-jeux-voisins node apps/web/e2e/planche-jeux-voisins.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F20.4 macros personnelles, série Dot 1-3 (apps/web/e2e/planche-macros-personnelles.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-macros-personnelles node apps/web/e2e/planche-macros-personnelles.mjs 2>&1 | tee -a e2e.log
       - name: Recette des lots 4 à 6 de la Planche — mesure, annotations, caméra, matières, balises, texte 3D, solides (apps/web/e2e/planche-lots-4-6.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |
@@ -2135,6 +2266,36 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-c3-c5-emission node apps/web/e2e/planche-c3-c5-emission.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 boucle de faces, série Dot 1-3 (apps/web/e2e/planche-f05-boucle-faces.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-boucle-faces node apps/web/e2e/planche-f05-boucle-faces.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 rangement, série Dot 1-3 (apps/web/e2e/planche-f05-rangement.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-rangement node apps/web/e2e/planche-f05-rangement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05 remplacement de composants, série Dot 1-3 (apps/web/e2e/planche-f05-remplacement-composants.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f05-remplacement-composants node apps/web/e2e/planche-f05-remplacement-composants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05.2 Navigateur — parcours par chemins, filtres, menu de ligne Remonter / Isoler / Renommer, rangement F05.3 (apps/web/e2e/planche-navigateur-f05.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-navigateur-f05 node apps/web/e2e/planche-navigateur-f05.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F14 scènes par lots, série Dot 1-3 (apps/web/e2e/planche-f14-scenes-lots.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f14-scenes-lots node apps/web/e2e/planche-f14-scenes-lots.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F14 vignettes de scènes, série Dot 1-3 (apps/web/e2e/planche-vignettes-scenes.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-vignettes-scenes node apps/web/e2e/planche-vignettes-scenes.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Fiche cotée d'un objet » (F10, C2.1) — Maj+S, I ; source isolée, sélection, aperçu pur, catalogue PDF de 2 pages, Annuler (apps/web/e2e/planche-fiches-objets.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

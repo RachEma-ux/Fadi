@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  FORMAT_K4, type ContenuK5, type ContratK4, type DecisionHandoffK5, type HandoffEtude, type PublicationHandoffK5,
+} from "@parcours/domain-model";
+import type { Tx } from "./step-rows.js";
+import {
+  autoritePortfolioNonQualifiee, qualifierElementPortfolio, type AutoritePortfolio, type ContextePortfolio,
+  type DecisionPortfolio, type DroitsPortfolio, type SourcePortfolio,
+} from "./transmission-studio-parcours.js";
+
+const contexte: ContextePortfolio = { dossier: "A", projetStudio: "A", utilisateur: "destinataire" };
+const tx = {} as Tx;
+const h = (c: string) => c.repeat(64);
+const relire = <T>(ref: T): T => structuredClone(ref);
+const relectures = { auteur: relire, destinataire: relire };
+const id5 = { famille: "k5", decision: "a5" } as const;
+const id4 = { famille: "k4", decision: "a4" } as const;
+
+const etude = { ref: { projet: "A", etude: "S", variante: "V", revision: "R1" }, empreinte: h("a") };
+const autreEtude = { ref: { ...etude.ref, etude: "autre" }, empreinte: h("f") };
+const contenu: ContenuK5 = {
+  dossier: "A", projetStudio: "A", decision: "a5", etudes: [etude, autreEtude],
+  conclusions: [
+    { id: "C1", source: etude.ref, texte: "Conclusion originale.", empreinte: h("b") },
+    { id: "C2", source: autreEtude.ref, texte: "Seconde conclusion.", empreinte: h("c") },
+  ],
+};
+const publication = { id: "publication", revision: "P1" };
+const remise: HandoffEtude = {
+  format: "studio.parcours-handoff/1", publication,
+  transfert: {
+    format: "fadi.private-transfer/1", requeteId: "demande", ressource: publication,
+    espaceSource: "espace", destinataireId: "destinataire", usage: "consultation",
+  },
+  preuves: [{ id: "preuve", revision: "1" }], artefacts: [], permissions: [{ id: "permission", revision: "1" }], recu: null,
+};
+const publicationLue: PublicationHandoffK5 = {
+  publication, projetStudio: "A", espaceSource: "espace", auteurId: "auteur",
+  workStatus: "approuve", diffusionStatus: "diffuse", empreinteManifeste: h("a"), empreinteManifesteApprouvee: h("a"),
+  contenu, preuves: remise.preuves, artefacts: remise.artefacts, permissions: remise.permissions,
+};
+const decisionLue: DecisionHandoffK5 = {
+  publication, empreinteManifeste: h("a"), auteurId: "auteur", destinataireId: "destinataire", usage: "consultation", etape: 8,
+  decision: { id: id5.decision, etat: "approuvee", dossier: "A", projetStudio: "A", etudes: contenu.etudes, conclusions: contenu.conclusions },
+};
+const sourceK5 = {
+  famille: "k5", handoff: remise, publication: publicationLue,
+  presentation: { reference: etude, titre: "Étude 1", chemin: "/studio/projets/A/etudes/S/variantes/V?revision=R1" },
+} satisfies SourcePortfolio;
+const decisionK5 = { famille: "k5", decision: decisionLue } satisfies DecisionPortfolio;
+const droitsK5 = {
+  famille: "k5",
+  contexte: {
+    dossier: "A", projetStudio: "A", auteurId: "auteur", destinataireId: "destinataire", espaceSource: "espace",
+    requeteId: "demande", usage: "consultation", etape: 8,
+  },
+  etape: (numero: number) => numero === 8 ? { number: numero } : null,
+  droitsHandoff: relectures, droitsK5: relectures,
+} satisfies DroitsPortfolio;
+
+const modele = { ref: { origine: "planche", id: "PL", revision: 2 } as const, sha256: h("d") };
+const contratK4: ContratK4 = {
+  format: FORMAT_K4, decision: id4.decision, dossier: "A", modeles: [modele],
+  livrables: [{ id: "L", revision: 1, modele: modele.ref, format: "pdf", sha256: h("e") }],
+};
+const sourceK4 = {
+  famille: "k4", contrat: contratK4,
+  presentation: { reference: modele, titre: "Planche 2", chemin: "/projets/A?module=documents" },
+} satisfies SourcePortfolio;
+const decisionK4 = {
+  famille: "k4", decision: { id: id4.decision, etat: "approuvee", dossier: "A", modeles: contratK4.modeles, livrables: contratK4.livrables },
+} satisfies DecisionPortfolio;
+const droitsK4 = { famille: "k4", references: relectures } satisfies DroitsPortfolio;
+
+function autoriteDeRecette(
+  source: SourcePortfolio | null = sourceK5, decision: DecisionPortfolio | null = decisionK5, droits: DroitsPortfolio | null = droitsK5,
+) {
+  return {
+    familles: ["k4", "k5"],
+    identifiants: vi.fn(async () => [id5, id4]),
+    source: vi.fn(async () => source === null ? null : structuredClone(source)),
+    decision: vi.fn(async () => decision === null ? null : structuredClone(decision)),
+    droits: vi.fn(async () => droits),
+  } satisfies AutoritePortfolio;
+}
+
+const lireK5 = (autorite: AutoritePortfolio) => qualifierElementPortfolio(tx, autorite, contexte, id5);
+const lireK4 = (autorite: AutoritePortfolio) => qualifierElementPortfolio(tx, autorite, contexte, id4);
+
+describe("S04 : qualification des sources du Portfolio", () => {
+  it("conserve le lien épinglé et les conclusions K5 après trois relectures indépendantes dans la même transaction", async () => {
+    const etape = vi.fn(droitsK5.etape);
+    const autorite = autoriteDeRecette(sourceK5, decisionK5, { ...droitsK5, etape });
+    expect(await lireK5(autorite)).toEqual({
+      titre: "Étude 1", revision: "R1", chemin: sourceK5.presentation.chemin,
+      ref: { decision: "a5", famille: "k5", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      conclusions: ["Conclusion originale.", "Seconde conclusion."],
+    });
+    for (const lecture of [autorite.decision, autorite.droits, autorite.source]) {
+      expect(lecture).toHaveBeenCalledExactlyOnceWith(tx, contexte, id5);
+    }
+    expect(etape).toHaveBeenCalledExactlyOnceWith(8);
+  });
+
+  it("laisse l'autorité de production absente et n'interroge pas la famille absente", async () => {
+    expect(autoritePortfolioNonQualifiee).toBeNull();
+    const autorite = { ...autoriteDeRecette(), familles: ["k5"] as const };
+    expect(await lireK4(autorite)).toBeNull();
+    expect(autorite.decision).not.toHaveBeenCalled();
+    expect(autorite.droits).not.toHaveBeenCalled();
+    expect(autorite.source).not.toHaveBeenCalled();
+    expect(await lireK5(autorite)).not.toBeNull();
+  });
+
+  it("ne transmet rien à un autre dossier ou à un autre lecteur du même dossier", async () => {
+    const autorite = autoriteDeRecette();
+    expect(await qualifierElementPortfolio(tx, autorite, { ...contexte, dossier: "ailleurs" }, id5)).toBeNull();
+    expect(autorite.decision).not.toHaveBeenCalled();
+    expect(await qualifierElementPortfolio(tx, autorite, { ...contexte, utilisateur: "autre-lecteur" }, id5)).toBeNull();
+    expect(autorite.source).not.toHaveBeenCalled();
+  });
+
+  it("n'expose rien sans décision active, source exacte ou droits actuels", async () => {
+    const refus = autoriteDeRecette(sourceK5, null);
+    expect(await lireK5(refus)).toBeNull();
+    expect(refus.source).not.toHaveBeenCalled();
+    for (const etat of ["retiree", "perimee", "non-validee"] as const) {
+      const decision = { ...decisionLue, decision: { ...decisionLue.decision, etat } };
+      expect(await lireK5(autoriteDeRecette(sourceK5, { famille: "k5", decision }))).toBeNull();
+    }
+    expect(await lireK5(autoriteDeRecette(null))).toBeNull();
+    expect(await lireK5(autoriteDeRecette(sourceK5, decisionK5, null))).toBeNull();
+    const autorite = autoriteDeRecette();
+    autorite.droits.mockResolvedValueOnce(droitsK5).mockResolvedValueOnce({ ...droitsK5, droitsHandoff: { ...relectures, destinataire: () => null } });
+    expect(await lireK5(autorite)).not.toBeNull();
+    expect(await lireK5(autorite)).toBeNull();
+    expect(await lireK5(autoriteDeRecette(sourceK5, decisionK5, { ...droitsK5, droitsK5: { ...relectures, auteur: () => null } }))).toBeNull();
+  });
+
+  it("refuse un reçu apporté par le demandeur, un brouillon, le format de stock et une destination sans résolution native", async () => {
+    for (const handoff of [
+      { ...remise, recu: { id: "recu", revision: "1" } },
+      { titre: "Scénario A", categorie: "hypothese" },
+      { ...contenu, format: "studio-vers-parcours/1" },
+      { ...remise, transfert: { ...remise.transfert, ressource: { ...publication, revision: "autre" } } },
+    ]) {
+      expect(await lireK5(autoriteDeRecette({ ...sourceK5, handoff }))).toBeNull();
+    }
+    expect(await lireK5(autoriteDeRecette(sourceK5, decisionK5, { ...droitsK5, etape: () => null }))).toBeNull();
+    const retiree = { ...sourceK5, publication: { ...publicationLue, diffusionStatus: "retire" } };
+    expect(await lireK5(autoriteDeRecette(retiree))).toBeNull();
+  });
+
+  it("refuse le texte modifié ou une présentation qui partage seulement le numéro de révision", async () => {
+    const conclusions = [{ ...contenu.conclusions[0]!, texte: "Autre conclusion." }, contenu.conclusions[1]!];
+    const differente = { ...sourceK5, publication: { ...publicationLue, contenu: { ...contenu, conclusions } } };
+    expect(await lireK5(autoriteDeRecette(differente))).toBeNull();
+    for (const reference of [{ ...etude, ref: { ...etude.ref, variante: "voisine" } }, { ...etude, empreinte: h("0") }]) {
+      expect(await lireK5(autoriteDeRecette({ ...sourceK5, presentation: { ...sourceK5.presentation, reference } }))).toBeNull();
+    }
+    const chemin = "/studio/projets/A/etudes/autre/variantes/V?revision=R1";
+    expect(await lireK5(autoriteDeRecette({ ...sourceK5, presentation: { ...sourceK5.presentation, chemin } }))).toMatchObject({ chemin: null });
+  });
+
+  it("conserve l'empreinte des jeux réordonnés et distingue la présentation modifiée", async () => {
+    const source = { ...sourceK5, publication: { ...publicationLue, contenu: {
+      ...contenu, etudes: [...contenu.etudes].reverse(), conclusions: [...contenu.conclusions].reverse(),
+    } } };
+    const original = await lireK5(autoriteDeRecette());
+    const reordonne = await lireK5(autoriteDeRecette(source));
+    const renomme = await lireK5(autoriteDeRecette({ ...sourceK5, presentation: { ...sourceK5.presentation, titre: "Nouveau titre" } }));
+    expect(original).not.toBeNull();
+    expect(reordonne?.ref.sha256).toBe(original?.ref.sha256);
+    expect(renomme?.ref.sha256).not.toBe(original?.ref.sha256);
+  });
+
+  it("réutilise K4 avec deux relectures exactes, un modèle complet et le seul lien Documents", async () => {
+    const autorite = autoriteDeRecette(sourceK4, decisionK4, droitsK4);
+    expect(await lireK4(autorite)).toEqual({
+      titre: "Planche 2", revision: 2, chemin: sourceK4.presentation.chemin,
+      ref: { famille: "k4", decision: "a4", sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    });
+    const voisin = { ...modele, ref: { ...modele.ref, id: "autre" } };
+    const relectureVoisine = { ...relectures, destinataire: () => voisin };
+    expect(await lireK4(autoriteDeRecette(sourceK4, decisionK4, { ...droitsK4, references: relectureVoisine }))).toBeNull();
+    expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, reference: voisin } }, decisionK4, droitsK4))).toBeNull();
+    const chemin = "https://exemple.test/fichier.pdf";
+    expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, chemin } }, decisionK4, droitsK4))).toMatchObject({ chemin: null });
+  });
+});

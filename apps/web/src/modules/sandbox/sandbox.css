@@ -1366,6 +1366,32 @@
   gap: 0.4rem;
   font-size: 0.92rem;
 }
+/* F05.4 : les coordonnées restent lisibles dans le volet étroit. */
+.sandbox-planche [data-planche-transformation-objet] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.sandbox-planche [data-planche-transformation-objet] > :not(label),
+.sandbox-planche [data-planche-transformation-objet] > label:first-child {
+  grid-column: 1 / -1;
+}
+.sandbox-planche [data-planche-transformation-objet] label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.sandbox-planche [data-planche-transformation-objet] input,
+.sandbox-planche [data-planche-transformation-objet] select,
+.sandbox-planche [data-planche-transformation-objet] button,
+.sandbox-planche [data-planche-option="pas-objet"] select {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+}
+.sandbox-planche [data-planche-option="pas-objet"] {
+  max-width: 100%;
+}
 .sandbox-planche .planche-info dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -1413,6 +1439,24 @@
 .sandbox-planche .planche-navigateur li.est-actif > button:first-of-type {
   font-weight: 600;
 }
+/* F05.2 : le filtre et son menu sont locaux au Navigateur, pas au menu de sélection du canevas. */
+.sandbox-planche .planche-navigateur-filtres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-navigateur-filtres label { display: grid; min-width: 0; }
+.sandbox-planche .planche-navigateur-filtres select { min-width: 0; }
+.sandbox-planche .planche-navigateur .est-parent-de-resultat > .planche-ligne-choix { opacity: 0.72; }
+.sandbox-planche .planche-navigateur-balise { display: inline-flex; align-items: center; gap: 0.25rem; }
+.sandbox-planche .planche-navigateur-balise > span {
+  inline-size: .68em; block-size: .68em; border: 1px solid currentColor; border-radius: 50%;
+}
+.sandbox-planche .planche-navigateur-menu-ligne { margin-inline-start: auto; }
+.sandbox-planche .planche-navigateur .planche-navigateur-menu li { display: block; }
+.sandbox-planche .planche-navigateur-menu { box-sizing: border-box; inline-size: min(17rem, calc(100vw - 16px)); min-inline-size: 0; max-block-size: calc(100dvh - var(--fd-barre-bas-reelle, 0px) - 16px); overflow-y: auto; }
+.sandbox-planche .planche-navigateur-menu small { display: block; white-space: normal; }
+.sandbox-planche .planche-navigateur-menu button[aria-disabled="true"] { display: grid; gap: 0.15rem; opacity: .65; cursor: not-allowed; }
 .sandbox-planche .planche-navigateur .est-masque {
   opacity: 0.55;
 }
@@ -10631,6 +10675,59 @@
   justify-content: flex-end;
   margin-top: 0.5rem;
 }
+
+/* F05.3 : le geste tactile est réservé à la poignée, pas aux lignes qui doivent défiler. */
+.sandbox-planche .planche-navigateur-poignee-tactile {
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (any-pointer: coarse) {
+  .sandbox-planche .planche-navigateur-poignee-tactile {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    cursor: grab;
+  }
+}
+
+/* F11.7 : cotes temporaires de la vue Planche et commande à proximité, sans volet ajouté. */
+.sandbox-planche .planche-jeux-voisins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.sandbox-planche .planche-jeu-cote,
+.sandbox-planche .planche-jeu-saisie {
+  pointer-events: auto;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+  border: 1px solid var(--atelier-encre);
+  border-radius: .35rem;
+  padding: .25rem .45rem;
+}
+.sandbox-planche .planche-jeu-cote {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  visibility: hidden;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-jeu-cote[aria-pressed="true"] {
+  outline: 2px solid var(--atelier-accent);
+}
+.sandbox-planche .planche-jeu-saisie {
+  position: absolute;
+  inset: auto .75rem 1.5rem auto;
+  max-width: min(20rem, 90%);
+}
+.sandbox-planche .planche-jeu-saisie p {
+  margin: .25rem 0;
+}
+
 /* F17, lot 7 (maquettes f17-lot7a à d) : zones thermiques, parois, constructions et export, dans le panneau Locaux. */
 .sandbox-planche .planche-zones {
   display: flex;

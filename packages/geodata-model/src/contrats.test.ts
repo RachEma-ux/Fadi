@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { constituerReferenceSite, verifierEmpreinteReference } from "./reference-site.js";
 import { assemblerLectureSite, type VersionLue } from "./site.js";
-import { constituerEnveloppeSite, lireEnveloppeSite, originalColorgramPalette, resolvePalette } from "./index.js";
+import { constituerEnveloppeSite, FORMAT_ENVELOPPE_SITE, FORMAT_REFERENCE_SITE_ETUDE, lireEnveloppeSite, lireReferenceSiteCompatible, originalColorgramPalette, resolvePalette } from "./index.js";
 import { empreinteCanonique } from "./prix/hachage.js";
 
 const droits = { consultation: "autorise", stockage: "autorise", calcul: "autorise", tuiles: "autorise", commercial: "inconnu", partage: "autorise", telechargement: "inconnu", export: "autorise" } as const;
@@ -85,5 +85,22 @@ describe("G25 · référence de site étendue", () => {
     expect(constituerEnveloppeSite(surcharge).ok).toBe(false);
     const entree = { ...e.reference.entree, point: { lon: 190, lat: 0 } };
     expect(constituerEnveloppeSite(recalculer({ ...e.reference, entree })).ok).toBe(false);
+  });
+});
+
+describe("G25 — un format par contrat : enveloppe de site et référence d'étude Studio 05 ne se confondent pas", () => {
+  it("l'enveloppe porte son propre format ; la référence Studio 05 garde geodata.reference-site/2", () => {
+    expect(enveloppe().format).toBe("geodata.enveloppe-site/1");
+    expect(FORMAT_ENVELOPPE_SITE).not.toBe(FORMAT_REFERENCE_SITE_ETUDE);
+    expect(FORMAT_REFERENCE_SITE_ETUDE).toBe("geodata.reference-site/2");
+  });
+  it("chaque lecteur refuse le format de l'autre, y compris une enveloppe à l'ancien format", () => {
+    const etude = { format: FORMAT_REFERENCE_SITE_ETUDE, lecture: reference(), perimetres: [] };
+    expect(lireReferenceSiteCompatible(etude).format).toBe(FORMAT_REFERENCE_SITE_ETUDE);
+    expect(lireEnveloppeSite(etude)).toEqual({ ok: false, erreur: "Format de site non pris en charge." });
+    const e = enveloppe();
+    expect(() => lireReferenceSiteCompatible(e)).toThrow();
+    expect(lireEnveloppeSite(recalculer({ ...e, format: "geodata.reference-site/2" })).ok).toBe(false);
+    expect(lireEnveloppeSite(e).ok).toBe(true);
   });
 });

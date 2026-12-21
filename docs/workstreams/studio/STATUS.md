@@ -61,6 +61,11 @@ Branche `claude/project-thread-3as8t1`, empilée sur la reprise S02/S03 (`claude
 - `packages/domain-model/src/studio06-etude.ts` : contrat `studio06.etude-economique/1` (étude autonome ou rattachée, conventions sans défaut, six états d'une valeur, postes et couverture, valorisation, résultat gelé, clé canonique, refus d'un calcul tardif). Tests `studio06-etude.test.ts` (ECO-A04, A05, A06, A09, A14, A15, A22).
 - Plan des lots ECO-L00 à L09 : [Fadi-06-Plan-Implementation.md](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md). L01 attend sa maquette visée ; migration réservée 0103.
 - Aucune interface, aucune migration, aucun statut du registre changé.
+## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
+
+PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
+
+- A15.2 renomme le témoin `GET /agents/journal` de `routes/studio-agents.test.ts` ; `REVUE-G1-03.md` est régénérée (`STUDIO_REVUE_G1_ECRIRE=1`, revue-g1 6/6). Aucun changement de produit Studio hors outil d'agent en lecture seule.
 
 ## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
 
@@ -91,6 +96,14 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+Le Portfolio se trouve dans la vue d’ensemble du Parcours après les Documents de base. La réception distingue la qualification K4 et K5. L’historique garde le numéro de version demandé et relit les preuves et les droits de chaque source. Une famille sans autorité reste non évaluée avec son motif. Une source retirée ne fournit plus ses conclusions ni son adresse.
+
+L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio porte le numéro 0069, attribué à l’intégration. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
+
+La recette locale `parcours-portfolio.mjs` passe ses sept scénarios Chromium avec des services synthétiques, en FR à 1 280 et 390 px et en EN à 390 px. Elle contrôle notamment le conflit et le retrait du droit d’édition. Les recettes Studio 05 et Terrain passent sur le même bundle.
 
 ## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
 

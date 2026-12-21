@@ -14,6 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-recentes";
@@ -70,9 +71,11 @@ check("outil Sélection repris", (await outil()) === "selection", await outil())
 await vue.focus();
 await page.keyboard.press("Control+Shift+Space");
 await page.keyboard.press("v");
-await page.waitForTimeout(500);
-await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:versions", null, { timeout: 10000 }).catch(() => {});
 const attendues = ["commande:versions", "outil:pousser-tirer", "outil:rectangle", "outil:ligne"];
+await attendreDansLaPage(page, async (liste) => {
+  const reponse = await fetch("/sandbox/preferences", { credentials: "include" });
+  return reponse.ok && JSON.stringify((await reponse.json()).recentes) === JSON.stringify(liste);
+}, attendues, { timeout: 10000 });
 check("récentes enregistrées sur le compte, la plus récente d'abord, sans doublon ni Sélection", JSON.stringify(await recentesServeur()) === JSON.stringify(attendues), JSON.stringify(await recentesServeur()));
 await page.keyboard.press("Escape");
 
@@ -188,7 +191,7 @@ await page.keyboard.press("Control+a");
 const boutonGroupe = page.locator('[data-planche-commande="groupe"]');
 await boutonGroupe.click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1);
-await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:groupe");
+await attendreDansLaPage(page, async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:groupe");
 const apresGroupe = await recentesServeur();
 check("barre contextuelle : Grouper devient la première récente, une seule fois", apresGroupe[0] === "commande:groupe" && apresGroupe.filter((c) => c === "commande:groupe").length === 1);
 await ouvrirLoupe();

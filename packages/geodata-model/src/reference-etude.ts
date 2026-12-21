@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { USAGES } from "./droits.js";
 import { QUALIFICATIONS } from "./qualification.js";
-import { verifierEmpreinteReference, type ReferenceSiteGeoData } from "./reference-site.js";
+import { FORMAT_REFERENCE_SITE, verifierEmpreinteReference, type ReferenceSiteGeoData } from "./reference-site.js";
 import { validerGeometrieSite } from "./site-prive.js";
+
+/** Référence de site d’une étude Studio 05 : lecture v1 et périmètres. Distincte de l’enveloppe G25 (`contrats.ts`). */
+export const FORMAT_REFERENCE_SITE_ETUDE = "geodata.reference-site/2" as const;
 
 const texte = z.string().trim().min(1);
 const revision = z.strictObject({ id: texte, revision: texte });
@@ -46,7 +49,7 @@ const entree = z.object({
   ? geometrie === null
   : geometrie !== null && geometrie.coordinates[0] === point.lon && geometrie.coordinates[1] === point.lat);
 const formeLecture = z.object({
-  format: z.literal("geodata.reference-site/1"),
+  format: z.literal(FORMAT_REFERENCE_SITE),
   constitueeLe: z.iso.datetime(),
   entree,
   lectures: z.array(z.object({
@@ -71,7 +74,7 @@ const geometrie = z.discriminatedUnion("type", [
   z.strictObject({ repere: z.literal("geographic"), type: z.literal("MultiPolygon"), coordinates: z.array(polygone) }),
 ]).refine(value => validerGeometrieSite(value, "dessin").ok);
 export const ReferenceSiteV2Schema = z.strictObject({
-  format: z.literal("geodata.reference-site/2"), lecture,
+  format: z.literal(FORMAT_REFERENCE_SITE_ETUDE), lecture,
   perimetres: z.array(z.strictObject({
     id: texte, revision: texte, role: z.enum(["parcelle-juridique", "zone-etude", "contexte", "comparaison"]),
     geometrie, qualification: texte, source: revision,
@@ -82,7 +85,7 @@ export function lireReferenceSiteCompatible(value: unknown) {
 }
 export function reduireReferenceSite(value: unknown): ReferenceSiteGeoData {
   const ref = lireReferenceSiteCompatible(value);
-  if (ref.format === "geodata.reference-site/1") return ref;
+  if (ref.format === FORMAT_REFERENCE_SITE) return ref;
   if (ref.perimetres.length) throw new Error("Conversion impossible sans perdre les périmètres.");
   return ref.lecture;
 }

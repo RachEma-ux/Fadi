@@ -37,6 +37,13 @@ describe("Données retenues de Source (SRC-5b)", () => {
     expect(c!.version.droits.commercial).toBe("inconnu");
     expect(c!.version.droits.consultation).toBe("autorise");
     expect(croiserDroitsRetenues([relue], [])).toEqual([]);
+    const autorisee = { ...courante, droits: relue.version.droits };
+    const incomplete = structuredClone(relue);
+    Reflect.deleteProperty(incomplete.version.droits, "tuiles");
+    expect(croiserDroitsRetenues([incomplete], [autorisee])[0]!.version.droits.tuiles).toBe("inconnu");
+    expect(croiserDroitsRetenues([relue], [{ ...courante, droits: incomplete.version.droits }])[0]!.version.droits.tuiles).toBe("inconnu");
+    expect(croiserDroitsRetenues([incomplete], [courante])[0]!.version.droits.tuiles).toBe("refuse");
+    expect(croiserDroitsRetenues([relue], [autorisee])[0]!.version.droits.tuiles).toBe("autorise");
   });
 
   it("ne présente que les couches consultables ou obsolètes, jamais une source documentaire ni une version retirée", () => {

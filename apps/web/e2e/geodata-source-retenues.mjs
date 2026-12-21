@@ -94,8 +94,25 @@ try {
   await mode("tableau").click();
   assert.equal(await mode("tableau").getAttribute("aria-pressed"), "true");
   await panneau.locator(".gd-source-presentation table").first().waitFor();
-  for (const m of ["diagramme", "serie", "profil", "3d"]) assert.equal(await mode(m).isDisabled(), true, `${m} reste indisponible avec son motif`);
+  for (const m of ["serie", "profil", "3d"]) assert.equal(await mode(m).isDisabled(), true, `${m} reste indisponible avec son motif`);
   await page.screenshot({ path: join(OUT, "source-retenues-tableau.png") });
+
+  // SRC-4c : le jeu synthétique publie un effectif, sans dénominateur, avec zéro et absence.
+  if (amorcage || titre.includes("Unités synthétiques (test)")) {
+    await mode("diagramme").click();
+    assert.equal(await mode("diagramme").getAttribute("aria-pressed"), "true", "Diagramme consultable sur le jeu chiffré retenu");
+    const diagramme = panneau.locator("[data-gd-source-diagramme]");
+    await diagramme.getByRole("heading", { name: "Effectif synthétique" }).waitFor();
+    const meta = await diagramme.locator("dl").innerText();
+    assert.match(meta, /Unité\s+unités/, "Unité exacte lue de l’indicateur");
+    assert.doesNotMatch(meta, /Dénominateur/, "L’effectif n’a pas de dénominateur déclaré");
+    const graphique = diagramme.locator('[data-gd-graphique="barres-horizontales"]');
+    assert.ok((await graphique.locator("title").allTextContents()).some((t) => /:\s*0(?:[,.]0+)?$/.test(t)), "Le zéro publié est représenté");
+    // L12a-R : l'absence porte le libellé motivé « Non évaluée » (plus « n. d. »), jamais zéro.
+    const absences = await graphique.locator(".gd-txt-nd").allTextContents();
+    assert.ok(absences.includes("Non évaluée") && !absences.includes("n. d."), "L’absence reste distincte du zéro, libellée « Non évaluée »");
+    await page.screenshot({ path: join(OUT, "source-retenues-diagramme.png") });
+  }
   // Cas amorcé : la version retenue est publiée et rendable, la Carte doit être exercée (pas de réussite annoncée sans elle).
   const amorce = process.env.GEODATA_AMORCAGE === "1";
   // Attendre le moteur prêt (bouton Carte activé) avant de sonder : MapLibre démarre après le Tableau.

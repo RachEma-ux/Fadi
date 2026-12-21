@@ -1,0 +1,54 @@
+export type FamillePortfolio = "k4" | "k5";
+
+/** Le client propose des références relues. Le serveur décide à nouveau si elles sont utilisables. */
+export interface ReferencePortfolio {
+  famille: FamillePortfolio;
+  decision: string;
+  sha256: string;
+}
+
+export interface VersionPortfolio {
+  version: number;
+  parent: number | null;
+  creeLe: string;
+}
+
+export interface ElementPortfolio {
+  ref: ReferencePortfolio;
+  titre: string;
+  revision: string | number;
+  /** Adresse native vers une source exacte, seulement lorsqu’elle est autorisée. */
+  chemin: string | null;
+  conclusions?: readonly string[];
+}
+
+export type EtatFamillesPortfolio = Readonly<Record<FamillePortfolio, {
+  readonly qualifiee: boolean;
+  readonly sourceIndisponible: boolean;
+}>>;
+
+export interface LectureVersionPortfolio {
+  version: VersionPortfolio;
+  elements: readonly ElementPortfolio[];
+  familles: EtatFamillesPortfolio;
+}
+
+export interface VuePortfolio {
+  etat: "non-evalue" | "disponible";
+  peutEnregistrer: boolean;
+  versions: readonly VersionPortfolio[];
+  tete: number | null;
+  familles: EtatFamillesPortfolio;
+}
+
+export interface ValidationsPortfolio {
+  etat: "non-evalue" | "disponible";
+  elements: readonly ElementPortfolio[];
+  familles: EtatFamillesPortfolio;
+}
+
+export interface PropositionPortfolio {
+  demande: string;
+  parent: number | null;
+  sources: readonly ReferencePortfolio[];
+}

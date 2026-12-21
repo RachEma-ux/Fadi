@@ -1,0 +1,15 @@
+# Planche — F07.8a/b, utilisation de Toiture et Lucarne
+
+Source : [référence Toitures](../reference/ecarts-fadi-toitures.md). Ouvrir Toiture avec **Ctrl+Maj+Espace, Maj+B, O** ; aucun raccourci global n'est ajouté.
+
+- **Toiture** : choisir le type et les dimensions, tracer et fermer le contour, ou désigner l'intérieur d'un mur fermé. Les débords et les quatre pans demandent un rectangle. Une fois le contour fermé, lire les altitudes d'égout et de faîtage et vérifier les faces de l'aperçu. En pente, cliquer près du côté d'égout pour le choisir. **Valider** ou Entrée pose la toiture ; Échap quitte l'aperçu sans écriture.
+- **Arrêter les murs sous le pan** : activer l'option avant de valider. Par la source Murs, le mur est celui dont le nu intérieur a été désigné (isoler l'étage ou sélectionner le mur si plusieurs entourent le point). Si une paroi masque ce point en perspective, passez en vue Dessus. Par un tracé, seuls les murs explicitement sélectionnés sont ajustés. Couvrir toute leur épaisseur, le cas échéant par un débord. Les faces du toit et des murs ajustés sont calculées sur une copie avant l'opération. Une baie qui serait coupée, un mur modifié à la main ou une liaison ambiguë n'est pas remplacé.
+- **Toit sélectionné** : sélectionner une toiture native, réouvrir Toiture au besoin et choisir ce mode. Les paramètres actuels sont repris. Les murs déjà liés sont recalculés dans le même aperçu et la même opération : la pente n'est pas modifiée dans le dessin avant **Valider**.
+- **Lucarne** : mode contextuel de la barre. Cliquer un pan du toit, ou sélectionner le toit et saisir les deux coordonnées X/Y. Choisir Jacobine, Rampante ou Chien-assis et vérifier dimensions et aperçu du percement. **Poser la lucarne** n'est disponible que pour une solution native valide. Un contour hors pan, une collision avec les données existantes ou une toiture non reconstructible est refusé. Un seul **Annuler** rend la toiture avant percement.
+
+Périmètre : ni noues L/T, ni acrotère, ni couverture détaillée, ni calcul réglementaire. L'interface n'ajoute pas de second calcul de toiture ; les faces d'aperçu et les refus proviennent du modèle natif.
+
+Recette : `apps/web/e2e/planche-toiture.mjs` contrôle le raccourci existant, les toits historiques, l'aperçu sans mutation, une croupe avec mur lié, sa retouche dans le même pas, trois percements natifs, le refus hors pan et Annuler. Les tests de machine conservent le parcours historique sans l'option d'aperçu explicite.
+
+## Vérifications locales
+Chromium 141.0.7390.37, API réelle et PostgreSQL/PostGIS jetable : **31 contrôles verts**, dont les trois percements, le refus hors pan, la croupe et le profil du même mur recalculé avec la pente, en une opération. La recherche dans l’encadré est vérifiée avant les gestes de pose, avec attente du focus réel ; les contrôles de recherche, d’Undo et d’erreurs JavaScript sont conservés. Aucun état CI ou préproduction n’est déduit. Les groupes de charpente déjà dessinés ne sont pas régénérés automatiquement.

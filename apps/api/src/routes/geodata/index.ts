@@ -13,12 +13,17 @@ import { adminRouter } from "./admin.js";
 import { blocsRouter } from "./blocs.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
+import { catalogueThematiqueRouter } from "./catalogue-thematique.js";
 import { champsRouter } from "./champs.js";
 import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
 import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
+import { decoupageGdeRouter } from "./decoupage-gde.js";
+import { diagrammesRouter } from "./diagrammes.js";
+import { exportsDiagrammeRouter } from "./exports-diagramme.js";
+import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { importsRouter } from "./imports.js";
@@ -69,10 +74,17 @@ geodataRouter.use(territoiresRouter);
 geodataRouter.use(blocsRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
+geodataRouter.use(catalogueThematiqueRouter());
 geodataRouter.use(cartesRouter);
 // Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
 geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
+geodataRouter.use(decoupageGdeRouter);
+// GDE-L05 : exports de diagramme avant les routes génériques `/diagrammes/:id/:numero`.
+geodataRouter.use(exportsDiagrammeRouter);
+// Fond du repli SVG du diagramme sans WebGL (GDE-L04b) : lecture seule, mêmes contrôles que les tuiles.
+geodataRouter.use(fondDiagrammeRouter);
+geodataRouter.use(diagrammesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
 // Sites privés (SU-3, « Site de projet ») : /sites, /sites/:id, /sites/:id/activer, /sites-desactiver.

@@ -27,6 +27,11 @@ Branche `claude/project-thread-3as8t1`. ECO-L01 livré (migration 0103, `/studio
 ## Checkpoint 2026-12-20 (heure suisse 22:55) — Studio 06 ECO-L00
 
 Branche `claude/project-thread-3as8t1` (pile : `claude/project-thread-1sgn9b-s02` puis ce lot). Reprendre par le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md) : prochain lot ECO-L01 (étude autonome enregistrée, migration 0103), après visa de la maquette de l'onglet Cadrer.
+## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
+
+PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
+
+- A15.2 renomme le témoin `GET /agents/journal` de `routes/studio-agents.test.ts` ; `REVUE-G1-03.md` est régénérée (`STUDIO_REVUE_G1_ECRIRE=1`, revue-g1 6/6). Aucun changement de produit Studio hors outil d'agent en lecture seule.
 
 ## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
 
@@ -57,6 +62,12 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+La fiche de lot fixe la forme unique `studio.parcours-handoff/1`, les relectures des droits auteur et destinataire et le choix explicite d’une étape existante. Le service Portfolio ne garde que les références et empreintes versionnées. La vérification d’accès à l’écriture est répétée sous les verrous natifs de projet et de participation. La lecture conserve la version demandée au retrait d’une source. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881142470)
+
+La migration Portfolio porte le numéro 0069 (`apps/api/src/db/migrations/0069_portfolio_projet.sql`, attribué à l’intégration) ; le test de schéma et la recette API sur la cible DB-3 suivent. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. Les recettes `parcours-portfolio.mjs` et `studio-s02-s03.mjs` sont inscrites dans la tranche CI « parcours » ; la preuve en base suit les créneaux d’intégration.
 
 ## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
 

@@ -19,6 +19,8 @@ const imports = (f: string) => [...code(f).matchAll(/(?:from|import)\s*\(?\s*["'
 const rel = (f: string) => relative(RACINE, f).split(sep).join("/");
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const PROJET = /(?<![\wÀ-ÿ])(projets?|projects?|projectIds?|project_ids?|ProjectShell|useProject\w*)(?![\wÀ-ÿ])/i;
+const HOTE_AXONOMETRIE = "panneaux/DiagrammeAxonometrie.tsx";
+const NOYAU_AXONOMETRIE = new Set(["lecteur-scene", "lots", "picking", "ressources-gpu", "webgl2"]);
 
 describe("GeoData — module autonome (GEO 04)", () => {
   it("le module existe", () => expect(sources.length).toBeGreaterThanOrEqual(8));
@@ -26,8 +28,15 @@ describe("GeoData — module autonome (GEO 04)", () => {
   it("aucun import de projet, du client d'API général, ni d'un autre module", () => {
     for (const f of sources) for (const i of imports(f)) {
       expect(i, `${rel(f)} → ${i}`).not.toMatch(/modules\/(atelier|studio|parcours|sandbox|projets-sources|pilotage|collaboration|programmation|analyses|documents|bibliotheque)|routes\/|lib\/api|@parcours\/(atelier-model|planche-model|sandbox-planche-model|domain-model)/);
-      // Bouton « Sites » (27 novembre 2026) : seul module partagé admis, celui des sites (client `/sites/api`, sans projet).
-      if (i.startsWith(".")) expect(relative(SRC, resolve(dirname(f), i)).split(sep).join("/"), `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$)/);
+      if (!i.startsWith(".")) continue;
+      const chemin = relative(SRC, resolve(dirname(f), i)).split(sep).join("/");
+      const moteur = "lib/moteur-3d/";
+      if (chemin.startsWith(moteur)) {
+        expect(rel(f), `${rel(f)} → ${i}`).toBe(HOTE_AXONOMETRIE);
+        expect(NOYAU_AXONOMETRIE.has(chemin.slice(moteur.length)), i).toBe(true);
+      } else {
+        expect(chemin, `${rel(f)} → ${i}`).toMatch(/^(modules\/geodata(\/|$)|lib\/sites\/menu-sites$)/);
+      }
     }
   });
 
@@ -75,6 +84,16 @@ describe("GeoData — module autonome (GEO 04)", () => {
     const statiques = sources.filter((f) => /from\s+["'][^"']*moteur-maplibre["']/.test(code(f)));
     expect(statiques).toEqual([]);
     expect(code(join(RACINE, "PageGeoData.tsx"))).toContain('import("./carte/moteur-maplibre")');
+  });
+
+  it("le moteur 3D n'est importé que par l'aperçu axonométrique, chargé à la demande", () => {
+    const parThree = sources.filter(f => imports(f).some(i => i === "three" || i.startsWith("three/"))).map(rel);
+    expect(parThree).toEqual([HOTE_AXONOMETRIE]);
+    const statiques = sources.filter(f => /from\s+["'][^"']*DiagrammeAxonometrie["']/.test(code(f)));
+    expect(statiques).toEqual([]);
+    const apercu = code(join(RACINE, "panneaux/DiagrammeEtude.tsx"));
+    expect(apercu).toContain('import("./DiagrammeAxonometrie")');
+    expect(apercu).toContain('import("../etat/adaptateur-axonometrie")');
   });
 
   it("aucun autre module ni route n'importe GeoData (seul App.tsx le charge à la demande)", () => {
