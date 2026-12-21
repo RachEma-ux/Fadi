@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type DefinitionDiagramme, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
 import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
@@ -19,7 +19,7 @@ import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
 import "./diagramme-etude.css";
 
 type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
-import { useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
+import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
 import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
 import { ExportDiagramme } from "./ExportDiagramme";
 import { ProprietesCalque } from "./ProprietesCalque";
@@ -27,23 +27,32 @@ const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
 export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
   const [ouvert, ouvrir] = useState(false);
+  const [zoneAnalytique,memoriser]=useState<string>();
+  const cleZone=JSON.stringify([zone.id,zone.revision]);
+  const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
-    {ouvert && createPortal(<Editeur key={JSON.stringify([zone.id, zone.revision, composition.couches])}
+    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
       zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie}
-      fermer={() => ouvrir(false)} />, document.body)}
+      fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fermer(): void }) {
+function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoriser }: Props & {
+  fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
+}) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
-  const r=useRevisions(zone,composition);
+  const r=useRevisions(zone,composition,motif);
   const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"catalogue">("calques");
   const etat=r.h.present;
+  const analytique=!!(etat.definition || etat.preuveInvalidee);
+  useLayoutEffect(()=>{
+    memoriser(analytique?JSON.stringify([zone.id,zone.revision]):undefined);
+  },[analytique,zone.id,zone.revision,memoriser]);
   const [retour,cibler]=useState<string>();
   useLayoutEffect(()=>{
     if(!retour || vue!=="calques")return;
@@ -55,16 +64,12 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
   const courant=useRef(etat);
   courant.current=etat;
   const {carte,traces,mode}=etat;
-  const selectionCatalogue = useMemo(() => ({ zoneId: zone.id, revision: zone.revision, carte }),
-    [zone.id, zone.revision, carte]);
-  // Une autre composition ou un gabarit ordinaire ne doit pas hériter de la preuve précédente.
-  const sansPreuve = (): Etat => {
-    const { definition: _definition, ...reste } = etat;
-    return reste;
-  };
-  const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier({
-    ...(suivant.carte === carte ? etat : sansPreuve()), ...suivant,
-  });
+  // L02 désigne la composition archivée, même après édition de son apparence.
+  const selectionCatalogue = useMemo(() => ({
+    zoneId: zone.id, revision: zone.revision,
+    carte: etat.preuveInvalidee && sourcesDiagramme(carte)===sourcesDiagramme(composition) ? composition : carte,
+  }),[zone.id, zone.revision, carte, composition, etat.preuveInvalidee]);
+  const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier(editerDiagramme(etat,suivant));
   const [sortie,confirmerSortie]=useState(false);
   const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
@@ -182,6 +187,11 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
         <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
       <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
       {r.message&&<p role="status">{r.message}</p>}
+      {etat.preuveInvalidee&&<p role="alert" className="gd-diagramme-avis" data-gd-preuve={etat.preuveInvalidee}>
+        <strong>Preuve non évaluée.</strong>{" "}
+        <span>{etat.preuveInvalidee==="zone"?"La zone a changé.":etat.preuveInvalidee==="sources"?"Les sources ont changé.":"Le gabarit a changé."}</span>{" "}
+        <span>Rouvrez le catalogue thématique pour relire les sources.</span>
+      </p>}
       {r.zonePerimee!==undefined&&<p role="alert" className="gd-diagramme-avis" data-gd-zone-perimee>
         <strong>La zone a changé depuis la saisie.</strong> <span>Révision courante de la zone</span> {r.zonePerimee}
         {" "}<span>Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.</span></p>}
@@ -207,11 +217,12 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
       {vue==="catalogue" && erreur && <p role="alert">{erreur}</p>}
       {vue==="catalogue" && !r.conflit && <fieldset className="gd-edition">
         <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue}
-          lectureSeule={r.publie || r.occupe || r.refus || !lu}
+          reserver={r.reserverCatalogue} lectureSeule={r.publie || r.occupe || r.refus || !lu}
           utiliser={async (_, definition) => {
             if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
                 definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
-            const suivant: typeof etat = { ...etat, definition, feuille: { gabarit: "superposition", version: "1", terrain: null,
+            const { preuveInvalidee: _motif, ...base } = etat;
+            const suivant: Etat = { ...base, definition, feuille: { gabarit: "superposition", version: "1", terrain: null,
               orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
             r.modifier(suivant);
             relire(t => t + 1);
@@ -273,7 +284,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           {vue==="feuille"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
             <legend>Gabarits</legend>
             <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille}
-              appliquer={feuille=>{r.modifier({...sansPreuve(),feuille});relire(t=>t+1);}}/>
+              appliquer={feuille=>{r.modifier(editerDiagramme(etat,{feuille}));relire(t=>t+1);}}/>
           </fieldset>}
           {enExport&&r.lecture&&lu&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision}
             reference={{id:r.lecture.id,revision:r.lecture.revision}}
@@ -323,7 +334,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer }: Props & { fe
           </fieldset>}
         </aside>
       </div>
-      <ActionsDiagramme r={r} pret={!!lu&&valide} exporter={()=>afficher("export")}/>
+      <ActionsDiagramme r={r} pret={!!lu&&valide&&!r.relecture&&!etat.preuveInvalidee} exporter={()=>afficher("export")}/>
     </div>
   </dialog>;
 }
