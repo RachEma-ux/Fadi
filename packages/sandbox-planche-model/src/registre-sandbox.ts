@@ -378,6 +378,9 @@ const commandes: EntreeSandbox[] = [
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
   c("renommer", "navigateur", "cursor-text", "F2", "panneau-navigateur"),
+  // F05.2 (revue F2 de #866, décision du coordinateur 21.12) : Remonter d'un niveau, porte Modification, lettre M
+  // (registre des lettres : « M = Remonter d'un niveau, F05 lot 2 »), sans nouvelle porte (règle 21a).
+  c("remonter-navigateur", "navigateur", "corner-left-up", "Ctrl+Maj+Espace, Maj+Q, M", "panneau-navigateur"),
   // Vue (O-5).
   c("isoler", "vue", "focus-2", "Alt+Maj+I", "actions"),
   c("masquer-reste", "vue", "eye-off", "Alt+Maj+R", "outils"),

@@ -1,0 +1,10 @@
+# Série 21 — F05.2 : Navigateur
+
+Dans la Planche, le Navigateur conserve les trois commandes de sa barre et les zones de dépôt O-4. Le champ nom ignore la casse et les accents ; les filtres Type, Balise (dont Sans balise), Visibilité et Verrou se combinent en ET. La visibilité et le verrou de la ligne tiennent compte de ses parents et des balises portées ; la vue temporaire (par exemple l’isolement O-5) n’est pas un critère. Les ancêtres des résultats sont gardés en contexte, sans être comptés comme résultats. Effacer les filtres restitue l’état de dépliage. Le nom et la couleur d’une balise ne sont pas déduits quand sa fiche manque ou que sa teinte est illisible.
+
+Le bouton d’actions et le clic droit ouvrent le menu de **cette occurrence**, distinct du menu de Sélection sur le canevas. Flèches et début/fin parcourent ses commandes, et Échap rend le focus. Les commandes mutantes refusées en lecture seule ou pour cause de verrou sont accompagnées d’un motif. Remonter emploie la même opération native O-4 qu’un rangement entre contextes, vers le grand-parent, sans déplacement monde et en un pas d’historique. Les lignes à la racine, les chemins périmés et les contextes partagés sont refusés avant mutation. Le glisser-déposer existant reste distinct.
+
+Un changement de sélection révèle ses parents par le chemin complet (y compris si deux occurrences partagent les mêmes descendants). Replier manuellement le chemin reste possible. Si le filtre exclut la sélection, le panneau l’indique sans effacer les critères à l’insu de la personne. Isoler depuis la ligne vise exactement ce chemin, par le moteur natif O-5, sans modifier le choix ni l’état du dessin.
+
+- navigateur-objets.test.ts : filtre et teinte, état hérité, chemins des deux instances, garde de remontée, géométrie monde.
+- `BASE_URL=http://localhost:3001 node apps/web/e2e/planche-navigateur-f05.mjs` : la scène synthétique est enregistrée sous un identifiant propre à la recette et ouverte dans la Planche native depuis l’API. Aucun changement des recettes historiques O-4/O-5.

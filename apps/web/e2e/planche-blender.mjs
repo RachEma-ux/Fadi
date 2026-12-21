@@ -124,7 +124,11 @@ try {
   const popup=page.waitForEvent("popup");
   await nom("Détacher").click();
   const enfant=await popup;await enfant.locator("[data-planche-blender]").waitFor();
-  await enfant.getByRole("button",{name:"Fermer et rattacher",exact:true}).click();await panneau.waitFor();
+  // Le bouton ferme la fenêtre détachée elle-même : le clic peut perdre sa page avant d'être acquitté
+  // (« Target page, context or browser has been closed », E-16). On attend la fermeture, pas l'acquittement.
+  const fermee=enfant.waitForEvent("close");
+  await enfant.getByRole("button",{name:"Fermer et rattacher",exact:true}).click({noWaitAfter:true}).catch(e=>{if(!enfant.isClosed())throw e;});
+  await fermee;await panneau.waitFor();
   deconnecte=true;await panneau.getByRole("status").getByText(/Connexion perdue/).waitFor();
   await page.setViewportSize({width:412,height:860});
   const geom=await panneau.boundingBox();assert.ok(geom && geom.x>=0 && geom.x+geom.width<=413);

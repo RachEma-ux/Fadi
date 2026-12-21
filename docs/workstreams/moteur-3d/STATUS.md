@@ -10,6 +10,10 @@ Mis à jour : 2026-12-21 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
+
+- **Intégré, non fusionné** : [fiche K1](K1-CLOTURE.md) et garde `k1-cloture.test.mjs` (4/4). Aucun changement de produit.
+
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
 ## GDE-L05, exports SVG, PDF et DXF du diagramme (21.12.2026)
 

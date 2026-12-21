@@ -38,4 +38,14 @@ describe("GEO 04 — GeoData ne dépend d'aucun projet", () => {
     expect(cibles.length).toBeGreaterThan(10);
     for (const c of cibles) expect(c).toMatch(/^(users|geodata_\w+)$/);
   });
+  it("migrations GeoData : aucune référence à un projet, cibles limitées à users et aux tables geodata_*", () => {
+    const dossier = resolve(ICI, "../db/migrations");
+    const migrations = readdirSync(dossier).filter((n) => /geodata/.test(n) && n.endsWith(".sql"));
+    expect(migrations).toContain("0076_geodata_diagrammes.sql");
+    for (const n of migrations) {
+      const section = sansCommentaires(readFileSync(join(dossier, n), "utf8"));
+      expect(section, n).not.toMatch(PROJET);
+      for (const m of section.matchAll(/REFERENCES\s+(?:public\.)?(\w+)/g)) expect(m[1], n).toMatch(/^(users|geodata_\w+)$/);
+    }
+  });
 });
