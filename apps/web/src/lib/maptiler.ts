@@ -42,6 +42,36 @@ export function useMaptilerKey(key: string, remember: boolean): void {
   }
 }
 
+/** (T11-5) Adresse de la clé MapTiler fournie par la plateforme (même origine, session du compte). */
+export const ADRESSE_CLE_MAPTILER_FADI = "/geodata/api/cle-maptiler";
+let cleFadi: Promise<string> | null = null;
+
+/**
+ * (T11-5) Clé MapTiler restreinte fournie par la plateforme (posée par l'admin), lue une fois par page et gardée en
+ * mémoire seulement, jamais dans le stockage du navigateur ; "" si aucune n'est fournie (relue à l'appel suivant).
+ */
+export function cleMaptilerFadi(): Promise<string> {
+  cleFadi ??= fetch(ADRESSE_CLE_MAPTILER_FADI, { credentials: "include", cache: "no-store" })
+    .then(async (r) => (r.ok ? ((await r.json()) as { cle?: unknown }) : null))
+    .then((j) => (typeof j?.cle === "string" ? j.cle : ""))
+    .catch(() => "")
+    .then((cle) => {
+      if (!cle) cleFadi = null;
+      return cle;
+    });
+  return cleFadi;
+}
+
+/** (T11-5) Oublie la clé fournie gardée en mémoire (déconnexion). */
+export function oublierCleMaptilerFadi(): void {
+  cleFadi = null;
+}
+
+/** (T11-5) Clé à utiliser : celle fournie par la plateforme d'abord, la clé personnelle (session, puis locale) en repli. */
+export async function cleMaptiler(): Promise<string> {
+  return (await cleMaptilerFadi()) || maptilerKey();
+}
+
 export function forgetMaptilerKey(): void {
   try {
     sessionStorage.removeItem(SESSION_KEY);

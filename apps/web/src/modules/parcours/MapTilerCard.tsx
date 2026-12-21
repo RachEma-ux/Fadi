@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type HarmonieProposal, type ParcoursStep, type SiteView } from "../../lib/api";
 import { adoptStep } from "../../lib/mutations";
-import { collectCenterElevation, collectElevationPoints, maptilerKey, mercator, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
+import { cleMaptiler, collectCenterElevation, collectElevationPoints, mercator, satelliteMosaic, useMaptilerKey, type LonLat, type SatelliteMosaic } from "../../lib/maptiler";
 import { useProjectAccess } from "../../lib/access";
 import { LOCALE } from "../../lib/i18n";
 
@@ -158,7 +158,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation absente : renseignez le repère ou importez une parcelle géoréférencée.");
       return;
     }
-    const key = maptilerKey();
+    const key = await cleMaptiler();
     if (!key) {
       setStatus("Clé MapTiler absente. Utilisez Connexion MapTiler ; aucune image de contexte n’est inventée.");
       return;
@@ -181,7 +181,7 @@ export function MapTilerCard({ projectId, step, active = null }: { projectId: st
       setStatus("Géolocalisation à fournir.");
       return;
     }
-    const key = maptilerKey();
+    const key = await cleMaptiler();
     if (!key) {
       setStatus("Clé MapTiler absente : connexion requise, aucune altitude inventée.");
       return;
@@ -245,7 +245,7 @@ export function CenterElevationButton({
   const access = useProjectAccess(projectId);
   async function run() {
     if (!center) return;
-    const key = maptilerKey();
+    const key = await cleMaptiler();
     if (!key) {
       onStatus("Clé MapTiler absente : connectez-la dans Parcelle 00. Aucune donnée ni altitude inventée.");
       return;

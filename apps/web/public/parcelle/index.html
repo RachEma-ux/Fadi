@@ -2945,6 +2945,8 @@ root.AtelierExport={build,filename,roads};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const icon=name=>'<svg aria-hidden="true"><use href="#i-'+name+'"/></svg>';
   const KEY_STORAGE='parcelle-maptiler-key-v1';
+  // T11-5 : clé MapTiler restreinte fournie par la plateforme (posée par l'admin), gardée en mémoire seulement.
+  const CLE_FOURNIE_URL='/geodata/api/cle-maptiler';let cleFournie=false;
   let rows=structuredClone(G.EXAMPLE.points), parcelName=G.EXAMPLE.name, selected=0, result=null, sourceExample=true;
   let roadsView,widthView,frontageView,dossierView,designView;
   let map, parcelLayer, roadAxisLayer, activeTile=null, activeKey='', connectionSeq=0, timer, toastTimer;
@@ -3259,7 +3261,7 @@ root.AtelierExport={build,filename,roads};
     }catch(e){toast(e.message);$('export-qa').textContent=e.message;}
   }
   document.querySelectorAll('[data-export]').forEach(b=>b.addEventListener('click',()=>download(b.dataset.export)));
-  function showSatelliteDialog(){if(activeKey)$('api-key').value=activeKey;openDialog('satellite-dialog');}
+  function showSatelliteDialog(){if(activeKey&&!cleFournie)$('api-key').value=activeKey;openDialog('satellite-dialog');}
   $('satellite-open').addEventListener('click',showSatelliteDialog);$('connect-prompt').addEventListener('click',showSatelliteDialog);
   function setSatelliteStatus(text,connected=false){$('satellite-status').textContent=text;$('satellite-status').classList.toggle('connected',connected);}
   function safeAttribution(input){
@@ -3275,7 +3277,7 @@ root.AtelierExport={build,filename,roads};
     for(const c of parsed.body.childNodes)walk(c,clean);
     return clean.innerHTML;
   }
-  async function connectSatellite(key,remember){
+  async function connectSatellite(key,remember,fournie=false){
     const seq=++connectionSeq;
     if(!/^[a-zA-Z0-9_-]{8,256}$/.test(key))throw new Error('Collez la clé seule, sans URL ni espace.');
     $('key-message').textContent='Vérification de la clé…';$('connect-button').disabled=true;
@@ -3294,10 +3296,11 @@ root.AtelierExport={build,filename,roads};
         if(loaded>0&&failed===0){setSatelliteStatus('Connectée',true);$('map-notice').textContent='Images MapTiler · position indicative';$('map-notice').classList.remove('problem');$('connect-prompt').hidden=true;}
         else if(failed>0){setSatelliteStatus('Images incomplètes');$('map-notice').textContent='Images manquantes : vérifiez le réseau, la clé et le quota.';$('map-notice').classList.add('problem');$('connect-prompt').hidden=false;}
       });
-      if(activeTile)map.removeLayer(activeTile);activeTile=layer;activeKey=key;layer.addTo(map);syncRoads();setSatelliteStatus('Chargement…');
+      if(activeTile)map.removeLayer(activeTile);activeTile=layer;activeKey=key;cleFournie=!!fournie;layer.addTo(map);syncRoads();setSatelliteStatus('Chargement…');
       $('disconnect').hidden=false;$('maptiler-logo').hidden=false;$('connect-prompt').hidden=true;$('key-message').textContent='Clé acceptée. Chargement des images…';$('map-notice').textContent='Chargement des images MapTiler…';$('map-notice').classList.remove('problem');
-      try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}
-      $('remember-key').checked=remember;$('satellite-dialog').close();
+      // La clé fournie n'est jamais écrite sur l'appareil et ne remplace pas une clé personnelle mémorisée.
+      if(!fournie){try{if(remember)localStorage.setItem(KEY_STORAGE,key);else localStorage.removeItem(KEY_STORAGE);}catch{toast('Connexion active. La mémorisation sur cet appareil est indisponible.');}
+      $('remember-key').checked=remember;}$('satellite-dialog').close();
     } catch(e) {
       if(seq!==connectionSeq)return;
       if(e.name==='AbortError')throw new Error('MapTiler ne répond pas. Vérifiez votre connexion puis réessayez.');
@@ -3307,7 +3310,7 @@ root.AtelierExport={build,filename,roads};
   }
   $('satellite-form').addEventListener('submit',async e=>{e.preventDefault();try{await connectSatellite($('api-key').value.trim(),$('remember-key').checked);}catch(error){$('key-message').textContent=error.message;if(!activeTile)setSatelliteStatus('À connecter');}});
   $('remember-key').addEventListener('change',()=>{if(!$('remember-key').checked){try{localStorage.removeItem(KEY_STORAGE);}catch{}}});
-  $('disconnect').addEventListener('click',()=>{connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';roadsView?.forget();syncRoads();try{localStorage.removeItem(KEY_STORAGE);}catch{}$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='Clé oubliée sur cet appareil.';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');});
+  $('disconnect').addEventListener('click',()=>{connectionSeq++;if(activeTile)map.removeLayer(activeTile);activeTile=null;activeKey='';cleFournie=false;roadsView?.forget();syncRoads();try{localStorage.removeItem(KEY_STORAGE);}catch{}$('api-key').value='';$('remember-key').checked=false;$('disconnect').hidden=true;$('maptiler-logo').hidden=true;$('connect-prompt').hidden=false;$('connect-button').disabled=false;$('key-message').textContent='Clé oubliée sur cet appareil.';setSatelliteStatus('À connecter');$('map-notice').textContent='Tracé seul · aucune image satellite chargée';$('map-notice').classList.remove('problem');});
   function registerTools(){
     const context=document.modelContext;if(!context?.registerTool)return;
     const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
@@ -3371,7 +3374,10 @@ root.AtelierExport={build,filename,roads};
     });
     window.ParcoursParcel={capture:captureFile,load:restoreFile,files:fileManager,ready:false};fileManager.init().then(()=>{window.ParcoursParcel.ready=true;parent.postMessage({type:'parcelle:ready'},location.origin);}).catch(e=>{document.getElementById('file-status').textContent='Parcelle : '+e.message;parent.postMessage({type:'parcelle:error',message:e.message},location.origin);});
     let remembered='';try{remembered=localStorage.getItem(KEY_STORAGE)||'';}catch{}
-    if(remembered){$('remember-key').checked=true;$('api-key').value=remembered;connectSatellite(remembered,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});}
+    // T11-5 : la clé fournie par la plateforme d'abord ; la clé personnelle mémorisée en repli.
+    const connecterMemorisee=()=>{if(remembered&&!activeKey){$('remember-key').checked=true;$('api-key').value=remembered;connectSatellite(remembered,true).catch(e=>{$('key-message').textContent=e.message;setSatelliteStatus('À reconnecter');$('map-notice').textContent=e.message;$('map-notice').classList.add('problem');});}};
+    fetch(CLE_FOURNIE_URL,{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>typeof j?.cle==='string'?j.cle:'').catch(()=>'')
+      .then(cle=>cle&&!activeKey?connectSatellite(cle,false,true).catch(()=>{$('key-message').textContent='';}):null).then(()=>{if(!cleFournie)connecterMemorisee();});
   }catch(e){$('validation').classList.add('error');$('validation').textContent=e.message;$('map-empty').hidden=false;$('map-empty').querySelector('strong').textContent='Carte indisponible';$('map-empty').querySelector('span').textContent=e.message;$('export-open').disabled=true;}
 })();
 </script><script type="text/plain" id="third-party-licenses">BSD 2-Clause License

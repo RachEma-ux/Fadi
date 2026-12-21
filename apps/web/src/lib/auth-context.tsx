@@ -6,6 +6,7 @@ import { QUERY_CACHE_VERSION } from "./query-persister";
 import { conflictsStore } from "./mutations";
 import { oublierBrouillons } from "./com-brouillons";
 import { oublierStockageCompte } from "./purge-stockage-compte";
+import { oublierCleMaptilerFadi } from "./maptiler";
 
 interface AuthState {
   user: CurrentUser | null;
@@ -64,6 +65,8 @@ export async function forgetDevice(queryClient: ReturnType<typeof useQueryClient
   conflictsStore.clearAll();
   // Brouillons de la Communication : jamais relus ni envoyés par un autre compte du même appareil.
   oublierBrouillons();
+  // T11-5 : la clé MapTiler fournie par la plateforme, gardée en mémoire, est relue par le compte suivant.
+  oublierCleMaptilerFadi();
   writeLastUser(null);
   localStore.setOwner(null);
   await localStore.removeValue(QUERY_CACHE_VERSION);

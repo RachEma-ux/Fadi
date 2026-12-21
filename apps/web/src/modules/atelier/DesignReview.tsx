@@ -17,7 +17,7 @@ import { WriteFieldset } from "../../components/WriteFieldset";
 import { CenterElevationButton } from "../parcours/MapTilerCard";
 import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, api, type CompassInput, type DesignReviewView } from "../../lib/api";
-import { maptilerKey, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
+import { cleMaptiler, satellitePreview, type SatellitePreview } from "../../lib/maptiler";
 import { HarmonieToast } from "../parcours/HarmoniePanel";
 import { TextConflictsTable } from "../programmation/TextConflicts";
 import { LOCALE } from "../../lib/i18n";
@@ -45,7 +45,7 @@ function SatelliteButton({ center, onStatus, onPreview }: { center: [number, num
   const [busy, setBusy] = useState(false);
   async function run() {
     if (!center) return;
-    const key = maptilerKey();
+    const key = await cleMaptiler();
     if (!key) {
       onStatus("Clé MapTiler absente : utilisez Connexion / Parcelle 00. Aucun fond satellite préchargé.");
       return;

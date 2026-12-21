@@ -8,8 +8,8 @@
  *
  * Produit `apps/web/public/parcelle/index.html` : le document tel quel
  * (Leaflet 1.9.4, proj4, JSZip, géométrie, import KML/KMZ, annotations,
- * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec deux
- * adaptations, les mêmes que celles que le prototype lui appliquait :
+ * voirie MapTiler, dossier, Design Parcel 2.0, export KML…) avec trois
+ * adaptations, les deux premières étant celles que le prototype lui appliquait :
  *
  * 1. `local-files.js` (persistance localStorage « parcours-ancienne-
  *    parcelles-v1 ») est remplacé par `parcelle-bridge.js` : l'outil
@@ -25,6 +25,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { adapterCleFournie } from "./parcelle-cle-fournie.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const htmlPath = process.argv[2];
@@ -63,6 +64,9 @@ doc = doc.replace(
     ".catch(e=>{document.getElementById('file-status').textContent='Parcelle : '+e.message;parent.postMessage({type:'parcelle:error',message:e.message},location.origin);});",
 );
 
+// 3. (T11-5) clé MapTiler fournie par la plateforme d'abord, clé personnelle mémorisée en repli
+doc = adapterCleFournie(doc);
+
 const outDir = join(here, "..", "public", "parcelle");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "index.html"), doc);
@@ -79,6 +83,10 @@ satellite.js, vendor/jszip.min.js, google-earth.js, design-parcel.js, file-data.
 map-format.js, parcel-annotations.js, earth-layer.js, vendor/roads-mvt.js, roads.js, roads-view.js,
 road-width.js, frontage.js, dossier-panels.js, parcel-list.js, panel-folds.js, design-panel.js,
 atelier-export.js, app.js — plus \`parcelle-bridge.js\` (Fadi) à la place de \`local-files.js\`.
+
+Adaptation T11-5 (\`scripts/parcelle-cle-fournie.mjs\`) : le fond satellite se connecte d'abord avec la clé MapTiler
+restreinte fournie par la plateforme (\`GET /geodata/api/cle-maptiler\`), gardée en mémoire seulement ; la clé
+personnelle mémorisée sur l'appareil reste le repli.
 
 Contrat serveur attendu par \`project-files.js\`, servi par \`apps/api/src/routes/parcels.ts\` :
 \`GET /projects/:id/parcels\`, \`GET|PUT|DELETE /projects/:id/parcels/:parcelId\` (révision par fichier, 409 en cas d'écriture périmée).

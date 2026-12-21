@@ -27,6 +27,7 @@ import { fondDiagrammeRouter } from "./fond-diagramme.js";
 import { exportsRouter } from "./exports.js";
 import { fournisseursRouter } from "./fournisseurs.js";
 import { fondsRelaisRouter } from "./fonds-relais.js";
+import { cleMaptilerRouter } from "./cle-maptiler.js";
 import { db } from "../../db/client.js";
 import { sortieRefusee } from "../../lib/geodata/confidentialite.js";
 import { fondsServeur } from "../../lib/fournisseurs-carte/fonds.js";
@@ -68,6 +69,7 @@ geodataRouter.get("/espace", async (req, res) => {
 
 // Relais de tuiles des fournisseurs administrés (T11-3) : aucune clé au navigateur.
 geodataRouter.use(fondsRelaisRouter);
+geodataRouter.use(cleMaptilerRouter);
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
