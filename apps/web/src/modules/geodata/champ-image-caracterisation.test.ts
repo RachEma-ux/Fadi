@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { grilleDuPas, imageGrille } from "./champs-ops";
+import { grilleDuPas, grilleTypeeDuPas, imageGrille, imageGrilleTypee } from "./champs-ops";
 import type { GrilleServie, PasServi } from "./client";
 
 const grille = (width: number, height: number, values: (number | null)[] | null, mask?: boolean[]): GrilleServie =>
@@ -29,4 +29,15 @@ describe("B8.1 — image d'un champ, caractérisation", () => {
     expect(imageGrille(grille(2, 2, null), BORNES)).toBeNull();
   });
 
+
+  it("B8.1-c : la grille typée (NaN pour une valeur absente, masque 0/1) donne les mêmes octets qu'imageGrille", () => {
+    const valeurs = [0, Number.POSITIVE_INFINITY, null, -3, 2.5, Number.NaN];
+    const cas: PasServi[] = [PAS_SCALAIRE, PAS_VECTORIEL, { instant: "x", grille: grille(3, 2, valeurs, [true, true, false, true, true, true]) }, { instant: "y", grille: grille(2, 2, null) }];
+    for (const p of cas) {
+      const typee = grilleTypeeDuPas(p);
+      expect(empreinte(imageGrilleTypee(typee, BORNES))).toBe(empreinte(imageGrille(grilleDuPas(p), BORNES)));
+    }
+    expect(Number.isNaN(grilleTypeeDuPas(cas[2]!).values![2])).toBe(true);
+    expect(empreinte(imageGrilleTypee(grilleTypeeDuPas({ instant: "z", grille: grille(2, 2, [5, 5, 5, 5]) }), { min: 5, max: 5 }))).toBe(empreinte(imageGrille(grille(2, 2, [5, 5, 5, 5]), { min: 5, max: 5 })));
+  });
 });

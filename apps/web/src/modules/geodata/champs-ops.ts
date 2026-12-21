@@ -95,6 +95,48 @@ export function imageGrille(g: GrilleServie, bornes: { min: number; max: number 
   return { largeur: g.width, hauteur: g.height, rgba };
 }
 
+/**
+ * Compute Engine, lot B8.1-c : grille d'un pas en tableaux typés, préparée une fois par couche, pour être copiée vite et
+ * transférée au travailleur de l'image. Valeur absente, non finie ou masquée : `NaN` (jamais zéro) ; masque `1` = cellule
+ * retenue. Même lecture que `grilleDuPas` (champ vectoriel : vitesse, absente dès qu'une composante manque).
+ */
+export interface GrilleTypee {
+  readonly width: number;
+  readonly height: number;
+  readonly values: Float64Array | null;
+  readonly mask: Uint8Array | null;
+}
+export function grilleTypeeDuPas(p: PasServi): GrilleTypee {
+  const g = grilleDuPas(p);
+  if (g.values === null) return { width: g.width, height: g.height, values: null, mask: null };
+  const values = new Float64Array(g.values.length);
+  for (let k = 0; k < values.length; k++) { const z = g.values[k]; values[k] = z === null || z === undefined ? Number.NaN : z; }
+  const mask = g.mask ? Uint8Array.from(g.mask, (m) => (m === true ? 1 : 0)) : null;
+  return { width: g.width, height: g.height, values, mask };
+}
+/** Image RGBA d'une grille typée : mêmes octets qu'`imageGrille` sur la grille servie (essais de caractérisation). */
+export function imageGrilleTypee(g: GrilleTypee, bornes: { min: number; max: number }): { largeur: number; hauteur: number; rgba: Uint8ClampedArray } | null {
+  if (g.values === null || g.values.length !== g.width * g.height) return null;
+  const rgba = new Uint8ClampedArray(g.width * g.height * 4);
+  const etendue = bornes.max - bornes.min;
+  for (let j = 0; j < g.height; j++) {
+    const ligneImage = g.height - 1 - j;
+    for (let i = 0; i < g.width; i++) {
+      const k = j * g.width + i, z = g.values[k]!;
+      if (!Number.isFinite(z) || (g.mask && g.mask[k] !== 1)) continue;
+      const [r, v, b] = couleurRampe(etendue > 0 ? (z - bornes.min) / etendue : 0.5);
+      const o = (ligneImage * g.width + i) * 4;
+      rgba[o] = r; rgba[o + 1] = v; rgba[o + 2] = b; rgba[o + 3] = 200;
+    }
+  }
+  return { largeur: g.width, hauteur: g.height, rgba };
+}
+/** Copie d'une grille typée dont les tampons peuvent être transférés (la grille de la couche reste intacte). */
+export function copieTransferable(g: GrilleTypee): { grille: GrilleTypee; tampons: ArrayBuffer[] } {
+  const values = g.values ? g.values.slice() : null, mask = g.mask ? g.mask.slice() : null;
+  return { grille: { width: g.width, height: g.height, values, mask }, tampons: [values?.buffer, mask?.buffer].filter((b): b is ArrayBuffer => b instanceof ArrayBuffer) };
+}
+
 /** Ce que la carte montre d'une couche à un pas : rien hors repère géographique, l'emprise seule en E0. */
 export type AffichageChamp = { coins: NonNullable<ReturnType<typeof coinsGrille>>; image: ReturnType<typeof imageGrille> };
 export function affichageChamp(c: { niveau: NiveauScientifique; crs: string; pas: readonly PasServi[] }, indexPas: number): AffichageChamp | null {

@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { execSync } from "node:child_process";
-import { bornesValeurs, grilleDuPas, imageGrille } from "../../apps/web/src/modules/geodata/champs-ops.ts";
+import { bornesValeurs, copieTransferable, grilleDuPas, grilleTypeeDuPas, imageGrille, imageGrilleTypee } from "../../apps/web/src/modules/geodata/champs-ops.ts";
 import { colorationIndicateur } from "../../apps/web/src/modules/geodata/composition-ops.ts";
 
 const REPETITIONS = 7;
@@ -19,9 +19,15 @@ const grilles = [256, 512, 1024, 2048].map((n) => {
   const values = Array.from({ length: n * n }, (_, i) => (i % 101 === 0 ? null : Math.sin(i / 997) * 10));
   const pas = { instant: "2026-01-01T00:00:00Z", grille: { x0: 0, y0: 0, dx: 1, dy: 1, width: n, height: n, values } } as Parameters<typeof grilleDuPas>[0];
   const bornes = bornesValeurs([pas])!;
+  const typee = grilleTypeeDuPas(pas);
   // Copie de la demande vers le Worker (l'hôte ne transfère jamais une charge) : tableau de nombres ou null, copié en entier.
   return { cellules: `${n}×${n}`, imageGrille: chrono(() => imageGrille(grilleDuPas(pas), bornes)), bornesValeurs: chrono(() => bornesValeurs([pas])),
-    structuredClonePas: chrono(() => structuredClone(pas)) };
+    structuredClonePas: chrono(() => structuredClone(pas)),
+    // Lot B8.1-c : grille typée préparée une fois par pas, puis à chaque demande copie typée transférée (le transfert
+    // lui-même ne copie rien ; structuredClone avec transfert le simule dans le même fil).
+    grilleTypeeUneFoisParPas: chrono(() => grilleTypeeDuPas(pas)),
+    copieTypeeEtTransfert: chrono(() => { const c = copieTransferable(typee); return structuredClone(c.grille, { transfer: c.tampons }); }),
+    imageGrilleTypee: chrono(() => imageGrilleTypee(typee, bornes)) };
 });
 const indicateurs = [1_000, 10_000, 50_000].map((n) => {
   const vs = new Map(Array.from({ length: n }, (_, i) => [`c${i}`, i % 37 === 0 ? { valeur: null, motifAbsence: "non-publiee" } : { valeur: (i * 7919) % 10007, motifAbsence: null }]));

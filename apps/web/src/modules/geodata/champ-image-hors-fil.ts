@@ -13,6 +13,7 @@
 import { serialiserCleCalcul, type CleCalcul } from "../../lib/calcul/cle-calcul";
 import { estEcartee, HoteWorker } from "../../lib/calcul/hote-worker";
 import { executerDirectement } from "../../lib/calcul/protocole-worker";
+import { copieTransferable } from "./champs-ops";
 import {
   motifReponseChampImage, NATURE_CHAMP_IMAGE, TRAITEMENTS_CHAMP_IMAGE, VERSION_CHAMP_IMAGE,
   type DemandeChampImage, type ImageChamp, type ReponseChampImage,
@@ -71,7 +72,11 @@ export function creerCalculImageChamp(o: { creer?: () => Worker; workerDisponibl
       calculs++;
       try {
         // Canal unique : une demande plus récente écarte celle-ci (« remplacée »), sans arrêter le Worker.
-        const r = await hote.demander<ReponseChampImage>(NATURE_CHAMP_IMAGE, demande, { canal: CANAL_CHAMP_IMAGE });
+        // Lot B8.1-c : avec un Worker, une copie typée propre à la demande est transférée (la grille de la couche reste
+        // lisible pour l'animation) ; sans Worker, la grille est lue sur place.
+        const envoi = sansWorker ? null : copieTransferable(demande.grille);
+        const r = await hote.demander<ReponseChampImage>(NATURE_CHAMP_IMAGE, envoi ? { ...demande, grille: envoi.grille } : demande,
+          { canal: CANAL_CHAMP_IMAGE, ...(envoi ? { transfert: envoi.tampons } : {}) });
         derniere = { cle: cleTexte, image: r.image };
         return { genre: "image", image: r.image, ms: r.ms };
       } catch (e) {

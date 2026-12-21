@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiChamps, ErreurGeoData, type ChampRecu, type EchantillonRecu, type RecitRecu, type ResumeChampRecu, type ResumeRecitRecu } from "../client";
 import {
   animationPermise, indexPasPourInstant, bornesValeurs, etapeBornee, libelleEchantillon, LIBELLES_MOTIF_RECIT, LIBELLES_NIVEAU, lireCoordonnee, nombreAffiche, PORTEE_NIVEAU,
-  planAffichageChamp, projetableSurCarte, type AffichageChamp,
+  grilleTypeeDuPas, planAffichageChamp, projetableSurCarte, type AffichageChamp, type GrilleTypee,
 } from "../champs-ops";
 import { cleImageChamp, creerCalculImageChamp, MESSAGE_IMAGE_INDISPONIBLE, type CalculImageChamp } from "../champ-image-hors-fil";
 
@@ -58,6 +58,8 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
   const [imageIndisponible, setImageIndisponible] = useState(false);
   /** Bornes des valeurs de la couche ouverte (tous ses pas), calculées une fois par couche et non à chaque pas. */
   const bornesCouche = useMemo(() => (ouvert ? bornesValeurs(ouvert.couche.pas) : null), [ouvert]);
+  /** Lot B8.1-c : grilles typées des pas de la couche ouverte, préparées une fois chacune, au premier affichage du pas. */
+  const grillesTypees = useMemo<(GrilleTypee | undefined)[]>(() => [], [ouvert]);
 
   useEffect(() => {
     Promise.all([apiChamps.champs(), apiChamps.recits()])
@@ -90,13 +92,14 @@ export function PanneauChamps({ onAfficher, onVue }: Proprietes) {
     if (!ouvert || !plan || !plan.bornes) { setImageIndisponible(false); onAfficher(plan ? { coins: plan.coins, image: null } : null); return; }
     calculImage.current ??= creerCalculImageChamp();
     let actuelle = true;
-    void calculImage.current.demander(cleImageChamp(ouvert, pas, plan.bornes), { pas: plan.pas, bornes: plan.bornes }).then((r) => {
+    const grille = (grillesTypees[pas] ??= grilleTypeeDuPas(plan.pas));
+    void calculImage.current.demander(cleImageChamp(ouvert, pas, plan.bornes), { grille, bornes: plan.bornes }).then((r) => {
       if (!actuelle || r.genre === "ecartee") return;
       setImageIndisponible(r.genre === "erreur");
       onAfficher({ coins: plan.coins, image: r.genre === "image" ? r.image : null });
     });
     return () => { actuelle = false; };
-  }, [ouvert, pas, instantHorsPas, bornesCouche, onAfficher]);
+  }, [ouvert, pas, instantHorsPas, bornesCouche, grillesTypees, onAfficher]);
   useEffect(() => () => { onAfficher(null); calculImage.current?.arreter(); calculImage.current = null; }, [onAfficher]);
 
   // Animation : E2 / E3 seulement, un pas par seconde.

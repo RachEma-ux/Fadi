@@ -125,8 +125,16 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   coûte sur le fil principal autant que le coloriage qu'elle déplace, voire plus. B8.1 retire donc le calcul et le
   recalcul des bornes à chaque pas, mais pas encore le coût de la copie pour les grandes grilles.
   `colorationIndicateur` prend ≈ 0,6 ms pour 1 000 codes, ≈ 7 ms pour 10 000 et ≈ 24 ms pour 50 000.
-- **Suite (B8.1-c, à autoriser)** : faire passer les valeurs du pas en `Float64Array` (valeur absente = `NaN`, jamais
-  zéro) et le masque en `Uint8Array`, une fois par couche à l'ouverture, puis transférer ou copier ces tableaux typés au
-  lieu du tableau JavaScript. Le contrat de l'image ne change pas : mêmes octets, essais de caractérisation inchangés.
-  Il faut aussi que l'hôte commun sache transférer une charge : aujourd'hui il copie toujours, et la demande reste
-  relue en cas de relance.
+- **B8.1-c (fait, autorisé le 21.12.2026)** : l'hôte commun accepte une charge transférée (`OptionsDemande.transfert`).
+  Une demande transférée n'est jamais renvoyée à un nouveau Worker : elle est rejetée « interrompu », parce que ses
+  tampons ne sont plus lisibles. Côté GeoData, chaque pas est converti une fois en grille typée au premier affichage
+  (`grilleTypeeDuPas` : `Float64Array` avec `NaN` pour une valeur absente, jamais zéro ; masque en `Uint8Array`).
+  Chaque demande transfère une copie typée, et la grille de la couche reste lisible pour l'animation.
+  `imageGrilleTypee` donne les mêmes octets qu'`imageGrille`, ce que vérifie l'essai de caractérisation. Constat du
+  banc à 2048² (même rapport) :
+
+  | Étape | Durée médiane | Fréquence |
+  |---|---|---|
+  | Conversion typée | ≈ 25 ms | une fois par pas |
+  | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
+  | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |

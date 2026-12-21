@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { grilleDuPas, imageGrille } from "./champs-ops";
+import { grilleDuPas, grilleTypeeDuPas, imageGrille } from "./champs-ops";
 import { cleImageChamp, creerCalculImageChamp, MESSAGE_IMAGE_INDISPONIBLE } from "./champ-image-hors-fil";
 import { motifDemandeChampImage, motifReponseChampImage } from "./champ-image-traitements";
 import type { GrilleServie, PasServi } from "./client";
@@ -72,7 +72,7 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
   it("sans Worker, l'exécution directe rend les octets d'imageGrille", async () => {
     const calcul = creerCalculImageChamp({ workerDisponible: () => false });
     for (const [i, p] of [PAS_SCALAIRE, PAS_VECTORIEL].entries()) {
-      const r = await calcul.demander(cleImageChamp(couche, i, BORNES), { pas: p, bornes: BORNES });
+      const r = await calcul.demander(cleImageChamp(couche, i, BORNES), { grille: grilleTypeeDuPas(p), bornes: BORNES });
       expect(r.genre).toBe("image");
       expect(empreinte(r.genre === "image" ? r.image : null)).toBe(empreinte(imageGrille(grilleDuPas(p), BORNES)));
     }
@@ -81,19 +81,31 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
   it("par le Worker (vrai module), mêmes octets, tampon transféré ; la même clé ne recalcule pas", async () => {
     const { calcul, crees } = avecFaux("reel");
     const cle = cleImageChamp(couche, 0, BORNES);
-    const r = await calcul.demander(cle, { pas: PAS_SCALAIRE, bornes: BORNES });
+    const r = await calcul.demander(cle, { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES });
     expect(r.genre === "image" ? empreinte(r.image) : r).toBe(empreinte(imageGrille(grilleDuPas(PAS_SCALAIRE), BORNES)));
-    const encore = await calcul.demander(cleImageChamp(couche, 0, BORNES), { pas: PAS_SCALAIRE, bornes: BORNES });
+    const encore = await calcul.demander(cleImageChamp(couche, 0, BORNES), { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES });
     expect(encore.genre).toBe("image");
     expect(calcul.diagnostic).toEqual({ creations: 1, calculs: 1 });
     expect(crees).toHaveLength(1);
     calcul.arreter();
   });
 
+  it("B8.1-c : avec un Worker, une copie typée est transférée ; la grille de la couche reste lisible", async () => {
+    const { calcul } = avecFaux("reel");
+    const { estTransfere } = await import("../../lib/calcul/transferts");
+    const g = grilleTypeeDuPas(PAS_SCALAIRE);
+    const r = await calcul.demander(cleImageChamp(couche, 0, BORNES), { grille: g, bornes: BORNES });
+    expect(r.genre === "image" ? empreinte(r.image) : r).toBe(empreinte(imageGrille(grilleDuPas(PAS_SCALAIRE), BORNES)));
+    expect(estTransfere(g.values!.buffer as ArrayBuffer)).toBe(false);
+    expect(estTransfere(g.mask!.buffer as ArrayBuffer)).toBe(false);
+    expect(g.values![0]).toBe(0);
+    calcul.arreter();
+  });
+
   it("une demande plus récente écarte la précédente sans arrêter le Worker", async () => {
     const { calcul, crees } = avecFaux("reel");
-    const premiere = calcul.demander(cleImageChamp(couche, 0, BORNES), { pas: PAS_SCALAIRE, bornes: BORNES });
-    const seconde = calcul.demander(cleImageChamp(couche, 1, BORNES), { pas: PAS_VECTORIEL, bornes: BORNES });
+    const premiere = calcul.demander(cleImageChamp(couche, 0, BORNES), { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES });
+    const seconde = calcul.demander(cleImageChamp(couche, 1, BORNES), { grille: grilleTypeeDuPas(PAS_VECTORIEL), bornes: BORNES });
     expect(await premiere).toEqual({ genre: "ecartee" });
     const r = await seconde;
     expect(r.genre === "image" ? empreinte(r.image) : r).toBe(empreinte(imageGrille(grilleDuPas(PAS_VECTORIEL), BORNES)));
@@ -104,14 +116,16 @@ describe("B8.1 — image d'un champ hors du fil principal", () => {
   it("panne du Worker : erreur dite, aucune image ; indisponible après trois pannes, sans nouveau Worker", async () => {
     const { calcul, crees } = avecFaux("plante");
     for (let k = 0; k < 4; k++) {
-      expect(await calcul.demander(cleImageChamp(couche, k, BORNES), { pas: PAS_SCALAIRE, bornes: BORNES })).toEqual({ genre: "erreur", message: MESSAGE_IMAGE_INDISPONIBLE });
+      expect(await calcul.demander(cleImageChamp(couche, k, BORNES), { grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES })).toEqual({ genre: "erreur", message: MESSAGE_IMAGE_INDISPONIBLE });
     }
     expect(crees).toHaveLength(3);
   });
 
   it("entrées et réponses validées : grille hors de ses dimensions refusée, image incohérente refusée", () => {
-    expect(motifDemandeChampImage({ pas: PAS_SCALAIRE, bornes: BORNES })).toBeNull();
-    expect(motifDemandeChampImage({ pas: { instant: "x", grille: grille(4, 3, [1, 2]) }, bornes: BORNES })).toBe("valeurs hors de la grille");
+    expect(motifDemandeChampImage({ grille: grilleTypeeDuPas(PAS_SCALAIRE), bornes: BORNES })).toBeNull();
+    expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: new Float64Array(2), mask: null }, bornes: BORNES })).toBe("valeurs hors de la grille");
+    expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: [1, 2], mask: null }, bornes: BORNES })).toBe("valeurs hors de la grille");
+    expect(motifDemandeChampImage({ grille: { width: 4, height: 3, values: null, mask: new Uint8Array(3) }, bornes: BORNES })).toBe("masque hors de la grille");
     expect(motifDemandeChampImage({ pas: PAS_SCALAIRE, bornes: { min: 2, max: 1 } })).toBe("bornes invalides");
     expect(motifReponseChampImage({ image: null, ms: 0 })).toBeNull();
     expect(motifReponseChampImage({ image: { largeur: 2, hauteur: 2, rgba: new Uint8ClampedArray(12) }, ms: 1 })).toBe("image hors de ses dimensions");
