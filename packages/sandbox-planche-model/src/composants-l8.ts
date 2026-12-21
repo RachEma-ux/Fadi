@@ -39,6 +39,9 @@ import {
   inverserMatrice,
   matriceMonde,
   nombreOccurrences,
+  definitionsAtteintes,
+  nombreInstances,
+  remplacerDefinitionsParChemin,
   positionsFace,
   translation,
   transformerNormale,
@@ -78,6 +81,14 @@ export const MESSAGES_COMPOSANT = {
   "hors-face": "L'ouverture ne tient pas dans la face d'appui : rien n'a été découpé.",
   "pas-composant": "Choisissez un composant posé depuis un fichier d'agence.",
   "aucun-remplace": "Aucune occurrence remplacée (sélection vide ou verrouillée).",
+  "remplacement-verrou": "Une occurrence ou son contexte est verrouillé : aucun remplacement.",
+  "remplacement-cycle": "Le composant ne peut pas être placé dans une définition qu’il contient.",
+  "remplacement-introuvable": "Un chemin a changé. Actualisez l’aperçu du remplacement.",
+  "remplacement-chevauchement": "La sélection contient à la fois un objet et un de ses parents.",
+  "remplacement-baie": "L’ouverture de la baie ne peut pas être conservée : aucun remplacement.",
+  "remplacement-raccord": "Le remplacement modifierait un objet lié du bâtiment : aucun remplacement.",
+  "remplacement-limite": "La portée du remplacement dépasse les limites du modèle.",
+
 } as const;
 export type CleComposant = keyof typeof MESSAGES_COMPOSANT;
 export class ErreurComposant extends Error {
@@ -424,6 +435,138 @@ export function remplacerOccurrences(m: Modele, occs: readonly Id[], definition:
   return { modele: purger({ ...m, racine: { ...m.racine, occurrences: o } }), remplaces: n };
 }
 
+/**
+ * F05.5 — une cible est une occurrence physique ; une définition partagée n'est jamais un identifiant de cible.
+ * Le modèle de départ est immuable ; un refus (géométrie, verrou ou ouverture) ne laisse aucun effet.
+ */
+export type DemandeRemplacementComposants =
+  | { readonly destination: Id; readonly cibles: readonly (readonly Id[])[] }
+  | { readonly destination: Id; readonly source: Id };
+export interface PreparationRemplacementComposants {
+  readonly ok: boolean;
+  readonly nombre: number;
+  readonly motif?: CleComposant;
+}
+const MAX_CIBLES_REMPLACEMENT = 4000;
+const MAX_PARCOURS_REMPLACEMENT = 60000;
+const MAX_PROFONDEUR_REMPLACEMENT = 32;
+const cleCheminRemplacement = (ch:readonly Id[]):string => JSON.stringify(ch);
+
+function ciblesRemplacement(m:Modele, q:DemandeRemplacementComposants): readonly (readonly Id[])[] {
+  if ("cibles" in q) {
+    if (q.cibles.length>MAX_CIBLES_REMPLACEMENT) throw new ErreurComposant("remplacement-limite");
+    return [...new Map(q.cibles.map(ch=>[cleCheminRemplacement(ch),ch])).values()];
+  }
+  if (m.definitions[q.source]?.genre!=="composant") throw new ErreurComposant("pas-composant");
+  if (q.source===q.destination) return [];
+  const source=q.source;
+  const cibles:Id[][]=[];
+  let total=0;
+  function collecter(contenu:Modele["racine"], ch:readonly Id[], pile:ReadonlySet<Id>) {
+    if (ch.length>MAX_PROFONDEUR_REMPLACEMENT) throw new ErreurComposant("remplacement-limite");
+    for (const o of Object.values(contenu.occurrences)) {
+      if (++total>MAX_PARCOURS_REMPLACEMENT) throw new ErreurComposant("remplacement-limite");
+      if (o.definition===source) {
+        if (cibles.length>=MAX_CIBLES_REMPLACEMENT) throw new ErreurComposant("remplacement-limite");
+        cibles.push([...ch,o.id]);
+        continue;
+      }
+      const d=m.definitions[o.definition];
+      if (d&&!pile.has(d.id)) collecter(d.contenu,[...ch,o.id],new Set([...pile,d.id]));
+    }
+  }
+  collecter(m.racine,[],new Set());
+  return cibles;
+}
+
+function occurrencesLieesRemplacement(m:Modele):ReadonlySet<Id> {
+  const a=m.annotations;
+  return new Set([
+    ...Object.values(a?.murs??{}),...Object.values(a?.menuiseriesGenerees??{}),...Object.values(a?.dalles??{}),
+    ...Object.values(a?.toitures??{}),...Object.values(a?.escaliers??{}),...Object.values(a?.escaliersV2??{}),
+    ...Object.values(a?.gardeCorps??{}),...Object.values(a?.rampes??{}),...Object.values(a?.solsPlinthes??{}),
+  ].flatMap(x=>"occurrence" in x ? [x.occurrence] : []));
+}
+
+function changementsRemplacement(m:Modele,q:DemandeRemplacementComposants, couvrirOuvertures:boolean):{
+  modele:Modele; remplaces:number; chemins:readonly (readonly Id[])[];
+} {
+  if (m.definitions[q.destination]?.genre!=="composant") throw new ErreurComposant("pas-composant");
+  const chemins=ciblesRemplacement(m,q);
+  if (!chemins.length) throw new ErreurComposant("aucun-remplace");
+  const terminales=new Set(chemins.map(cleCheminRemplacement));
+  const liees=occurrencesLieesRemplacement(m);
+  const atteintes=definitionsAtteintes(m,q.destination);
+  const operables:(readonly Id[])[]=[];
+  const ouvertes:{ id:Id; dans:Id|undefined; contour:readonly Vec3[] }[]=[];
+  for (const ch of chemins) {
+    if (!ch.length) throw new ErreurComposant("remplacement-introuvable");
+    if (ch.length>MAX_PROFONDEUR_REMPLACEMENT) throw new ErreurComposant("remplacement-limite");
+    let c=m.racine;
+    for (let i=0;i<ch.length;i++) {
+      const id=ch[i]!,o=c.occurrences[id],d=o&&m.definitions[o.definition];
+      if (!o||!d) throw new ErreurComposant("remplacement-introuvable");
+      if (o.verrouille||(o.balise&&m.annotations?.balises[o.balise]?.verrouillee))
+        throw new ErreurComposant("remplacement-verrou");
+      if (liees.has(id)||o.ifc||o.copieDe||d.volumeCompose&&!d.volumeCompose.ouvert)
+        throw new ErreurComposant("remplacement-raccord");
+      if (i===ch.length-1) {
+        if (d.genre!=="composant") throw new ErreurComposant("pas-composant");
+        if (d.id===q.destination) continue;
+        if (o.ouverture) {
+          if (i>0) throw new ErreurComposant("remplacement-baie");
+          ouvertes.push({id,dans:o.ouverture.dans,contour:o.ouverture.contour});
+        }
+        operables.push(ch);
+      } else {
+        if (terminales.has(cleCheminRemplacement(ch.slice(0,i+1))))
+          throw new ErreurComposant("remplacement-chevauchement");
+        if (atteintes.has(d.id)) throw new ErreurComposant("remplacement-cycle");
+        if (o.ouverture) throw new ErreurComposant("remplacement-baie");
+        // Un clonage ne sait pas déplacer les sources du bâtiment dépendant de cette branche.
+        if (Object.values(d.contenu.occurrences).some(x=>x.ouverture||liees.has(x.id)) && nombreInstances(m,d.id)>1)
+          throw new ErreurComposant("remplacement-raccord");
+        c=d.contenu;
+      }
+    }
+  }
+  if (!operables.length) throw new ErreurComposant("aucun-remplace");
+  if (!couvrirOuvertures && !ouvertes.length) return {modele:m,remplaces:operables.length,chemins:operables};
+
+  const brut=remplacerDefinitionsParChemin(m,operables,q.destination);
+  for(const o of ouvertes) {
+    const futur=enContexte(brut.modele,o.id,o.dans);
+    if (!futur) throw new ErreurComposant("remplacement-baie");
+    if (o.dans&&liees.has(o.dans)&&!egal(o.contour,futur)) throw new ErreurComposant("remplacement-raccord");
+  }
+  const suivi=ouvertes.length?suivreOuvertures(m,brut.modele):brut.modele;
+  for(const o of ouvertes) {
+    const ouverture=suivi.racine.occurrences[o.id]?.ouverture;
+    if (!ouverture||ouverture.dans!==o.dans||!trouPresent(suivi,ouverture.contour,ouverture.dans))
+      throw new ErreurComposant("remplacement-baie");
+  }
+  return {modele:suivi,remplaces:operables.length,chemins:brut.chemins};
+}
+export function preparerRemplacementComposants(m:Modele,q:DemandeRemplacementComposants):PreparationRemplacementComposants {
+  let nombre=0;
+  try {
+    nombre=ciblesRemplacement(m,q).length;
+    const r=changementsRemplacement(m,q,false);
+    return {ok:true,nombre:r.remplaces};
+  } catch(e) {
+    if (e instanceof ErreurComposant) return {ok:false,nombre,motif:e.cle};
+    return {ok:false,nombre,motif:"remplacement-introuvable"};
+  }
+}
+export function remplacerComposants(m:Modele,q:DemandeRemplacementComposants) {
+  return changementsRemplacement(m,q,true);
+}
+
+function trouPresent(m:Modele,contour:readonly Vec3[],dans:Id|undefined):boolean {
+  const c=contexte(m,dans);
+  return Object.values(c.faces).some(f=>f.trous.some(t=>egal(t.map(id=>c.sommets[id]!.position),contour)));
+}
+
 /** Crée (sans la poser) la définition d'un fichier d'agence avec ses valeurs, pour un remplacement. */
 export function definitionDepuisFichier(m: Modele, pose: Omit<Pose, "decouper">): { readonly modele: Modele; readonly definition: Id } {
   const f = pose.fichier;
@@ -455,6 +598,11 @@ export function suivreOuvertures(avant: Modele, apres: Modele): Modele {
     if (dans !== undefined && !matriceMonde(m, dans)) {
       if (b) m = noterOuverture(m, id, undefined);
       continue;
+    }
+    if (a?.ouverture && b?.ouverture) {
+      const calcule = enContexte(m,id,dans);
+      if (calcule && egal(calcule,b.ouverture.contour) && trouPresent(m,calcule,dans) &&
+        (egal(a.ouverture.contour,calcule) || !trouPresent(m,a.ouverture.contour,dans))) continue;
     }
     if (a?.ouverture) m = boucherTrou(m, a.ouverture.contour, dans !== undefined ? { dans } : {}).modele;
     if (!b) continue;

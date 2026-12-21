@@ -17,17 +17,24 @@ import {
   type Modele,
   type Rapport,
   aire,
+  baliserEntites,
   ajouterRectangle,
   ajouterSegment,
   contexte,
   copier,
   deplacer,
   effacerEntites,
+  instancesEditees,
   grouper,
+  mettreAEchelle,
+  peindreFaces,
+  peindreOccurrences,
   pousserTirer,
   tourner,
 } from "./geometrie-libre.js";
-import { type Vec3, dist, v3 } from "./vecteur.js";
+import { EPS, type Vec3, dist, v3 } from "./vecteur.js";
+import { estNumeroMacro, type NumeroMacro } from "./numeros-macro.js";
+import { lireGesteScript, MOTIFS_GESTE_SCRIPT, rejouerGesteScript } from "./rejouer-geste-script.js";
 
 // ————————————————————————————————————————————————————————————— Scripts personnels
 
@@ -35,7 +42,10 @@ export interface ScriptPersonnel {
   readonly id: string;
   readonly nom: string;
   readonly code: string;
+  /** F20.4 : numéros associés à ce script du compte, omis quand il n’y en a aucun. */
+  readonly macros?: readonly NumeroMacro[];
 }
+
 
 export const MAX_SCRIPTS = 20;
 export const MAX_NOM_SCRIPT = 60;
@@ -55,22 +65,46 @@ export function validerScripts(v: unknown): ValidationScripts {
   if (!Array.isArray(v) || v.length > MAX_SCRIPTS) return refus(`scripts : liste d'au plus ${MAX_SCRIPTS} scripts`);
   const scripts: ScriptPersonnel[] = [];
   let total = 0;
+  const occupes = new Set<NumeroMacro>();
   for (const s of v as unknown[]) {
     if (!s || typeof s !== "object" || Array.isArray(s)) return refus("script : objet attendu");
     const r = s as Record<string, unknown>;
-    if (Object.keys(r).some((k) => !["id", "nom", "code"].includes(k))) return refus("script : champs id, nom, code");
+    if (Object.keys(r).some((k) => !["id", "nom", "code", "macros"].includes(k))) return refus("script : champs id, nom, code, macros");
     const nom = typeof r["nom"] === "string" ? r["nom"].trim() : "";
     const code = r["code"];
     if (typeof r["id"] !== "string" || r["id"].length > 40 || !MOTIF_ID_SCRIPT.test(r["id"])) return refus("script : identifiant en minuscules, chiffres, tirets");
     if (nom.length === 0 || nom.length > MAX_NOM_SCRIPT || CONTROLE.test(nom) || /[\n\t]/.test(nom)) return refus(`script : nom de 1 à ${MAX_NOM_SCRIPT} caractères`);
     if (typeof code !== "string" || code.length > MAX_CODE_SCRIPT || CONTROLE.test(code)) return refus(`script : texte d'au plus ${MAX_CODE_SCRIPT} caractères, sans caractère de contrôle`);
     total += code.length;
-    scripts.push({ id: r["id"], nom, code });
+    const bruts=r["macros"];
+    const macros:NumeroMacro[]=[];
+    if(bruts!==undefined) {
+      if(!Array.isArray(bruts)||bruts.length>9)return refus("macros : numéros de 1 à 9");
+      for(const n of bruts) {
+        if(!estNumeroMacro(n)||occupes.has(n))return refus("macros : chaque numéro de 1 à 9 a un seul script");
+        occupes.add(n);macros.push(n);
+      }
+    }
+    scripts.push({ id: r["id"], nom, code, ...(macros.length ? { macros:macros.sort((a,b)=>a-b) } : {}) });
   }
   if (total > MAX_CODE_TOTAL) return refus(`scripts : au plus ${MAX_CODE_TOTAL} caractères au total`);
   if (new Set(scripts.map((s) => s.id)).size !== scripts.length) return refus("script cité deux fois");
   if (new Set(scripts.map((s) => s.nom.toLocaleLowerCase("fr"))).size !== scripts.length) return refus("deux scripts portent le même nom");
   return { ok: true, scripts };
+}
+
+export function scriptDeMacro(scripts: readonly ScriptPersonnel[], numero: NumeroMacro): ScriptPersonnel | null {
+  return scripts.find(s=>s.macros?.includes(numero))??null;
+}
+
+/** Affecte, déplace ou libère exactement un numéro ; les autres numéros restent en place. */
+export function affecterMacro(scripts:readonly ScriptPersonnel[], numero:NumeroMacro, id:string|null):ValidationScripts {
+  if(!estNumeroMacro(numero) || (id!==null&&!scripts.some(s=>s.id===id))) return {ok:false,erreur:"forme_invalide",detail:"macro : numéro ou script introuvable"};
+  return validerScripts(scripts.map(({macros,...s})=>{
+    const ms=(macros??[]).filter(n=>n!==numero);
+    if(s.id===id)ms.push(numero);
+    return {...s,...(ms.length?{macros:ms}:{})};
+  }));
 }
 
 /** Texte d'un script tel qu'il est gardé : fins de ligne unifiées (un collage Windows ne compte pas comme une erreur). */
@@ -166,6 +200,15 @@ export const MESSAGES_ERREUR_SCRIPT = {
   arete: "{fonction} : « {id} » n'est pas une arête.",
   limite: "Script arrêté : plus de {max} opérations de dessin.",
   texte: "Script trop long : au plus {max} caractères.",
+  "selection-vide": "Sélectionnez les éléments à modifier avant de lancer le script.",
+  "selection-perimee": "Un élément de la sélection n’existe plus dans le contenu ouvert.",
+  "peinture-selection": "La peinture accepte uniquement les faces et les objets sélectionnés.",
+  "matiere-script": "Indiquez le nom d’une matière existante et non ambiguë.",
+  "balise-script": "Indiquez le nom d’une balise existante et non ambiguë.",
+  "selection-verrouillee": "Un élément ou un contenu concerné est verrouillé.",
+  "arguments-selection": "Les arguments de la commande de sélection sont incomplets ou surnuméraires.",
+  "echelle-script": "Indiquez un facteur d’échelle strictement positif et utilisable.",
+  "selection-edition": "{fonction} : sélection vide, verrouillée ou incompatible.",
 } as const;
 export type CleErreurScript = keyof typeof MESSAGES_ERREUR_SCRIPT;
 type Args = Readonly<Record<string, string>>;
@@ -198,7 +241,8 @@ export interface ResultatScript {
 export interface OptionsScript {
   /** Pour le graphe généré : instantané en lecture seule, dessin dans un autre modèle. */
   readonly lectureSchema?: {readonly modele:Modele;readonly selection:readonly Id[];readonly nomGroupe:string};
-
+  /** Exécution Macro : le premier refus d’une action bloque toute application, même intercepté par le script. */
+  readonly macro?: boolean;
   /** Sélection courante, lue par `planche.selection()`. */
   readonly selection?: readonly Id[];
   /** Occurrence ouverte en édition ; absent = racine. */
@@ -219,9 +263,13 @@ export const MAX_COPIES_SCRIPT = 500;
 /** Fonctions de l'objet `planche`, dans l'ordre de l'aide du panneau (contrôlé par test contre l'objet réel). */
 export const FONCTIONS_SCRIPT = [
   "ligne", "rectangle", "boite", "pousser", "deplacer", "copier", "tourner", "grouper", "composant", "effacer",
+  "peindre", "changerBalise", "mettreAEchelle",
   "selection", "faces", "aretes", "objets", "genre", "aire", "longueur", "points", "nom", "parametre", "afficher",
 ] as const;
 export type FonctionScript = (typeof FONCTIONS_SCRIPT)[number];
+export const FONCTIONS_SCRIPT_PERSONNELLES = ["rejouerGeste"] as const;
+export type FonctionScriptPersonnelle = typeof FONCTIONS_SCRIPT_PERSONNELLES[number];
+
 
 const montrer = (v: unknown): string => {
   let s: string;
@@ -265,6 +313,8 @@ function decalageLignes(): number {
 }
 
 export interface OptionsFonctionsPlanche {
+  /** Strict uniquement dans le Worker d’une macro ; ni SDK ni agents ne le reçoivent. */
+  readonly macro?: boolean;
   /** Sélection courante, lue par `selection()`. */
   readonly selection?: readonly Id[];
   /** Occurrence ouverte en édition ; absent = racine. */
@@ -276,6 +326,10 @@ export interface OptionsFonctionsPlanche {
 export interface FonctionsPlanche {
   /** Les fonctions de l'objet `planche`, liées à ce modèle de travail. */
   readonly api: Readonly<Record<FonctionScript, (...a: unknown[]) => unknown>>;
+  /** Primitives d'édition privées de l'éditeur de scripts ; le SDK et les agents ne reçoivent que api. */
+  readonly editionPersonnelle: Readonly<Record<FonctionScriptPersonnelle,(v:unknown,depart?:unknown)=>void>>;
+  readonly refusEdition: () => ErreurScript | null;
+
   /** Modèle de travail, après les opérations déjà faites. Le modèle d'entrée n'est jamais modifié. */
   readonly modele: () => Modele;
   /** Objets et éléments créés qui existent encore. */
@@ -297,6 +351,7 @@ export interface FonctionsPlanche {
  */
 export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsPlanche = {}): FonctionsPlanche {
   const dans = options.dans;
+  const selectionInitiale = [...(options.selection ?? [])];
   const o = dans !== undefined ? { dans } : {};
   let m = modele;
   let operations = 0;
@@ -317,12 +372,19 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     if (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x))) return v3(v[0] as number, v[1] as number, v[2] as number);
     throw new ErreurScript("point", { fonction, recu: montrer(v) });
   };
+  const verrouilleMacro = (c:Contexte,id:Id):boolean=>{
+    const e=c.occurrences[id]??c.faces[id]??c.aretes[id];
+    return !!c.occurrences[id]?.verrouille || !!(e?.balise && m.annotations?.balises?.[e.balise]?.verrouillee);
+  };
   const ids = (fonction: string, v: unknown): Id[] => {
     const l = typeof v === "string" ? [v] : v;
     if (!Array.isArray(l) || !l.every((x) => typeof x === "string")) throw new ErreurScript("identifiants", { fonction, recu: montrer(v) });
     if (l.length === 0) throw new ErreurScript("vide", { fonction });
     const c = ctx();
-    for (const id of l as Id[]) if (!existe(c, id)) throw new ErreurScript("introuvable", { fonction, id });
+    for (const id of l as Id[]) {
+      if(!existe(c,id))throw new ErreurScript("introuvable",{fonction,id});
+      if(options.macro&&verrouilleMacro(c,id))throw new ErreurScript("selection-edition",{fonction});
+    }
     return [...new Set(l as Id[])];
   };
   const un = (fonction: string, v: unknown, genre: "faces" | "aretes"): Id => {
@@ -330,6 +392,7 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     const c = ctx();
     if (!existe(c, v)) throw new ErreurScript("introuvable", { fonction, id: v });
     if (!c[genre][v]) throw new ErreurScript(genre === "faces" ? "face" : "arete", { fonction, id: v });
+    if(options.macro&&fonction==="pousser"&&verrouilleMacro(c,v))throw new ErreurScript("selection-edition",{fonction});
     return v;
   };
   /** Applique une opération du modèle ; rend les éléments créés qui existent encore. */
@@ -340,6 +403,62 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     const nouveaux = r.rapport.crees.filter((id) => existe(c, id));
     for (const id of nouveaux) crees.add(id);
     return nouveaux;
+  };
+  const verrouille = (entite: { readonly verrouille?: boolean; readonly balise?: Id }): boolean =>
+    entite.verrouille === true || (entite.balise !== undefined && m.annotations?.balises[entite.balise]?.verrouillee === true);
+  /** Une définition ouverte est partagée : elle ne peut pas être modifiée via une occurrence si une autre
+   * occurrence de cette même définition ou d'un de ses contenus parents est protégée. */
+  const refuserContexteVerrouille = (): void => {
+    if (dans === undefined) return;
+    const parents = new Map<Id, { verrouille: boolean; contenant?: Id }[]>();
+    let cible: Id | undefined;
+    const relever = (c: Contexte, contenant?: Id) => {
+      for (const oc of Object.values(c.occurrences)) {
+        if (oc.id === dans) cible = oc.definition;
+        const l = parents.get(oc.definition) ?? [];
+        l.push({ verrouille: verrouille(oc), ...(contenant !== undefined ? { contenant } : {}) });
+        parents.set(oc.definition, l);
+      }
+    };
+    relever(m.racine);
+    for (const d of Object.values(m.definitions)) relever(d.contenu, d.id);
+    if (cible === undefined) throw new ErreurScript("selection-perimee");
+    const pile = [cible];
+    const vus = new Set<Id>();
+    while (pile.length) {
+      const def = pile.pop()!;
+      if (vus.has(def)) continue;
+      vus.add(def);
+      for (const parent of parents.get(def) ?? []) {
+        if (parent.verrouille) throw new ErreurScript("selection-verrouillee");
+        if (parent.contenant !== undefined) pile.push(parent.contenant);
+      }
+    }
+  };
+  const modifierSelection = () => {
+    refuserContexteVerrouille();
+    const l = [...new Set(selectionInitiale)];
+    if (!l.length) throw new ErreurScript("selection-vide");
+    const c = ctx();
+    for (const id of l) {
+      const entite = c.occurrences[id] ?? c.faces[id] ?? c.aretes[id];
+      if (!entite) throw new ErreurScript("selection-perimee");
+      if (verrouille(entite)) throw new ErreurScript("selection-verrouillee");
+    }
+    return { c, l };
+  };
+  const nombreArguments = (a: readonly unknown[], n: number): void => {
+    if (a.length !== n) throw new ErreurScript("arguments-selection");
+  };
+  const parNom = <T extends { readonly nom: string }>(refs: Readonly<Record<Id, T>> | undefined, valeur: unknown, cle: "matiere-script" | "balise-script"): [Id, T] => {
+    const normaliser = (nom: string) => nom.normalize("NFC").trim().toLocaleLowerCase("fr");
+    const nom = typeof valeur === "string" ? normaliser(valeur) : "";
+    const matches = nom ? Object.entries(refs ?? {}).filter(([, r]) => normaliser(r.nom) === nom) : [];
+    if (matches.length !== 1) throw new ErreurScript(cle);
+    return matches[0]!;
+  };
+  const opererSiChangement = (r: { readonly modele: Modele; readonly rapport: Rapport }): void => {
+    if (r.rapport.crees.length || r.rapport.supprimes.length || r.rapport.modifies.length) operer(r);
   };
   /** Face dont le contour extérieur a exactement ces quatre coins (dans l'ordre ou non), ou `null`. */
   const faceAuxCoins = (coins: readonly Vec3[]): Id | null => {
@@ -400,9 +519,64 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
       return r.occurrence;
     },
     effacer: (elements) => void operer(effacerEntites(m, ids("effacer", elements), o)),
+    peindre: (...a) => {
+      nombreArguments(a, 1);
+      const [id] = parNom(m.annotations?.materiaux, a[0], "matiere-script");
+      const { c, l } = modifierSelection();
+      if (l.some((x) => c.aretes[x])) throw new ErreurScript("peinture-selection");
+      const faces = l.filter((x) => c.faces[x] && c.faces[x]!.materiauRecto !== id);
+      const objets = l.filter((x) => c.occurrences[x] && c.occurrences[x]!.materiau !== id);
+      // On ne publie ni le premier sous-résultat ni un second pas d'historique pour une sélection mixte.
+      const rf = faces.length ? peindreFaces(m, faces, id, o) : null;
+      const ro = objets.length ? peindreOccurrences(rf?.modele ?? m, objets, id, o) : null;
+      if (rf && ro) operer({
+        modele: ro.modele,
+        rapport: {
+          crees: [...rf.rapport.crees, ...ro.rapport.crees],
+          modifies: [...rf.rapport.modifies, ...ro.rapport.modifies],
+          supprimes: [...rf.rapport.supprimes, ...ro.rapport.supprimes],
+        },
+      });
+      else if (rf ?? ro) opererSiChangement((rf ?? ro)!);
+    },
+    changerBalise: (...a) => {
+      nombreArguments(a, 1);
+      const [id, cible] = parNom(m.annotations?.balises, a[0], "balise-script");
+      if (cible.verrouillee) throw new ErreurScript("selection-verrouillee");
+      const { c, l } = modifierSelection();
+      const modifiees = l.filter((x) => (c.occurrences[x] ?? c.faces[x] ?? c.aretes[x])?.balise !== id);
+      if (modifiees.length) opererSiChangement(baliserEntites(m, modifiees, id, o));
+    },
+    mettreAEchelle: (...a) => {
+      nombreArguments(a, 2);
+      const origine = point("mettreAEchelle", a[0]);
+      const f = a[1];
+      if (typeof f !== "number" || !(f > 0) || !Number.isFinite(f ** 3) || f ** 3 < EPS) throw new ErreurScript("echelle-script");
+      const { c, l } = modifierSelection();
+      if (f === 1) return;
+      // Le noyau étire la géométrie nue connectée. Ce voisinage n'a pas le droit de bouger s'il est protégé.
+      const sommets = new Set<Id>();
+      for (const id of l) {
+        const face = c.faces[id];
+        const arete = c.aretes[id];
+        if (face) for (const p of [face.exterieur, ...face.trous]) for (const x of p) sommets.add(x);
+        if (arete) { sommets.add(arete.a); sommets.add(arete.b); }
+      }
+      if (sommets.size && (
+        Object.values(c.aretes).some((arete) => (sommets.has(arete.a) || sommets.has(arete.b)) && verrouille(arete)) ||
+        Object.values(c.faces).some((face) => [face.exterieur, ...face.trous].some((p) => p.some((x) => sommets.has(x))) && verrouille(face))
+      )) throw new ErreurScript("selection-verrouillee");
+      const r = mettreAEchelle(m, l, origine, f, o);
+      const apres = contexte(r.modele, dans);
+      const pointFini = (p: Vec3) => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
+      if (Object.values(apres.sommets).some((x) => !pointFini(x.position)) ||
+          Object.values(apres.faces).some((x) => !pointFini(x.normale)) ||
+          l.some((id) => apres.occurrences[id]?.transformation.some((x) => !Number.isFinite(x)))) throw new ErreurScript("echelle-script");
+      opererSiChangement(r);
+    },
     selection: () => {
       const c = ctx();
-      return (options.selection ?? []).filter((id) => existe(c, id));
+      return selectionInitiale.filter((id) => existe(c, id));
     },
     faces: () => Object.keys(ctx().faces),
     aretes: () => Object.keys(ctx().aretes),
@@ -443,13 +617,51 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
     },
   };
 
-  return { api: Object.freeze(api), modele: () => m, crees: () => { const c = ctx(); return [...crees].filter((id) => existe(c, id)); }, existe: (id) => existe(ctx(), id),
+  let refusEdition: ErreurScript | null=null;
+  const isole = (f:(v:unknown,depart?:unknown)=>void)=>(v:unknown,depart?:unknown)=>{
+    if(refusEdition)throw refusEdition;
+    try{
+      const avant=m;
+      f(v, depart);
+      if(options.macro&&m===avant)throw new ErreurScript("execution",{texte:"Cette étape ne modifie aucun élément.",macro:"sans-effet"});
+    }
+    catch(err){
+      refusEdition=err instanceof ErreurScript?err:new ErreurScript("execution",{texte:err instanceof Error?err.message:String(err)});
+      throw refusEdition;
+    }
+  };
+  let selectionGeste = options.selection ?? [];
+  const mutations = new Set<FonctionScript>(["ligne","rectangle","boite","pousser","deplacer","copier","tourner","grouper","composant","effacer","peindre","changerBalise","mettreAEchelle"]);
+  const publiques = !options.macro ? api : Object.fromEntries(Object.entries(api).map(([cle,fn])=>[cle,(...args:unknown[])=>{
+    if(refusEdition)throw refusEdition;
+    try {
+      const avant=m;
+      const r=fn(...args);
+      if(mutations.has(cle as FonctionScript)&&m===avant)throw new ErreurScript("execution",{texte:"Cette étape ne modifie aucun élément.", macro:"sans-effet"});
+      return r;
+    } catch(err) {
+      refusEdition=err instanceof ErreurScript?err:new ErreurScript("execution",{texte:err instanceof Error?err.message:String(err)});
+      throw refusEdition;
+    }
+  }])) as Record<FonctionScript,(...a:unknown[])=>unknown>;
+  const editionPersonnelle = Object.freeze({
+    rejouerGeste: isole((valeur, depart) => {
+      const g = lireGesteScript(valeur, MAX_COPIES_SCRIPT);
+      if (!g) throw new ErreurScript("execution", { texte: MOTIFS_GESTE_SCRIPT["geste-invalide"], prise: "geste-invalide" });
+      const r = rejouerGesteScript(m, g, selectionGeste, dans, depart);
+      if (!r.ok) throw new ErreurScript("execution", { texte: MOTIFS_GESTE_SCRIPT[r.motif], prise: r.motif });
+      operer(r.resultat);
+      selectionGeste = r.selection;
+    }),
+  });
+  return { api: Object.freeze(publiques), editionPersonnelle, refusEdition:()=>refusEdition, modele: () => m, crees: () => { const c = ctx(); return [...crees].filter((id) => existe(c, id)); }, existe: (id) => existe(ctx(), id),
     appliquer: (r) => operer(r),
     figer: () => {
-      const [m0, operations0, crees0] = [m, operations, [...crees]];
+      const [m0, operations0, crees0, selection0] = [m, operations, [...crees], selectionGeste] as const;
       return () => {
         m = m0;
         operations = operations0;
+        selectionGeste = selection0;
         crees.clear();
         for (const id of crees0) crees.add(id);
       };
@@ -471,7 +683,10 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
   // avec des échappements « \u », donc ce relevé suffit ; le Worker le bloque aussi par sa politique de contenu.
   if (/\bimport\b/.test(code)) return refus(new ErreurScript("import"));
 
+  if(options.macro && options.dans !== undefined && instancesEditees(modele,options.dans)>1)
+    return refus(new ErreurScript("execution",{texte:"Le contexte partagé doit être rendu unique.",macro:"contexte"}));
   const f = creerFonctionsPlanche(modele, {
+    ...(options.macro ? { macro: true } : {}),
     ...(options.selection ? { selection: options.selection } : {}),
     ...(options.dans !== undefined ? { dans: options.dans } : {}),
     afficher: (ligne) => {
@@ -497,10 +712,13 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
   const base = decalageLignes();
   options.avantExecution?.();
   try {
-    fn(api);
+    // Le SDK des extensions et les agents gardent f.api à l'identique.
+    fn(Object.freeze({...api,...f.editionPersonnelle}));
+    const r=f.refusEdition();
+    if(r)return refus(r);
     if(lecture){
-      const r=f.modele().racine;
-      const ids=[...Object.keys(r.aretes),...Object.keys(r.faces),...Object.keys(r.occurrences)];
+      const racine=f.modele().racine;
+      const ids=[...Object.keys(racine.aretes),...Object.keys(racine.faces),...Object.keys(racine.occurrences)];
       if(!ids.length)throw new Error("F18_SCHEMA_GEOMETRY");
       f.api.grouper(ids,lecture.nomGroupe);
     }

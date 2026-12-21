@@ -15,6 +15,7 @@
  *
  * Pur : ni React, ni DOM, ni base.
  */
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { REGISTRE_SANDBOX, entreeSandbox, type EntreeSandbox, type NatureEntree } from "./registre-sandbox.js";
 
 export interface ExtensionSandbox {
@@ -55,7 +56,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     entrees: [
       "outil:profile", "outil:profiles-aretes", "outil:onglet", "outil:coupe-profil", "outil:allonger-piece", "outil:aligner-face",
       // F08, lot 0 : le panneau, pièce de débit.
-      "outil:panneau", "commande:declarer-panneau",
+      "outil:panneau", "commande:declarer-panneau", "outil:caisson", "outil:boite-en-caisson", "outil:facades-tiroirs", "outil:lineaire-niche", "outil:quincaillerie-percages", "outil:charpente-bois", "commande:plan-atelier-bois", "commande:liste-commande-bois",
       "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit", "commande:optimiser-decoupe", "commande:exporter-plans-decoupe", "panneau:plan-decoupe",
       "panneau:debit",
     ],
@@ -107,7 +108,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Vos propres scripts JavaScript : ils dessinent sur une copie isolée, sans accès au réseau, et s'annulent en une fois.",
     pictogramme: "commande:scripts",
     activeParDefaut: false,
-    entrees: ["commande:scripts", "commande:executer-script", "panneau:scripts"],
+    entrees: ["commande:scripts", "commande:executer-script", ...NUMEROS_MACRO.map(n=>`commande:macro-${n}` as const), "panneau:scripts"],
   },
   {
     // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.

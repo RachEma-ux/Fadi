@@ -16,6 +16,7 @@ import { StudioArchiveError } from "../lib/studio-archive.js";
 import { seesTeam } from "../lib/audience.js";
 import { parcoursStepsRouter } from "./parcours-steps.js";
 import { projectPlanningRouter } from "./project-planning.js";
+import { portfolioRouter } from "./portfolio.js";
 import { programmeRouter } from "./programme.js";
 import { atelierCommandsRouter } from "./atelier-commands.js";
 import { atelierVersionsRouter } from "./atelier-versions.js";
@@ -239,6 +240,7 @@ projectsRouter.post("/:projectId/copies", async (req, res) => {
 
 // --- Étapes du Parcours (module Parcours) et répartition (module Programmation)
 projectsRouter.use("/:projectId/steps", parcoursStepsRouter);
+projectsRouter.use("/:projectId/portfolio", portfolioRouter);
 projectsRouter.use("/:projectId/planning", projectPlanningRouter);
 projectsRouter.use("/:projectId/programme", programmeRouter);
 projectsRouter.use("/:projectId/studio", studioRouter);

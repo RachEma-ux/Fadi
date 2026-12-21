@@ -47,6 +47,7 @@ const messageRefus = (e: unknown): string => t(e instanceof RefusAgents ? (MESSA
 export function ligneJournalAgent(e: EvenementAgentLu): string {
   const cle = e.outil === "planche_lire" ? "planche.agents.journal.lire"
     : e.outil === "planche_quantites" ? "planche.agents.journal.quantites"
+    : e.outil === "planche_emprises" ? "planche.agents.journal.emprises"
     : e.outil === "planche_selection" ? "planche.agents.journal.selection"
     : e.outil === "planche_capture" ? "planche.agents.journal.capture" : null;
   const quoi = cle ? e.plancheId === null ? t("planche.agents.journal.hors-portee") : t(cle, { planche: e.nomPlanche ?? e.plancheId })

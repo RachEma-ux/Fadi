@@ -126,8 +126,8 @@ export interface Emission {
 }
 
 /** (Cas 4, étape 7e) Sorties qu'un lot d'échange peut contenir. */
-export type SortieLot = "ifc" | "dxf" | "pdf" | "csv" | "png";
-export const SORTIES_LOT: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
+export type SortieLot = "ifc" | "dxf" | "pdf" | "csv" | "png" | "images-scenes";
+export const SORTIES_LOT: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png", "images-scenes"];
 
 /** (Cas 4, étape 7e) Jeu d'échange nommé : quelles sorties produire ensemble. */
 export interface JeuLot {

@@ -12,6 +12,7 @@ import type { Reserve } from "./reserves.js";
 import type { ParcoursVisite } from "./parcours-visite.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { ProfilMurSousToiture } from "./murs-sous-toiture.js";
 import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
@@ -253,7 +254,7 @@ export interface Scene {
    */
   readonly repere?: CaptureRepere;
   /** (Cas 2, lot 4) État de la vue mémorisé : balises visibles, plans actifs, objets masqués, style ; absent = caméra seule. */
-  readonly etat?: import("./balises-l4.js").EtatScene;
+  readonly etat?: Partial<import("./balises-l4.js").EtatScene>;
   /** (Cas 2, lot 4) Échelle nominale (dénominateur, 100 pour 1:100) d'une scène en projection parallèle. */
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
@@ -487,6 +488,8 @@ export interface Mur {
   readonly couches?: readonly CoucheMur[];
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Type de mur (`annotations.typesMurs`) dont le mur reprend les couches. */
   readonly type?: Id;
+  /** Sous-face maîtresse du pignon, enregistrée pour toute régénération native des couches et des baies. */
+  readonly profilToiture?: ProfilMurSousToiture;
 }
 
 /**
@@ -542,6 +545,8 @@ export interface FamilleHachure {
  * Identifiant local à la feuille (« v1 », « v2 »…).
  */
 export interface FenetreVue {
+  /** F08.8 : projection d’un caisson vivant, sans changer les scènes de la Planche. */
+  readonly atelierBois?: import("./atelier-bois-projection.js").FenetreAtelierBois;
   /** F10.C2.1 : occurrence native isolée et rôle documentaire, sans copier sa géométrie. */
   readonly ficheObjet?: import("./fiche-objet-geometrie.js").VueFicheObjet;
   readonly facade?: import("./facades-communes.js").FacadePlacee;

@@ -1,5 +1,5 @@
 import { useEffect,useMemo,useState,type ReactNode } from "react";
-import { compilerSchema,FONCTIONS_SCRIPT,MAX_NOEUDS,SIGNATURES_SCHEMA,type FonctionScript,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
+import { compilerSchema,FONCTIONS_SCHEMA,MAX_NOEUDS,SIGNATURES_SCHEMA,type FonctionSchema,type NoeudSchema,type SchemaParametrique,type SchemasParametriques } from "@parcours/sandbox-planche-model";
 import { t,type CleMessage } from "../messages";
 import { libelleNoeudSchema,SchemaGraphe } from "./schema-parametrique-graphe";
 import { modifierControleSchema,modifierNoeudSchema,nouveauSchema,retirerNoeudSchema } from "./schema-parametrique-edition";
@@ -21,7 +21,7 @@ const mots={addition:"+",soustraction:"-",produit:"*",division:"/",sinus:"sin",c
 const nombre=(texte:string)=>texte.trim()===""?NaN:Number(texte.replace(",","."));
 const afficherNombre=(v:number)=>Number.isFinite(v)?v:"";
 const couper=(e:{stopPropagation():void})=>e.stopPropagation();
-function noeudNeuf(id:string,type:Famille|FonctionScript):NoeudSchema {
+function noeudNeuf(id:string,type:Famille|FonctionSchema):NoeudSchema {
   switch(type){
     case "parametre":return {id,type,valeur:NaN};
     case "lecture":return {id,type,parametre:""};
@@ -45,7 +45,7 @@ function Exemple(s:SchemaParametrique):SchemaParametrique{
 export function PanneauSchemas(p:ProprietesSchemas){
   const [schema,setSchema]=useState<SchemaParametrique|null>(null);
   const [actif,setActif]=useState<string|null>(null);
-  const [famille,setFamille]=useState<Famille|FonctionScript>("parametre");
+  const [famille,setFamille]=useState<Famille|FonctionSchema>("parametre");
   const [lien,setLien]=useState<string|null>(null);
   const [apercevoir,setApercevoir]=useState(true);
   const [mobile,setMobile]=useState(()=>typeof window==="undefined"?false:window.matchMedia("(max-width: 720px)").matches);
@@ -132,9 +132,9 @@ export function PanneauSchemas(p:ProprietesSchemas){
     {schema&&<>
       {!mobile&&!p.lecture&&champ(t("planche.schemas.nom"),schema.nom,v=>setSchema({...schema,nom:v.slice(0,60)}))}
       {!mobile&&!p.lecture&&<div className="planche-debit-barre">
-        <select aria-label={t("planche.schemas.fonction")} value={famille} onChange={e=>setFamille(e.target.value as Famille|FonctionScript)}>
+        <select aria-label={t("planche.schemas.fonction")} value={famille} onChange={e=>setFamille(e.target.value as Famille|FonctionSchema)}>
           {familles.map(f=><option key={f} value={f}>{t(`planche.schemas.noeud.${f}`)}</option>)}
-          {FONCTIONS_SCRIPT.map(f=><option key={f} value={f}>planche.{f}</option>)}
+          {FONCTIONS_SCHEMA.map(f=><option key={f} value={f}>planche.{f}</option>)}
         </select><button type="button" onClick={ajouter} disabled={schema.noeuds.length>=MAX_NOEUDS}>{t("planche.schemas.ajouter")}</button>
       </div>}
       <SchemaGraphe noeuds={schema.noeuds} actif={actif} erreur={compile&&!compile.ok?compile.noeud:undefined} onChoisir={id=>{if(!mobile&&!p.lecture&&actif!==id&&actif)setLien(id);else setActif(id)}}/>

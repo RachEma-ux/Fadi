@@ -63,3 +63,4 @@ describe("Scripts — exécution dans le Worker (client)", () => {
     expect(lireReponseScript({ journal: [], crees: [], erreur: { cle: "execution", message: "x", args: {}, ligne: 3 }, modele: modeleVide() })).toMatchObject({ modele: null });
   });
 });
+

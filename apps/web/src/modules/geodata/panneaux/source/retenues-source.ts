@@ -62,8 +62,8 @@ export const ajouterReference = (retenues: readonly RetenueSourceRecue[], ref: R
 export const retirerReference = (retenues: readonly RetenueSourceRecue[], cle: string): ReferenceRetenueSource[] =>
   retenues.filter((r) => r.cle !== cle).map((r) => r.reference);
 
-const plusStrict = (a: EtatDroit, b: EtatDroit | undefined): EtatDroit =>
-  a === "refuse" || b === "refuse" ? "refuse" : a === "inconnu" || b === undefined || b === "inconnu" ? "inconnu" : "autorise";
+const plusStrict = (a: EtatDroit | undefined, b: EtatDroit | undefined): EtatDroit =>
+  a === "refuse" || b === "refuse" ? "refuse" : a === "autorise" && b === "autorise" ? "autorise" : "inconnu";
 
 /**
  * Versions relues croisées avec les droits courants de la sélection (dernière révision lue) : pour chaque usage, le
@@ -75,7 +75,7 @@ export function croiserDroitsRetenues(relues: readonly CoucheRecue[], retenues: 
     const cle = JSON.stringify([c.id, c.version.id]);
     if (!courants.has(cle)) return [];
     const d = courants.get(cle);
-    const droits = Object.fromEntries(USAGES.map((u) => [u, plusStrict(c.version.droits[u], d?.[u])])) as unknown as DroitsVersion;
+    const droits = Object.fromEntries(USAGES.map((u) => [u, plusStrict(c.version.droits?.[u], d?.[u])])) as unknown as DroitsVersion;
     return [{ ...c, version: { ...c.version, droits } }];
   });
 }

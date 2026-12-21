@@ -20,8 +20,16 @@ const signature = (famille:SignatureSchema["famille"],sortie:ValeurPortSchema,..
 const pt=(id:string)=>port(id,"point");
 const n=(id:string)=>port(id,"nombre");
 const cible=()=>port("elements","cible");
+/**
+ * Fonctions natives qui agissent sur la sélection courante sans cible explicite (F20.4) : un schéma ne les offre pas,
+ * son résultat doit dépendre de ses seules entrées.
+ */
+const FONCTIONS_HORS_SCHEMA = ["peindre","changerBalise","mettreAEchelle"] as const;
+export type FonctionSchema = Exclude<FonctionScript,(typeof FONCTIONS_HORS_SCHEMA)[number]>;
+export const FONCTIONS_SCHEMA:readonly FonctionSchema[] = FONCTIONS_SCRIPT.filter((f):f is FonctionSchema =>
+  !(FONCTIONS_HORS_SCHEMA as readonly string[]).includes(f));
 /** Description déclarative du contrat natif ; le compilateur émet les appels à cet objet, pas des réimplémentations. */
-export const SIGNATURES_SCHEMA:Readonly<Record<FonctionScript,SignatureSchema>> = {
+export const SIGNATURES_SCHEMA:Readonly<Record<FonctionSchema,SignatureSchema>> = {
   ligne:signature("geometrie","entites",pt("a"),pt("b")),
   rectangle:signature("geometrie","entite",pt("coin"),pt("cote1"),pt("cote2")),
   boite:signature("geometrie","entites",pt("coin"),n("largeur"),n("profondeur"),n("hauteur")),
@@ -44,8 +52,8 @@ export const SIGNATURES_SCHEMA:Readonly<Record<FonctionScript,SignatureSchema>> 
   parametre:signature("lecture","nombre",port("nom","texte")),
   afficher:signature("journal","rien",port("valeur","valeur")),
 };
-export const estFonctionSchema = (nom:unknown):nom is FonctionScript =>
-  typeof nom==="string" && (FONCTIONS_SCRIPT as readonly string[]).includes(nom);
+export const estFonctionSchema = (nom:unknown):nom is FonctionSchema =>
+  typeof nom==="string" && (FONCTIONS_SCHEMA as readonly string[]).includes(nom);
 export function portSchemaCompatible(attendu:EntreeSchema,recu:ValeurPortSchema):boolean{
   return recu!=="rien"&&(attendu==="valeur"||attendu===recu||(attendu==="cible"&&(recu==="entite"||recu==="entites")));
 }

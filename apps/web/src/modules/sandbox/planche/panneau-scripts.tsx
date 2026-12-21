@@ -4,16 +4,19 @@
  * (préférences du compte). Le script s'exécute dans un Web Worker isolé (`scripts-execution.ts`) sur une copie du
  * dessin ; ce panneau n'exécute rien lui-même.
  */
-import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, idScript, normaliserCodeScript, validerScripts, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
+import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, scriptDeMacro, type NumeroMacro, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { PanneauSchemas, type ProprietesSchemas } from "./panneau-schemas";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
+import { COMMANDES_MACROS, COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { DELAI_SCRIPT_MS } from "./scripts-execution";
-import { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
+import { SCRIPT_NOUVEAU, scriptExemple, enregistrerScript, type RefusEnregistrement, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
+const EXEMPLES_EDITION = {
+  rejouerGeste: 'planche.rejouerGeste({ genre: "deplacer", delta: { x: 1, y: 0, z: 0 } });',
+} as const;
 const arreterTouche = (e: { stopPropagation(): void }) => e.stopPropagation();
 const SECONDES = String(DELAI_SCRIPT_MS / 1000);
 
@@ -29,6 +32,9 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   grouper: "planche.grouper(elements, nom)",
   composant: "planche.composant(elements, nom)",
   effacer: "planche.effacer(elements)",
+  peindre: "planche.peindre(nomMatiere)",
+  changerBalise: "planche.changerBalise(nomBalise)",
+  mettreAEchelle: "planche.mettreAEchelle(origine, facteur)",
   selection: "planche.selection()",
   faces: "planche.faces()",
   aretes: "planche.aretes()",
@@ -42,25 +48,10 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   afficher: "planche.afficher(valeur, ...)",
 };
 
+
 export { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
-export type RefusEnregistrement = "nom" | "double" | "nombre" | "long" | "total" | "forme";
-
-/** « Mes scripts » après l'enregistrement de `s`, ou le motif du refus. Pur. */
-export function enregistrerScript(scripts: readonly ScriptPersonnel[], s: ScriptEdite): { readonly scripts: readonly ScriptPersonnel[]; readonly id: string } | { readonly refus: RefusEnregistrement } {
-  const nom = s.nom.trim();
-  const code = normaliserCodeScript(s.code);
-  if (nom.length === 0 || nom.length > MAX_NOM_SCRIPT) return { refus: "nom" };
-  const existant = s.source === "personnel" ? scripts.find((x) => x.id === s.id) : undefined;
-  if (scripts.some((x) => x !== existant && x.nom.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr"))) return { refus: "double" };
-  if (!existant && scripts.length >= MAX_SCRIPTS) return { refus: "nombre" };
-  if (code.length > MAX_CODE_SCRIPT) return { refus: "long" };
-  const id = existant?.id ?? idScript(nom, scripts.map((x) => x.id));
-  const suite = existant ? scripts.map((x) => (x === existant ? { id, nom, code } : x)) : [...scripts, { id, nom, code }];
-  if (suite.reduce((n, x) => n + x.code.length, 0) > MAX_CODE_TOTAL) return { refus: "total" };
-  const v = validerScripts(suite);
-  return v.ok ? { scripts: v.scripts, id } : { refus: "forme" };
-}
+export { enregistrerScript, type RefusEnregistrement } from "./scripts-edites";
 
 const MAX_REFUS: Partial<Record<RefusEnregistrement, number>> = { nombre: MAX_SCRIPTS, long: MAX_CODE_SCRIPT, total: MAX_CODE_TOTAL };
 
@@ -76,6 +67,8 @@ export function PanneauScripts({
   disponibilite,
   onArreter,
   schemas,
+  prise,
+  macros,
 }: {
   scripts: readonly ScriptPersonnel[];
   edite: ScriptEdite;
@@ -90,6 +83,9 @@ export function PanneauScripts({
   disponibilite: (id: IdCommandeScripts) => Disponibilite;
   onArreter: () => void;
   schemas?: ProprietesSchemas;
+  prise?: { readonly active: boolean; readonly disponible: boolean; readonly note: string | null; readonly basculer: () => void };
+  macros?: { readonly choisir: (n:NumeroMacro,id:string|null)=>void;
+    readonly lancer: (n:NumeroMacro)=>void; readonly disponible: (n:NumeroMacro)=>Disponibilite };
 }) {
   const [onglet,setOnglet]=useState<"scripts"|"schemas">("scripts");
   const [refus, setRefus] = useState<RefusEnregistrement | null>(null);
@@ -139,7 +135,10 @@ export function PanneauScripts({
     }
   };
   const e = issue?.erreur ?? null;
-  const texteErreur = e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
+  const erreurPrise = e?.cle === "execution" && e.args.prise && Object.hasOwn(MOTIFS_GESTE_SCRIPT, e.args.prise) ? e.args.prise as keyof typeof MOTIFS_GESTE_SCRIPT : null;
+  const erreurMacro = e?.cle === "execution" && (e.args.macro === "contexte" || e.args.macro === "sans-effet") ? e.args.macro : null;
+  const texteErreur = erreurMacro ? t(`planche.macro.erreur.${erreurMacro}`) : erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`)
+    : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
   const onglets=schemas&&<div className="planche-debit-barre planche-schema-onglets">
     <button type="button" aria-pressed={onglet==="scripts"} onClick={()=>setOnglet("scripts")}>{t("planche.schemas.onglet-scripts")}</button>
     <button type="button" aria-pressed={onglet==="schemas"} onClick={()=>setOnglet("schemas")} data-planche-schema-onglet>{t("planche.schemas.onglet")}</button>
@@ -153,7 +152,12 @@ export function PanneauScripts({
           <Pictogramme picto={commande.picto} /> {t(commande.court)}
         </button>
         <button type="button" disabled={!enCours} onClick={onArreter} data-planche-scripts-arreter>{t("planche.scripts.arreter")}</button>
+        {prise && <button type="button" disabled={!prise.active && !prise.disponible} onClick={prise.basculer}
+          data-planche-scripts-capture={prise.active ? "encours" : "repos"}>
+          {t(prise.active ? "planche.scripts.prise.arreter" : "planche.scripts.prise.debut")}
+        </button>}
       </div>
+      {prise?.note && <p className="inspecteur-aide" role="status" data-planche-scripts-capture-note>{prise.note}</p>}
       {issue && (
         <div className="planche-scripts-issue" data-planche-scripts-issue={issue.etat}>
           <p className="inspecteur-aide" role={issue.etat === "encours" || issue.etat === "modifie" || issue.etat === "inchange" ? "status" : "alert"}>{t(`planche.scripts.issue.${issue.etat}`, { secondes: SECONDES })}</p>
@@ -161,6 +165,30 @@ export function PanneauScripts({
           {issue.journal.length > 0 && <pre className="planche-scripts-journal" aria-label={t("planche.scripts.journal")} data-planche-scripts-journal>{issue.journal.join("\n")}</pre>}
         </div>
       )}
+      {macros && <details data-planche-macros>
+        <summary>{t("planche.macro.titre")}</summary>
+        <div className="planche-debit-reglages">
+          {COMMANDES_MACROS.map(c=>{
+            const script=scriptDeMacro(scripts,c.numero), disponible=macros.disponible(c.numero);
+            const numero=String(c.numero), nom=t("planche.macro.numero",{numero});
+            return <div className="planche-debit-champ" data-planche-macro={c.numero} key={c.id}>
+              <label className="planche-debit-champ">
+                <span>{nom}</span>
+                <select value={script?.id??""} disabled={enCours} onKeyDown={arreterTouche} data-planche-macro-script={c.numero}
+                  onChange={e=>macros.choisir(c.numero,e.target.value||null)}>
+                  <option value="">{t("planche.macro.libre")}</option>
+                  {scripts.map(s=><option value={s.id} key={s.id}>{s.nom}</option>)}
+                </select>
+              </label>
+              <button type="button" aria-label={t("planche.macro.lancer",{numero})} disabled={!disponible.disponible}
+                data-planche-macro-lancer={c.numero} onClick={()=>macros.lancer(c.numero)}>
+                <Pictogramme picto={c.picto}/> {t("planche.macro.lancer",{numero})}
+              </button>
+              <small data-planche-macro-etat={c.numero}>{disponible.motif?t(disponible.motif):t("planche.macro.prete",{nom:script?.nom??""})}</small>
+            </div>;
+          })}
+        </div>
+      </details>}
       <p className="inspecteur-aide">{t("planche.scripts.aide")}</p>
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
@@ -201,6 +229,18 @@ export function PanneauScripts({
               <dd>{t(`planche.scripts.fonction.${f}`)}</dd>
             </div>
           ))}
+          {(Object.keys(EXEMPLES_EDITION) as (keyof typeof EXEMPLES_EDITION)[]).map((f) => {
+            const code = edite.code + (edite.code && !edite.code.endsWith("\n") ? "\n" : "") + EXEMPLES_EDITION[f];
+            return <div key={f}>
+              <dt><code>{EXEMPLES_EDITION[f]}</code></dt>
+              <dd>{t(`planche.scripts.fonction.${f}`)}{" "}
+                <button type="button" disabled={code.length > MAX_CODE_SCRIPT}
+                  data-planche-scripts-inserer={f} onClick={() => onEdite({ ...edite, code })}>
+                  {t("planche.scripts.inserer-exemple")}
+                </button>
+              </dd>
+            </div>;
+          })}
         </dl>
       </details>
       <p className="inspecteur-aide">{t("planche.scripts.surete", { secondes: SECONDES })}</p>

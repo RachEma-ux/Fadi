@@ -27,6 +27,10 @@ jobs:
       # témoins sur fixtures (un mauvais import fait échouer) et exceptions périmées refusées.
       - name: Table des frontières Studio — témoins sur fixtures
         run: node --test scripts/check-frontieres.test.mjs
+      # Gardes de scripts/validation (E-16 attentes des recettes, porte G4, cartographie A15…) : `npm run test:scripts`
+      # n'était joué par aucun workflow.
+      - name: Gardes des scripts (npm run test:scripts)
+        run: npm run test:scripts
       - name: Frontières et cycles sur le dépôt réel
         run: node scripts/check-module-deps.mjs
       - name: Isolation nominale sur le dépôt réel

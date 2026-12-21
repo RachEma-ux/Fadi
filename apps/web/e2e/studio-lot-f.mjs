@@ -159,7 +159,7 @@ try {
     p.stdin.end(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })}\n${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
   });
   const lignes = sortie.trim().split("\n").map((l) => JSON.parse(l));
-  check("MCP (stdio) : initialize et tools/list relayés, aucune réponse à la notification", lignes.map((l) => l.id).join() === "1,2" && lignes[1].result.tools.length === 5);
+  check("MCP (stdio) : initialize et tools/list relayés, aucune réponse à la notification", lignes.map((l) => l.id).join() === "1,2" && lignes[1].result.tools.length === 6 && lignes[1].result.tools.some((t) => t.name === "studio_emprises"));
 
   // Confirmation par la personne dans Studio.
   await page.keyboard.press("Escape");

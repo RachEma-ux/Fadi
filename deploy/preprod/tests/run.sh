@@ -292,6 +292,15 @@ grep ' build app$' "$T/trace-build" | grep -Eq "FADI_BUILD_COMMIT=$SHA_CODES FAD
 grep -n ' build ' "$T/trace-build" | sed -E 's/^([0-9]+):.* build (.*)$/\1 \2/' | tr '\n' ';' | grep -Eq '^[0-9]+ app;[0-9]+ recette;$' \
   && { ok=$((ok + 1)); echo "✓ build : app d'abord, puis la recette (builds copiés de l'image applicative)"; } \
   || { ko=$((ko + 1)); echo "✗ ordre des constructions : $(grep ' build ' "$T/trace-build")"; }
+# Slice fadi-build.slice installée : l'image applicative passe par buildx, plafonnée par --cgroup-parent, avec les
+# contexte, Dockerfile, étiquette et arguments du service app de compose.yml ; la recette suit, toujours par compose.
+mkdir -p "$T/unites"; cp "$ICI/../systemd/fadi-build.slice" "$T/unites/"; : > "$T/trace-slice"
+attendu 0  "build plafonné par la slice" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_TRACE="$T/trace-slice" build
+grep -Eq "^FADI_BUILD_COMMIT=$SHA_CODES FADI_BUILD_DATE=[0-9TZ:-]{20} buildx build --load --progress plain --cgroup-parent fadi-build\.slice -t fadi-preprod-app:${SHA_CODES:0:12} -f $B/src/Dockerfile --build-arg FADI_COMMIT=$SHA_CODES --build-arg FADI_BUILD_DATE=[0-9TZ:-]{20} $B/src\$" "$T/trace-slice" \
+  && ! grep -q ' build app$' "$T/trace-slice" && grep -q ' build recette$' "$T/trace-slice" \
+  && { ok=$((ok + 1)); echo "✓ build : slice installée, image applicative par buildx --cgroup-parent fadi-build.slice, recette par compose"; } \
+  || { ko=$((ko + 1)); echo "✗ build plafonné : $(grep -E 'build' "$T/trace-slice")"; }
+attendu nz "build plafonné en échec : propagé" -- fpe FADI_PREPROD_UNITES="$T/unites" MOCK_FAIL=build build
 FADI_SRC=$B/src FADI_COMMIT=0123456789ab PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_SIGNING_KEY=x PREPROD_FADI_APP_DB_PASSWORD=x \
   docker compose -f "$B/src/deploy/preprod/compose.yml" --profile recette config --format json 2>/dev/null \
   | python3 -I -c 'import json, sys; b = json.load(sys.stdin)["services"]["recette"]["build"]; sys.exit(0 if b["args"] == {"APP_IMAGE": "fadi-preprod-app:0123456789ab"} and not b.get("additional_contexts") else 1)' \
@@ -348,6 +357,28 @@ attendu nz "e2e avec un scénario en échec → code non nul" "échecs : studio-
 attendu 0  "e2e sans argument : liste lue dans le ci.yml approuvé" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fp e2e
 attendu nz "e2e : scénario inconnu refusé" "scénario inconnu" -- fp e2e inexistant
 attendu nz "e2e : nom de scénario invalide refusé" "scénario invalide" -- fp e2e '../x'
+# Préfixe NODE_OPTIONS de la CI (recettes qui chargent un module TypeScript par tsx) : gardé tel quel en préproduction.
+: > "$T/trace-e2e"
+attendu 0 "e2e sans argument, appels tracés" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fpe MOCK_TRACE="$T/trace-e2e" e2e
+python3 -I - "$REPO/.github/workflows/ci.yml" "$T/trace-e2e" "$(liste_e2e)" <<'PY' && { ok=$((ok + 1)); echo "✓ e2e : chaque recette lancée avec NODE_OPTIONS dans ci.yml le garde en préproduction, les autres sans"; } || { ko=$((ko + 1)); echo "✗ e2e : préfixe NODE_OPTIONS de la CI perdu ou ajouté"; }
+import re, sys
+ci = open(sys.argv[1]).read(); trace = open(sys.argv[2]).read(); lst = sys.argv[3].split()
+avec = {m.group(2) for m in re.finditer(r'^\s+((?:[A-Z_]+=\S+ )*)node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M) if "NODE_OPTIONS=--import=tsx " in m.group(1)}
+avec &= set(lst)
+erreurs = []
+for s in lst:
+    lance = f"node apps/web/e2e/{s}.mjs"
+    if lance not in trace: erreurs.append(f"{s} : jamais lancée")
+    elif (f"NODE_OPTIONS=--import=tsx {lance}" in trace) != (s in avec): erreurs.append(f"{s} : préfixe {'perdu' if s in avec else 'ajouté'}")
+print(f"   {len(avec)} recette(s) avec tsx : {' '.join(sorted(avec))}")
+for e in erreurs: print("   ", e)
+sys.exit(0 if avec and not erreurs else 1)
+PY
+prefixe() { ( die() { echo "$*" >&2; exit 1; }; SRC=$1; eval "$(sed -n '/^prefixe_node() {/,/^}/p' "$SCRIPT")"; prefixe_node "$2" ); }
+mkdir -p "$T/ci-autre/.github/workflows"
+printf '      - run: |\n          OUT=x NODE_OPTIONS=--require=./y.js node apps/web/e2e/essai.mjs\n' > "$T/ci-autre/.github/workflows/ci.yml"
+sortie=$(prefixe "$T/ci-autre" essai 2>&1) && { ko=$((ko + 1)); echo "✗ NODE_OPTIONS hors liste accepté : $sortie"; } \
+  || { case "$sortie" in *"NODE_OPTIONS non admis"*) ok=$((ok + 1)); echo "✓ NODE_OPTIONS autre que --import=tsx dans ci.yml : recette refusée";; *) ko=$((ko + 1)); echo "✗ refus sans motif : $sortie";; esac; }
 
 echo "== Contrôles HTTP (smoke)"
 attendu 0  "smoke conforme" "✓ smoke" -- fp smoke
@@ -686,7 +717,7 @@ import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "geodata-src6c", "geodata-gde-decoupage", "geodata-gde-catalogue", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque", "planche-matieres-bibliotheque", "planche-matieres-nuanciers", "planche-textures", "planche-textures-servies", "planche-site-dispersion"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque, planche-matieres-bibliotheque, planche-matieres-nuanciers, planche-textures et planche-textures-servies : promotion administrateur et lignes de recette en base) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]

@@ -1,11 +1,10 @@
-import { estFonctionSchema, portSchemaCompatible, SIGNATURES_SCHEMA, type ValeurPortSchema } from "./schema-parametrique-catalogue.js";
-import type { FonctionScript } from "./scripts.js";
+import { estFonctionSchema, portSchemaCompatible, SIGNATURES_SCHEMA, type FonctionSchema, type ValeurPortSchema } from "./schema-parametrique-catalogue.js";
 
 export type NoeudSchemaNatif = {readonly id:string} & (
   | {readonly type:"texte";readonly valeur:string}
   | {readonly type:"point";readonly xyz:readonly [string,string,string]}
   | {readonly type:"indice";readonly liste:string;readonly indice:string}
-  | {readonly type:"appel";readonly fonction:FonctionScript;readonly entrees:readonly string[];readonly apres?:string}
+  | {readonly type:"appel";readonly fonction:FonctionSchema;readonly entrees:readonly string[];readonly apres?:string}
 );
 export type TypeSchema = ValeurPortSchema|"serie";
 const propre=(o:object,k:string)=>Object.hasOwn(o,k);
