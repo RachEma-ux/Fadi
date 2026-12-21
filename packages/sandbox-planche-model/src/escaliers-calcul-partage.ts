@@ -189,3 +189,66 @@ export function repartirTrajetEscalier(t: TrajetEscalier): {
   const centre = (i:number):PointMarche=>[(points[i]![0]+exterieur[i]![0])/2,(points[i]![1]+exterieur[i]![1])/2];
   return {contours,gironM,departM:centre(0),arriveeM:centre(points.length-1)};
 }
+
+/** Paramètres des marches radiales (courbe par rayon, hélicoïdal), en mètres et radians. */
+export interface EntreeMarchesRadiales {
+  type: "courbe" | "helicoidal"; n: number; H: number; g: number; w: number; epaisseur: number;
+  rayonInterieur: number; sens: "gauche" | "droite";
+  /** Décalage de foulée depuis le bord intérieur ; mi-largeur par défaut. */
+  foulee?: number;
+  /** Dégagement déclaré entre tours superposés (hélicoïdal seulement). */
+  degagementEntreTours?: number;
+}
+export type ResultatMarchesRadiales =
+  | {
+      readonly ok: true; readonly marches: MarcheHistorique[]; readonly ligneFoulee: PointMarche[];
+      readonly arrivee: PointMarche; readonly gironFoulee: number;
+      /** Angles des stations, subdivisés par marche, et rives intérieure et extérieure aux mêmes stations. */
+      readonly angles: number[]; readonly subdivisions: number;
+      readonly rives: { readonly interieure: PointMarche[]; readonly exterieure: PointMarche[] };
+    }
+  | { readonly ok: false; readonly erreur: "rayon" | "rotation" | "degagement" };
+
+// Tolérance du générateur radial, égale à celle du modèle Planche (TOL), sans import.
+const TOL_RADIAL = 1e-6;
+const ANGLE_SEGMENT_MAX = Math.PI / 36;
+const dimensionRadiale = (v: number) => Number.isFinite(v) && v > TOL_RADIAL && v <= 1e4;
+
+/**
+ * Marches radiales : le giron est mesuré sur l'arc de foulée, les rives suivent des arcs subdivisés
+ * (au plus 5° par segment). Repère : départ au centre (0,0), première direction +X. Contours trigonométriques.
+ * Les dimensions communes (n, H, g, w, épaisseur) sont supposées déjà validées par l'appelant.
+ */
+export function marchesRadiales(e: EntreeMarchesRadiales): ResultatMarchesRadiales {
+  const TAU = Math.PI * 2;
+  const nb = e.n - 1, h = e.H / e.n, w = e.w, g = e.g;
+  const r = e.rayonInterieur;
+  const median = r + w / 2;
+  const foulee = e.foulee ?? w / 2;
+  if (!Number.isFinite(foulee) || foulee <= TOL_RADIAL || foulee > w) return { ok: false, erreur: "rayon" };
+  const increment = g / (r + foulee);
+  const total = nb * increment;
+  if (!dimensionRadiale(r) || (e.sens !== "gauche" && e.sens !== "droite") || r * increment <= TOL_RADIAL) return { ok: false, erreur: "rayon" };
+  if (increment >= Math.PI / 2 || (e.type === "courbe" && total > Math.PI)
+    || (e.type === "helicoidal" && (total <= Math.PI || total > TAU * 3))) return { ok: false, erreur: "rotation" };
+  if (e.type === "helicoidal" && (!dimensionRadiale(e.degagementEntreTours as number)
+    || (total > TAU && Math.floor(TAU / increment) * h - e.epaisseur < (e.degagementEntreTours as number)))) return { ok: false, erreur: "degagement" };
+
+  const s = e.sens === "gauche" ? 1 : -1;
+  const xy = (rayon: number, angle: number): PointMarche => [rayon * Math.sin(angle), s * (median - rayon * Math.cos(angle))];
+  const subdivisions = Math.ceil(increment / ANGLE_SEGMENT_MAX);
+  const angles = Array.from({ length: nb * subdivisions + 1 }, (_, i) => i % subdivisions === 0
+    ? (i / subdivisions) * increment
+    : (Math.floor(i / subdivisions) + (i % subdivisions) / subdivisions) * increment);
+  const ligneFoulee = angles.map(a => xy(r + foulee, a));
+  const marches: MarcheHistorique[] = [];
+  for (let i = 0; i < nb; i++) {
+    const trajet = angles.slice(i * subdivisions, (i + 1) * subdivisions + 1);
+    const contour = [...trajet.map(a => xy(r + w, a)), ...trajet.slice().reverse().map(a => xy(r, a))];
+    marches.push({ contour: s === 1 ? contour : contour.reverse(), dessus: (i + 1) * h });
+  }
+  return {
+    ok: true, marches, ligneFoulee, arrivee: xy(median, total), gironFoulee: g, angles, subdivisions,
+    rives: { interieure: angles.map(a => xy(r, a)), exterieure: angles.map(a => xy(r + w, a)) },
+  };
+}

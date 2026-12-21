@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { evaluer, marchesHistoriques, repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
+import { evaluer, marchesHistoriques, marchesRadiales, repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 
 const base = { hauteurM: 3, contremarches: 16, gironM: .27, largeurM: 1, epaisseurM: .12, materiau: "beton", contexte: "interieur" } as const;
@@ -38,6 +39,50 @@ describe("F07.4 : calcul pur partagé", () => {
     expect(repartirTrajetEscalier({...p,pointsM:[[0,0],[2,0],[.1,.01]]})).toBeNull();
     expect(evaluer({h:.19,g:.28},null)).toEqual({etat:null,relu:true,criteres:[]});
     expect(evaluer({g:.28},{marge:0,regles:{giron:{min:.30,max:null,source:"Témoin synthétique",relu:false}}})).toMatchObject({etat:"hors",relu:false});
+  });
+});
+
+// F07.4 P5 : empreintes de concevoirEscalierV2 relevées avant le déplacement des marches radiales
+// dans la librairie commune ; le résultat doit rester identique au bit près.
+const r = { ...base, largeurM: .9 } as const;
+const RADIAUX: readonly [string, ParametresTypologieEscalierV2, string][] = [
+  ["hélicoïdal gauche", { ...r, type: "helicoidal", rayonInterieurM: .4, sens: "gauche", degagementEntreToursM: 2.1 }, "2a409c4c9b12fff4"],
+  ["hélicoïdal droite, foulée déclarée", { ...r, type: "helicoidal", rayonInterieurM: .35, sens: "droite", fouleeM: .5, degagementEntreToursM: 2.1 }, "5932ed94f5d397c4"],
+  ["hélicoïdal sur plus d’un tour", { ...r, hauteurM: 5.6, contremarches: 30, gironM: .25, largeurM: .8, type: "helicoidal", rayonInterieurM: .3, sens: "gauche", degagementEntreToursM: 2.1 }, "5c97b95c0bbbcb6d"],
+  ["hélicoïdal avec garde-corps", { ...r, type: "helicoidal", rayonInterieurM: .4, sens: "droite", degagementEntreToursM: 2.1, gardeCorps: { cote: "deux", hauteurM: 1 } }, "0e54cbadf55cff64"],
+  ["courbe par rayon gauche", { ...r, contremarches: 10, gironM: .28, largeurM: 1, type: "courbe", rayonInterieurM: 1.2, sens: "gauche" }, "f85abd72ac68dcc3"],
+  ["courbe par rayon droite, garde-corps intérieur", { ...r, contremarches: 10, gironM: .28, largeurM: 1, type: "courbe", rayonInterieurM: 1.2, sens: "droite", fouleeM: .4, gardeCorps: { cote: "droite", hauteurM: .9 } }, "8d57bee456a2eaca"],
+];
+const REFUS: readonly [string, ParametresTypologieEscalierV2, string][] = [
+  ["courbe au-delà d’un demi-tour", { ...r, type: "courbe", rayonInterieurM: .4, sens: "gauche" }, "rotation"],
+  ["dégagement entre tours insuffisant", { ...r, hauteurM: 5.6, contremarches: 30, gironM: .25, largeurM: .8, type: "helicoidal", rayonInterieurM: .3, sens: "gauche", degagementEntreToursM: 3.5 }, "degagement"],
+  ["foulée hors largeur", { ...r, type: "helicoidal", rayonInterieurM: .4, sens: "gauche", fouleeM: 1, degagementEntreToursM: 2.1 }, "rayon"],
+  ["rayon nul", { ...r, type: "helicoidal", rayonInterieurM: 0, sens: "gauche", degagementEntreToursM: 2.1 }, "rayon"],
+  ["hélicoïdal sous un demi-tour", { ...r, contremarches: 6, type: "helicoidal", rayonInterieurM: .4, sens: "gauche", degagementEntreToursM: 2.1 }, "rotation"],
+];
+const empreinte = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).digest("hex").slice(0, 16);
+
+describe("F07.4 P5 : marches radiales communes à Planche et au paquet", () => {
+  it.each(RADIAUX)("%s : conception inchangée au bit près", (_nom, p, attendue) => {
+    expect(empreinte(concevoirEscalierV2(p))).toBe(attendue);
+  });
+  it.each(REFUS)("refus %s : même motif", (_nom, p, erreur) => {
+    expect(concevoirEscalierV2(p)).toEqual({ ok: false, erreur });
+  });
+  it.each(RADIAUX)("%s : les surfaces de Planche sont les marches de la librairie commune", (_nom, p) => {
+    if ((p.type !== "courbe" && p.type !== "helicoidal") || !("rayonInterieurM" in p)) throw Error("cas radial attendu");
+    const a = concevoirEscalierV2(p), m = marchesRadiales({
+      type: p.type, n: p.contremarches, H: p.hauteurM, g: p.gironM, w: p.largeurM, epaisseur: p.epaisseurM,
+      rayonInterieur: p.rayonInterieurM, sens: p.sens, ...(p.fouleeM === undefined ? {} : { foulee: p.fouleeM }),
+      ...(p.type === "helicoidal" ? { degagementEntreTours: p.degagementEntreToursM } : {}),
+    });
+    if (!a.ok || !m.ok) throw Error("conception attendue");
+    expect(a.conception.surfaces.map(s => ({ contour: s.contourM, dessus: s.dessusM }))).toEqual(m.marches);
+    expect(a.conception.ligneFouleeM).toEqual(m.ligneFoulee);
+    expect(a.conception.arriveesM).toEqual([{ x: m.arrivee[0], y: m.arrivee[1], z: p.hauteurM }]);
+    expect(a.conception.gironFouleeM).toBe(m.gironFoulee);
+    expect(m.angles).toHaveLength((p.contremarches - 1) * m.subdivisions + 1);
+    expect(m.rives.interieure).toHaveLength(m.angles.length);
   });
 });
 

@@ -1,6 +1,6 @@
 /** Étude des nouvelles typologies de Planche, sans mutation de la scène ni prescription constructive. */
 import { TOL, type Vec3 } from "./vecteur.js";
-import { marchesHistoriques, repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
+import { marchesHistoriques, marchesRadiales, repartirTrajetEscalier } from "./escaliers-calcul-partage.js";
 
 type Point2 = readonly [xM: number, yM: number];
 export type MateriauEscalierV2 = "beton" | "bois" | "acier" | "pierre" | "verre" | "mixte" | "autre";
@@ -81,8 +81,6 @@ export type ResultatConceptionEscalierV2 =
   | { readonly ok: true; readonly conception: ConceptionEscalierV2 }
   | { readonly ok: false; readonly erreur: Erreur };
 
-const TAU = Math.PI * 2;
-const ANGLE_SEGMENT_MAX = Math.PI / 36;
 const estDimension = (n: number) => Number.isFinite(n) && n > TOL && n <= 1e4;
 const estHauteur = (n: number) => Number.isSafeInteger(n) && n >= 3 && n <= 150;
 // Limites numériques du générateur, pas des règles du bâtiment.
@@ -219,38 +217,24 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
     }
   } else {
     if (!("rayonInterieurM" in p)) return echec("typologie");
-    const r = p.rayonInterieurM;
-    const median = r + w / 2;
-    const foulee = p.fouleeM ?? w / 2;
-    if (!Number.isFinite(foulee) || foulee <= TOL || foulee > w) return echec("rayon");
-    const increment = g / (r + foulee);
-    gironFouleeM = g;
-    const total = nb * increment;
-    if (!estDimension(r) || (p.sens !== "gauche" && p.sens !== "droite") || r * increment <= TOL) return echec("rayon");
-    if (increment >= Math.PI / 2 || (p.type === "courbe" && total > Math.PI)
-      || (p.type === "helicoidal" && (total <= Math.PI || total > TAU * 3))) return echec("rotation");
-    if (p.type === "helicoidal" && (!estDimension(p.degagementEntreToursM)
-      || (total > TAU && Math.floor(TAU / increment) * h - p.epaisseurM < p.degagementEntreToursM))) return echec("degagement");
-
-    const s = p.sens === "gauche" ? 1 : -1;
-    const xy = (rayon: number, angle: number): Point2 => [rayon * Math.sin(angle), s * (median - rayon * Math.cos(angle))];
-    const subdivisions = Math.ceil(increment / ANGLE_SEGMENT_MAX);
-    const angles = Array.from({ length: nb * subdivisions + 1 }, (_, i) => i % subdivisions === 0
-      ? (i / subdivisions) * increment
-      : (Math.floor(i / subdivisions) + (i % subdivisions) / subdivisions) * increment);
-    for (const angle of angles) ligneFouleeM.push(xy(r + foulee, angle));
-    for (let i = 0; i < nb; i++) {
-      const trajet = angles.slice(i * subdivisions, (i + 1) * subdivisions + 1);
-      const contour = [...trajet.map(a => xy(r + w, a)), ...trajet.slice().reverse().map(a => xy(r, a))];
-      ajouter("marche", "principale", i + 1, s === 1 ? contour : contour.reverse());
-    }
+    // F07.4 P5 : marches radiales calculées par la librairie commune avec le paquet Escaliers.
+    const radial = marchesRadiales({
+      type: p.type, n: p.contremarches, H: p.hauteurM, g, w, epaisseur: p.epaisseurM,
+      rayonInterieur: p.rayonInterieurM, sens: p.sens,
+      ...(p.fouleeM === undefined ? {} : { foulee: p.fouleeM }),
+      ...(p.type === "helicoidal" ? { degagementEntreTours: p.degagementEntreToursM } : {}),
+    });
+    if (!radial.ok) return echec(radial.erreur);
+    gironFouleeM = radial.gironFoulee;
+    ligneFouleeM.push(...radial.ligneFoulee);
+    radial.marches.forEach((m, i) => ajouter("marche", "principale", i + 1, m.contour));
     if (garde) {
       for (const cote of ["gauche", "droite"] as const) {
-        const rayon = cote === p.sens ? r : r + w;
-        axe("principale", cote, angles.map((a, i) => point(xy(rayon, a), i === angles.length - 1 ? p.hauteurM : h * (1 + i / subdivisions))));
+        const rive = cote === p.sens ? radial.rives.interieure : radial.rives.exterieure;
+        axe("principale", cote, rive.map((q, i) => point(q, i === rive.length - 1 ? p.hauteurM : h * (1 + i / radial.subdivisions))));
       }
     }
-    arriveesM.push(point(xy(median,total), p.hauteurM));
+    arriveesM.push(point(radial.arrivee, p.hauteurM));
   }
   return { ok: true, conception: {
     unite: "m", type: p.type, materiau: p.materiau, contexte: p.contexte, hauteurMarcheM: h, ...(gironFouleeM === undefined ? {} : { gironFouleeM }),
