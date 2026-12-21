@@ -1,0 +1,71 @@
+import { expect, it } from "vitest";
+import { ajouterRectangle, grouper, modifierAnnotations, modeleVide, pousserTirer } from "./geometrie-libre.js";
+import { v3 } from "./vecteur.js";
+import { controleFluides, coordinationFluides, porteursDeclares } from "./controle-fluides.js";
+function essai(z: number | null) {
+  const base = ajouterRectangle(modeleVide(), v3(0,0,0), v3(1,0,0), v3(0,1,0)).modele;
+  const cube = pousserTirer(base, Object.keys(base.racine.faces)[0]!, 1).modele;
+  const groupe = grouper(cube, [...Object.keys(cube.racine.faces),...Object.keys(cube.racine.aretes)], {nom:"Objet", genre:"composant", description:"Essai"}).modele;
+  const id = Object.keys(groupe.racine.occurrences)[0]!;
+  const m = modifierAnnotations(groupe, a => {
+    a.fluides = {
+      reseaux:[{id:"r",nom:"Essai",nature:"Essai",couleur:"#224466",ecoulement:false}],
+      equipements:[{id:"A",origine:{genre:"composant",instance:id},ports:[
+        {id:"a",x:-1,y:0.5,section:null},{id:"b",x:2,y:0.5,section:null},
+      ]}],
+      piquages:[], conduits:[{id:"c",reseau:"r",section:{forme:"gaine",largeur:100,hauteur:100},pente:0,altitude:z,
+        depart:{equipement:"A",port:"a"},arrivee:{equipement:"A",port:"b"},coins:[]}],
+    };
+  }).modele;
+  return {m,id};
+}
+it("Coordination · distingue traversée, contact et absence de mesures", () => {
+  const {m,id} = essai(0.5);
+  expect(porteursDeclares(m).size).toBe(0);
+  expect(coordinationFluides(m,new Set())).toBeNull();
+  expect(coordinationFluides(m,new Set([id]))?.traversees).toEqual([{conduit:"c",porteur:id}]);
+  expect(coordinationFluides(essai(1.05).m,new Set([id]))?.traversees).toEqual([]);
+  expect(coordinationFluides(essai(null).m,new Set([id]))?.nonEvalues).toEqual(["c"]);
+});
+
+it("ne classe un objet porteur que si sa propriété est renseignée explicitement", () => {
+  const {m,id} = essai(0.5);
+  const definition = m.definitions[m.racine.occurrences[id]!.definition]!;
+  for (const valeur of [null, false, true]) {
+    const objet = {...definition, proprietesIfc:[
+      { nom:"Essai", proprietes:[{ nom:"LoadBearing", genre:"booleen" as const, valeur }] },
+    ]};
+    const etude = {...m, definitions:{...m.definitions,[objet.id]:objet}};
+    expect(porteursDeclares(etude).has(id)).toBe(valeur===true);
+  }
+});
+
+it("distingue pente nulle, absente, montante et réseau sans écoulement, sans écriture", () => {
+  const {m} = essai(0);
+  const f = m.annotations!.fluides!;
+  const e = f.equipements[0]!;
+  for (const pente of [null, 0, -1, 1]) {
+    for (const ecoulement of [true, false]) {
+      const fluides = {
+        ...f,
+        reseaux: [{...f.reseaux[0]!, ecoulement}],
+        conduits: [{...f.conduits[0]!, pente}],
+        equipements: [{...e, ports: [
+          {...e.ports[0]!, section: {forme:"tuyau" as const, diametre:42}},
+          e.ports[1]!, {id:"libre", x:4, y:0, section:null},
+        ]}],
+      };
+      const modele = {...m, annotations: {...m.annotations!, fluides}};
+      const avant = structuredClone(modele);
+      const constats = controleFluides(modele);
+      expect(modele).toEqual(avant);
+      const genres = constats.map(c => c.genre);
+      expect(genres.includes("contre-pente")).toBe(ecoulement && pente === 1);
+      expect(genres.includes("pente-inconnue")).toBe(ecoulement && pente === null);
+      expect(genres).toContain("coordination-absente");
+      expect(constats.filter(c => c.genre === "sections-differentes")).toMatchObject([{bout:{port:"a"}}]);
+      expect(constats.filter(c => c.genre === "section-inconnue")).toMatchObject([{bout:{port:"b"}}]);
+      expect(constats.filter(c => c.genre === "port-libre")).toMatchObject([{bout:{port:"libre"}}]);
+    }
+  }
+});
