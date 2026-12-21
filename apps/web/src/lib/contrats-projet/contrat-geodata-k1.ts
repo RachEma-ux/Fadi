@@ -121,3 +121,47 @@ export function lireContratK1(v: unknown, attendu: PorteeK1): LectureK1 {
   }
   return { ok: true, contrat: structuredClone({ format: FORMAT_K1, site, repere, terrain, contexte }) };
 }
+
+export interface RepereDeclareK1 {
+  /** Nord vrai déclaré pour le dessin. Un défaut de l'hôte n'est pas une déclaration. */
+  readonly nord: number | null;
+  readonly zero: number | null;
+  readonly systemeVertical: string | null;
+}
+
+type AbsenceTerrainK1 = "zero-vertical-non-declare" | "datum-non-declare" | "recu-terrain-non-atteste";
+
+export type ProductionK1 =
+  | { readonly etat: "evalue"; readonly valeur: ContratK1; readonly etatTerrain:
+    { readonly etat: "evalue" } | { readonly etat: "non-evalue"; readonly motif: AbsenceTerrainK1 } }
+  | { readonly etat: "non-evalue"; readonly valeur: null;
+    readonly motif: ErreurK1 | "origine-non-declaree" | "nord-non-declare" | "zero-vertical-non-declare" | "datum-non-declare" };
+
+/** Assemble le document à partir de l'enveloppe relue et de la portée serveur courante, sans caler le BIM. */
+export function constituerContratK1(
+  enveloppe: unknown, portee: PorteeK1, repere: RepereDeclareK1, terrain: TerrainK1 | null = null,
+): ProductionK1 {
+  const nonEvalue = (motif: Extract<ProductionK1, { etat: "non-evalue" }>["motif"]): ProductionK1 =>
+    ({ etat: "non-evalue", valeur: null, motif });
+  const lecture = lireEnveloppeSite(enveloppe);
+  if (!lecture.ok || lecture.enveloppe.empreinte !== portee.empreinteSite) return nonEvalue("site-invalide");
+  const site = lecture.enveloppe;
+  const origine = site.reference.entree.point;
+  if (!origine) return nonEvalue("origine-non-declaree");
+  if (repere.nord === null) return nonEvalue("nord-non-declare");
+  if (terrain && repere.zero === null) return nonEvalue("zero-vertical-non-declare");
+  if (repere.zero !== null && repere.systemeVertical === null) return nonEvalue("datum-non-declare");
+  const controle = lireContratK1({
+    format: FORMAT_K1, site, contexte: contexteK1(site), terrain,
+    repere: {
+      crs: site.reference.entree.crs, axes: "lon-lat", origine,
+      nord: repere.nord, zero: repere.zero, systemeVertical: repere.systemeVertical, unites: UNITES_K1,
+    },
+  }, portee);
+  if (!controle.ok) return nonEvalue(controle.erreur);
+  const etatTerrain = controle.contrat.terrain ? { etat: "evalue" as const } : {
+    etat: "non-evalue" as const,
+    motif: repere.zero === null ? "zero-vertical-non-declare" as const : "recu-terrain-non-atteste" as const,
+  };
+  return { etat: "evalue", valeur: controle.contrat, etatTerrain };
+}

@@ -44,6 +44,9 @@ import { surveillanceStudio } from "./lib/studio-surveillance.js";
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
 const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|studio05\/api|version|reviews|mcp)(\/|$)/;
 
+// Le POST de l'enveloppe GeoData est une lecture jusque dans le traitement de la session.
+const ENVELOPPE_GEODATA = /^\/geodata\/api\/sites\/[^/]+\/enveloppe\/?$/i;
+
 export function createApp() {
   const app = express();
   // Journal d'accès Studio (TR-EX-046) : refus et sorties de contenu des routes Studio, minimisés, conservés 12 mois.
@@ -95,7 +98,9 @@ export function createApp() {
   }
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
-  app.use(attachUser);
+  app.use((req, res, next) => attachUser(req, res, next, {
+    renouveler: req.method !== "POST" || !ENVELOPPE_GEODATA.test(req.path),
+  }));
 
   // Les routes d'authentification sont la cible privilégiée du
   // bourrage d'identifiants (credential stuffing) — limite dédiée, plus

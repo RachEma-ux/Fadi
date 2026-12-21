@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   assemblerLectureSite, constituerEnveloppeSite, constituerReferenceSite, type VersionLue,
 } from "@parcours/geodata-model";
-import { FORMAT_K1, UNITES_K1, contexteK1, lireContratK1, type ContratK1, type PorteeK1 } from "./contrat-geodata-k1";
+import { FORMAT_K1, UNITES_K1, constituerContratK1, contexteK1, lireContratK1, type ContratK1, type PorteeK1 } from "./contrat-geodata-k1";
 
 function exemple() {
   const maintenant = new Date("2026-11-27T10:00:00Z");
@@ -76,5 +76,59 @@ describe("K1 — GeoData vers Atelier/Planche", () => {
       { terrain: { ...contrat.terrain, profils: [[{ lon: 0, lat: 0, couverte: null }]] } }]) {
       expect(lireContratK1({ ...contrat, ...changement }, attendu).ok).toBe(false);
     }
+  });
+});
+
+describe("K1-M1 — production dans la frontière neutre", () => {
+  const horizontal = { nord: 0, zero: null, systemeVertical: null };
+
+  it("émet le document planimétrique avec le nord explicitement nul et le même contexte", () => {
+    const { contrat, attendu } = exemple();
+    const produit = constituerContratK1(contrat.site, attendu, horizontal);
+    const valeur = { ...contrat, repere: { ...contrat.repere, ...horizontal }, terrain: null };
+    expect(produit).toEqual({ etat: "evalue", valeur, etatTerrain: { etat: "non-evalue", motif: "zero-vertical-non-declare" } });
+    expect(lireContratK1(JSON.parse(JSON.stringify(valeur)), attendu)).toEqual({ ok: true, contrat: valeur });
+  });
+
+  it("nomme l'origine et le nord manquants, même si la référence est valide", () => {
+    const { contrat, attendu } = exemple();
+    const maintenant = new Date("2026-11-27T10:00:00Z");
+    const lecture = assemblerLectureSite({
+      entree: { nature: "zone", zoneId: "zone-temoin", repere: "geographic", crs: "EPSG:4326" },
+      maintenant, unites: null, fiche: null, prix: null, terrain: null, services: null,
+    });
+    const sansPoint = constituerEnveloppeSite(constituerReferenceSite(lecture, [], maintenant));
+    if (!sansPoint.ok) throw new Error(sansPoint.erreur);
+    expect(constituerContratK1(sansPoint.enveloppe, { empreinteSite: sansPoint.enveloppe.empreinte, versionsAutorisees: [] }, horizontal))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "origine-non-declaree" });
+    expect(constituerContratK1(contrat.site, attendu, { ...horizontal, nord: null }))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "nord-non-declare" });
+  });
+
+  it("refuse une portée périmée ou privée de l'autorisation d'une version", () => {
+    const { contrat, attendu } = exemple();
+    expect(constituerContratK1(contrat.site, { ...attendu, empreinteSite: "autre-site" }, horizontal))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "site-invalide" });
+    expect(constituerContratK1(contrat.site, { ...attendu, versionsAutorisees: [] }, horizontal))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "version-inaccessible" });
+  });
+
+  it("conserve les trous de la grille et refuse les profils hors de la portée verticale déclarée", () => {
+    const { contrat, attendu } = exemple();
+    const terrain = contrat.terrain!;
+    expect(constituerContratK1(contrat.site, attendu, contrat.repere, terrain))
+      .toEqual({ etat: "evalue", valeur: contrat, etatTerrain: { etat: "evalue" } });
+    expect(constituerContratK1(contrat.site, attendu, contrat.repere))
+      .toMatchObject({ etat: "evalue", etatTerrain: { etat: "non-evalue", motif: "recu-terrain-non-atteste" } });
+    expect(constituerContratK1(contrat.site, attendu, horizontal, terrain))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "zero-vertical-non-declare" });
+    expect(constituerContratK1(contrat.site, attendu, { ...contrat.repere, systemeVertical: null }, terrain))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "datum-non-declare" });
+    expect(constituerContratK1(contrat.site, attendu, contrat.repere, { ...terrain, systemeVertical: "autre-datum" }))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "vertical-different" });
+    expect(constituerContratK1(contrat.site, attendu, contrat.repere, { ...terrain, empreinteVersion: "b".repeat(64) }))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "version-inaccessible" });
+    expect(constituerContratK1(contrat.site, attendu, contrat.repere, { ...terrain, profils: [] }))
+      .toEqual({ etat: "non-evalue", valeur: null, motif: "terrain-invalide" });
   });
 });

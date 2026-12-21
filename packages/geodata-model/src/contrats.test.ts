@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { constituerReferenceSite, verifierEmpreinteReference } from "./reference-site.js";
-import { assemblerLectureSite, type VersionLue } from "./site.js";
+import { constituerReferenceSite, reconstituerReferenceSite, verifierEmpreinteReference } from "./reference-site.js";
+import { assemblerLectureSite, provenanceDe, type VersionLue } from "./site.js";
 import { constituerEnveloppeSite, FORMAT_ENVELOPPE_SITE, FORMAT_REFERENCE_SITE_ETUDE, lireEnveloppeSite, lireReferenceSiteCompatible, originalColorgramPalette, resolvePalette } from "./index.js";
 import { empreinteCanonique } from "./prix/hachage.js";
 
@@ -55,6 +55,22 @@ describe("G25 · référence de site étendue", () => {
     expect(constituerEnveloppeSite(r)).toMatchObject({ ok: true, enveloppe: {
       sources: [{ versionId: "publique", qualification: "qualifiee" }], reference: r, colorgram: { etat: "non-evaluee" },
     } });
+  });
+
+  it("reconstitue une référence à partir des seules provenances exactes et transmissibles", () => {
+    const r = reference([version("v"), version("exclue", { droits: { ...droits, partage: "refuse" } })]);
+    const p = provenanceDe(version("v", { attribution: "Attribution relue" }));
+    const relecture = (provenance = p) => reconstituerReferenceSite(r, new Map([["v", provenance]]), []);
+    const produit = relecture();
+    expect(produit?.exclusions).toEqual(r.exclusions);
+    expect(produit?.lectures).toMatchObject([{ methode: "proximite", parametres: { rayonM: 500 }, provenance: p }]);
+    expect(produit?.empreinte).not.toBe(r.empreinte);
+    expect(verifierEmpreinteReference(produit).ok).toBe(true);
+    expect(relecture({ ...p, empreinte: "a".repeat(64) })).toBe(null);
+    expect(relecture({ ...p, sourceId: "autre" })).toBe(null);
+    expect(relecture({ ...p, droits: { ...droits, export: "inconnu" } })).toBe(null);
+    const autreMethode = { ...r, lectures: [{ ...r.lectures[0]!, methode: "autre" }] };
+    expect(reconstituerReferenceSite(autreMethode, new Map([["v", p]]), [])).toBe(null);
   });
 
   it("ne publie aucun style sans autorisation et refuse une palette invalide", () => {

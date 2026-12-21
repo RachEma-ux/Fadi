@@ -17,6 +17,7 @@ import express from "express";
 import { validerSitePrive, geojsonSite, MOTIF_SITE_PRIVE_ACTIF, type GeometrieSite } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, journal, requete, transaction } from "../../lib/geodata/acces.js";
 import { dansContexteConfidentiel } from "../../lib/geodata/confidentialite.js";
+import { produireEnveloppeSiteK1 } from "../../lib/geodata/enveloppe-site-k1.js";
 
 export const sitesRouter = Router();
 const corps = express.json({ limit: "2mb" });
@@ -68,6 +69,15 @@ sitesRouter.get("/sites/:id", async (req, res) => {
   const [l] = await requete(`SELECT id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le FROM geodata_sites WHERE id = $1 AND espace_id = $2`, [req.params.id, await espaceDe(req)]);
   if (!l) return introuvable(res);
   res.json(vue(l));
+});
+
+sitesRouter.post("/sites/:id/enveloppe", async (req, res) => {
+  if (!UUID.test(req.params.id)) return introuvable(res);
+  const resultat = await produireEnveloppeSiteK1(req.user!.id, req.params.id, req.body);
+  if (resultat.etat === "evalue") return res.json(resultat);
+  const statuts = { "demande-invalide": 400, "site-inaccessible": 404, "revision-perimee": 409 } as const;
+  const statut = Object.hasOwn(statuts, resultat.motif) ? statuts[resultat.motif as keyof typeof statuts] : 422;
+  return res.status(statut).json(resultat);
 });
 
 sitesRouter.post("/sites", corps, async (req, res) => {

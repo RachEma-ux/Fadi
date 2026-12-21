@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONTRAT = "apps/web/src/lib/contrats-projet/contrat-geodata-k1.ts";
+const PRODUCTEUR_G25 = "apps/api/src/lib/geodata/enveloppe-site-k1.ts";
+const ROUTE_SITES = "apps/api/src/routes/geodata/sites.ts";
 const DOSSIER = "apps/web/src/lib/contrats-projet/";
 const TEMOIN = "apps/web/e2e/a10-terrain-rendu-temoin.ts";
 
@@ -34,7 +36,14 @@ test("un seul format K1, défini par le contrat", () => {
   assert.deepEqual(ailleurs, [], "format K1 écrit en dur hors du contrat");
 });
 
-test("K1-M1 : aucun producteur dans le produit (sinon mettre à jour K1-CLOTURE.md)", () => {
+test("K1-M1 : une route GeoData et un assembleur K1 dans la frontière neutre", () => {
+  assert.match(lire(ROUTE_SITES), /sitesRouter\.post\("\/sites\/:id\/enveloppe"/);
+  assert.match(lire(ROUTE_SITES), /produireEnveloppeSiteK1\(req\.user!\.id, req\.params\.id, req\.body\)/);
+  assert.match(lire(PRODUCTEUR_G25), /constituerEnveloppeSite\(reconstruite\)/);
+  assert.match(lire(PRODUCTEUR_G25), /REPEATABLE READ, READ ONLY/);
+  assert.match(lire(CONTRAT), /export function constituerContratK1\(/);
+  const assembleurs = sources.filter((f) => !estTest(f) && /constituerContratK1\s*\(/.test(lire(f)));
+  assert.deepEqual(assembleurs, [CONTRAT], "un hôte assemble déjà K1 : mettre à jour la fiche K1");
   const producteurs = sources.filter((f) => !estTest(f) && f !== CONTRAT && /format:\s*FORMAT_K1/.test(lire(f)));
   assert.deepEqual(producteurs, []);
 });

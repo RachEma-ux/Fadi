@@ -33,6 +33,14 @@ const METHODES: Readonly<Record<RubriqueSite, string>> = {
   unites: "unites-au-point", indicateurs: "fiche-objet", services: "proximite", prix: "agregats-publies", grilles: "valeur-grille-au-point", terrain: "terrain-point",
 };
 
+function lectureReferencee(rubrique: RubriqueSite, provenance: Provenance & { empreinte: string }, rayonM?: number): LectureReferencee {
+  return {
+    rubrique, versionId: provenance.versionId, empreinteVersion: provenance.empreinte, methode: METHODES[rubrique],
+    parametres: rubrique === "services" && rayonM ? { rayonM } : rubrique === "terrain" ? { produit: "MNT" } : {},
+    provenance,
+  };
+}
+
 /** Motif d'exclusion d'une provenance, ou null si elle est transmissible. */
 function motifExclusion(p: Provenance, rubrique: RubriqueSite, capacitesPrix: readonly string[]): string | null {
   if (p.qualification?.etat === "provisoire") return "Source provisoire, non qualifiée : exclue de la transmission.";
@@ -52,7 +60,6 @@ function motifExclusion(p: Provenance, rubrique: RubriqueSite, capacitesPrix: re
 export function constituerReferenceSite(l: LectureSite, capacitesPrix: readonly string[], maintenant: Date): ReferenceSiteGeoData {
   const lectures: LectureReferencee[] = [];
   const exclusions: { rubrique: RubriqueSite; versionId: string | null; motif: string }[] = [];
-  const parametres = l.entree.rayonM ? { rayonM: l.entree.rayonM } : {};
   const rubriques: [RubriqueSite, Rubrique<unknown>][] = [["unites", l.unites], ["indicateurs", l.indicateurs], ["services", l.services], ["prix", l.prix], ["grilles", l.grilles], ["terrain", l.terrain]];
   for (const [rubrique, r] of rubriques) {
     if (r.etat !== "evaluee") continue;
@@ -62,7 +69,7 @@ export function constituerReferenceSite(l: LectureSite, capacitesPrix: readonly 
     for (const p of r.provenance) {
       const motif = motifExclusion(p, rubrique, capacitesPrix);
       if (motif) exclusions.push({ rubrique, versionId: p.versionId, motif });
-      else lectures.push({ rubrique, versionId: p.versionId, empreinteVersion: p.empreinte!, methode: METHODES[rubrique], parametres: rubrique === "services" ? parametres : rubrique === "terrain" ? { produit: "MNT" } : {}, provenance: p });
+      else lectures.push(lectureReferencee(rubrique, { ...p, empreinte: p.empreinte! }, l.entree.rayonM));
     }
   }
   const pt = l.entree.point;
@@ -70,6 +77,27 @@ export function constituerReferenceSite(l: LectureSite, capacitesPrix: readonly 
     format: FORMAT_REFERENCE_SITE, constitueeLe: maintenant.toISOString(),
     entree: { ...l.entree, geometrie: pt ? { type: "Point" as const, coordinates: [pt.lon, pt.lat] as const } : null },
     lectures, exclusions,
+  };
+  return { ...sans, empreinte: empreinteCanonique(sans) };
+}
+
+/** Reconstruit une référence structurellement vérifiée à partir des provenances relues par le serveur. */
+export function reconstituerReferenceSite(
+  reference: ReferenceSiteGeoData,
+  provenances: ReadonlyMap<string, Provenance>,
+  capacitesPrix: readonly string[],
+): ReferenceSiteGeoData | null {
+  const lectures: LectureReferencee[] = [];
+  for (const lecture of reference.lectures) {
+    const p = provenances.get(lecture.versionId);
+    if (!p?.empreinte || p.empreinte !== lecture.empreinteVersion || p.sourceId !== lecture.provenance.sourceId
+      || p.versionId !== lecture.versionId || lecture.methode !== METHODES[lecture.rubrique]
+      || motifExclusion(p, lecture.rubrique, capacitesPrix)) return null;
+    lectures.push(lectureReferencee(lecture.rubrique, { ...p, empreinte: p.empreinte }, reference.entree.rayonM));
+  }
+  const sans = {
+    format: FORMAT_REFERENCE_SITE, constitueeLe: reference.constitueeLe, entree: reference.entree,
+    lectures, exclusions: reference.exclusions,
   };
   return { ...sans, empreinte: empreinteCanonique(sans) };
 }

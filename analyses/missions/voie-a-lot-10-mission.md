@@ -37,3 +37,11 @@ Lecture K1/G25, origine et deux points de contrôle avec nord non nul, zéro dé
 ### Décisions demandées
 
 Confirmer la composition G25/K1 sur `9b264ae2`, puis l’ordre repère → tuilage → rendu. Désigner le producteur du reçu de lecture numérique versionné et les sources de référence qui serviront aux points de contrôle. Tant que ce reçu manque, le volet relief sort avec le motif « version numérique non attestée ».
+
+## Tranche K1-M1 · producteur du document
+
+Visa du 21 décembre 2026, base `main@3aedba5a`. La route de lecture GeoData remet une enveloppe G25 et une portée de droits pour la révision exacte d'un site privé. La frontière neutre assemble K1 avec le point et le nord déclarés. Le reçu numérique est déjà sur `main`. Le raccord de ce reçu aux hôtes et les sources du calage réel restent les tranches K1-M2 et K1-M3. [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7914775299) · [Fiche de clôture](../../docs/workstreams/moteur-3d/K1-CLOTURE.md)
+
+Périmètre de K1-M1. Route `sites.ts`, helper `enveloppe-site-k1.ts`, référence `reference-site.ts`, contrat neutre `contrat-geodata-k1.ts`, leurs témoins, la garde K1 et le suivi du chantier. Vérifier l'assemblage en local et la lecture PostgreSQL sur DB-3 en CI. La tranche se déroule sans changement d'interface ni migration.
+
+L'arbitrage du renouvellement ajoute `app.ts`, `middleware/require-auth.ts` et `lib/auth.ts` au périmètre. Le POST seul désactive la mise à jour glissante de la session, dont le contrôle reste commun. [Visa](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7915846874)

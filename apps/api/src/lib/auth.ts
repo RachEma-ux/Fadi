@@ -202,7 +202,10 @@ export function toSessionUser(user: Omit<UserSession, "deletionRequestedAt">, se
  * Résout un jeton en utilisateur. Une session révoquée, expirée, en attente de double authentification, ou d'un compte
  * qui n'est plus actif est traitée comme absente — un appel API ne doit jamais réimplémenter ces règles.
  */
-export async function resolveSession(token: string | undefined): Promise<SessionUser | null> {
+export async function resolveSession(
+  token: string | undefined,
+  { renouveler = true }: { renouveler?: boolean } = {},
+): Promise<SessionUser | null> {
   if (!token) return null;
   const row = await loadSessionCourte(token);
   if (!row || row.session.mfaPending) return null;
@@ -211,7 +214,7 @@ export async function resolveSession(token: string | undefined): Promise<Session
   if (user.status !== "active" || user.deletionRequestedAt) return null;
   if (!sessionValid({ ...session, absoluteExpiresAt: session.absoluteExpiresAt }, user.platformRole, now)) return null;
   // Échéance glissante, écrite au plus une fois par minute.
-  if (!session.lastSeenAt || now.getTime() - session.lastSeenAt.getTime() > SESSION_TOUCH_MS) {
+  if (renouveler && (!session.lastSeenAt || now.getTime() - session.lastSeenAt.getTime() > SESSION_TOUCH_MS)) {
     await db.update(sessions).set({ lastSeenAt: now, expiresAt: slideExpiry(session, user.platformRole, now) }).where(eq(sessions.id, session.id));
   }
   return toSessionUser(user, session.id, session);

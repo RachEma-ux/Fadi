@@ -1,19 +1,36 @@
 # K1 — Contrat GeoData → Atelier / Planche : clôture / closure
 
-**Base / Baseline** : `main@465f026c` (20 décembre 2026). Lot documentaire et de contrôle : aucun changement de produit.
+**Base / Baseline** : `main@3aedba5a` pour la production K1-M1 du 21 décembre 2026. [Visa K1-M1](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7914775299)
 
 **Plan** (`analyses/concepts/Fadi-Plan-Implementation-Exhaustif-V1.md`, §5, ligne K1) : « Contrat GeoData → Atelier / Planche | Site, terrain, contexte, repères (étend C3 étape 1) | G25 en cohérence | Contrat versionné, test aller-retour | M ».
 
 ## Verdict
 
-**Contrat, lecteur et reçu de lecture livrés ; document K1 et raccord des hôtes non livrés.** Les deux preuves écrites au plan sont présentes. Le reçu de lecture numérique versionné, attendu de GeoData par la mission A10, est sur `main`. La chaîne réelle n'est pas raccordée : aucun code du produit ne fabrique un document K1, aucun client web ne demande le reçu versionné, et ni l'Atelier ni la Planche ne lisent K1. K1 reste donc ouvert pour son usage.
+**Le fragment K1-M1 produit l'enveloppe G25 et assemble le document K1.** L'API GeoData et la frontière neutre Web portent la production. Le reçu numérique versionné existe sur `main`. Le raccord de ce reçu à l'Atelier et à la Planche relève de K1-M2. Le calage parcelle/BIM reste en attente des sources de contrôle de K1-M3.
+
+## Production K1-M1
+
+- `POST /geodata/api/sites/:id/enveloppe` reçoit `{ revision, reference }` pour un site privé du compte authentifié. Le POST porte la référence G25 structurée en JSON dans le corps avec la limite commune de 256 ko. Il évite d'inscrire le point et les références dans l'URL et son historique. La transaction est en lecture seule et conserve une vue cohérente du site et des versions. À révision, demande et droits courants identiques, la réponse est identique. Elle reste privée, avec `Cache-Control: private, no-store`.
+- Le POST conserve la validation commune des sessions. Il désactive l'écriture de l'échéance glissante pour cette seule route. Le témoin DB-3 compte les lignes modifiées pour une session valide ancienne et contrôle les réponses 401 après expiration et révocation. [Visa sur la session](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7915846874)
+- Un point enregistré d'origine `emplacement` et concordant avec le point d'entrée permet la production. L'autorisation des couples version et empreinte se fait sur la version publiée, le registre GeoData, la qualification et les droits courants de consultation, de partage et d'export. Les métadonnées des lectures retenues sont reconstruites côté serveur. Les exclusions de la référence sont transmises comme compte rendu de la lecture initiale. Seules les lectures relues alimentent la portée.
+- Les indicateurs demandent un objet et des indicateurs de la version au point. Les services demandent une couche de points ou mixte publiée. Les grilles demandent une emprise raster de la version au point. L'enveloppe transporte ces références de contexte. La couverture numérique relève du reçu de terrain. Les unités, les prix et le terrain de la lecture ordinaire n'ont pas de provenance V1 transmissible. La demande d'une référence de prix nécessite aussi la capacité GeoData `prix-exporter`.
+- `constituerContratK1` assemble le document en mémoire à partir de l'enveloppe, de la portée relue, d'un nord déclaré et, si fourni, du terrain attesté. Il réutilise `lireContratK1`. Un nord explicitement égal à zéro est recevable. La planimétrie conserve `zero: null` et `terrain: null` en l'absence de preuve verticale. Une maille non couverte conserve son état.
+
+| Vérification | Résultat en l'absence de preuve |
+|---|---|
+| Site et révision | `site-inaccessible`, `revision-perimee`. |
+| Point et nord déclarés | `origine-non-declaree`, `origine-non-concordante`, `nord-non-declare`. |
+| Référence et portée courante | `reference-invalide`, `version-inaccessible`, `qualification-absente`, `lecture-non-attestee`, `droits-inconnus`, `droits-refuses`, `capacite-prix-absente`. |
+| Terrain facultatif | `zero-vertical-non-declare`, `datum-non-declare` ou `recu-terrain-non-atteste` pour une preuve manquante. `terrain-invalide` pour une grille absente ou irrégulière, `version-inaccessible` pour un couple divergent et `vertical-different` pour un datum incompatible. |
+
+Les témoins synthétiques sont dans `contrat-geodata-k1.test.ts`, `geodata-sites.test.ts` et `k1-cloture.test.mjs`. La suite d'intégration API utilise la base DB-3 en CI.
 
 ## Ce qui est sur `main`
 
 | Exigence du plan | Fichier | Preuve (jouée pour ce lot) |
 |---|---|---|
 | Contrat versionné | `apps/web/src/lib/contrats-projet/contrat-geodata-k1.ts` : format `geodata-vers-atelier-planche/1`, unités déclarées | `contrat-geodata-k1.test.ts`, 4 verts |
-| Site, en cohérence avec G25 | même fichier : `site` est l'enveloppe au format `FORMAT_ENVELOPPE_SITE` (`geodata.enveloppe-site/1` une fois G25 fusionné ; `geodata.reference-site/2` sur `main@465f026c`) relue par `lireEnveloppeSite` (`packages/geodata-model/src/contrats.ts`) | `contrats.test.ts`, 5 verts |
+| Site, en cohérence avec G25 | `site` est l'enveloppe `geodata.enveloppe-site/1` relue par `lireEnveloppeSite` (`packages/geodata-model/src/contrats.ts`) | `contrats.test.ts` |
 | Repères | `repere` : EPSG:4326, axes lon-lat, origine = point d'entrée du site, nord vrai, zéro, système vertical ; conversions C3 dans `adaptateur-k1-terrain.ts` | `adaptateur-k1-terrain.test.ts`, 7 verts |
 | Terrain | `terrain` : version, empreinte, MNT ou MNS, profils avec couverture (plafond C3 de 40 000 points) ; tuilage dans `tuilage-k1.ts` | `tuilage-k1.test.ts`, 11 verts |
 | Contexte | `contexte` : indices des sources hors terrain, dans l'ordre | `contrat-geodata-k1.test.ts` |
@@ -24,21 +41,20 @@ Total joué ici (Vitest, sans base ni navigateur) : 22 tests K1/A10 dans `apps/w
 
 ## Ce qui manque
 
-| ID | Manque | Constat sur `main@465f026c` |
+| ID | Manque | Constat sur `main@3aedba5a` avec le fragment K1-M1 |
 |---|---|---|
 | — | Producteur du reçu (livré) | Désigné : G1 (20 décembre 2026). Livré sur `main` par `a7a23653` « A10, reçu de lecture numérique versionné du terrain » : `POST /geodata/api/terrain/profil` avec `versionId` et `empreinte` (SHA-256 du dérivé altitude) rend `recu` (version imposée, empreinte attestée, refus motivé ; `apps/api/src/lib/geodata/terrain/services.ts`, test `profil-verifie.test.ts`, suite sur base non jouée ici). Consommé par `tuilage-k1.ts` (`lireRecu`). Aucun client web n'envoie encore `versionId` et `empreinte` : `client.ts`, `planche/terrain-geodata.ts` et `studio/analyse-sites/ProfilTerrain.tsx` appellent la route sans eux. |
-| K1-M1 | Producteur du document K1 | `FORMAT_K1` n'est écrit que dans des tests et le témoin `apps/web/e2e/a10-terrain-rendu-temoin.ts`. L'aller-retour relit un contrat fait à la main, pas un contrat émis par GeoData. |
 | K1-M2 | Raccord des hôtes | `preparerTerrainSceneA10` n'est appelé que par ce témoin. L'Atelier (`AtelierNouveau.tsx`) et la Planche (`Planche.tsx`) reçoivent `terrainSceneSansRecu(...)`, donc « site non renseigné » ou « version numérique non attestée ». |
 | K1-M3 | Sources des points de contrôle | `analyses/missions/voie-a-lot-10-mission.md`, « Décisions demandées » : le producteur du reçu est désigné (G1) et livré ; les « sources de référence qui serviront aux points de contrôle » restent à désigner. |
 
-Reste à faire pour l'usage : l'hôte (Atelier, Planche) compose le document K1 depuis l'enveloppe G25 du site, demande le reçu versionné et appelle `preparerTerrainSceneA10` (K1-M1, K1-M2) ; puis les sources des points de contrôle (K1-M3), décision du coordinateur ou de Roch.
+K1-M2 raccordera l'enveloppe, l'assemblage K1 et le reçu versionné aux hôtes Atelier et Planche via `preparerTerrainSceneA10`. Pour K1-M3, le coordinateur ou Roch doit désigner les sources des points de contrôle.
 
 ## Garde
 
 `scripts/validation/k1-cloture.test.mjs`, raccordé à `npm run test:scripts`, refuse :
 - un format K1 défini ailleurs que dans `contrat-geodata-k1.ts`, ou une autre valeur de format ;
-- un fichier du produit (hors tests et témoins e2e) qui écrit `FORMAT_K1` : l'arrivée d'un producteur doit mettre à jour cette fiche (K1-M1) ;
+- un format reconstruit hors du contrat ou un assemblage K1 dans un hôte. La garde vérifie la route GeoData et son producteur en lecture seule (K1-M1) ;
 - un import de `contrat-geodata-k1` hors de `lib/contrats-projet/` et des tests : les hôtes passent par `terrain-scene-a10.ts`, qui lit par `lireContratK1` ;
 - un hôte qui appelle `preparerTerrainSceneA10` sans que cette fiche le dise : la liste des appelants hors témoin est vide, et la garde le vérifie (K1-M2).
 
-**English summary.** K1 meets the two proofs written in the plan: a versioned contract (`geodata-vers-atelier-planche/1`) and an exact round-trip test, with site (G25), frame, terrain and context, and seven refusals. 27 tests pass here. The versioned terrain reading receipt (producer designated: G1) is on main (`a7a23653`), but no web client requests it, nothing in the product builds a K1 document, and neither Atelier nor Planche consumes one: both always show "no attested digital version". The control-point reference sources are still to be designated. A `node --test` guard makes the arrival of a producer or a host consumer visible.
+**English summary.** K1-M1 adds a read-only GeoData endpoint for an exact site revision and a neutral K1 document assembler. The caller supplies a declared north and may supply attested terrain. Site ownership, current version rights, reference integrity, terrain datum and coverage holes are covered by synthetic tests. Host integration and selection of real-world control-point sources remain open under K1-M2 and K1-M3.
