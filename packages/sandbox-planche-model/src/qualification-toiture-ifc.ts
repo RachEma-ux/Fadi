@@ -1,7 +1,6 @@
 /** Qualification d'un aller-retour, sans correction de l'IFC ni du modèle. */
-import { porteIdentiteIfc } from "./ifc-toiture-importee.js";
 import type { Modele } from "./geometrie-libre.js";
-import { dependDeDefinitionRepetee, enumDe, listeDe, type FichierStep, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
+import { candidatGlobalIdStep, dependDeDefinitionRepetee, enumDe, listeDe, type FichierStep, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
 import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
 import { creerLecteurQualificationIfc, PAS_COORDONNEE_IFC, type ObjetIfcQualificationRelu } from "./lecture-qualification-ifc.js";
 
@@ -52,19 +51,6 @@ export function mesurerDessus({ positions, triangles }: Pick<ObjetIfcQualificati
   return { surface, projection, pente: Math.atan2(Math.hypot(normale[0]!, normale[1]!), normale[2]!)*180/Math.PI };
 }
 
-// Compatibilité avec le compteur global de lireToitures antérieur à LECTEUR-R-2.
-// Seul le lecteur commun décide des exclusions. Présenter à ce consommateur
-// les définitions conservées, sans changer les références ni les littéraux.
-function entreeToitures(texte: string, fichier: FichierStep) {
-  const exclus = fichier.definitionsRepetees;
-  if (!exclus && !texte.includes("/*")) return texte;
-  const sansCommentaires = texte.replace(/'(?:[^']|'')*'|"[^"]*"|\/\*[\s\S]*?\*\//g,
-    t => t.startsWith("/*") ? " " : t);
-  if (!exclus) return sansCommentaires;
-  return sansCommentaires.replace(/'(?:[^']|'')*'|"[^"]*"|#(\d+)\s*=(?:[^;'"]|'(?:[^']|'')*'|"[^"]*")*;/g,
-    (ligne, numero) => numero && exclus.has(Number(numero)) ? "" : ligne);
-}
-
 function indexer(texte: string) {
   let fichier: FichierStep;
   try { fichier = lireStep(texte); } catch { return null; }
@@ -75,8 +61,8 @@ function indexer(texte: string) {
   const produits = new Map<string, EntiteIfcStep[]>();
   const parents = new Map<number, number[]>(), niveaux = new Map<number, number[]>();
   for (const e of entites.values()) {
-    const id = texteDe(e.args[0]);
-    if (id && porteIdentiteIfc(e.type)) produits.set(id, [...(produits.get(id) ?? []), e]);
+    const id = candidatGlobalIdStep(e);
+    if (id) produits.set(id, [...(produits.get(id) ?? []), e]);
     // Une seconde relation exclue peut ne citer aucun pan attendu. Seul son toit perd la preuve.
     if (e.type === "IFCROOF" && ambiguites?.parentsAgregations.has(e.id)) groupesTouches.add(e.id);
     const agregat = e.type === "IFCRELAGGREGATES";
@@ -157,7 +143,7 @@ function indexer(texte: string) {
     }
     return true;
   }
-  return { fichier, dependDuDoublon, schema, unique, corps, relation, membresConformes,
+  return { dependDuDoublon, schema, unique, corps, relation, membresConformes,
     parent: (e?: EntiteIfcStep) => lien(e, parents),
     niveau: (e?: EntiteIfcStep) => lien(e, niveaux), ambigu: (id: string) => (produits.get(id)?.length ?? 0) > 1 };
 }
@@ -195,7 +181,7 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
     toitsVus.add(toit);
     for (const id of attendus) pansVus.add(id);
   }
-  const pertesSource = initial ? lireIfcStructure(entreeToitures(entree, initial.fichier)).pertesToitures ?? [] : [];
+  const pertesSource = initial ? lireIfcStructure(entree).pertesToitures ?? [] : [];
   const { contenu, pertesToitures = [] } = exporterIfcStructure(modele, fixe);
   const { schema } = fixe;
 

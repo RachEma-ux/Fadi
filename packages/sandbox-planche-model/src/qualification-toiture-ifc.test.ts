@@ -230,7 +230,7 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     expect(surfaces(modele, atelier.replace("#16=", "#16/* note */="))).toEqual([8, 8]);
   });
 
-  it.each([23, 98])("refuse le seul toit parent d'une seconde agrégation exclue vers #%i", membre => {
+  function deuxToits() {
     const voisin = guidIfc("voisin"), a = guidIfc("voisin-a"), b = guidIfc("voisin-b");
     const attentes = [attente, { ...attente, toit: voisin,
       pans: attente.pans.map((p, i) => ({ ...p, globalId: i === 0 ? a : b })) }];
@@ -244,11 +244,41 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
       "#53=IFCRELAGGREGATES('" + guidIfc("lien-voisin") + "',$,$,$,#50,(#51,#52));",
       "#40=",
     ].join("\n"));
+    const importer = (texte: string) => importerIfcStructure(modeleVide(), lireIfcStructure(texte),
+      { niveaux: true, georef: false, trame: false }, "atelier.ifc").modele;
+    return { source, attentes, importer };
+  }
+
+  it("préserve #50 dans la contenance commune quand seul #20 est répété", () => {
+    const { source, attentes, importer } = deuxToits();
+    const ligne = source.split("\n").find(l => l.startsWith("#20="))!;
+    const double = source.replace(ligne, () => ligne + "\n" + ligne);
+    for (const m of [importer(source), importer(double)]) {
+      const preuve = capturerToituresIfc(m, options, double, attentes);
+      const r = preuve.relire(m, preuve.contenu);
+      expect(r.toitures.map(t => t.pans.map(p => p.surface))).toEqual([[null, null], [8, 8]]);
+      expect(r.motifs.filter(p => p.etape === "source" && p.motif === "definition-step-dupliquee")
+        .map(p => p.toit)).toEqual([toit]);
+    }
+  });
+
+  it.each(["IFCMATERIAL", "IFCPRESENTATIONLAYERASSIGNMENT", "IFCPERSON"])(
+    "ignore les noms de %s identiques à un GlobalId", type => {
+      const fin = type === "IFCMATERIAL" ? (schema === "IFC2X3" ? "" : ",$,$")
+        : type === "IFCPERSON" ? ",'Nom',$,$,$,$,$,$" : ",$,(#43),$";
+      for (const id of [pan, toit, relation, etage]) {
+        const entree = deuxPans.replace("DATA;", () => "DATA;\n#80=" + type + "('" + id + "'" + fin + ");");
+        const importe = importerIfcStructure(modeleVide(), lireIfcStructure(entree),
+          { niveaux: true, georef: false, trame: false }, "noms.ifc").modele;
+        for (const m of [modele, importe]) expect(surfaces(m, entree), id).toEqual([8, 8]);
+      }
+    });
+
+  it.each([23, 98])("refuse le seul toit parent d'une seconde agrégation exclue vers #%i", membre => {
+    const { source, attentes, importer } = deuxToits();
     const ligne = "#88=IFCRELAGGREGATES('" + guidIfc("autre") + "',$,$,$,#20,(#" + membre + "));";
     const simple = source.replace("#40=", () => ligne + "\n#40=");
     const double = simple.replace(ligne, () => ligne + "\n" + ligne);
-    const importer = (texte: string) => importerIfcStructure(modeleVide(), lireIfcStructure(texte),
-      { niveaux: true, georef: false, trame: false }, "atelier.ifc").modele;
     const intact = importer(source);
     const initial = capturerToituresIfc(intact, options, source, attentes);
     expect(initial.relire(intact, initial.contenu).toitures.map(t => t.pans.map(p => p.surface)))
