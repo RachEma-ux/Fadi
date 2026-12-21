@@ -4,7 +4,7 @@ import { sha256Hex } from "./empreinte.js";
 import { modeleVide, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { type ChoixImportIfc, exporterIfcStructure, importerIfcStructure, lireIfcStructure, type OptionsExportIfcStructure, SCHEMAS_IFC } from "./ifc-structure.js";
-import { coordonneeIfcPlanche } from "./lecture-qualification-ifc.js";
+import { coordonneeIfcPlanche, creerLecteurQualificationIfc } from "./lecture-qualification-ifc.js";
 import { hauteurMesuree, locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
 import { empreinteModele, texteCanonique } from "./versions-l7.js";
@@ -80,27 +80,15 @@ function lireEspaces(contenu: string) {
   }
   if (definitions !== entites.size) return null;
   const parGuid = new Map<string, EntiteIfcStep | null>();
-  const parents = new Map<number, (number | null)[]>();
   const proprietes = new Map<number, EntiteIfcStep[]>();
   const projets: EntiteIfcStep[] = [];
-  const contenus = new Set<number>();
+  let lireAgregationEtage: ReturnType<typeof creerLecteurQualificationIfc>["lireAgregationEtage"] | undefined;
   let nombre = 0;
   for (const e of entites.values()) {
     const id = texteDe(e.args[0]);
     if (id !== null) parGuid.set(id, parGuid.has(id) ? null : e);
     if (e.type === "IFCSPACE") nombre++;
     if (e.type === "IFCPROJECT") projets.push(e);
-    if (e.type === "IFCRELAGGREGATES") {
-      const parent = refDe(e.args[4]);
-      for (const enfant of refsDe(e.args[5])) {
-        const liste = parents.get(enfant) ?? [];
-        liste.push(parent);
-        parents.set(enfant, liste);
-      }
-    }
-    if (e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE") {
-      for (const enfant of refsDe(e.args[4])) contenus.add(enfant);
-    }
     if (e.type === "IFCRELDEFINESBYPROPERTIES") {
       const groupe = entites.get(refDe(e.args[5]) ?? -1);
       if (groupe) for (const enfant of refsDe(e.args[4])) {
@@ -137,9 +125,11 @@ function lireEspaces(contenu: string) {
       || (triplet(z, "IFCDIRECTION", 0, 0, 1) && triplet(x, "IFCDIRECTION", 1, 0, 0)));
   }
   function etage(e: EntiteIfcStep, guid: string) {
-    const parent = parGuid.get(guid);
-    if (parent?.type !== "IFCBUILDINGSTOREY" || contenus.has(e.id)
-      || unique(parents.get(e.id) ?? []) !== parent.id) return undefined;
+    lireAgregationEtage ??= creerLecteurQualificationIfc(contenu, lireIfcStructure).lireAgregationEtage;
+    const lien = lireAgregationEtage({ referenceStep: e.id });
+    if (!lien.ok || lien.etage.globalId !== guid) return undefined;
+    const parent = entites.get(lien.etage.referenceStep);
+    if (!parent) return undefined;
     const placement = entites.get(refDe(e.args[5]) ?? -1);
     const haut = entites.get(refDe(parent.args[5]) ?? -1);
     return placement?.type === "IFCLOCALPLACEMENT" && haut?.type === "IFCLOCALPLACEMENT"
