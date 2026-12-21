@@ -108,3 +108,54 @@ it("distingue le contact latéral d'un simple recouvrement des boîtes en diagon
     });
   }
 });
+
+function tuyauSurArete(angle: number, ecart: number, diametre = 100) {
+  const theta = angle * Math.PI / 180;
+  const distance = diametre / 2000 + ecart;
+  const {m,id} = essai(1 + distance * Math.sin(theta));
+  const d = m.definitions[m.racine.occurrences[id]!.definition]!;
+  const porteur = {...d, proprietesIfc:[{nom:"Essai", proprietes:[
+    {nom:"LoadBearing",genre:"booleen" as const,valeur:true},
+  ]}]};
+  const f = m.annotations!.fluides!, e = f.equipements[0]!;
+  const ports = e.ports.map(p => ({...p, y:1 + distance * Math.cos(theta)}));
+  const section = {forme:"tuyau" as const, diametre};
+  const fluides = {...f, equipements:[{...e,ports}], conduits:[{...f.conduits[0]!,section}]};
+  const modele = {...m,definitions:{...m.definitions,[d.id]:porteur},annotations:{...m.annotations!,fluides}};
+  return {modele, paire:{conduit:"c",porteur:id}};
+}
+
+// Sommets du polygone inscrit et milieux de facettes de part et d'autre de la diagonale.
+for (const angle of [0, 3.75, 7.5, 86.25]) {
+  it.each([0, -1e-7, 1e-7, -10e-6, -120e-6])(`tuyau à ${angle} degrés, écart radial %s m`, ecart => {
+    const {modele,paire} = tuyauSurArete(angle,ecart);
+    const traverse = ecart === -120e-6 || (ecart === -10e-6 && (angle === 0 || angle === 7.5));
+    expect(coordinationFluides(modele,porteursDeclares(modele))).toMatchObject({
+      traversees:traverse ? [paire] : [], contacts:traverse ? [] : [paire],
+      nonEvalues:traverse ? [] : ["c"], tronque:false,
+    });
+    expect(controleFluides(modele).filter(c => "conduit" in c)).toEqual([
+      {genre:traverse ? "traversee" : "contact-ambigu", ...paire},
+    ]);
+  });
+}
+
+it.each([20, 100, 400])("respecte la tangence et la séparation à mi-facette pour un diamètre de %s mm", diametre => {
+  for (const ecart of [0, 5e-6]) {
+    const {modele,paire} = tuyauSurArete(3.75,ecart,diametre);
+    expect(coordinationFluides(modele,porteursDeclares(modele))).toMatchObject({
+      traversees:[], contacts:ecart ? [] : [paire], nonEvalues:ecart ? [] : ["c"],
+    });
+  }
+});
+
+it("conserve un tuyau tangent parallèle à Y pendant le balayage en X", () => {
+  const {modele,paire} = tuyauSurArete(3.75,0);
+  const f = modele.annotations!.fluides!, e = f.equipements[0]!;
+  const ports = e.ports.map(p => ({...p,x:p.y,y:p.x}));
+  const fluides = {...f,equipements:[{...e,ports}]};
+  const m = {...modele,annotations:{...modele.annotations!,fluides}};
+  expect(coordinationFluides(m,porteursDeclares(m))).toMatchObject({
+    traversees:[], contacts:[paire], nonEvalues:["c"],
+  });
+});

@@ -12,9 +12,12 @@ import { bilanFluides, type SectionFluide, type Fluides, type BoutFluide } from 
 import { positionBout, traceConduit } from "./trace-conduits.js";
 import { fluidesDuModele } from "./commandes-fluides.js";
 
+const FACETTES_TUYAU = 48;
+
 function facesFluides(f: Fluides) {
   const faces: FacePlacee[] = [];
   const nonEvalues: string[] = [];
+  const fleches = new Map<string, number>();
   for (const c of f.conduits) {
     const points = traceConduit(f, c).chemin;
     const s = c.section;
@@ -24,6 +27,8 @@ function facesFluides(f: Fluides) {
       nonEvalues.push(c.id);
       continue;
     }
+    // Flèche maximale entre le cercle et une corde du polygone inscrit, en mètres.
+    if (s.forme === "tuyau") fleches.set(c.id, (l / 2000) * (1 - Math.cos(Math.PI / FACETTES_TUYAU)));
     const face = (exterieur: Vec3[]) => faces.push({
       id: c.id + "/" + faces.length, chemin: [c.id], exterieur, trous: [], normale: normaleNewell(exterieur),
     });
@@ -35,7 +40,10 @@ function facesFluides(f: Fluides) {
       const largeur = normalize(cross(AXE_Z, axe)), hauteur = normalize(cross(axe, largeur));
       // Tessellation du cercle pour le noyau polygonal. Les dimensions viennent exclusivement de la saisie.
       const contour = s.forme === "tuyau"
-        ? Array.from({length: 48}, (_, j) => [Math.cos(j * Math.PI / 24), Math.sin(j * Math.PI / 24)] as const)
+        ? Array.from({length: FACETTES_TUYAU}, (_, j) => {
+          const angle = 2 * Math.PI * j / FACETTES_TUYAU;
+          return [Math.cos(angle), Math.sin(angle)] as const;
+        })
         : [[1,1], [-1,1], [-1,-1], [1,-1]] as const;
       const section = (point: Vec3) => contour.map(([x,y]) => add(point, add(scale(largeur,x*l/2000), scale(hauteur,y*h/2000))));
       const u = section(debut), v = section(fin);
@@ -47,44 +55,45 @@ function facesFluides(f: Fluides) {
       }
     }
   }
-  return { faces, nonEvalues };
+  return { faces, nonEvalues, fleches };
 }
 
 // Le noyau ne retient que les traversées franches. Pour les autres couples,
 // mesurer les distances sommet-face et arête-arête, trous compris.
-function surface(face: FacePlacee) {
+function surface(face: FacePlacee, fleche: number) {
   const contours = [face.exterieur, ...face.trous];
   const points = contours.flat();
   const axes = (["x","y","z"] as const).map(k => {
     const valeurs = points.map(p => p[k]);
-    return { min: Math.min(...valeurs), max: Math.max(...valeurs) };
+    return { min: Math.min(...valeurs) - fleche, max: Math.max(...valeurs) + fleche };
   });
   const sommets = points.map(p => [p.x,p.y,p.z] as const);
   let indices: number[] | undefined;
-  const touche = (autre: typeof sommets) => {
+  const touche = (autre: typeof sommets, tolerance: number) => {
     indices ??= triangulerFace(face.exterieur, face.trous, face.normale);
     for (let i = 0; i < indices.length; i += 3) {
       const a = sommets[indices[i]!]!, b = sommets[indices[i+1]!]!, c = sommets[indices[i+2]!]!;
-      if (autre.some(p => distancePointTriangle(p,a,b,c) <= TOL_TRAVERSEE)) return true;
+      if (autre.some(p => distancePointTriangle(p,a,b,c) <= tolerance)) return true;
     }
     return false;
   };
   const aretes = contours.flatMap(l => l.map((p,i) => [p,l[(i+1)%l.length]!] as const));
-  return { axes, sommets, touche, aretes, face };
+  return { axes, sommets, touche, aretes, face, fleche };
 }
 
 type Surface = ReturnType<typeof surface>;
 function contact(a: Surface, b: Surface) {
   if (a.axes.some(({ min,max },i) => min > b.axes[i]!.max + TOL_TRAVERSEE || max < b.axes[i]!.min - TOL_TRAVERSEE)) return false;
-  if (a.touche(b.sommets) || b.touche(a.sommets)) return true;
+  const tolerance = TOL_TRAVERSEE + a.fleche + b.fleche;
+  if (a.touche(b.sommets, tolerance) || b.touche(a.sommets, tolerance)) return true;
   return a.aretes.some(([p,q]) => b.aretes.some(([r,s]) =>
-    (plusProchesSegments(p,q,r,s)?.d ?? Infinity) <= TOL_TRAVERSEE));
+    (plusProchesSegments(p,q,r,s)?.d ?? Infinity) <= tolerance));
 }
 
 export function coordinationFluides(m: Modele, porteurs: ReadonlySet<string>) {
   const f = m.annotations?.fluides;
   if (!f || !porteurs.size) return null;
-  const { faces, nonEvalues } = facesFluides(f);
+  const { faces, nonEvalues, fleches } = facesFluides(f);
   const conduits = new Set(faces);
   for (const el of scene(m)) {
     if (el.genre === "face" && el.chemin.some(id => porteurs.has(id))) {
@@ -101,7 +110,10 @@ export function coordinationFluides(m: Modele, porteurs: ReadonlySet<string>) {
   const absents = new Set(incomplets);
   let paires = 0, tronque = r.tronque;
   // Même balayage en x que le noyau pour ne pas épuiser le budget sur des objets distants.
-  const surfaces = tronque ? [] : faces.map(surface).sort((a,b) => a.axes[0]!.min - b.axes[0]!.min);
+  // Élargir les boîtes avant le tri pour conserver les contacts possibles aussi en x.
+  const surfaces = tronque ? [] : faces
+    .map(face => surface(face, conduits.has(face) ? fleches.get(face.chemin[0]!) ?? 0 : 0))
+    .sort((a,b) => a.axes[0]!.min - b.axes[0]!.min);
   const actifs = { conduits: [] as Surface[], porteurs: [] as Surface[] };
   parcours: for (const a of surfaces) {
     const fluide = conduits.has(a.face);
