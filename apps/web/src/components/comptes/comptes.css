@@ -61,3 +61,26 @@
 .journal-details { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 0.9rem; }
 .journal-details code { overflow-wrap: anywhere; }
 .journal-activite-table td { overflow-wrap: anywhere; }
+/* Fournisseurs de cartes (T11-6) : couleurs déjà utilisées par l'administration, aucune nouvelle. */
+.admin-fournisseurs-entete { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.admin-fournisseurs-entete h2, .admin-fournisseurs-fiche h2, .admin-fournisseurs-cle-panneau h2 { display: flex; align-items: center; margin: 0 0 6px; }
+.admin-fournisseurs-entete .panel-sub { margin: 2px 0; }
+.admin-fournisseurs-entete button, .admin-fournisseurs-bas button { display: inline-flex; align-items: center; }
+.admin-fournisseurs-table td small { display: block; }
+.admin-fournisseurs-mode, .admin-fournisseurs-cle, .admin-fournisseurs-essai, .admin-fournisseurs-note, .admin-fournisseurs-avis { display: flex; align-items: center; }
+.admin-fournisseurs-cle.ok, .admin-fournisseurs-essai.ok { color: #1d4a35; }
+.admin-fournisseurs-cle.attente { color: #8a4b08; }
+.admin-fournisseurs-essai { margin: 6px 0 0; font-size: 0.85rem; }
+.admin-fournisseurs-essai.refus { color: #7e2020; }
+.admin-fournisseurs-bas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
+.admin-fournisseurs-bas .account-form { max-width: none; }
+.admin-fournisseurs-bas fieldset { border: 1px solid #dfe8e3; border-radius: 8px; display: grid; gap: 6px; padding: 8px 10px; min-width: 0; }
+.admin-fournisseurs-ligne { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.admin-fournisseurs-ligne label { display: grid; gap: 4px; }
+.admin-fournisseurs-choix { display: flex !important; align-items: center; gap: 6px; }
+.admin-fournisseurs-choix input { min-height: auto !important; }
+.admin-fournisseurs-style { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 3fr) auto; gap: 6px; align-items: center; }
+.admin-fournisseurs-saisie-cle { position: relative; display: block; }
+.admin-fournisseurs-saisie-cle input { width: 100%; padding-inline-end: 32px; }
+.admin-fournisseurs-saisie-cle .admin-icon { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); color: #5b7468; }
+@media (max-width: 700px) { .admin-fournisseurs-style { grid-template-columns: minmax(0, 1fr) auto; } .admin-fournisseurs-style input:nth-of-type(3) { grid-column: 1 / -1; } }

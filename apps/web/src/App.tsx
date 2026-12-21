@@ -35,6 +35,7 @@ const ExtensionsPage = lazy(() => import("./routes/addons/ExtensionsPage").then(
 const OrganisationPage = lazy(() => import("./routes/organisations/OrganisationsPage").then((m) => ({ default: m.OrganisationPage })));
 const AdminUsersPage = lazy(() => import("./routes/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
 const AdminJournalPage = lazy(() => import("./routes/admin/AdminJournalPage").then((m) => ({ default: m.AdminJournalPage })));
+const AdminFournisseursPage = lazy(() => import("./routes/admin/AdminFournisseursPage").then((m) => ({ default: m.AdminFournisseursPage })));
 const BuildingCasePage = lazy(() => import("./modules/bibliotheque/BuildingLibraryPage").then((m) => ({ default: m.BuildingCasePage })));
 
 const Loading = () => (
@@ -179,6 +180,7 @@ export function App() {
           <Route path="/organisations/:orgId" element={<Suspense fallback={<Loading />}><OrganisationPage /></Suspense>} />
           <Route path="/admin/utilisateurs" element={<AdminRoute><Suspense fallback={<Loading />}><AdminUsersPage /></Suspense></AdminRoute>} />
           <Route path="/admin/journal" element={<AdminRoute><Suspense fallback={<Loading />}><AdminJournalPage /></Suspense></AdminRoute>} />
+          <Route path="/admin/cartes" element={<AdminRoute><Suspense fallback={<Loading />}><AdminFournisseursPage /></Suspense></AdminRoute>} />
         </Route>
 
         <Route path="/" element={<Navigate to="/accueil" replace />} />
