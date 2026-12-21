@@ -16,7 +16,7 @@ export type MotifContourDalle = "sommets-insuffisants-ou-invalides" | "aire-inva
   | "auto-croisement" | "contact-non-adjacent";
 export type AnomalieTrouDalleIfc = "hote-invalide" | "contour-invalide" | "hors-dalle" | "recouvrement";
 export type MotifQualificationDalleIfc = MotifLectureQualificationIfc | AnomalieTrouDalleIfc | "preuve-non-concordante"
-  | "epaisseur-non-attestee";
+  | "epaisseur-non-attestee" | "flancs-non-verticaux";
 
 export interface ReferenceDalleSource {
   readonly piece: string;
@@ -207,6 +207,32 @@ function couvre(cote: Cote, segments: readonly Cote[]): boolean {
   return atteint >= 1 - tol;
 }
 
+/** Un triangle latéral a deux sommets sur un même plateau. Son arête horizontale
+ * doit en border la face et sa projection entière suivre cette même rive, même subdivisée. */
+function flancsVerticaux(corps: ObjetIfcQualificationRelu, bas: number, basse: readonly Cote[], haute: readonly Cote[]): boolean {
+  const { positions, triangles } = corps;
+  const enBas = (i: number) => Math.abs(positions[3 * i + 2]! - bas) <= PAS_COORDONNEE_IFC;
+  const point = (i: number) => ({ x: positions[3 * i]!, y: positions[3 * i + 1]! });
+  const cle = (p: PointPlan, q: PointPlan) => `${p.x},${p.y}|${q.x},${q.y}`;
+  // Le flanc et le plateau parcourent leur arête commune en sens inverses.
+  const indexer = (rives: readonly Cote[]) => new Set(rives.map(([p, q]) => cle(q, p)));
+  const bordBas = indexer(basse), bordHaut = indexer(haute);
+  for (let i = 0; i < triangles.length; i += 3) {
+    const t = triangles.slice(i, i + 3);
+    if (t.every(enBas) || !t.some(enBas)) continue;
+    const horizontal = t.findIndex((v, k) => enBas(v) === enBas(t[(k + 1) % 3]!));
+    const u = t[horizontal]!;
+    const a = point(u), b = point(t[(horizontal + 1) % 3]!), c = point(t[(horizontal + 2) % 3]!);
+    const inferieur = enBas(u);
+    if (!(inferieur ? bordBas : bordHaut).delete(cle(a, b))) return false;
+    if (Math.abs(orientation(a, b, c)) > PAS_COORDONNEE_IFC * longueur([a, b])) return false;
+    if (distanceAuSegment(plan(c), plan(a), plan(b)) <= PAS_COORDONNEE_IFC) continue;
+    const projection: Cote = longueur([a, c]) > longueur([b, c]) ? [a, c] : [b, c];
+    if (!couvre(projection, inferieur ? basse : haute)) return false;
+  }
+  return bordBas.size === 0 && bordHaut.size === 0;
+}
+
 function relireFaces(corps: ObjetIfcQualificationRelu, bas: number, haut: number) {
   const tol = PAS_COORDONNEE_IFC;
   if (haut - bas <= 2 * tol || !corpsFerme(corps)) return null;
@@ -215,7 +241,7 @@ function relireFaces(corps: ObjetIfcQualificationRelu, bas: number, haut: number
     if (Math.abs(z - bas) > tol && Math.abs(z - haut) > tol) return null;
   }
   const basse = frontiereFace(corps, bas), haute = frontiereFace(corps, haut);
-  return basse && haute ? [basse, haute] : null;
+  return basse && haute ? [basse, haute] as const : null;
 }
 
 /** Qualifie une dalle à partir de son attestation et de l'IFC Planche effectivement exporté. */
@@ -248,6 +274,9 @@ export function qualifierDalleIfc(lecteur: ReturnType<typeof creerLecteurQualifi
   if (!relu.ok) return { ...base, motifsHote, motifs: [relu.motif], trous };
   const faces = relireFaces(relu.corps, bas, bas + epaisseurM);
   if (!faces) return { ...base, motifsHote, motifs: ["corps-ifc-non-concordant"], trous };
+  if (!flancsVerticaux(relu.corps, bas, faces[0].bords, faces[1].bords)) {
+    return { ...base, motifsHote, motifs: ["flancs-non-verticaux"], trous };
+  }
   const aireBruteM2 = aire(preuve.contour.points);
   const aires = preuve.trous.map(t => aire(t.points));
   const aireVidesM2 = aires.reduce((somme, a) => somme + a, 0);

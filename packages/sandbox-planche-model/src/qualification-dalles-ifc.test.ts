@@ -37,6 +37,29 @@ function temoin(schema: SchemaIfc = "IFC4X3_ADD2", trous = quatreTrous) {
 }
 
 describe("LOD-P3 · qualification pure d'une dalle IFC Planche", () => {
+  it.each(SCHEMAS_IFC)("%s relit les flancs extérieurs et ceux des trémies après JSON et export", schema => {
+    for (const trous of [[], [rect(1, 1, 1, 1)]]) {
+      const { m, options, demande, preuve } = temoin(schema, trous);
+      const relire = () => creerReleveDallesIfc(JSON.parse(JSON.stringify(m)), options).qualifier(demande, preuve);
+      expect(relire()).toMatchObject({ motifs: [], epaisseurM: 0.25, aireBruteM2: 20,
+        aireVidesM2: trous.length, aireNetteM2: 20 - trous.length });
+
+      // Permutation cyclique des seuls sommets bas. Les deux contours horizontaux restent identiques.
+      const occurrence = m.racine.occurrences[demande.occurrenceId]!;
+      const sommets = Object.values(m.definitions[occurrence.definition]!.contenu.sommets);
+      const bas = sommets.filter(({ position: p }) => p.z === preuve.altitudeBaseM &&
+        (!trous.length || (p.x >= 1 && p.x <= 2 && p.y >= 1 && p.y <= 2)));
+      expect(bas).toHaveLength(4);
+      for (const { position } of bas) {
+        const { x, y } = position;
+        Object.assign(position, trous.length ? { x: 3 - y, y: x } : { x: 5 - 1.25 * y, y: 0.8 * x });
+      }
+      const tordue = relire();
+      expect(tordue).toMatchObject({ motifs: ["flancs-non-verticaux"], epaisseurM: null,
+        aireBruteM2: null, aireVidesM2: null, aireNetteM2: null });
+      expect(tordue.trous.map(t => t.aireM2)).toEqual(trous.map(() => null));
+    }
+  });
   it.each(SCHEMAS_IFC)("%s relit le contour et les trous et compte 16 m² nets une fois", schema => {
     const { lecteur, demande, preuve, m, contenu, options } = temoin(schema);
     const avant = JSON.stringify({ m, preuve });
