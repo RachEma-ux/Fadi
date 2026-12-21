@@ -22,6 +22,7 @@ export * from "./studio-etude.js";
 export { lireConfigurationStudio05, type ConfigurationStudio05 } from "./studio05-configuration.js";
 export * from "./studio06-etude.js";
 export * from "./studio06-metres.js";
+export * from "./studio06-publication.js";
 export * from "./studio06-comparaison.js";
 export * from "./studio06-flux.js";
 export * from "./studio06-diagnostic.js";
