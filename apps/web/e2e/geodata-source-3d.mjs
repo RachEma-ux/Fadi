@@ -25,11 +25,15 @@ const motifs = {
   fr: {
     surface: "Aucune surface numérique qualifiée pour les données retenues.",
     attente: "Vérification des données retenues pour la 3D.",
+    echec: "Impossible de vérifier les données retenues pour la 3D.",
+    reessayer: "Réessayer",
     vide: "Aucune donnée retenue consultable pour la 3D.",
   },
   en: {
     surface: "No qualified digital surface is available for the retained data.",
     attente: "Checking the retained data for 3D.",
+    echec: "The retained data could not be checked for 3D.",
+    reessayer: "Retry",
     vide: "No retained data is available for 3D.",
   },
 };
@@ -56,9 +60,11 @@ async function verifierMotive(page, motif) {
   assert.equal(await bloc.locator("canvas").count(), 0);
 }
 
+const echecsRelance = [];
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true });
 try {
   for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) {
+    const echecsAvant = echecsRelance.length;
     const contexte = await navigateur.newContext({ viewport: { width: largeur, height: 900 }, serviceWorkers: "block" });
     const page = await contexte.newPage();
     page.setDefaultTimeout(15_000);
@@ -67,6 +73,7 @@ try {
     page.on("pageerror", (erreur) => erreurs.push(erreur.message));
     let fixtures;
     let retard;
+    let relanceSelection;
     let revision;
     await contexte.route("**/*", async (route) => {
       const demande = route.request();
@@ -79,7 +86,21 @@ try {
         const cle = url.pathname.slice(api.length) + url.search;
         if (cle === cheminRetenues && methode === "PUT") {
           ecritures.push(demande.postDataJSON());
+          if (relanceSelection?.cause === "conflit") {
+            return route.fulfill({ status: 409, json: { error: "revision_conflict", revisionCourante: revision + 1 } });
+          }
           return route.fulfill({ json: { revision: revision + 1, retenues: [] } });
+        }
+        if (cle === cheminRetenues && methode === "GET" && relanceSelection) {
+          const lecture = relanceSelection;
+          lecture.nombre++;
+          if (lecture.nombre === 1 && lecture.cause === "echec") {
+            return route.fulfill({ status: 503, json: { error: "indisponible" } });
+          }
+          if (lecture.nombre > 1) {
+            await lecture.reponse.promise;
+            return route.fulfill({ json: { revision: revision + 1, retenues: [] } });
+          }
         }
         if (methode === "GET" && Object.hasOwn(fixtures ?? {}, cle)) {
           const json = fixtures[cle];
@@ -125,13 +146,48 @@ try {
       await page.evaluate(() => new Promise((fin) => requestAnimationFrame(() => requestAnimationFrame(fin))));
       await verifierMotive(page, motifs[langue].vide);
       assert.deepEqual(ecritures, [{ revision: 7, selection: [] }]);
+
+      retard = null;
+      const estLectureSelection = (r) => r.url() === `${origine}${api}${cheminRetenues}` && r.method() === "GET";
+      for (const [cause, numero] of [["conflit", 11], ["echec", 15]]) {
+        relanceSelection = { cause, nombre: 0, reponse: Promise.withResolvers() };
+        await monter(numero);
+        await verifierMotive(page, motifs[langue][cause === "conflit" ? "surface" : "echec"]);
+        const demandeRelance = page.waitForRequest(estLectureSelection);
+        if (cause === "conflit") {
+          await page.locator("[data-gd-source-retirer]").click();
+          await page.locator("[data-gd-source-retenues-avis]").waitFor({ state: "visible" });
+        } else {
+          const blocRetenues = page.locator('[data-gd-source-bloc="retenues"]');
+          await blocRetenues.getByRole("button", { name: motifs[langue].reessayer, exact: true }).click();
+        }
+        await demandeRelance;
+        try {
+          await verifierMotive(page, motifs[langue].attente);
+        } catch (erreur) {
+          // Collecter les deux témoins dans les deux langues, y compris sur le code de référence.
+          echecsRelance.push(new Error(`${langue} ${largeur} px, relecture après ${cause}`, { cause: erreur }));
+        }
+        const reponseRelance = page.waitForResponse((r) => estLectureSelection(r.request()));
+        relanceSelection.reponse.resolve();
+        assert.equal((await reponseRelance).status(), 200);
+        assert.equal(relanceSelection.nombre, 2, `Relecture effectivement lancée après ${cause}`);
+        await verifierMotive(page, motifs[langue].vide);
+      }
+      assert.deepEqual(ecritures, [{ revision: 7, selection: [] }, { revision: 11, selection: [] }]);
       assert.deepEqual(erreurs, []);
-      console.log(`SRC-4d ${langue} ${largeur} px : motif visible, révision retirée et ancienne lecture ignorée`);
+      if (echecsRelance.length === echecsAvant) {
+        console.log(`SRC-4d ${langue} ${largeur} px : motif visible, ancienne lecture ignorée, relances signalées`);
+      }
     } finally {
       retard?.resolve();
+      relanceSelection?.reponse.resolve();
       await contexte.close();
     }
   }
 } finally {
   await navigateur.close();
+}
+if (echecsRelance.length) {
+  throw new AggregateError(echecsRelance, "Motif incorrect pendant une relecture de la sélection");
 }
