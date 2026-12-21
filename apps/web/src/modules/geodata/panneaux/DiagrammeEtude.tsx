@@ -1,49 +1,85 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
+import { resoudreDessinPlan, CADRES_DIAGRAMME, cadreDiagramme, lireModeCadreDiagramme, libelleDistance, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import type { ZoneRecue } from "../client";
 import { basculerVisibilite, definirOpacite, deplacerCouche } from "../composition-ops";
+import type { LectureAxonometrie } from "../etat/adaptateur-axonometrie";
 import { lireDiagramme, type DiagrammeLu, type LectureDiagramme } from "../etat/diagramme";
 import { legendesEffectives } from "../etat/legende-effective";
 import { PanneauLegende } from "./consultation";
 import { IconeTabler } from "./IconeTabler";
+import { useAnnotations, PanneauAnnotations, LegendeAnnotations, ReperesSVG } from "./AnnotationsPlan";
+import { CatalogueThematique } from "./CatalogueThematique";
+import { AvisActualisationDiagramme, LegendeRelief, CreditsPlan, MiseEnPage, repereValide, usePlan, type Relief } from "./MiseEnPage";
 import { FondDiagramme } from "./FondDiagramme";
+import { FondDiagrammeSvg, avisFondSvg, useFondSvg } from "./FondDiagrammeSvg";
+import { webglDisponible } from "../carte/moteur";
 import { LIBELLES as cadres } from "./PlanZone";
+import { MESSAGES_AXONOMETRIE as axono } from "./diagramme/messages";
+import type { PresentationCalquesEclates } from "./diagramme/PresentationEclatee";
 import "./diagramme-etude.css";
 
-type Props = { zone: ZoneRecue; composition: Composition };
-type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-type Etat = { carte: Composition; traces: Trace[] };
+type Props = { zone: ZoneRecue; composition: Composition; lectureAxonometrie?: LectureAxonometrie | undefined };
+import { editerDiagramme, sourcesDiagramme, useRevisions, type Etat, type Trace } from "../etat/revisions-diagramme";
+import { ActionsDiagramme, exportable, RevisionsDiagramme } from "./RevisionsDiagramme";
+import { ExportDiagramme } from "./ExportDiagramme";
+import { ProprietesCalque } from "./ProprietesCalque";
 const noms = { sommets: "Sommets de la zone", contour: "Contour de la zone" };
 
-export function DiagrammeEtude({ zone, composition }: Props) {
+export function DiagrammeEtude({ zone, composition, lectureAxonometrie }: Props) {
   const [ouvert, ouvrir] = useState(false);
+  const [zoneAnalytique,memoriser]=useState<string>();
+  const cleZone=JSON.stringify([zone.id,zone.revision]);
+  const motif=!zoneAnalytique?undefined:zoneAnalytique===cleZone?"sources":"zone";
   return <>
     <button type="button" aria-haspopup="dialog" onClick={() => ouvrir(true)} data-gd-diagramme>
       <IconeTabler nom="stack-2" /> Diagramme multicouche
     </button>
-    {ouvert && createPortal(<Editeur key={JSON.stringify([zone.id, zone.revision, composition.couches])}
-      zone={zone} composition={composition} fermer={() => ouvrir(false)} />, document.body)}
+    {ouvert && createPortal(<Editeur key={JSON.stringify([cleZone, sourcesDiagramme(composition)])} motif={motif} memoriser={memoriser}
+      zone={zone} composition={composition} lectureAxonometrie={lectureAxonometrie}
+      fermer={() => {memoriser(undefined);ouvrir(false);}} />, document.body)}
   </>;
 }
 
-function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
+function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoriser }: Props & {
+  fermer(): void; motif: Etat["preuveInvalidee"]; memoriser(zone: string | undefined): void;
+}) {
   const dialogue = useRef<HTMLDialogElement>(null);
   const titre = useId();
   const alerte = useRef<HTMLDivElement>(null);
-  const [historique, modifier] = useState<Etat[]>([{ carte: composition, traces: [
-    { type: "sommets", visible: true, opacite: 1 }, { type: "contour", visible: true, opacite: 0.75 },
-  ] }]);
-  const etat = historique[historique.length - 1]!;
-  const { carte, traces } = etat;
-  const ajouter = (suivant: Etat) => modifier(h => [...h.slice(-49), suivant]);
-  const [mode, cadrer] = useState<ModeCadreDiagramme>("rectangle");
+  const r=useRevisions(zone,composition,motif);
+  const [vue,afficher]=useState<"calques"|"revisions"|"annotations"|"feuille"|"apercu"|"export"|"catalogue">("calques");
+  const etat=r.h.present;
+  const analytique=!!(etat.definition || etat.preuveInvalidee);
+  useLayoutEffect(()=>{
+    memoriser(analytique?JSON.stringify([zone.id,zone.revision]):undefined);
+  },[analytique,zone.id,zone.revision,memoriser]);
+  const [retour,cibler]=useState<string>();
+  useLayoutEffect(()=>{
+    if(!retour || vue!=="calques")return;
+    const cible=document.getElementById(titre+retour);
+    if(cible?.matches(":disabled"))cible.closest("fieldset")?.focus();
+    else cible?.focus();
+    cibler(undefined);
+  },[retour,vue,titre]);
+  const courant=useRef(etat);
+  courant.current=etat;
+  const {carte,traces,mode}=etat;
+  // L02 désigne la composition archivée, même après édition de son apparence.
+  const selectionCatalogue = useMemo(() => ({
+    zoneId: zone.id, revision: zone.revision,
+    carte: etat.preuveInvalidee && sourcesDiagramme(carte)===sourcesDiagramme(composition) ? composition : carte,
+  }),[zone.id, zone.revision, carte, composition, etat.preuveInvalidee]);
+  const ajouter=(suivant:Pick<Etat,"carte"|"traces">)=>r.modifier(editerDiagramme(etat,suivant));
+  const [sortie,confirmerSortie]=useState(false);
+  const quitter=()=>{if(!r.occupe){if(r.modifie)confirmerSortie(true);else fermer();}};
   const [tentative, relire] = useState(0);
   const [lecture, recevoir] = useState<{ cle: string; resultat: LectureDiagramme }>();
   const [incident, refuser] = useState("");
   // Un changement de visibilité, y compris par Annuler, invalide le verdict.
   // Aucun ancien dessin n'est affiché entre la demande et sa résolution.
-  const cle = JSON.stringify([tentative, carte.couches.filter(k => k.visible).map(k => k.coucheId).sort()]);
+  const cle = JSON.stringify([tentative, r.lecture?.id, r.lecture?.revision, r.refus, r.motifFeuille, r.occupe, carte.couches.filter(k => k.visible)
+    .map(k => JSON.stringify([k.coucheId,k.versionId,k.style,k.filtre])).sort()]);
   useEffect(() => {
     const fenetre = dialogue.current!;
     fenetre.showModal();
@@ -53,47 +89,227 @@ function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
     let actif = true;
     recevoir(undefined);
     refuser("");
+    if(r.refus||r.motifFeuille||r.occupe)return;
     void lireDiagramme(zone, carte).then(resultat => { if (actif) recevoir({ cle, resultat }); });
     return () => { actif = false; };
   }, [cle]);
   const resultat = lecture?.cle === cle ? lecture.resultat : undefined;
-  const erreur = incident || resultat?.erreur;
+  const erreur = r.refus ? "Diagramme indisponible." : r.motifFeuille || incident || resultat?.erreur;
   useLayoutEffect(() => {
     if (erreur) alerte.current?.focus();
   }, [erreur]);
   const lu = resultat?.plan && !erreur ? resultat : undefined;
-  const legendes = lu && legendesEffectives(carte, new Map(), lu.categories, lu.couches);
+  const notes=useAnnotations(lu,etat,vue==="annotations",r.publie||r.occupe||r.refus,r.modifier,r.actualiserHistorique);
+  const plan = usePlan(lu,etat.feuille,vue==="feuille",carte);
+  const dessin = plan.primitives
+    ? resoudreDessinPlan(plan.primitives,carte.couches,traces)
+    : undefined;
+  const valide = !etat.feuille || (!!plan.actif && !!dessin);
+  const legendes = lu && legendesEffectives(carte, lu.colorations, lu.categories, lu.couches);
   const lignes = [...carte.couches].reverse();
-  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={fermer}>
+  // GDE-L05 : le panneau d'export prend la place de la colonne Couches, tant que la révision reste exportable.
+  const enExport = vue === "export" && exportable(r, !!lu);
+  const boutonPlan = useRef<HTMLButtonElement>(null);
+  const etaitEn3D = useRef(false);
+  const [modeApercu, choisirApercu] = useState<"plan" | "axonometrie">("plan");
+  const [preparer3D, installerAdaptateur] = useState<typeof import("../etat/adaptateur-axonometrie")["preparerAxonometrie"]>();
+  const [Vue3D, installerVue3D] = useState<typeof import("./DiagrammeAxonometrie")["DiagrammeAxonometrie"]>();
+  const [echec3D, signalerEchec] = useState<keyof typeof axono.rendu>();
+  const [selection3D, selectionner3D] = useState<string | null>(null);
+  const [eclatement, reglerEclatement] = useState<{
+    diagrammeId: string; revision: number; presentation: PresentationCalquesEclates;
+  }>();
+  const axonometrie = useMemo(() => {
+    if (!lu || !lectureAxonometrie || !preparer3D) return undefined;
+    const { definition, contexte, geometries } = lectureAxonometrie;
+    const divergente = contexte.couches.some(couche => {
+      const courante = lu.couches.get(couche.coucheId)?.version;
+      return courante && (courante.id !== couche.versionId || courante.empreinte !== couche.source.empreinte);
+    });
+    if (contexte.demande.zone.zoneId !== lu.zone.id || contexte.demande.zone.revision !== lu.zone.revision || divergente)
+      return { etat: "indisponible", motif: "preuve-incoherente", actualisationVolontaire: false } as const;
+    return preparer3D(definition, contexte, geometries, carte);
+  }, [lu, lectureAxonometrie, preparer3D, carte]);
+  const scene3D = axonometrie?.etat === "disponible" ? axonometrie : undefined;
+  const presentation = scene3D && (eclatement?.diagrammeId === scene3D.diagrammeId && eclatement.revision === scene3D.revision
+    ? eclatement.presentation : { espacementM: scene3D.espacementM, actif: scene3D.espacementM > 0 });
+  const demander3D = modeApercu === "axonometrie";
+  const afficher3D = demander3D && !echec3D && Vue3D && scene3D;
+  const selection = useMemo(() => {
+    if (!scene3D || selection3D === null) return undefined;
+    for (const calque of scene3D.calques) {
+      const objet = calque.objets.find(o => o.objetId === selection3D);
+      if (objet) return objet;
+    }
+    return undefined;
+  }, [scene3D, selection3D]);
+  useLayoutEffect(() => {
+    const lectureRefusee = !lectureAxonometrie || erreur || axonometrie?.etat === "indisponible";
+    if (selection3D !== null && (lectureRefusee || (scene3D && !selection))) selectionner3D(null);
+  }, [axonometrie, erreur, lectureAxonometrie, scene3D, selection, selection3D]);
+  useLayoutEffect(() => {
+    if (echec3D || (etaitEn3D.current && !afficher3D && demander3D)) boutonPlan.current?.focus();
+    etaitEn3D.current = !!afficher3D;
+  }, [afficher3D, demander3D, echec3D]);
+  useEffect(() => {
+    if (!demander3D || !lu || !lectureAxonometrie || preparer3D) return;
+    let courant = true;
+    void import("../etat/adaptateur-axonometrie").then(({ preparerAxonometrie }) => {
+      if (courant) installerAdaptateur(() => preparerAxonometrie);
+    }).catch(() => {
+      if (courant) {
+        signalerEchec("rendu");
+        choisirApercu("plan");
+      }
+    });
+    return () => { courant = false; };
+  }, [demander3D, lu, lectureAxonometrie, preparer3D]);
+  useEffect(() => {
+    if (!demander3D || !scene3D || Vue3D) return;
+    let courant = true;
+    void import("./DiagrammeAxonometrie").then(({ DiagrammeAxonometrie }) => {
+      if (courant) installerVue3D(() => DiagrammeAxonometrie);
+    }).catch(() => {
+      if (courant) {
+        signalerEchec("rendu");
+        choisirApercu("plan");
+      }
+    });
+    return () => { courant = false; };
+  }, [demander3D, scene3D, Vue3D]);
+  let etat3D: string | undefined;
+  if (echec3D) etat3D = axono.rendu[echec3D];
+  else if (demander3D && !afficher3D) {
+    if (axonometrie?.etat === "indisponible") etat3D = axono.refus[axonometrie.motif];
+    else if (scene3D || (lectureAxonometrie && !preparer3D)) etat3D = axono.chargement;
+    else etat3D = axono.refus["geometrie-indisponible"];
+  }
+  const changerApercu = (mode: typeof modeApercu) => {
+    signalerEchec(undefined);
+    choisirApercu(mode);
+  };
+  return <dialog className="gd-diagramme" ref={dialogue} aria-labelledby={titre} onCancel={e=>{e.preventDefault();quitter();}}>
     <div className="geodata-page">
       <header><h2 id={titre}><IconeTabler nom="stack-2" /> Diagramme multicouche</h2>
-        <button type="button" aria-label="Fermer" onClick={fermer}><IconeTabler nom="x" /></button></header>
-      <p>Composition courante / Aperçu local</p>
-      <div className="gd-diagramme-grille">
+        <button type="button" aria-label="Fermer" onClick={quitter}><IconeTabler nom="x" /></button></header>
+      <p><span>{r.publie?"Publication figée":r.modifie?"Modifications non enregistrées":"Brouillon"}</span> {r.lecture?.revision}</p>
+      {r.message&&<p role="status">{r.message}</p>}
+      <AvisActualisationDiagramme actualisation={r.actualisation} dansEditeur />
+      {etat.preuveInvalidee&&<p role="alert" className="gd-diagramme-avis" data-gd-preuve={etat.preuveInvalidee}>
+        <strong>Preuve non évaluée.</strong>{" "}
+        <span>{etat.preuveInvalidee==="zone"?"La zone a changé.":etat.preuveInvalidee==="sources"?"Les sources ont changé.":"Le gabarit a changé."}</span>{" "}
+        <span>Rouvrez le catalogue thématique pour relire les sources.</span>
+      </p>}
+      {sortie&&<div className="gd-diagramme-avis" role="alert">
+        <p>Abandonner les modifications locales ?</p>
+        <button type="button" onClick={()=>confirmerSortie(false)}><IconeTabler nom="arrow-left"/> Continuer à modifier</button>
+        <button type="button" onClick={fermer}><IconeTabler nom="x"/> Abandonner</button>
+      </div>}
+      <nav className="gd-diagramme-actions">
+        <button type="button" aria-pressed={vue==="apercu"} onClick={()=>afficher("apercu")}><IconeTabler nom="map-2"/> Aperçu</button>
+        <button type="button" aria-pressed={vue==="calques"} onClick={()=>afficher("calques")}><IconeTabler nom="stack-2"/> Calques</button>
+        <button type="button" aria-pressed={vue==="feuille"} onClick={()=>{changerApercu("plan");afficher("feuille");}}>
+          <IconeTabler nom="file-description"/> Mise en page</button>
+        <button type="button" aria-pressed={vue==="annotations"} onClick={()=>{changerApercu("plan");afficher("annotations");}}>
+          <IconeTabler nom="pencil"/> Annotations</button>
+        <button type="button" aria-pressed={vue==="catalogue"} onClick={()=>{changerApercu("plan");afficher("catalogue");}}>
+          <IconeTabler nom="stack-2"/> Catalogue thématique</button>
+        <button type="button" aria-pressed={vue==="revisions"} onClick={()=>afficher("revisions")}><IconeTabler nom="bookmarks"/> Révisions</button>
+        {vue==="annotations"&&<button type="button" aria-pressed={!!notes.visible}
+          disabled={notes.lectureSeule||notes.visible===undefined} onClick={notes.basculer}>
+          <IconeTabler nom={notes.visible?"eye":"eye-off"}/><span>{notes.visible?"Calque visible":"Calque masqué"}</span></button>}
+      </nav>
+      {vue==="catalogue" && erreur && <p role="alert">{erreur}</p>}
+      {vue==="catalogue" && !r.conflit && <fieldset className="gd-edition">
+        <CatalogueThematique definition={etat.definition ?? null} selection={selectionCatalogue}
+          reserver={r.reserverCatalogue} lectureSeule={r.publie || r.occupe || r.refus || !lu}
+          utiliser={async (_, definition) => {
+            if (courant.current !== etat || definition.gabarit.id !== "superposition" ||
+                definition.gabarit.version !== "1" || !plan.resoudre("superposition", false, "1").ok) return;
+            const { preuveInvalidee: _motif, ...base } = etat;
+            const suivant: Etat = { ...base, definition, feuille: { gabarit: "superposition", version: "1", terrain: null,
+              orientation: etat.feuille?.orientation ?? "paysage", legende: etat.feuille?.legende ?? "droite" } };
+            r.modifier(suivant);
+            relire(t => t + 1);
+            afficher("feuille");
+          }} />
+      </fieldset>}
+      <div className="gd-diagramme-grille" data-vue={vue} style={vue==="catalogue" && !r.conflit ? {display:"none"} : undefined}>
         <section>
           {erreur ? <div role="alert" tabIndex={-1} ref={alerte}><IconeTabler nom="lock" /> <span>{erreur}</span>
-            <button type="button" onClick={() => relire(t => t + 1)}>Réessayer</button></div>
+            {!r.refus&&<button type="button" onClick={() => { r.requalifier(); relire(t => t + 1); }}><IconeTabler nom="loader-2"/> Réessayer</button>}</div>
           : !lu ? <p role="status">Vérification des sources</p> : <>
             <h3><IconeTabler nom="map-2" /> <span translate="no">{lu.zone.nom}</span></h3>
-            <label>{cadres.cadre} <select value={mode} onChange={e => {
-              const valeur = lireModeCadreDiagramme(e.target.value);
-              if (valeur) cadrer(valeur);
-            }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
-            {traces.some(t => t.visible) || lu.couches.size > 0
-              ? <Dessin lu={lu} etat={etat} mode={mode} refuser={refuser} />
-              : <p role="status">Aucune couche visible.</p>}
-            {mode !== "rectangle" && <p>{cadres.avis}</p>}
+            <h3>{axono.apercu}</h3>
+            <div className="gd-diagramme-actions" role="group" aria-label={axono.mode} data-gd-modes-apercu>
+              <button ref={boutonPlan} type="button" aria-pressed={!afficher3D}
+                onClick={() => changerApercu("plan")}><IconeTabler nom="map" /> {axono.plan}</button>
+              <button type="button" aria-pressed={!!afficher3D}
+                onClick={() => changerApercu("axonometrie")}><IconeTabler nom="stack-2" /> {axono.axonometrie}</button>
+            </div>
+            {etat3D && <p role="status" className="gd-diagramme-avis">{etat3D}</p>}
+            {plan.actif && !afficher3D && <h3><IconeTabler nom={plan.actif.icone}/>{plan.actif.titre}</h3>}
+            <div className="gd-feuille" data-orientation={!afficher3D && valide ? etat.feuille?.orientation:undefined}
+              data-position={!afficher3D && valide ? etat.feuille?.legende:undefined}>
+            <div hidden={!!afficher3D}>
+              <label><IconeTabler nom="focus-2"/><span>Cadre du diagramme</span> <select disabled={r.publie||r.occupe} value={mode} onChange={e => {
+                const valeur = lireModeCadreDiagramme(e.target.value);
+                if (valeur) r.modifier({...etat,mode:valeur});
+              }}>{CADRES_DIAGRAMME.map(m => <option key={m} value={m}>{cadres.modes[m]}</option>)}</select></label>
+              {!valide ? <p role="status">{plan.attente?"Vérification des sources":plan.motif??"Indisponible"}</p>
+                : (dessin?.traces ?? traces).some(t => t.visible) || (dessin?.couches.length ?? lu.couches.size) > 0 || dessin?.relief
+                ? <Dessin notes={notes} terrain={dessin?.relief ? plan.terrain : undefined} lu={lu}
+                    etat={dessin ? {...etat, carte:{...carte,couches:dessin.couches}, traces:[...dessin.traces]} : etat} mode={mode} refuser={refuser} />
+                : <p role="status">Aucune couche visible.</p>}
+              {mode !== "rectangle" && <p>{cadres.avis}</p>}
+            </div>
+            {afficher3D && presentation && <Vue3D vue={scene3D} selection={selection?.objetId ?? null}
+              presentation={presentation} modifierPresentation={reglage => reglerEclatement({
+                diagrammeId: scene3D.diagrammeId, revision: scene3D.revision, presentation: reglage,
+              })}
+              selectionner={selectionner3D} replier={motif => {
+                signalerEchec(motif);
+                choisirApercu("plan");
+              }} />}
+            {selection && <p role="status" data-gd-objet-selectionne>
+              <span>{axono.objet}</span> <span translate="no">{selection.sourceObjetId}</span>
+            </p>}
+            <div hidden={!valide && !afficher3D}>
             <h3>Légende</h3>
+            {!afficher3D&&!!notes.visibles.length&&<LegendeAnnotations outils={notes}/>}
             <div className="gd-diagramme-legende">
               {traces.filter(t => t.visible).map(t => <span key={t.type}><i className={t.type} />{noms[t.type]}</span>)}
             </div>
             {!!legendes?.length && <PanneauLegende couches={lu.couches} legendes={legendes}
-              onRetour={id => document.getElementById(titre + id)?.focus()} />}
+              onRetour={id=>{afficher("calques");cibler(id);}} />}
+            {!!plan.primitives?.terrain.length && plan.terrain && !afficher3D && <LegendeRelief terrain={plan.terrain}/>}
+            {plan.actif && !afficher3D && <CreditsPlan couches={plan.primitives?.couches??[]} lu={lu} terrain={plan.terrain}/>}
+            </div></div>
           </>}
         </section>
         <aside>
-          <header><h3>Couches</h3><button type="button" disabled={historique.length < 2}
-            onClick={() => modifier(h => h.slice(0, -1))}><IconeTabler nom="arrow-back-up" /> Annuler</button></header>
+          {(vue==="revisions"||r.conflit)&&<RevisionsDiagramme r={r} composition={composition}/>}
+          {vue==="feuille"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+            <legend>Gabarits</legend>
+            <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille} requis={etat.definition?.gabarit}
+              appliquer={feuille=>{r.modifier(editerDiagramme(etat,{feuille}));relire(t=>t+1);}}/>
+          </fieldset>}
+          {enExport&&r.lecture&&lu&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision}
+            reference={{id:r.lecture.id,revision:r.lecture.revision}}
+            calques={lignes.filter(k=>k.visible).map(k=>({coucheId:k.coucheId,titre:lu.couches.get(k.coucheId)?.titre??k.coucheId}))}
+            fermer={()=>afficher("calques")} actualiser={()=>afficher("revisions")}/>}
+          {vue==="annotations"&&!r.conflit&&<fieldset className="gd-edition" disabled={notes.lectureSeule||!lu}>
+            <PanneauAnnotations outils={notes}/>
+            <div className="gd-diagramme-actions">
+              <button type="button" disabled={!r.h.passe.length} onClick={()=>r.modifier("annuler")}><IconeTabler nom="arrow-back-up"/> Annuler</button>
+              <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}><IconeTabler nom="arrow-forward-up"/> Rétablir</button>
+            </div>
+          </fieldset>}
+          {vue!=="annotations"&&vue!=="feuille"&&vue!=="revisions"&&!r.conflit&&!enExport&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
+          <header><h3>Couches</h3><button type="button" disabled={!r.h.passe.length}
+            onClick={() => r.modifier("annuler")}><IconeTabler nom="arrow-back-up" /> Annuler</button>
+            <button type="button" disabled={!r.h.futur.length} onClick={()=>r.modifier("retablir")}>
+              <span className="gd-retablir"><IconeTabler nom="arrow-back-up"/></span> Rétablir</button></header>
           {lu && traces.map((trace, i) => {
             const editer = (t: Trace) => ajouter({ carte, traces: traces.map(v => v === trace ? t : v) });
             return <Reglage key={trace.type} nom={noms[trace.type]} {...trace} indice={i} total={traces.length}
@@ -110,6 +326,10 @@ function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
               indice={i} total={lignes.length} basculer={() => ajouter({ traces, carte: basculerVisibilite(carte, k.coucheId) })}
               deplacer={sens => ajouter({ traces, carte: deplacerCouche(carte, k.coucheId, sens) })}
               opacifier={valeur => ajouter({ traces, carte: definirOpacite(carte, k.coucheId, valeur) })}>
+              {source&&<ProprietesCalque source={source} k={k} carte={carte} changer={suivante=>{
+                if(etat===courant.current)ajouter({traces,carte:suivante});
+              }}/>}
+              {source&&lu?.filtres.get(k.coucheId)?.length===0&&<p>Aucun objet pour ce filtre</p>}
               {source && <div translate="no">{source.version.source.titre} / {source.version.attribution} / {source.version.licence}</div>}
               {!lu ? <span>{erreur || "Vérification des sources"}</span> : <>
                 <span>{source ? "Version figée" : "Version demandée"}</span> <span translate="no">{source?.version.libelle && source.version.libelle !== k.versionId ? source.version.libelle + " / " : ""}{k.versionId}</span>
@@ -119,8 +339,10 @@ function Editeur({ zone, composition, fermer }: Props & { fermer(): void }) {
           <div className="gd-diagramme-avis"><IconeTabler nom="alert-circle" />
             <div><strong>Irradiation non évaluée</strong><br /><span>Aucune source radiométrique qualifiée pour ce diagramme.</span></div>
           </div>
+          </fieldset>}
         </aside>
       </div>
+      <ActionsDiagramme r={r} pret={!!lu&&valide&&!r.relecture&&!etat.preuveInvalidee} exporter={()=>afficher("export")}/>
     </div>
   </dialog>;
 }
@@ -141,9 +363,9 @@ function Reglage(p: {
     interrupteur.current?.focus();
     interrupteur.current?.scrollIntoView({ block: "nearest" });
   }, [p.indice]);
-  return <fieldset disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
+  return <fieldset tabIndex={-1} disabled={p.bloque} data-gd-reglage={p.id ? "carte" : "zone"}>
     <legend translate={p.id ? "no" : undefined}>{p.nom}</legend>
-    <small>{p.children}</small>
+    <div className="gd-details-calque">{p.children}</div>
     <div className="gd-diagramme-actions">
       <button ref={interrupteur} id={p.id} type="button" onClick={p.basculer} aria-pressed={p.bloque ? undefined : p.visible} aria-label="Afficher la couche">
         <IconeTabler nom={p.visible ? "eye" : "eye-off"} /></button>
@@ -157,10 +379,24 @@ function Reglage(p: {
   </fieldset>;
 }
 
-function Dessin({ lu, etat, mode, refuser }: {
-  lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
+/** Repli SVG du fond (GDE-L04b) ; l'avis est aussi rendu hors du masque du plan, lisible en entier. */
+function RepliSvg({ terrain, lu, composition, refuser, definirAvis }: {
+  terrain: Relief | undefined; lu: DiagrammeLu; composition: Composition; refuser(motif: string): void; definirAvis(avis: string): void;
+}) {
+  const fond = useFondSvg(lu, composition, refuser);
+  const avis = avisFondSvg(fond, !!terrain);
+  useEffect(() => { definirAvis(avis); }, [avis, definirAvis]);
+  return <FondDiagrammeSvg fond={fond} avis={avis} nom={lu.zone.nom} />;
+}
+
+function Dessin({ notes, terrain, lu, etat, mode, refuser }: {
+  notes:ReturnType<typeof useAnnotations>; terrain: Relief | undefined; lu: DiagrammeLu; etat: Etat; mode: ModeCadreDiagramme; refuser(motif: string): void;
 }) {
   const id = useId();
+  // GDE-L04b : sans WebGL, le fond 2D passe au repli SVG ; MapLibre n'est alors jamais chargé. Détecté une fois.
+  const sansWebgl = useMemo(() => !webglDisponible(), []);
+  const [avis, definirAvis] = useState("");
+  const avecFond = etat.carte.couches.some(c=>c.visible) || !!terrain;
   const forme = cadreDiagramme(mode);
   const pct = (n: number) => n * 100 / 220 + "%";
   const clipPath = forme.type === "cercle" ? `circle(${pct(forme.rayon)})`
@@ -168,8 +404,10 @@ function Dessin({ lu, etat, mode, refuser }: {
     : `inset(${pct(forme.x)})`;
   return <figure>
     <div className="gd-diagramme-plan" style={{ clipPath }}>
-      {lu.couches.size > 0 && <FondDiagramme lu={lu} composition={etat.carte} refuser={refuser} />}
-      <svg viewBox="0 0 220 220" role="img" aria-label={lu.zone.nom}>
+      {(etat.carte.couches.some(c=>c.visible) || terrain) && (sansWebgl
+        ? <RepliSvg terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} definirAvis={definirAvis} />
+        : <FondDiagramme terrain={terrain} lu={lu} composition={etat.carte} refuser={refuser} />)}
+      <svg viewBox="0 0 220 220" role={notes.visibles.length?"group":"img"} aria-label={lu.zone.nom}>
         <defs><marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse">
           <circle cx="5" cy="5" r="4" fill="#ffe7b6" stroke="#913e13" strokeWidth="1.5" />
         </marker></defs>
@@ -179,10 +417,12 @@ function Dessin({ lu, etat, mode, refuser }: {
               ? <path key={i} d={d} fillRule="evenodd" stroke="#1a6b70" fill="#88cbc0" fillOpacity=".52" />
               : <path key={i} d={d} fill="none" markerStart={`url(#${id})`} markerMid={`url(#${id})`} />)}
           </g>)}
+        {!!notes.visibles.length&&<ReperesSVG outils={notes} lu={lu}/>}
       </svg>
     </div>
-    <figcaption><IconeTabler nom="navigation" /><span>Nord en haut</span>
-      <i style={{ width: (50 / 220 * 100) + "%" }} /><span>Environ</span> {libelleDistance(lu.plan.barreMetres)}
+    {sansWebgl && avecFond && avis && <p role="status" className="gd-diagramme-avis" data-gd-fond-avis="">{avis}</p>}
+    <figcaption>{lu.zone.geometrieReparee ? <span>Nord non évalué</span> : <><IconeTabler nom="navigation" /><span>Nord en haut</span></>}
+      {repereValide(lu) ? <><i style={{ width: (50 / 220 * 100) + "%" }} /><span>Environ</span> {libelleDistance(lu.plan.barreMetres)}</> : <span>Échelle non évaluée</span>}
     </figcaption>
   </figure>;
 }

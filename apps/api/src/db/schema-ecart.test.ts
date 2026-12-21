@@ -16,7 +16,7 @@ import * as schema from "./schema.js";
 const TABLES_SQL_SEULEMENT = [
   "public.archive_signing_keys", "public.geodata_analyses", "public.geodata_cartes", "public.geodata_categories",
   "public.geodata_categories_sources", "public.geodata_collection_cartes", "public.geodata_collections",
-  "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_douars",
+  "public.geodata_concepts", "public.geodata_couches", "public.geodata_decoupage_imports", "public.geodata_decoupages", "public.geodata_diagrammes", "public.geodata_exports_diagramme", "public.geodata_douars",
   "public.geodata_entites_administratives", "public.geodata_espaces", "public.geodata_exports", "public.geodata_fichiers",
   "public.geodata_imports", "public.geodata_indicateurs", "public.geodata_journal", "public.geodata_membres",
   "public.geodata_niveaux_administratifs", "public.geodata_objets", "public.geodata_pays",
@@ -114,6 +114,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
   // ASP-L02 : études autonomes, historique et liens au registre GeoData.
   "public.studio05_etudes", "public.studio05_etudes_sources", "public.studio05_etudes_versions",
+  // P01 : versions privées du Portfolio d’un dossier Parcours.
+  "public.portfolio_projet_versions",
 ];
 
 /** Tables de l'ancien moteur de l'Atelier, recréées un instant par le test de la bascule (atelier-commands.test.ts). */

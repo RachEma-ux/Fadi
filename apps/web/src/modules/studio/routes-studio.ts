@@ -35,6 +35,7 @@ import { estDomaineStudio, estModePlanche, type DomaineStudio, type ModePlanche 
 import { estOnglet, type Onglet } from "./analyse-sites/navigation";
 
 export const RACINE_STUDIO = "/studio";
+export const CHEMIN_ANALYSE_ECONOMIQUE_STUDIO = `${RACINE_STUDIO}/analyse-economique`;
 
 /** Un côté de comparaison : une variante, à sa tête (`revisionId` nul) ou à une révision donnée. */
 export interface CoteComparaisonStudio { variantId: string; revisionId: string | null }
@@ -46,6 +47,7 @@ export type RouteStudio =
   | { vue: "comparer"; projectId: string; studyId: string; de: CoteComparaisonStudio | null; a: CoteComparaisonStudio | null }
   | { vue: "variante"; projectId: string; studyId: string; variantId: string; revisionId: string | null; commentaires: boolean; domaine: DomaineStudio | null; planche: ModePlanche | null }
   | { vue: "analyse-sites"; onglet: Onglet }
+  | { vue: "analyse-economique" }
   | { vue: "console" }
   | { vue: "console-sandbox" }
   | { vue: "console-outil"; domaine: DomaineStudio; planche: ModePlanche | null }
@@ -84,6 +86,7 @@ export function lireRouteStudio(pathname: string, search = ""): RouteStudio {
     const onglet = params.get("onglet");
     return cles.length === 1 && onglet && estOnglet(onglet) ? { vue: "analyse-sites", onglet } : inconnue;
   }
+  if (reste === "/analyse-economique") return cles.length === 0 ? { vue: "analyse-economique" } : inconnue;
   if (reste === "") {
     if (cles.some((k) => k !== "domaine")) return inconnue;
     const domaines = params.getAll("domaine");
@@ -191,7 +194,8 @@ export function cheminOutilConsoleStudio(domaine: DomaineStudio, options: { plan
   return `${cheminConsoleStudio()}/${SEGMENT_OUTIL_CONSOLE}?${q.toString()}`;
 }
 /** Vrai pour toute adresse de la Console (page, Sandbox, outils). */
-export const estRouteConsoleStudio = (pathname: string): boolean => pathname === `${RACINE_STUDIO}/console` || pathname.startsWith(`${RACINE_STUDIO}/console/`);
+export const estRouteConsoleStudio = (pathname: string): boolean =>
+  pathname === CHEMIN_ANALYSE_ECONOMIQUE_STUDIO || pathname === `${RACINE_STUDIO}/console` || pathname.startsWith(`${RACINE_STUDIO}/console/`);
 
 const avecArchives = (base: string, archives: boolean) => (archives ? `${base}?archives=${ARCHIVES_AFFICHEES}` : base);
 

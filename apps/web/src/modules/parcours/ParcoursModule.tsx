@@ -26,6 +26,7 @@ import { ProgrammeRepartition, ProgrammeTransfer } from "../programmation/Progra
 import { LibraryFold, SiteQualitiesFold } from "../programmation/ProgrammeCase";
 import { ProgrammeTransferFold } from "../programmation/ProgrammeTransferFold";
 import { HarmoniePanel, HarmonieToast, type HarmonieTab } from "./HarmoniePanel";
+import { PortfolioProjet } from "./PortfolioProjet";
 import { StepForm } from "./StepForm";
 import { useReachable } from "../../components/SyncIndicator";
 
@@ -460,6 +461,7 @@ export function ParcoursModule({ projectId }: { projectId: string }) {
         <section className="overview-head">
           <div className="overview-kicker">PARCOURS DU PROJET</div>
           <BaseDocuments project={project} />
+          {project?.id === projectId && !projectQuery.isError ? <PortfolioProjet dossier={projectId} /> : null}
           <h1>Étude du potentiel de la parcelle</h1>
           <p className="overview-sub">Un flux métier unique, de la parcelle existante jusqu’à la décision puis à l’engagement du projet.</p>
           <div className="overview-progress">

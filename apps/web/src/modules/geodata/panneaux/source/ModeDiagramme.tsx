@@ -1,6 +1,10 @@
-import { formeGraphiqueFiche, maximumColonnes, type Sexe, type TableauGraphiable } from "@parcours/geodata-model";
-import { useEffect, useMemo, useState } from "react";
-import { api, ErreurGeoData, type CoucheRecue, type IndicateurRecu, type LigneTable, type VersionRecue } from "../../client";
+import { formeGraphiqueFiche, libelleAbsence, lireValeur, maximumColonnes, type MotifAbsence, type ValeurIndicateur, type Sexe, type TableauGraphiable } from "@parcours/geodata-model";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ErreurGeoData, type CoucheRecue, type IndicateurRecu, type LigneTable, type ZoneRecue, type VersionRecue } from "../../client";
+import { DiagrammeEtude } from "../DiagrammeEtude";
+import { IconeTabler } from "../IconeTabler";
+import { entreeSpatiale, refusSpatial, type EntreeSpatiale } from "./diagramme-gde";
+import "./diagramme-source.css";
 import { PyramideSvg } from "../GraphiqueFiche";
 import { GraphiqueSvg } from "../TableauDeBord";
 import { formaterValeurSource, GraphiqueSource } from "./GraphiqueSource";
@@ -25,6 +29,7 @@ interface ProvenanceGraphique {
 }
 
 interface DiagrammeCommun {
+  readonly couche: CoucheRecue;
   readonly cle: string;
   readonly titre: string;
   readonly versionLibelle: string;
@@ -33,8 +38,19 @@ interface DiagrammeCommun {
 }
 
 type DiagrammeNatif = DiagrammeCommun & (
-  | { readonly type: "barres-horizontales"; readonly lignes: readonly { libelle: string; valeurs: readonly (number | null)[] }[]; readonly total: number }
-  | { readonly type: "pyramide"; readonly tranches: Parameters<typeof PyramideSvg>[0]["tranches"]; readonly maximum: number }
+  | {
+    readonly type: "barres-horizontales";
+    readonly indicateurId: string;
+    readonly lignes: readonly { libelle: string; valeurs: readonly (number | null)[]; motif: MotifAbsence | null }[];
+    readonly total: number;
+  }
+  | {
+    readonly type: "pyramide";
+    readonly tranches: readonly (Parameters<typeof PyramideSvg>[0]["tranches"][number] & {
+      motifMasculin?: MotifAbsence | null; motifFeminin?: MotifAbsence | null;
+    })[];
+    readonly maximum: number;
+  }
 );
 
 const TAILLE_PAGE = 25; // Même fenêtre de lecture que la table des attributs.
@@ -131,10 +147,11 @@ function diagrammesPyramide({ couche, lignes }: LectureCoucheNative, ligne: Lign
   for (const [cle, indicateurs] of groupes) {
     const premier = indicateurs[0]!;
     const milieu = premier.milieu!;
-    const modalites = new Map<string, Map<Sexe, number | null>>();
+    const modalites = new Map<string, Map<Sexe, ValeurIndicateur>>();
     for (const i of indicateurs) {
-      const cellules = modalites.get(i.modalite!) ?? new Map<Sexe, number | null>();
-      cellules.set(i.sexe!, observationNative(couche, i, ligne).valeur);
+      const cellules = modalites.get(i.modalite!) ?? new Map<Sexe, ValeurIndicateur>();
+      const cellule = ligne.valeurs[i.id];
+      cellules.set(i.sexe!, lireValeur(cellule?.valeur, cellule?.motifAbsence));
       modalites.set(i.modalite!, cellules);
     }
     if ([...modalites.values()].reduce((n, cellules) => n + cellules.size, 0) !== indicateurs.length) continue;
@@ -144,15 +161,13 @@ function diagrammesPyramide({ couche, lignes }: LectureCoucheNative, ligne: Lign
       colonnes,
       lignes: [...modalites].map(([modalite, cellules]) => ({
         modalite,
-        cellules: colonnes.map(({ sexe }) => {
-          const valeur = cellules.get(sexe);
-          return valeur === undefined ? null : { valeur };
-        }),
+        cellules: colonnes.map(({ sexe }) => cellules.get(sexe) ?? null),
       })),
     };
     const forme = formeGraphiqueFiche(tableau, milieu);
     if (forme?.type !== "pyramide") continue;
     diagrammes.push({
+      couche,
       cle: JSON.stringify([couche.id, couche.version.id, "pyramide", cle]),
       titre: premier.famille!,
       versionLibelle: couche.version.libelle,
@@ -161,6 +176,8 @@ function diagrammesPyramide({ couche, lignes }: LectureCoucheNative, ligne: Lign
       type: "pyramide",
       tranches: tableau.lignes.map((l) => ({
         libelle: l.modalite!,
+        motifMasculin: modalites.get(l.modalite!)?.get("masculin")?.motifAbsence,
+        motifFeminin: modalites.get(l.modalite!)?.get("feminin")?.motifAbsence,
         masculin: l.cellules[forme.masculin]?.valeur ?? null,
         feminin: l.cellules[forme.feminin]?.valeur ?? null,
       })),
@@ -188,13 +205,18 @@ export function preparerDiagrammesSource(lectures: readonly LectureCoucheNative[
     for (const i of couche.indicateurs) {
       const observations = lignes.map((ligne) => observationNative(couche, i, ligne));
       candidats.push({
+        couche,
         cle: JSON.stringify([couche.id, couche.version.id, i.id]),
         titre: i.titre,
         versionLibelle: couche.version.libelle,
         provenance: provenance(couche, i),
         observations,
         type: "barres-horizontales",
-        lignes: lignes.map((ligne, index) => ({ libelle: libelleLigne(ligne), valeurs: [observations[index]!.valeur] })),
+        indicateurId: i.id,
+        lignes: lignes.map((ligne, index) => ({
+          libelle: libelleLigne(ligne), valeurs: [observations[index]!.valeur],
+          motif: ligne.valeurs[i.id]?.motifAbsence ?? null,
+        })),
         total,
       });
     }
@@ -219,14 +241,74 @@ export function ProvenanceGraphiqueSource({ unite, denominateur, periode, versio
     <dl className="gd-discret">
       <dt>{m.unite}</dt><dd translate="no">{unite}</dd>
       {denominateur && <><dt>{m.denominateur}</dt><dd translate="no">{denominateur}</dd></>}
-      <dt>{m.periode}</dt><dd translate={periode ? "no" : undefined}>{periode || m.nonDisponible}</dd>
+      <dt>{m.periode}</dt><dd translate={periode?.trim() ? "no" : undefined}>{periode?.trim() || m.nonEvaluee}</dd>
       <dt>{m.source}</dt><dd translate="no">{version.source.titre}</dd>
-      <dt>{m.attribution}</dt><dd translate={version.attribution ? "no" : undefined}>{version.attribution || m.nonDisponible}</dd>
+      <dt>{m.attribution}</dt><dd translate={version.attribution?.trim() ? "no" : undefined}>{version.attribution?.trim() || m.nonEvaluee}</dd>
     </dl>
   </>;
 }
 
-export function ModeDiagramme({ diagrammes, selection, onSelection }: {
+function AccesSpatial({ diagramme, zone }: { diagramme: DiagrammeNatif; zone: ZoneRecue | null }) {
+  const section = useRef<HTMLElement>(null);
+  const { couche, observations } = diagramme;
+  // Un candidat disponible possède au moins une observation chiffrée.
+  const { reference } = observations[0]!;
+  const indicateurId = diagramme.type === "pyramide" ? null : diagramme.indicateurId;
+  const refus = refusSpatial(zone, couche, reference);
+  const [lecture, fixer] = useState<{ couche: CoucheRecue; entree: EntreeSpatiale }>();
+  useEffect(() => {
+    if (refus) return;
+    let active = true;
+    void entreeSpatiale(couche, indicateurId).then(entree => {
+      if (active) fixer({ couche, entree });
+    });
+    return () => { active = false; };
+  }, [couche, indicateurId, refus]);
+
+  const entree = lecture?.couche === couche ? lecture.entree : undefined;
+  const composition = !refus && entree && "composition" in entree ? entree.composition : null;
+  const motif = refus ?? (entree && "motif" in entree ? entree.motif : m.chargement);
+  // Le dialogue est un portail. Sa suppression peut précéder le retour
+  // de focus natif. Ne rien cibler si la retenue a changé entre-temps.
+  const retour = useCallback(() => {
+    if (document.activeElement === document.body) section.current?.querySelector<HTMLButtonElement>("[data-gd-diagramme]")?.focus();
+  }, []);
+  return <section ref={section} data-gd-source-spatial onFocusCapture={e => {
+    e.target.closest("dialog.gd-diagramme")?.addEventListener("close", retour, { once: true });
+  }}>
+    <p>{zone?.nature === "zone" && zone.geometrie
+      ? <><IconeTabler nom="map-2" /><span>{m.zoneEtude}</span> <strong translate="no">{zone.nom}</strong></>
+      : <><IconeTabler nom="alert-circle" /><span>{m.sansZone}</span></>}</p>
+    {zone && composition
+      ? <DiagrammeEtude zone={zone} composition={composition} />
+      : <button type="button" disabled><IconeTabler nom="stack-2" /> {m.multicouche}</button>}
+    <p className="gd-discret" role="status">{composition
+      ? diagramme.type === "pyramide" ? m.stylePublie : m.aideSpatiale
+      : motif}</p>
+  </section>;
+}
+
+function ValeursSource({ diagramme }: { diagramme: DiagrammeNatif }) {
+  const cellule = (v: number | null, motif?: MotifAbsence | null) => {
+    if (v !== null) return formaterValeurSource(v);
+    return motif && motif !== "non-evaluee"
+      ? <span title={libelleAbsence(motif)}>{m.nonEvaluee}</span>
+      : m.nonEvaluee;
+  };
+  return <table data-gd-source-valeurs>
+    <caption><span>{m.territoireSource}</span> (<span translate="no">{diagramme.provenance.unite}</span>)</caption>
+    <thead><tr>{(diagramme.type === "pyramide" ? [m.tranche, m.masculin, m.feminin] : [m.objet, m.valeur])
+      .map(nom => <th key={nom} scope="col">{nom}</th>)}</tr></thead>
+    <tbody>{diagramme.type === "pyramide"
+      ? diagramme.tranches.map(t => <tr key={t.libelle}><th scope="row" translate="no">{t.libelle}</th>
+          <td>{cellule(t.masculin, t.motifMasculin)}</td><td>{cellule(t.feminin, t.motifFeminin)}</td></tr>)
+      : diagramme.lignes.map((l, i) => <tr key={i}><th scope="row" translate="no">{l.libelle}</th>
+          <td>{cellule(l.valeurs[0] ?? null, l.motif)}</td></tr>)}</tbody>
+  </table>;
+}
+
+export function ModeDiagramme({ diagrammes, selection, onSelection, zoneEtude = null }: {
+  readonly zoneEtude?: ZoneRecue | null;
   readonly diagrammes: readonly DiagrammeNatif[];
   readonly selection?: string | null;
   readonly onSelection?: (cle: string) => void;
@@ -245,11 +327,14 @@ export function ModeDiagramme({ diagrammes, selection, onSelection }: {
     {diagramme.type !== "pyramide" && diagramme.total > diagramme.lignes.length && <p className="gd-discret">
       {m.objetsAffiches.replace("{0}", String(diagramme.lignes.length)).replace("{1}", String(diagramme.total))}
     </p>}
+    <AccesSpatial key={JSON.stringify([diagramme.cle, zoneEtude?.id, zoneEtude?.revision])}
+      diagramme={diagramme} zone={zoneEtude} />
     <GraphiqueSource>{(largeurSvg) => (diagramme.type === "pyramide"
       ? <PyramideSvg titre={diagramme.titre} tranches={diagramme.tranches} max={diagramme.maximum}
-          formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libellesDonnees />
+          formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libelleAbsent={m.nonEvaluee} libellesDonnees />
       : <GraphiqueSvg type={diagramme.type} titre={diagramme.titre} colonnes={[diagramme.provenance.unite]}
-          lignes={diagramme.lignes} decimales={null} formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libellesDonnees />)}
+          lignes={diagramme.lignes} decimales={null} formaterValeur={formaterValeurSource} largeurSvg={largeurSvg} libelleAbsent={m.nonEvaluee} libellesDonnees />)}
     </GraphiqueSource>
+    <ValeursSource diagramme={diagramme} />
   </section>;
 }

@@ -1,3 +1,6 @@
+import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
+import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
+import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { HoteVisitePlanche } from "./visite-immersive";
 /**
@@ -427,6 +430,11 @@ export class VuePlanche {
   private readonly cible = new THREE.Vector3(0, 0, 0);
   private readonly groupeModele = new THREE.Group();
   private readonly groupeSelection = new THREE.Group();
+  private readonly groupeNomenclature = new THREE.Group();
+  private facesMetres = new Set<string>();
+  private occurrencesMetres = new Set<string>();
+  private inventaireVisible: { faces: ReadonlySet<string>; occurrences: ReadonlySet<string> } | null = null;
+
   private readonly groupeApercu = new THREE.Group();
   private readonly groupeAnnotations = new THREE.Group();
   /** Poché de la matière coupée (cas 4, étape 5), posé sur le plan de coupe actif. */
@@ -440,6 +448,9 @@ export class VuePlanche {
   private readonly groupeMetreClasse = new THREE.Group();
   private metreClasseActifs = "";
   private metreClasse: ReadonlyMap<string, { readonly chemin: readonly Id[]; readonly couleur?: string; readonly actif?: boolean; readonly exact?: boolean }> = new Map();
+  private readonly groupeBoucleFaces = new THREE.Group();
+  private readonly groupeJeuxVoisins = new THREE.Group();
+  private jeuxVoisins: JeuxVoisinsAffiches | null = null;
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
   /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
@@ -606,7 +617,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeMetreClasse, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau, this.groupeBoucleFaces, this.groupeJeuxVoisins, this.groupeNomenclature);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -690,6 +701,31 @@ export class VuePlanche {
   /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
   tailleVue(): { largeur: number; hauteur: number } {
     return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
+  /** Capture une scène de la liste sans la rappeler dans l'historique ni changer la vue après la lecture GPU. */
+  capturerImageScene(scene: Scene, modele: Modele, largeur: number, hauteur: number, transparent: boolean, decalage: number|null): Promise<Blob|null> {
+    const camera=this.etatCamera(), options=this.lireOptions(), far=this.camera.far, poche=this.denominateurPoche;
+    const avant=this.modele;
+    try {
+      this.appliquerScene(scene);
+      this.poserEchellePoche(scene.projection==="parallele"?scene.echelle:undefined);
+      if(scene.projection==="parallele"&&scene.echelle)this.poserEchelleNominale(scene.echelle);
+      const style=scene.etat?.style as OptionsAffichage["modeFace"]|undefined;
+      this.majOptions({...(scene.ombres!==undefined?{ombres:scene.ombres}:{}),
+        ...(scene.soleil?{jour:scene.soleil.jour,heure:scene.soleil.heure,annee:scene.soleil.annee??options.annee,decalage}:{}),
+        ...(style?{modeFace:style}:{})});
+      this.majModele(scene.etat?appliquerEtatScene(modele,scene.etat):modele);
+      // captureDefinition rend la toile lue immédiatement ; seul l'encodage du Blob est asynchrone.
+      return this.captureDefinition(largeur,hauteur,transparent);
+    } finally {
+      this.appliquerScene(camera);
+      this.camera.far=far;
+      this.camera.updateProjectionMatrix();
+      this.poserEchellePoche(poche);
+      this.majOptions(options);
+      if(avant)this.majModele(avant);
+    }
   }
 
   /** Capture orthographique dans le cadre papier F10.5, sans déplacer la caméra de l’éditeur.
@@ -859,6 +895,69 @@ export class VuePlanche {
       contours(d.acceptees, COULEUR_DIFF_AJOUTE, false, "acceptees");
       contours(d.courante, "#e8590c", false, "courante");
       contours(d.baies, "#e8590c", true, "baies");
+    }
+    this.rendre();
+  }
+
+  /** F11.7 : projections et volume déplacé temporaires ; l’overlay n’entre pas dans le picking. */
+  poserJeuxVoisins(affiche: JeuxVoisinsAffiches | null): void {
+    this.jeuxVoisins = affiche;
+    vider(this.groupeJeuxVoisins);
+    if (affiche) {
+      const dessiner = (segs: readonly {a: Vec3;b: Vec3}[], futur:boolean) => {
+        if(!segs.length)return;
+        const pts = segs.flatMap(({a,b})=>[new THREE.Vector3(a.x,a.y,a.z),new THREE.Vector3(b.x,b.y,b.z)]);
+        const g = new THREE.BufferGeometry().setFromPoints(pts);
+        const m = futur ? new THREE.LineDashedMaterial({color:COULEUR_DIFF_AJOUTE,depthTest:false,dashSize:.12,gapSize:.08})
+          : new THREE.LineBasicMaterial({color:COULEUR_DIFF_MODIFIE,depthTest:false});
+        const l = new THREE.LineSegments(g,m);
+        if(futur)l.computeLineDistances();
+        l.renderOrder=6;
+        this.groupeJeuxVoisins.add(l);
+      };
+      dessiner(affiche.mesures,false);
+      dessiner(affiche.cadre,true);
+    }
+    this.rendre();
+  }
+
+  private placerJeuxVoisins():void {
+    const j = this.jeuxVoisins;
+    if(!j)return;
+    const labelPositions: {x:number;y:number}[] = [];
+    for (const m of j.mesures) {
+      const el = j.racine.querySelector<HTMLElement>(`[data-planche-jeu-direction="${m.direction}"]`);
+      if(!el)continue;
+      const p=this.versEcran(m.a);
+      const q=this.versEcran(m.b)??p;
+      if(!p||!q){el.style.visibility="hidden";continue;}
+      const d=this.versEcran({x:m.a.x+m.sens.x,y:m.a.y+m.sens.y,z:m.a.z+m.sens.z});
+      const dx=d?d.x-p.x:0, dy=d?d.y-p.y:0, L=Math.hypot(dx,dy);
+      const s=m.direction[1]==="+"?1:-1;
+      const extra=Math.max(25,Math.min(56,56-Math.hypot(q.x-p.x,q.y-p.y)/2));
+      let x=(p.x+q.x)/2+extra*(L>1?dx/L:m.direction[0]==="x"?s:0);
+      let y=(p.y+q.y)/2+extra*(L>1?dy/L:m.direction[0]==="x"?0:-s);
+      const borneX=(v:number)=>Math.max(57,Math.min(this.largeur-57,v));
+      const borneY=(v:number)=>Math.max(18,Math.min(this.hauteur-18,v));
+      x=borneX(x);y=borneY(y);
+      for(let k=1;k<=6&&labelPositions.some(a=>Math.abs(a.x-x)<106&&Math.abs(a.y-y)<25);k++) y=borneY(y+(y>this.hauteur/2?-1:1)*28);
+      labelPositions.push({x,y});
+      Object.assign(el.style,{left:`${x}px`,top:`${y}px`,visibility:"visible"});
+    }
+  }
+
+  /** F05.6 : contour projeté sans modifier la sélection ni l'historique. */
+  poserApercuBoucle(contours: readonly (readonly Vec3[])[]): void {
+    vider(this.groupeBoucleFaces);
+    if (contours.length) {
+      const points = contours.flatMap(c => c.flatMap((a, i) => {
+        const b = c[(i + 1) % c.length]!;
+        return [new THREE.Vector3(a.x,a.y,a.z),new THREE.Vector3(b.x,b.y,b.z)];
+      }));
+      const vue = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({ color: COULEUR_DIFF_AJOUTE, depthTest: false }));
+      vue.renderOrder = 5;
+      this.groupeBoucleFaces.add(vue);
     }
     this.rendre();
   }
@@ -1076,6 +1175,11 @@ export class VuePlanche {
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
+    this.jeuxVoisins = null;
+    vider(this.groupeJeuxVoisins);
+    vider(this.groupeBoucleFaces);
+    vider(this.groupeMetreClasse);
+    vider(this.groupeNomenclature);
     vider(this.groupeApercu);
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
@@ -1252,7 +1356,9 @@ export class VuePlanche {
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
     const etage = this.visiteActive ? null : this.rappels.etage?.() ?? null;
-    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: this.metreClasse.size > 0, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    this.geometrie = geometrieVisible(modele, { chemin, avecCheminsOccurrences: true, isole: this.visiteActive ? null : this.rappels.isolement?.() ?? null, masquerReste: !this.visiteActive && o.masquerReste, masquerSemblables: !this.visiteActive && o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    this.inventaireVisible = null;
+    this.majSurlignageNomenclature();
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
     const marquesFaces = new Map<FaceVisible, ReturnType<VuePlanche["marqueMetreClasse"]>>();
@@ -2702,6 +2808,41 @@ export class VuePlanche {
     return { min, max };
   }
 
+  /** Témoin de la géométrie affichée, y compris isolement, variantes et niveaux. */
+  lireInventaireVisible(): { faces: ReadonlySet<string>; occurrences: ReadonlySet<string> } {
+    if (this.inventaireVisible) return this.inventaireVisible;
+    const faces = new Set<string>();
+    const occurrences = new Set<string>();
+    const entrer = (ch: readonly string[] = []) => {
+      for (let i = 1; i <= ch.length; i++) occurrences.add(cleOccurrenceMetre(ch.slice(0, i)));
+    };
+    for (const f of this.geometrie.faces) { faces.add(cleFaceMetre(f.id, f.cheminOccurrence ?? [])); entrer(f.cheminOccurrence); }
+    for (const a of this.geometrie.aretes) entrer(a.cheminOccurrence);
+    return this.inventaireVisible = { faces, occurrences };
+  }
+
+  surlignerNomenclature(faces: readonly string[] = [], occurrences: readonly string[] = []): void {
+    this.facesMetres = new Set(faces); this.occurrencesMetres = new Set(occurrences);
+    this.majSurlignageNomenclature();
+    this.rendre();
+  }
+
+  private majSurlignageNomenclature(): void {
+    vider(this.groupeNomenclature);
+    if (!this.facesMetres.size && !this.occurrencesMetres.size) return;
+    const de = (ch: readonly string[] = []) => {
+      for (let i = ch.length; i > 0; i--) if (this.occurrencesMetres.has(cleOccurrenceMetre(ch.slice(0, i)))) return true;
+      return false;
+    };
+    const faces = this.geometrie.faces.filter((f) => de(f.cheminOccurrence) || this.facesMetres.has(cleFaceMetre(f.id, f.cheminOccurrence ?? [])));
+    const aretes = this.occurrencesMetres.size ? this.geometrie.aretes.filter((a) => de(a.cheminOccurrence)) : [];
+    if (faces.length) this.groupeNomenclature.add(new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({
+      color: "#b45309", transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    })));
+    if (aretes.length) this.groupeNomenclature.add(new THREE.LineSegments(geometrieSegments(aretes.map((a) => [a.a, a.b] as const)),
+      new THREE.LineBasicMaterial({ color: "#b45309" })));
+  }
+
   /** Surcouches de l'outil : sélection et survol, aperçu, inférence, cadre de sélection. */
   majSurcouche(vue: VueOutil | null, selection: readonly string[]): void {
     vider(this.groupeSelection);
@@ -2951,6 +3092,7 @@ export class VuePlanche {
       this.dessinerLoupe();
       this.placerMarqueur();
       this.placerEtiquettes();
+      this.placerJeuxVoisins();
       this.majTriade();
       this.recalerCotes();
       this.placerEchelle();

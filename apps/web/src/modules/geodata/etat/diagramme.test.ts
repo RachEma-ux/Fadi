@@ -57,3 +57,22 @@ describe("Diagramme de la composition courante", () => {
     expect(await lireDiagramme(zone, carte, lire)).toEqual({ erreur });
   });
 });
+
+describe("T03 lecture sémantique",()=>{
+  it("conserve les classes figées, exclut les objets filtrés de la légende et distingue zéro de l’absence",async()=>{
+    const style={mode:"thematique" as const,indicateurId:"mesure",methode:"quantiles" as const,
+      couleurs:["#111111","#aaaaaa"],seuils:[1]};
+    const filtre={propriete:"nature",operateur:"egal" as const,valeur:"A"};
+    const composition={...carte,couches:[{...carte.couches[0]!,style,filtre}]};
+    const lecture=await lireDiagramme(zone,composition,{
+      ...ports(),couche:async id=>({...couche(id),indicateurs:[{id:"mesure",unite:"m"}]} as CoucheRecue),
+      codesFiltres:async()=>({codes:["zero","absent"]}),valeurs:async()=>({valeurs:[
+        {code:"zero",valeur:0,motifAbsence:null},{code:"absent",valeur:null,motifAbsence:"indisponible"},
+        {code:"autre",valeur:2,motifAbsence:null},
+      ]}),
+    });
+    expect(lecture.couleursIndicateur?.get("a")?.get("zero")).toBe("#111111");
+    expect(lecture.couleursIndicateur?.get("a")?.get("absent")).not.toBe("#111111");
+    expect(lecture.colorations?.get("a")?.entrees.map(e=>e.effectif)).toEqual([1,0,1]);
+  });
+});

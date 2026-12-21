@@ -9,6 +9,9 @@ import { chromium } from "playwright";
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sortie = resolve(process.env.OUT || "atelier-captures/geodata-source-modes");
 await mkdir(sortie, { recursive: true });
+// Même zone synthétique que la recette des calques GDE.
+const zoneEtude = { id: "t03", revision: 1, nature: "zone", nom: "T03", provenance: "dessin",
+  geometrie: { type: "Polygon", coordinates: [[[0, 0], [0, 0.01], [0.01, 0.01], [0, 0]]] } };
 const hote = `
   import { createRoot } from "react-dom/client";
   import { demarrerTraductionDom } from "./src/lib/i18n/dom";
@@ -35,7 +38,7 @@ const hote = `
     <main className="geodata-page" data-gd-onglet-actif="source">
       <div className="gd-corps">
         <div className="gd-carte" aria-hidden="true"></div>
-        <SourcePanel couches={[]} erreurCatalogue={null} territoire="Territoire témoin"
+        <SourcePanel zoneEtude={scenario.has("spatial") ? ${JSON.stringify(zoneEtude)} : null} couches={[]} erreurCatalogue={null} territoire="Territoire témoin"
           zone={{ pays: "MA", code: serie ? "001" : null, rang: serie ? 2 : null }}
           carteDisponible onEmprises={() => {}} onRechargerCatalogue={() => {}} onCentrer={() => {}} />
       </div>
@@ -45,7 +48,7 @@ const hote = `
 const bundle = await build({
   stdin: { contents: hote, loader: "tsx", resolveDir: web },
   outdir: sortie, bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic",
-  loader: { ".md": "text" }, define: { "process.env.NODE_ENV": '"production"' },
+  loader: { ".md": "text", ".svg": "dataurl" }, define: { "process.env.NODE_ENV": '"production"' },
 });
 const ressource = (suffixe) => bundle.outputFiles.find((f) => f.path.endsWith(suffixe)).text;
 
@@ -61,7 +64,7 @@ const metier = { statut: null, motif: "matrice_metier_non_disponible" };
 function edition(annee, serie) {
   const id = `c-${annee}`;
   const version = { id: `v-${annee}`, libelle: `Version ${annee}`, periode: annee, droits, etat: "publiee",
-    attribution: "Données fictives de recette", licence: "Licence de recette", source,
+    transformations: [], attribution: "Données fictives de recette", licence: "Licence de recette", source,
     synthetique: !serie || annee === "2019",
     qualification: !serie || annee === "2021"
       ? { etat: "provisoire", decision: "D-GD-54", motif: "Qualification de recette à confirmer." } : undefined };
@@ -102,7 +105,8 @@ function donneesMode(mode, choixDiagramme) {
   return { basique, editions, serie };
 }
 
-const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true });
+// Comme T03, vérifier le fond SVG du vrai dialogue sans charger de tuiles.
+const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true, args: ["--disable-webgl"] });
 const rapport = { chromium: navigateur.version(), captures: [] };
 const temoinsRetrait = ["apres-lecture", "reponse-tardive"];
 const retraitsEnChangeantDeMode = [
@@ -113,11 +117,15 @@ const retraitsEnChangeantDeMode = [
 ];
 const retraitsParLecture = ["nom", "code", "code-tardif", "zone"].map((refusLignes) => ({ refusLignes }));
 const cas = [
+  { lang: "fr", largeur: 1280, mode: "diagramme", incomplet: true },
+  { lang: "en", largeur: 390, mode: "diagramme", incomplet: true },
+  ...["fr", "en"].flatMap(lang => [1280, 390].map(largeur => ({ lang, largeur, mode: "diagramme", pyramide: true }))),
   ...["vide", "refuse", "404"].flatMap((refusFiche) => temoinsRetrait.flatMap((retrait) => [
     { lang: "fr", largeur: 1280, mode: "serie", refusFiche, retrait },
     { lang: "en", largeur: 390, mode: "serie", refusFiche, retrait },
   ])),
   { lang: "fr", largeur: 1280, mode: "serie", choixDiagramme: true },
+  { lang: "en", largeur: 390, mode: "serie", choixDiagramme: true },
   ...[...retraitsEnChangeantDeMode, ...retraitsParLecture].map((cas) => ({ lang: "fr", largeur: 1280, mode: "serie", ...cas, r3: true })),
   ...[404, 200].flatMap((refusTableau) => temoinsRetrait.map((retrait) => ({ lang: "fr", largeur: 1280, mode: "serie", retrait, refusTableau }))),
   ...temoinsRetrait.map((retrait) => ({ lang: "fr", largeur: 1280, mode: "serie", retrait })),
@@ -126,15 +134,33 @@ const cas = [
 ];
 const echecsScenarios = [];
 try {
-  for (const { lang, largeur, mode, retrait, refusTableau, quitterTableau, refusLignes, r3, choixDiagramme, refusFiche } of cas) {
+  for (const { lang, largeur, mode, retrait, refusTableau, quitterTableau, refusLignes, r3, choixDiagramme, refusFiche, pyramide, incomplet } of cas) {
     const mobile = largeur === 390;
     const context = await navigateur.newContext({ viewport: { width: largeur, height: mobile ? 844 : 900 },
       deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile, locale: lang === "en" ? "en-US" : "fr-FR", serviceWorkers: "block" });
     const page = await context.newPage();
     const erreurs = [];
+    const premiereLecture = Promise.withResolvers();
     const appels = [];
     page.on("pageerror", (erreur) => erreurs.push(erreur.message));
     const { basique, editions, serie } = donneesMode(mode, choixDiagramme);
+    if (incomplet) {
+      // La retenue reste autorisée. Seule la version du catalogue omet les tuiles.
+      const { couche, indicateur } = editions[0];
+      couche.version.droits = { ...droits };
+      delete couche.version.droits.tuiles;
+      couche.version.periode = indicateur.periode = null;
+      couche.version.attribution = "";
+    }
+    if (pyramide) {
+      // Même matrice incomplète que ModeDiagramme.test.ts.
+      const { couche, indicateur } = editions[0];
+      couche.version.droits = { ...droits, tuiles: "refuse" };
+      couche.indicateurs = Array.from({ length: 5 }, (_, k) => ["masculin", "feminin"].map(sexe => ({
+        ...indicateur, id: sexe + k, famille: "Âges", modalite: (k * 5) + "-" + (k * 5 + 4) + " ans",
+        sexe, unite: "personnes", denominateur: null,
+      }))).flat().filter(i => i.sexe === "masculin" || i.id === "feminin0");
+    }
     let echecCatalogue = false;
     let consultationRefusee = false;
     let versionRetiree = false;
@@ -173,6 +199,23 @@ try {
       }
       const chemin = url.pathname.slice(slashApi.length);
       appels.push(chemin + url.search);
+      if (choixDiagramme || incomplet) {
+        if (chemin === "diagrammes/fond") return route.fulfill({ json: {
+          zone: { id: zoneEtude.id, revision: zoneEtude.revision }, vue: [0, 0, 0.01, 0.01],
+          calques: [{ coucheId: "c-2024", versionId: "v-2024", etat: "dessine",
+            objets: [{ code: "001", geometrie: zoneEtude.geometrie }] }],
+        } });
+        if (chemin === "zones") return route.fulfill({ json: { zones: [zoneEtude] } });
+        if (chemin === "diagrammes") return route.fulfill({ json: { revisions: [] } });
+        if (chemin === "couches/c-2024") return route.fulfill({ json: editions.find(e => e.couche.id === "c-2024").couche });
+        if (chemin === "indicateurs/i-2023/valeurs") {
+          await premiereLecture.promise;
+          return route.fulfill({ json: { valeurs: [] } });
+        }
+        if (chemin === "indicateurs/i-2024/valeurs") return route.fulfill({ json: {
+          valeurs: [55, 0, 10, 20, 60].map((valeur, i) => ({ code: String(i + 1).padStart(3, "0"), valeur, motifAbsence: null })),
+        } });
+      }
       if (chemin === "source/retenues" && consultationRefusee) {
         const retenues = basique[chemin].retenues.map((r) => r.reference.versionId === "v-2021"
           ? { ...r, etat: "indisponible", motif: "consultation_refusee", droits: { ...droits, consultation: "refuse" } } : r);
@@ -231,6 +274,10 @@ try {
           tableRetardee = true;
           await liberationTable.promise;
         }
+        if (pyramide) {
+          const valeurs = Object.fromEntries(e.couche.indicateurs.map(i => [i.id, { valeur: 5, motifAbsence: null }]));
+          return route.fulfill({ json: { page: 1, taille: 25, lignes: [{ code: "A", nom: "Zone A", valeurs }], total: 1 } });
+        }
         const valeur = { 2018: 0, 2019: 0.001, 2021: null, 2023: 51, 2024: 55 }[e.couche.version.periode];
         const lignes = (serie ? [["001", valeur]] : [["A", 35], ["B", 0], ["C", null], ["D", 48]]).map(([code, v]) => ({
           code, nom: code === "A" ? "Unité" : `Zone ${code}`, niveau: "ADM2", proprietes: {}, geometrieReparee: false,
@@ -244,7 +291,7 @@ try {
     });
 
     try {
-      await page.goto(`${base}/geodata/source?mode=${mode}${refusLignes === "zone" ? "&tableau-zone" : ""}`);
+      await page.goto(`${base}/geodata/source?mode=${mode}${choixDiagramme || pyramide || incomplet ? "&spatial" : ""}${refusLignes === "zone" ? "&tableau-zone" : ""}`);
       await page.addStyleTag({ content: ressource(".css") });
       const lectureRetardee = retrait === "reponse-tardive" ? page.waitForRequest(estTable2024) : null;
       const relectureZone = refusLignes === "zone" ? page.waitForResponse((reponse) =>
@@ -306,11 +353,38 @@ try {
         const boutonDiagramme = panneau.locator('[data-gd-presentation-mode="diagramme"]');
         const diagramme = panneau.locator("[data-gd-source-diagramme]");
         const choix = diagramme.getByRole("combobox");
+        const lecture2023 = page.waitForRequest("**/indicateurs/i-2023/valeurs", { timeout: 5000 });
         await boutonDiagramme.click();
         await choix.waitFor();
+        await lecture2023;
         assert.match(await choix.locator("option:checked").textContent(), /Version 2023/);
         const choix2024 = await choix.selectOption({ label: "Part des ménages raccordés (Version 2024)" });
         await diagramme.locator("svg title").filter({ hasText: /55/ }).waitFor({ state: "attached" });
+
+        const entree = diagramme.locator("[data-gd-diagramme]");
+        await entree.waitFor({ timeout: 5000 });
+        assert.equal(await diagramme.locator('button[aria-haspopup="dialog"]').count(), 1);
+        assert.equal(await diagramme.locator('[data-gd-graphique="barres-horizontales"]').count(), 1);
+        assert.equal(await diagramme.locator("svg[role=img]").count(), 1);
+        const tardive = page.waitForResponse("**/indicateurs/i-2023/valeurs");
+        premiereLecture.resolve();
+        await (await tardive).finished();
+        await entree.click();
+        const editeur = page.locator("dialog.gd-diagramme");
+        await editeur.locator('[data-gd-reglage="carte"]').waitFor({ timeout: 5000 });
+        assert.equal(await editeur.locator('[data-gd-reglage="carte"]').count(), 1);
+        await editeur.locator('option[value="i-2024"]:checked').waitFor({ state: "attached", timeout: 5000 });
+        assert.equal(await editeur.locator('option[value="i-2024"]:checked').count(), 1);
+        assert.ok(appels.includes("zones") && appels.includes("couches/c-2024"));
+        assert.ok(appels.filter(p => p === "indicateurs/i-2024/valeurs").length >= 2);
+        await editeur.locator('svg[data-gd-fond="svg"] g[data-gd-calque="c-2024"] path').first().waitFor({ timeout: 5000 });
+        const fonds = appels.filter(p => p.startsWith("diagrammes/fond?"));
+        assert.equal(fonds.length, 1);
+        assert.deepEqual(Object.fromEntries(new URLSearchParams(fonds[0].split("?")[1])),
+          { zone: zoneEtude.id, revision: String(zoneEtude.revision), couches: "c-2024:v-2024" });
+        await page.keyboard.press("Escape");
+        await editeur.waitFor({ state: "detached", timeout: 5000 });
+        await page.waitForFunction(() => document.activeElement?.matches("[data-gd-source-spatial] [data-gd-diagramme]"), null, { timeout: 3000 });
 
         await bouton.click();
         await panneau.locator('[data-gd-source-serie-version="v-2024"]').getByText("55", { exact: true }).waitFor();
@@ -323,7 +397,7 @@ try {
         assert.equal(navigations, 1);
         assert.deepEqual(erreurs, []);
         rapport.choixDiagramme = "Version 2024 et valeur 55 retrouvées dans Diagramme après Série, à territoire et retenues identiques.";
-        console.log("OK Source choix du Diagramme après Série");
+        console.log("OK Source choix du Diagramme après Série et accès GDE", lang, largeur);
         continue;
       }
       if (r3) {
@@ -500,6 +574,43 @@ try {
       assert.equal(await bouton.getAttribute("aria-pressed"), "true");
       const bloc = panneau.locator(`[data-gd-source-${mode}]`);
       await bloc.waitFor();
+      if (incomplet) {
+        const spatial = bloc.locator("[data-gd-source-spatial]");
+        const absent = lang === "fr" ? "Non évaluée" : "Not evaluated";
+        const motif = lang === "fr" ? "Droit d’accès aux tuiles non établi." : "Tile access is unconfirmed.";
+        const provenance = bloc.locator("dl dd");
+        await spatial.getByRole("button").evaluate(b => b.click());
+        assert.deepEqual({
+          entrees: await spatial.locator("[data-gd-diagramme]").count(),
+          periode: await provenance.nth(2).textContent(),
+          attribution: await provenance.last().textContent(),
+          indisponible: await spatial.getByRole("button").isDisabled(),
+          motif: await spatial.getByRole("status").textContent(),
+          dialogues: await page.locator("dialog.gd-diagramme").count(),
+          lectures: appels.filter(p => /^(zones|indicateurs|diagrammes)/.test(p)),
+        }, { entrees: 0, periode: absent, attribution: absent, indisponible: true, motif, dialogues: 0, lectures: [] });
+        assert.equal(await bloc.locator("tbody td").nth(1).textContent(), "0");
+        assert.deepEqual(erreurs, []);
+        console.log("OK Source provenance et droit tuiles absents", lang, largeur);
+        continue;
+      }
+      if (pyramide) {
+        const absent = lang === "en" ? "Not evaluated" : "Non évaluée";
+        const graphique = bloc.locator('[data-gd-graphique="pyramide"]');
+        await graphique.waitFor({ timeout: 5000 });
+        assert.deepEqual(await graphique.locator(".gd-txt-nd").allTextContents(), Array(4).fill(absent));
+        assert.equal(await bloc.locator("td").filter({ hasText: absent }).count(), 4);
+        assert.equal(await bloc.locator("[data-gd-source-spatial] button:disabled").count(), 1);
+        assert.match(await bloc.locator("[data-gd-source-spatial]").innerText(), /tuiles est refusé|tiles is denied/);
+        assert.equal(await graphique.locator("svg").evaluate(svg => [...svg.querySelectorAll(".gd-txt-nd")].every(t => {
+          const boite = t.getBoundingClientRect(), cadre = svg.getBoundingClientRect();
+          return boite.left >= cadre.left - 1 && boite.right <= cadre.right + 1;
+        })), true);
+        assert.ok(!appels.some(p => /^(zones|indicateurs|diagrammes)/.test(p)));
+        assert.deepEqual(erreurs, []);
+        console.log("OK Source pyramide", lang, largeur);
+        continue;
+      }
       const profil = panneau.locator('[data-gd-presentation-mode="profil"]');
       assert.equal(await profil.isDisabled(), true);
       const profilMotif = mobile ? panneau.locator(".gd-source-presentation-motifs") : profil;
@@ -527,7 +638,13 @@ try {
       } else {
         await bloc.getByText(lang === "en" ? "Denominator" : "Dénominateur", { exact: true }).waitFor();
         assert.equal(await bloc.locator("[data-gd-graphique='barres-horizontales']").count(), 1);
+        assert.equal(await bloc.locator("[data-gd-source-spatial] button:disabled").count(), 1);
+        assert.equal(await bloc.locator("[data-gd-diagramme]").count(), 0);
+        assert.deepEqual(await bloc.locator("tbody td").allTextContents(), ["35", "0", lang === "en" ? "Not evaluated" : "Non évaluée", "48"]);
         assert.equal(await bloc.locator(".gd-txt-nd").count(), 1);
+        assert.equal(await bloc.locator(".gd-txt-nd").textContent(), lang === "en" ? "Not evaluated" : "Non évaluée");
+        assert.equal(await bloc.locator("td span[title]").getAttribute("title"),
+          lang === "en" ? "Value not published by the producer" : "Valeur non publiée par le producteur");
         await bloc.getByText(lang === "en" ? "Features shown 4 of 26" : "Objets affichés 4 sur 26", { exact: true }).waitFor();
         assert.equal(await bloc.locator("svg .gd-txt-libelle").first().textContent(), "Unité");
         assert.match(await bloc.locator("svg rect title").first().textContent(), /^Unité /);

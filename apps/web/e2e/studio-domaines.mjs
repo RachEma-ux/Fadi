@@ -280,10 +280,19 @@ try {
   check("NAV-007 : changer de domaine ne demande rien et garde le brouillon", dialogues.length === 0
     && (await enAttente()) === "1" && (await page.locator("[data-studio-etat]").textContent()) === "Brouillon non enregistré", dialogues.join(" | "));
   // Ctrl + clic : l'adresse du domaine s'ouvre ailleurs ; la variante n'est ni quittée ni gardée.
-  // Sous charge, l'ouverture d'un onglet par le navigateur peut dépasser 10 s : l'attente passe à 30 s.
-  const ailleurs = context.waitForEvent("page", { timeout: 30000 }).catch(() => null);
-  await nav.getByRole("link", { name: "BIM et coordination", exact: true }).click({ modifiers: ["Control"] });
-  const onglet = await ailleurs;
+  // Sous charge, Chromium sans tête ignore parfois le premier Ctrl + clic (aucun onglet en 30 s, CI du 21.12 sur #852 et
+  // #853) : un second Ctrl + clic est tenté une seule fois, et la reprise est écrite au journal (E-16). Le contrôle reste
+  // le même : un onglet s'ouvre, la page courante ne bouge pas, aucune garde. L'attente de l'onglet est armée avant chaque clic.
+  const lienBim = nav.getByRole("link", { name: "BIM et coordination", exact: true });
+  const hrefBim = await lienBim.getAttribute("href");
+  check("I-6 : le lien du domaine porte l'adresse du domaine dans la même variante", hrefBim === `${chemin}?domaine=bim`, hrefBim);
+  let onglet = null;
+  for (let essai = 1; essai <= 2 && !onglet; essai++) {
+    const ailleurs = context.waitForEvent("page", { timeout: 15000 }).catch(() => null);
+    await lienBim.click({ modifiers: ["Control"] });
+    onglet = await ailleurs;
+    if (!onglet && essai === 1) console.log("I-6 : aucun onglet après le premier Ctrl + clic, second essai");
+  }
   check("I-6 : Ctrl + clic sur un domaine ouvre son adresse ailleurs, sans garde ni changement ici", !!onglet && dialogues.length === 0 && page.url() === `${base}?domaine=visualisation`
     && (await enAttente()) === "1", `${onglet?.url() ?? "aucun onglet"} ${page.url()}`);
   if (onglet) { await onglet.waitForURL(/domaine=bim/).catch(() => {}); check("I-6 : l'onglet ouvert porte l'adresse du domaine", onglet.url() === `${base}?domaine=bim`, onglet.url()); await onglet.close(); }

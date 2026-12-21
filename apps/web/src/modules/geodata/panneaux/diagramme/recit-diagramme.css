@@ -1,0 +1,19 @@
+.gd-recit{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;border-block:1px solid var(--gd-ligne);padding-block:14px;margin-top:12px}
+.gd-recit>div{min-width:0}
+.gd-recit input[type=range]{width:100%;height:44px;accent-color:var(--gd-accent);margin:0;padding:0;box-sizing:border-box}
+.gd-recit output,.gd-instant strong{margin-left:auto;color:var(--gd-accent);font-variant-numeric:tabular-nums}
+.gd-instant{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding-block:10px;border-top:1px solid var(--gd-ligne)}
+.gd-recit .gd-diagramme-actions{gap:4px;margin:0}
+.gd-recit .gd-diagramme-actions button{padding-inline:7px}
+.gd-diagramme .gd-recit [data-gd-lecture]{background:var(--gd-accent);color:white}
+.gd-recit [data-gd-lecture] img{filter:brightness(0) invert(1)}
+.gd-chapitres{display:grid;gap:6px;max-height:240px;overflow:auto}
+.gd-diagramme .geodata-page .gd-chapitres button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;min-width:0}
+.gd-diagramme .geodata-page .gd-chapitres button[aria-pressed=true]{color:var(--gd-encre);background:color-mix(in srgb,var(--gd-accent) 10%,white);border-color:var(--gd-accent)}
+@media(max-width:1050px){
+  .gd-recit{grid-template-columns:minmax(0,1fr)}
+  .gd-chapitres{grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr))}
+  .gd-chapitres button{flex-wrap:wrap;gap:2px}
+}
+
+.gd-diagramme .gd-chapitres small{color:inherit}
