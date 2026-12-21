@@ -1,0 +1,63 @@
+# GDE-L05 · Exports SVG multicouche, PDF et DXF sous verdict serveur
+
+Base : `-jhk8tw-gde-l01` `4b94e4c7` (L01, L02, L03 et fragments L06). Plan et maquette approuvés par le coordinateur (#847).
+L04 (gabarits) n'est pas sur la base : L05 exporte le diagramme G17 + L03 tel qu'il est enregistré. Les gabarits L04
+passeront ensuite par le même plan composé pur.
+
+## Ce qui est livré
+
+- **Modèle pur** `packages/geodata-model/src/export-diagramme.ts` : `projectionDiagramme` (même cadrage Mercator que
+  `diagrammeZone`), `composerPlanDiagramme` (groupes par calque dans l'ordre de la composition, puis traces de la zone ;
+  cartouche : échelle, légende, attributions, mention du fond), encodeurs `svgDiagramme`, `pdfDiagramme`, `dxfDiagramme`
+  et `encoderExportDiagramme`. Tous déterministes, sans image matricielle.
+- **Migration 0078** `geodata_exports_diagramme` : une ligne par verdict (autorisé ou refusé, motifs, attributions,
+  empreinte SHA-256, échéance à 30 jours). Aucun fichier stocké : la remise régénère et compare l'empreinte.
+- **API** `apps/api/src/routes/geodata/exports-diagramme.ts`
+  - `POST /geodata/api/diagrammes/:id/:revision/exports` `{ format, calque? }` : révision relue par `charger` (même chemin
+    que la réouverture) ; révision périmée = 409 `indisponible` avec actualisation volontaire ; calque non visible = 400.
+    Par calque visible : calque matriciel refusé, droit `export` exigé (`verifierUsage`). Un seul refus bloque tout
+    l'export, avec un motif par calque. Plus de 5 000 objets dans le cadre : refus motivé.
+  - `GET /geodata/api/diagrammes/exports/:exportId/fichier` : demandeur seul (404 sinon), 410 après l'échéance, droits relus
+    (403 `droit_retire`), empreinte différente = 409 `relancer`. Chaque issue est journalisée.
+  - Extractions minimales : `charger`, `Refus`, `Portee` exportés de `diagrammes.ts` ; `categoriesDeCouche` extrait de
+    `consultation.ts` (la route `/couches/:id/categories` l'appelle).
+- **Interface** : bouton **Exporter** (`file-export`, Alt+N) dans la barre d'actions du diagramme, actif seulement sur une
+  révision enregistrée et non modifiée (sinon « Enregistrez le diagramme avant de l'exporter. »). Le panneau
+  `ExportDiagramme.tsx` prend la place de la colonne Couches : format (`file-type-svg`, `file-type-pdf`, `file-vector`),
+  portée (`stack-front` tout le diagramme, `square-rounded` un calque seul), verdict serveur, téléchargement.
+- **Raccourci** : commande `exporter-diagramme` dans la table unique `raccourcis.ts`, Alt+N, active seulement lorsque le
+  diagramme est ouvert, hors saisie ; listée dans l'aide « ? ». Y reste en réserve. Aucune porte : GeoData n'a pas de menu
+  par familles.
+- **Anglais** : 34 entrées dans `apps/web/src/lib/i18n/en.json` (interface et messages du serveur).
+
+## Décisions
+
+- **Fond cartographique exclu** : les tuiles ne sont pas vectorielles. Le fichier le déclare (« Fond non inclus · Basemap
+  not included ») dans le cartouche et les métadonnées ; l'export n'est pas refusé pour autant.
+- **Calque matriciel visible** : refus motivé (le masquer crée une nouvelle révision), jamais d'omission silencieuse.
+- **Encodeur PDF propre** : le plan prévoyait de réemployer `pdfPage` d'`atelier-model`. Ce n'est pas possible :
+  `geodata-model` est un module pur dont `manifest.json` n'autorise que `zod` (ADR-GEODATA-02, contrôle
+  `check-module-deps`), et l'encodage doit rester dans le modèle pour que la remise régénère le même fichier côté serveur.
+  L'encodeur est minimal (PDF 1.4, RVB, transparences ExtGState, découpe au cadre, Helvetica WinAnsi), déterministe et
+  relu par les tests (table xref, longueurs de flux). Accepté par le coordinateur.
+- **DXF** : R12 en mètres (échelle locale approximative, `barreMetres / 50` par unité de dessin), un calque DXF par calque
+  du diagramme (`CALQUE_<ID>`), plus `ZONE_*`, `CADRE`, `LEGENDE`, `ATTRIBUTION` ; caractères non ASCII en `\U+XXXX`.
+- Rien n'est inventé : une valeur thématique absente garde la couleur neutre et l'entrée « Valeur absente » (jamais zéro) ; une catégorie sans rang est « Catégorie non évaluée » ; au-delà de 12 catégories présentes, le reste est compté dans la légende (« Autres catégories : n »).
+
+## Contrôles
+
+- Modèle : `export-diagramme.test.ts` (10 tests : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
+  aucune image, PDF xref et flux, DXF par paires, égalité de projection avec `diagrammeZone`, emprise de vue).
+- Web : `raccourcis.test.ts` (Alt+N seulement diagramme ouvert, 23 lettres Alt uniques), tests GeoData et i18n.
+- **T04** `apps/api/src/routes/geodata/geodata-gde-exports-postgis.mjs` (base jetable, garde `FADI_RECETTE_JETABLE`) :
+  format inconnu, calque non visible, révision d'autrui, SVG autorisé et relu, remise identique, autre compte 404, calque
+  seul, PDF, DXF, droit retiré (403 à la remise, refus motivé à la demande), zone révisée (409 indisponible).
+- **T07** `apps/web/e2e/geodata-gde-exports.mjs` (CI, shard `complements`) : hôte Études, serveur simulé qui rend les
+  fichiers du vrai module pur ; aide « ? », Alt+N, verdict autorisé, SVG relu par DOMParser, PDF, DXF, calque seul, droit
+  retiré à la remise, refus par calque, révision périmée, brouillon modifié ; captures FR 1 280 et EN 390 (`OUT`).
+
+Rejouer depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs`.
+
+**Non joués par l'auteur** : T04 (aucun PostgreSQL sur le poste) et T07 (Chromium ne démarre pas sur le poste). Le module
+pur de la recette et la transformation de l'hôte ont été vérifiés hors navigateur. Les deux restent à attester par
+l'intégration.
