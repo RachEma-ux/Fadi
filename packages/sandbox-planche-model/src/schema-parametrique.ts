@@ -68,15 +68,32 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
     }
   }
   const ordre:NoeudSchema[]=[], etats=new Map<string,1|2>(), types=new Map<string,TypeSchema>();
-  // CG v1.0, CG-1.4 et D5 : un angle déclaré en degrés garde cette unité à travers addition, soustraction, produit,
-  // division par un nombre sans unité et série ; un quotient de deux angles en degrés est un rapport sans unité.
-  // sinus et cosinus lisent des radians et n'acceptent un tel angle qu'après le nœud « radians ». Les nœuds de lecture
-  // et les appels natifs ne portent aucune unité : seuls les paramètres déclarés en degrés en introduisent une.
-  const degres=new Set<string>();
-  const enDegres=(n:NoeudSchema):boolean=>n.type==="parametre"?controles[n.id]?.unite==="degres"
-    :n.type==="calcul"?n.operation!=="sinus"&&n.operation!=="cosinus"&&n.operation!=="radians"
-      &&!(n.operation==="division"&&degres.has(n.a)&&n.b!==undefined&&degres.has(n.b))&&refsSchema(n).some(r=>degres.has(r))
-    :n.type==="serie"?degres.has(n.debut)||degres.has(n.pas):false;
+  // CG v1.0, CG-1.4 et D5 : chaque nœud porte une dimension [exposant des degrés, exposant des mètres], tirée des seuls
+  // paramètres déclarés (« degres », « m ») ; les nœuds de lecture, les appels natifs et les paramètres sans unité
+  // déclarée sont sans dimension. Produit et division additionnent et soustraient les exposants (un quotient de deux
+  // angles en degrés est un rapport sans unité, un produit de deux angles n'est plus un angle) ; addition, soustraction
+  // et série gardent la dimension de leurs opérandes et refusent deux dimensions différentes. « radians » n'accepte
+  // qu'un angle en degrés et rend un nombre sans dimension ; sinus et cosinus n'acceptent qu'un nombre sans dimension.
+  type Dimension=readonly [number,number];
+  const SANS:Dimension=[0,0], DEGRES:Dimension=[1,0];
+  const dims=new Map<string,Dimension>();
+  const dim=(id:string):Dimension=>dims.get(id)??SANS;
+  const egale=(a:Dimension,b:Dimension)=>a[0]===b[0]&&a[1]===b[1];
+  const sansDim=(d:Dimension)=>egale(d,SANS);
+  const fusion=(a:Dimension,b:Dimension):Dimension|null=>sansDim(a)?b:sansDim(b)||egale(a,b)?a:null;
+  const dimension=(n:NoeudSchema):Dimension|null=>{
+    if(n.type==="parametre"){const u=controles[n.id]?.unite;return u==="degres"?DEGRES:u==="m"?[0,1]:SANS;}
+    if(n.type==="serie")return fusion(dim(n.debut),dim(n.pas));
+    if(n.type!=="calcul")return SANS;
+    const a=dim(n.a), b=n.b===undefined?SANS:dim(n.b);
+    switch(n.operation){
+      case "radians":return egale(a,DEGRES)?SANS:null;
+      case "sinus":case "cosinus":return sansDim(a)?SANS:null;
+      case "produit":return [a[0]+b[0],a[1]+b[1]];
+      case "division":return [a[0]-b[0],a[1]-b[1]];
+      default:return fusion(a,b);
+    }
+  };
   function trier(n:NoeudSchema):ErreurSchema|null{
     if(etats.get(n.id)===2)return null;
     if(etats.get(n.id)===1)return erreur("cycle",n.id);
@@ -98,8 +115,9 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
       default:type=typeSchemaNatif(n,types);
     }
     if(type===null)return erreur("type",n.id);
-    if(n.type==="calcul"&&(n.operation==="sinus"||n.operation==="cosinus")&&degres.has(n.a))return erreur("unite",n.id);
-    if(enDegres(n))degres.add(n.id);
+    const d=dimension(n);
+    if(d===null)return erreur("unite",n.id);
+    if(!sansDim(d))dims.set(n.id,d);
     types.set(n.id,type);
     etats.set(n.id,2);ordre.push(n);return null;
   }

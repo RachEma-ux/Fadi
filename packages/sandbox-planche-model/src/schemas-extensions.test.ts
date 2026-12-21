@@ -45,7 +45,7 @@ function plancheEssai(depart: Modele, o: { dans?: Id } = {}) {
   };
   return { acces, pas, modele: () => m, changer: (x: Modele) => { m = x; } };
 }
-const FICHE = { id: "essai-schemas", permissions: ["modele.lire", "modele.modifier", "donnees"] as const };
+const FICHE = { id: "essai-schemas", version: "1.2.0", permissions: ["modele.lire", "modele.modifier", "donnees"] as const };
 
 /** Exécution complète, comme l'hôte : préparation, script (dans le fil), pose, fin de commande. */
 function appeler(p: ReturnType<typeof plancheEssai>, donnees: unknown, o: { fiche?: { id: string; permissions: readonly string[] }; avant?: () => void; motif?: MotifRefusSchema; reussi?: boolean } = {}) {
@@ -91,7 +91,7 @@ describe("A14.3 · CG §12 (4) pose en une opération", () => {
   it("le schéma est posé en un seul pas, au nom de la commande ; la relance remplace son groupe", () => {
     const p = plancheEssai(avecSchemas());
     const r = appeler(p, { id: "poteaux" });
-    expect(r).toMatchObject({ ok: true, resultat: { schema: { id: "poteaux", version: "schema-v1" }, parametres: { Hauteur: 3 } } });
+    expect(r).toMatchObject({ ok: true, resultat: { schema: { id: "poteaux", version: "schema-v1", paquet: "essai-schemas@1.2.0" }, parametres: { Hauteur: 3 } } });
     const groupe = (r as { resultat: { groupe: string; crees: string[] } }).resultat;
     expect(groupe.crees).toEqual([groupe.groupe]);
     expect(p.pas).toEqual(["Variante de poteaux"]);

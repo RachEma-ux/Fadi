@@ -49,6 +49,14 @@ async function jouer(suffixe, complet) {
     await choisir([f.face]);
     await commande("i");
     await boite("graine").fill("témoin stable");
+    // Aucun réglage pré-rempli (revue F2 #877) : sans saisie, l'aperçu est refusé ; la transformation neutre est un choix explicite.
+    await boite("source").selectOption(f.definition);
+    await champ("quantite").fill("4");
+    await boite("apercu").click();
+    assert.match(await p.getByRole("alert").textContent(),/./);
+    assert.equal(await champ("e0").inputValue(),"");
+    await boite("neutre").click();
+    assert.equal(await champ("e0").inputValue(),"1");
     await boite("source").selectOption(f.definition);
     await champ("quantite").fill("4"); await champ("r0").fill("-25"); await champ("r1").fill("25");
     if(complet) {
@@ -79,6 +87,7 @@ async function jouer(suffixe, complet) {
       await choisir(poses.map((o)=>o.id));
       await commande("v");
       await boite("graine").fill("autre graine");
+      await boite("neutre").click();
       await champ("dx").fill("1"); await champ("retirer").fill("25");
       await boite("apercu").click();
       assert.match(await boite("resultat").textContent(),/3 objets .*1 à retirer/);

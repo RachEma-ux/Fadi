@@ -20,6 +20,8 @@ const erreurs = {
   triangles: "planche.varier.err.plafond", coordonnees: "planche.varier.err.faces", quantite: "planche.varier.err.reglages",
   quotas: "planche.varier.err.quotas",
 } as const;
+/** Transformation neutre : choisie explicitement (bouton), jamais pré-remplie (revue F2 #877). Seuls les champs vides la reçoivent. */
+const NEUTRE: Partial<Record<Chiffre, string>> = { ecart: "0", r0: "0", r1: "0", e0: "1", e1: "1", dx: "0", dy: "0", dz: "0", retirer: "0", proportion: "0" };
 const nombre = (s: string) => /^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(s.trim()) ? Number(s.trim().replace(",", ".")) : NaN;
 
 /** Le même panneau dynamique héberge hasard, dispersion et la rubrique de variation déterministe. */
@@ -40,7 +42,7 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
   const [normale, setNormale] = useState(false);
   const [matieres, setMatieres] = useState<readonly string[]>([]);
   const [definition, setDefinition] = useState("");
-  const [champs, setChamps] = useState<Record<Chiffre, string>>({ quantite: "", ecart: "0", r0: "0", r1: "0", e0: "1", e1: "1", dx: "0", dy: "0", dz: "0", h0: "", h1: "", retirer: "0", proportion: "0" });
+  const [champs, setChamps] = useState<Record<Chiffre, string>>({ quantite: "", ecart: "", r0: "", r1: "", e0: "", e1: "", dx: "", dy: "", dz: "", h0: "", h1: "", retirer: "", proportion: "" });
   const [apercu, setApercu] = useState<Apercu | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const c = contexte(modele, dans);
@@ -62,6 +64,10 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
     setMessage(null);
     const champ = (k: Chiffre) => nombre(champs[k]);
     if (!graine.trim()) { setMessage(t("planche.varier.err.reglages")); return; }
+    // Chaque réglage lu doit avoir été saisi (ou reçu par « Transformation neutre ») : aucune valeur supposée.
+    const requis: readonly Chiffre[] = mode === "disperser" ? ["quantite", "ecart", "r0", "r1", "e0", "e1"]
+      : enFaces ? ["h0", "h1"] : ["dx", "dy", "dz", "retirer", "r0", "r1", "e0", "e1", ...(definition ? ["proportion" as const] : [])];
+    if (requis.some((k) => !champs[k].trim())) { setMessage(t("planche.varier.err.reglages")); return; }
     const retenir = (apres: Modele, marques: readonly MarqueVariation[], resume: string, selection: readonly string[]) => setApercu({ avant: modele, apres, marques, idsAvant: [...ids], contexteAvant: cleContexte, resume, selection, cle });
     if ((mode === "disperser" || enFaces) && !peutVarierDansVariante(modele, ids, mode, dans)) return setMessage(t("planche.varier.err.variante"));
     try {
@@ -126,6 +132,7 @@ function PanneauVariationHistorique({ mode, modele, dans, ids, cleContexte, lect
       {definition && champ("proportion")}
     </>}
     {!enFaces && (["r0","r1","e0","e1"] as const).map(champ)}
+    {!enFaces && <button type="button" data-varier-neutre onClick={() => setChamps(Object.fromEntries(Object.entries(champs).map(([k, v]) => [k, v.trim() ? v : NEUTRE[k as Chiffre] ?? v])) as Record<Chiffre, string>)}>{t("planche.varier.neutre")}</button>}
     <p>{t("planche.varier.aide")}</p>
     <button type="button" data-varier-apercu disabled={lecture} onClick={apercevoir}>{t("planche.varier.apercu")}</button>
     {courant && <output data-varier-resultat>{courant.resume}</output>}

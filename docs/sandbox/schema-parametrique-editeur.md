@@ -27,14 +27,21 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   en une opération d'historique. Quand le groupe existe, son identité et
   son placement sont conservés. Les groupes partagés ou verrouillés ne
   sont pas remplacés. L'édition d'un schéma est réservée au contexte racine.
-- Unité des angles (contrats géométriques CG v1.0, décision D5) : `sin` et `cos`
-  lisent des radians. Un paramètre déclaré en degrés garde son unité à travers
-  `+`, `-`, `*`, `/` par un nombre sans unité et les séries ; le quotient de
-  deux angles en degrés est un rapport sans unité. Un angle en degrés n'atteint
-  `sin` ou `cos` qu'après le nœud de conversion `rad`, sinon le schéma est
-  refusé (`unite`). Un paramètre sans unité déclarée est lu tel quel, comme
-  avant. Les nœuds de lecture et les appels natifs ne portent aucune unité :
-  seuls les paramètres déclarés en degrés en introduisent une.
+- Unités (contrats géométriques CG v1.0, décision D5) : chaque nœud porte une
+  dimension (exposant des degrés, exposant des mètres) tirée des seuls
+  paramètres déclarés `degres` ou `m`. `*` et `/` additionnent et soustraient
+  les exposants : le quotient de deux angles en degrés est un rapport sans
+  unité, un produit de deux angles n'est plus un angle (`(a × a) / a` reste en
+  degrés). `+`, `-` et les séries gardent la dimension de leurs opérandes et
+  refusent deux dimensions différentes (un angle plus une longueur). `rad`
+  n'accepte qu'un angle en degrés et rend un nombre sans dimension ; `sin` et
+  `cos` n'acceptent qu'un nombre sans dimension (ni degrés, ni mètres). Tout
+  écart refuse le schéma (`unite`). Un paramètre sans unité déclarée est lu tel
+  quel, comme avant. Les nœuds de lecture et les appels natifs ne portent
+  aucune unité.
+- Trace d'exécution : `schemas.executer` rend la version du schéma
+  (`schema-v1` ou `schema-v2`) et celle du paquet appelant (`paquet`,
+  `identifiant@version`), sans changer le format du schéma.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 

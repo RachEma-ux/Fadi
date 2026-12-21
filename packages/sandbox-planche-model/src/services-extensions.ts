@@ -576,7 +576,7 @@ function aireContour(exterieur: readonly (readonly [number, number, number])[], 
   return Math.max(0, aire(exterieur) - trous.reduce((s, t) => s + aire(t), 0));
 }
 
-export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions" | "id">, acces: AccesPlanche): ServicesExtension {
+export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions" | "id"> & Partial<Pick<FicheExtension, "version">>, acces: AccesPlanche): ServicesExtension {
   let operation: Operation | null = null;
   let appel: string | null = null;
   let optionsAppel: OptionsAppel = {};
@@ -1393,7 +1393,9 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
       if (!r.ok) return refus("schema_refuse", r.motif);
       const op = operation ?? ouvrir(appel ?? "extension", true);
       op.travail.appliquer({ modele: r.modele, rapport: r.rapport });
-      return rendu({ groupe: r.groupe, schema: { id: p.schema.id, version: `schema-v${p.schema.version}` }, parametres: p.parametres, crees: r.rapport.crees });
+      // D3 (revue F2 #877) : la trace associe la version du schéma à celle du paquet appelant, sans changer le format du schéma.
+      const paquet = fiche.version === undefined ? fiche.id : `${fiche.id}@${fiche.version}`;
+      return rendu({ groupe: r.groupe, schema: { id: p.schema.id, version: `schema-v${p.schema.version}`, paquet }, parametres: p.parametres, crees: r.rapport.crees });
     },
   };
 }

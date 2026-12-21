@@ -53,6 +53,30 @@ describe("CG v1.0 · D5 · unité des angles dans les schémas",()=>{
     if(!c.ok)throw new Error("schéma refusé");
     expect(Math.abs(zMax(c.code)-1)).toBeLessThan(TOL);
   });
+  it("un produit de deux angles n'est plus un angle : (a × a) / a reste en degrés, sin le refuse (revue F2 #877, P1)",()=>{
+    const extra=[{id:"carre",type:"calcul" as const,operation:"produit" as const,a:"angle",b:"angle"},
+      {id:"q",type:"calcul" as const,operation:"division" as const,a:"carre",b:"angle"}];
+    expect(validerSchema(hauteurBoite("q",extra))).toEqual({ok:false,raison:"unite",noeud:"s"});
+    const carreRad=[{id:"carre",type:"calcul" as const,operation:"produit" as const,a:"angle",b:"angle"},
+      {id:"rad",type:"calcul" as const,operation:"radians" as const,a:"carre"}];
+    expect(validerSchema(hauteurBoite("rad",carreRad))).toEqual({ok:false,raison:"unite",noeud:"rad"});
+    const conv=[{id:"carre",type:"calcul" as const,operation:"produit" as const,a:"angle",b:"angle"},
+      {id:"q",type:"calcul" as const,operation:"division" as const,a:"carre",b:"angle"},
+      {id:"rad",type:"calcul" as const,operation:"radians" as const,a:"q"}];
+    const c=compilerSchema(hauteurBoite("rad",conv));
+    expect(c.ok).toBe(true);
+    if(!c.ok)throw new Error("schéma refusé");
+    expect(Math.abs(zMax(c.code)-1)).toBeLessThan(TOL);
+  });
+  it("refuse une longueur dans sinus, une double conversion en radians et l'addition d'un angle et d'une longueur (P2)",()=>{
+    const metres={...hauteurBoite("angle"),controles:{angle:{min:0,max:180,unite:"m" as const}}};
+    expect(validerSchema(metres)).toEqual({ok:false,raison:"unite",noeud:"s"});
+    const double=[{id:"r1",type:"calcul" as const,operation:"radians" as const,a:"angle"},{id:"r2",type:"calcul" as const,operation:"radians" as const,a:"r1"}];
+    expect(validerSchema(hauteurBoite("r2",double))).toEqual({ok:false,raison:"unite",noeud:"r2"});
+    const melange=[p("l",2),{id:"x",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"l"},{id:"rad",type:"calcul" as const,operation:"radians" as const,a:"x"}];
+    const s={...hauteurBoite("rad",melange),controles:{angle:{min:0,max:180,unite:"degres" as const},l:{min:0,max:10,unite:"m" as const}}};
+    expect(validerSchema(s)).toEqual({ok:false,raison:"unite",noeud:"x"});
+  });
   it("un angle sans unité déclarée reste lu en radians, comme les schémas existants",()=>{
     const s={...hauteurBoite("angle"),controles:{angle:{min:0,max:180,unite:"sans" as const}}};
     expect(validerSchema(s).ok).toBe(true);
