@@ -1,0 +1,366 @@
+import { describe, expect, it } from "vitest";
+import { REGLAGES_DEFAUT } from "./annotations.js";
+import { guidIfc } from "./echanges-ifc.js";
+import { ajouterRectangle, grouper, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, type Modele } from "./geometrie-libre.js";
+import { lireStep, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
+import { creerLocal } from "./locaux.js";
+import { ajouterNiveau } from "./niveaux.js";
+import { qualifierNiveauxIfc } from "./qualification-niveaux-ifc.js";
+import { v3 } from "./vecteur.js";
+
+type Entree = Parameters<typeof qualifierNiveauxIfc>[0];
+type Preuve = Entree["preuves"][number];
+
+function exporter(modele: Modele, schema: SchemaIfc, reference = 0) {
+  return exporterIfcStructure(modele, { schema, nom: "Témoin synthétique", maintenant: new Date(0), georef: true, reference });
+}
+
+function declarerRepere(modele: Modele) {
+  return modifierAnnotations(modele, a => {
+    a.reglages = { ...REGLAGES_DEFAUT, pointDeBase: { e: 2600120, n: 1199870, systeme: "EPSG:2056", systemeVertical: "LN02", rotation: 30 } };
+  }).modele;
+}
+
+/** Niveaux synthétiques sans données P.118. Toutes les variantes STEP restent en mémoire. */
+function temoin(schema: SchemaIfc = "IFC4") {
+  const base = declarerRepere(modeleVide());
+  const rez = ajouterNiveau(base, { nom: "Rez", altitude: 0, hauteur: 3 });
+  if (!rez.ok) throw new Error(rez.erreur);
+  const haut = ajouterNiveau(rez.modele, { nom: "Haut", altitude: 3, hauteur: 3 });
+  if (!haut.ok) throw new Error(haut.erreur);
+  const preuves: Preuve[] = [rez, haut].map(({ id }, i) => ({
+    sourceId: "source-" + i, planId: "source-" + i, niveauId: id, altitude: i * 3,
+    unite: "m", repere: "local", datum: "LN02", reference: 0, temoins: [],
+  }));
+  const modele = haut.modele;
+  const contenu = exporter(modele, schema).contenu;
+  return { piece: "piece-synthetique", version: "version-1", modele, schema, contenu, preuves };
+}
+
+describe("LOD-P4 · niveaux de la Planche", () => {
+  it.each(SCHEMAS_IFC)("%s · étage vide identifié par GlobalId, zéro explicite et datum distinct du Z local", schema => {
+    const entree = temoin(schema);
+    const avant = structuredClone(entree);
+    const rapport = qualifierNiveauxIfc(entree);
+    expect(rapport.acceptationP118).toBe("NE");
+    expect(rapport.lignes).toHaveLength(2);
+    for (const p of entree.preuves) {
+      const ligne = rapport.lignes.find(l => l.sourceId === p.sourceId);
+      expect(ligne).toMatchObject({
+        niveauId: p.niveauId, globalId: guidIfc(`niveau|${p.niveauId}`), identite: true, zLocal: true,
+        unite: true, elevation: true, placement: true, datum: schema !== "IFC2X3", conserve: false,
+      });
+      if (schema === "IFC2X3") expect(ligne?.motifs).toContain("datum-absent");
+    }
+    expect(entree).toEqual(avant);
+  });
+
+  it.each(SCHEMAS_IFC)("%s · un IfcSpace agrégé suffit à occuper le rez même sans contenance directe", schema => {
+    const entree = temoin(schema);
+    const rez = entree.preuves[0]!.niveauId;
+    const haut = entree.preuves[1]!.niveauId;
+    expect(qualifierNiveauxIfc(entree).lignes.find(l => l.niveauId === rez)).toMatchObject({ identite: true, zLocal: true });
+
+    const sol = ajouterRectangle(entree.modele, v3(0, 0, 0), v3(3, 0, 0), v3(0, 3, 0)).modele;
+    const local = creerLocal(sol, Object.keys(sol.racine.faces)[0]!, { numero: "001", nom: "Séjour", usage: "Habitation" });
+    if (!local.ok) throw new Error(local.erreur);
+    const contenu = exporter(local.modele, schema).contenu;
+    const entites = [...lireStep(contenu).entites.values()];
+    const etage = entites.find(e => e.type === "IFCBUILDINGSTOREY" && texteDe(e.args[0]) === guidIfc(`niveau|${rez}`));
+    const espace = entites.find(e => e.type === "IFCSPACE" && texteDe(e.args[2]) === "001");
+    if (!etage || !espace) throw new Error("Étage ou local absent du STEP");
+    expect(entites.filter(e => e.type === "IFCRELAGGREGATES" && refDe(e.args[4]) === etage.id
+      && refsDe(e.args[5]).includes(espace.id))).toHaveLength(1);
+    expect(entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE" && refDe(e.args[5]) === etage.id)).toHaveLength(0);
+
+    const { lignes } = qualifierNiveauxIfc({ ...entree, modele: local.modele, contenu });
+    expect(lignes.find(l => l.niveauId === haut)).toMatchObject({ identite: true, zLocal: true });
+    const occupe = lignes.find(l => l.niveauId === rez);
+    expect(occupe).toMatchObject({ identite: false, zLocal: false });
+    expect(occupe?.motifs).toContain("lien-ifc-non-concordant");
+  });
+});
+
+/** Vise l'étage haut sans dépendre de l'ordre des lignes du rapport. */
+function verifierHaut(entree: Entree) {
+  const ligne = qualifierNiveauxIfc(entree).lignes.find(l => l.niveauId === entree.preuves[1]!.niveauId);
+  if (!ligne) throw new Error("Niveau haut manquant au relevé");
+  return ligne;
+}
+
+function modifierPreuve(changement: Partial<Preuve>) {
+  const entree = temoin();
+  return verifierHaut({ ...entree, preuves: [entree.preuves[0]!, { ...entree.preuves[1]!, ...changement }] });
+}
+
+function variante(modifier: (texte: string, guid: string) => string) {
+  const entree = temoin();
+  const contenu = modifier(entree.contenu, guidIfc(`niveau|${entree.preuves[1]!.niveauId}`));
+  expect(contenu).not.toBe(entree.contenu);
+  return verifierHaut({ ...entree, contenu });
+}
+
+describe("LOD-P4 · preuves IFC indépendantes", () => {
+  it("ne crédite pas un autre schéma sur la foi des mêmes GlobalId", () => {
+    const ligne = verifierHaut({ ...temoin("IFC4"), schema: "IFC4X3_ADD2" });
+    expect(ligne.identite).toBe(false);
+    expect(ligne.motifs).toContain("lien-ifc-non-concordant");
+  });
+
+  const ruptures: [string, (texte: string, guid: string) => string][] = [
+    ["GlobalId absent", (t, g) => t.replace("'" + g + "'", "$")],
+    ["GlobalId réattribué", (t, g) => t.replace(g, () => guidIfc("autre-niveau"))],
+    ["classe divergente", (t, g) => t.replace("IFCBUILDINGSTOREY('" + g, () => "IFCBUILDING('" + g)],
+    ["numéro STEP répété", (t, g) => {
+      const ligne = t.split("\n").find(s => s.includes("IFCBUILDINGSTOREY('" + g))!;
+      return t.replace(ligne, () => ligne + "\n" + ligne);
+    }],
+    ["GlobalId doublé", (t, g) => {
+      const ligne = t.split("\n").find(s => s.includes("IFCBUILDINGSTOREY('" + g))!;
+      return t.replace(ligne, () => ligne + "\n" + ligne.replace(/^#\d+=/, "#99999="));
+    }],
+  ];
+  it.each(ruptures)("%s · ni le nom ni la cote ne remplacent l’identité", (_, modifier) => {
+    const ligne = variante(modifier);
+    expect(ligne).toMatchObject({ identite: false, zLocal: false });
+    expect(ligne.motifs).toContain("lien-ifc-non-concordant");
+  });
+
+  it("une définition apparente dans une chaîne ou un commentaire n'est pas un doublon", () => {
+    const ligne = variante(t => t.replace("'Haut'", "'Haut #2= l''étage'").replace("DATA;", "DATA; /* #2= */"));
+    expect(ligne.identite).toBe(true);
+  });
+
+  it("un contexte privé de son repère ne prouve pas le datum", () => {
+    const ligne = variante(t => t.replace(/1.E-05,#\d+,/, "1.E-05,#99999,"));
+    expect(ligne.datum).toBe(false);
+  });
+
+  it("un placement seul ne prouve pas Elevation", () => {
+    const ligne = variante(t => t.replace(".ELEMENT.,3.);", ".ELEMENT.,$);"));
+    expect(ligne).toMatchObject({ elevation: false, zLocal: false });
+    expect(ligne.motifs).toContain("altitude-non-declaree");
+  });
+
+  it("une élévation seule ne compense pas le décalage du placement", () => {
+    const ligne = variante(t => t.replace("IFCCARTESIANPOINT((0.,0.,3.))", "IFCCARTESIANPOINT((0.,0.,4.))"));
+    expect(ligne).toMatchObject({ placement: false, zLocal: false });
+    expect(ligne.motifs).toContain("placement-non-concordant");
+  });
+
+  it.each(["implicite", "millimètre"])("refuse l’unité de longueur %s", unite => {
+    const ligne = variante(t => unite === "implicite"
+      ? t.replace(/IFCUNITASSIGNMENT\(\(#\d+,/, "IFCUNITASSIGNMENT((")
+      : t.replace(".LENGTHUNIT.,$,.METRE.", ".LENGTHUNIT.,.MILLI.,.METRE."));
+    expect(ligne).toMatchObject({ unite: false, zLocal: false });
+    expect(ligne.motifs).toContain("unite-ifc-non-concordante");
+  });
+
+  it("le CRS horizontal ne remplace pas un datum absent dans le STEP", () => {
+    const ligne = variante(t => t.replace("'LN02'", "$"));
+    expect(ligne).toMatchObject({ datum: false, zLocal: true });
+    expect(ligne.motifs).toContain("datum-absent");
+  });
+
+  it("la référence verticale doit aussi correspondre à OrthogonalHeight", () => {
+    const ligne = modifierPreuve({ reference: 1 });
+    expect(ligne).toMatchObject({ datum: false, zLocal: true });
+    expect(ligne.motifs).toContain("datum-divergent");
+  });
+});
+
+describe("LOD-P4 · rattachement de la preuve au niveau", () => {
+  it.each(["piece", "version"])("sans %s, aucun niveau n’est attesté", champ => {
+    const rapport = qualifierNiveauxIfc({ ...temoin(), [champ]: " " });
+    expect(rapport.motifs).toContain("source-absente-ou-contradictoire");
+    expect(rapport.lignes.map(l => l.identite)).toEqual([false, false]);
+  });
+
+  it("signale une liste absente sans compléter les preuves à partir des étages", () => {
+    const rapport = qualifierNiveauxIfc({ ...temoin(), preuves: [] });
+    expect(rapport.motifs).toContain("listes-absentes");
+    expect(rapport.lignes).toEqual([]);
+  });
+
+  it("un niveau supplémentaire dans le document exclut une correspondance exhaustive", () => {
+    const entree = temoin();
+    const rapport = qualifierNiveauxIfc({ ...entree, preuves: entree.preuves.slice(0, 1) });
+    expect(rapport.motifs).toContain("niveau-sans-correspondance");
+    expect(rapport.lignes[0]?.identite).toBe(false);
+  });
+
+  it("la version et la pièce accompagnent chaque relevé, indépendamment de l’ordre des preuves", () => {
+    const entree = temoin();
+    const rapport = qualifierNiveauxIfc({ ...entree, preuves: [...entree.preuves].reverse() });
+    expect(rapport).toMatchObject({ piece: entree.piece, version: entree.version, schema: entree.schema });
+    expect(rapport.lignes.map(l => l.zLocal)).toEqual([true, true]);
+  });
+
+  const ruptures: [Partial<Preuve>, string][] = [
+    [{ sourceId: "", planId: "" }, "identifiant-invalide"],
+    [{ sourceId: "source-0", planId: "source-0" }, "identifiant-duplique"],
+    [{ planId: "autre" }, "identifiant-du-plan-divergent"],
+    [{ altitude: null }, "altitude-non-declaree"],
+    [{ altitude: 0 }, "altitude-divergente"],
+    [{ repere: "geographic" }, "repere-non-concordant"],
+    [{ repere: "cadastral" }, "repere-non-concordant"],
+    [{ repere: null }, "repere-non-concordant"],
+  ];
+  it.each(ruptures)("%j · Z local non évalué (%s)", (changement, motif) => {
+    const ligne = modifierPreuve(changement);
+    expect(ligne.zLocal).toBe(false);
+    expect(ligne.motifs).toContain(motif);
+  });
+
+  it("une unité absente de la preuve n’est pas déduite du STEP", () => {
+    expect(modifierPreuve({ unite: null }).zLocal).toBe(false);
+  });
+
+  it.each([[null, "datum-absent"], ["autre", "datum-divergent"]] as const)(
+    "datum source %s · le Z local reste distinct", (datum, motif) => {
+      const ligne = modifierPreuve({ datum });
+      expect(ligne).toMatchObject({ zLocal: true, datum: false });
+      expect(ligne.motifs).toContain(motif);
+    },
+  );
+});
+
+function reimporter(contenu: string, schema: SchemaIfc, cible = modeleVide()) {
+  const lecture = lireIfcStructure(contenu);
+  const { modele } = importerIfcStructure(cible, lecture, { niveaux: true, trame: false, georef: false }, "temoin.ifc");
+  return { modele, contenu: exporter(modele, schema).contenu };
+}
+
+/** L’objet importé fournit le témoin indépendant du nom et de l'ordre de l’étage. */
+function temoinImporte(schema: SchemaIfc) {
+  const rez = ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 });
+  if (!rez.ok) throw new Error(rez.erreur);
+  const plan = ajouterRectangle(rez.modele, v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+  const groupe = grouper(plan, Object.keys(plan.racine.faces));
+  const initial = rattacherOccurrencesNiveau(groupe.modele, [groupe.occurrence], rez.id).modele;
+  const importation = reimporter(exporter(initial, schema).contenu, schema);
+  const objet = Object.values(importation.modele.racine.occurrences)[0];
+  if (!objet?.ifc || !objet.niveau) throw new Error("Occurrence IFC sans niveau");
+  const preuve: Preuve = {
+    sourceId: "source-rez", planId: "source-rez", niveauId: objet.niveau, altitude: 0,
+    unite: "m", repere: "local", datum: null, reference: null, temoins: [objet.ifc.globalId],
+  };
+  return { ...importation, schema, piece: "piece-importee", version: "version-2", preuves: [preuve] };
+}
+
+describe.each(["IFC4", "IFC4X3_ADD2"] as const)("LOD-P4 · datum au retour en %s", schema => {
+  const reference = 432.15;
+  it.each([
+    { cas: "import sans système vertical", hauteur: reference, motif: "datum-absent" },
+    { cas: "LN02 avec une référence différente", hauteur: reference + 1, motif: "datum-divergent" },
+    { cas: "LN02 et même référence", hauteur: reference, motif: null },
+  ] as const)("$cas", ({ hauteur, motif }) => {
+    const source = temoinImporte(schema);
+    const modele = declarerRepere(source.modele);
+    const contenu = exporter(modele, schema, reference).contenu;
+    const preuves = source.preuves.map(p => ({ ...p, datum: "LN02", reference }));
+    const entree = { ...source, modele, contenu, preuves };
+    expect(qualifierNiveauxIfc(entree).lignes[0]).toMatchObject({ datum: true, datumVertical: "LN02" });
+
+    // Le lecteur stock restitue le repère horizontal sans rétablir la référence verticale.
+    const retour = importerIfcStructure(modeleVide(), lireIfcStructure(contenu),
+      { niveaux: true, trame: false, georef: true }, "temoin.ifc");
+    expect(retour.pointDeBase).toBe(true);
+    expect(retour.modele.annotations?.reglages?.pointDeBase?.systemeVertical).toBeUndefined();
+    const cible = motif === "datum-absent" ? retour.modele : declarerRepere(retour.modele);
+    const reexport = { modele: cible, contenu: exporter(cible, schema, hauteur).contenu };
+    const attendu = { datum: motif === null, datumVertical: motif === null ? "LN02" : null };
+    const seul = qualifierNiveauxIfc({ ...entree, ...reexport }).lignes[0]!;
+    expect(seul).toMatchObject(attendu);
+    if (motif) expect(seul.motifs).toContain(motif);
+
+    const combine = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(combine).toMatchObject({ conserve: true, zLocal: true, zLocalReexport: true, ...attendu });
+    if (motif) expect(combine.motifs).toContain(motif);
+    else expect(combine.motifs).toEqual([]);
+  });
+});
+
+describe("LOD-P4 · réimportation et réexportation en mémoire", () => {
+  it("le STEP avec objet ne prouve pas un étage vide dans le modèle", () => {
+    const entree = temoinImporte("IFC4");
+    const modele = { ...entree.modele, racine: { ...entree.modele.racine, occurrences: {} } };
+    const preuves = entree.preuves.map(p => ({ ...p, temoins: [] }));
+    expect(qualifierNiveauxIfc({ ...entree, modele, preuves }).lignes[0]?.identite).toBe(false);
+  });
+
+  it("un étage occupé ne peut pas se présenter comme un étage vide", () => {
+    const entree = temoinImporte("IFC4");
+    const rapport = qualifierNiveauxIfc({ ...entree, preuves: [{ ...entree.preuves[0]!, temoins: [] }] });
+    expect(rapport.lignes[0]).toMatchObject({ identite: false, zLocal: false, conserve: false });
+    expect(rapport.lignes[0]?.motifs).toContain("lien-ifc-non-concordant");
+  });
+
+  it.each(SCHEMAS_IFC)("%s · identité conservée si le niveau et le témoin importé concordent", schema => {
+    const entree = temoinImporte(schema);
+    const reexport = reimporter(entree.contenu, schema);
+    const attendu = guidIfc(`niveau|${entree.preuves[0]!.niveauId}`);
+    expect(lireIfcStructure(reexport.contenu).etages.map(e => e.globalId)).toEqual([attendu]);
+    const rapport = qualifierNiveauxIfc({ ...entree, reexport });
+    expect(rapport.lignes).toMatchObject([{
+      globalId: attendu, globalIdReexport: attendu, identite: true, zLocal: true, conserve: true, datum: false,
+    }]);
+  });
+
+  it.each(SCHEMAS_IFC)("%s · aucun rapprochement par nom ou altitude quand l’identité change", schema => {
+    const entree = temoinImporte(schema);
+    const occupe = ajouterNiveau(modeleVide(), { nom: "Déjà présent", altitude: -3, hauteur: 3 });
+    if (!occupe.ok) throw new Error(occupe.erreur);
+    const reexport = reimporter(entree.contenu, schema, occupe.modele);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport }).lignes[0]!;
+    expect(ligne).toMatchObject({ identite: true, zLocal: true, conserve: false });
+    const relu = lireIfcStructure(reexport.contenu);
+    const objet = relu.objets.find(o => o.globalId === entree.preuves[0]!.temoins[0]);
+    if (!objet?.etage) throw new Error("Le témoin de réexport doit appartenir à un étage");
+    expect(relu.etages.filter(e => e.globalId === objet.etage)).toHaveLength(1);
+    expect(ligne.globalIdReexport).toBe(objet.etage);
+    expect(ligne.globalIdReexport).not.toBe(ligne.globalId);
+    expect(ligne.motifs).toContain("identite-non-conservee");
+  });
+
+  it("la simple égalité des GlobalId d’étage vide ne prouve pas la conservation", () => {
+    const entree = temoin();
+    const reexport = reimporter(entree.contenu, entree.schema);
+    expect(lireIfcStructure(reexport.contenu).etages).toEqual(lireIfcStructure(entree.contenu).etages);
+    const lignes = qualifierNiveauxIfc({ ...entree, reexport }).lignes;
+    expect(lignes.map(l => l.conserve)).toEqual([false, false]);
+    expect(lignes.map(l => l.globalIdReexport)).toEqual([null, null]);
+  });
+
+  it("un étage supplémentaire sans niveau Planche au retour invalide la conservation", () => {
+    const entree = temoinImporte("IFC4");
+    const reexport = reimporter(entree.contenu, entree.schema);
+    const etage = reexport.contenu.split("\n").find(s => s.includes("=IFCBUILDINGSTOREY("))!;
+    const ajout = etage.replace(/^#\d+=/, "#99999=").replace(/'[^']+'/, () => "'" + guidIfc("intrus") + "'");
+    const contenu = reexport.contenu.replace(etage, () => etage + "\n" + ajout);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport: { ...reexport, contenu } }).lignes[0]!;
+    expect(ligne.conserve).toBe(false);
+    expect(ligne.motifs).toContain("niveau-sans-correspondance");
+  });
+
+  it("une identité préservée ne prouve pas la cote en mètres du réexport", () => {
+    const entree = temoinImporte("IFC4");
+    const reexport = reimporter(entree.contenu, entree.schema);
+    const contenu = reexport.contenu.replace(".LENGTHUNIT.,$,.METRE.", ".LENGTHUNIT.,.MILLI.,.METRE.");
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport: { ...reexport, contenu } }).lignes[0]!;
+    expect(ligne).toMatchObject({ zLocal: true, conserve: true, zLocalReexport: false });
+    expect(ligne.motifs).toContain("unite-ifc-non-concordante");
+  });
+
+  it("un témoin réattribué dans le réexport invalide une identité de niveau apparemment égale", () => {
+    const entree = temoinImporte("IFC4");
+    const reexport = reimporter(entree.contenu, entree.schema);
+    const gid = entree.preuves[0]!.temoins[0]!;
+    const contenu = reexport.contenu.replace(gid, () => guidIfc("nouvel-objet"));
+    expect(contenu).not.toBe(reexport.contenu);
+    const ligne = qualifierNiveauxIfc({ ...entree, reexport: { ...reexport, contenu } }).lignes[0]!;
+    expect(ligne.conserve).toBe(false);
+    expect(ligne.motifs).toContain("identite-non-conservee");
+  });
+});
