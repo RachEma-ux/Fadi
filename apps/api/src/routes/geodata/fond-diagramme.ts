@@ -89,21 +89,26 @@ fondDiagrammeRouter.get("/diagrammes/fond", async (req, res) => {
   for (const { coucheId, versionId, couche } of lus) {
     if (!couche) { calques.push({ coucheId, versionId, etat: "refuse" }); continue; }
     if (couche["raster"] !== null && couche["raster"] !== undefined) { calques.push({ coucheId, versionId, etat: "raster" }); continue; }
-    const params: unknown[] = [coucheId, ouest, sud, est, nord, tolerance, OBJETS_MAX_FOND + 1];
-    let filtre = "";
     const f = parCalque.find((x) => x.coucheId === coucheId);
-    if (f) {
-      // Même condition que l'export du diagramme et la route des codes ; valeurs toujours liées en paramètres.
-      const expr = f.propriete === "nom" ? "coalesce(o.nom, '')" : f.propriete === "code" ? "o.code" : `coalesce(o.proprietes ->> $${params.push(f.propriete)}, '')`;
-      params.push(f.valeur);
-      filtre = f.operateur === "egal" ? `AND lower(${expr}) = lower($${params.length})` : `AND lower(${expr}) LIKE '%' || lower($${params.length}) || '%'`;
-    }
+    // Même condition que l'export du diagramme : propriété, opérateur et valeur restent des paramètres,
+    // y compris pour une clé JSON ; la requête ne change jamais de texte.
     const objets = await requete<{ code: string; g: string | null }>(
-      `SELECT o.code, ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_ClipByBox2D(o.geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), $6), 6) AS g
-         FROM geodata_objets o
-        WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) AND NOT ST_IsEmpty(o.geom) ${filtre}
-        ORDER BY o.code LIMIT $7`,
-      params);
+      `SELECT code, ST_AsGeoJSON(ST_SimplifyPreserveTopology(ST_ClipByBox2D(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), $6), 6) AS g
+         FROM (
+           SELECT o.code, o.geom, CASE $8::text
+             WHEN 'nom' THEN coalesce(o.nom, '')
+             WHEN 'code' THEN o.code
+             ELSE coalesce(o.proprietes ->> $8::text, '')
+           END AS attribut
+           FROM geodata_objets o
+          WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) AND NOT ST_IsEmpty(o.geom)
+         ) AS candidats
+        WHERE $8::text IS NULL
+           OR ($9::text = 'egal' AND lower(attribut) = lower($10::text))
+           OR ($9::text = 'contient' AND lower(attribut) LIKE '%' || lower($10::text) || '%')
+        ORDER BY code LIMIT $7`,
+      [coucheId, ouest, sud, est, nord, tolerance, OBJETS_MAX_FOND + 1,
+        f?.propriete ?? null, f?.operateur ?? null, f?.valeur ?? null]);
     if (objets.length > OBJETS_MAX_FOND) { calques.push({ coucheId, versionId, etat: "volume" }); continue; }
     calques.push({ coucheId, versionId, etat: "dessine", objets: objets.flatMap((o) => (o.g ? [{ code: String(o.code), geometrie: JSON.parse(o.g) as unknown }] : [])) });
   }

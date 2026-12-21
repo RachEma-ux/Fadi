@@ -312,7 +312,7 @@ export const scenariosGabarits: Scenario[] = [
       const altitude = await fetch(`${service}tuiles/${terrain}/altitude/${tuile(20)}.png`);
       assert.equal(altitude.status, 200);
       // pngjs (dépendance de qrcode, sans types) : au moins un pixel non transparent dans la tuile servie.
-      const { PNG } = await import("pngjs" as string) as { PNG: { sync: { read(b: Buffer): { data: Buffer } } } };
+      const { PNG } = await import("pngjs");
       const image = PNG.sync.read(Buffer.from(await altitude.arrayBuffer()));
       assert.ok(image.data.some((octet, i) => i % 4 === 3 && octet > 0));
       const courbes = await fetch(`${service}courbes/${terrain}/${tuile(16)}.pbf?equidistance=${t.equidistance}`);
