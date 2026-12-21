@@ -247,3 +247,47 @@ it("refuse les placements relatifs incohérents avant capture sans invalider les
   }
   expect(rapport.motifs).toContain("source-ifc-non-concordante");
 }, 120_000);
+
+it("refuse les surfaces des espaces dont le placement de l'étage manque", () => {
+  const source = structuredClone(exemple.source);
+  const { version, choix, fichier } = source;
+  const temoin = source.espaces.find(espace => espace.id === "EX118-mezz-BAND-0");
+  assert(temoin);
+  assert.equal(temoin.surfaceMesuree, 5.732916);
+  const { entites } = lireStep(source.contenu);
+  const etage = [...entites.values()].find(e => e.type === "IFCBUILDINGSTOREY" && texteDe(e.args[0]) === temoin.niveauGlobalId);
+  const placement = entites.get(refDe(etage?.args[5]) ?? -1);
+  assert(placement?.type === "IFCLOCALPLACEMENT");
+  const parent = refDe(placement.args[0]);
+  const repere = refDe(placement.args[1]);
+  assert(parent !== null && repere !== null);
+  const lignePlacement = `#${placement.id}=IFCLOCALPLACEMENT(#${parent},#${repere});`;
+  assert(source.contenu.includes(lignePlacement));
+  source.contenu = source.contenu.replace(lignePlacement, `#${placement.id}=IFCLOCALPLACEMENT(#${parent},$);`);
+
+  const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(source.contenu), choix, fichier);
+  const emission = capturerLocauxIfc(modele, {
+    schema: "IFC4", georef: false, reference: null, nom: source.piece, maintenant: new Date(horodatage),
+  }, version, source);
+  const rapport = qualifierLocauxIfc({ modele, version, source, emission });
+  const espacesRelus = rapport.source?.espaces;
+  assert(espacesRelus && espacesRelus.length === 119);
+  const ligneTemoin = espacesRelus.find(e => e.id === temoin.id);
+  expect(ligneTemoin?.surfaceMesuree).toBeNull();
+  expect(rapport.motifs).toContain("source-ifc-non-concordante");
+  const etageTouche = source.espaces.filter(s => s.niveauGlobalId === temoin.niveauGlobalId);
+  expect(etageTouche).toHaveLength(20);
+  for (const attendu of source.espaces) {
+    const ligne = espacesRelus.find(e => e.id === attendu.id);
+    assert(ligne);
+    expect(ligne).toMatchObject({ globalId: attendu.globalId, classe: attendu.classe, etape: "import-planche" });
+    expect(ligne.motifs).toContain("local-non-importe");
+    if (attendu.niveauGlobalId === temoin.niveauGlobalId) {
+      expect(ligne, attendu.id).toMatchObject({ surfaceDeclaree: null, surfaceMesuree: null });
+      expect(ligne.motifs).toContain("source-ifc-non-concordante");
+    } else {
+      expect(ligne, attendu.id).toMatchObject(attendu);
+      expect(ligne.motifs).not.toContain("source-ifc-non-concordante");
+    }
+  }
+}, 120_000);

@@ -127,7 +127,7 @@ function lireEspaces(contenu: string) {
   function etage(e: EntiteIfcStep, guid: string) {
     lireAgregationEtage ??= creerLecteurQualificationIfc(contenu, lireIfcStructure).lireAgregationEtage;
     const lien = lireAgregationEtage({ referenceStep: e.id });
-    if (!lien.ok || lien.etage.globalId !== guid) return undefined;
+    if (!lien.ok || !lien.placement.ok || lien.etage.globalId !== guid) return undefined;
     const parent = entites.get(lien.etage.referenceStep);
     if (!parent) return undefined;
     const placement = entites.get(refDe(e.args[5]) ?? -1);
