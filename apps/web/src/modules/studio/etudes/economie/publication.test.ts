@@ -35,7 +35,11 @@ describe("L08c : logique de l'onglet Publier", () => {
   it("ne garde du détail que la révision, la date, la conclusion et la situation", () => {
     const brut = { id: "4", publieLe: "2026-12-21T09:00:00Z", situation: { etat: "a-jour" },
       publication: { etudeRevision: 2, rapport: { question: "Q", conclusion: "Conclusion", totaux: { montant: 1 } } } };
-    expect(lireDetail(brut)).toEqual({ id: "4", revision: 2, publieLe: "2026-12-21T09:00:00Z", conclusion: "Conclusion", situation: { etat: "a-jour" } });
+    expect(lireDetail(brut)).toEqual({ id: "4", revision: 2, publieLe: "2026-12-21T09:00:00Z", conclusion: "Conclusion", situation: { etat: "a-jour" }, suspendue: false });
+    // Revue D #881 : source retirée, références seules ; la publication reste lisible, suspendue, sans conclusion.
+    const suspendue = lireDetail({ ...brut, publication: { etudeRevision: 2 }, usage: { etat: "suspendu", motif: "source_indisponible", sources: ["v"] } });
+    expect(suspendue).toMatchObject({ revision: 2, conclusion: null, suspendue: true });
+    expect(lireDetail({ ...brut, publication: { etudeRevision: 2 } })).toBeNull();
     expect(lireDetail({ ...brut, publication: { etudeRevision: 2, rapport: { conclusion: "" } } })?.conclusion).toBeNull();
     expect(lireDetail({ ...brut, publication: { rapport: {} } })).toBeNull();
   });

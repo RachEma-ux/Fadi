@@ -10,6 +10,7 @@ import {
   posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
 import { FluxEtude } from "./FluxEtude";
+import { requalifierScenarios, sourceIndisponible, useIndisponibles } from "./requalification";
 import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
@@ -38,6 +39,14 @@ export function Etiquette({ texte }: { texte: ReactNode }) {
 }
 
 export function Valeur({ v }: { v: ValeurEconomique }) {
+  const indisponible = sourceIndisponible(v, useIndisponibles());
+  if (indisponible !== null && "valeur" in v) return (
+    <>
+      <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span><br />
+      <span className="studio-economie-etat" data-etat="non-accessible" data-studio-source-indisponible>{M.sourceIndisponible}</span>
+      <br /><small>{indisponible}</small>
+    </>
+  );
   return (
     <>
       {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
@@ -339,6 +348,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   horizon?: number | null;
   date?: string | null;
 }) {
+  const indisponibles = useIndisponibles();
   const [actif, setActif] = useState<string | null>(null);
   const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
   const [origine, setOrigine] = useState<string | null>(null);
@@ -377,7 +387,8 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const document: EtudeEconomique = {
     format: FORMAT_ETUDE_ECONOMIQUE, question: "-", responsable: "-", perimetre: "-", usage: null, rattachement: { type: "autonome" },
     conventions: { devise, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas, horizon },
-    sources: [...sources], scenarios: [scenario],
+    // Revue D #881 : une observation dont la source est devenue indisponible n'est plus chiffrée.
+    sources: [...sources], scenarios: requalifierScenarios([scenario], indisponibles),
   };
   const v = valoriserScenario(document, scenario.id)!;
   const libelles = new Map(scenario.postes.map((p) => [p.id, p.libelle]));

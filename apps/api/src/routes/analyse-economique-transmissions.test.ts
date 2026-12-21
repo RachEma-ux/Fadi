@@ -414,4 +414,66 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     const tardive = await session.post(`${decisions}/${t2.body.id}`).send({ etat: "approuvee", motif: null });
     expect([tardive.status, tardive.body.error]).toEqual([422, "study_archived"]);
   });
+
+  it("une source retirée requalifie la lecture, la transmission et la remise Portfolio (revue D #881, concept §9)", async () => {
+    // Fixture synthétique du registre GeoData : aucune donnée réelle.
+    const SOURCE = "gdsrc_studio06_revocation", V = "gdver_studio06_revocation", C = "gdcouche_studio06_revocation";
+    const nettoyer = async () => {
+      await pool.query("DELETE FROM geodata_couches WHERE id = $1", [C]);
+      await pool.query("DELETE FROM geodata_versions WHERE id = $1", [V]);
+      await pool.query("DELETE FROM geodata_sources WHERE id = $1", [SOURCE]);
+    };
+    await nettoyer();
+    try {
+      await pool.query(`INSERT INTO geodata_sources (id, cle, titre, producteur, theme, couverture, espace_id)
+        VALUES ($1, $1, 'Témoin révocation', 'Producteur témoin', 'Témoin', 'Territoire témoin', NULL)`, [SOURCE]);
+      await pool.query(`INSERT INTO geodata_versions (id, source_id, libelle, empreinte, licence, attribution, droits, crs_source, synthetique, espace_id, periode)
+        VALUES ($1, $2, $1, encode(sha256(convert_to($1, 'UTF8')), 'hex'), 'Licence témoin', 'Attribution témoin', $3, 'EPSG:4326', true, NULL, '2026')`,
+      [V, SOURCE, JSON.stringify({ consultation: "autorise", stockage: "autorise", calcul: "autorise" })]);
+      await pool.query("INSERT INTO geodata_couches (id, version_id, titre, type_geometrie) VALUES ($1, $2, 'Couche témoin', 'polygone')", [C, V]);
+      await pool.query("UPDATE geodata_versions SET etat = 'publiee', publiee_le = '2026-12-01T00:00:00Z' WHERE id = $1", [V]);
+      const empreinte = (await pool.query<{ empreinte: string }>("SELECT empreinte FROM geodata_versions WHERE id = $1", [V])).rows[0]!.empreinte;
+
+      const a = await compte("eco-revocation-auteur");
+      const auteur = String((await a.get("/auth/me")).body.id);
+      const pa = await projet(a, "P.841");
+      const sourcee = { ...etude({ type: "projet", projectId: pa }), sources: [{ id: V, revision: empreinte }] };
+      const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: sourcee });
+      expect(cree.status).toBe(201);
+      const chemin = `${etudes}/${cree.body.id}/publications`;
+      const p1 = await a.post(chemin).send(publication(1));
+      const p2 = await a.post(chemin).send(publication(1));
+      expect([p1.status, p2.status]).toEqual([201, 201]);
+      const t = await a.post(`${chemin}/${p1.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: true });
+      expect(t.status).toBe(201);
+      const { session } = await administrateur("eco-revocation-admin");
+      expect((await session.post(`/studio06/api/decisions/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" })).body.etat).toBe("approuvee");
+      const avant = await a.get(`${chemin}/${p1.body.id}`);
+      expect(avant.body).toMatchObject({ usage: { etat: "permis" }, publication: { rapport: { conclusion: "Conclusion de recette." } } });
+      expect(await recevoir(pa, auteur)).toHaveLength(1);
+      expect((await a.get(`${chemin}/${p1.body.id}/transmissions/${t.body.id}/k5`)).status).toBe(200);
+
+      // Retrait de la version (INV-07) : le rapport reste figé en base mais n'est plus servi ; sa remise est requalifiée.
+      await pool.query("UPDATE geodata_versions SET etat = 'retiree', retiree_le = now(), motif_retrait = 'Retrait témoin' WHERE id = $1", [V]);
+      const apres = await a.get(`${chemin}/${p1.body.id}`);
+      expect(apres.status).toBe(200);
+      expect(apres.body.usage).toEqual({ etat: "suspendu", motif: "source_indisponible", sources: [V] });
+      expect(apres.body.publication).not.toHaveProperty("rapport");
+      expect(apres.body.publication).toMatchObject({ empreinte: p1.body.empreinte, etudeRevision: 1 });
+      expect(JSON.stringify(apres.body)).not.toContain("Conclusion de recette.");
+      expect(apres.body.sources).toMatchObject([{ id: V, disponible: false, motif: "version_retiree" }]);
+      expect((await pool.query("SELECT rapport IS NOT NULL AS fige FROM studio06_publications WHERE id = $1", [p1.body.id])).rows).toEqual([{ fige: true }]);
+      const refus = await a.post(`${chemin}/${p2.body.id}/transmissions`).send({ requestId: randomUUID(), conclusion: false });
+      expect([refus.status, refus.body.error, refus.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V, motif: "version_retiree", usage: null }]]);
+      const k5 = await a.get(`${chemin}/${p1.body.id}/transmissions/${t.body.id}/k5`);
+      expect(k5.status).toBe(409);
+      expect(await recevoir(pa, auteur)).toEqual([]);
+      expect(await recevoir(pa, auteur, true)).toEqual([]);
+      expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
+    } finally {
+      // Comme la suite des études : les comptes emportent études, sources scellées et publications, puis le registre.
+      await resetTestDatabase(pool, ["users", "sessions", "projects"]);
+      await nettoyer();
+    }
+  });
 });

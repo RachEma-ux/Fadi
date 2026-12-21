@@ -172,8 +172,14 @@ studio06PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {
   if (!fige.ok) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
   // Droits relus à la lecture : une source devenue indisponible reste listée avec son motif.
   const sources = await transaction((ex) => lireSourcesEtude(ex, utilisateur, ligne.rapport.sources, "consultation"));
+  // Revue D #881 (concept §9) : le rapport reste figé en base, mais sa lecture est requalifiée. Si une source n'est plus
+  // disponible, seules les références de la publication sont servies (empreinte, clés, révision), avec le motif.
+  const retirees = sources.filter((x) => !x.disponible).map((x) => x.id);
+  const { rapport: _rapport, ...references } = fige.publication;
   res.json({
-    id: pid, publieLe: ligne.publie_le, publication: fige.publication,
+    id: pid, publieLe: ligne.publie_le,
+    publication: retirees.length ? references : fige.publication,
+    usage: retirees.length ? { etat: "suspendu", motif: "source_indisponible", sources: retirees } : { etat: "permis" },
     situation: situationPublication(fige.publication, tete.etude, ligne.tete), sources,
   });
 });

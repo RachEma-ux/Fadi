@@ -18804,5 +18804,6 @@
 "Enregistrement refusé : une validation choisie a été retirée ou a changé. Revoyez votre sélection.": "Save refused: a chosen validation was withdrawn or has changed. Review your selection.",
 "Non accessible": "Not accessible",
 "Méthode de calcul": "Calculation method",
-"Remplacer cette valeur": "Replace this value"
+"Remplacer cette valeur": "Replace this value",
+"Une source de ce rapport n’est plus disponible : le rapport n’est plus servi et ne peut plus être transmis.": "A source of this report is no longer available: the report is no longer served and can no longer be transmitted."
 }

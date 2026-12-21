@@ -210,6 +210,9 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
             <h2 translate="no">{gabarit(T.publicationN, detail.id)}</h2>
             <p className="studio-economie-motif" translate="no">{gabarit(T.revisionN, detail.revision)}{"   "}{gabarit(T.publieeLe, dateDuJour(detail.publieLe, LANGUE))}</p>
             <PastilleSituation situation={detail.situation} scenarios={scenarios} />
+            {detail.suspendue && (
+              <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-suspendue>{M.suspendue}</p>
+            )}
           </section>
           <div className="studio-economie-grille-publier">
             <section className="studio-economie-bloc" data-studio-transmettre data-etat={autonome ? "autonome" : "projet"}>
@@ -234,7 +237,7 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
                 </>
               )}
               <div className="studio-economie-actions">
-                <button type="button" className="studio-bouton-principal" disabled={autonome || occupe}
+                <button type="button" className="studio-bouton-principal" disabled={autonome || occupe || detail.suspendue}
                   onClick={() => void proposer(detail.conclusion !== null && joindre)} data-studio-transmettre-proposer>
                   <IconeAnalyse nom="send" taille={18} />{M.proposer}
                 </button>

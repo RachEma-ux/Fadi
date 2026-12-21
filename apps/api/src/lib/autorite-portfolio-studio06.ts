@@ -11,11 +11,14 @@
  * transaction d'écriture, la décision est verrouillée (FOR SHARE) jusqu'à la fin de l'enregistrement Portfolio.
  */
 import { sql } from "drizzle-orm";
+import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import {
   lireEtudeEconomique, publierRapport,
   type ContenuK5, type DecisionK5, type DroitsReferencesContrat, type PublicationEconomique, type RapportEconomique, type ReferenceK5,
+  type SourceEconomique,
 } from "@parcours/domain-model";
 import { empreinteSha256 } from "../routes/analyse-economique-publications.js";
+import { VERSION_CONSULTABLE } from "./geodata/acces.js";
 import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import type { Tx } from "./step-rows.js";
 import type { AutoritePortfolio, ContextePortfolio, IdentitePortfolio } from "./transmission-studio-parcours.js";
@@ -68,6 +71,27 @@ async function peutLire(tx: Tx, projet: string, compte: string): Promise<boolean
 }
 
 /**
+ * Revue D #881 (concept §9) : les sources du rapport sont-elles encore utilisables par le demandeur (version publiée,
+ * même empreinte, dans sa portée, consultable, usage « consultation » permis) ? Lecture seule, sans verrou : la route
+ * Portfolio lit en transaction READ ONLY. Une source retirée ou refusée requalifie la remise : la référence n'est plus
+ * servie et le Portfolio la signale « source indisponible ». Fragment SQL constant (`VERSION_CONSULTABLE`), le compte et
+ * la version restent des paramètres liés.
+ */
+async function sourcesUtilisables(tx: Tx, compte: string, sources: readonly SourceEconomique[]): Promise<boolean> {
+  for (const source of sources) {
+    const [v] = await lignes<{ empreinte: string; droits: unknown; dans_portee: boolean; consultable: boolean }>(tx, sql`
+      SELECT v.empreinte, v.droits, (v.espace_id IS NULL OR v.espace_id = e.id) AS dans_portee,
+             ${sql.raw(VERSION_CONSULTABLE("v", "e.id"))} AS consultable
+        FROM geodata_versions v
+        LEFT JOIN geodata_espaces e ON e.proprietaire_id = ${compte} AND e.type = 'personnel'
+       WHERE v.id = ${source.id}`);
+    if (!v || !v.dans_portee || v.empreinte !== source.revision || !v.consultable) return false;
+    if (!verifierUsage(lireDroits(v.droits), "consultation").ok) return false;
+  }
+  return true;
+}
+
+/**
  * Relectures K5 résolues d'avance (lireContenuK5 relit de façon synchrone) : chaque référence doit désigner la
  * publication figée de la décision, et son compte doit encore lire le projet.
  */
@@ -80,8 +104,9 @@ async function droitsDecision(tx: Tx, d: LigneDecision, lecteur: string): Promis
     if ("ref" in r) return r.empreinte === p.publication.empreinte ? structuredClone(r) : null;
     return p.publication.rapport.conclusion === r.texte && empreinteSha256(r.texte) === r.empreinte ? structuredClone(r) : null;
   };
-  const auteur = relire(await peutLire(tx, d.projet_id, d.demandeur_id));
-  const destinataire = relire(await peutLire(tx, d.projet_id, lecteur));
+  const sources = p !== null && (await sourcesUtilisables(tx, d.demandeur_id, p.publication.rapport.sources));
+  const auteur = relire(sources && (await peutLire(tx, d.projet_id, d.demandeur_id)));
+  const destinataire = relire(sources && (await peutLire(tx, d.projet_id, lecteur)));
   return { auteur, destinataire };
 }
 

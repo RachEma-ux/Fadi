@@ -10,12 +10,16 @@ import {
   territoireDeSaisie, territoireVide, type SaisieAgregation, type SaisieIndicateur, type SaisieTerritoire,
 } from "./diagnostic";
 import { ChampValeur, Etiquette, ETATS_VALEUR, MotifValeur } from "./EstimationEtude";
+import { MESSAGES_ESTIMATION as ME } from "./messages";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
+import { requalifierDiagnostic, sourceIndisponible, useIndisponibles } from "./requalification";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 
 /** Statut d'une valeur déclarée : observée (avec le titre de sa source), hypothèse, ou autre état du contrat avec son motif. */
 export function StatutValeur({ v, sources }: { v: ValeurEconomique; sources: readonly SourceEconomique[] }) {
+  const indisponible = sourceIndisponible(v, useIndisponibles());
+  if (indisponible !== null) return <><span data-studio-source-indisponible>{ME.sourceIndisponible}</span><br /><small>{indisponible}</small></>;
   if (v.etat === "observee") {
     const titre = sources.find((s) => s.id === v.source.id)?.titre ?? v.source.id;
     return <><span>{M.observee}</span><span translate="no">{` (${titre})`}</span></>;
@@ -85,6 +89,8 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
   const d = diagnostic;
+  // Revue D #881 : agrégations évaluées sans les observations dont la source est devenue indisponible.
+  const analyse = requalifierDiagnostic(d, useIndisponibles());
   const nomTerritoire = new Map(d.territoires.map((t) => [t.id, t.nom]));
   const terr = (id: string) => <span translate="no">{nomTerritoire.get(id) ?? id}</span>;
   const nomIndicateur = (id: string) => {
@@ -203,12 +209,12 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
       {d.agregations.length === 0 ? <p>{M.aucuneAgregation}</p> : (
         <>
           {d.agregations.map((a) => {
-            const r = evaluerAgregation(d, a);
+            const r = evaluerAgregation(analyse, a);
             return r.ok ? null : <p key={a.id} className="studio-economie-message" data-ton="erreur" role="alert">{motifAgregation(r)}</p>;
           })}
           <dl className="studio-economie-resultat">
             {d.agregations.map((a) => {
-              const r = evaluerAgregation(d, a);
+              const r = evaluerAgregation(analyse, a);
               return (
                 <div key={a.id} data-studio-agregation={a.id} data-etat={r.ok ? "evaluee" : "refusee"}>
                   <dt><span translate="no">{a.nom}</span><br /><span>{METHODES[a.methode]}</span></dt>

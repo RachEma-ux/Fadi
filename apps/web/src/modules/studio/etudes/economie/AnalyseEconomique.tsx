@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { DiagnosticTerritorial } from "@parcours/domain-model";
 import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
@@ -12,6 +12,7 @@ import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
 import { EstimationEtude } from "./EstimationEtude";
+import { indisponiblesDe, SourcesIndisponibles } from "./requalification";
 import { PublierEtude } from "./PublierEtude";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
@@ -57,6 +58,7 @@ export default function PageAnalyseEconomique() {
   const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
   const devise = deviseDeclaree(conventions.devise);
   const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
+  const indisponibles = useMemo(() => indisponiblesDe(etude.sources), [etude.sources]);
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = ONGLETS.indexOf(onglet) + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1);
@@ -93,6 +95,7 @@ export default function PageAnalyseEconomique() {
           </button>
         ))}
       </div>
+      <SourcesIndisponibles.Provider value={indisponibles}>
       <div role="tabpanel" id="studio-economie-panneau-cadrer" aria-labelledby="studio-economie-onglet-cadrer" hidden={onglet !== "cadrer"}>
         <div className="studio-economie-grille">
           <div><FormulaireCadre saisie={etude.saisie} modifier={etude.setSaisie} rattachement={etude.rattachement} /></div>
@@ -118,6 +121,7 @@ export default function PageAnalyseEconomique() {
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
         {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} />}
       </div>
+      </SourcesIndisponibles.Provider>
     </section>
   );
 }

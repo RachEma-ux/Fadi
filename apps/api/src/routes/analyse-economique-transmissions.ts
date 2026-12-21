@@ -38,6 +38,7 @@ import {
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { requirePlatformRole } from "../lib/platform-access.js";
+import { lireSourcesEtude } from "../lib/studio06-sources.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { projetPermis } from "./analyse-economique-etudes.js";
 import { empreinteSha256, etudeDuCompte } from "./analyse-economique-publications.js";
@@ -96,11 +97,20 @@ const decisionK5 = (d: LigneDecision): DecisionK5 =>
  * l'auteur et son empreinte). `lireContenuK5` relit de façon synchrone : les relectures sont résolues d'avance.
  */
 async function droitsK5(d: LigneDecision, lecteur: string): Promise<DroitsReferencesContrat<ReferenceK5>> {
+  // Revue D #881 (concept §9) : une source du rapport devenue indisponible pour le demandeur requalifie la remise.
+  const sourcesLues = new Map<string, Promise<boolean>>();
+  const sourcesUtilisables = (p: NonNullable<Awaited<ReturnType<typeof publicationFigee>>>) => {
+    const cle = String(p.publication.etude);
+    if (!sourcesLues.has(cle)) sourcesLues.set(cle, transaction((ex) => lireSourcesEtude(ex, d.demandeur_id, p.publication.rapport.sources, "consultation"))
+      .then((lues) => lues.every((x) => x.disponible)));
+    return sourcesLues.get(cle)!;
+  };
   const relire = async (compte: string, r: ReferenceK5): Promise<ReferenceK5 | null> => {
     const ref = "ref" in r ? r.ref : r.source;
     if (ref.projet !== d.projet_id || ref.variante !== String(d.publication_id) || !(await projetPermis(d.projet_id, compte, "read"))) return null;
     const p = await publicationFigee(ref.etude, ref.variante);
     if (!p || p.projet !== d.projet_id || String(p.publication.etudeRevision) !== ref.revision) return null;
+    if (!(await sourcesUtilisables(p))) return null;
     if ("ref" in r) return r.empreinte === p.publication.empreinte ? structuredClone(r) : null;
     return p.publication.rapport.conclusion === r.texte && empreinteSha256(r.texte) === r.empreinte ? structuredClone(r) : null;
   };
@@ -152,6 +162,10 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
       ? { statut: 200 as const, id: String(rejeu.id), etat: rejeu.etat } : { statut: 409 as const };
     const vivante = await propositionVivante(ex, pid);
     if (vivante) return { statut: "vivante" as const, ...vivante };
+    // Revue D #881 (concept §9) : une publication dont une source n'est plus disponible ne se transmet plus.
+    const retirees = (await lireSourcesEtude(ex, utilisateur, p.publication.rapport.sources, "consultation"))
+      .filter((x) => !x.disponible).map((x) => ({ id: x.id, motif: x.motif, usage: x.usage }));
+    if (retirees.length) return { statut: "sources" as const, sources: retirees };
     const portee = { dossier: p.projet ?? "", projetStudio: p.projet ?? "" };
     const texte = p.publication.rapport.conclusion;
     const c = contenuK5Depuis([{
@@ -173,6 +187,9 @@ studio06TransmissionsRouter.post("/:id/publications/:pid/transmissions", async (
   if (r.statut === 409) return erreur(res, 409, "request_conflict", "Cette demande de transmission a déjà été utilisée.");
   if (r.statut === "vivante") {
     return erreur(res, 409, "transmission_pending", "Une transmission de cette publication est déjà proposée ou approuvée.", { decision: r.id, etat: r.etat });
+  }
+  if (r.statut === "sources") {
+    return erreur(res, 422, "source_reference_unavailable", "Une source de la publication n’est plus disponible.", { sources: r.sources });
   }
   if (r.statut === 422) return erreur(res, 422, r.code, "Transmission refusée.");
   res.status(r.statut).json({ id: r.id, etat: r.etat });

@@ -10,6 +10,7 @@ import {
 } from "./comparaison";
 import { ligneAffichee } from "./estimation";
 import { MESSAGES_COMPARER as M, MESSAGES_ESTIMATION as ME, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import { requalifierScenarios, useIndisponibles } from "./requalification";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 const format = (n: number) => NOMBRE.format(n);
@@ -134,6 +135,7 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
   sources: readonly SourceEconomique[];
   devise: string | null;
 }) {
+  const indisponibles = useIndisponibles();
   const [choix, setChoix] = useState<{ reference: string | null; compare: string | null }>({ reference: null, compare: null });
   if (scenarios.length < 2) {
     return (
@@ -150,7 +152,8 @@ export function ComparaisonEtude({ scenarios, sensibilites, modifier, sources, d
   const document: EtudeEconomique = {
     format: FORMAT_ETUDE_ECONOMIQUE, question: "-", responsable: "-", perimetre: "-", usage: null, rattachement: { type: "autonome" },
     conventions: { devise, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null },
-    sources: [...sources], scenarios: [...scenarios],
+    // Revue D #881 : une observation dont la source est devenue indisponible n'est plus chiffrée.
+    sources: [...sources], scenarios: requalifierScenarios(scenarios, indisponibles),
   };
   const c = comparerScenarios(document, reference, compare)!;
   const sa = scenarios.find((s) => s.id === reference)!;

@@ -7,6 +7,7 @@ import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { basesPossibles, etapeDeSaisie, etapeVide, motifDemande, NATURES_ETAPE, type SaisieEtape } from "./diagnostic";
 import { StatutValeur } from "./DiagnosticEtude";
+import { requalifierDiagnostic, useIndisponibles } from "./requalification";
 import { ChampValeur, Etiquette } from "./EstimationEtude";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 
@@ -27,6 +28,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
   scenarios: readonly ScenarioEconomique[];
   sources: readonly SourceEconomique[];
 }) {
+  const indisponibles = useIndisponibles();
   const [actif, setActif] = useState<string | null>(null);
   const [saisie, setSaisie] = useState<SaisieEtape | null>(null);
   const [motif, setMotif] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function DemandeEtude({ diagnostic, modifier, scenarios, sources }: {
     setSaisie(null);
     setMotif(null);
   };
-  const e = demande ? evaluerDemande(diagnostic, demande) : null;
+  const e = demande ? evaluerDemande(requalifierDiagnostic(diagnostic, indisponibles), demande) : null;
   const motifChaine = e && demande ? motifDemande(e, demande) : null;
   const cleBase = demande ? `${demande.base.type}:${demande.base.id}` : "";
   const libelleBase = bases.find((b) => b.cle === cleBase)?.libelle ?? demande?.base.id ?? "";

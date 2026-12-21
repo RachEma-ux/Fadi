@@ -7,7 +7,11 @@ export type Langue = "fr" | "en";
 export interface ProjetRattache { id: string; code: string; nom: string }
 export type Situation = { etat: "a-jour" } | { etat: "revision-posterieure"; scenariosModifies: string[]; scenariosRetires: string[] };
 export interface PublicationListee { id: string; revision: number; publieLe: string; situation: Situation | null }
-export interface PublicationDetail { id: string; revision: number; publieLe: string; conclusion: string | null; situation: Situation | null }
+export interface PublicationDetail {
+  id: string; revision: number; publieLe: string; conclusion: string | null; situation: Situation | null;
+  /** Revue D #881 : une source du rapport n'est plus disponible ; le rapport n'est plus servi ni transmissible. */
+  suspendue: boolean;
+}
 export type EtatTransmission = "non-validee" | "approuvee" | "retiree";
 export interface Transmission { id: string; etat: EtatTransmission; creeLe: string; decideLe: string | null; motif: string | null }
 
@@ -45,12 +49,13 @@ export function lirePublications(brut: unknown): PublicationListee[] {
 export function lireDetail(brut: unknown): PublicationDetail | null {
   if (!objet(brut) || !texte(brut.id) || !texte(brut.publieLe) || !objet(brut.publication)) return null;
   const { publication } = brut;
+  const suspendue = objet(brut.usage) && brut.usage.etat === "suspendu";
   const rapport = objet(publication.rapport) ? publication.rapport : null;
-  if (!entier(publication.etudeRevision) || !rapport) return null;
+  if (!entier(publication.etudeRevision) || (!rapport && !suspendue)) return null;
   return {
     id: brut.id, revision: publication.etudeRevision, publieLe: brut.publieLe,
-    conclusion: typeof rapport.conclusion === "string" && rapport.conclusion.length > 0 ? rapport.conclusion : null,
-    situation: lireSituation(brut.situation),
+    conclusion: !suspendue && rapport && typeof rapport.conclusion === "string" && rapport.conclusion.length > 0 ? rapport.conclusion : null,
+    situation: lireSituation(brut.situation), suspendue,
   };
 }
 
