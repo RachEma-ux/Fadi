@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, etatCitationCarte, lireRecit,
-  MOTIF_CARTE_NON_CITABLE,
+  ajouterCarteRecit, borneIndexRecit, cartesPresentables, cleReferenceRecit, deplacerCarteRecit, etatCitationCarte, etatsCitationRecit, lireRecit,
+  MOTIF_CARTE_DOUBLON, MOTIF_CARTE_NON_CITABLE,
   MAX_CARTES_RECIT, modifierCarteRecit, rattacherCarteRecit, recitCitable, retirerCarteRecit,
   type CarteRecit, type EntreeRecit,
 } from "./studio05-recit.js";
@@ -182,5 +182,39 @@ describe("ASP-L13a · cartes historiques du prototype (arbitrage du coordinateur
     expect(() => lireRecit([{ ...avecId, titre: "Titre libre" }])).toThrow();
     expect(() => lireRecit([{ ...avecId, reference: null }])).toThrow();
     expect(() => lireRecit([{ ...avecId, id: "../x" }])).toThrow();
+  });
+});
+
+describe("ASP-L13a · doublons importés (suite P3 de #879)", () => {
+  const situation = { genre: "situation", zone: { id: "z1", revision: 2 } } as const;
+  // Même référence (clés dans un autre ordre), même mode, même vue, sous deux identifiants.
+  const double = { ...carte("c2"), titre: "Autre titre", reference: { genre: "diagramme" as const,
+    diagramme: { empreinte: diagramme.empreinte, zone: { revision: 1, id: "z1" }, revision: 3, id: "gdd_1", format: diagramme.format } } };
+  it("la reprise d'un récit qui répète une vue sous deux identifiants n'est pas refusée", () => {
+    expect(lireRecit(JSON.parse(JSON.stringify([carte("c1"), double])))).toEqual([carte("c1"), double]);
+  });
+  it("seule la première carte est citable et présentée, la suivante est non citable avec le motif doublon", () => {
+    const recit = lireRecit([importee, carte("c1"), carte("c3", situation), double]);
+    expect(etatsCitationRecit(recit)).toEqual([
+      { citable: false, motif: MOTIF_CARTE_NON_CITABLE }, { citable: true }, { citable: true },
+      { citable: false, motif: MOTIF_CARTE_DOUBLON },
+    ]);
+    expect(cartesPresentables(recit).map(c => c.id)).toEqual(["c1", "c3"]);
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c1", "c3"]);
+  });
+  it("même référence sous un autre mode ou une autre vue : deux vues distinctes, toutes deux citables", () => {
+    const recit = [carte("c1"), carte("c2", undefined, "Axonométrie"), { ...carte("c3"), mode: "Environnemental" }];
+    expect(etatsCitationRecit(recit).every(e => e.citable)).toBe(true);
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c1", "c2", "c3"]);
+  });
+  it("l'ordre de l'auteur décide : déplacer le doublon en tête le rend citable, l'autre ne l'est plus", () => {
+    const recit = ok(deplacerCarteRecit([carte("c1"), double], 1, -1));
+    expect(recitCitable({ recit }).map(c => c.id)).toEqual(["c2"]);
+    expect(etatsCitationRecit(recit)[1]).toEqual({ citable: false, motif: MOTIF_CARTE_DOUBLON });
+  });
+  it("retirer le doublon rend un récit sans doublon ; ajouter la même vue reste refusé", () => {
+    const recit = ok(retirerCarteRecit([carte("c1"), double], 1));
+    expect(etatsCitationRecit(recit)).toEqual([{ citable: true }]);
+    expect(ajouterCarteRecit([carte("c1"), double], { ...carte("c9") })).toEqual({ ok: false, motif: "doublon" });
   });
 });

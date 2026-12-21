@@ -67,7 +67,11 @@ export const estCarteCitable = (e: EntreeRecit): e is CarteRecit => "format" in 
 
 /** Motif d'une carte non citable : une carte historique n'a pas de référence vers un objet enregistré. */
 export const MOTIF_CARTE_NON_CITABLE = "reference_absente" as const;
-export type EtatCitationCarte = { citable: true } | { citable: false; motif: typeof MOTIF_CARTE_NON_CITABLE };
+/** Motif d'une carte qui reprend la référence, le mode et la vue d'une carte placée avant elle (récit importé). */
+export const MOTIF_CARTE_DOUBLON = "doublon" as const;
+export type MotifCarteNonCitable = typeof MOTIF_CARTE_NON_CITABLE | typeof MOTIF_CARTE_DOUBLON;
+export type EtatCitationCarte = { citable: true } | { citable: false; motif: MotifCarteNonCitable };
+/** État d'une entrée prise seule ; dans un récit, `etatsCitationRecit` signale en plus les doublons. */
 export const etatCitationCarte = (e: EntreeRecit): EtatCitationCarte =>
   estCarteCitable(e) ? { citable: true } : { citable: false, motif: MOTIF_CARTE_NON_CITABLE };
 
@@ -88,10 +92,10 @@ export function lireRecit(valeur: unknown): EntreeRecit[] {
 
 /**
  * Ce que la publication (ASP-L14) peut citer : les cartes à référence, dans l'ordre de l'auteur, sans les cartes
- * importées. La publication relit encore chaque référence avant de la figer.
+ * importées ni les doublons. La publication relit encore chaque référence avant de la figer.
  */
 export function recitCitable(configuration: { readonly recit: readonly unknown[] }): CarteRecit[] {
-  return lireRecit(configuration.recit).filter(estCarteCitable);
+  return cartesPresentables(lireRecit(configuration.recit));
 }
 
 const serialise = (x: unknown): string => {
@@ -107,8 +111,25 @@ export const cleReferenceRecit = (r: ReferenceCarteRecit) => serialise(r);
 export type MotifRefusRecit = "invalide" | "sans_reference" | "plein" | "doublon" | "identifiant_pris" | "introuvable" | "importee";
 export type OperationRecit = { ok: true; recit: EntreeRecit[] } | { ok: false; motif: MotifRefusRecit };
 const refus = (motif: MotifRefusRecit): OperationRecit => ({ ok: false, motif });
-const memeVue = (a: CarteRecit, b: CarteRecit) =>
-  a.mode === b.mode && a.vue === b.vue && cleReferenceRecit(a.reference) === cleReferenceRecit(b.reference);
+/** Même vue d'un même objet enregistré : même référence, même mode, même vue (l'identifiant et le texte n'y entrent pas). */
+const cleVueRecit = (c: CarteRecit) => serialise([c.mode, c.vue, c.reference]);
+const memeVue = (a: CarteRecit, b: CarteRecit) => cleVueRecit(a) === cleVueRecit(b);
+
+/**
+ * État de citation de chaque entrée, dans l'ordre du récit. L'ajout refuse déjà le doublon, mais un récit importé ou
+ * enregistré avant ce contrôle peut répéter la même vue sous deux identifiants : il reste lisible (aucun refus à la
+ * reprise), seule la première carte est citable, les suivantes sont « non citables » avec le motif `doublon`.
+ */
+export function etatsCitationRecit(recit: readonly EntreeRecit[]): EtatCitationCarte[] {
+  const vues = new Set<string>();
+  return recit.map((e): EtatCitationCarte => {
+    if (!estCarteCitable(e)) return { citable: false, motif: MOTIF_CARTE_NON_CITABLE };
+    const cle = cleVueRecit(e);
+    if (vues.has(cle)) return { citable: false, motif: MOTIF_CARTE_DOUBLON };
+    vues.add(cle);
+    return { citable: true };
+  });
+}
 
 function lireNouvelle(saisie: unknown, recit: readonly EntreeRecit[]): CarteRecit | MotifRefusRecit {
   // Vue de travail non enregistrée : rien à citer.
@@ -157,8 +178,11 @@ export function retirerCarteRecit(recit: readonly EntreeRecit[], index: number):
   return recit[index] ? { ok: true, recit: recit.filter((_, i) => i !== index) } : refus("introuvable");
 }
 
-/** Cartes que le lecteur présente : les cartes à référence seulement, dans l'ordre. */
-export const cartesPresentables = (recit: readonly EntreeRecit[]) => recit.filter(estCarteCitable);
+/** Cartes que le lecteur présente : les cartes à référence seulement, dans l'ordre, chaque vue une seule fois. */
+export function cartesPresentables(recit: readonly EntreeRecit[]): CarteRecit[] {
+  const etats = etatsCitationRecit(recit);
+  return recit.filter((e, i): e is CarteRecit => estCarteCitable(e) && etats[i]!.citable);
+}
 
 /** Index borné du lecteur ; un récit vide n'a pas de carte courante (-1). */
 export function borneIndexRecit(index: number, nombre: number): number {
