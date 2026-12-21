@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+
+if (process.env.CI !== "true" || process.env.NODE_ENV !== "test") {
+  throw new Error("Recette réservée à une cible DB-3 attestée en CI.");
+}
+
+const { pool } = await import("../../../../apps/api/src/db/client.js");
+try {
+  const { lireContraintesDansInstantane } = await import("../../../../apps/api/src/routes/geodata/contraintes-site.js");
+  const { lireConstat } = await import("../../../../apps/api/src/lib/geodata/contraintes-documentaires.js");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+    await client.query("SET LOCAL search_path TO pg_temp, public");
+    await client.query(`
+      CREATE TEMP TABLE geodata_espaces(id text, proprietaire_id text, type text, etat text) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_zones(id text, espace_id text, nature text, etat text, crs text,
+        geom geometry, revision integer) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_couches(id text, version_id text, titre text, proprietes_exposees jsonb) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_versions(id text, source_id text, espace_id text, libelle text, periode text,
+        droits jsonb, etat text, motif_retrait text, publiee_le timestamptz,
+        qualification text, synthetique boolean, licence text, attribution text) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_sources(id text, cle text, espace_id text, producteur text, couverture text) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_prix_sources(fiche_geodata text, statut text, licence text,
+        empreinte_registre text, revue_le date, revue_avant date) ON COMMIT DROP;
+      CREATE TEMP TABLE geodata_objets(couche_id text, code text, proprietes jsonb, geom geometry) ON COMMIT DROP;
+
+      INSERT INTO geodata_espaces VALUES
+        ('e-propre', 'compte-recette', 'personnel', 'actif'),
+        ('e-autre', 'autre-compte', 'personnel', 'actif');
+      INSERT INTO geodata_zones VALUES
+        ('zone', 'e-propre', 'zone', 'active', 'EPSG:4326', ST_MakeEnvelope(0,0,5,5,4326), 7);
+      INSERT INTO geodata_sources VALUES ('source', 'source-clause', NULL, 'Producteur de recette', 'Fictive');
+      INSERT INTO geodata_versions VALUES
+        ('v1','source',NULL,'v1',NULL,'{"consultation":"autorise","calcul":"autorise"}',
+          'publiee',NULL,'2024-01-01T00:00:00Z','qualifiee',false,'licence-test','Attribution de recette'),
+        ('v2','source',NULL,'v2',NULL,'{"consultation":"autorise","calcul":"autorise"}',
+          'publiee',NULL,'2024-03-01T00:00:00Z','qualifiee',false,'licence-test','Attribution de recette');
+      INSERT INTO geodata_couches VALUES
+        ('c','v1','Couche de recette','["studio05_nature","document","repere_document","constat","juridiction",
+          "debut_validite","fin_validite","non_compensable","scenario_source"]'),
+        ('c2','v2','Version suivante','["studio05_nature"]');
+      INSERT INTO geodata_objets VALUES
+        ('c','interieur','{"studio05_nature":"clause","document":"D1","repere_document":"R1",
+          "constat":"Clause de recette","juridiction":"Périmètre de recette","debut_validite":"2024-02-29",
+          "fin_validite":"2024-10-01","non_compensable":true,"attribut_prive":"non exposé"}',
+          ST_MakeEnvelope(1,1,2,2,4326)),
+        ('c','hors','{"studio05_nature":"clause"}',ST_MakeEnvelope(6,6,7,7,4326)),
+        ('c','bord','{"studio05_nature":"clause"}',ST_MakeEnvelope(5,0,6,1,4326)),
+        ('c','ponctuel','{"studio05_nature":"clause"}',ST_SetSRID(ST_MakePoint(2,2),4326)),
+        ('c','eau','{"studio05_nature":"eau","document":"D2","repere_document":"R2",
+          "constat":"Observation de recette","juridiction":"Périmètre de recette","debut_validite":"2024-01-01",
+          "scenario_source":"Scénario de recette"}',ST_MakeEnvelope(1,1,2,2,4326));
+    `);
+
+    const demande = { zone: "zone", revision: 7, couche: "c", version: "v1", date: "2024-06-01", famille: "regles" } as const;
+    const lire = (variantes: Partial<Parameters<typeof lireContraintesDansInstantane>[2]> = {},
+                  compte = "compte-recette") =>
+      lireContraintesDansInstantane(client, compte, { ...demande, ...variantes });
+
+    const clauses = await lire();
+    assert.ok(clauses);
+    assert.equal(clauses.version, "v1");
+    assert.deepEqual(clauses.objets.map(({ code }) => code), ["interieur"]);
+    const [clause] = clauses.objets;
+    assert.ok(clause);
+    const fiche = clause.p;
+    assert.equal(Object.hasOwn(fiche, "attribut_prive"), false);
+    assert.equal(lireConstat(fiche, "regles", demande.date)?.nonCompensable, true);
+    assert.equal(lireConstat(fiche, "regles", "2024-10-02"), null);
+
+    const risque = await lire({ famille: "eau-risques" });
+    assert.ok(risque);
+    assert.deepEqual(risque.objets.map(({ code }) => code), ["eau"]);
+    const [eau] = risque.objets;
+    assert.ok(eau);
+    assert.equal(lireConstat(eau.p, "eau-risques", demande.date)?.scenario, "Scénario de recette");
+
+    assert.equal(await lire({}, "autre-compte"), null);
+    assert.equal(await lire({ version: "v2" }), null);
+    const ancienneRevision = await lire({ revision: 6 });
+    assert.equal(ancienneRevision?.revision, 7);
+    assert.deepEqual(ancienneRevision?.objets, []);
+
+    await client.query("UPDATE pg_temp.geodata_couches SET proprietes_exposees = proprietes_exposees - 'repere_document' WHERE id = $1", ["c"]);
+    const sansRepere = await lire();
+    assert.ok(sansRepere);
+    const [incomplet] = sansRepere.objets;
+    assert.ok(incomplet);
+    assert.equal(lireConstat(incomplet.p, "regles", demande.date), null);
+
+    const droits = { consultation: "autorise", calcul: "autorise" };
+    for (const usage of ["consultation", "calcul"] as const) {
+      await client.query("UPDATE pg_temp.geodata_versions SET droits = $1 WHERE id = $2", [{ ...droits, [usage]: "refuse" }, "v1"]);
+      assert.equal(await lire(), null);
+    }
+    await client.query("UPDATE pg_temp.geodata_versions SET droits = $1 WHERE id = $2", [droits, "v1"]);
+    await client.query("UPDATE pg_temp.geodata_versions SET synthetique = true WHERE id = $1", ["v1"]);
+    assert.equal(await lire(), null);
+    await client.query("UPDATE pg_temp.geodata_versions SET synthetique = false, qualification = 'provisoire' WHERE id = $1", ["v1"]);
+    assert.equal(await lire(), null);
+    await client.query("UPDATE pg_temp.geodata_versions SET qualification = 'qualifiee', etat = 'retiree' WHERE id = $1", ["v1"]);
+    assert.equal(await lire(), null);
+    await client.query("UPDATE pg_temp.geodata_versions SET etat = 'publiee' WHERE id = $1", ["v1"]);
+
+    await client.query(`
+      INSERT INTO pg_temp.geodata_prix_sources VALUES
+        ('source-clause','active','licence-test','revue-test',CURRENT_DATE - 10,CURRENT_DATE - 2)
+    `);
+    assert.equal(await lire(), null);
+    console.log("ASP-L10 : portée, qualification, droits, version et révision confirmés.");
+  } finally {
+    await client.query("ROLLBACK").catch(() => undefined);
+    client.release();
+  }
+} finally {
+  await pool.end();
+}
