@@ -10,6 +10,8 @@ Les sous-parties 1 et 2 d’ASP-L06 / J2 et le raccord Présenter sont intégré
 
 Chromium a joué la recette Studio 05 avec le nouveau contour Situation, les 36 capacités GDE et la stabilité de la mesure L05 lors d’un changement d’affichage. Les bilans de L00 et L01 conservent les preuves des quarante-deux écrans et de la navigation au clavier.
 
+ASP-L10/J3 et ASP-L10-R (21.12) : profil documentaire GeoData des familles P20 et P21 et lecture API bornée, fin de validité masquée rendue indéterminée. Tests sans base verts ; recette PostGIS portée en suite DB-3 `geodata-contraintes-site-postgis.test.ts`, verte sur base locale migrée, rouge sans le correctif R. Voir ASP-L10/STATUS.md.
+
 ## Points ouverts
 
 Le témoin positif de légende attend une révision persistée du résultat L05 et un fournisseur autorisé pour cette portée. La comparaison pixel à pixel et les validations sur matériel mobile restent ouvertes. Le correctif du témoin Terrain L04a est vérifié à part sur la base L05 et remis à l’intégration. [Suite légende](ASP-L06/STATUS.md#sous-partie-3--repli-de-légende) · [Correctif](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7878262620)

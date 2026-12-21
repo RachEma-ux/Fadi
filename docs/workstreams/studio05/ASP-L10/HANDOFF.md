@@ -17,7 +17,7 @@ Une date de fin renseignée et masquée rend le constat inéligible. Le résulta
 
 Les tests du raccord couvrent les quatre correspondances entre la réponse HTTP et le motif de la maquette. [Note P2 du raccord](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7904269466)
 
-Les tests de profil et de route à réponses simulées s’exécutent sans base. La recette `recette-postgis.mts` utilise l’attestation DB‑3 et des tables temporaires. L’exécuter seulement dans une CI disposant de la base jetable attestée. Le profil synthétique de cette recette ne constitue pas une source de production qualifiée.
+Les tests de profil et de route à réponses simulées s’exécutent sans base. La suite `apps/api/src/routes/geodata-contraintes-site-postgis.test.ts` (inscrite au job API DB-3) utilise l’attestation DB‑3 et des tables temporaires. L’exécuter seulement dans une CI disposant de la base jetable attestée. Le profil synthétique de cette recette ne constitue pas une source de production qualifiée.
 
 ```sh
 npm run test -w apps/api -- src/lib/geodata/contraintes-documentaires.test.ts src/routes/geodata/contraintes-site.test.ts
@@ -26,7 +26,7 @@ npm run test -w apps/api -- src/lib/geodata/contraintes-documentaires.test.ts sr
 La recette suivante s’exécute en CI après préparation et attestation de la cible DB‑3.
 
 ```sh
-NODE_ENV=test node_modules/.bin/tsx docs/workstreams/studio05/ASP-L10/recette-postgis.mts
+npm run test -w apps/api -- src/routes/geodata-contraintes-site-postgis.test.ts
 ```
 
 [Plan §12](https://github.com/RachEma-ux/Fadi/blob/bf7e4ca348740098600a806cd604ba8151f66eea/Studio/05%20Analyse%20de%20sites%20de%20projets/Fadi-05-Plan-Implementation.md#L552-L571) · [Visa et séparation du panneau](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7901536938) · [Visa du correctif de validité](https://github.com/RachEma-ux/Fadi/issues/847#issuecomment-7903977850)
