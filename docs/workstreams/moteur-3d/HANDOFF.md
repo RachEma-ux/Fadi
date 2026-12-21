@@ -21,6 +21,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## Checkpoint GDE-L04b · repli SVG du fond 2D sans WebGL (21.12.2026)
 
 - Base GDE L04 `ae0d5613`, livré en patch, option A. Sans WebGL, `Dessin` rend `FondDiagrammeSvg` (lecture `GET /diagrammes/fond`) et ne charge jamais MapLibre ; raster, volume et relief sont déclarés « non évalués ». [Fiche](GDE-L04b-REPLI-SVG.md)
+- L04b-R (21.12.2026, base `a5deb7f1`) : filtre du calque appliqué par le serveur avant la borne ; calque refusé déclaré `refuse` à sa place, sans révéler son existence ni faire tomber la demande.
 - Prochaine action : jouer en intégration la suite DB-3 `geodata-diagrammes.test.ts` (scénario GDE-L04b) et la recette `geodata-gde-sans-webgl.mjs`, non jouées ici ; relever l'écart si la maquette L04 est retrouvée.
 
 ## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)

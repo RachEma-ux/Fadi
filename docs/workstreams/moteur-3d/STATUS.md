@@ -16,6 +16,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 - **Livré en patch, non fusionné**, sur la base GDE `ae0d5613`. Sans WebGL, le plan du diagramme dessine les calques vectoriels en SVG (titre, description, avis visible) au lieu de « Rendu cartographique indisponible » ; aucun pixel inventé. [Fiche](GDE-L04b-REPLI-SVG.md)
 - **Vérifié localement** : tsc API et Web, vitest `geodata-model` et Web ciblés, régressions, dépendances, continuité. **Non vérifié** : suite DB-3 (PostgreSQL) et recette Chromium sans WebGL, non jouées sur cet hôte.
+- **L04b-R livré en patch** sur `a5deb7f1` : P2-1 (filtre côté serveur avant la borne) et P2-2 (état `refuse` par calque, existence non révélée), avec témoins. Mêmes contrôles locaux ; DB-3 et Chromium non joués ici.
 
 ## GDE-d · L06, aperçu axonométrique (20.12.2026)
 
