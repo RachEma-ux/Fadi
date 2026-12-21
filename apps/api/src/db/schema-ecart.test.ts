@@ -58,6 +58,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_matieres_textures",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
+  // T11-1 (migration 0121) : fournisseurs de fonds de carte et leurs secrets scellés, en SQL brut.
+  "public.fournisseurs_carte", "public.fournisseurs_carte_secrets",
   "public.sandbox_classification_tables",
   // F16, lot 5 (migration 0018) : ensembles d'exigences BIM importés par l'administrateur.
   "public.sandbox_exigences_ensembles",
