@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../../../lib/auth-context";
 import { ColorgramEtude } from "./ColorgramEtude";
 import Globe from "./Globe";
+import { LivrerEtude } from "./LivrerEtude";
 import { lireRevisionExportable, PersistanceEtude, type VersionLiee } from "./PersistanceEtude";
 import { MESSAGES_PERSISTANCE as M, MESSAGES_PRESENTER as P } from "./messages";
 import { couleursInitialesPresentation, creerPalettePresentation, type CouleursPresentation } from "./palette-presentation";
@@ -634,6 +635,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
         {onglet === "livrer" && (
           <>
             <h1>Un dossier que l’on peut relire.</h1>
+            {/* ASP-L14e : rattachement, publication figée et remise ; le dossier de travail reste l'aperçu par défaut. */}
+            <LivrerEtude etude={versionLiee} apercu={<>
             <div className="as-tools">
               <button type="button" onClick={exporterBrouillon}>
                 {M.exporterBrouillon}
@@ -688,6 +691,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
             </article>
+            </>} />
           </>
         )}
         {retourAnalyseEconomique}

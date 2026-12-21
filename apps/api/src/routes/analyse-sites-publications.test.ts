@@ -11,6 +11,7 @@ import { anonymiseAccount } from "../lib/account-jobs.js";
 import { autoritePortfolioStudio05 } from "../lib/autorite-portfolio-studio05.js";
 import { espacePersonnel } from "../lib/geodata/acces.js";
 import { validationsPortfolio } from "../lib/portfolio-projet.js";
+import { composerAutoritesPortfolio, possedeStudio05, possedeStudio06, type AutoritePortfolio } from "../lib/transmission-studio-parcours.js";
 import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { partagerEnBase, retirerPartageEnBase } from "../test-helpers/partage.js";
@@ -471,6 +472,19 @@ describe("Studio 05 · remise K5 et décision de l'administrateur (ASP-L14c, DB-
     }]);
     // Même résultat en transaction d'écriture (décision verrouillée en partage).
     expect(await recevoir(pa, a.id, true)).toEqual(recus);
+    // ASP-L14e : composée avec une autre part K5 (identifiants numériques, comme Studio 06), l'autorité 05 sert la même
+    // réception ; l'identité de l'autre part, qu'elle ne qualifie pas, n'ajoute rien.
+    const autre: AutoritePortfolio = {
+      familles: ["k5"], identifiants: async () => [{ famille: "k5", decision: "99" }],
+      decision: async () => null, droits: async () => null, source: async () => null,
+    };
+    const composite = composerAutoritesPortfolio([
+      { autorite: autoritePortfolioStudio05, possede: possedeStudio05 }, { autorite: autre, possede: possedeStudio06 },
+    ]);
+    for (const ecriture of [false, true]) {
+      expect(await db.transaction((tx) => validationsPortfolio(tx, composite, { dossier: pa, projetStudio: pa, utilisateur: a.id }),
+        ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" })).toEqual(recus);
+    }
     // Un compte qui ne lit pas le projet ne reçoit rien ; ni un autre dossier.
     expect(await recevoir(pa, tiers.id)).toEqual([]);
     expect(await recevoir("autre-projet", a.id)).toEqual([]);

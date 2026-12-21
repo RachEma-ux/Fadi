@@ -1,7 +1,8 @@
 /**
  * ASP-L14d (Studio 05) : autorité Portfolio de production pour les remises K5 de Studio 05, lues dans
  * `studio05_decisions_k5`. Elle n'est pas encore montée sur la route Portfolio (`creerPortfolioRouter(null)`) : son
- * montage, composé avec l'autorité de Studio 06, suit L08c (décision du coordinateur).
+ * montage se fait composé avec l'autorité de Studio 06 (`composerAutoritesPortfolio`, ASP-L14e), à l'intégration des
+ * deux piles.
  *
  * Le Parcours ne reçoit qu'une référence acceptée : une proposition approuvée par l'administrateur de Fadi (décision
  * de Roch du 21.12.2026), relue dans la transaction du dossier. Rien n'est recalculé : la publication figée est relue,

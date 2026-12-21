@@ -31,6 +31,7 @@ Les branches de lots et les références d’origine sont conservées pour relec
 Routes : `apps/api/src/routes/analyse-sites-publications.ts` (rattachement, publications, transmissions, décisions de
 l'administrateur sous `/studio05/api/decisions`). Modèle : `packages/domain-model/src/studio05-publication.ts`.
 Autorité Portfolio : `apps/api/src/lib/autorite-portfolio-studio05.ts`, non montée. Relecture du récit :
-`apps/api/src/lib/studio05-recit-relecture.ts` (complète hors transaction, confirmée sous verrou). Prochaine action : le
-Web de Livrer (tranche e), d'après la maquette visée, après le Web L12. Les identifiants K5 de Studio 05 sont préfixés
-`s05-`.
+`apps/api/src/lib/studio05-recit-relecture.ts` (complète hors transaction, confirmée sous verrou). Onglet Livrer :
+`apps/web/src/modules/studio/analyse-sites/LivrerEtude.tsx` et `livrer-client.ts`. Prochaine action : à l'intégration
+avec la pile Studio 06, monter `composerAutoritesPortfolio` (05 + 06) dans `routes/portfolio.ts` ; la ligne est donnée
+dans `transmission-studio-parcours.ts`. Les identifiants K5 de Studio 05 sont préfixés `s05-`.

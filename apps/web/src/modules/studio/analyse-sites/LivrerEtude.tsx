@@ -1,0 +1,357 @@
+/**
+ * ASP-L14e (Studio 05) : onglet Livrer, d'après la maquette visée (21.12.2026).
+ *
+ * Projet (rattachement immuable), Publier (révision liée, conclusion et limites de l'auteur), Publications (voir,
+ * imprimer, exporter en HTML une publication figée relue par le serveur) et Destinataires (proposition au Parcours ;
+ * les autres Studios sont « Non qualifié » avec leur motif). Aucun raccourci clavier propre : boutons seuls, chacun
+ * avec son icône. Les droits affichés sont ceux que le serveur renvoie ; le serveur les relit à chaque geste.
+ */
+import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Icon, type IconName } from "../../../components/Icon";
+import { ApiError, apiRequest } from "../../../lib/api";
+import {
+  cartesRefusees, corpsPublication, htmlPublication, lirePublication, lirePublications, lireRattachement, lireTransmissions,
+  messageRefus, projetAffiche, projetLisible, projetsModifiables, remiseCourante,
+  type ProjetModifiable, type PublicationListee, type PublicationLue, type Rattachement, type Transmission,
+} from "./livrer-client";
+import { MESSAGES_LIVRER as M } from "./messages";
+import "./livrer-etude.css";
+
+const API_ETUDES = "/studio05/api/studies";
+
+interface Etat {
+  rattachement: Rattachement;
+  projets: unknown;
+  revisionCourante: number | null;
+  publications: PublicationListee[];
+  transmissions: Transmission[];
+}
+
+type Lecture = { etat: "chargement" | "erreur" } | ({ etat: "pret" } & Etat);
+
+function Bouton({ icone, children, ...props }: { icone: IconName; children: ReactNode } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...props}><Icon name={icone} size={16} />{children}</button>;
+}
+
+const BADGES: Record<Transmission["etat"] | "aucune", { classe: string; texte: string }> = {
+  aucune: { classe: "neutre", texte: M.nonProposee },
+  "non-validee": { classe: "alerte", texte: M.proposee },
+  approuvee: { classe: "ok", texte: M.approuvee },
+  retiree: { classe: "refus", texte: M.retiree },
+};
+
+function telecharger(nom: string, contenu: string) {
+  const url = URL.createObjectURL(new Blob([contenu], { type: "text/html;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+export function LivrerEtude({ etude, apercu }: { etude: { id: string; revision: number } | null; apercu: ReactNode }) {
+  const [lecture, setLecture] = useState<Lecture>({ etat: "chargement" });
+  const [generation, setGeneration] = useState(0);
+  const [projetChoisi, setProjetChoisi] = useState("");
+  const [conclusion, setConclusion] = useState("");
+  const [limites, setLimites] = useState<string[]>([]);
+  const [limite, setLimite] = useState("");
+  const [avecConclusion, setAvecConclusion] = useState(false);
+  const [enCours, setEnCours] = useState(false);
+  const [statut, setStatut] = useState("");
+  type Zone = "projet" | "publier" | "publications" | "destinataires";
+  const [refus, setRefus] = useState<{ zone: Zone; message: string; cartes: { carte: string; motif: string }[] } | null>(null);
+  const [statutZone, setStatutZone] = useState<Zone>("publier");
+  const [vue, setVue] = useState<PublicationLue | null>(null);
+  const [impression, setImpression] = useState(false);
+  const controleur = useRef<AbortController | null>(null);
+  const chemin = etude ? API_ETUDES + "/" + encodeURIComponent(etude.id) : null;
+
+  useEffect(() => {
+    if (!chemin) return;
+    const c = new AbortController();
+    controleur.current = c;
+    setLecture({ etat: "chargement" });
+    void (async () => {
+      try {
+        const [brut, projets] = await Promise.all([
+          apiRequest<unknown>(chemin + "/rattachement", { cache: "no-store", signal: c.signal }),
+          apiRequest<unknown>("/projects", { cache: "no-store", signal: c.signal }),
+        ]);
+        const rattachement = lireRattachement(brut);
+        if (!rattachement) throw new Error(M.erreurLecture);
+        let publications: ReturnType<typeof lirePublications> = { revisionCourante: null, publications: [] };
+        let transmissions: Transmission[] = [];
+        if (rattachement.rattachee && rattachement.lecture) {
+          publications = lirePublications(await apiRequest<unknown>(chemin + "/publications", { cache: "no-store", signal: c.signal }));
+          const cible = publications.publications[0];
+          if (cible) {
+            transmissions = lireTransmissions(await apiRequest<unknown>(
+              chemin + "/publications/" + cible.id + "/transmissions", { cache: "no-store", signal: c.signal }));
+          }
+        }
+        if (!c.signal.aborted) setLecture({ etat: "pret", rattachement, projets, ...publications, transmissions });
+      } catch {
+        if (!c.signal.aborted) setLecture({ etat: "erreur" });
+      }
+    })();
+    return () => c.abort();
+  }, [chemin, generation]);
+
+  useEffect(() => {
+    if (!impression) return;
+    const fin = () => setImpression(false);
+    window.addEventListener("afterprint", fin, { once: true });
+    window.print();
+    return () => window.removeEventListener("afterprint", fin);
+  }, [impression]);
+
+  const recharger = useCallback(() => setGeneration((g) => g + 1), []);
+
+  async function geste(zone: Zone, action: () => Promise<void>) {
+    if (enCours) return;
+    setEnCours(true);
+    setStatutZone(zone);
+    setStatut("");
+    setRefus(null);
+    try {
+      await action();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      setRefus({ zone, message: messageRefus(code), cartes: e instanceof ApiError ? cartesRefusees(e.body) : [] });
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const lirePub = async (id: string) => {
+    const lu = lirePublication(await apiRequest<unknown>(chemin + "/publications/" + id, { cache: "no-store" }));
+    if (!lu) throw new Error(M.erreurLecture);
+    return lu;
+  };
+
+  if (!etude || !chemin) {
+    return <div className="as-livrer"><div className="as-livrer-panneaux"><p>{M.enregistrerDabord}</p></div><div>{apercu}</div></div>;
+  }
+  if (lecture.etat !== "pret") {
+    return (
+      <div className="as-livrer">
+        <div className="as-livrer-panneaux">
+          {lecture.etat === "chargement" ? <p role="status">{M.chargement}</p> : (
+            <p role="alert">{M.erreurLecture} <Bouton icone="studio-redo" onClick={recharger}>{M.reessayer}</Bouton></p>
+          )}
+        </div>
+        <div>{apercu}</div>
+      </div>
+    );
+  }
+
+  const { rattachement: r, publications, transmissions } = lecture;
+  // Retour d'un geste, affiché dans le panneau où il a été fait.
+  const retour = (zone: Zone) => (
+    <>
+      {statut && statutZone === zone && <p role="status">{statut}</p>}
+      {refus?.zone === zone && (
+        <div role="alert" className="as-refus">
+          <p>{refus.message}</p>
+          {refus.cartes.length > 0 && (
+            <ul>{refus.cartes.map((c) => <li key={c.carte}>{M.carteRefusee} <code>{c.carte}</code> · <code>{c.motif}</code></li>)}</ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+  const projetNomme = r.projet ? projetLisible(lecture.projets, r.projet) : null;
+  const modifiables: ProjetModifiable[] = projetsModifiables(lecture.projets);
+  const cible = publications[0] ?? null;
+  const remise = remiseCourante(transmissions);
+  const badge = BADGES[remise?.etat ?? "aucune"];
+  const remiseVivante = remise !== null && remise.etat !== "retiree";
+  const projetTexte = projetNomme ? projetAffiche(projetNomme) : r.projet ?? "";
+
+  return (
+    <div className="as-livrer">
+      <div className="as-livrer-panneaux">
+        <section className="as-panneau" aria-labelledby="as-livrer-projet">
+          <h2 id="as-livrer-projet"><Icon name="folder" size={18} />{M.projet}</h2>
+          {r.rattachee ? (
+            <>
+              <p>
+                <span className="as-badge ok">{M.rattachee}</span>{" "}
+                {r.lecture ? <strong translate="no">{projetTexte}</strong> : <span>{M.projetMasque}</span>}
+              </p>
+              <p className="as-aide">
+                {M.droits} : {[r.lecture && M.droitLecture, r.ecriture && M.droitEcriture, r.diffusion && M.droitDiffusion].filter(Boolean).join(", ")}
+              </p>
+              <p className="as-aide">{M.rattachementFige}</p>
+            </>
+          ) : (
+            <>
+              <p><span className="as-badge neutre">{M.nonRattachee}</span></p>
+              {modifiables.length === 0 ? <p className="as-aide">{M.aucunProjet}</p> : (
+                <>
+                  <label>
+                    {M.choisirProjet}
+                    <select value={projetChoisi} onChange={(e) => setProjetChoisi(e.target.value)}>
+                      <option value="" />
+                      {modifiables.map((p) => <option key={p.id} value={p.id} translate="no">{projetAffiche(p)}</option>)}
+                    </select>
+                  </label>
+                  <Bouton icone="folder" disabled={!projetChoisi || enCours} onClick={() => void geste("projet", async () => {
+                    await apiRequest(chemin + "/rattachement", { method: "PUT", body: JSON.stringify({ projectId: projetChoisi }) });
+                    recharger();
+                  })}>{M.rattacher}</Bouton>
+                  <p className="as-aide">{M.rattachementFige}</p>
+                </>
+              )}
+            </>
+          )}
+          {retour("projet")}
+        </section>
+
+        <section className="as-panneau" aria-labelledby="as-livrer-publier">
+          <h2 id="as-livrer-publier"><Icon name="upload" size={18} />{M.publierRevision} <span className="as-mono">{etude.revision}</span></h2>
+          <p className="as-aide">{M.publicationFigeeAide}</p>
+          <label>
+            {M.conclusionAuteur}
+            <textarea rows={4} maxLength={2000} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+          </label>
+          <h3>{M.limitesDossier}</h3>
+          <p className="as-aide">{M.limitesServeur}</p>
+          {limites.length > 0 && (
+            <ul className="as-limites">
+              {limites.map((l, i) => (
+                <li key={i}>
+                  <span translate="no">{l}</span>
+                  <Bouton icone="studio-delete" aria-label={M.retirer} title={M.retirer} onClick={() => setLimites(limites.filter((_, j) => j !== i))}>{""}</Bouton>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>
+            {M.ajouterLimite}
+            <input value={limite} maxLength={2000} onChange={(e) => setLimite(e.target.value)} />
+          </label>
+          <Bouton icone="plus" disabled={!limite.trim() || limites.length >= 20} onClick={() => { setLimites([...limites, limite.trim()]); setLimite(""); }}>{M.ajouter}</Bouton>
+          <div className="as-livrer-actions">
+            <Bouton icone="upload" className="as-primary" disabled={!r.rattachee || !r.ecriture || enCours} onClick={() => void geste("publier", async () => {
+              const corps = corpsPublication(etude.revision, conclusion, limites, crypto.randomUUID());
+              if (!corps) {
+                setRefus({ zone: "publier", message: M.refusRedaction, cartes: [] });
+                return;
+              }
+              await apiRequest(chemin + "/publications", { method: "POST", body: JSON.stringify(corps) });
+              setStatut(M.publie);
+              recharger();
+            })}>{M.publier}</Bouton>
+          </div>
+          {retour("publier")}
+        </section>
+
+        <section className="as-panneau" aria-labelledby="as-livrer-publications">
+          <h2 id="as-livrer-publications"><Icon name="file" size={18} />{M.publications}</h2>
+          {publications.length === 0 ? <p className="as-aide">{M.aucunePublication}</p> : (
+            <ul className="as-publications">
+              {publications.map((p) => (
+                <li key={p.id}>
+                  <dl>
+                    <dt>{M.revision}</dt><dd className="as-mono">{p.revision}</dd>
+                    <dt>{M.empreinte}</dt><dd className="as-mono" title={p.empreinte}>{p.empreinte.slice(0, 4)}…{p.empreinte.slice(-4)}</dd>
+                    <dt>{M.publiee}</dt><dd>{new Date(p.publieLe).toLocaleString("fr-CH", { timeZone: "Europe/Zurich" })}</dd>
+                    <dt>{M.etat}</dt>
+                    <dd>{lecture.revisionCourante === p.revision
+                      ? <span className="as-badge ok">{M.aJour}</span>
+                      : <span className="as-badge alerte">{M.posterieure}</span>}</dd>
+                  </dl>
+                  <div className="as-livrer-actions">
+                    <Bouton icone="review" disabled={enCours} onClick={() => void geste("publications", async () => setVue(await lirePub(p.id)))}>{M.voir}</Bouton>
+                    <Bouton icone="studio-print" disabled={enCours || impression} onClick={() => void geste("publications", async () => {
+                      setVue(await lirePub(p.id));
+                      setImpression(true);
+                    })}>{M.imprimer}</Bouton>
+                    <Bouton icone="file" disabled={enCours} onClick={() => void geste("publications", async () => {
+                      const lu = await lirePub(p.id);
+                      telecharger("studio-05-publication-" + p.id + ".html", htmlPublication(lu, projetTexte));
+                    })}>{M.exporterHtml}</Bouton>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="as-aide">{M.exportPasRemise}</p>
+          {retour("publications")}
+        </section>
+
+        <section className="as-panneau" aria-labelledby="as-livrer-destinataires">
+          <h2 id="as-livrer-destinataires"><Icon name="arrow-right" size={18} />{M.destinataires}</h2>
+          <div className="as-destinataire">
+            <p><strong>{M.parcours}</strong> <span className={"as-badge " + badge.classe}>{badge.texte}</span></p>
+            {!cible ? <p className="as-aide">{M.choisirPublication}</p> : (
+              <>
+                <label className="as-case">
+                  <input type="checkbox" checked={avecConclusion} disabled={!r.diffusion || remiseVivante || enCours}
+                    onChange={(e) => setAvecConclusion(e.target.checked)} />
+                  {M.joindreConclusion}
+                </label>
+                <Bouton icone="arrow-right" className="as-primary" disabled={!r.diffusion || remiseVivante || enCours} onClick={() => void geste("destinataires", async () => {
+                  await apiRequest(chemin + "/publications/" + cible.id + "/transmissions", {
+                    method: "POST", body: JSON.stringify({ requestId: crypto.randomUUID(), conclusion: avecConclusion }),
+                  });
+                  recharger();
+                })}>{M.proposer}</Bouton>
+              </>
+            )}
+            <p className="as-aide">{M.aideRemise}</p>
+            {remise && remise.etat !== "non-validee" && (
+              <p className={"as-recu" + (remise.etat === "retiree" ? " refus" : "")} role="status">
+                {M.decision} <span className="as-mono">{remise.decision}</span>
+                {remise.decideLe && <> · {new Date(remise.decideLe).toLocaleString("fr-CH", { timeZone: "Europe/Zurich" })}</>}.{" "}
+                {remise.etat === "approuvee" ? M.remiseApprouvee : M.remiseRetiree}
+                {remise.motif && <> {M.motif} : <span translate="no">{remise.motif}</span></>}
+              </p>
+            )}
+          </div>
+          {[[M.studio06, M.studio06Motif], [M.studio0001, M.studio0001Motif], [M.studio04, M.studio04Motif]].map(([nom, motif]) => (
+            <div className="as-destinataire" key={nom}>
+              <p><strong>{nom}</strong> <span className="as-badge neutre">{M.nonQualifie}</span></p>
+              <p className="as-aide">{motif}</p>
+            </div>
+          ))}
+          {retour("destinataires")}
+        </section>
+
+      </div>
+
+      <div className="as-livrer-apercu">
+        {vue ? (
+          <>
+            <Bouton icone="studio-cancel" onClick={() => setVue(null)}>{M.fermer}</Bouton>
+            <article className="as-paper" data-impression-revision={impression ? "" : undefined}>
+              <small>STUDIO 05 · {M.publicationFigee} {vue.rapport.etudeRevision}, {M.figee}</small>
+              <h2>{vue.rapport.cadre.nom ? <span translate="no">{vue.rapport.cadre.nom}</span> : M.sansTitre}</h2>
+              <p translate="no">{vue.rapport.cadre.question}</p>
+              <p translate="no">{[vue.rapport.cadre.territoire, vue.rapport.cadre.phase, vue.rapport.cadre.scenario].filter(Boolean).join(" · ")}</p>
+              <h3>{M.sources}</h3>
+              <ul>{vue.rapport.sources.map((s) => (
+                <li key={s.id}>{s.titre && <span translate="no">{s.titre} · </span>}<code>{s.id} / {s.empreinte}</code></li>
+              ))}</ul>
+              <h3>{M.recit}</h3>
+              {vue.rapport.recit.length === 0 ? <p>{M.aucune}</p> : (
+                <ol>{vue.rapport.recit.map((c) => <li key={c.id} translate="no"><strong>{c.titre}</strong>{c.legende && <> · {c.legende}</>}</li>)}</ol>
+              )}
+              <h3>{M.limites}</h3>
+              <ul>
+                {vue.rapport.obligatoires.map((l) => <li key={l.code}>{l.texte}</li>)}
+                {vue.rapport.declarees.map((l, i) => <li key={"d" + i} translate="no">{l}</li>)}
+              </ul>
+              <h3>{M.conclusion}</h3>
+              {vue.rapport.conclusion ? <p translate="no">{vue.rapport.conclusion}</p> : <p>{M.aucune}</p>}
+              <h3>{M.statuts}</h3>
+              <p>{M.statutsTexte}</p>
+            </article>
+          </>
+        ) : apercu}
+      </div>
+    </div>
+  );
+}

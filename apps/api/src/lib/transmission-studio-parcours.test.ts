@@ -4,7 +4,8 @@ import {
 } from "@parcours/domain-model";
 import type { Tx } from "./step-rows.js";
 import {
-  autoritePortfolioNonQualifiee, qualifierElementPortfolio, type AutoritePortfolio, type ContextePortfolio,
+  autoritePortfolioNonQualifiee, composerAutoritesPortfolio, possedeStudio05, possedeStudio06, qualifierElementPortfolio,
+  type AutoritePortfolio, type ContextePortfolio,
   type DecisionPortfolio, type DroitsPortfolio, type SourcePortfolio,
 } from "./transmission-studio-parcours.js";
 
@@ -186,5 +187,51 @@ describe("S04 : qualification des sources du Portfolio", () => {
     expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, reference: voisin } }, decisionK4, droitsK4))).toBeNull();
     const chemin = "https://exemple.test/fichier.pdf";
     expect(await lireK4(autoriteDeRecette({ ...sourceK4, presentation: { ...sourceK4.presentation, chemin } }, decisionK4, droitsK4))).toMatchObject({ chemin: null });
+  });
+});
+
+describe("ASP-L14e : autorité composite Studio 05 + Studio 06", () => {
+  const ids05 = [{ famille: "k5", decision: "s05-3" }] as const;
+  const ids06 = [{ famille: "k5", decision: "12" }] as const;
+  function part(ids: readonly { famille: "k5"; decision: string }[], etiquette: string) {
+    return {
+      familles: ["k5"],
+      identifiants: vi.fn(async () => [...ids, { famille: "k5" as const, decision: "etranger" }]),
+      decision: vi.fn(async () => ({ etiquette }) as unknown as DecisionPortfolio),
+      droits: vi.fn(async () => ({ etiquette }) as unknown as DroitsPortfolio),
+      source: vi.fn(async () => ({ etiquette }) as unknown as SourcePortfolio),
+    } satisfies AutoritePortfolio;
+  }
+
+  it("liste les identités de chaque part qu'elle possède, et adresse chaque lecture à sa seule part", async () => {
+    const a05 = part(ids05, "05"), a06 = part(ids06, "06");
+    const composite = composerAutoritesPortfolio([{ autorite: a05, possede: possedeStudio05 }, { autorite: a06, possede: possedeStudio06 }]);
+    expect(composite.familles).toEqual(["k5"]);
+    expect(await composite.identifiants(tx, contexte)).toEqual([...ids05, ...ids06]);
+    expect(await composite.decision(tx, contexte, ids05[0])).toEqual({ etiquette: "05" });
+    expect(await composite.source(tx, contexte, ids06[0])).toEqual({ etiquette: "06" });
+    expect(await composite.droits(tx, contexte, ids06[0])).toEqual({ etiquette: "06" });
+    expect(a05.decision).toHaveBeenCalledExactlyOnceWith(tx, contexte, ids05[0]);
+    expect(a06.decision).not.toHaveBeenCalled();
+    // Une identité que personne ne possède, ou d'une autre famille, n'est pas qualifiée.
+    expect(await composite.decision(tx, contexte, { famille: "k5", decision: "etranger" })).toBeNull();
+    expect(await composite.source(tx, contexte, id4)).toBeNull();
+    expect(await qualifierElementPortfolio(tx, composite, contexte, { famille: "k5", decision: "etranger" })).toBeNull();
+  });
+
+  it("ne qualifie pas une identité revendiquée par deux parts", async () => {
+    const a = part(ids06, "a"), b = part(ids06, "b");
+    const composite = composerAutoritesPortfolio([{ autorite: a, possede: possedeStudio06 }, { autorite: b, possede: possedeStudio06 }]);
+    expect(await composite.identifiants(tx, contexte)).toEqual([]);
+    expect(await composite.decision(tx, contexte, ids06[0])).toBeNull();
+    expect(a.decision).not.toHaveBeenCalled();
+    expect(b.decision).not.toHaveBeenCalled();
+  });
+
+  it("distingue les préfixes : s05- pour Studio 05, numéro nu pour Studio 06", () => {
+    expect([possedeStudio05(ids05[0]), possedeStudio06(ids05[0])]).toEqual([true, false]);
+    expect([possedeStudio05(ids06[0]), possedeStudio06(ids06[0])]).toEqual([false, true]);
+    expect(possedeStudio06({ famille: "k4", decision: "12" })).toBe(false);
+    expect(possedeStudio05({ famille: "k5", decision: "s05-0" })).toBe(false);
   });
 });

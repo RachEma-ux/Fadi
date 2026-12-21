@@ -33,4 +33,8 @@ Revoir les écarts visuels et la CI du dernier SHA avant de transmettre à la pr
   relecture GeoData, zone Situation à sa révision) ; une carte qui ne se relit pas (dont tout résultat, non enregistré)
   refuse la publication (422 `recit_reference_unavailable`). Une étude dont une remise est approuvée ne s'archive pas
   (422 `transmission_approved`), comme Studio 06. Aucune migration.
-- Ouverts : écran Livrer (tranche e, maquette visée, code après le Web L12), index de `projet_id` (0119 libre).
+- e : onglet Livrer d'après la maquette visée (projet, publier, publications avec voir / imprimer / export HTML,
+  destinataires), sans raccourci propre ; autorité Portfolio composite (`composerAutoritesPortfolio`, 05 préfixé
+  `s05-`, 06 numérique), montée à l'intégration des piles 05 et 06.
+- Ouverts : montage composite dans `portfolio.ts` à l'intégration avec la pile Studio 06, index de `projet_id`
+  (0119 libre).

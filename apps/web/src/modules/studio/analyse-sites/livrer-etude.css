@@ -1,0 +1,111 @@
+/* ASP-L14e : onglet Livrer (maquette visée du 21.12.2026). */
+.as-livrer {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.as-livrer-panneaux {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.as-livrer-apercu {
+  min-width: 0;
+}
+.analyse-sites .as-panneau {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.analyse-sites .as-panneau h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.analyse-sites .as-panneau h3 {
+  font-size: 14px;
+  margin: 14px 0 4px;
+}
+.analyse-sites .as-livrer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.as-livrer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.as-aide {
+  color: rgba(233, 235, 230, 0.7);
+  font-size: 13px;
+}
+.as-mono {
+  font-family: "Geist Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
+.as-badge {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.as-badge.ok { color: #8fc78a; }
+.as-badge.alerte { color: #e3b35c; }
+.as-badge.refus { color: #e58a7a; }
+.as-badge.neutre { color: rgba(233, 235, 230, 0.7); }
+.as-limites,
+.as-publications {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.as-limites li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.as-publications dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+}
+.as-publications dd { margin: 0; }
+.as-destinataire {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.as-destinataire:first-of-type {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.analyse-sites label.as-case {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.as-recu {
+  border-left: 3px solid var(--acc);
+  padding: 6px 10px;
+  background: rgba(217, 130, 43, 0.08);
+}
+.as-recu.refus { border-left-color: #e58a7a; }
+.as-refus { color: #e58a7a; }
+@media (max-width: 760px) {
+  .as-livrer { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .as-livrer-panneaux { display: none; }
+}

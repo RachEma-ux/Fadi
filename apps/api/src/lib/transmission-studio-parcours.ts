@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  cleEtudeStudio, cleReferenceModele, lireContenuK5, lireContratK4, lireHandoffK5, memePublicationSite, referenceK5PublicationSite,
+  cleEtudeStudio, cleReferenceModele, idDecisionK5Studio05, lireContenuK5, lireContratK4, lireHandoffK5, memePublicationSite, referenceK5PublicationSite,
   texteContrat,
   type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
   type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DroitsReferencesContrat, type ElementPortfolio,
@@ -73,9 +73,48 @@ export interface AutoritePortfolio {
 /**
  * Aucune autorité de production ne rattache les remises Studio (manifestes `studio.parcours-handoff/1`) aux décisions
  * et destinataires. L'autorité de Studio 05 (`autoritePortfolioStudio05`, ASP-L14d) existe mais n'est pas encore montée
- * sur la route Portfolio : son montage, composé avec celle de Studio 06, suit L08c.
+ * sur la route Portfolio : elle le sera composée avec celle de Studio 06 (`composerAutoritesPortfolio`, ASP-L14e).
  */
 export const autoritePortfolioNonQualifiee: AutoritePortfolio | null = null;
+
+/** Une autorité et les identités qu'elle seule résout (ASP-L14e). */
+export interface PartAutoritePortfolio {
+  readonly autorite: AutoritePortfolio;
+  readonly possede: (id: IdentitePortfolio) => boolean;
+}
+
+/** Décisions K5 de Studio 05 : identifiants préfixés `s05-<id>`. */
+export const possedeStudio05 = (id: IdentitePortfolio) => id.famille === "k5" && idDecisionK5Studio05(id.decision) !== null;
+/** Décisions K5 de Studio 06 : identifiants numériques nus (ECO-L08b-3). */
+export const possedeStudio06 = (id: IdentitePortfolio) => id.famille === "k5" && /^[1-9]\d{0,17}$/.test(id.decision);
+
+/**
+ * ASP-L14e : autorité composite de production (Studio 05 et Studio 06 pour la famille K5). Chaque identité est résolue
+ * par la seule part qui la possède et sert sa famille ; une identité revendiquée par deux parts, ou par aucune, n'est
+ * pas qualifiée (`null`), jamais attribuée au hasard. Les identifiants sont ceux que chaque part liste et possède,
+ * lus l'un après l'autre dans la transaction du dossier. Montage, à l'intégration des deux piles :
+ *   creerPortfolioRouter(composerAutoritesPortfolio([
+ *     { autorite: autoritePortfolioStudio05, possede: possedeStudio05 },
+ *     { autorite: autoritePortfolioStudio06, possede: possedeStudio06 },
+ *   ]))
+ */
+export function composerAutoritesPortfolio(parts: readonly PartAutoritePortfolio[]): AutoritePortfolio {
+  const partDe = (id: IdentitePortfolio): AutoritePortfolio | null => {
+    const candidates = parts.filter((p) => p.autorite.familles.includes(id.famille) && p.possede(id));
+    return candidates.length === 1 ? candidates[0]!.autorite : null;
+  };
+  return {
+    familles: [...new Set(parts.flatMap((p) => p.autorite.familles))],
+    async identifiants(tx, c) {
+      const ids: IdentitePortfolio[] = [];
+      for (const p of parts) for (const id of await p.autorite.identifiants(tx, c)) if (partDe(id) === p.autorite) ids.push(id);
+      return ids;
+    },
+    async decision(tx, c, id) { return (await partDe(id)?.decision(tx, c, id)) ?? null; },
+    async droits(tx, c, id) { return (await partDe(id)?.droits(tx, c, id)) ?? null; },
+    async source(tx, c, id) { return (await partDe(id)?.source(tx, c, id)) ?? null; },
+  };
+}
 export const cleReferencePortfolio = (r: IdentitePortfolio) => JSON.stringify([r.famille, r.decision]);
 export const empreintePortfolio = (valeur: unknown) => createHash("sha256").update(JSON.stringify(valeur)).digest("hex");
 
