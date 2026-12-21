@@ -45,9 +45,15 @@ async function verifierMotive(page, motif) {
     const bloc = document.querySelector(presentation);
     const bouton = bloc?.querySelector(commande);
     const description = document.getElementById(bouton?.getAttribute("aria-describedby"));
-    return bouton?.disabled && description?.innerText.trim() === motif && description.getClientRects().length > 0;
+    if (!bouton?.disabled || description?.textContent.trim() !== motif) return false;
+    // Le bouton porte le détail visible au bureau. Au téléphone, la liste prend le relais.
+    const detailBouton = bouton.querySelector(".gd-source-presentation-detail");
+    return [detailBouton, description].some((element) =>
+      element?.textContent.trim() === motif && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   }, { presentation, commande, motif });
-  assert.equal(await page.locator(presentation).locator("canvas").count(), 0);
+  const bloc = page.locator(presentation);
+  assert.equal(await bloc.getByRole("button", { name: "3D", exact: true, disabled: true }).count(), 1);
+  assert.equal(await bloc.locator("canvas").count(), 0);
 }
 
 const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, headless: true });
