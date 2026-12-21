@@ -1,5 +1,5 @@
 import {
-  constituerEnveloppeSite, lireDroits, provenanceDe, QUALIFIEE, reconstituerReferenceSite, verifierUsage,
+  constituerEnveloppeSite, lireDroits, provenanceDe, QUALIFIEE, rayonProximiteValide, reconstituerReferenceSite, verifierUsage,
   type EnveloppeSiteGeoData, type Provenance,
 } from "@parcours/geodata-model";
 import { requete, rolesDe, transaction, VERSION_SOURCE_PRIX_AUTORISEE } from "./acces.js";
@@ -35,6 +35,7 @@ interface VersionRelue {
 type Motif =
   | "demande-invalide" | "reference-invalide" | "site-inaccessible" | "revision-perimee"
   | "origine-non-declaree" | "origine-non-concordante" | "lecture-non-attestee"
+  | "rayon-proximite-invalide"
   | "version-inaccessible" | "qualification-absente" | "droits-inconnus" | "droits-refuses" | "capacite-prix-absente";
 
 type Resultat =
@@ -43,6 +44,12 @@ type Resultat =
     etat: "evalue";
     revision: number;
     enveloppe: EnveloppeSiteGeoData;
+    /** Champs apportés par la lecture initiale du client. Le rayon des services a passé le contrôle natif. */
+    compteRenduClient: {
+      constitueeLe: string;
+      rayonM: number | null;
+      exclusions: EnveloppeSiteGeoData["reference"]["exclusions"];
+    };
     portee: {
       empreinteSite: string;
       versionsAutorisees: readonly { versionId: string; empreinteVersion: string }[];
@@ -85,7 +92,6 @@ export async function produireEnveloppeSiteK1(utilisateurId: string, siteId: str
   const reference = candidat.enveloppe.reference;
 
   return transaction(async (client) => {
-    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
     const [site] = await requete<SiteRelu>(
       `SELECT s.revision, s.origine, ST_AsGeoJSON(s.geom, 9)::jsonb AS geometrie
          FROM geodata_sites s JOIN geodata_espaces e ON e.id = s.espace_id
@@ -100,6 +106,8 @@ export async function produireEnveloppeSiteK1(utilisateurId: string, siteId: str
       return nonEvalue("origine-non-declaree");
     if (nature !== "point" || unite !== undefined || zoneId !== undefined) return nonEvalue("reference-invalide");
     if (point.lon !== coordinates[0] || point.lat !== coordinates[1]) return nonEvalue("origine-non-concordante");
+    if (reference.lectures.some(({ rubrique }) => rubrique === "services") && !rayonProximiteValide(reference.entree.rayonM))
+      return nonEvalue("rayon-proximite-invalide");
 
     if (reference.lectures.some(({ rubrique }) => rubrique === "prix")
       && !capacitesPrixDe(await rolesDe(utilisateurId, client)).has("prix-exporter")) return nonEvalue("capacite-prix-absente");
@@ -134,7 +142,8 @@ export async function produireEnveloppeSiteK1(utilisateurId: string, siteId: str
     const versionsAutorisees = versions.map(({ id, empreinte }) => ({ versionId: id, empreinteVersion: empreinte }));
     return {
       etat: "evalue", revision: site.revision, enveloppe: produit.enveloppe,
+      compteRenduClient: { constitueeLe: reference.constitueeLe, rayonM: reference.entree.rayonM ?? null, exclusions: reference.exclusions },
       portee: { empreinteSite: produit.enveloppe.empreinte, versionsAutorisees },
     };
-  });
+  }, { lectureRepetable: true });
 }

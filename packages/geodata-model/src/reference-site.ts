@@ -81,7 +81,7 @@ export function constituerReferenceSite(l: LectureSite, capacitesPrix: readonly 
   return { ...sans, empreinte: empreinteCanonique(sans) };
 }
 
-/** Reconstruit une référence structurellement vérifiée à partir des provenances relues par le serveur. */
+/** Reconstruit les lectures requalifiées. Les exclusions de la lecture initiale restent au compte rendu du client. */
 export function reconstituerReferenceSite(
   reference: ReferenceSiteGeoData,
   provenances: ReadonlyMap<string, Provenance>,
@@ -97,7 +97,7 @@ export function reconstituerReferenceSite(
   }
   const sans = {
     format: FORMAT_REFERENCE_SITE, constitueeLe: reference.constitueeLe, entree: reference.entree,
-    lectures, exclusions: reference.exclusions,
+    lectures, exclusions: [],
   };
   return { ...sans, empreinte: empreinteCanonique(sans) };
 }

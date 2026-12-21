@@ -7,7 +7,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  assemblerLectureSite, constituerReferenceSite, empreinteCanonique, lireDroits, lireEnveloppeSite,
+  assemblerLectureSite, constituerReferenceSite, empreinteCanonique, lireDroits, lireEnveloppeSite, RAYONS_PROXIMITE,
   type RubriqueSite, type VersionLue,
 } from "@parcours/geodata-model";
 import request from "supertest";
@@ -94,9 +94,9 @@ describe("GeoData — production de l'enveloppe K1-M1", () => {
   const droits = lireDroits({ consultation: "autorise", partage: "autorise", export: "autorise" });
   const instant = new Date("2026-12-20T10:00:00Z");
 
-  function referenceDe(version?: VersionLue, position = point) {
+  function referenceDe(version?: VersionLue, position = point, rayonM: number | null = 200) {
     const lecture = assemblerLectureSite({
-      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: position, rayonM: 200 },
+      entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: position, ...(rayonM === null ? {} : { rayonM }) },
       maintenant: instant, unites: null, fiche: null, prix: null, terrain: null,
       services: version ? { ok: true, valeur: [{ coucheId: "temoin", accessible: true, titre: "Candidat", nombre: 0, plusProche: null, version }] } : null,
     });
@@ -157,7 +157,10 @@ describe("GeoData — production de l'enveloppe K1-M1", () => {
   it("relit la version publiée exacte, reconstruit les métadonnées et répond à l'identique", async () => {
     const { client, route, id } = await requeteK1("k1-production@example.test");
     const version = await source();
-    const demande = { revision: 1, reference: referenceDe(version) };
+    const { empreinte: _empreinte, ...rapport } = referenceDe(version);
+    const exclusions = [{ rubrique: "services", versionId: null, motif: "Témoin de la lecture initiale" }];
+    const candidate = { ...rapport, exclusions };
+    const demande = { revision: 1, reference: { ...candidate, empreinte: empreinteCanonique(candidate) } };
     const avant = await client.get(`${API}/${id}`);
     const recu = await client.post(route).send(demande);
     expect(recu.status).toBe(200);
@@ -170,9 +173,27 @@ describe("GeoData — production de l'enveloppe K1-M1", () => {
       titre: "Titre relu", producteur: "Producteur relu", libelle: "Version relue",
       attribution: "Attribution relue", licence: "Licence relue", publieeLe: instant.toISOString(),
     });
+    expect(recu.body.enveloppe.reference.exclusions).toEqual([]);
+    expect(recu.body.compteRenduClient).toEqual({ constitueeLe: instant.toISOString(), rayonM: 200, exclusions });
     expect(lireEnveloppeSite(recu.body.enveloppe).ok).toBe(true);
     expect((await client.post(route).send(demande)).body).toEqual(recu.body);
     expect((await client.get(`${API}/${id}`)).body).toEqual(avant.body);
+  });
+
+  it("contrôle le rayon déclaré selon les bornes inclusives de la proximité native", async () => {
+    const { client, route } = await requeteK1("k1-rayon@example.test");
+    const version = await source();
+    const { min, max } = RAYONS_PROXIMITE;
+    for (const rayon of [min, max]) {
+      const recu = await client.post(route).send({ revision: 1, reference: referenceDe(version, point, rayon) });
+      expect(recu.status).toBe(200);
+      expect(recu.body.enveloppe.reference.lectures[0].parametres).toEqual({ rayonM: rayon });
+    }
+    for (const rayon of [min - 1, max + 1, null]) {
+      const recu = await client.post(route).send({ revision: 1, reference: referenceDe(version, point, rayon) });
+      expect(recu.status).toBe(422);
+      expect(recu.body).toEqual({ etat: "non-evalue", motif: "rayon-proximite-invalide" });
+    }
   });
 
   it("rattache une fiche et une grille au point exact du site", async () => {
@@ -291,10 +312,11 @@ describe("GeoData — production de l'enveloppe K1-M1", () => {
     await refus(avecRubrique(publique, "prix", "agregats-publies", {}), "capacite-prix-absente");
     await refus(avecRubrique(publique, "terrain", "terrain-point", { produit: "MNT" }), "lecture-non-attestee");
     await refus({ ...referenceDe(publique), empreinte: "corrompue" }, "reference-invalide");
+    const cleRegistrePrix = `k1-suspension-${randomUUID()}`;
     await pool.query(`INSERT INTO geodata_prix_sources (cle, titre, couche, produit, statut, editeur, fiche_geodata)
-      VALUES ($1, 'Témoin K1', 'officielle', 'agregat-publie', 'suspendue', 'Éditeur témoin', $1)`, [publique.source.id]);
+      VALUES ($1, 'Témoin K1', 'officielle', 'agregat-publie', 'suspendue', 'Éditeur témoin', $2)`, [cleRegistrePrix, publique.source.id]);
     try { await refus(referenceDe(publique), "version-inaccessible"); }
-    finally { await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [publique.source.id]); }
+    finally { await pool.query("DELETE FROM geodata_prix_sources WHERE cle = $1", [cleRegistrePrix]); }
     await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'Retrait témoin' WHERE id = $1", [publique.id]);
     await refus(referenceDe(publique), "version-inaccessible");
   });

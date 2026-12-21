@@ -18,10 +18,13 @@ export async function requete<T extends QueryResultRow = Record<string, unknown>
 }
 
 /** Transaction sur une connexion du pool (garde DB-3 comprise en test). */
-export async function transaction<T>(f: (client: PoolClient) => Promise<T>): Promise<T> {
+export async function transaction<T>(
+  f: (client: PoolClient) => Promise<T>,
+  { lectureRepetable = false }: { lectureRepetable?: boolean } = {},
+): Promise<T> {
   const client = await pool.connect();
   try {
-    await client.query("BEGIN");
+    await client.query(lectureRepetable ? "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY" : "BEGIN");
     // BD-1.2 : le pool borne chaque instruction à 60 s ; les imports et publications GeoData (gros fichiers, milliers de
     // lignes) relèvent ce délai pour leur seule transaction.
     await client.query("SET LOCAL statement_timeout = '10min'");

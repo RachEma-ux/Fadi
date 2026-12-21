@@ -9,7 +9,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## Point de reprise
 
-- K1-M1 (21.12.2026), fragment local `codex/voie-a-lot-10`. La route GeoData relit site, révision, versions et droits. La frontière neutre assemble K1 avec le nord déclaré. La contre-revue de B et la suite API DB-3 en CI restent à faire. K1-M2 et K1-M3 restent ouverts. [Fiche K1](K1-CLOTURE.md)
+- K1-M1-R (21.12.2026), fragment local `codex/voie-a-lot-10`. Rejouer DB-3 en CI avec le mode de transaction fixé au `BEGIN` et la fixture prix corrigée. La route GeoData relit site, révision, versions et droits. La frontière neutre assemble K1 avec le nord déclaré. La contre-revue du renvoi revient à B. K1-M2 et K1-M3 restent ouverts. [Fiche K1](K1-CLOTURE.md)
 - B4-c (20.12.2026) : cycle global B4 clos côté navigateur et paquets (aucun code changé) ; prochaine action : constater DB-3 en CI (`--db3-actif`) et rejouer `p2-noyau-exact.mjs` et `studio-exact.mjs` sur la tête intégrée.
 - A9 (20.12.2026) : décision « garder » la visionneuse Planche autonome, fiche `A9-VISIONNEUSE.md` et garde `visionneuse-a9.test.ts`. Réexamen si matières/GLB demandés, si three retrouve WebGL 1, ou si le plafond de 20 480 octets est dépassé.
 - Chantier : moteur-3d

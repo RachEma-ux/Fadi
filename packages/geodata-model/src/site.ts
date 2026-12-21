@@ -9,6 +9,12 @@ import type { DroitsVersion } from "./droits.js";
 import type { Qualification } from "./qualification.js";
 import { libelleAbsence, type MotifAbsence, type ValeurIndicateur } from "./valeurs.js";
 
+/** Bornes du rayon de proximité en mètres, communes à la lecture et à sa référence. */
+export const RAYONS_PROXIMITE = { min: 50, max: 5000 } as const;
+export function rayonProximiteValide(rayon: unknown): rayon is number {
+  return typeof rayon === "number" && Number.isFinite(rayon) && rayon >= RAYONS_PROXIMITE.min && rayon <= RAYONS_PROXIMITE.max;
+}
+
 /** Provenance d'une valeur lue : une seule forme pour la fiche, le site et la référence. `empreinte` null : non fournie (terrain). */
 export interface Provenance {
   readonly versionId: string; readonly libelle: string; readonly empreinte: string | null;

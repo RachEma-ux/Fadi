@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const racine = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONTRAT = "apps/web/src/lib/contrats-projet/contrat-geodata-k1.ts";
 const PRODUCTEUR_G25 = "apps/api/src/lib/geodata/enveloppe-site-k1.ts";
+const ACCES_GEODATA = "apps/api/src/lib/geodata/acces.ts";
 const ROUTE_SITES = "apps/api/src/routes/geodata/sites.ts";
 const DOSSIER = "apps/web/src/lib/contrats-projet/";
 const TEMOIN = "apps/web/e2e/a10-terrain-rendu-temoin.ts";
@@ -40,7 +41,9 @@ test("K1-M1 : une route GeoData et un assembleur K1 dans la frontière neutre", 
   assert.match(lire(ROUTE_SITES), /sitesRouter\.post\("\/sites\/:id\/enveloppe"/);
   assert.match(lire(ROUTE_SITES), /produireEnveloppeSiteK1\(req\.user!\.id, req\.params\.id, req\.body\)/);
   assert.match(lire(PRODUCTEUR_G25), /constituerEnveloppeSite\(reconstruite\)/);
-  assert.match(lire(PRODUCTEUR_G25), /REPEATABLE READ, READ ONLY/);
+  assert.match(lire(ACCES_GEODATA), /client\.query\(lectureRepetable \? "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY" : "BEGIN"\)/);
+  assert.match(lire(PRODUCTEUR_G25), /}, \{ lectureRepetable: true \}\)/);
+  assert.doesNotMatch(lire(PRODUCTEUR_G25), /SET TRANSACTION/);
   assert.match(lire(CONTRAT), /export function constituerContratK1\(/);
   const assembleurs = sources.filter((f) => !estTest(f) && /constituerContratK1\s*\(/.test(lire(f)));
   assert.deepEqual(assembleurs, [CONTRAT], "un hôte assemble déjà K1 : mettre à jour la fiche K1");

@@ -4,7 +4,7 @@
  * préparation n'est jamais servie (GEO 08) ; réponses bornées (pagination, plafond d'objets).
  */
 import { Router, type Request, type Response } from "express";
-import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, regroupementActif, verifierUsage } from "@parcours/geodata-model";
+import { attribuerCategories, bornerEmprise, grilleRegroupement, lireCoordonnees, lireDroits, lireQualification, OBJETS_PAR_COUCHE, PLAGES_GLYPHES, rayonProximiteValide, RAYONS_PROXIMITE, regroupementActif, verifierUsage } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, introuvable, requete, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
 import { decompresser, pngTransparent, tuileRaster, valeurAuPoint, type GrilleRaster } from "../../lib/geodata/raster.js";
 import type { DescriptionRaster } from "@parcours/geodata-model";
@@ -449,7 +449,7 @@ consultationRouter.get("/couches/:id/categories", async (req, res) => {
  * l'objet le plus proche avec sa distance. Couches inaccessibles signalées, jamais comptées ; au plus 20 couches, rayon de
  * 50 à 5 000 m. Calculé à la demande sur les versions publiées, rien n'est enregistré.
  */
-export const RAYONS_PROXIMITE = { min: 50, max: 5000 } as const;
+export { RAYONS_PROXIMITE };
 /**
  * Proximité d'un point libre (P12, analyse de site) : même forme que la proximité d'un objet, depuis un point WGS 84.
  * La coordonnée n'est jamais journalisée (aucune ligne de `geodata_journal`) ; une couche non consultable est rendue
@@ -461,7 +461,7 @@ consultationRouter.get("/proximite", async (req, res) => {
   const lat = Number(req.query["lat"]);
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90) return erreur(res, 400, "invalid_input", "Point lon/lat attendu.", { champs: ["lon", "lat"] });
   const rayon = Number(req.query["rayon"] ?? 500);
-  if (!Number.isFinite(rayon) || rayon < RAYONS_PROXIMITE.min || rayon > RAYONS_PROXIMITE.max) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
+  if (!rayonProximiteValide(rayon)) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
   const ids = [...new Set(String(req.query["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 20 || !ids.every((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x))) return erreur(res, 400, "invalid_input", "Couches attendues : 1 à 20 identifiants.", { champs: ["couches"] });
   const resultats = [];
@@ -490,7 +490,7 @@ consultationRouter.get("/proximite", async (req, res) => {
 consultationRouter.get("/couches/:id/objets/:code/proximite", async (req, res) => {
   const espaceId = await espaceDe(req);
   const rayon = Number(req.query["rayon"] ?? 500);
-  if (!Number.isFinite(rayon) || rayon < RAYONS_PROXIMITE.min || rayon > RAYONS_PROXIMITE.max) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
+  if (!rayonProximiteValide(rayon)) return erreur(res, 400, "invalid_input", `Rayon attendu : ${RAYONS_PROXIMITE.min} à ${RAYONS_PROXIMITE.max} m.`, { champs: ["rayon"] });
   const ids = [...new Set(String(req.query["couches"] ?? "").split(",").map((x) => x.trim()).filter(Boolean))];
   if (!ids.length || ids.length > 20 || !ids.every((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x))) return erreur(res, 400, "invalid_input", "Couches attendues : 1 à 20 identifiants.", { champs: ["couches"] });
   const couche = await coucheConsultable(espaceId, req.params.id);

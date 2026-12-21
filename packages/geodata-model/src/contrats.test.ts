@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { constituerReferenceSite, reconstituerReferenceSite, verifierEmpreinteReference } from "./reference-site.js";
-import { assemblerLectureSite, provenanceDe, type VersionLue } from "./site.js";
+import { assemblerLectureSite, provenanceDe, rayonProximiteValide, RAYONS_PROXIMITE, type VersionLue } from "./site.js";
 import { constituerEnveloppeSite, FORMAT_ENVELOPPE_SITE, FORMAT_REFERENCE_SITE_ETUDE, lireEnveloppeSite, lireReferenceSiteCompatible, originalColorgramPalette, resolvePalette } from "./index.js";
 import { empreinteCanonique } from "./prix/hachage.js";
 
@@ -62,7 +62,8 @@ describe("G25 · référence de site étendue", () => {
     const p = provenanceDe(version("v", { attribution: "Attribution relue" }));
     const relecture = (provenance = p) => reconstituerReferenceSite(r, new Map([["v", provenance]]), []);
     const produit = relecture();
-    expect(produit?.exclusions).toEqual(r.exclusions);
+    expect(produit?.exclusions).toEqual([]);
+    expect(r.exclusions).toHaveLength(1);
     expect(produit?.lectures).toMatchObject([{ methode: "proximite", parametres: { rayonM: 500 }, provenance: p }]);
     expect(produit?.empreinte).not.toBe(r.empreinte);
     expect(verifierEmpreinteReference(produit).ok).toBe(true);
@@ -71,6 +72,15 @@ describe("G25 · référence de site étendue", () => {
     expect(relecture({ ...p, droits: { ...droits, export: "inconnu" } })).toBe(null);
     const autreMethode = { ...r, lectures: [{ ...r.lectures[0]!, methode: "autre" }] };
     expect(reconstituerReferenceSite(autreMethode, new Map([["v", p]]), [])).toBe(null);
+  });
+
+  it("garde les bornes du rayon de proximité communes à la lecture et à sa référence", () => {
+    const { min, max } = RAYONS_PROXIMITE;
+    expect(rayonProximiteValide(min)).toBe(true);
+    expect(rayonProximiteValide(max)).toBe(true);
+    for (const valeur of [undefined, min - 1, max + 1, NaN, Infinity, String(min)]) {
+      expect(rayonProximiteValide(valeur)).toBe(false);
+    }
   });
 
   it("ne publie aucun style sans autorisation et refuse une palette invalide", () => {

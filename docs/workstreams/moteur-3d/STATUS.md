@@ -20,7 +20,7 @@ Mis à jour : 2026-12-21 (UTC).
 
 ## K1, contrat GeoData → Atelier / Planche : fiche de clôture (20.12.2026)
 
-- **K1-M1, fragment local du 21.12.2026.** Lecture GeoData de la révision exacte et des versions autorisées, puis assemblage K1 au repère déclaré. Intégration DB-3 à vérifier en CI. K1-M2 raccorde les hôtes. K1-M3 qualifie les sources du calage réel. [Fiche K1](K1-CLOTURE.md)
+- **K1-M1, fragment local du 21.12.2026.** Lecture GeoData de la révision exacte et des versions autorisées, puis assemblage K1 au repère déclaré. Le renvoi K1-M1-R fixe le mode dès l'ouverture de la transaction et distingue les références requalifiées du compte rendu client. Intégration DB-3 à vérifier en CI. K1-M2 raccorde les hôtes. K1-M3 qualifie les sources du calage réel. [Fiche K1](K1-CLOTURE.md)
 
 ## GDE-L09.0, sources qualifiables des 36 familles (20.12.2026)
 
