@@ -1,4 +1,5 @@
 // T07 : témoin synthétique uniquement, aucune requête vers une source réelle.
+import { createHash } from "node:crypto";
 import { fromGeojsonVt } from "@maplibre/vt-pbf";
 import { GeoJSONVT } from "@maplibre/geojson-vt";
 import { PNG } from "pngjs";
@@ -308,6 +309,10 @@ try {
     await d.locator('[data-gd-reglage="carte"]').first().locator(".gd-diagramme-actions button").first().click();
     await d.locator("[role=alert]").waitFor();
     assert.equal(await dessin.count(),0);
+    if(existant){
+      refus=false;
+      await verifierRelance(page,correction,fr,avis.composition);
+    }
     assert.deepEqual(erreurs,[]);
     console.log("T07",lang,width,existant?"R1 → R2":"initial","OK");
     await page.close();
@@ -315,4 +320,107 @@ try {
 } finally {
   await navigateur.close();
   await serveur.close();
+}
+
+// L05-R5 : le calcul est externe au panneau. Les deux révisions de carte ont
+// les mêmes entrées géographiques, mais deux références de résultat distinctes.
+async function verifierRelance(page,{carte,traces,mode,feuille},fr,avis) {
+  const {FORMAT_DIAGRAMME,entreesCanoniquesDiagramme,lireDefinitionDiagramme}=await serveur.ssrLoadModule(
+    fileURLToPath(new URL("../../../packages/geodata-model/src/contrats-diagramme.ts",import.meta.url)));
+  const sha=texte=>createHash("sha256").update(texte).digest("hex");
+  function lecture(revision,revisionCarte) {
+    const id="t07-calcul";
+    const composition={carteId:"t07-carte",revision:revisionCarte};
+    const base={
+      format:FORMAT_DIAGRAMME,id,revision,gabarit:{id:"superposition",version:"1"},
+      demande:{format:"geospatial-diagram-reference/1",composition,methode:{id:"gde-intersection-laea",version:"2"},
+        zone:{zoneId:zone.id,revision:zone.revision,crsSource:"OGC:CRS84"}},
+      sources:carte.couches.map(({coucheId,versionId})=>({coucheId,versionId,empreinte:"a".repeat(64),analytique:true,
+        spatial:{crsSource:"OGC:CRS84",unite:"deg",vertical:{etat:"sans objet"},
+          repereLocal:{id:"laea-zone",origine:[0,0,0],axes:["E","N","Z"],unite:"m",
+            transformation:{id:"laea-wgs84-zone",version:"1"}}}})),
+      decoupage:{mode:"zone",tolerance:0,unite:"m"},disponibilite:{etat:"disponible"},resultats:[],
+      presentation:{carte,legende:[],masque:mode,projection:"mercator",espacementM:0,annotations:[]},
+    };
+    const empreinteEntrees=sha(entreesCanoniquesDiagramme(base));
+    const empreinte=sha(JSON.stringify({composition,empreinteEntrees}));
+    const reference={id:sha(JSON.stringify(["t07-espace","t07-auteur",empreinteEntrees,empreinte])),
+      version:String(zone.revision),empreinteEntrees,empreinte,artefacts:[]};
+    const definition=lireDefinitionDiagramme({...base,resultats:[reference]});
+    assert.ok(definition);
+    return {id,revision,zoneId:zone.id,revisionZone:zone.revision,nom:zone.nom,etat:"brouillon",creeLe:new Date().toISOString(),
+      carte,traces,mode,feuille:{...feuille,gabarit:"superposition"},definition};
+  }
+  const initiale=lecture(1,1), enregistree=lecture(2,1), renouvelee=lecture(3,2);
+  assert.deepEqual(initiale.definition.resultats,enregistree.definition.resultats);
+  assert.equal(initiale.definition.resultats[0].empreinteEntrees,renouvelee.definition.resultats[0].empreinteEntrees);
+  assert.notEqual(initiale.definition.resultats[0].id,renouvelee.definition.resultats[0].id);
+  const posts=[];
+  await page.route(/\/geodata\/api\/diagrammes(?:\?.*|\/t07-calcul\/\d+)?$/,r=>{
+    const requete=r.request();
+    if(requete.method()==="POST"){
+      posts.push(requete.postDataJSON());
+      if(posts.length>1 && posts.at(-1).definition?.resultats[0]?.id===initiale.definition.resultats[0].id){
+        return r.fulfill({status:409,json:{error:"actualisation_requise",cause:"composition",revisionZone:zone.revision}});
+      }
+      return r.fulfill({json:posts.length===1?enregistree:lecture(4,2)});
+    }
+    const courante=posts.length<2?initiale:renouvelee;
+    const chemin=new URL(requete.url()).pathname;
+    if(chemin.endsWith("/diagrammes"))return r.fulfill({json:{revisions:[courante]}});
+    if(chemin.endsWith("/"+courante.id+"/"+courante.revision))return r.fulfill({json:courante});
+    return r.fulfill({status:404,json:{error:"indisponible"}});
+  });
+  await page.reload();
+  await page.locator("[data-gd-diagramme]").click();
+  const d=page.getByRole("dialog");
+  const bouton=(a,b)=>d.getByRole("button",{name:fr?a:b,exact:true});
+  const sauver=bouton("Enregistrer le brouillon","Save draft"), publier=bouton("Publier","Publish");
+  const exporter=d.locator("[data-gd-exporter-diagramme]");
+  const alerte=d.locator("[data-gd-composition-perimee]");
+  const dessin=d.locator(".gd-diagramme-plan canvas");
+  const choix=d.locator(".gd-choix-revision");
+  const lister=()=>bouton("Rouvrir","Reopen").click();
+  async function enregistrer(statut,reference) {
+    const [r]=await Promise.all([page.waitForResponse(r=>r.url().endsWith("/diagrammes")&&r.request().method()==="POST"),sauver.click()]);
+    assert.equal(r.status(),statut);
+    assert.deepEqual(posts.at(-1).precedent,{id:reference.id,revision:reference.revision});
+    assert.deepEqual(posts.at(-1).definition,reference.definition);
+    if(statut===200)await d.getByText(fr?"Brouillon enregistré":"Draft saved",{exact:true}).waitFor();
+    else await alerte.filter({hasText:avis}).waitFor();
+    await dessin.waitFor();
+  }
+  async function verifierBlocage() {
+    await dessin.waitFor();
+    assert.equal(await sauver.isDisabled(),true,"Même calcul proposé après un refus de composition");
+    assert.equal(await publier.isDisabled(),true);
+    assert.equal(await exporter.isDisabled(),true);
+    assert.equal((await alerte.innerText()).trim(),avis);
+    assert.equal(await d.locator("[data-gd-export-avis]").count(),0,"Ne pas proposer un enregistrement bloqué");
+    assert.equal(posts.length,2);
+  }
+  await bouton("Révisions","Revisions").click();
+  await lister();
+  await choix.click();
+  await enregistrer(200,initiale);
+  assert.equal(await publier.isEnabled(),true);
+  assert.equal(await exporter.isEnabled(),true);
+  await enregistrer(409,enregistree);
+  await verifierBlocage();
+  await d.getByRole("textbox",{name:fr?"Nom du diagramme":"Diagram name"}).fill("T07");
+  await verifierBlocage();
+  await lister();
+  await choix.waitFor();
+  await verifierBlocage();
+  await bouton("Nouveau brouillon","New draft").click();
+  await verifierBlocage();
+  await choix.click();
+  await bouton("Confirmer le rechargement","Confirm reload").click();
+  await d.getByText(fr?"Révision ouverte":"Revision opened",{exact:true}).waitFor();
+  await alerte.waitFor({state:"detached"});
+  await enregistrer(200,renouvelee);
+  assert.equal(await publier.isEnabled(),true);
+  assert.equal(await exporter.isEnabled(),true);
+  assert.equal(posts.length,3);
+  console.log("L05-R5",fr?"fr":"en",page.viewportSize().width,"POST 200, 409 composition, nouvelle preuve 200");
 }

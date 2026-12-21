@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition } from "@parcours/geodata-model";
-import { editerDiagramme, gabaritCompatible, initial, transition, type Historique } from "./revisions-diagramme";
+import { clePreuveEcriture, editerDiagramme, gabaritCompatible, initial, transition, type Historique } from "./revisions-diagramme";
 import { valeursDiagramme } from "./diagramme";
 
 describe("T03 historique de présentation",()=>{
@@ -70,5 +70,25 @@ describe("L09-R2 identité analytique",()=>{
     expect(autre.preuveInvalidee).toBe("gabarit");
     const h=transition({present:etat,passe:[],futur:[]},autre);
     expect(transition(h,"annuler").present.definition).toBe(definition);
+  });
+});
+
+describe("L05-R5 · identité de la preuve refusée à l’écriture",()=>{
+  const zone={id:"zone",revision:1};
+  const couche={coucheId:"a",versionId:"a1",opacite:1,visible:true,style:{mode:"categories" as const},filtre:null};
+  const autre={...couche,coucheId:"b",versionId:"b1"};
+  const carte={...COMPOSITION_INITIALE,couches:[couche,autre]};
+  it("conserve le blocage pour un changement graphique, même après réordonnancement",()=>{
+    const cle=clePreuveEcriture(zone,carte);
+    expect(clePreuveEcriture(zone,{...carte,couches:[autre,{...couche,visible:false}]})).toBe(cle);
+    expect(clePreuveEcriture(zone,{...carte,couches:[couche,{...autre,versionId:"b2"}]})).not.toBe(cle);
+    expect(clePreuveEcriture({...zone,revision:2},carte)).not.toBe(cle);
+    expect(carte.couches[0]).toBe(couche);
+  });
+  it("distingue une preuve recalculée d’une copie de la même preuve",()=>{
+    const cle=clePreuveEcriture(zone,carte,[{id:"calcul-1"}]);
+    expect(clePreuveEcriture(zone,structuredClone(carte),[{id:"calcul-1"}])).toBe(cle);
+    expect(clePreuveEcriture(zone,carte,[{id:"calcul-2"}])).not.toBe(cle);
+    expect(clePreuveEcriture(zone,carte)).not.toBe(cle);
   });
 });

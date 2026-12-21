@@ -288,6 +288,32 @@ async function precedent(db:Executeur,p:Portee,id:string){
   return {zoneId:r.zoneId,revision:r.revision,etat:r.etat,analytique:def.resultats.length>0};
 }
 
+// Comme cartes.etatsDeVersions, comparer les éditions de la même source.
+// Une édition peut regrouper plusieurs couches sans correspondance univoque.
+// La projection ne sert qu'au contrôle de dérive du modèle, jamais au rendu
+// ni à la réécriture des couples couche/version dont les droits ont été vérifiés.
+async function compositionCourante(db: Executeur, espace: string, carte: Composition): Promise<Composition> {
+  if (!carte.couches.length) return carte;
+  const { rows } = await db.query<{ origine: string; courante: string; crs_source: string }>(
+    `SELECT v.id AS origine, n.id AS courante, n.crs_source
+     FROM geodata_versions v JOIN geodata_versions n ON n.source_id=v.source_id
+     WHERE v.id=ANY($2::text[]) AND n.etat='publiee'
+       AND n.publiee_le>coalesce(v.publiee_le,v.preparee_le)
+       AND n.id ~ '^[A-Za-z0-9_-]{1,64}$'
+       AND (n.espace_id=$1 OR (n.espace_id IS NULL AND ($3::boolean OR n.qualification='qualifiee')))
+       AND n.droits->>'consultation'='autorise' AND n.droits->>'stockage'='autorise'
+       AND n.droits->>'tuiles'='autorise' AND btrim(n.licence)<>'' AND btrim(n.attribution)<>''
+     ORDER BY v.id,n.publiee_le DESC,n.id FOR SHARE OF n`,
+    [espace, carte.couches.map(c => c.versionId), sourcesProvisoiresAdmises()]);
+  // Un repère inconnu ne doit pas masquer une édition admissible intermédiaire.
+  const versions = new Map<string, string>();
+  for (const r of rows) {
+    if (!versions.has(r.origine) && crsDiagramme(r.crs_source)) versions.set(r.origine, r.courante);
+  }
+  if (!versions.size) return carte;
+  return { ...carte, couches: carte.couches.map(c => ({ ...c, versionId: versions.get(c.versionId) ?? c.versionId })) };
+}
+
 /** Exporté pour GDE-L05 : l'export relit la révision par le même chemin que la réouverture. */
 export async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   const { rows: [r] } = await db.query(`SELECT id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe",definition,traces,feuille FROM geodata_diagrammes
@@ -313,7 +339,8 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
   const lu = rouvrirDiagramme(def, {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
       revision:r.revision, reference:"lecture-gde" },
-    demande:{ ...def.demande, zone }, gabarit:def.gabarit, composition:def.presentation.carte,
+    demande:{ ...def.demande, zone }, gabarit:def.gabarit,
+    composition:await compositionCourante(db,p.espaceId,def.presentation.carte),
     ...preuve, empreinteEntrees: s => createHash("sha256").update(s).digest("hex"),
   });
   // Le modèle ne propose une actualisation qu'après contrôle des droits et des preuves.
@@ -397,7 +424,7 @@ async function traiter(req: Request,res: Response,action:(db: Executeur,p: Porte
     if (m.code==="actualisation_requise") {
       const messages = {
         zone: "La zone a changé : relisez-la avant d'enregistrer.",
-        couche: "Une couche a changé depuis la saisie.",
+        couche: "Une nouvelle édition de la source est disponible.",
         composition: "La carte d'origine a changé : relancez le calcul",
       };
       return erreur(res,409,m.code,messages[m.cause],{cause:m.cause,revisionZone:m.revisionZone});

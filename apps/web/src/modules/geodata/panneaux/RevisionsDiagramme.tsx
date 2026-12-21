@@ -30,7 +30,7 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
       {r.compare&&<div><b translate="no">{r.compare.nom}</b><p><span>Calques visibles</span> {r.compare.carte.couches.filter(c=>c.visible).length}
         / <span>Brouillon local</span> {r.h.present.carte.couches.filter(c=>c.visible).length}</p>
         <Versions carte={r.compare.carte}/></div>}
-      <button type="button" onClick={()=>r.enregistrer(true)} disabled={r.refus||!r.nom.trim()}><IconeTabler nom="bookmark-plus"/> Enregistrer une copie</button>
+      <button type="button" onClick={()=>r.enregistrer(true)} disabled={r.refus||r.preuveRefusee||!r.nom.trim()}><IconeTabler nom="bookmark-plus"/> Enregistrer une copie</button>
       <button type="button" onClick={()=>recharger(cible)}><IconeTabler nom="bookmarks"/> Recharger</button>
     </div>}
     <button type="button" onClick={r.revisions}><IconeTabler nom="bookmarks"/> Rouvrir</button>
@@ -53,11 +53,11 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
   </fieldset>;
 }
 /** GDE-L05 : une révision enregistrée et non modifiée s'exporte ; un brouillon modifié doit d'abord être enregistré. */
-export const exportable=(r:Revision,pret:boolean)=>pret&&!!r.lecture&&!r.modifie&&!r.occupe&&!r.conflit&&!r.refus;
+export const exportable=(r:Revision,pret:boolean)=>pret&&!!r.lecture&&!r.modifie&&!r.occupe&&!r.conflit&&!r.refus&&!r.preuveRefusee;
 export function ActionsDiagramme({r,pret,exporter}:{r:Revision;pret:boolean;exporter():void}){
   const [confirmation,confirmer]=useState(false);
   useEffect(()=>confirmer(false),[r.lecture,r.modifie]);
-  const interdit=!pret||r.occupe||r.publie||!!r.conflit||!r.nom.trim();
+  const interdit=!pret||r.occupe||r.preuveRefusee||r.publie||!!r.conflit||!r.nom.trim();
   return <footer className="gd-diagramme-actions">
     <label>Nom du diagramme<input maxLength={120} value={r.nom} disabled={r.occupe||r.publie} onChange={e=>r.nommer(e.target.value)}/></label>
     <button type="button" disabled={interdit} onClick={()=>r.enregistrer()}><IconeTabler nom="bookmark-plus"/> Enregistrer le brouillon</button>
@@ -65,7 +65,7 @@ export function ActionsDiagramme({r,pret,exporter}:{r:Revision;pret:boolean;expo
       <IconeTabler nom="lock"/> Publier</button>
     <button type="button" disabled={!exportable(r,pret)} onClick={exporter} aria-keyshortcuts={RACCOURCI_EXPORT_DIAGRAMME}
       data-gd-exporter-diagramme><IconeTabler nom="file-export"/> Exporter <kbd translate="no">{RACCOURCI_EXPORT_DIAGRAMME}</kbd></button>
-    {pret&&!r.occupe&&r.modifie&&<small data-gd-export-avis>Enregistrez le diagramme avant de l'exporter.</small>}
+    {pret&&!r.occupe&&!r.preuveRefusee&&r.modifie&&<small data-gd-export-avis>Enregistrez le diagramme avant de l'exporter.</small>}
     {confirmation&&r.lecture&&!interdit&&!r.modifie&&<div>
       <strong translate="no">{r.nom}</strong> <span>Révision de la zone</span> {r.lecture.revisionZone}
       <Versions carte={r.h.present.carte}/>

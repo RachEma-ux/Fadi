@@ -25,6 +25,17 @@ export function lireActualisationRequise(erreur: unknown): ActualisationRequise 
   }
 }
 
+// Un résultat L02 est immuable. Le nom, le cadre et la révision de présentation
+// peuvent changer sans renouveler sa preuve. Hors calcul, comparer les références
+// de la zone et des couches, même masquées, indépendamment de leur ordre graphique.
+export function clePreuveEcriture(zone:Pick<ZoneRecue,"id"|"revision">,carte:Composition,
+  resultats:readonly {id:string}[]=[]):string {
+  if(resultats.length)return canonique(resultats.map(r=>r.id).sort());
+  const couches=carte.couches.map(c=>[c.coucheId,c.versionId] as const)
+    .sort(([a],[b])=>a<b ? -1 : a>b ? 1 : 0);
+  return canonique([zone.id,zone.revision,couches]);
+}
+
 export function initial(carte:Composition):Etat {
   return { carte, mode:"rectangle", traces:[
     {type:"sommets",visible:true,opacite:1}, {type:"contour",visible:true,opacite:0.75},
@@ -83,7 +94,11 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   const [occupe,attendre]=useState(false);
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
-  const [actualisation,perimer]=useState<ActualisationRequise>();
+  const [avisLecture,perimer]=useState<ActualisationRequise>();
+  const [refusEcriture,retenirRefus]=useState<{cle:string;avis:ActualisationRequise}>();
+  const cle=clePreuveEcriture(zone,h.present.carte,h.present.definition?.resultats);
+  const preuveRefusee=!!refusEcriture&&(refusEcriture.cle===cle||!!h.present.preuveInvalidee);
+  const actualisation=avisLecture??(preuveRefusee?refusEcriture.avis:undefined);
   const [motifFeuille,invalider]=useState<string>();
   function requalifier(){
     if (refus || occupe) return;
@@ -96,15 +111,16 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     if(v.zoneId!==zone.id||Number(v.revisionZone)!==zone.revision)throw new Error();
     marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);invalider(undefined);
   }
-  async function executer(action:()=>Promise<void>){
-    if(verrou.current)return;
+  async function executer(action:()=>Promise<void>,ecriture=false){
+    if(verrou.current||(ecriture&&preuveRefusee))return;
     verrou.current=true;
     attendre(true);informer("");perimer(undefined);
     try{await action();}
     catch(e){
       const perimee = lireActualisationRequise(e);
       if(perimee){
-        perimer(perimee);
+        if(ecriture)retenirRefus({cle,avis:perimee});
+        else perimer(perimee);
         setH(h=>{
           const {definition,...reste}=h.present;
           if(!definition && !reste.preuveInvalidee)return h;
@@ -148,14 +164,14 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
       ...h.present,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,
     })}));
     informer("Brouillon enregistré");lister([]);
-  });
+  },true);
   const publier=()=>executer(async()=>{
     if(!lecture||modifie||publie||conflit||h.present.preuveInvalidee)return;
     installer(await appeler<Lecture>("/diagrammes/"+encodeURIComponent(lecture.id)+"/publier",{
       method:"POST",body:JSON.stringify({attendue:lecture.revision}),
     }));
     informer("Publication figée");lister([]);
-  });
+  },true);
   function detacher(actualiser:boolean){
     const annotations=h.present.annotations??[];
     if(actualiser&&annotations.some(a=>!composition.couches.some(c=>c.coucheId===a.coucheId))){
@@ -175,7 +191,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
-  return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,
+  return {h,actualiserHistorique:setH,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,preuveRefusee,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
     revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
 }
