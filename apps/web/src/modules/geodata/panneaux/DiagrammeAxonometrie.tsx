@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { poseNarrative, type Instant } from "../etat/pose-narrative";
+import { RecitDiagramme } from "./diagramme/RecitDiagramme";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import rotationGauche from "@tabler/icons/outline/rotate.svg";
 import rotationDroite from "@tabler/icons/outline/rotate-clockwise.svg";
 import zoomAvant from "@tabler/icons/outline/zoom-in.svg";
@@ -65,7 +67,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     }),
   });
   const monde = new THREE.Group();
-  const groupes: { rang: number; objet: THREE.Group }[] = [];
+  const groupes: { id: string; rang: number; objet: THREE.Group }[] = [];
   const objets = new Map<string, { objet: ObjetAxonometrie; calque: THREE.Group }>();
   const tables = new Map<THREE.Object3D, TablePicking>();
   const raycast = new THREE.Raycaster();
@@ -134,7 +136,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     raycast.setFromCamera(coord, lecteur.parallele);
     // Three renvoie les intersections par distance croissante. Résoudre les
     // identifiants avant le départage, sans retrier ensuite dans le noyau.
-    const impacts = raycast.intersectObjects([...tables.keys()]);
+    const impacts = raycast.intersectObjects([...tables.keys()].filter(mesh => mesh.parent?.visible));
     selectionner(choisirImpactVisible(impacts, impact => {
       if (impact.faceIndex == null) return null;
       const id = tables.get(impact.object)?.resoudre(impact.faceIndex);
@@ -174,7 +176,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     for (const calque of vue.calques) {
       const groupe = new THREE.Group();
       monde.add(groupe);
-      groupes.push({ rang: calque.rang, objet: groupe });
+      groupes.push({ id: calque.coucheId, rang: calque.rang, objet: groupe });
       const maillages = calque.objets.map(objet => rapprocher(objet, origine));
       for (const objet of maillages) objets.set(objet.objetId, { objet, calque: groupe });
       for (const lot of regrouperEnLots(maillages, objet => objet.couleur + ":" + objet.opacite)) {
@@ -239,6 +241,51 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       controle.update();
       lecteur.rendre();
     }
+    const camera = lecteur.parallele;
+    function capturer(espacementM: number) {
+      const axe = camera.position.clone().sub(controle.target);
+      return {
+        cible: controle.target.clone(), position: camera.position.clone(), distance: axe.length(),
+        zoom: camera.zoom, demiVue, near: camera.near, far: camera.far, espacementM,
+        camera: {
+          azimutDeg: THREE.MathUtils.radToDeg(Math.atan2(axe.y, axe.x)),
+          elevationDeg: THREE.MathUtils.radToDeg(Math.atan2(axe.z, Math.hypot(axe.x, axe.y))),
+          zoom: 1,
+        },
+      };
+    }
+    let initiale: ReturnType<typeof capturer> | undefined;
+    function raconter(instant: Instant | null, espacementM: number) {
+      if (!actif || !vue.narration) return false;
+      if (!instant && !initiale) return true;
+      const depart = initiale ??= capturer(espacementM);
+      const pose = instant ? poseNarrative(vue.narration.poses, instant, depart) : depart;
+      const visibles = instant && new Set(instant.couches);
+      for (const groupe of groupes) groupe.objet.visible = !visibles || visibles.has(groupe.id);
+      if (surbrillance?.parent?.visible === false) selectionner(null);
+      controle.target.copy(depart.cible);
+      demiVue = depart.demiVue;
+      lecteur.echelleParallele = echellePourTaille(lecteur.largeur, lecteur.hauteur);
+      lecteur.ajusterParallele();
+      if (instant) {
+        const az = THREE.MathUtils.degToRad(pose.camera.azimutDeg);
+        const el = THREE.MathUtils.degToRad(pose.camera.elevationDeg);
+        camera.position.set(Math.cos(az)*Math.cos(el), Math.sin(az)*Math.cos(el), Math.sin(el))
+          .multiplyScalar(depart.distance).add(depart.cible);
+        camera.zoom = THREE.MathUtils.clamp(depart.zoom * pose.camera.zoom, controle.minZoom, controle.maxZoom);
+      } else {
+        camera.position.copy(depart.position);
+        camera.zoom = depart.zoom;
+        initiale = undefined;
+      }
+      camera.near = depart.near;
+      camera.far = depart.far;
+      camera.updateProjectionMatrix();
+      controle.update();
+      const ok = espacer(pose.espacementM, true);
+      if (actif) lecteur.rendre();
+      return ok;
+    }
     function tourner(sens: 1 | -1) {
       const camera = lecteur.parallele;
       camera.position.sub(controle.target).applyAxisAngle(camera.up, sens * Math.PI / 12).add(controle.target);
@@ -275,7 +322,7 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     observation.observe(canvas);
     taille();
     cadrer();
-    return { cadrer, tourner, zoomer, choisir, espacer, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
+    return { raconter, cadrer, tourner, zoomer, choisir, espacer, selectionAuCentre: () => selectionAuPoint(0, 0), detruire };
   } catch {
     detruire();
     replier("rendu");
@@ -323,6 +370,17 @@ function VueAvecEclatement({ vue, selection, selectionner, replier, presentation
     nouvelleScene.current = false;
   }, [cibleM, mouvementReduit, vue]);
   useLayoutEffect(() => { scene.current?.choisir(selection); }, [selection, vue]);
+  const [revisionManuelle, reprendre] = useState(0);
+  const raconter = useCallback((instant: Instant | null) => {
+    if (scene.current) signalerHorsCapacite(!scene.current.raconter(instant, cibleM));
+  }, [cibleM]);
+  function regler(p: PresentationCalquesEclates) {
+    if (vue.narration) {
+      raconter(null);
+      reprendre(n => n + 1);
+    }
+    (modifierPresentation ?? modifierLocale)(p);
+  }
   return <div data-gd-axonometrie>
     <div className="gd-axonometrie-scene">
       <div className="gd-diagramme-actions" role="group" aria-label={texte.navigation}>
@@ -346,7 +404,9 @@ function VueAvecEclatement({ vue, selection, selectionner, replier, presentation
       <canvas ref={canevas} className="gd-diagramme-canevas" role="img" aria-label={texte.projection} />
       {vue.calques.some(c => c.elevation.mode === "planimetrique" && c.objets.length > 0) && <p>{texte.altitude}</p>}
     </div>
-    <PresentationEclatee presentation={reglage} modifier={modifierPresentation ?? modifierLocale}
+    {vue.narration && <RecitDiagramme key={revisionManuelle} auDebut={revisionManuelle === 0} narration={vue.narration} calques={vue.calques}
+      reduit={mouvementReduit} appliquer={raconter} />}
+    <PresentationEclatee presentation={reglage} modifier={regler}
       horsCapacite={horsCapacite} />
   </div>;
 }

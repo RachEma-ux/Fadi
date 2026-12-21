@@ -1,5 +1,5 @@
 import {
-  canonique, rouvrirDiagramme, validerComposition, type Composition, type ContexteDiagramme,
+  canonique, lireTimeline, rouvrirDiagramme, validerComposition, type Composition, type ContexteDiagramme,
   type CoucheComposee, type DefinitionDiagramme, type ResultatAnalytiqueDiagramme, type SourceDiagramme,
 } from "@parcours/geodata-model";
 
@@ -71,7 +71,11 @@ export type VueAxonometrie =
   | { readonly etat: "indisponible"; readonly motif: RefusAxonometrie; readonly actualisationVolontaire: boolean }
   | { readonly etat: "disponible"; readonly calques: readonly CalqueAxonometrie[]; readonly repere: RepereMetrique;
       readonly referenceVerdict: string; readonly diagrammeId: string; readonly revision: number;
-      readonly espacementM: number };
+      readonly espacementM: number;
+      readonly narration?: {
+        timeline: Extract<ReturnType<typeof lireTimeline>, {etat:"presente"}>;
+        poses: NonNullable<DefinitionDiagramme["presentation"]["timeline"]>;
+      } };
 
 const refuser = (motif: RefusAxonometrie, actualisationVolontaire = false): VueAxonometrie =>
   ({ etat: "indisponible", motif, actualisationVolontaire });
@@ -197,6 +201,8 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
     calques.push({ coucheId: source.coucheId, rang, rangVisible: calques.length, elevation: couche.elevation, objets });
   }
   if (!repere || !calques.some(c => c.objets.length)) return refuser("geometrie-indisponible");
+  const timeline = lireTimeline(definition);
   return { etat: "disponible", calques, repere, referenceVerdict, diagrammeId: definition.id, revision: definition.revision,
-    espacementM: definition.presentation.espacementM };
+    espacementM: definition.presentation.espacementM,
+    ...(timeline.etat === "presente" ? { narration: { timeline, poses: definition.presentation.timeline! } } : {}) };
 }

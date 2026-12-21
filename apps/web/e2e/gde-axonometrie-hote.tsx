@@ -18,7 +18,8 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
-const avecEclate = location.pathname === "/gde-eclate";
+const avecRecit = location.pathname === "/gde-timeline";
+const avecEclate = avecRecit || location.pathname === "/gde-eclate";
 const parametres = new URLSearchParams(location.search);
 const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] as const : ["A", "B"] as const;
 const intercalaires = parametres.get("masques") === "oui"
@@ -57,6 +58,13 @@ const definition: DefinitionDiagramme = {
   sources, disponibilite: { etat: "disponible" }, decoupage: { mode: "aucun" }, resultats: [],
   presentation: {
     carte: composition, legende: [], masque: null, projection: "orthographique", espacementM: 0, annotations: [],
+    ...(avecRecit ? {timeline:[
+      {id:"relief", instantMs:0, couches:[ids[0]!]},
+      {id:"parcelles", instantMs:1000, couches:ids.slice(0,2), espacementM:1,
+        camera:{azimutDeg:15,elevationDeg:40,zoom:1.1}},
+      {id:"volumes", instantMs:61000, couches:ids, espacementM:2,
+        camera:{azimutDeg:65,elevationDeg:30,zoom:1.2}},
+    ]} : {}),
   },
 };
 const portee = { espaceId: "espace-synthetique", cloisonId: "temoin" };
@@ -95,7 +103,7 @@ const lecture: LectureAxonometrie = {
 function Temoin() {
   const [autorise, autoriser] = useState(true);
   return <div className="geodata-page">
-    <p translate="no" data-gd-synthetique>{avecEclate ? "Témoin synthétique GDE-L07" : "Témoin synthétique GDE-L06"}</p>
+    <p translate="no" data-gd-synthetique>{avecRecit ? "Témoin synthétique T06" : avecEclate ? "Témoin synthétique GDE-L07" : "Témoin synthétique GDE-L06"}</p>
     <button data-gd-revoquer onClick={() => autoriser(false)} type="button">Retirer le verdict du témoin</button>
     <DiagrammeEtude zone={zone!} composition={composition}
       lectureAxonometrie={autorise ? lecture : { ...lecture, contexte: { ...contexte, verdict: null } }} />

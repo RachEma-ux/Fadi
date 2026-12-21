@@ -1,0 +1,209 @@
+// Depuis apps/web : CHROMIUM_PATH=/usr/bin/chromium node e2e/gde-timeline.mjs
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+
+function anneauDuTemoin(demiLargeur) {
+  const premier = [-demiLargeur, -demiLargeur];
+  return [premier, [demiLargeur, -demiLargeur], [demiLargeur, demiLargeur], [-demiLargeur, demiLargeur], premier];
+}
+
+const zone = {
+  id: "zone-synthetique", nature: "zone", revision: 1, nom: "Zone synthétique", provenance: "Témoin synthétique",
+  texte: "", geometrieReparee: false, aireM2: null, avertissement: "", creeLe: "2026-12-20T00:00:00Z",
+  geometrie: {
+    type: "Polygon", coordinates: [anneauDuTemoin(0.01)],
+  },
+};
+const ids = ["triangle-synthetique", "milieu-synthetique", "haut-synthetique"];
+const couches = ids.map(id => ({
+  id, titre: id, description: "", typeGeometrie: "polygone", niveau: null,
+  proprietesExposees: [], styleDefaut: { mode: "simple", couleur: "#1a6b70" },
+  nombreObjets: 1, emprise: null, indicateurs: [], raster: null,
+  version: {
+    id: "v1", libelle: "1", etat: "publiee", droits: { consultation: "autorise", tuiles: "autorise" },
+    empreinte: createHash("sha256").update(id).digest("hex"), attribution: "Témoin synthétique", licence: "Témoin",
+    crsSource: "OGC:CRS84", synthetique: true, privee: true, urlSource: null, recupereLe: null,
+    periode: null, precision: null, transformations: [], publieeLe: null,
+    source: { id, titre: "Témoin synthétique", producteur: "", theme: "", couverture: "", description: "" },
+  },
+}));
+
+
+/** Observer les matrices déjà envoyées à WebGL sans exposer de compteurs applicatifs. */
+function observerWebGL() {
+  const original = WebGL2RenderingContext.prototype;
+  const { getUniformLocation, uniformMatrix4fv, clear, drawArrays, drawElements, bufferData } = original;
+  const emplacements = new WeakMap();
+  const observation = { images: [], envoisTampons: 0 };
+  let derniere = null;
+  const estAxonometrie = contexte => contexte.canvas.classList.contains("gd-diagramme-canevas");
+  original.getUniformLocation = function (programme, nom) {
+    const valeur = getUniformLocation.call(this, programme, nom);
+    if (valeur && estAxonometrie(this)) emplacements.set(valeur, nom);
+    return valeur;
+  };
+  original.uniformMatrix4fv = function (position, transpose, data, ...options) {
+    if (estAxonometrie(this) && emplacements.get(position) === "modelViewMatrix")
+      derniere = Array.from(data).slice(options[0] ?? 0, (options[0] ?? 0) + 16);
+    return uniformMatrix4fv.call(this, position, transpose, data, ...options);
+  };
+  original.clear = function (masque) {
+    if (estAxonometrie(this)) observation.images.push([]);
+    return clear.call(this, masque);
+  };
+  function observerDessin(dessiner) {
+    return function (...args) {
+      if (estAxonometrie(this) && derniere && this.getParameter(this.COLOR_WRITEMASK)[0])
+        observation.images.at(-1)?.push(derniere);
+      return dessiner.apply(this, args);
+    };
+  }
+  original.drawArrays = observerDessin(drawArrays);
+  original.drawElements = observerDessin(drawElements);
+  original.bufferData = function (...args) {
+    if (estAxonometrie(this)) observation.envoisTampons++;
+    return bufferData.apply(this, args);
+  };
+  window.temoinEclate = observation;
+}
+
+const recette = await createServer({
+  root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, esbuild: { jsx: "automatic" },
+  server: { host: "127.0.0.1", port: 0, hmr: false }, optimizeDeps: { entries: ["e2e/gde-axonometrie-hote.tsx"] },
+});
+let navigateur;
+try {
+  await recette.listen();
+  const origine = recette.resolvedUrls.local[0];
+  navigateur = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  });
+  for (const [langue, width, reducedMotion] of [["fr", 1280, "no-preference"], ["en", 390, "reduce"]]) {
+    const page = await navigateur.newPage({ viewport: { width, height: 900 }, reducedMotion, hasTouch: width === 390 });
+    try {
+      const erreurs = [], mutations = [], lectures = [];
+      const francais = langue === "fr";
+      page.on("pageerror", e => erreurs.push(e.message));
+      await page.clock.install();
+      await page.addInitScript(observerWebGL);
+      await page.route(origine + "gde-timeline", route => route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="${langue}"><meta name="viewport" content="width=device-width,initial-scale=1"><body><script type="module" src="/e2e/gde-axonometrie-hote.tsx"></script></body></html>`,
+      }));
+      await page.route("**/geodata/api/**", route => {
+        const requete = route.request();
+        const chemin = new URL(requete.url()).pathname.slice("/geodata/api/".length);
+        if (requete.method() === "GET") lectures.push(chemin);
+        else mutations.push([requete.method(), chemin]);
+        if (chemin === "zones") return route.fulfill({ json: { zones: [zone] } });
+        const couche = couches.find(c => chemin === "couches/" + c.id);
+        if (couche) return route.fulfill({ json: couche });
+        if (chemin.startsWith("tuiles/")) return route.fulfill({ contentType: "application/x-protobuf", body: Buffer.alloc(0) });
+        return route.fulfill({ status: 404, json: {} });
+      });
+
+      await page.goto(origine + "gde-timeline");
+      await page.locator("[data-gd-synthetique]").waitFor();
+      await page.locator("[data-gd-diagramme]").click();
+      const dialogue = page.getByRole("dialog");
+      const axonometrie = dialogue.getByRole("button", { name: francais ? "Axonométrie" : "Axonometric", exact: true });
+      await dialogue.locator("svg[role=img]").waitFor();
+      await axonometrie.click();
+      const recit = dialogue.locator("[data-gd-recit]");
+      const curseur = recit.getByRole("slider");
+      const lecture = recit.locator("[data-gd-lecture]");
+      const compteur = recit.locator("[data-gd-compteur]");
+      const chapitre = recit.locator(".gd-chapitres button");
+      const zoom = dialogue.getByRole("button", { name: francais ? "Zoom avant" : "Zoom in", exact: true });
+      await recit.waitFor({timeout:10000});
+      await zoom.waitFor({timeout:5000});
+      await compteur.waitFor();
+      assert.equal(await chapitre.count(),3);
+      assert.ok(await dialogue.evaluate(el => el.scrollWidth <= el.clientWidth+1));
+      assert.match(await lecture.innerText(),francais ? /Lire/ : /Play/);
+      const aller = async i => {
+        if (francais) await chapitre.nth(i).click();
+        else await chapitre.nth(i).tap();
+        assert.equal(await chapitre.nth(i).getAttribute("aria-pressed"),"true");
+      };
+      await aller(1);
+      assert.match(await compteur.innerText(),francais ? /Chapitre 2 sur 3/ : /Chapter 2 of 3/);
+      await curseur.fill("0.5");
+      assert.match((await recit.locator(".gd-instant").innerText()).replace(/[^0-9]/g,""),/^31000$/);
+      await curseur.press("ArrowLeft");
+      assert.ok(Number(await curseur.inputValue()) < 0.5);
+      await curseur.press("End");
+      assert.equal(await curseur.inputValue(),"1");
+      await recit.getByRole("button",{name:francais?"Précédent":"Previous"}).click();
+      assert.ok(Number(await curseur.inputValue()) < 1);
+      await curseur.press("Home");
+      assert.equal(await curseur.inputValue(),"0");
+      await dialogue.getByRole("button",{name:francais?"Sélectionner au centre":"Select at center"}).click();
+      await dialogue.locator("[data-gd-objet-selectionne]").waitFor({timeout:3000});
+      assert.match(await dialogue.locator("[data-gd-objet-selectionne]").innerText(),/triangle-synthetique$/);
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+      const image = () => page.evaluate(() => window.temoinEclate.images.filter(v => v.length).at(-1));
+      const reseau = [];
+      page.on("request", r => reseau.push(r.url()));
+      const jouer = async () => {
+        await lecture.press("Space");
+        const etapes = [];
+        for (const ms of [1600, 3200, 4800]) {
+          await page.clock.fastForward(ms);
+          await page.clock.runFor(64);
+          etapes.push({ p: Number(await curseur.inputValue()), matrice: await image() });
+        }
+        assert.equal(etapes[2].p,1);
+        if (francais) {
+          assert.ok(etapes[0].p > 0 && etapes[0].p < 1/3);
+          assert.ok(etapes[1].p > 1/3 && etapes[1].p < 2/3);
+          assert.notDeepEqual(etapes[0].matrice[0],etapes[1].matrice[0]);
+          assert.ok(etapes[1].matrice.length > etapes[0].matrice.length);
+        } else {
+          assert.ok(etapes.every(e=>e.p===1));
+          assert.match(await recit.innerText(),/Reduced motion/);
+        }
+        return etapes;
+      };
+      const premier = await jouer();
+      const second = await jouer();
+      assert.deepEqual(second,premier);
+      assert.deepEqual(reseau,[]);
+      assert.deepEqual(mutations,[]);
+      const retour = recit.getByRole("button", { name: francais ? "Vue initiale" : "Initial view" });
+      await retour.press("Enter");
+      await page.clock.runFor(64);
+      assert.equal(await compteur.count(),0);
+      assert.equal(await recit.locator("[aria-pressed=true]").count(),0);
+      await chapitre.first().press("Enter");
+      await page.clock.runFor(64);
+      const ecartement = dialogue.locator("[data-gd-eclatement]").getByRole("spinbutton");
+      await ecartement.fill("1.25");
+      await page.clock.runFor(64);
+      assert.equal(await compteur.count(),0);
+      await dialogue.locator("[data-gd-eclatement] button").press("Enter");
+      await page.clock.runFor(320);
+      await lecture.press("Space");
+      await page.clock.runFor(160);
+      if (francais) {
+        await lecture.press("Space");
+        await page.clock.runFor(64);
+        const arret = await curseur.inputValue();
+        await page.clock.runFor(320);
+        assert.equal(await curseur.inputValue(),arret);
+        await lecture.press("Space");
+      }
+      await page.locator("[data-gd-revoquer]").evaluate(el => el.click());
+      await page.clock.runFor(100);
+      assert.equal(await recit.count(),0);
+      assert.deepEqual(erreurs,[]);
+      console.log("T06",langue,width,reducedMotion,"deux lectures identiques, requêtes",reseau.length);
+    } finally { await page.close(); }
+  }
+} finally {
+  await navigateur?.close();
+  await recette.close();
+}

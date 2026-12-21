@@ -84,7 +84,15 @@ const resultat = version.extend({
 }).readonly();
 const ancienneAnnotation = z.strictObject({ id, coucheId: id, texte, position: z.tuple([z.number(), z.number()]) });
 const annotation = z.union([ancienneAnnotation, schemaAnnotationPlan]);
-const etape = z.strictObject({ id, instantMs: distance, couches: z.array(id) });
+const etape = z.strictObject({
+  id, instantMs: distance, couches: z.array(id),
+  espacementM: distance.optional(),
+  camera: z.strictObject({
+    azimutDeg: z.number().min(-360).max(360),
+    elevationDeg: z.number().min(-90).max(90),
+    zoom: z.number().positive(),
+  }).optional(),
+});
 const presentation = z.strictObject({
   // Ordre, visibilité, filtres, styles et caméra utilisent directement le format GeoData.
   carte, legende: z.array(z.strictObject({ coucheId: id, libelle: texte })),
