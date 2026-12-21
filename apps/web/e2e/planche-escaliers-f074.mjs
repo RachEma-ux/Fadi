@@ -51,7 +51,7 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
     await barreDisponible.waitFor();
     await carte.locator("[data-typologie="+type+"]").click();
     await carte.locator('[data-typologie="'+type+'"][aria-pressed="true"]').waitFor();
-    await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",giron:"0,22",largeur:"0,80",epaisseurMarche:"0,10",materiau:"beton",exposition:"interieur",
+    await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",giron:"0,22",largeur:"0,80",epaisseurMarche:"0,10",sens:"gauche",materiau:"beton",exposition:"interieur",
       implantationX:"0,60",implantationY:"0,60",implantationAngle:"0",
       ...(type==="helicoidal"?{rayon:"0,5",foulee:"0,4",echappeeCible:"1,80"}:{rangPalier:"6",profondeurPalier:"1",videCentral:"0,2"})});
     const v=await instantane();
@@ -126,7 +126,7 @@ export async function verifierFormesEscalierNatif({page, traceFixture}) {
   await carte.locator("[data-typologie=courbe]").click();
   await carte.locator('[data-typologie="courbe"][aria-pressed="true"]').waitFor();
   await barreDisponible.getByRole("button",{name:"Prévisualiser depuis la courbe sélectionnée"}).waitFor();
-  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10",foulee:"0,38",materiau:"beton",exposition:"interieur"});
+  await champs({depart:rdc.id,arrivee:r1.id,nombre:"14",largeur:"0,80",epaisseurMarche:"0,10",foulee:"0,38",sens:"gauche",materiau:"beton",exposition:"interieur"});
   await previsualiser();
   await carte.locator("#erreur:not([hidden])").filter({hasText:/courbe libre ouverte/}).waitFor();
   await carte.locator("[data-poser-forme-native]:enabled").waitFor();

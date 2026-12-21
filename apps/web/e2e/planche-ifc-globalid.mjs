@@ -87,8 +87,8 @@ try {
       }
       assert.equal(lu.objets.filter(o => o.classe === "IfcStairFlight").length, 0);
       const noteEscaliers = langue === "fr"
-        ? "Escaliers natifs écrits en IfcStair d'un seul tenant, sans volées ni paliers : 1. L'export de l'escalier, dans sa carte, les décompose."
-        : "Native stairs written as a single IfcStair, without flights or landings: 1. The stair export, in its card, breaks them down.";
+        ? "Escaliers natifs écrits en IfcStair d'un seul tenant, sans volées ni paliers : 1. Volées déclarées, décomposables par l'export de l'escalier dans sa carte : 1."
+        : "Native stairs written as a single IfcStair, without flights or landings: 1. Declared flights, broken down by the stair export in its card: 1.";
       assert.equal((await panneau.locator("[data-planche-ifc-escaliers-note]").textContent())?.trim(), noteEscaliers);
       const avant = fichiers.length;
       await page.evaluate(({ occurrence, globalId }) => {
