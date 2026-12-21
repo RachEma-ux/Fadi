@@ -65,3 +65,35 @@ Rejouer depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 no
 **Non joués par l'auteur** : T04 (aucun PostgreSQL sur le poste) et T07 (Chromium ne démarre pas sur le poste). Le module
 pur de la recette et la transformation de l'hôte ont été vérifiés hors navigateur. Les deux restent à attester par
 l'intégration.
+
+## GDE-L05-R3 · correctifs de la relecture (21.12.2026)
+
+Base : `-gde-l05-r2` `33835da9`. Sans migration.
+
+- **P2-1, calcul hors transaction.**
+  - Les lectures (`charger` et ses verrous `FOR SHARE`, droits, zone, objets) restent dans une transaction courte (`lire`).
+  - `composerPlanDiagramme` et `encoderExportDiagramme` tournent après, verrous relâchés (`composer`).
+  - À la demande, l'inscription de l'export est une seconde transaction.
+  - Un changement entre lecture et inscription est rattrapé : une version publiée est immuable, et la remise relit,
+    recompose et compare l'empreinte (409 `relancer`).
+  - Débit limité **par compte**, en plus de la limite par adresse de l'API :
+    - 20 demandes par minute sur `POST …/exports`, réglable par `GEODATA_EXPORT_DIAGRAMME_RATE_LIMIT` ;
+    - 60 remises par minute sur `GET …/fichier`, réglable par `GEODATA_EXPORT_DIAGRAMME_FICHIER_RATE_LIMIT` ;
+    - au-delà, 429 `trop_de_demandes` avec un message (traduit).
+- **P2-2, purge.**
+  - Chaque demande efface au plus 100 exports expirés (`expire_le < now()`), tous comptes confondus, dans la
+    transaction d'inscription. Il n'y a aucune tâche de fond.
+  - Un export expiré répond 410 tant qu'il n'est pas effacé, puis 404.
+  - Sans index sur `expire_le` (pas de migration), la sélection parcourt la table. C'est acceptable à ce volume ; un
+    index est à prévoir avec la prochaine migration GeoData.
+- **P2-3, noms de calques DXF uniques.** `nomsCalquesDxf` donne à deux calques dont le nom tronqué à 31 caractères
+  coïncide (ou qui reprendraient `CADRE`, `LEGENDE`, `ATTRIBUTION`) les suffixes `_2`, `_3`… La base est raccourcie
+  pour tenir dans 31 caractères.
+- **Nit.** `texteDxf` remplace les sauts de ligne (`\r\n`, `\r`, `\n`, U+2028, U+2029) par une espace : un texte DXF
+  tient sur une ligne.
+- **Contrôles.**
+  - `export-diagramme.test.ts` : 11 tests, dont noms uniques et texte sur une ligne.
+  - `exports-diagramme-debit.test.ts` : 429 par compte sur la demande et la remise, l'autre compte n'étant pas touché.
+    Aucune base n'est lue.
+  - T04 complété : l'export expiré répond 410, il est effacé à la demande suivante, puis répond 404. **Non joué par
+    l'auteur** (aucun PostgreSQL sur le poste).
