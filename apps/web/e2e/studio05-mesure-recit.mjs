@@ -157,6 +157,8 @@ async function calculerRatio(module, t) {
   await module.locator('nav a[href*="onglet=analyser"]').click();
   const rail = module.locator("#as-liste-familles");
   const famille = rail.getByRole("button", { name: new RegExp(t.ratios) });
+  // Le rail se rend après la navigation : attendre la famille, ou la bascule quand le rail est replié (mobile).
+  await famille.or(module.locator(".as-familles-bascule:visible")).first().waitFor();
   if (!(await famille.isVisible())) await module.locator(".as-familles-bascule").click();
   await famille.click();
   const panneau = module.getByRole("heading", { name: t.titreRatios, exact: true }).locator("xpath=ancestor::article[1]");
@@ -246,13 +248,15 @@ async function passage(t, options) {
   const panneau = await ouvrirRecit(module, t);
   await panneau.getByText(t.compte(1), { exact: true }).waitFor();
   // Vue courante : le libellé composé n'est vérifié qu'en français (source des textes).
-  if (t.vueCourante) await panneau.getByText(new RegExp(t.vueCourante)).waitFor();
+  if (t.vueCourante) await panneau.locator(".as-recit-courante").getByText(new RegExp(t.vueCourante)).waitFor();
   await toucher(panneau.getByRole("button", { name: t.ajouterVue, exact: true }));
   await panneau.getByText(t.doublon, { exact: true }).waitFor();
   await panneau.getByText(t.compte(1), { exact: true }).waitFor();
   const carte = panneau.locator("[data-recit-carte]").first();
   await carte.locator("[data-recit-titre-defaut]").filter({ hasText: t.titreDefaut }).waitFor();
-  await carte.locator("[data-recit-mesure]").getByText("50 %", { exact: true }).waitFor();
+  // La vignette (valeur principale) est masquée sous 600 px, comme dans la maquette 390 : présente, visible en large.
+  const valeur = carte.locator("[data-recit-mesure]").getByText("50 %", { exact: true });
+  await valeur.waitFor({ state: options.contexte.viewport.width > 600 ? "visible" : "attached" });
   await carte.getByText(t.faitsEditeur, { exact: true }).waitFor();
   assert.ok(journal.relectures.length >= 1);
   assert.deepEqual(journal.relectures.at(-1), [{ resultat: { id: RESULTAT_ID, revision: "1" }, representation: { id: REPRESENTATION_ID, revision: "1" } }]);
