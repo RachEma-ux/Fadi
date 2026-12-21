@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Composition } from "@parcours/geodata-model";
 import type { useRevisions } from "../etat/revisions-diagramme";
 import { IconeTabler } from "./IconeTabler";
+import { RACCOURCI_EXPORT_DIAGRAMME } from "./ExportDiagramme";
 
 type Revision=ReturnType<typeof useRevisions>;
 function Versions({carte}:{carte:Composition}){
@@ -51,7 +52,9 @@ export function RevisionsDiagramme({r,composition}:{r:Revision;composition:Compo
     </>}
   </fieldset>;
 }
-export function ActionsDiagramme({r,pret}:{r:Revision;pret:boolean}){
+/** GDE-L05 : une révision enregistrée et non modifiée s'exporte ; un brouillon modifié doit d'abord être enregistré. */
+export const exportable=(r:Revision,pret:boolean)=>pret&&!!r.lecture&&!r.modifie&&!r.occupe&&!r.conflit&&!r.refus;
+export function ActionsDiagramme({r,pret,exporter}:{r:Revision;pret:boolean;exporter():void}){
   const [confirmation,confirmer]=useState(false);
   useEffect(()=>confirmer(false),[r.lecture,r.modifie]);
   const interdit=!pret||r.occupe||r.publie||!!r.conflit||!r.nom.trim();
@@ -60,6 +63,9 @@ export function ActionsDiagramme({r,pret}:{r:Revision;pret:boolean}){
     <button type="button" disabled={interdit} onClick={()=>r.enregistrer()}><IconeTabler nom="bookmark-plus"/> Enregistrer le brouillon</button>
     <button type="button" disabled={interdit||!r.lecture||r.modifie} onClick={()=>confirmer(!confirmation)}>
       <IconeTabler nom="lock"/> Publier</button>
+    <button type="button" disabled={!exportable(r,pret)} onClick={exporter} aria-keyshortcuts={RACCOURCI_EXPORT_DIAGRAMME}
+      data-gd-exporter-diagramme><IconeTabler nom="file-export"/> Exporter <kbd translate="no">{RACCOURCI_EXPORT_DIAGRAMME}</kbd></button>
+    {pret&&!r.occupe&&r.modifie&&<small data-gd-export-avis>Enregistrez le diagramme avant de l'exporter.</small>}
     {confirmation&&r.lecture&&!interdit&&!r.modifie&&<div>
       <strong translate="no">{r.nom}</strong> <span>Révision de la zone</span> {r.lecture.revisionZone}
       <Versions carte={r.h.present.carte}/>
