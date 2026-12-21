@@ -51,11 +51,11 @@ describe("T11-6 — écran Fournisseurs de cartes", () => {
       fiche({ id: "eteint", nom: "Éteint", actif: false, utilisable: false }),
     ]);
     expect(html).toContain("2 styles");
-    expect(html).toContain("1 style : mosaïque");
+    expect(html).toContain("1 style : <span>mosaïque</span>");
     expect(html).toContain("Clé dérivée");
     expect(html).toContain("Restreinte à l’adresse de Fadi");
     expect(html).toContain("Relais autorisé par les conditions");
-    expect(html).toContain("Posée le 21.12.2026");
+    expect(html).toContain("Posée le <span>21.12.2026</span>");
     expect(html).toContain("Non requise");
     expect(html).toContain("Absente");
     expect(html).toContain('data-fournisseur-etat="utilisable"');

@@ -26,15 +26,18 @@ const vide = (): SaisieFournisseur => ({
   conditions: { relaisAutorise: false, exportAutorise: false, reference: null, justification: null },
 });
 const saisieDe = (f: FicheFournisseur): SaisieFournisseur => ({ id: f.id, nom: f.nom, type: f.type, mode: f.mode, actif: f.actif, styles: f.styles.map((s) => ({ ...s })), attribution: f.attribution, zoomMax: f.zoomMax, conditions: { ...f.conditions } });
-const messageErreur = (e: unknown) => {
+/** Message d'erreur en phrases séparées : chacune est un texte à part, traduit tel quel (D-163). */
+const messageErreur = (e: unknown): string[] => {
   if (e instanceof ApiError) {
     const erreurs = (e.body as { erreurs?: unknown } | undefined)?.erreurs;
-    if (Array.isArray(erreurs) && erreurs.length) return erreurs.join(" ");
-    return e.serverMessage ?? `Refus du serveur (${e.code}).`;
+    if (Array.isArray(erreurs) && erreurs.length) return erreurs.map(String);
+    return [e.serverMessage ?? `Refus du serveur (${e.code}).`];
   }
-  return "Serveur injoignable : réessayez.";
+  return ["Serveur injoignable : réessayez."];
 };
-const stylesDe = (f: FicheFournisseur) => (f.styles.length === 1 ? `1 style : ${f.styles[0]!.libelle.toLowerCase()}` : `${f.styles.length} styles`);
+const Phrases = ({ texte }: { texte: readonly string[] }) => <>{texte.map((x, i) => <span key={i}>{i > 0 && " "}<span>{x}</span></span>)}</>;
+// Textes à traduire séparés des données (D-163) : le libellé d'un style reste tel quel.
+const stylesDe = (f: FicheFournisseur) => (f.styles.length === 1 ? <>{"1 style : "}<span>{f.styles[0]!.libelle.toLowerCase()}</span></> : `${f.styles.length} styles`);
 
 export function AdminFournisseursPage() {
   const online = useOnline();
@@ -43,7 +46,7 @@ export function AdminFournisseursPage() {
   const [edition, setEdition] = useState<Edition | null>(null);
   const [cleDe, setCleDe] = useState<string | null>(null);
   const [essais, setEssais] = useState<Record<string, Essai>>({});
-  const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; texte: readonly string[] } | null>(null);
 
   if (q.error instanceof ApiError && q.error.code === "mfa_required") return <MfaRequired />;
   if (q.error instanceof ApiError && q.error.code === "mfa_session_required") return <MfaSessionRequired />;
@@ -65,7 +68,7 @@ export function AdminFournisseursPage() {
       await fournisseursCarteApi.supprimer(f.id);
       if (edition && !edition.creation && edition.fiche.id === f.id) setEdition(null);
       if (cleDe === f.id) setCleDe(null);
-      setMessage({ ok: true, texte: `Fournisseur « ${f.nom} » supprimé.` });
+      setMessage({ ok: true, texte: [`Fournisseur « ${f.nom} » supprimé.`] });
       await relire();
     } catch (e) { setMessage({ ok: false, texte: messageErreur(e) }); }
   };
@@ -84,7 +87,7 @@ export function AdminFournisseursPage() {
           </div>
           <button type="button" className="button-primary" data-fournisseur-ajouter disabled={!online} onClick={() => { setEdition({ creation: true, saisie: vide() }); setMessage(null); }}><IconeFournisseurs nom="ajouter" />Ajouter un fournisseur</button>
         </div>
-        {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "h7-muted" : "form-error"} data-fournisseurs-message>{message.texte}</p>}
+        {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "h7-muted" : "form-error"} data-fournisseurs-message><Phrases texte={message.texte} /></p>}
         {q.isLoading && <p className="h7-muted">Chargement…</p>}
         {q.data && (fournisseurs.length === 0 ? <p className="h7-muted" data-fournisseurs-vide>Aucun fournisseur enregistré : GeoData ne propose que les fonds configurés sur ce serveur et les clés personnelles.</p> : (
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Fournisseurs de cartes">
@@ -103,7 +106,7 @@ export function AdminFournisseursPage() {
                       </td>
                       <td data-label="Clé">
                         {!f.cleRequise ? <span className="admin-fournisseurs-cle ok"><IconeFournisseurs nom="valide" />Non requise</span>
-                          : cle?.present && cle.poseLe ? <span className="admin-fournisseurs-cle ok"><IconeFournisseurs nom="valide" />{`Posée le ${dateHeure(cle.poseLe).date}`}</span>
+                          : cle?.present && cle.poseLe ? <span className="admin-fournisseurs-cle ok"><IconeFournisseurs nom="valide" />{"Posée le "}<span>{dateHeure(cle.poseLe).date}</span></span>
                             : <span className="admin-fournisseurs-cle attente"><IconeFournisseurs nom="alerte" />Absente</span>}
                       </td>
                       <td data-label="État">
@@ -135,7 +138,7 @@ export function AdminFournisseursPage() {
         <div className="admin-fournisseurs-bas">
           {edition && <FormulaireFournisseur key={edition.creation ? "creation" : `${edition.fiche.id}:${edition.fiche.revision}`} edition={edition} online={online}
             onAnnuler={() => setEdition(null)}
-            onEnregistre={async (f) => { setEdition(null); setMessage({ ok: true, texte: `Fournisseur « ${f.nom} » enregistré.` }); await relire(); }} />}
+            onEnregistre={async (f) => { setEdition(null); setMessage({ ok: true, texte: [`Fournisseur « ${f.nom} » enregistré.`] }); await relire(); }} />}
           {ficheCle && <PanneauCle key={ficheCle.id} fiche={ficheCle} online={online} onChange={relire} />}
         </div>
       )}
@@ -145,7 +148,7 @@ export function AdminFournisseursPage() {
 
 function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { edition: Edition; online: boolean; onAnnuler: () => void; onEnregistre: (f: FicheFournisseur) => Promise<void> }) {
   const [s, setS] = useState<SaisieFournisseur>(edition.saisie);
-  const [erreur, setErreur] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<readonly string[] | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const maptiler = s.id === MAPTILER;
   const set = (patch: Partial<SaisieFournisseur>) => setS((x) => ({ ...x, ...patch }));
@@ -180,7 +183,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
           {maptiler && <p className="admin-fournisseurs-avis"><IconeFournisseurs nom="info" />Indisponible pour MapTiler : aucun accord de relais n’est déclaré.</p>}
         </fieldset>
         <fieldset>
-          <legend>Styles <small className="h7-muted">(adresse de tuiles en https, jetons {"{z}"}, {"{x}"}, {"{y}"} et {"{cle}"})</small></legend>
+          <legend>Styles <small className="h7-muted">{"(adresse de tuiles en https, jetons {z}, {x}, {y} et {cle})"}</small></legend>
           {s.styles.map((st, i) => (
             <div className="admin-fournisseurs-style" key={i}>
               <input aria-label="Identifiant du style" value={st.id} required maxLength={40} onChange={(e) => setStyle(i, { id: e.target.value })} />
@@ -199,7 +202,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
         </fieldset>
         <label>Référence des conditions<input name="reference" value={s.conditions.reference ?? ""} maxLength={300} onChange={(e) => setCond({ reference: e.target.value || null })} /><small className="h7-muted">Adresse des conditions ou référence d’un accord, jamais une clé.</small></label>
         <label>Justification<input name="justification" value={s.conditions.justification ?? ""} maxLength={500} placeholder="Requise si l’export est autorisé." onChange={(e) => setCond({ justification: e.target.value || null })} /></label>
-        {erreur && <p role="alert" className="form-error" data-fournisseur-erreur>{erreur}</p>}
+        {erreur && <p role="alert" className="form-error" data-fournisseur-erreur><Phrases texte={erreur} /></p>}
         <div className="admin-trash-actions">
           <button type="submit" className="button-primary" data-fournisseur-enregistrer disabled={!online || envoi}><IconeFournisseurs nom="enregistrer" />Enregistrer</button>
           <button type="button" className="button-secondary" onClick={onAnnuler}>Annuler</button>
@@ -211,7 +214,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
 
 function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; online: boolean; onChange: () => Promise<void> }) {
   const [valeur, setValeur] = useState("");
-  const [etat, setEtat] = useState<{ ok: boolean; texte: string } | null>(null);
+  const [etat, setEtat] = useState<{ ok: boolean; texte: readonly string[] } | null>(null);
   const [sansChiffrement, setSansChiffrement] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const cle = fiche.secrets.find((s) => s.nature === "cle-api");
@@ -220,7 +223,7 @@ function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; onli
     setEtat(null);
     try {
       await f();
-      setEtat({ ok: true, texte: ok });
+      setEtat({ ok: true, texte: [ok] });
       await onChange();
     } catch (e) {
       if (e instanceof ApiError && e.code === "encryption_unavailable") setSansChiffrement(true);
@@ -248,7 +251,7 @@ function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; onli
           <small className="h7-muted">La valeur saisie n’est ni affichée ni conservée par la page.</small>
         </label>
         {fiche.type === "maptiler" && <p className="h7-muted">Pour MapTiler, posez une clé restreinte à l’adresse de Fadi, créée dans votre compte MapTiler, jamais la clé principale.</p>}
-        {etat && <p role={etat.ok ? "status" : "alert"} className={etat.ok ? "h7-muted" : "form-error"}>{etat.texte}</p>}
+        {etat && <p role={etat.ok ? "status" : "alert"} className={etat.ok ? "h7-muted" : "form-error"}><Phrases texte={etat.texte} /></p>}
         <div className="admin-trash-actions">
           <button type="submit" className="button-primary" data-fournisseur-cle-enregistrer disabled={!online || envoi || !valeur || sansChiffrement}><IconeFournisseurs nom="enregistrer-cle" />Enregistrer la clé</button>
           {cle?.present && <button type="button" className="danger-button" data-fournisseur-cle-retirer disabled={!online || envoi} onClick={() => { if (window.confirm(`Retirer la clé de « ${fiche.nom} » ? Ses fonds disparaissent de GeoData.`)) void agir(() => fournisseursCarteApi.retirerCle(fiche.id), "Clé retirée."); }}><IconeFournisseurs nom="retirer-cle" />Retirer la clé</button>}
