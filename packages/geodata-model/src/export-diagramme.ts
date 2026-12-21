@@ -410,7 +410,24 @@ export function aciProche(c: string): number {
 }
 /** Nom de calque DXF R12 : lettres, chiffres, « _ » et « - » seulement, en majuscules. */
 export const calqueDxf = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").toUpperCase().slice(0, 31);
-const texteDxf = (s: string) => Array.from(s).map((ch) => (ch.codePointAt(0)! < 128 ? ch : `\\U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`)).join("");
+/** Calques fixes du DXF, réservés : un calque du diagramme ne les reprend jamais. */
+const CALQUES_FIXES = ["CADRE", "LEGENDE", "ATTRIBUTION"] as const;
+/**
+ * Noms DXF des groupes, uniques (GDE-L05-R3) : deux noms identiques après troncature à 31 caractères (ou un nom fixe)
+ * reçoivent `_2`, `_3`… dans l'ordre des groupes, la base étant raccourcie pour tenir dans 31 caractères.
+ */
+export function nomsCalquesDxf(sources: readonly string[]): string[] {
+  const pris = new Set<string>(CALQUES_FIXES);
+  return sources.map((source) => {
+    const base = calqueDxf(source);
+    let nom = base;
+    for (let n = 2; pris.has(nom); n++) nom = `${base.slice(0, 31 - `_${n}`.length)}_${n}`;
+    pris.add(nom);
+    return nom;
+  });
+}
+/** Texte DXF R12 : une seule ligne (sauts de ligne remplacés par une espace), hors ASCII en \U+XXXX. */
+const texteDxf = (s: string) => Array.from(s.replace(/\r\n|[\r\n\u2028\u2029]/g, " ")).map((ch) => (ch.codePointAt(0)! < 128 ? ch : `\\U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`)).join("");
 
 /**
  * DXF R12 en mètres (échelle locale approximative du diagramme, y vers le haut) : un calque DXF par calque du
@@ -423,12 +440,13 @@ export function dxfDiagramme(p: PlanDiagramme): string {
   const out: string[] = [];
   const g = (code: number, v: string | number) => out.push(String(code), String(v));
   const calques = new Map<string, number>();
-  for (const gr of p.groupes) {
+  const noms = nomsCalquesDxf(p.groupes.map((gr) => (gr.coucheId ? `CALQUE_${gr.coucheId}` : gr.id.replace("-", "_"))));
+  p.groupes.forEach((gr, i) => {
     const premiere = gr.elements[0];
     const couleur = premiere ? (premiere.genre === "ligne" ? premiere.trait : premiere.remplissage) : "#000000";
-    calques.set(calqueDxf(gr.coucheId ? `CALQUE_${gr.coucheId}` : gr.id.replace("-", "_")), aciProche(couleur));
-  }
-  for (const [nom, c] of [["CADRE", 7], ["LEGENDE", 7], ["ATTRIBUTION", 7]] as const) calques.set(nom, c);
+    calques.set(noms[i]!, aciProche(couleur));
+  });
+  for (const nom of CALQUES_FIXES) calques.set(nom, 7);
   g(999, `Fadi GeoData ${FORMAT_SVG_DIAGRAMME.replace("svg", "dxf")} - ${MENTION_FOND.fr} - ${MENTION_FOND.en} - unites : metres, echelle locale approximative`);
   g(0, "SECTION"); g(2, "HEADER"); g(9, "$ACADVER"); g(1, "AC1009"); g(0, "ENDSEC");
   g(0, "SECTION"); g(2, "TABLES"); g(0, "TABLE"); g(2, "LAYER"); g(70, calques.size);
@@ -440,8 +458,8 @@ export function dxfDiagramme(p: PlanDiagramme): string {
     for (const q of ferme ? pts.slice(0, -1) : pts) { g(0, "VERTEX"); g(8, calque); g(10, X(q[0])); g(20, Y(q[1])); g(30, 0); }
     g(0, "SEQEND"); g(8, calque);
   };
-  for (const gr of p.groupes) {
-    const calque = calqueDxf(gr.coucheId ? `CALQUE_${gr.coucheId}` : gr.id.replace("-", "_"));
+  for (const [i, gr] of p.groupes.entries()) {
+    const calque = noms[i]!;
     for (const e of gr.elements) {
       if (e.genre === "surface") for (const a of e.anneaux) polyligne(calque, a, true, e.remplissage);
       else if (e.genre === "ligne") polyligne(calque, e.points, false, e.trait);
