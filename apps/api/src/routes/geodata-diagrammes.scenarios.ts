@@ -16,6 +16,7 @@ import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
 import { diagrammesRouter } from "./geodata/diagrammes.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
+import { objetsEmpriseRouter, OBJETS_MAX_EMPRISE } from "./geodata/objets-emprise.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 
@@ -82,11 +83,11 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
-  }).use(fondDiagrammeRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
+  }).use(fondDiagrammeRouter).use(objetsEmpriseRouter).use(diagrammesRouter).use(decoupageGdeRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
   const appel = async (chemin = "", corps?: unknown, autre = false): Promise<Reponse> => {
-    const route = chemin === "/decoupages" ? chemin : "/diagrammes" + chemin;
+    const route = chemin === "/decoupages" || chemin.startsWith("/couches/") ? chemin : "/diagrammes" + chemin;
     const r = await fetch(`http://127.0.0.1:${port}${route}`, {
       method: corps ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Temoin": autre ? "b" : "a" },
       ...(corps ? { body: JSON.stringify(corps) } : {}),
@@ -401,6 +402,57 @@ export const scenariosDiagrammes: Scenario[] = [
     // Un filtre sur un calque refusé n'est pas examiné : même réponse, quelle que soit sa propriété.
     const filtreRefuse = await fond(`${refusee.couche}:${refusee.version}`, 1, false, [{ coucheId: refusee.couche, propriete: "secrete", operateur: "egal", valeur: "x" }]);
     assert.deepEqual(filtreRefuse.calques, [{ coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" }]);
+  }) },
+  { nom: "F09.9 : objets exacts d'une couche dans une emprise, consultation + export, refus non révélés, borne sans troncature", executer: pool => contexte(pool, async (appel, { carte, versionId }) => {
+    const coucheId = carte.couches[0]!.coucheId as string;
+    const lire = (couche: string, version: string, bbox: string, autre = false) =>
+      appel(`/couches/${encodeURIComponent(couche)}/objets-emprise?version=${encodeURIComponent(version)}&bbox=${encodeURIComponent(bbox)}`, undefined, autre);
+    const lu = await lire(coucheId, versionId, "-0.001,-0.001,0.001,0.001");
+    assert.equal(lu.status, 200, JSON.stringify(lu));
+    assert.deepEqual(lu.objets, [{ code: "T03", nom: null, geometrie: { type: "Point", coordinates: [0, 0] } }]);
+    assert.deepEqual([lu.coucheId, lu.versionId, lu.licence, lu.attribution, lu.source], [coucheId, versionId, "T03", "T03", "T03"]);
+    // Hors de l'emprise : aucun objet, rien d'inventé.
+    assert.deepEqual((await lire(coucheId, versionId, "0.002,0.002,0.003,0.003")).objets, []);
+    // Emprise invalide, inversée ou au-delà de la borne : 400.
+    for (const b of ["0,0,0", "0.003,0,0.001,0.001", "0,0,0.05,0.001", "a,b,c,d", "0,0,0.001,"]) assert.equal((await lire(coucheId, versionId, b)).status, 400, b);
+    // Géométrie exacte : une ligne garde ses sommets (ni découpe, ni simplification), même au-delà de l'emprise.
+    const nouvelle = async (cle: string, droits: Record<string, unknown>, type = "ligne") => {
+      const s0 = randomUUID(), v0 = randomUUID(), c0 = randomUUID();
+      await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,$2,$2,$2)`, [s0, cle]);
+      await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
+        VALUES ($1,$2,$3,repeat('c',64),'ODbL 1.0','© OpenStreetMap contributors',$4,'CRS84','preparation','qualifiee')`, [v0, s0, cle, droits]);
+      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,$4,1)`, [c0, v0, cle, type]);
+      return { version: v0, couche: c0, publier: () => pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [v0]) };
+    };
+    const voirie = await nouvelle("F09-9-voirie", DROITS_IMPORT_PERSONNEL);
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,geom) VALUES ($1,'way/1','Rue témoin',
+      ST_GeomFromText('LINESTRING(-0.0123456 0.0001,0.00012345 0.0002,0.0100001 0.0003)',4326))`, [voirie.couche]);
+    await voirie.publier();
+    const ligne = await lire(voirie.couche, voirie.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(ligne.status, 200, JSON.stringify(ligne));
+    assert.deepEqual(ligne.objets, [{ code: "way/1", nom: "Rue témoin", geometrie: { type: "LineString", coordinates: [[-0.0123456, 0.0001], [0.00012345, 0.0002], [0.0100001, 0.0003]] } }]);
+    assert.deepEqual([ligne.licence, ligne.attribution], ["ODbL 1.0", "© OpenStreetMap contributors"]);
+    // Refus non révélés : autre version, couche inconnue, droit « export » ou « consultation » refusé → même 404.
+    const sansExport = await nouvelle("F09-9-sans-export", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
+    await sansExport.publier();
+    const sansConsultation = await nouvelle("F09-9-sans-consultation", { ...DROITS_IMPORT_PERSONNEL, consultation: "refuse" });
+    await sansConsultation.publier();
+    const refus = [
+      await lire(voirie.couche, "autre-version", "-0.001,-0.001,0.001,0.001"),
+      await lire(randomUUID(), voirie.version, "-0.001,-0.001,0.001,0.001"),
+      await lire(sansExport.couche, sansExport.version, "-0.001,-0.001,0.001,0.001"),
+      await lire(sansConsultation.couche, sansConsultation.version, "-0.001,-0.001,0.001,0.001"),
+    ];
+    assert.deepEqual(refus.map((r) => r.status), [404, 404, 404, 404]);
+    assert.equal(new Set(refus.map((r) => JSON.stringify(r))).size, 1);
+    // Au-delà de la borne : 413, aucun objet servi (jamais tronqué en silence).
+    const grand = await nouvelle("F09-9-volume", DROITS_IMPORT_PERSONNEL, "point");
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+      SELECT $1, 'G' || lpad(i::text, 5, '0'), ST_Point(i * 1e-7, 0, 4326) FROM generate_series(1, ${OBJETS_MAX_EMPRISE + 1}) AS i`, [grand.couche]);
+    await grand.publier();
+    const trop = await lire(grand.couche, grand.version, "-0.001,-0.001,0.001,0.001");
+    assert.equal(trop.status, 413);
+    assert.equal(trop.objets, undefined);
   }) },
   { nom: "T08 — preuves, zéro, ancre, refus, relecture et retrait", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
     const coucheId=carte.couches[0]!.coucheId;
