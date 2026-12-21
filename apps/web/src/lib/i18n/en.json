@@ -17880,5 +17880,11 @@
 "La zone a changé depuis la saisie.": "The zone has changed since this entry.",
 "Révision courante de la zone": "Current zone revision",
 "Rouvrez la zone avant d’enregistrer. Les modifications locales sont conservées.": "Reopen the zone before saving. Your local changes are preserved.",
-"Trop d'exports demandés : réessayez dans une minute.": "Too many exports requested: try again in a minute."
+"Trop d'exports demandés : réessayez dans une minute.": "Too many exports requested: try again in a minute.",
+"Rendu simplifié sans WebGL": "Simplified rendering without WebGL",
+"Calques dessinés : {0}": "Layers drawn: {0}",
+"Non évalué (raster, aucun pixel) : {0}": "Not assessed (raster, no pixels): {0}",
+"Non évalué (trop d'objets) : {0}": "Not assessed (too many features): {0}",
+"Relief non évalué": "Terrain not assessed",
+"Plan de la zone {0}": "Zone plan {0}"
 }
