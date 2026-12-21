@@ -8768,6 +8768,7 @@
 "{0} : décalage impossible — {1}": "{0}: offset impossible — {1}",
 "{0} : ellipse incomplète": "{0}: incomplete ellipse",
 "{0} : esquisse ouverte, aucun contour fermé à garder": "{0}: open sketch, no closed outline to keep",
+"{0} : fonction des trémies d'escalier non reprise, trous non évalués.": "{0}: stair opening function not carried over, openings not evaluated.",
 "{0} : il manque {1} niveau(x) au-dessus de « {2} » — créer les niveaux d'abord": "{0}: {1} level(s) missing above “{2}” — create the levels first",
 "{0} : l'emprise sort du mur {1} étiré — à réparer": "{0}: the footprint goes beyond the stretched wall {1} — to repair",
 "{0} : la limite doit être un axe, un tracé, un cercle ou un contour": "{0}: the boundary must be an axis, a stroke, a circle or an outline",
