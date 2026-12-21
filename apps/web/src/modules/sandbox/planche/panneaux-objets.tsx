@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeEgout, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -236,7 +236,7 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (F08, lot 0) Épaisseur (mm) et source de la matière d'un panneau ; vide : effacée. */
   matierePanneau?(materiau: Id, valeurs: { readonly epaisseur?: string; readonly source?: string }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
-  toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
+  toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string; readonly debord?: string }): void;
   /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
   classerIfc?(occurrence: Id, classe: string, type: string): void;
   /** (F16, lot 2) Ajoute ou remplace une propriété IFC (sur la définition), en un pas. */
@@ -1028,11 +1028,14 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
   const angle = (v: number) => String(Math.round(v * 100) / 100).replace(".", separateur);
   const [pente, setPente] = useState(tt?.pente !== null && tt?.pente !== undefined ? angle(tt.pente) : "");
   const [epaisseur, setEpaisseur] = useState(tt ? ecrire(tt.epaisseur, 2) : "");
+  const [debord, setDebord] = useState(tt ? ecrire(tt.debord ?? 0, 2) : "");
+  useEffect(() => setDebord(tt ? ecrire(tt.debord ?? 0, 2) : ""), [tt?.debord, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setPente(tt?.pente !== null && tt?.pente !== undefined ? angle(tt.pente) : ""), [tt?.pente, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setEpaisseur(tt ? ecrire(tt.epaisseur, 2) : ""), [tt?.epaisseur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!tt) return null;
   const intacte = toitureIntacte(modele, tt);
   const fige = lecture || !intacte || !actions.toiture;
+  const egout = altitudeEgout(tt);
   const faitage = altitudeFaitage(tt);
   const rampante = surfaceRampante(tt);
   const touche = (valider: () => void) => (e: { key: string; stopPropagation(): void }) => {
@@ -1044,6 +1047,9 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
   };
   const validerEpaisseur = () => {
     if (epaisseur !== ecrire(tt.epaisseur, 2)) actions.toiture?.(tt.id, { epaisseur });
+  };
+  const validerDebord = () => {
+    if (debord !== ecrire(tt.debord ?? 0, 2)) actions.toiture?.(tt.id, { debord });
   };
   return (
     <>
@@ -1069,6 +1075,12 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
       <dd>
         <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={validerEpaisseur} onKeyDown={touche(validerEpaisseur)} data-planche-info-toiture-epaisseur={tt.epaisseur} /> m
       </dd>
+      <dt>{t("planche.toiture.debord")}</dt>
+      <dd>
+        <input value={debord} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.debord")} onChange={(e) => setDebord(e.target.value)} onBlur={validerDebord} onKeyDown={touche(validerDebord)} data-planche-info-toiture-debord={tt.debord ?? 0} /> m
+      </dd>
+      <dt>{t("planche.info.toiture.egout")}</dt>
+      <dd data-planche-info-toiture-egout={egout ?? ""}>{egout === null ? t("planche.info.toiture.non-evaluee") : t("planche.info.toiture.calcule", { valeur: `${egout >= 0 ? "+" : ""}${ecrire(egout, 2)}` })}</dd>
       <dt>{t("planche.info.toiture.faitage")}</dt>
       <dd data-planche-info-toiture-faitage={faitage ?? ""}>{faitage === null ? t("planche.info.toiture.non-evaluee") : t("planche.info.toiture.calcule", { valeur: `${faitage >= 0 ? "+" : ""}${ecrire(faitage, 2)}` })}</dd>
       <dt>{t("planche.info.toiture.surface")}</dt>

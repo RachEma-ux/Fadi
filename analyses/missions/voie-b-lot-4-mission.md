@@ -114,3 +114,37 @@ Les six tests sont arrivés au délai Vitest de 5 000 ms sur la branche. Le tém
 Le rejeu ciblé compte 6/6 réussites. La suite de comparaison reproduit 4 des six échecs de la branche. 2 cas de la branche restent sans reproduction sur cette base. La suite de la base totalise 7 737 réussites, 9 échecs et 4 cas ignorés. La vérification de licence liée au build figure dans ces cas sur le témoin sans build. La reconnexion a interrompu Web après les paquets purs. Le relevé inclut son rejeu séparé.
 
 Le délai du loft Planche et celui de Colorgram avaient été reproduits dans la suite de la tranche 1 sur `main@b1c09375`. Les deux fichiers de test sont identiques entre cette référence et la base intégrée. [Rejeu historique](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7876742103)
+
+## B4 / CE-04 · B4-c · Clôture du cycle global (20.12.2026)
+
+Base : `main@465f026c`. Constat préalable : Atelier (`moteur-exact.ts`, `exact.worker.ts`) et Studio (`client-exact.ts`, `noyau-exact.worker.ts`) passent déjà par `lib/calcul/occt-client` et `lib/calcul/occt-worker`, et le Manifold partagé est fusionné (#770). Il n'y a donc pas de troisième tranche de code. Seul restait ouvert le cycle global : les échecs de délai relevés sur les tranches 1 et 2, et DB-3. Ce lot ne change aucun code.
+
+Machine : serveur 8 cœurs et 23 Go, Node 22.24.0, sous `nice`, avec `NODE_OPTIONS=--max-old-space-size=4096`, un seul processus lourd à la fois, à côté des runners CI.
+
+| Contrôle | Résultat |
+| --- | --- |
+| `npm run typecheck` | Vert, 3 min 16 |
+| Suites pures, une à la fois | core-geometry 47, domain-model 142, atelier-model 1 512, planche-model 744 (1 ignoré), sandbox-planche-model 3 066 (1 ignoré), geodata-model 482, geometry-exact 44 : **0 échec** |
+| Web (`apps/web`) | 2 419 réussis, 2 ignorés, **0 échec**, 105 s |
+| API (`apps/api`) | 1 508 réussis, 2 ignorés, 0 échec ; **48 fichiers refusés** par la garde `TARGET_REQUIRED` (aucune base attestée ici) |
+| `npm run build` | Vert, 180 s, 4,3 Go de mémoire au maximum |
+| `controle-licence-occt.mjs apps/web/dist` | 5/5 : LGPL servie, binaire séparé, hors précache et hors bundle initial, taille identique au paquet (21 177 576 octets) |
+| `licence-occt.test.ts` sur l'artefact construit | 5/5 |
+
+Délais relevés sur les tranches 1 et 2 : aucun ne se reproduit. Durées mesurées au repos dans les suites complètes, pour un délai Vitest de 5 000 ms :
+
+| Test | Durée |
+| --- | ---: |
+| `inflate.test.ts` (FlateDecode) | 2 314 ms |
+| `revolution-l10d.test.ts` (Sandbox / Planche) | 1 935 / 1 710 ms |
+| `courbes.test.ts` (budget d'écriture) | 1 533 ms |
+| `effiler-loft-l22.test.ts` (Sandbox / Planche) | 1 518 / 1 370 ms |
+| `colorgram-proprietes.test.ts` | 1 330 ms |
+| `echanges-menu.test.ts` (cas 4, étape 7a) | 1 134 ms |
+| `accrochage-departage.preuves-c.test.ts` | 799 ms |
+
+La suite Sandbox, rejouée sur un seul cœur (`taskset -c 0`, 158 s), compte 3 066 réussis et aucun échec.
+
+Ce sont des tests de calcul pur, sans délai réseau ni minuterie. Leur temps au repos reste sous la moitié du délai. Les échecs relevés sur les tranches 1 et 2 apparaissaient lorsque plusieurs suites ou une compilation tournaient en même temps sur la même machine. La cause la plus probable est donc la contention du processeur, et non une régression du Worker OCCT commun. Ce lot ne l'a pas démontrée en chargeant volontairement ce serveur, qui est partagé avec les runners CI. **Aucun délai n'est relevé et aucun test n'est modifié.** Si un de ces délais réapparaît en CI, il faudra rejouer le fichier seul sur le même runner avant de toucher au test.
+
+**Verdict.** Côté navigateur et paquets, le cycle global de B4 est clos à `465f026c`. Reste ouvert : les suites API sur base attestée (DB-3), à constater en CI avec `--db3-actif`. Les recettes Chromium `p2-noyau-exact.mjs` et `studio-exact.mjs`, qui exigent l'application et la base, n'ont pas été rejouées ici : elles reviennent à l'intégration ou à la CI.

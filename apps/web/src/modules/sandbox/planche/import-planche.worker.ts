@@ -8,7 +8,7 @@
  * Borne de l'appareil : avant le premier import, un étalonnage construit et pose une gaufre de `TRIANGLES_ETALON`
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
-import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport, poserScene, positionsReference, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
+import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, maillagesPlanche, modeleVide, poserImport, poserScene, positionsReference, precisionReference, type PrecisionReference, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type LectureScene, type SceneConstruite } from "@parcours/sandbox-planche-model";
 
 export const TRIANGLES_ETALON = 2000;
 
@@ -28,7 +28,7 @@ export type MessageImport =
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
   | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly ms: number }
   | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number; readonly bilan?: BilanAllegement }
-  | { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number }
+  | (PrecisionReference & { readonly genre: "fini-reference"; readonly positions: Float32Array; readonly triangles: number; readonly objets: number; readonly ignores: number })
   | { readonly genre: "erreur"; readonly code: string; readonly message: string };
 
 /** Gaufre de n × n cases, deux triangles par case (aucune fusion : cas le plus lent). */
@@ -100,7 +100,12 @@ porte.onmessage = async (e) => {
         // Cette Planche de calcul ne sort jamais du travailleur. La pose réelle ne crée qu'une référence verrouillée.
         const temporaire = poserScene(modeleVide(), construite, 1);
         const { positions, triangles } = positionsReference(maillagesPlanche(temporaire.modele));
-        porte.postMessage({ genre: "fini-reference", positions, triangles, objets: temporaire.objets, ignores: temporaire.ignores }, positions.buffer instanceof ArrayBuffer ? [positions.buffer] : []);
+        const precision = precisionReference(positions);
+        const tampons: Transferable[] = [];
+        if (positions.buffer instanceof ArrayBuffer) tampons.push(positions.buffer);
+        if (precision.source?.buffer instanceof ArrayBuffer) tampons.push(precision.source.buffer);
+        porte.postMessage({ genre: "fini-reference", positions, triangles, ...precision,
+          objets: temporaire.objets, ignores: temporaire.ignores }, tampons);
         return;
       }
       if (d.alleger) {

@@ -178,7 +178,7 @@ describe("TEST-033 — adaptateur MCP : même contrat de commandes, confirmation
     const init = await studioTraiterMessageMcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "essai", version: "1" } } }, g(tous));
     expect(init).toMatchObject({ id: 1, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fadi-studio" } } });
     const liste = await studioTraiterMessageMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" }, g(tous)) as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } };
-    expect(liste.result.tools.map((t) => t.name)).toEqual(["studio_lister_etudes", "studio_lire_variante", "studio_outils", "studio_proposer_commandes", "studio_etat_proposition"]);
+    expect(liste.result.tools.map((t) => t.name)).toEqual(["studio_lister_etudes", "studio_lire_variante", "studio_emprises", "studio_outils", "studio_proposer_commandes", "studio_etat_proposition"]);
     expect(liste.result.tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(["studio_proposer_commandes"]);
     expect(STUDIO_OUTILS_MCP.filter((o) => o.confirmation).map((o) => o.name)).toEqual(["studio_proposer_commandes"]);
     const schema = STUDIO_OUTILS_MCP.find((o) => o.name === "studio_proposer_commandes")!.inputSchema as { properties: { commands: { items: { properties: { toolId: { enum: string[] } } } } } };

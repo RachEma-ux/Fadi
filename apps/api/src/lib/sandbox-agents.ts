@@ -14,7 +14,7 @@ import { z } from "zod";
 import {
   catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
-  dansPorteeJeton, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  dansPorteeJeton, emprisesPourAgent, lireModelePlanche, metrePourAgent, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
 } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
@@ -187,6 +187,22 @@ async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string, quantit
   }, erreur: false };
 }
 
+/**
+ * A15.1, `planche_emprises` : boîtes englobantes calculées sur la version enregistrée (décision D2), jamais sur la copie
+ * du navigateur. Traçabilité : identifiant, version et empreinte de la Planche lue. Hors portée ou absente : introuvable.
+ */
+async function lireEmprises(ctx: ContexteAgentPlanche, plancheId: string, objets: readonly string[] | undefined): Promise<ResultatOutilMcpPlanche> {
+  const introuvable = { contenu: { error: "not_found", message: "Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur." }, erreur: true };
+  if (!dansPorteeJeton(ctx.portee, plancheId)) return introuvable;
+  const r = await pool.query<LignePlanche & { modele: unknown }>("SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [ctx.proprietaireId, plancheId]);
+  const l = r.rows[0];
+  if (!l) return introuvable;
+  const modele = lireModelePlanche(l.modele);
+  if (!modele) return { contenu: { ...fiche(l), source: "version_enregistree", etat: "non_evalue", motif: "modele_non_lisible" }, erreur: false };
+  return { contenu: { ...fiche(l), source: "version_enregistree", empreinte: empreintePlanche(modele), unite: "m",
+    coordonnees: "locales_planche", ...emprisesPourAgent(modele, objets) }, erreur: false };
+}
+
 async function versionJetonPont(cle:Omit<ClePont,"version"|"incarnation">):Promise<{version:number;incarnation:string;nom_jeton:string}|null>{
   const q=await pool.query<{version:number;incarnation:string;nom_jeton:string}>(
     `SELECT p.version, p.incarnation, j.nom AS nom_jeton
@@ -324,6 +340,7 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): Gestionnaire
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
           propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }
+        : nom === "planche_emprises" ? await lireEmprises(ctx, planche, Array.isArray(args["objets"]) ? args["objets"].map(String) : undefined)
         : nom === "planche_selection" || nom === "planche_capture"
           ? await lireVueAgent(ctx, nom === "planche_capture" ? "capture" : "selection", String(args["plancheId"]), typeof args["demandeId"]==="string"?args["demandeId"]:undefined)
           : await lirePlanche(ctx, String(args["plancheId"]), nom === "planche_quantites");
