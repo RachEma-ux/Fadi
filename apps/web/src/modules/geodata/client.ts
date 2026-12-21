@@ -643,3 +643,7 @@ export const apiChamps = {
   recits: () => appeler<{ recits: ResumeRecitRecu[] }>("/recits"),
   recit: (id: string) => appeler<RecitRecu>(`/recits/${encodeURIComponent(id)}`),
 };
+
+export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null) {
+  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition });
+}
