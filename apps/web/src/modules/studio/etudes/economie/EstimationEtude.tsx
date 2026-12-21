@@ -6,10 +6,11 @@ import {
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
-  avecPoste, avertissementsAffiches, identifiantLibre, ligneAffichee, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste,
+  avecPoste, avertissementsAffiches, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste,
   type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
-import { LIBELLE_MONTANT_STUDIO06, MESSAGES_ESTIMATION as M } from "./messages";
+import { FluxEtude } from "./FluxEtude";
+import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
 
@@ -86,6 +87,51 @@ function ChampValeur({ titre, valeur, modifier, sources, forfait = false }: {
           )}
         </>
       )}
+    </fieldset>
+  );
+}
+
+/** ECO-L07 : échéancier du poste (période, part en %) et sens d'un ajustement ; rien n'est proposé. */
+function Echeancier({ s, modifier }: { s: SaisiePoste; modifier: (s: SaisiePoste) => void }) {
+  const L = LIBELLES_FLUX_STUDIO06[LANGUE];
+  const total = totalParts(s.echeancier);
+  const ligne = (i: number, champ: "periode" | "part", valeur: string) =>
+    modifier({ ...s, echeancier: s.echeancier.map((e, j) => (j === i ? { ...e, [champ]: valeur } : e)) });
+  return (
+    <fieldset className="studio-economie-valeur studio-economie-large" data-studio-poste-echeancier>
+      <legend>{MF.echeancier}</legend>
+      <p className="studio-economie-aide">{MF.echeancierAide}</p>
+      {s.echeancier.map((e, i) => (
+        <div key={i} className="studio-economie-champs studio-economie-echeance" data-studio-echeance={i}>
+          <label><span>{MF.colPeriode}</span><input inputMode="numeric" value={e.periode} onChange={(x) => ligne(i, "periode", x.target.value)} /></label>
+          <label><span>{MF.part}</span><input inputMode="decimal" value={e.part} onChange={(x) => ligne(i, "part", x.target.value)} /></label>
+          <div className="studio-economie-actions">
+            <button type="button" onClick={() => modifier({ ...s, echeancier: s.echeancier.filter((_, j) => j !== i) })}>
+              <IconeAnalyse nom="trash" taille={18} />{MF.retirer}
+            </button>
+          </div>
+        </div>
+      ))}
+      {s.echeancier.length > 0 && (
+        <p className="studio-economie-motif" translate="no" data-studio-echeancier-total>
+          {TEXTES_CHIFFRES_STUDIO06[LANGUE].totalParts.replace("{0}", total === null ? "-" : NOMBRE.format(total))}
+        </p>
+      )}
+      {s.categorie === "ajustement" && (
+        <label>
+          <span>{MF.sens}</span>
+          <select aria-label={MF.sens} value={s.sens} onChange={(e) => modifier({ ...s, sens: e.target.value as SaisiePoste["sens"] })}>
+            <option value="">{MF.sensNonDeclare}</option>
+            <option value="sortie" translate="no">{L.sortie}</option>
+            <option value="entree" translate="no">{L.entree}</option>
+          </select>
+        </label>
+      )}
+      <div className="studio-economie-actions">
+        <button type="button" onClick={() => modifier({ ...s, echeancier: [...s.echeancier, { periode: "", part: "" }] })} data-studio-echeance-ajouter>
+          <IconeAnalyse nom="plus" taille={18} />{MF.ajouterEcheance}
+        </button>
+      </div>
     </fieldset>
   );
 }
@@ -169,6 +215,7 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
           </label>
         )}
       </div>
+      <Echeancier s={s} modifier={modifier} />
       {motif && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-poste-motif>{motif}</p>}
       <div className="studio-economie-actions">
         <button type="button" className="studio-bouton-principal" onClick={valider} data-studio-poste-appliquer>{M.appliquer}</button>
@@ -182,11 +229,15 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
  * Onglet Analyser, ECO-L03 : scénarios et estimation initiale, enregistrés avec l'étude. La valorisation est
  * celle du contrat ; sans devise déclarée dans Cadrer, aucun montant n'est évalué.
  */
-export function EstimationEtude({ scenarios, modifier, sources, devise }: {
+export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null }: {
   scenarios: readonly ScenarioEconomique[];
   modifier: (f: (courants: ScenarioEconomique[]) => ScenarioEconomique[]) => void;
   sources: readonly SourceEconomique[];
   devise: string | null;
+  /** ECO-L07 : pas et horizon de Cadrer, date de référence affichée ; absents : flux non évalués. */
+  pas?: "mois" | "annee" | null;
+  horizon?: number | null;
+  date?: string | null;
 }) {
   const [actif, setActif] = useState<string | null>(null);
   const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
@@ -224,7 +275,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise }: {
   // Document minimal de valorisation : seules la devise, les sources et le scénario comptent pour le contrat.
   const document: EtudeEconomique = {
     format: FORMAT_ETUDE_ECONOMIQUE, question: "-", responsable: "-", perimetre: "-", usage: null, rattachement: { type: "autonome" },
-    conventions: { devise, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas: null, horizon: null },
+    conventions: { devise, dateReference: null, taxes: null, montants: null, definitionSurface: null, pas, horizon },
     sources: [...sources], scenarios: [scenario],
   };
   const v = valoriserScenario(document, scenario.id)!;
@@ -337,6 +388,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise }: {
           </ul>
         )}
       </section>
+      <FluxEtude key={scenario.id} document={document} scenario={scenario} changer={changer} date={date} />
     </>
   );
 }

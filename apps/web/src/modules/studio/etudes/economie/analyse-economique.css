@@ -214,3 +214,9 @@
 @media (max-width: 640px) {
   .studio-economie-valeur, .studio-economie-cibles { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ECO-L07 : une échéance par ligne (période, part, retirer), y compris à 390 px. */
+.studio-economie-champs.studio-economie-echeance { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; margin-bottom: 8px; }
+@media (max-width: 640px) {
+  .studio-economie-champs.studio-economie-echeance { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+}

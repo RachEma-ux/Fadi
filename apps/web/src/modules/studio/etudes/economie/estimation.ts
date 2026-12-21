@@ -11,7 +11,7 @@ import {
   type LignePoste, type ScenarioEconomique, type SourceEconomique, type ValeurEconomique, type ValorisationScenario,
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
-import { MESSAGES_ESTIMATION as M } from "./messages";
+import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
 
@@ -37,6 +37,10 @@ export interface SaisiePoste {
   /** Poste qui inclut celui-ci, ou postes qui le remplacent (séparés par des virgules dans l'interface). */
   readonly cibles: readonly string[];
   readonly motifExclusion: string;
+  /** ECO-L07 : échéances saisies (période, part en %) ; aucune n'est proposée. */
+  readonly echeancier: readonly { readonly periode: string; readonly part: string }[];
+  /** Sens d'un ajustement ; vide : non déclaré. */
+  readonly sens: "" | "sortie" | "entree";
 }
 
 const valeurVide = (): SaisieValeur => ({ etat: "hypothese", valeur: "", unite: "", justification: "", source: "", motif: "" });
@@ -44,7 +48,7 @@ const valeurVide = (): SaisieValeur => ({ etat: "hypothese", valeur: "", unite: 
 export function nouveauPoste(id: string): SaisiePoste {
   return {
     id, libelle: "", categorie: "", mode: "unitaire", quantite: valeurVide(), prix: valeurVide(), montant: valeurVide(),
-    relation: "autonome", cibles: [], motifExclusion: "",
+    relation: "autonome", cibles: [], motifExclusion: "", echeancier: [], sens: "",
   };
 }
 
@@ -113,7 +117,13 @@ export function posteDeSaisie(s: SaisiePoste, sources: readonly SourceEconomique
     couverture = { relation: "exclu", motif: s.motifExclusion.trim() };
   } else if (s.cibles.length === 0) return { ok: false, motif: M.motifCible };
   else couverture = s.relation === "inclus-dans" ? { relation: "inclus-dans", poste: s.cibles[0]! } : { relation: "remplace-par", postes: [...s.cibles] };
-  const base = { id: s.id, libelle: s.libelle.trim(), categorie: s.categorie, couverture };
+  const echeancier = echeancierDeSaisie(s.echeancier);
+  if (!echeancier.ok) return echeancier;
+  const base = {
+    id: s.id, libelle: s.libelle.trim(), categorie: s.categorie, couverture,
+    ...(echeancier.valeur ? { echeancier: echeancier.valeur } : {}),
+    ...(s.categorie === "ajustement" && s.sens ? { sens: s.sens } : {}),
+  };
   if (s.mode === "forfait") {
     const m = valeurDeSaisie(s.montant, sources, true);
     return m.ok ? { ok: true, poste: { ...base, valorisation: { mode: "forfait", montant: m.valeur } } } : m;
@@ -125,6 +135,35 @@ export function posteDeSaisie(s: SaisiePoste, sources: readonly SourceEconomique
   return { ok: true, poste: { ...base, valorisation: { mode: "unitaire", quantite: q.valeur, prixUnitaire: p.valeur } } };
 }
 
+type Echeancier = NonNullable<PosteEconomique["echeancier"]>;
+
+/** Somme des parts saisies en %, ou `null` si une part n'est pas un nombre. */
+export function totalParts(lignes: SaisiePoste["echeancier"]): number | null {
+  let total = 0;
+  for (const l of lignes) {
+    const n = nombreHypothese(l.part);
+    if (n === null) return null;
+    total += n;
+  }
+  return total;
+}
+
+/** Échéancier du document : parts en fraction, somme exactement 100 % ; aucune ligne : pas d'échéancier. */
+export function echeancierDeSaisie(lignes: SaisiePoste["echeancier"]): { ok: true; valeur: Echeancier | null } | { ok: false; motif: string } {
+  if (lignes.length === 0) return { ok: true, valeur: null };
+  const valeur: Echeancier = [];
+  for (const l of lignes) {
+    const periode = nombreHypothese(l.periode);
+    if (periode === null || !Number.isInteger(periode) || periode < 0 || periode > 1200) return { ok: false, motif: MF.motifPeriode };
+    const part = nombreHypothese(l.part);
+    if (part === null || part <= 0 || part > 100) return { ok: false, motif: MF.motifPart };
+    if (valeur.some((e) => e.periode === periode)) return { ok: false, motif: MF.motifDouble };
+    valeur.push({ periode, part: part / 100 });
+  }
+  if (Math.abs(totalParts(lignes)! - 100) > 1e-9) return { ok: false, motif: MF.motifSomme };
+  return { ok: true, valeur };
+}
+
 export function saisieDePoste(p: PosteEconomique): SaisiePoste {
   const v = p.valorisation;
   const c = p.couverture;
@@ -134,6 +173,9 @@ export function saisieDePoste(p: PosteEconomique): SaisiePoste {
     relation: c.relation,
     cibles: c.relation === "inclus-dans" ? [c.poste] : c.relation === "remplace-par" ? c.postes : [],
     motifExclusion: c.relation === "exclu" ? c.motif : "",
+    // Part relue en % sans bruit binaire (0,7 × 100 = 70.00000000000001).
+    echeancier: (p.echeancier ?? []).map((e) => ({ periode: String(e.periode), part: String(Number((e.part * 100).toPrecision(12))) })),
+    sens: p.sens ?? "",
   };
 }
 

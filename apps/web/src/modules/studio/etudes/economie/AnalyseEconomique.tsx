@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { LANGUE, LOCALE } from "../../../../lib/i18n";
+import { LANGUE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import { MESSAGES_ANALYSES } from "../messages";
-import { evaluerScenario, nombreHypothese, type PeriodeScenario } from "../scenario-economique";
 import { ColonneEtudes, FormulaireCadre, useEtudeEconomique } from "./CadrerEtude";
-import { conventionsDeSaisie } from "./cadre-etude";
+import { conventionsDeSaisie, dateAffichee } from "./cadre-etude";
 import { DonneesEtude } from "./DonneesEtude";
 import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
@@ -13,24 +12,12 @@ import { EstimationEtude } from "./EstimationEtude";
 import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
-const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 const SOURCES = [
   [M.demographie, M.sourceAbsente],
   [M.demande, M.besoinAbsent],
   [M.marche, M.sourceAbsente],
   [M.programme, M.programmeAbsent],
 ] as const;
-
-export interface SaisieEconomique {
-  readonly devise: string;
-  readonly periode: PeriodeScenario | "";
-  readonly taux: string;
-  readonly flux: readonly string[];
-}
-
-export function nouvelleSaisieEconomique(): SaisieEconomique {
-  return { devise: "", periode: "", taux: "", flux: ["", ""] };
-}
 
 function SourcesEconomiques() {
   return (
@@ -49,92 +36,14 @@ function SourcesEconomiques() {
   );
 }
 
-function ResultatScenario({ type, valeur, motif }: { type: "van" | "tri"; valeur: string | null; motif: string }) {
-  const attribut = type === "van" ? { "data-studio-scenario-van": "" } : { "data-studio-scenario-tri": "" };
-  return (
-    <div>
-      <dt>{type === "van" ? M.van : M.tri}</dt>
-      <dd>
-        <strong {...attribut} translate={valeur === null ? undefined : "no"}>{valeur ?? M.nonEvaluee}</strong>
-        <small>{valeur === null ? motif : M.calculee}</small>
-      </dd>
-    </div>
-  );
-}
-
-export function ScenarioEconomique({ saisie, modifier }: { saisie: SaisieEconomique; modifier: (saisie: SaisieEconomique) => void }) {
-  const devise = saisie.devise.trim().toUpperCase();
-  const tauxPourcent = nombreHypothese(saisie.taux);
-  const flux = saisie.flux.map(nombreHypothese);
-  const { van, triPourcent } = evaluerScenario({ devise, periode: saisie.periode || null, tauxPourcent, flux });
-  const saisi = Boolean(saisie.devise || saisie.periode || saisie.taux || saisie.flux.some(Boolean));
-  const evalue = van !== null || triPourcent !== null;
-  const motifEntrees = !/^[A-Z]{3}$/.test(devise) || !saisie.periode ? M.cadreAbsent
-    : flux.some((v) => v === null) ? M.fluxIncomplets : null;
-  const motifVan = motifEntrees ?? (tauxPourcent === null || tauxPourcent <= -100 ? M.tauxAbsent : M.vanHorsPlage);
-
-  return (
-    <fieldset className="studio-economie-scenario" data-studio-scenario-economique data-etat={evalue ? "evalue" : saisi ? "saisi" : "vide"}>
-      <legend>{M.scenario}</legend>
-      <p>{M.scenarioInfo}</p>
-      <div className="studio-economie-conventions">
-        <label>
-          <span>{M.devise}</span>
-          <input value={saisie.devise} maxLength={3} autoCapitalize="characters" spellCheck={false}
-            onChange={(e) => modifier({ ...saisie, devise: e.target.value })} data-studio-scenario-devise />
-        </label>
-        <label>
-          <span>{M.periode}</span>
-          <select value={saisie.periode} data-studio-scenario-periode onChange={(e) => {
-            const periode = e.target.value;
-            modifier({ ...saisie, periode: periode === "mois" || periode === "annee" ? periode : "" });
-          }}>
-            <option value="">{M.choix}</option>
-            <option value="mois">{M.mois}</option>
-            <option value="annee">{M.annee}</option>
-          </select>
-        </label>
-        <label>
-          <span>{M.taux}</span>
-          <input inputMode="decimal" value={saisie.taux} onChange={(e) => modifier({ ...saisie, taux: e.target.value })} data-studio-scenario-taux />
-        </label>
-      </div>
-      <div className="studio-economie-flux">
-        {saisie.flux.map((valeur, periode) => (
-          <label key={periode}>
-            <span><span>{M.flux}</span>{" "}<span translate="no">{periode}</span></span>
-            <input inputMode="decimal" value={valeur} data-studio-scenario-flux={periode} onChange={(e) => {
-              const flux = saisie.flux.map((courant, i) => i === periode ? e.target.value : courant);
-              modifier({ ...saisie, flux });
-            }} />
-          </label>
-        ))}
-      </div>
-      <p className="studio-economie-aide">{M.fluxInfo}</p>
-      <div className="studio-economie-actions">
-        <button type="button" disabled={saisie.flux.length >= 61} onClick={() => modifier({ ...saisie, flux: [...saisie.flux, ""] })}>
-          {M.ajouter}
-        </button>
-        <button type="button" disabled={saisie.flux.length <= 2} onClick={() => modifier({ ...saisie, flux: saisie.flux.slice(0, -1) })}>
-          {M.retirer}
-        </button>
-        <button type="button" onClick={() => modifier(nouvelleSaisieEconomique())} data-studio-scenario-effacer>{M.effacer}</button>
-      </div>
-      <dl className="studio-economie-rubriques studio-economie-resultats" aria-live="polite">
-        <ResultatScenario type="van" valeur={van === null ? null : `${NOMBRE.format(van)} ${devise}`} motif={motifVan} />
-        <ResultatScenario type="tri" valeur={triPourcent === null ? null : `${NOMBRE.format(triPourcent)} %`} motif={motifEntrees ?? M.triAbsent} />
-      </dl>
-    </fieldset>
-  );
-}
-
 const ONGLETS = ["cadrer", "donnees", "analyser", "comparer"] as const;
 /** Devise déclarée dans Cadrer, seulement si c'est un code à trois lettres ; sinon aucune. */
 const deviseDeclaree = (d: string | null) => (d !== null && /^[A-Z]{3}$/.test(d) ? d : null);
 type Onglet = (typeof ONGLETS)[number];
+/** Horizon de Cadrer retenu seulement s'il est un entier de 1 à 1 200 périodes (sinon Cadrer le signale). */
+const validHorizon = (h: number | null) => (h !== null && Number.isSafeInteger(h) && h >= 1 && h <= 1200 ? h : null);
 
 export default function PageAnalyseEconomique() {
-  const [saisie, modifier] = useState(nouvelleSaisieEconomique);
   const [onglet, setOnglet] = useState<Onglet>("cadrer");
   const etude = useEtudeEconomique();
   const titre = useRef<HTMLHeadingElement>(null);
@@ -144,7 +53,9 @@ export default function PageAnalyseEconomique() {
   useEffect(() => {
     setSensibilites((c) => { const r = sansPlagesOrphelines(scenarios, c); return r.length === c.length ? c : r; });
   }, [scenarios, setSensibilites]);
-  const devise = deviseDeclaree(conventionsDeSaisie(etude.saisie, LANGUE).devise);
+  const conventions = conventionsDeSaisie(etude.saisie, LANGUE);
+  const devise = deviseDeclaree(conventions.devise);
+  const version = `${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`;
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = ONGLETS.indexOf(onglet) + (e.key === "ArrowRight" ? 1 : ONGLETS.length - 1);
@@ -191,13 +102,13 @@ export default function PageAnalyseEconomique() {
         <DonneesEtude sources={etude.sources} modifier={etude.setSources} occupe={etude.occupe} actif={onglet === "donnees"} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-analyser" aria-labelledby="studio-economie-onglet-analyser" hidden={onglet !== "analyser"}>
-        <EstimationEtude scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
+        <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
+          date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
           devise={devise} />
         <SourcesEconomiques />
-        <ScenarioEconomique saisie={saisie} modifier={modifier} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>
-        <ComparaisonEtude key={`${etude.ouverte?.id ?? "session"}-${etude.ouverte?.revision ?? 0}`} scenarios={etude.scenarios}
+        <ComparaisonEtude key={version} scenarios={etude.scenarios}
           sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
       </div>
     </section>

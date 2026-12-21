@@ -1,12 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import PageAnalyseEconomique, { nouvelleSaisieEconomique, ScenarioEconomique, type SaisieEconomique } from "./AnalyseEconomique";
+import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique, type PosteEconomique, type ScenarioEconomique as Scenario } from "@parcours/domain-model";
+import PageAnalyseEconomique from "./AnalyseEconomique";
+import { FluxEtude } from "./FluxEtude";
+import { nouvelleSaisieEconomique, ScenarioEconomique, type SaisieEconomique } from "./ScenarioEconomique";
 
 const rendreScenario = (saisie: SaisieEconomique) => renderToStaticMarkup(createElement(ScenarioEconomique, { saisie, modifier: vi.fn() }));
 
 describe("S02 : analyse économique temporaire", () => {
-  it("présente les sources non qualifiées et ouvre une session sans hypothèses préremplies", () => {
+  it("présente les sources non qualifiées ; le bloc de session n'est plus sur la page (ECO-L07)", () => {
     const html = renderToStaticMarkup(createElement(PageAnalyseEconomique));
     expect(html).toContain("Session temporaire");
     const sources = html.match(/<details[^>]+>/)?.[0];
@@ -14,10 +17,14 @@ describe("S02 : analyse économique temporaire", () => {
     expect(sources).not.toMatch(/\sopen(?:[\s=>])/);
     expect(html).toContain("Source qualifiée absente de cette étude.");
     expect(html).toContain("Programme non rattaché à cette session.");
+    expect(html).not.toContain("data-studio-scenario-economique");
+    expect(html).not.toContain('value="MAD"');
+  });
+
+  it("le bloc de session reste l'outil des analyses de projet, vide au départ", () => {
+    const html = rendreScenario(nouvelleSaisieEconomique());
     expect(html).toMatch(/<fieldset[^>]*data-studio-scenario-economique[^>]*data-etat="vide"/);
     expect(html).toContain('data-studio-scenario-van="">Non évaluée');
-    expect(html).toContain('data-studio-scenario-tri="">Non évaluée');
-    expect(html).not.toContain('value="MAD"');
     expect(html.match(/data-studio-scenario-flux=/g)).toHaveLength(2);
   });
 
@@ -42,5 +49,41 @@ describe("S02 : analyse économique temporaire", () => {
     expect(complete).toContain('data-studio-scenario-flux="60" value="0"');
     expect(complete).toContain('disabled="">Ajouter une période');
     expect(rendreScenario(saisie)).toContain('disabled="">Retirer la dernière période');
+  });
+
+  // Même cas chiffré que l'ancien bloc : -100 en période 0, 110 en période 1, taux 0 : VAN 10, TRI 10 %.
+  const poste = (id: string, categorie: PosteEconomique["categorie"], montant: number, periode: number): PosteEconomique => ({
+    id, libelle: `Poste ${id}`, categorie, couverture: { relation: "autonome" }, echeancier: [{ periode, part: 1 }],
+    valorisation: { mode: "forfait", montant: { etat: "hypothese", valeur: montant, unite: "XTS", justification: "Test", auteur: "recette" } },
+  });
+  const scenario: Scenario = {
+    id: "A", nom: "A", revision: 1, programme: null, hypotheses: [], postes: [poste("p1", "investissement", 100, 0), poste("p2", "recette", 110, 1)],
+    actualisation: { tauxPourcent: 0, justification: "Test", auteur: "recette" },
+  };
+  const document = (pas: "annee" | null): EtudeEconomique => ({
+    format: FORMAT_ETUDE_ECONOMIQUE, question: "-", responsable: "-", perimetre: "-", usage: null, rattachement: { type: "autonome" },
+    conventions: { devise: "XTS", dateReference: null, taxes: null, montants: null, definitionSurface: null, pas, horizon: 1 },
+    sources: [], scenarios: [scenario],
+  });
+  const rendreFlux = (pas: "annee" | null, s = scenario) =>
+    renderToStaticMarkup(createElement(FluxEtude, { document: { ...document(pas), scenarios: [s] }, scenario: s, changer: vi.fn(), date: "20.12.2026" }));
+
+  it("ECO-L07 : flux enregistrés, VAN et TRI calculés sur les soldes", () => {
+    const html = rendreFlux("annee");
+    expect(html).toContain('data-etat="evalue"');
+    expect(html).toContain('data-studio-flux-van="true" translate="no">10 XTS');
+    expect(html).toContain('data-studio-flux-tri="true" translate="no">10 %');
+    expect(html).toContain("Pas : année · Horizon : 1 périodes · Période 0 : 20.12.2026 (date de référence)");
+  });
+
+  it("ECO-L07 : sans pas, sans taux ou avec un poste manquant, VAN et TRI non évalués avec leur cause", () => {
+    expect(rendreFlux(null)).toContain("Déclarez le pas et l’horizon dans Cadrer pour répartir les postes par période.");
+    const { actualisation: _a, ...sansTaux } = scenario;
+    const html = rendreFlux("annee", sansTaux);
+    expect(html).toContain('data-studio-flux-van="true">Non évaluée');
+    expect(html).toContain("Déclarez le taux d’actualisation et sa justification.");
+    expect(html).toContain('data-studio-flux-tri="true" translate="no">10 %');
+    const manquant: Scenario = { ...scenario, postes: [scenario.postes[0]!, { ...scenario.postes[1]!, valorisation: { mode: "forfait", montant: { etat: "manquante", motif: "x" } } }] };
+    expect(rendreFlux("annee", manquant)).toContain("Flux incomplets : « Poste p2 » (montant manquant) en période 1");
   });
 });

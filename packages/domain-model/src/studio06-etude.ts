@@ -80,6 +80,14 @@ export const PosteEconomiqueSchema = z.strictObject({
     z.strictObject({ mode: z.literal("forfait"), montant: ValeurEconomiqueSchema }),
   ]),
   couverture: CouverturePosteSchema,
+  /**
+   * Échéancier (ECO-L07) : part du montant par période (0 = date de référence), déclarée par l'utilisateur ;
+   * la somme des parts vaut exactement 1. Absent : le poste n'est réparti sur aucune période (aucun défaut).
+   */
+  echeancier: z.array(z.strictObject({ periode: z.number().int().min(0).max(1200), part: fini.refine((x) => x > 0 && x <= 1, "part dans ]0, 1]") }))
+    .min(1).max(1201).optional(),
+  /** Sens du flux d'un ajustement (les autres catégories ont un sens fixe : recette en entrée, le reste en sortie). */
+  sens: z.enum(["sortie", "entree"]).optional(),
 });
 export type PosteEconomique = z.infer<typeof PosteEconomiqueSchema>;
 
@@ -90,6 +98,8 @@ export const ScenarioEconomiqueSchema = z.strictObject({
   programme: SourceEconomiqueSchema.nullable(),
   postes: z.array(PosteEconomiqueSchema).max(2000),
   hypotheses: z.array(z.strictObject({ id: identifiant, enonce: texte, valeur: ValeurEconomiqueSchema })).max(500),
+  /** Taux d'actualisation par période (ECO-L07), hypothèse justifiée ; absent : VAN non évaluée. */
+  actualisation: z.strictObject({ tauxPourcent: fini, justification: texte, auteur: identifiant }).optional(),
 });
 export type ScenarioEconomique = z.infer<typeof ScenarioEconomiqueSchema>;
 

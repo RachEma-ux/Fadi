@@ -1,5 +1,14 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 01:20) — Studio 06 ECO-L07 : flux et calendriers
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L06, correctifs de relecture 29eb4c63, ce lot). Plan visé (points 1 à 3) et maquette visée dans ses quatre états ; retrait du bloc de session accepté avec la table de correspondance (`Studio/06 Analyse economique/ECO-L07-correspondance-bloc-session.md`).
+
+- Contrat : poste `echeancier` (parts par période, somme exactement 1) et `sens` (ajustement) ; scénario `actualisation` (taux justifié) ; `studio06-flux.ts` (`fluxScenario` : sorties, entrées, solde, cumul par période, postes incomplets nommés) ; Comparer gagne l'origine « calendrier » (ECO-A21). Sans migration.
+- API : auteur du taux fixé au compte connecté.
+- Web : bloc « Flux par période » (`FluxEtude.tsx`, `flux.ts`) sous l'estimation, fieldset Échéancier dans le formulaire de poste ; VAN / TRI par `evaluerScenario` sur les soldes (limite portée à 1 201 périodes pour les flux enregistrés, 61 pour la session). Bloc de session retiré de la page, conservé pour S03 (`ScenarioEconomique.tsx`). Corpus VAN / TRI à solution fermée.
+- Contrôles locaux : typecheck racine, vitest web (2 478), domain-model (164), API hors base (1 508 ; DB-3 en CI), recettes `studio06-cadrer.mjs` et `studio-s02-s03.mjs` (migrée) vertes FR 1 280 / EN 390.
+
 ## Checkpoint 2026-12-21 (heure suisse 00:45) — Studio 06 ECO-L06 : comparaison et sensibilités
 
 Branche `claude/project-thread-3as8t1` (pile : reprise S02/S03, ECO-L00 à L03, correctifs de relecture 85923e7f, ce lot). Plan visé avec deux précisions (plage justifiée comme toute hypothèse ; plage dont la valeur actuelle tombe hors des bornes refusée avec son motif) ; maquette visée avec une demande (ligne Couverture : écart « +1 poste valorisé » ou « non comparable »).

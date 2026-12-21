@@ -339,9 +339,26 @@ async function verifier(page, appels, etat, langue) {
   }]);
   assert.equal(etat.ecrits.at(-1).scenarios.length, 2);
 
-  // Analyser garde le scénario de session ; aucune lecture de projet.
+  // ECO-L07 : pas et horizon déclarés dans Cadrer, taux justifié du scénario A enregistré avec l'étude.
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await page.locator("[data-studio-cadre-pas]").selectOption("annee");
+  await page.locator("[data-studio-cadre-horizon]").fill("1");
   await page.getByRole("tab", { name: T.analyser, exact: true }).click();
-  await page.locator("[data-studio-scenario-economique]").waitFor();
+  await analyser.locator('[data-studio-scenario-onglet="A"]').click();
+  const flux = analyser.locator("[data-studio-flux]");
+  await flux.locator("[data-studio-flux-taux]").fill("5");
+  await flux.locator("[data-studio-flux-justification]").fill("Taux de recette");
+  // Postes sans échéancier : aucune période n'est évaluée, le motif nomme les postes.
+  await flux.locator('[data-studio-flux-periode="0"] [data-studio-flux-solde]').filter({ hasText: T.nonEvalueeF }).waitFor();
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByText(T.enregistree(7), { exact: true }).waitFor();
+  assert.deepEqual(etat.ecrits.at(-1).scenarios[0].actualisation, { tauxPourcent: 5, justification: "Taux de recette", auteur: "compte-connecte" });
+  assert.deepEqual(etat.ecrits.at(-1).conventions.pas, "annee");
+
+  // ECO-L07 : le bloc de session « Scénario local et rentabilité » a quitté la page ; aucune lecture de projet.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await analyser.locator("[data-studio-flux]").waitFor();
+  assert.equal(await page.locator("[data-studio-scenario-economique]").count(), 0);
   assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu.");
 }
 
@@ -367,7 +384,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglets Cadrer, Données, estimation et comparaison vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglets Cadrer, Données, estimation, comparaison et flux vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

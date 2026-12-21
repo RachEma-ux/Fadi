@@ -193,11 +193,13 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
         prixUnitaire: { etat: "observee", valeur: 3, unite: "XTS/u", source: { id: V1, revision: e1 } },
       },
     };
-    const estimee = etude("Estimée", { sources: [{ id: V1, revision: e1 }], scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [poste], hypotheses: [] }] as EtudeEconomique["scenarios"] });
+    const estimee = etude("Estimée", { sources: [{ id: V1, revision: e1 }], scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, postes: [poste], hypotheses: [],
+      actualisation: { tauxPourcent: 5, justification: "Recette", auteur: "valeur-recue" } }] as EtudeEconomique["scenarios"] });
     const cheminEstime = etudes + "/" + (await a.post(etudes).send({ creationId: randomUUID(), etude: estimee })).body.id;
     const relue = (await a.get(cheminEstime)).body.etude;
     const me = (await a.get("/auth/me")).body.id;
     expect(relue.scenarios[0].postes[0].valorisation.quantite.auteur).toBe(me);
+    expect(relue.scenarios[0].actualisation).toEqual({ tauxPourcent: 5, justification: "Recette", auteur: me });
     expect(relue.scenarios[0].postes[0].valorisation.prixUnitaire.source).toEqual({ id: V1, revision: e1 });
     // ECO-L06 : une plage justifiée qui contient la valeur actuelle est enregistrée, son auteur est le compte connecté ;
     // une plage dont la valeur actuelle tombe hors des bornes est refusée avec son motif.

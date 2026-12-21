@@ -277,6 +277,7 @@ export const MESSAGES_COMPARER = {
   categorieDifferente: "Catégorie différente",
   couvertureDifferente: "Couverture différente",
   modeDifferent: "Mode de valorisation différent",
+  calendrierDifferent: "Calendrier différent",
   sensibilite: "Sensibilité",
   sensIntro: "Déclarez une plage pour une hypothèse : l’étude est valorisée aux deux bornes. Aucune plage n’est proposée.",
   hypothese: "Hypothèse",
@@ -312,6 +313,11 @@ export const TEXTES_CHIFFRES_STUDIO06 = {
     optionQuantite: "Quantité de « {0} » ({1})",
     optionPrixUnitaire: "Prix unitaire de « {0} » ({1})",
     optionMontant: "Montant de « {0} » ({1})",
+    cadreFlux: "Pas : {0} · Horizon : {1} périodes · Période 0 : {2} (date de référence)",
+    cadreFluxSansDate: "Pas : {0} · Horizon : {1} périodes · Période 0 : date de référence non déclarée",
+    annee: "année",
+    mois: "mois",
+    totalParts: "Total des parts : {0} %",
   },
   en: {
     quantite: "Quantity: from {0} to {1}",
@@ -322,5 +328,56 @@ export const TEXTES_CHIFFRES_STUDIO06 = {
     optionQuantite: "Quantity of “{0}” ({1})",
     optionPrixUnitaire: "Unit price of “{0}” ({1})",
     optionMontant: "Amount of “{0}” ({1})",
+    cadreFlux: "Step: {0} · Horizon: {1} periods · Period 0: {2} (reference date)",
+    cadreFluxSansDate: "Step: {0} · Horizon: {1} periods · Period 0: reference date not declared",
+    annee: "year",
+    mois: "month",
+    totalParts: "Total of shares: {0}%",
   },
+} as const;
+
+/**
+ * « Entrées », « Sortie » et « Entrée » sont des clés partagées (réseaux : « Inputs », « Outlet », « Inlet ») :
+ * libellés bilingues propres aux flux de Studio 06, posés hors traduction comme l'onglet Cadrer.
+ */
+export const LIBELLES_FLUX_STUDIO06 = {
+  fr: { entrees: "Entrées", sortie: "Sortie", entree: "Entrée" },
+  en: { entrees: "Inflows", sortie: "Outflow", entree: "Inflow" },
+} as const;
+
+/** ECO-L07 : échéancier des postes et flux par période (onglet Analyser). */
+export const MESSAGES_FLUX = {
+  titre: "Flux par période (scénario {0})",
+  taux: "Taux d’actualisation par période (%)",
+  justificationTaux: "Justification du taux",
+  colPeriode: "Période",
+  sorties: "Sorties",
+  solde: "Solde",
+  cumul: "Cumul",
+  nonEvaluee: "Non évaluée",
+  van: "Valeur actuelle nette (VAN)",
+  tri: "Taux de rentabilité interne par période (TRI)",
+  calculee: "Calculée sur les flux enregistrés",
+  sansCadre: "Déclarez le pas et l’horizon dans Cadrer pour répartir les postes par période.",
+  incompletPeriode: "Flux incomplets : « {0} » (montant manquant) en période {1}",
+  incompletPeriodes: "Flux incomplets : « {0} » (montant manquant) en périodes {1}",
+  sansEcheancier: "Postes sans échéancier : {0}. Leur montant n’est réparti sur aucune période.",
+  echeancierInvalide: "Échéancier de « {0} » invalide : une période par échéance, parts de somme 100 %.",
+  horsHorizon: "Échéancier de « {0} » au-delà de l’horizon de Cadrer.",
+  sensAbsent: "Sens du flux non déclaré pour l’ajustement « {0} ».",
+  tauxAbsent: "Déclarez le taux d’actualisation et sa justification.",
+  tauxInvalide: "Le taux doit être un nombre supérieur à -100 %.",
+  vanHorsPlage: "La VAN est hors de la plage de calcul.",
+  triAbsent: "Le TRI ne s’affiche que si les flux saisis permettent de déterminer un taux unique.",
+  echeancier: "Échéancier",
+  echeancierAide: "Répartissez le montant du poste par période ; la somme des parts vaut exactement 100 %. Aucune répartition n’est proposée.",
+  part: "Part (%)",
+  ajouterEcheance: "Ajouter une échéance",
+  retirer: "Retirer",
+  sens: "Sens du flux (ajustement)",
+  sensNonDeclare: "Non déclaré",
+  motifPeriode: "Échéancier : chaque période est un entier entre 0 et 1 200.",
+  motifPart: "Échéancier : chaque part est un nombre supérieur à 0 et au plus 100.",
+  motifSomme: "Échéancier : la somme des parts doit valoir 100 %.",
+  motifDouble: "Échéancier : une seule échéance par période.",
 } as const;

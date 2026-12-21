@@ -21,6 +21,11 @@ const labels = {
     scenario: "Scénario", comparer: "Comparer", titreTableau: "Comparaison exploratoire : écart B moins A",
     cadre: "Cadres financiers différents ou incomplets.", ajouter: "Ajouter une période", retirer: "Retirer la dernière période",
     limiteAbsente: "Aucune limite qualifiée disponible.",
+    cadrer: "Cadrer", pas: "Pas temporel (facultatif)", horizon: "Horizon en périodes (facultatif)", ajouterScenario: "Ajouter un scénario",
+    ajouterPoste: "Ajouter un poste", libelle: "Libellé", categorie: "Catégorie", mode: "Mode de valorisation", montant: "Montant",
+    valeur: "Valeur", justification: "Justification", appliquer: "Appliquer au poste", periodeFlux: "Période", part: "Part (%)",
+    ajouterEcheance: "Ajouter une échéance", justifTaux: "Justification du taux", retirerScenario: "Retirer le scénario",
+    vide: "Aucun scénario. Ajoutez-en un pour estimer l’étude.", tauxAbsent: "Déclarez le taux d’actualisation et sa justification.",
     siteVide: "Aucun site de projet enregistré pour ce projet.", refusProgramme: "Programme indisponible ou accès refusé.",
   },
   en: {
@@ -31,6 +36,11 @@ const labels = {
     outils: "Analysis tools", ouvrirEconomique: "View in Economic Analysis",
     aller: "View site constraints", retour: "Return to Economic Analysis",
     scenario: "Scenario", comparer: "Compare", titreTableau: "Exploratory comparison: difference B minus A", limiteAbsente: "No qualified limit is available.",
+    cadrer: "Scope", pas: "Time step (optional)", horizon: "Horizon in periods (optional)", ajouterScenario: "Add a scenario",
+    ajouterPoste: "Add an item", libelle: "Label", categorie: "Category", mode: "Valuation mode", montant: "Amount",
+    valeur: "Value", justification: "Justification", appliquer: "Apply to item", periodeFlux: "Period", part: "Share (%)",
+    ajouterEcheance: "Add a payment", justifTaux: "Justification of the rate", retirerScenario: "Remove the scenario",
+    vide: "No scenario. Add one to estimate the study.", tauxAbsent: "Declare the discount rate and its justification.",
   },
 };
 
@@ -138,38 +148,59 @@ async function verifierS02(page, appels, langue) {
   await ouvrirBloc(sources);
   await sources.getByText(L.sourceAbsente, { exact: true }).first().waitFor();
 
-  const groupe = page.getByRole("group", { name: L.groupe, exact: true });
-  const devise = groupe.getByLabel(L.devise, { exact: true });
-  const taux = groupe.getByLabel(L.taux, { exact: true });
-  const flux = (i) => groupe.getByLabel(`${L.flux} ${i}`, { exact: true });
-  const periode = groupe.getByRole("combobox", { name: L.periode, exact: true });
-  const van = groupe.locator("[data-studio-scenario-van]");
-  const tri = groupe.locator("[data-studio-scenario-tri]");
-  const attendreEtat = (etat) => groupe.and(page.locator(`[data-etat="${etat}"]`)).waitFor();
+  // ECO-L07 : le bloc de session est remplacé par les flux de l'étude ; même cas chiffré (-100 puis 110, taux 0).
+  assert.equal(await page.locator("[data-studio-scenario-economique]").count(), 0);
+  await page.getByRole("tab", { name: L.cadrer, exact: true }).click();
+  const cadrer = page.locator("#studio-economie-panneau-cadrer");
+  assert.equal(await cadrer.getByLabel(L.devise, { exact: true }).inputValue(), "");
+  await cadrer.getByLabel(L.devise, { exact: true }).fill("MAD");
+  await cadrer.getByLabel(L.pas, { exact: true }).selectOption("annee");
+  await cadrer.getByLabel(L.horizon, { exact: true }).fill("1");
+  await page.getByRole("tab", { name: L.analyser, exact: true }).click();
+  const analyser = page.locator("#studio-economie-panneau-analyser");
+  await analyser.getByRole("button", { name: L.ajouterScenario, exact: true }).click();
+  const poste = async (libelle, categorie, montant, periode) => {
+    await analyser.getByRole("button", { name: L.ajouterPoste, exact: true }).click();
+    const formulaire = analyser.locator("[data-studio-poste-formulaire]");
+    await formulaire.getByLabel(L.libelle, { exact: true }).fill(libelle);
+    await formulaire.getByLabel(L.categorie, { exact: true }).selectOption(categorie);
+    await formulaire.getByLabel(L.mode, { exact: true }).selectOption("forfait");
+    const groupeMontant = formulaire.getByRole("group", { name: L.montant, exact: true });
+    await groupeMontant.getByLabel(L.valeur, { exact: true }).fill(montant);
+    await groupeMontant.getByLabel(L.devise, { exact: true }).fill("MAD");
+    await groupeMontant.getByLabel(L.justification, { exact: true }).fill("Flux de recette");
+    const echeancier = formulaire.locator("[data-studio-poste-echeancier]");
+    await echeancier.getByRole("button", { name: L.ajouterEcheance, exact: true }).click();
+    await echeancier.getByLabel(L.periodeFlux, { exact: true }).fill(periode);
+    await echeancier.getByLabel(L.part, { exact: true }).fill("100");
+    await formulaire.getByRole("button", { name: L.appliquer, exact: true }).click();
+    await formulaire.waitFor({ state: "detached" });
+  };
+  const flux = analyser.locator("[data-studio-flux]");
+  const van = flux.locator("[data-studio-flux-van]");
+  const tri = flux.locator("[data-studio-flux-tri]");
+  const attendreEtat = (etat) => page.locator(`[data-studio-flux][data-etat="${etat}"]`).waitFor();
   await attendreEtat("vide");
   await attendreTexte(van, L.nonEvaluee);
   await attendreTexte(tri, L.nonEvaluee);
-  assert.equal(await devise.inputValue(), "");
-  await devise.fill("MAD");
-  await periode.selectOption("annee");
-  await taux.fill("0");
-  await flux(0).fill("-100");
+  await poste("Flux initial", "investissement", "100", "0");
   await attendreEtat("saisi");
-  await attendreTexte(van, L.nonEvaluee);
-  await flux(1).fill("0");
+  await flux.getByText(L.tauxAbsent, { exact: true }).first().waitFor();
+  await flux.getByLabel(L.taux, { exact: true }).fill("0");
+  await flux.getByLabel(L.justifTaux, { exact: true }).fill("Taux de recette");
   await attendreTexte(van, "-100 MAD");
   await attendreTexte(tri, L.nonEvaluee);
-  await flux(1).fill("110");
+  await poste("Flux de la période 1", "recette", "110", "1");
   await attendreEtat("evalue");
   await attendreTexte(van, "10 MAD");
   await attendreTexte(tri, "10 %");
   await capturer(page, `s02-evalue-${langue}-${page.viewportSize().width}`);
-  await flux(1).clear();
+  await flux.getByLabel(L.taux, { exact: true }).clear();
   await attendreTexte(van, L.nonEvaluee);
-  await attendreTexte(tri, L.nonEvaluee);
-  await groupe.getByRole("button", { name: L.effacer, exact: true }).click();
-  await attendreEtat("vide");
-  assert.deepEqual(await Promise.all([devise, periode, taux, flux(0), flux(1)].map(champ => champ.inputValue())), ["", "", "", "", ""]);
+  await attendreTexte(tri, "10 %");
+  await analyser.getByRole("button", { name: L.retirerScenario, exact: true }).click();
+  await analyser.getByText(L.vide, { exact: true }).waitFor();
+  assert.equal(await flux.count(), 0);
   assert.deepEqual(appels.filter(({ pathname }) => /^\/projects(?:\/|$)/.test(pathname)), [], "Console et S02 lisent uniquement la session temporaire.");
 }
 

@@ -14,6 +14,7 @@
 | Sources de l'étude scellées, droits relus, onglet Données | `apps/api/src/lib/studio06-sources.ts`, migration 0104, `etudes/economie/DonneesEtude.tsx` | ECO-L02 |
 | Scénarios et estimation initiale enregistrés avec l'étude | `etudes/economie/EstimationEtude.tsx`, `estimation.ts` | ECO-L03 |
 | Comparaison de deux scénarios et plages de sensibilité, onglet Comparer | `studio06-comparaison.ts`, `etudes/economie/ComparaisonEtude.tsx`, `comparaison.ts` | ECO-L06 |
+| Échéancier des postes, flux par période, VAN / TRI enregistrés | `studio06-flux.ts`, `etudes/economie/FluxEtude.tsx`, `flux.ts` | ECO-L07 |
 
 Hors de ce plan : K5, S04 et P01 (voie D lot 4, Codex D) ; Studio 05 L07 à L09 (Codex D).
 
@@ -63,3 +64,13 @@ Un lot à la fois ; toute interface passe par une maquette visée avant le code.
 - Un prix unitaire s'exprime en `<devise>/<unité>` ; l'unité doit être celle de la quantité.
 - Un poste est autonome, inclus dans un autre, remplacé par un détail ou exclu : seuls les postes autonomes valorisés entrent au total ; un poste couvert qui porte un montant est signalé.
 - Le résultat est gelé ; sa clé canonique couvre conventions, scénario et méthode versionnée ; un résultat d'une révision ou d'entrées antérieures ne s'engage pas.
+
+## Note de passage ECO-L07 (21.12.2026)
+
+Le bloc de session « Scénario local et rentabilité » quitte la page Studio 06 : ses fonctions passent dans les flux
+enregistrés de l'étude (pas et horizon de Cadrer, échéancier par poste, taux justifié par scénario, VAN et TRI sur
+les soldes). Le composant reste celui des outils d'analyse de projet (S03), déplacé dans
+`apps/web/src/modules/studio/etudes/economie/ScenarioEconomique.tsx`. Correspondance fonction par fonction :
+[ECO-L07-correspondance-bloc-session.md](ECO-L07-correspondance-bloc-session.md). Recette `studio-s02-s03.mjs` migrée
+sur le même cas chiffré (-100 en période 0, 110 en période 1, taux 0 : VAN 10, TRI 10 %). Corpus de référence VAN / TRI
+à solution fermée : `apps/web/src/modules/studio/etudes/scenario-economique.test.ts`.

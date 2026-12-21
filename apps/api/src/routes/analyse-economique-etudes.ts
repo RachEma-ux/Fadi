@@ -85,9 +85,10 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (refus.length > 0) {
     return { ok: false, statut: 422, code: "sensitivity_refused", message: "Une plage de sensibilité est refusée.", detail: { refus } };
   }
-  // Le responsable et l'auteur des hypothèses et des plages sont le compte connecté, jamais une valeur reçue.
+  // Le responsable et l'auteur des hypothèses, des taux et des plages sont le compte connecté, jamais une valeur reçue.
   const scenarios = lu.etude.scenarios.map((s) => ({
     ...s,
+    ...(s.actualisation ? { actualisation: { ...s.actualisation, auteur: utilisateur } } : {}),
     hypotheses: s.hypotheses.map((h) => ({ ...h, valeur: avecAuteur(h.valeur, utilisateur) })),
     postes: s.postes.map((p) => ({
       ...p,

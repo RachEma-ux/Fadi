@@ -124,6 +124,7 @@ export function origineAffichee(o: OrigineEcart, langue: Langue, format: (n: num
     case "categorie-differente": return { texte: M.categorieDifferente, chiffre: false };
     case "couverture-differente": return { texte: M.couvertureDifferente, chiffre: false };
     case "mode-different": return { texte: M.modeDifferent, chiffre: false };
+    case "calendrier": return { texte: M.calendrierDifferent, chiffre: false };
   }
 }
 

@@ -22,6 +22,7 @@ export type OrigineEcart =
   | { code: "categorie-differente"; de: CategoriePoste; a: CategoriePoste }
   | { code: "couverture-differente" }
   | { code: "mode-different" }
+  | { code: "calendrier" }
   | { code: "quantite" | "prix-unitaire" | "montant"; de: ValeurNumerique; a: ValeurNumerique };
 
 export interface EcartPoste {
@@ -108,6 +109,8 @@ export function comparerScenarios(etude: EtudeEconomique, referenceId: string, c
       if (pa.categorie !== pb.categorie) origines.push({ code: "categorie-differente", de: pa.categorie, a: pb.categorie });
       if (canonique(pa.couverture) !== canonique(pb.couverture)) origines.push({ code: "couverture-differente" });
       origines.push(...originesValeurs(pa, pb));
+      // ECO-L07 : un calendrier différent change les flux sans changer le montant.
+      if (canonique(pa.echeancier ?? null) !== canonique(pb.echeancier ?? null) || pa.sens !== pb.sens) origines.push({ code: "calendrier" });
     }
     if (origines.length === 0) continue;
     const ca = contribution(la);

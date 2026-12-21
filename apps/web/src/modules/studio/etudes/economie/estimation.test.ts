@@ -5,7 +5,7 @@ import type { PosteEconomique, ScenarioEconomique } from "@parcours/domain-model
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
 import { EstimationEtude } from "./EstimationEtude";
 import {
-  avecPoste, identifiantLibre, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
+  avecPoste, echeancierDeSaisie, identifiantLibre, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
 } from "./estimation";
 
 // Valeurs de recette saisies par un utilisateur fictif, devise de test ISO « XTS » : aucun prix réel.
@@ -80,5 +80,23 @@ describe("ECO-L03 : scénarios et estimation initiale", () => {
 
     const vide = renderToStaticMarkup(createElement(EstimationEtude, { scenarios: [], modifier: vi.fn(), sources: [], devise: "XTS" }));
     expect(vide).toContain("Aucun scénario. Ajoutez-en un pour estimer l’étude.");
+  });
+
+  it("ECO-L07 : échéancier saisi en %, somme exactement 100 %, aucune répartition proposée", () => {
+    expect(nouveauPoste("p1").echeancier).toEqual([]);
+    expect(echeancierDeSaisie([])).toEqual({ ok: true, valeur: null });
+    expect(echeancierDeSaisie([{ periode: "0", part: "30" }, { periode: "1", part: "70" }]))
+      .toEqual({ ok: true, valeur: [{ periode: 0, part: 0.3 }, { periode: 1, part: 0.7 }] });
+    expect(echeancierDeSaisie([{ periode: "0", part: "30" }])).toEqual({ ok: false, motif: "Échéancier : la somme des parts doit valoir 100 %." });
+    expect(echeancierDeSaisie([{ periode: "0", part: "50" }, { periode: "0", part: "50" }])).toEqual({ ok: false, motif: "Échéancier : une seule échéance par période." });
+    expect(echeancierDeSaisie([{ periode: "1,5", part: "100" }]).ok).toBe(false);
+    expect(echeancierDeSaisie([{ periode: "0", part: "0" }, { periode: "1", part: "100" }]).ok).toBe(false);
+    expect(totalParts([{ periode: "0", part: "33,5" }, { periode: "1", part: "x" }])).toBeNull();
+    const saisie = { ...nouveauPoste("p1"), libelle: "Ajustement", categorie: "ajustement" as const, mode: "forfait" as const, sens: "entree" as const,
+      montant: { etat: "hypothese" as const, valeur: "10", unite: "XTS", justification: "Test", source: "", motif: "" },
+      echeancier: [{ periode: "0", part: "30" }, { periode: "2", part: "70" }] };
+    const r = posteDeSaisie(saisie, []);
+    expect(r).toMatchObject({ ok: true, poste: { sens: "entree", echeancier: [{ periode: 0, part: 0.3 }, { periode: 2, part: 0.7 }] } });
+    if (r.ok) expect(saisieDePoste(r.poste)).toMatchObject({ sens: "entree", echeancier: [{ periode: "0", part: "30" }, { periode: "2", part: "70" }] });
   });
 });
