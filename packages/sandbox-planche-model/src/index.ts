@@ -265,6 +265,7 @@ export * from "./variation-localisee.js";
 export * from "./variation-loi-native.js";
 export * from "./schema-parametrique.js";
 export * from "./schema-parametrique-planche.js";
+export * from "./schemas-extensions.js";
 
 export * from "./schema-parametrique-catalogue.js";
 export * from "./planche-c3-percements.js";

@@ -113,6 +113,15 @@
  * (F12, lot 5a) planche.matieres.lire() rend aussi `texture` : { empreinte, largeur, hauteur (m), licence, auteur } pour
  *                                               une matière texturée ; lecture seule, l'image ne passe pas par l'extension
  *   planche.fichiers.ouvrir([".geojson", ".osm"]) types admis en plus (contexte bâti, servitudes)
+ * Protocole 1.15 (A14.3, contrat CG-9) :
+ *   planche.schemas.lister()                    [{ id, nom, version, groupe, parametres, controles }] : schémas
+ *                                               paramétriques enregistrés ; `parametres` : noms des paramètres du projet
+ *                                               lus ; `controles` : bornes, unité et valeur déclarées ; lecture seule
+ *   planche.schemas.executer(id, { parametres }) pendant une commande : lance le schéma (Worker de la Planche) et pose
+ *                                               son groupe dans l'opération, en remplaçant le précédent ; `parametres`
+ *                                               { nom: mètres } surcharge, pour cet appel seul, des paramètres lus ; rend
+ *                                               { groupe, schema: { id, version }, parametres, crees } ; refus nommé
+ *                                               `schema_refuse` (motif en détail) ou `objet_introuvable`
  */
 import { FONCTIONS_MODIFICATION, type FicheExtension, type MessageProtocole, VERSION_PROTOCOLE, demandeProtocole, lireMessageProtocole, refusProtocole, reponseProtocole } from "./protocole-extensions.js";
 import { MAX_LONGUEUR_LIGNE_JOURNAL } from "./scripts.js";
@@ -234,6 +243,10 @@ export function creerExecutantExtension(
     }),
     site: Object.freeze({
       lire: () => demander("site.lire"),
+    }),
+    schemas: Object.freeze({
+      lister: () => demander("schemas.lister"),
+      executer: (id: unknown, options?: unknown) => demander("schemas.executer", { id, ...(estObjetSimple(options) && options["parametres"] !== undefined ? { parametres: options["parametres"] } : {}) }),
     }),
     geometrie: Object.freeze({
       tirerSurfaceSite: tirerSurfaceSiteLocale,
