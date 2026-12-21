@@ -323,9 +323,10 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
       if (!p) return { statut: 422 as const, code: "invalid_stored_publication" as const };
       // Seconde lecture #881 (concept §9) : une transmission dont une source n'est plus disponible ne s'approuve
       // pas ; sources relues pour le demandeur, comme la remise K5 et le Portfolio. Le retrait reste permis.
-      const retirees = (await lireSourcesEtude(ex, String(d.demandeur_id), p.publication.rapport.sources, "consultation"))
-        .filter((x) => !x.disponible).map((x) => ({ id: x.id, motif: x.motif, usage: x.usage }));
-      if (retirees.length) return { statut: "sources" as const, sources: retirees };
+      // Revue B #881 : comme le détail admin, le refus ne dit que l'état, sans référence GeoData du demandeur.
+      const indisponible = (await lireSourcesEtude(ex, String(d.demandeur_id), p.publication.rapport.sources, "consultation"))
+        .some((x) => !x.disponible);
+      if (indisponible) return { statut: "sources" as const };
     }
     await ex.query("UPDATE studio06_decisions_k5 SET etat = $2, decide_par = $3, decide_le = now(), motif = $4 WHERE id = $1",
       [did, entree.data.etat, admin, entree.data.motif]);
@@ -334,7 +335,7 @@ studio06DecisionsRouter.post("/:did", async (req, res) => {
   });
   if (r.statut === 404) return introuvable(res);
   if (r.statut === 409) return erreur(res, 409, "decision_transition", "Cette décision ne peut plus passer à cet état.", { etat: r.etat });
-  if (r.statut === "sources") return erreur(res, 422, "source_reference_unavailable", MESSAGE_SOURCE_INDISPONIBLE, { sources: r.sources });
+  if (r.statut === "sources") return erreur(res, 422, "source_reference_unavailable", MESSAGE_SOURCE_INDISPONIBLE);
   if (r.statut === 422) return erreur(res, 422, r.code, MESSAGES_DECISION[r.code]);
   res.json({ id: did, etat: entree.data.etat });
 });

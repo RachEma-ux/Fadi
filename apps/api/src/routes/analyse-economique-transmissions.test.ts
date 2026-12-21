@@ -493,7 +493,9 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       expect(JSON.stringify(admin)).not.toContain("Conclusion de recette.");
       // Une transmission dont une source n'est plus disponible ne s'approuve plus ; le retrait reste permis.
       const approbation = await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "approuvee", motif: "Recette" });
-      expect([approbation.status, approbation.body.error, approbation.body.sources]).toEqual([422, "source_reference_unavailable", [{ id: V, motif: "version_retiree", usage: null }]]);
+      expect([approbation.status, approbation.body.error]).toEqual([422, "source_reference_unavailable"]);
+      expect(approbation.body).not.toHaveProperty("sources");
+      expect(JSON.stringify(approbation.body)).not.toContain(V);
       expect((await pool.query("SELECT etat FROM studio06_decisions_k5 WHERE id = $1", [enAttente.body.id])).rows).toEqual([{ etat: "non-validee" }]);
       expect((await session.post(`/studio06/api/decisions/${enAttente.body.id}`).send({ etat: "retiree", motif: "Source retirée" })).body.etat).toBe("retiree");
     } finally {
