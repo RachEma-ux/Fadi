@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-20 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 
 ## Point de reprise
 
@@ -12,6 +12,13 @@ Mis à jour : 2026-12-20 (UTC).
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
 ## Checkpoint GDE-L09.0 (20.12.2026)
+## Checkpoint GDE-L05 · exports du diagramme (21.12.2026)
+
+- Base GDE `4b94e4c7`. Fichiers partagés en commits séparés : `index.ts` du modèle, migration 0078 et `schema-ecart.test.ts`, `diagrammes.ts` et `consultation.ts` (extractions), `index.ts` des routes, `en.json`, `ci.yml`.
+- Rejouer T07 depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs` ; T04 sur base jetable migrée jusqu'à 0078 : `FADI_RECETTE_JETABLE=oui DATABASE_URL=postgres://…@127.0.0.1/gde_l02_synthetique npx tsx apps/api/src/routes/geodata/geodata-gde-exports-postgis.mjs`.
+- Prochaine action : gabarits L04 branchés sur `composerPlanDiagramme` quand L04 sera intégré. [Fiche](GDE-L05-EXPORTS.md)
+
+## Checkpoint GDE-d · L06, aperçu axonométrique (20.12.2026)
 
 - Branche locale `claude/project-thread-gde-l09-0` sur `main@465f026c`, livrée en `git format-patch`. Documentaire et garde : `GDE-L09-0-SOURCES.md`, `GDE-L09-0-SOURCES.tsv`, `scripts/validation/gde-l09-0-sources.test.mjs`, ligne `test:scripts`.
 - Prochaine action : L09 (après L04) active d'abord les familles raccordées (situation, topographie, ensoleillement et ombres, superposition). Les modules G1 non raccordés demandent une route avant toute activation.
