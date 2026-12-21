@@ -29,6 +29,16 @@ export function motifRefusPortfolio(refusees: readonly FamillePortfolio[], famil
   return refusees.some(f => !familles[f].qualifiee) ? "famille" : "source";
 }
 
+/**
+ * Motif figé après la relecture qui suit un refus `source_indisponible` (relecture P3) : null tant que le catalogue
+ * n'est pas relu ; si la relecture échoue, un texte de repli (« relecture ») annonce le refus sans en déduire la cause.
+ */
+export function motifApresRelecture(refusees: readonly FamillePortfolio[], lecture: Lecture<{ familles: EtatFamillesPortfolio }>):
+  "famille" | "source" | "relecture" | null {
+  if (lecture.etat === "charge") return motifRefusPortfolio(refusees, lecture.donnees.familles);
+  return lecture.etat === "attente" ? null : "relecture";
+}
+
 function useRelecture<T>(chemin: string | null, generation: string | number): Lecture<T> {
   const [reponse, setReponse] = useState<{
     chemin: string; generation: string | number; lecture: Lecture<T>;
@@ -180,7 +190,7 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
   // Refus `source_indisponible` : le motif est figé une fois les familles relues après le refus (revue #881, P3-1),
   // pour une seule annonce, jamais calculée sur l'état d'avant le refus.
   const [refusSource, setRefusSource] = useState<{
-    cible: number; familles: readonly FamillePortfolio[]; motif: "famille" | "source" | null;
+    cible: number; familles: readonly FamillePortfolio[]; motif: "famille" | "source" | "relecture" | null;
   } | null>(null);
   const generationCourante = useRef(generation);
   generationCourante.current = generation;
@@ -191,8 +201,9 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
 
   const catalogue = useRelecture<VuePortfolio>(chemin, generation);
   useEffect(() => {
-    if (!refusSource || refusSource.motif !== null || catalogue.etat !== "charge" || generation < refusSource.cible) return;
-    setRefusSource({ ...refusSource, motif: motifRefusPortfolio(refusSource.familles, catalogue.donnees.familles) });
+    if (!refusSource || refusSource.motif !== null || generation < refusSource.cible) return;
+    const motif = motifApresRelecture(refusSource.familles, catalogue);
+    if (motif !== null) setRefusSource({ ...refusSource, motif });
   }, [refusSource, catalogue, generation]);
   const vue = catalogue.etat === "charge" ? catalogue.donnees : null;
   const droitEcriture = !!vue?.peutEnregistrer && vue.etat === "disponible"
@@ -352,7 +363,7 @@ function PortfolioOuvert({ dossier }: { dossier: string }) {
       {avis === "refus" && <p role="alert">{M.refusEnregistrement}</p>}
       {avis === "refus-source" && refusSource?.motif && (
         <p role="alert" data-portfolio-refus-source={refusSource.motif}>
-          {refusSource.motif === "famille" ? M.refusFamille : M.refusSource}
+          {refusSource.motif === "famille" ? M.refusFamille : refusSource.motif === "relecture" ? M.refusSourceNonRelu : M.refusSource}
         </p>
       )}
     </>

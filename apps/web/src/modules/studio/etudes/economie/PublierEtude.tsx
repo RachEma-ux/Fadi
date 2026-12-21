@@ -7,7 +7,7 @@ import { TableSources } from "./DonneesEtude";
 import { motifSource } from "./donnees-etude";
 import { MESSAGES_PUBLIER as M, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 import {
-  cleComparaison, comparaisonsPossibles, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
+  cleComparaison, comparaisonsPossibles, usageRefuseDepuisPublication, corpsPublication, dateDuJour, lireDetail, lirePublications, lireTransmissions, nomsScenarios,
   type PublicationDetail, type PublicationListee, type ScenarioNomme, type Situation, type Transmission, type ProjetRattache,
 } from "./publication";
 import { gabarit } from "./gabarit";
@@ -224,6 +224,13 @@ function DetailPublication({ ouverte, id, scenarios, retour }: { ouverte: EtudeO
             {detail.sources.filter((s) => !s.disponible).map((s) => (
               <p key={s.id} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-source-indisponible={s.id}>
                 <IconeAnalyse nom="alert-triangle" taille={18} /><span>{M.sourcePublicationIndisponible.replace("{0}", motifSource(s))}</span>
+              </p>
+            ))}
+            {detail.sources.map((s) => ({ s, usage: usageRefuseDepuisPublication(s) })).filter((x) => x.usage !== null).map(({ s, usage }) => (
+              <p key={`usage-${s.id}`} className="studio-economie-message" data-ton="erreur" role="alert" data-studio-publication-source-usage-refuse={s.id}
+                data-usage={usage}>
+                <IconeAnalyse nom="alert-triangle" taille={18} />
+                <span>{usage === "calcul" ? M.sourcePublicationCalculRefuse : M.sourcePublicationStockageRefuse}</span>
               </p>
             ))}
             {detail.sources.length === 0 ? <p>{M.sourcesPublicationAucune}</p>

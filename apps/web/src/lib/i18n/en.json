@@ -18981,5 +18981,8 @@
 "Droits d’usage (relus à l’ouverture)": "Usage rights (reread on opening)",
 "Afficher les demandes plus anciennes": "Show older requests",
 "Chargement des demandes plus anciennes": "Loading older requests",
-"Suite de la liste indisponible.": "Rest of the list unavailable."
+"Suite de la liste indisponible.": "Rest of the list unavailable.",
+"Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.": "Calculation refused for this source since publication. The publication remains viewable; a new publication of the study will be refused until the source is replaced in the Data tab.",
+"Stockage refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.": "Storage refused for this source since publication. The publication remains viewable; a new publication of the study will be refused until the source is replaced in the Data tab.",
+"Enregistrement refusé : une validation choisie n’est plus disponible. Le Portfolio n’a pas pu être relu ; relisez-le puis revoyez votre sélection.": "Save refused: a chosen validation is no longer available. The Portfolio could not be reread; reread it, then review your selection."
 }

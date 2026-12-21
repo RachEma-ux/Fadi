@@ -633,4 +633,7 @@ export const MESSAGES_PUBLIER = {
   sourcesPublicationAucune: "Aucune source dans cette publication.",
   sourcePublicationIndisponible: "Source devenue indisponible depuis la publication : {0}. Une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
   colDroitsRelus: "Droits d’usage (relus à l’ouverture)",
+  // Source encore consultable dont le calcul ou le stockage est refusé depuis la publication (relecture P3).
+  sourcePublicationCalculRefuse: "Calcul refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
+  sourcePublicationStockageRefuse: "Stockage refusé depuis la publication pour cette source. La publication reste consultable ; une nouvelle publication de l’étude sera refusée tant que la source n’est pas remplacée dans l’onglet Données.",
 } as const;
