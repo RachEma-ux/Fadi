@@ -88,8 +88,8 @@ try {
       }
       const rem = /^diagrammes\/exports\/([^/]+)\/fichier$/.exec(chemin);
       if (rem && exports.has(rem[1])) {
-        if (remise === "retire") return r.fulfill({status:403,json:{error:"droit_retire",refus:[],
-          message:"Le droit d'export d'une source a été retiré depuis le verdict. Relancez l'export."}});
+        if (remise === "retire") return r.fulfill({status:409,json:{error:"relancer",
+          message:"Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export."}});
         const f = exports.get(rem[1]);
         return r.fulfill({status:200,contentType:f.mediaType,body:Buffer.from(f.octets)});
       }
@@ -182,11 +182,11 @@ try {
     assert.deepEqual(await page.evaluate(texte => [...new DOMParser().parseFromString(texte,"image/svg+xml").querySelectorAll("g[data-couche]")].map(g=>g.getAttribute("data-couche")),
       seul.octets.toString("utf8")), ["beta"]);
 
-    // Droit retiré à la remise : 403 affiché, aucun fichier.
+    // Source retirée depuis le verdict : la remise répond 409 « relancer », aucun fichier.
     remise = "retire";
     await telecharger.click();
-    await panneau.locator("[data-gd-export-remise]").filter({hasText:t("Le droit d'export d'une source a été retiré depuis le verdict. Relancez l'export.",
-      "A source's export right was withdrawn after the verdict. Run the export again.")}).waitFor();
+    await panneau.locator("[data-gd-export-remise]").filter({hasText:t("Le diagramme ou ses sources ont changé depuis le verdict. Relancez l'export.",
+      "The diagram or its sources changed after the verdict. Run the export again.")}).waitFor();
     remise = "ok";
 
     // Refus motivé par calque : rien n'est omis, Télécharger inactif.
