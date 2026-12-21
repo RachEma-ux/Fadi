@@ -1,4 +1,5 @@
 /** Qualification d'un aller-retour, sans correction de l'IFC ni du modèle. */
+import { porteIdentiteIfc } from "./ifc-toiture-importee.js";
 import type { Modele } from "./geometrie-libre.js";
 import { enumDe, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
 import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
@@ -55,16 +56,18 @@ function indexer(contenu: string) {
   let fichier;
   try { fichier = lireStep(contenu); } catch { return null; }
   const { entites, schema } = fichier;
+  const relations = new Map<number, EntiteIfcStep[]>();
   const produits = new Map<string, EntiteIfcStep[]>();
   const parents = new Map<number, number[]>(), niveaux = new Map<number, number[]>();
   for (const e of entites.values()) {
     const id = texteDe(e.args[0]);
-    if (id) produits.set(id, [...(produits.get(id) ?? []), e]);
+    if (id && porteIdentiteIfc(e.type)) produits.set(id, [...(produits.get(id) ?? []), e]);
     const agregat = e.type === "IFCRELAGGREGATES";
     if (!agregat && e.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const table = agregat ? parents : niveaux;
     const parent = refDe(e.args[agregat ? 4 : 5]);
     for (const enfant of refsDe(e.args[agregat ? 5 : 4])) {
+      if (agregat) relations.set(enfant, [...(relations.get(enfant) ?? []), e]);
       table.set(enfant, [...(table.get(enfant) ?? []), parent ?? -1]);
     }
   }
@@ -82,9 +85,18 @@ function indexer(contenu: string) {
       .filter(r => r?.type === "IFCSHAPEREPRESENTATION" && texteDe(r.args[1]) === "Body");
     const rep = reps.length === 1 ? reps[0] : undefined;
     const objets = refsDe(rep?.args[3]);
-    return { type: texteDe(rep?.args[2]), item: objets.length === 1 ? entites.get(objets[0]!)?.type : undefined };
+    const item = objets.length === 1 ? entites.get(objets[0]!) : undefined;
+    const profil = item?.type === "IFCEXTRUDEDAREASOLID" ? entites.get(refDe(item.args[0]) ?? -1) : undefined;
+    return { type: texteDe(rep?.args[2]), item: item?.type,
+      evidement: profil?.type === "IFCARBITRARYPROFILEDEFWITHVOIDS" && refsDe(profil.args[3]).length > 0 };
   }
-  return { schema, unique, corps, parent: (e?: EntiteIfcStep) => lien(e, parents),
+  function relation(e?: EntiteIfcStep) {
+    const liens = e && relations.get(e.id);
+    const ligne = liens?.length === 1 ? liens[0] : undefined;
+    const id = texteDe(ligne?.args[0]);
+    return id && unique(id) === ligne ? id : null;
+  }
+  return { schema, unique, corps, relation, parent: (e?: EntiteIfcStep) => lien(e, parents),
     niveau: (e?: EntiteIfcStep) => lien(e, niveaux), ambigu: (id: string) => (produits.get(id)?.length ?? 0) > 1 };
 }
 
@@ -114,7 +126,9 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
 
   function relire(m: Modele, fichier: string) {
     const retour = indexer(fichier);
-    const lecteur = creerLecteurQualificationIfc(fichier, lireIfcStructure);
+    let structure: ReturnType<typeof lireIfcStructure> | undefined;
+    const relireStructure = () => structure ??= lireIfcStructure(fichier);
+    const lecteur = creerLecteurQualificationIfc(fichier, relireStructure);
     const motifs: Diagnostic[] = [];
     const memeEtat = JSON.stringify(m) === etat;
     const memesOctets = fichier === contenu && exporterIfcStructure(m, fixe).contenu === fichier;
@@ -164,7 +178,41 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
         const candidats = Object.values(m.racine.occurrences).filter(o => o.ifc?.globalId === globalId);
         const occurrence = candidats.length === 1 ? candidats[0] : undefined;
         const nv = occurrence?.niveau ? m.annotations?.niveaux?.[occurrence.niveau] : undefined;
-        const lecture = occurrence && lecteur.lire({ occurrenceId: occurrence.id, globalId, classe: "IfcSlab", niveau: nv ?? null });
+        const relationSource = initial?.relation(pan) ?? null;
+        const relationRetour = retour?.relation(objet) ?? null;
+        // La contenance appartient au toit. Le maillage et le type restent ceux du pan.
+        function lirePan() {
+          if (!occurrence) return undefined;
+          const demande = { occurrenceId: occurrence.id, niveau: nv ?? null };
+          if (!retourParent && !relationRetour && type !== "ROOF") {
+            // Ancien export sans parent : garder le diagnostic des pertes et la mesure directe.
+            return lecteur.lire({ ...demande, globalId, classe: "IfcSlab" });
+          }
+          const identite = lecteur.lireIdentite({ ...demande, globalId: toit, classe: "IfcRoof" });
+          if (!identite.ok) return identite;
+          const refus = (motif: string) => ({ ok: false as const, motif });
+          if (!concordant || !objet || objet.type !== "IFCSLAB" || !retourParent ||
+            retour?.parent(objet) !== retourParent || !relationSource || relationSource !== relationRetour) {
+            return refus("agregation-non-concordante");
+          }
+          const lecture = relireStructure();
+          const preuve = lecture.pansToiture?.find(p => p.pan === globalId);
+          const niveau = texteDe(retour.niveau(retourParent)?.args[0]);
+          if (!preuve?.roof || preuve.lien?.toit !== toit || preuve.lien.relation !== relationRetour
+            || preuve.lien.etage !== niveau) return refus("agregation-non-attestee");
+          const [mesh, autre] = lecture.objets.filter(o => o.globalId === globalId);
+          const item = retour.corps(objet).item;
+          const conforme = schema === "IFC2X3"
+            ? representation === "SurfaceModel" && item === "IFCSHELLBASEDSURFACEMODEL"
+            : representation === "Tessellation" && item === "IFCTRIANGULATEDFACESET";
+          if (!conforme || lecture.echelle !== 1 || !mesh || autre || mesh.classe !== "IfcSlab" || mesh.etage !== niveau
+            || !mesh.positions.every(Number.isFinite) || mesh.positions.length % 3
+            || mesh.triangles.some(i => !Number.isInteger(i) || i < 0 || i >= mesh.positions.length / 3)) {
+            return refus("corps-ifc-non-concordant");
+          }
+          return { ok: true as const, niveauId: identite.niveauId, corps: mesh };
+        }
+        const lecture = lirePan();
         if (!lecture) perte("occurrence", candidats.length ? "identite-ambigue" : "occurrence-absente");
         else if (!lecture.ok) perte("lecture", lecture.motif);
         const niveauConserve = !!nv && nv.altitude === altitude
@@ -179,10 +227,12 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
           && Math.abs(mesure.projection - projection) <= tolerance;
         if (!mesure) perte("mesure", "face-non-attribuable");
         else if (!net) perte("surface", projection === null || tolerance === null ? "reference-absente" : "projection-divergente");
+        if (mesure && corps?.evidement && projection !== null && tolerance !== null
+          && mesure.projection > projection + tolerance) perte("surface", "evidement-perdu");
         if (mesure && pente !== null && Math.abs(mesure.pente - pente) > 1e-6) perte("pente", "pente-divergente");
-        return { globalId, classeSource: pan?.type ?? null, typeSource: enumDe(pan?.args[8]),
+        return { globalId, relationSource, relationRetour, classeSource: pan?.type ?? null, typeSource: enumDe(pan?.args[8]),
           parentSource: texteDe(initial?.parent(pan)?.args[0]), parentRetour: texteDe(retour?.parent(objet)?.args[0]),
-          etageSource: lie ? texteDe(niveau?.args[0]) : null, etageRetour: texteDe(retour?.niveau(objet)?.args[0]),
+          etageSource: lie ? texteDe(niveau?.args[0]) : null, etageRetour: texteDe(retour?.niveau(retourParent ?? objet)?.args[0]),
           globalIdRetour: texteDe(objet?.args[0]), classe: objet?.type ?? null, type,
           niveau: lecture?.ok ? lecture.niveauId : null, altitude: lecture?.ok ? nv?.altitude ?? null : null,
           representationSource: corps?.type ?? null, representation,

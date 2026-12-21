@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif, type Point2 } from "@parcours/atelier-model";
 import {
-  SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
+  guidIfc as guidPlanche, lireStep, refDe, refsDe, texteDe, SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
 } from "@parcours/sandbox-planche-model";
 import { z } from "zod";
 
@@ -11,8 +11,9 @@ import { z } from "zod";
 const matrice = z.object({
   concordant: z.boolean(),
   toitures: z.array(z.object({
-    toit: z.string(), usage: z.string(), niveauSource: z.string(), corpsParent: z.null(), parentRetour: z.null(),
+    toit: z.string(), usage: z.string(), niveauSource: z.string(), corpsParent: z.null(), parentRetour: z.string(), niveauRetour: z.string(), corpsRetour: z.null(),
     pans: z.array(z.object({
+      relationSource: z.string(), relationRetour: z.string(), etageRetour: z.string(),
       globalIdRetour: z.string(), classe: z.string(), type: z.string().nullable(), niveau: z.string(),
       altitude: z.number(), representationSource: z.string(), representation: z.string(),
       penteSource: z.null(), penteGeometrique: z.number(), projectionLue: z.number(), surface: z.number().nullable(),
@@ -70,22 +71,45 @@ it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque sché
     const options = { schema, maintenant: new Date(horodatage), georef: false, reference: null, nom: "P118" };
     const stock = exporterIfcStructure(m, options);
     expect(stock.renouveles).toBe(0);
+    expect(stock.objets).toBe(1420);
+    expect(stock.triangles).toBe(58444);
+    const entites = [...lireStep(stock.contenu).entites.values()];
+    const contenances = entites.filter(e => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE");
     const preuve = capturerToituresIfc(m, options, entree, sources);
     const r = matrice.parse(preuve.relire(m, stock.contenu));
     expect(r.concordant).toBe(true);
     for (const s of sources) {
       const ligne = r.toitures.find(t => t.toit === s.toit)!;
-      expect(ligne).toMatchObject({ usage: s.usage, niveauSource: s.etage, corpsParent: null, parentRetour: null });
+      expect(ligne).toMatchObject({ usage: s.usage, niveauSource: s.etage, corpsParent: null, parentRetour: s.toit, corpsRetour: null });
       expect(ligne.pans).toHaveLength(1);
       const pan = ligne.pans[0]!;
-      expect(pan).toMatchObject({ classe: "IFCSLAB", type: schema === "IFC2X3" ? null : "NOTDEFINED", globalIdRetour: s.pans[0]!.globalId,
+      const niveau = guidPlanche("niveau|" + pan.niveau);
+      expect(ligne.niveauRetour).toBe(niveau);
+      expect(pan.etageRetour).toBe(niveau);
+      expect(pan.relationRetour).toBe(pan.relationSource);
+      const ref = (id: string) => {
+        const candidats = entites.filter(e => texteDe(e.args[0]) === id);
+        expect(candidats).toHaveLength(1);
+        return candidats[0]!;
+      };
+      const parent = ref(s.toit), dalle = ref(pan.globalIdRetour), lien = ref(pan.relationRetour);
+      expect(parent.type).toBe("IFCROOF");
+      expect(lien.type).toBe("IFCRELAGGREGATES");
+      expect(refDe(lien.args[4])).toBe(parent.id);
+      expect(refsDe(lien.args[5])).toEqual([dalle.id]);
+      expect(contenances.filter(c => refsDe(c.args[4]).includes(dalle.id))).toHaveLength(0);
+      const uniques = contenances.filter(c => refsDe(c.args[4]).includes(parent.id));
+      expect(uniques).toHaveLength(1);
+      expect(refDe(uniques[0]!.args[5])).toBe(ref(niveau).id);
+      expect(pan).toMatchObject({ classe: "IFCSLAB", type: "ROOF", globalIdRetour: s.pans[0]!.globalId,
         altitude: s.altitude, representationSource: "SweptSolid", penteSource: null, penteGeometrique: 0,
         representation: schema === "IFC2X3" ? "SurfaceModel" : "Tessellation" });
       const motifs = r.motifs.filter(x => x.toit === s.toit).map(x => x.motif);
-      expect(motifs).toEqual(expect.arrayContaining(["parent-perdu", "corps-absent", "pente-absente", "agregation-perdue", "type-roof-perdu"]));
+      expect(motifs).toEqual(expect.arrayContaining(["corps-absent", "pente-absente"]));
+      for (const perte of ["parent-perdu", "agregation-perdue", "type-roof-perdu"]) expect(motifs).not.toContain(perte);
       if (s.usage === "acrotère") {
         expect(pan.surface).toBeNull();
-        expect(motifs).toContain("projection-divergente");
+        expect(motifs).toEqual(expect.arrayContaining(["projection-divergente", "evidement-perdu"]));
       } else expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
     }
     expect(exporterIfcStructure(m, options).contenu).toBe(stock.contenu);
