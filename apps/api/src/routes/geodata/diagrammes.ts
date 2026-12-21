@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   schemaAnnotationPlan, schemaPreuveRepere, type AnnotationPlan, type PreuveRepere,
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
-  lireDroits, validerComposition, verifierUsage, crsDiagramme, type Composition, type SourceDiagramme,
+  validerComposition, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../../lib/geodata/provisoires.js";
@@ -16,6 +16,7 @@ import { etatsDeVersions } from "./cartes.js";
 import { canonique, type DefinitionDiagramme } from "@parcours/geodata-model";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
+import { droitsCouchePlan } from "../../lib/geodata/controle-couche-plan.js";
 import { newId } from "../../lib/ids.js";
 
 export const diagrammesRouter = Router();
@@ -63,11 +64,11 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
   return carte.couches.map(k => {
     const r = rows.find(x => x.id === k.coucheId && x.version_id === k.versionId);
     exiger(r && r.attribution?.trim() && r.licence?.trim());
-    const droits = lireDroits(r.droits);
-    for (const usage of ["consultation", "stockage", "tuiles"] as const) exiger(verifierUsage(droits, usage).ok);
-    exiger((k.style.mode === "raster") === (r.type_geometrie === "raster"));
-    if (k.filtre) exiger(r.proprietes_exposees?.includes(k.filtre.propriete));
-    if (k.style.mode === "thematique") exiger(r.indicateurs.includes(k.style.indicateurId));
+    const droits = droitsCouchePlan(k, {
+      droits: r.droits, type_geometrie: r.type_geometrie,
+      proprietes_exposees: r.proprietes_exposees, indicateurs: r.indicateurs,
+    });
+    exiger(droits);
     // Chaîne de l'import (« EPSG:4326 (GeoTIFF) » pour un raster…) ramenée au code du contrat ; inconnu = refusé.
     const crs = crsDiagramme(r.crs_source);
     exiger(crs);
@@ -79,6 +80,16 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
     return { coucheId: k.coucheId, versionId: k.versionId, source, droits, qualification:r.qualification,
       licence: r.licence as string, attribution: r.attribution as string };
   });
+}
+
+/** Même décision L04 pour la liste et pour l'enregistrement. Seul un refus
+ * métier devient une indisponibilité. Les erreurs SQL restent des erreurs. */
+export async function preuvesPourCatalogue(db: Executeur, espace: string, carte: Composition) {
+  try { return await preuves(db, espace, carte); }
+  catch (e) {
+    if (e instanceof Refus) return null;
+    throw e;
+  }
 }
 
 // À froid, la première transaction établit la portée et la référence sans écrire.

@@ -690,3 +690,7 @@ export const apiExportsDiagramme = {
   /** Remise : le serveur relit la révision et régénère le fichier ; 409 `relancer`, 410 `export_expire`. */
   fichier: (chemin: string) => appelerFichier(chemin),
 };
+export function lireCatalogueThematique(definition: import("@parcours/geodata-model").DefinitionDiagramme | null,
+  selection?: import("@parcours/geodata-model").SelectionCatalogue) {
+  return envoyer<import("@parcours/geodata-model").CatalogueThematiqueLu>("/catalogue-thematique", "POST", { definition, selection });
+}
