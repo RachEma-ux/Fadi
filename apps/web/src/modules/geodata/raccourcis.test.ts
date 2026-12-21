@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandeDeTouche, RACCOURCIS, RACCOURCIS_BARRE, RACCOURCIS_BARRE_BAS, RACCOURCIS_TERRAIN, type ContexteClavier } from "./raccourcis";
+import { actionMenuDiagramme, commandeDeTouche, MENU_DIAGRAMME, RACCOURCIS, RACCOURCIS_BARRE, RACCOURCIS_BARRE_BAS, RACCOURCIS_TERRAIN, type ContexteClavier } from "./raccourcis";
 
 const libre: ContexteClavier = { saisie: false, dansRecherche: false, carteDisponible: true, ficheOuverte: false, niveauChoisi: false, descentePossible: false, diagrammeOuvert: false };
 const alt = (key: string, code = `Key${key.toUpperCase()}`) => ({ altKey: true, key, code });
@@ -77,5 +77,28 @@ describe("table unique des raccourcis (P3)", () => {
     expect(commandeDeTouche({ altKey: true, key: "ArrowUp", code: "ArrowUp" }, { ...libre, niveauChoisi: true })).toBe("remonter");
     expect(commandeDeTouche({ altKey: true, key: "ArrowDown", code: "ArrowDown" }, { ...libre, descentePossible: true })).toBe("descendre");
     expect(commandeDeTouche({ altKey: true, key: "ArrowDown", code: "ArrowDown" }, { ...libre, saisie: true, descentePossible: true })).toBeNull();
+  });
+});
+
+describe("GDE-L11 : menu du diagramme par familles", () => {
+  const touche = (key: string, options: Partial<KeyboardEvent> = {}) => ({
+    key, code: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, repeat: false, isComposing: false, ...options,
+  });
+  it("ouvre le menu, passe par Échanges et déclenche la commande GLB", () => {
+    const espace = touche(" ", { code: "Space", ctrlKey: true, shiftKey: true });
+    expect(MENU_DIAGRAMME.ouverture.raccourci).toBe("Control+Shift+Space");
+    expect(MENU_DIAGRAMME.glb.pictogramme).toBeTruthy();
+    expect(actionMenuDiagramme(espace, "ferme", false)).toBe("familles");
+    expect(actionMenuDiagramme(touche("I", { shiftKey: true }), "familles", false)).toBe("echanges");
+    expect(actionMenuDiagramme(touche("g"), "echanges", false)).toBe("exporter-glb");
+    expect(actionMenuDiagramme(touche("Escape"), "echanges", false)).toBe("ferme");
+  });
+  it("ignore les lettres hors menu, la saisie, la composition et les répétitions", () => {
+    expect(actionMenuDiagramme(touche("g"), "ferme", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g"), "familles", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g"), "echanges", true)).toBeNull();
+    expect(actionMenuDiagramme(touche("g", { isComposing: true }), "echanges", false)).toBeNull();
+    expect(actionMenuDiagramme(touche("g", { repeat: true }), "echanges", false)).toBeNull();
+    expect(actionMenuDiagramme(touche(" ", { code: "Space", ctrlKey: true, shiftKey: true, altKey: true }), "ferme", false)).toBeNull();
   });
 });

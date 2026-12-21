@@ -104,3 +104,13 @@
   .gd-diagramme .geodata-page>nav.gd-diagramme-actions{display:flex;flex-wrap:wrap;gap:5px}
   .gd-diagramme .geodata-page>nav.gd-diagramme-actions button{flex:1 1 42%;padding:6px;font-size:13px}
 }
+
+.gd-diagramme [data-gd-pose-glb]{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:12px 0}
+.gd-diagramme [data-gd-pose-glb] dd{margin:0}
+.gd-diagramme [data-gd-export-diagramme=glb] .gd-export-ok li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 12px;margin:6px 0}
+.gd-diagramme [data-gd-export-diagramme=glb] .gd-export-ok li small{grid-column:2;margin:0}
+@media(max-width:700px){
+  .gd-diagramme [data-gd-export-diagramme=glb] .gd-export-ok li,
+  .gd-diagramme [data-gd-export-diagramme=glb]>.gd-diagramme-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+  .gd-diagramme [data-gd-export-diagramme=glb] .gd-export-ok li small{grid-column:1}
+}

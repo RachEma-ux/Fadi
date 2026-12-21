@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHODE_MESURE_INDICATIVE, pointGeographique, type RapportImport } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
+import { api, ErreurGeoData, lireAxonometrieDiagramme, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type Fond, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { DiagrammeEtude } from "./DiagrammeEtude";
@@ -236,7 +236,7 @@ export function Etudes(p: {
             {z.texte && <p translate="no">{z.texte}</p>}
             {z.nature === "zone" && <>
               <PlanZone zone={z} />
-              <DiagrammeEtude zone={z} composition={p.composition} />
+              <DiagrammeEtude zone={z} composition={p.composition} chargerAxonometrie={lireAxonometrieDiagramme} />
             </>}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>

@@ -1,12 +1,7 @@
+export { decalagesEclates } from "@parcours/geodata-model";
+
 /** Durée de confort de l'aperçu. Les distances viennent du diagramme ou de la commande. */
 export const DUREE_ECLATEMENT_MS = 220;
-
-export function decalagesEclates(rangs: readonly number[], espacementM: number): number[] | null {
-  if (!Number.isFinite(espacementM) || espacementM < 0 || rangs.some(r => !Number.isSafeInteger(r) || r < 0))
-    return null;
-  const decalages = rangs.map(rang => espacementM === 0 ? 0 : rang * espacementM);
-  return decalages.every(Number.isFinite) ? decalages : null;
-}
 
 export interface HorlogeEclatement {
   maintenant(): number;
