@@ -96,6 +96,15 @@ describe("diagnostic territorial, affichage (maquette ECO-L05)", () => {
     expect(t).toMatch(/36 %/);
     expect(t).toContain("Calculée sur les valeurs déclarées");
     expect(t).not.toContain("refusée");
+    expect(t).not.toContain("avec transformation déclarée");
+  });
+
+  it("signale une valeur agrégée sous transformation déclarée (relecture ECO-L05)", () => {
+    const d = exemple("2023");
+    d.agregations = [{ id: "a3", nom: "Ménages projetés", methode: "somme", indicateurs: ["i1", "i2"],
+      transformation: { enonce: "Projection 2023 vers 2024", justification: "Recette", auteur: "r" } }];
+    const html = rendu(d);
+    expect(html).toContain('data-studio-agregation-transformee="true">avec transformation déclarée</span>');
   });
 
   it("état refus : périodes différentes et moyenne simple, chacune non évaluée avec son motif", () => {

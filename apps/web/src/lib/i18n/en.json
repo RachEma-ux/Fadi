@@ -17847,5 +17847,7 @@
 "Demande potentielle évaluée pour 1 scénario": "Potential demand evaluated for 1 scenario",
 "Déclarée": "Declared",
 "Aucune demande potentielle évaluée.": "No potential demand evaluated.",
-"Aucun indicateur déclaré dans le diagnostic territorial.": "No indicator declared in the territorial diagnosis."
+"Aucun indicateur déclaré dans le diagnostic territorial.": "No indicator declared in the territorial diagnosis.",
+"Les territoires sont supposés disjoints, sauf inclusion déclarée.": "Territories are assumed to be disjoint, unless an inclusion is declared.",
+"avec transformation déclarée": "with declared transformation"
 }

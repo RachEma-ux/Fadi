@@ -428,6 +428,8 @@ export const MESSAGES_DIAGNOSTIC = {
   transformationJustification: "Justification de la transformation",
   ajouterAgregation: "Ajouter une agrégation",
   aucuneAgregation: "Aucune agrégation déclarée.",
+  aideSomme: "Les territoires sont supposés disjoints, sauf inclusion déclarée.",
+  avecTransformation: "avec transformation déclarée",
   calculee: "Calculée sur les valeurs déclarées",
   calculeeTransformee: "Calculée sur les valeurs déclarées, avec la transformation déclarée",
   nonEvaluee: "Non évaluée",

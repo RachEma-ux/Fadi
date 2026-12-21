@@ -390,6 +390,8 @@ async function verifier(page, appels, etat, langue) {
     const f = formulaire("agregation");
     await f.locator("[data-studio-agregation-nom]").fill(nom);
     await f.locator("[data-studio-agregation-methode]").selectOption("somme");
+    // Relecture ECO-L05 : la somme rappelle que les territoires sont supposés disjoints, sauf inclusion déclarée.
+    await f.locator("[data-studio-agregation-aide]").waitFor();
     await f.locator('[data-studio-agregation-indicateur="i1"]').check();
     await f.locator('[data-studio-agregation-indicateur="i2"]').check();
     if (transformation) {
@@ -404,6 +406,7 @@ async function verifier(page, appels, etat, langue) {
   await capturer(page, `eco-l05-donnees-refus-${langue}-${page.viewportSize().width}`);
   await agreger("Ménages projetés, zones A et B", true);
   const projetee = diag.locator('[data-studio-agregation="a2"][data-etat="evaluee"] [data-studio-agregation-valeur]');
+  await diag.locator('[data-studio-agregation="a2"] [data-studio-agregation-transformee]').waitFor();
   assert.match((await projetee.innerText()).replace(/\s/g, " "), /2.000 ménages/);
   await donnees.locator('[data-studio-rubrique="declaree"]').first().waitFor();
   await capturer(page, `eco-l05-donnees-diagnostic-${langue}-${page.viewportSize().width}`);

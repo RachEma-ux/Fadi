@@ -213,6 +213,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
                   <dt><span translate="no">{a.nom}</span><br /><span>{METHODES[a.methode]}</span></dt>
                   <dd>
                     {r.ok ? <strong translate="no" data-studio-agregation-valeur>{NOMBRE.format(r.valeur)} {r.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+                    {r.ok && r.transformation && <span className="studio-economie-etat" data-studio-agregation-transformee>{M.avecTransformation}</span>}
                     <small>{r.ok ? (r.transformation ? M.calculeeTransformee : M.calculee) : motifAgregation(r)}</small>
                     <Retirer cible={a.id} action={() => retirer("agregation", a.id, a.nom)} />
                   </dd>
@@ -230,6 +231,7 @@ export function DiagnosticEtude({ diagnostic, modifier, sources }: {
               {METHODES_AGREGATION.map((m) => <option key={m} value={m}>{METHODES[m]}</option>)}
             </select>
           </label>
+          {edition.s.methode === "somme" && <p className="studio-economie-aide studio-economie-large" data-studio-agregation-aide>{M.aideSomme}</p>}
           <fieldset className="studio-economie-large studio-economie-cibles">
             <legend>{M.indicateursAgreges}</legend>
             {d.indicateurs.map((i) => (

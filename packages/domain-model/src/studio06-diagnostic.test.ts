@@ -60,6 +60,15 @@ describe("agrégations territoriales (ECO-L05, ECO-A10, ECO-A11)", () => {
     expect(agr(e, "somme")).toMatchObject({ ok: false, motif: "definitions-differentes" });
   });
 
+  it("refuse un dénominateur d'une autre période, sauf transformation déclarée qui est alors signalée (relecture ECO-L05)", () => {
+    const d = base();
+    d.indicateurs[0] = { ...d.indicateurs[0]!, periode: "2023" };
+    expect(agr(d, "pond")).toEqual({ ok: false, motif: "denominateur-incompatible", detail: ["pA", "mA"] });
+    const t = { enonce: "Ménages 2023 reportés sur 2024", justification: "Test", auteur: "recette" };
+    expect(evaluerAgregation(d, autre("moyenne-ponderee", ["pA", "pB"], { transformation: t })))
+      .toEqual({ ok: true, valeur: 36, unite: "%", nature: "part", transformation: true });
+  });
+
   it("refuse des territoires non disjoints, une unité différente ou une valeur manquante", () => {
     const d = base();
     d.territoires[1] = { ...d.territoires[1]!, inclusDans: "A" };
