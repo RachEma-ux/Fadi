@@ -2,8 +2,9 @@
 import { guidIfc } from "./echanges-ifc.js";
 import { sha256Hex } from "./empreinte.js";
 import { modeleVide, type Modele } from "./geometrie-libre.js";
-import { type ArgStep, type EntiteIfcStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { type ArgStep, type EntiteIfcStep, candidatGlobalIdStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { type ChoixImportIfc, exporterIfcStructure, importerIfcStructure, lireIfcStructure, type OptionsExportIfcStructure, SCHEMAS_IFC } from "./ifc-structure.js";
+import { verifierDefinitions } from "./lecture-agregation-etage-ifc.js";
 import { coordonneeIfcPlanche, creerLecteurQualificationIfc } from "./lecture-qualification-ifc.js";
 import { hauteurMesuree, locauxTries, mesurerLocal } from "./locaux.js";
 import { niveauxTries } from "./niveaux.js";
@@ -73,19 +74,15 @@ function lireEspaces(contenu: string) {
     return null;
   }
   const { entites, schema } = fichier;
-  // Le parseur indexe par numéro STEP. Refuser une définition écrasée sans compter les chaînes ou commentaires.
-  let definitions = 0;
-  for (const m of contenu.matchAll(/'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|#\d+\s*=/g)) {
-    if (m[0].startsWith("#")) definitions++;
-  }
-  if (definitions !== entites.size) return null;
+  // Les numéros ambigus sont exclus de la carte. Le lecteur motive le refus par espace.
+  if (verifierDefinitions(contenu, fichier)) return null;
   const parGuid = new Map<string, EntiteIfcStep | null>();
   const proprietes = new Map<number, EntiteIfcStep[]>();
   const projets: EntiteIfcStep[] = [];
   let lireAgregationEtage: ReturnType<typeof creerLecteurQualificationIfc>["lireAgregationEtage"] | undefined;
   let nombre = 0;
   for (const e of entites.values()) {
-    const id = texteDe(e.args[0]);
+    const id = candidatGlobalIdStep(e);
     if (id !== null) parGuid.set(id, parGuid.has(id) ? null : e);
     if (e.type === "IFCSPACE") nombre++;
     if (e.type === "IFCPROJECT") projets.push(e);

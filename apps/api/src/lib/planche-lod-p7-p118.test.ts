@@ -291,3 +291,44 @@ it("refuse les surfaces des espaces dont le placement de l'étage manque", () =>
     }
   }
 }, 120_000);
+
+it.each(SCHEMAS_IFC)("P.118 %s : le doublon de l'agrégation ne refuse que la mezzanine", schema => {
+  const { source } = exemple;
+  const relation = source.contenu.match(/^#25714=IFCRELAGGREGATES\(.*;$/m)?.[0];
+  assert(relation && relation.includes(",#42,("));
+  const autre = relation.replace(",#42,(", ",#34,(");
+  const mezzanine = source.espaces.find(e => e.id === "EX118-mezz-BAND-0")!.niveauGlobalId;
+  const ids = new Set(source.espaces.filter(e => e.niveauGlobalId === mezzanine).map(e => e.id));
+  assert.equal(ids.size, 20);
+
+  function relire(contenu: string) {
+    const copie = { ...source, contenu };
+    const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(contenu), copie.choix, copie.fichier);
+    const emission = capturerLocauxIfc(modele, {
+      schema, georef: false, reference: null, nom: copie.piece, maintenant: new Date(horodatage),
+    }, copie.version, copie);
+    const rapport = qualifierLocauxIfc({ modele, version: copie.version, source: copie, emission });
+    assert.equal(rapport.acceptationP118, "NE");
+    const lignes = rapport.source?.espaces;
+    assert(lignes && lignes.length === 119);
+    const autres = lignes.filter(e => !ids.has(e.id));
+    assert.equal(autres.length, 99);
+    return {
+      touchees: lignes.filter(e => ids.has(e.id)),
+      empreinte: createHash("sha256").update(JSON.stringify(autres)).digest("hex"),
+    };
+  }
+
+  const intact = relire(source.contenu);
+  expect(intact.touchees.every(e => !e.motifs.includes("source-ifc-non-concordante"))).toBe(true);
+  for (const [premiere, seconde] of [[relation, autre], [autre, relation]] as const) {
+    const double = premiere + "\n" + seconde.replace("=", "/* note */=");
+    const resultat = relire(source.contenu.replace(relation, () => double));
+    expect(resultat.empreinte).toBe(intact.empreinte);
+    expect(resultat.touchees).toHaveLength(20);
+    for (const ligne of resultat.touchees) {
+      expect(ligne.motifs, ligne.id).toContain("source-ifc-non-concordante");
+      expect(ligne).toMatchObject({ surfaceDeclaree: null, surfaceMesuree: null });
+    }
+  }
+}, 180_000);
