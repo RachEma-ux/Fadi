@@ -60,12 +60,26 @@ const SELECT_RESULTAT = `
       ORDER BY p.enregistre_le, p.id LIMIT 1) AS representation
     FROM studio05_resultats r`;
 
-async function etudeDuCompte(ex: Executeur, id: string, utilisateur: string, revision: number): Promise<boolean> {
-  const [ligne] = await requete(`
-    SELECT 1 FROM studio05_etudes e
+interface RevisionDuCompte { tete: number; configuration: unknown }
+
+/**
+ * La révision demandée de l'étude du compte, avec la révision courante. L'étude est verrouillée en partage :
+ * un enregistrement concurrent de l'étude fait échouer la transaction (40001), rejouée une fois.
+ */
+async function etudeDuCompte(ex: Executeur, id: string, utilisateur: string, revision: number): Promise<RevisionDuCompte | null> {
+  const [ligne] = await requete<RevisionDuCompte>(`
+    SELECT e.revision AS tete, v.configuration FROM studio05_etudes e
       JOIN studio05_etudes_versions v ON v.etude_id = e.id AND v.revision = $3
-     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`, [id, utilisateur, revision], ex);
-  return ligne !== undefined;
+     WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee
+       FOR SHARE OF e`, [id, utilisateur, revision], ex);
+  return ligne ?? null;
+}
+
+/** Zones retenues par la révision (zone d'étude, contexte, comparaison) ; la parcelle juridique n'est pas une zone. */
+function zoneRetenue(configuration: unknown, zone: { id: string; revision: number }): boolean {
+  const perimetres = (configuration as { contexteSite?: { perimetres?: unknown } } | null)?.contexteSite?.perimetres;
+  return Array.isArray(perimetres) && perimetres.some((p: { role?: unknown; geometrie?: { id?: unknown; revision?: unknown } }) =>
+    p?.role !== "parcelle-juridique" && p?.geometrie?.id === zone.id && p.geometrie.revision === String(zone.revision));
 }
 
 type Enregistrement =
@@ -85,7 +99,8 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
 
   const enregistrer = () => transaction<Enregistrement>(async ex => {
     await ex.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-    if (!await etudeDuCompte(ex, id, utilisateur, revision.data)) return { statut: 404 };
+    const etude = await etudeDuCompte(ex, id, utilisateur, revision.data);
+    if (!etude) return { statut: 404 };
 
     const [rejeu] = await requete<LigneResultat>(
       `${SELECT_RESULTAT} WHERE r.etude_id = $1 AND r.requete_id = $2`, [id, requeteId], ex);
@@ -93,6 +108,13 @@ studio05ResultatsRouter.post("/:id/versions/:revision/resultats", async (req, re
       return rejeu.revision === revision.data && rejeu.empreinte_entrees === empreinte
         ? { statut: 200, ligne: rejeu }
         : { statut: 409, code: "request_conflict", motif: "Cette requête a déjà enregistré une autre mesure." };
+    }
+    // Revue L15, P3-5 et P3-4 : une mesure s'enregistre dans la révision courante, sur une zone qu'elle retient.
+    if (etude.tete !== revision.data) {
+      return { statut: 409, code: "revision_conflict", motif: "Seule la révision courante de l’étude reçoit une mesure." };
+    }
+    if (!zoneRetenue(etude.configuration, zone)) {
+      return { statut: 409, code: "zone_outside_study", motif: "Cette zone n’est pas retenue dans cette révision de l’étude." };
     }
 
     const calcul = await calculerRatioSpatial(ex, utilisateur, {

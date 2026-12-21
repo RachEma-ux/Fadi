@@ -35,7 +35,7 @@ describe("résultat de ratio L05", () => {
     expect(r.definition).toEqual({ id: "42", revision: "2" });
     expect(r.methode).toEqual(METHODE_RATIO_SPATIAL);
     expect(r.sources).toEqual([{ id: "v1", revision: empreinte }]);
-    expect(r.geometries).toEqual([{ geometrie: { id: "z1", revision: "3" }, repere: { type: "cadastral", crs: "EPSG:6933", unite: "m" } }]);
+    expect(r.geometries).toEqual([{ geometrie: { id: "z1", revision: "3" }, repere: { type: "geographic", crs: "OGC:CRS84" } }]);
     expect(r.couverture).toBeNull();
     expect(r.qualite).toBe("mesure");
     expect(mesureDuResultat(r)).toEqual(mesure);

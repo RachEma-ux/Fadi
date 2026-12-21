@@ -39,7 +39,7 @@ const resultatEnregistre = (executionId) => ({
     { grandeur: "denominateur", valeur: MESURE.denominateurM2, unite: "m2" },
     { grandeur: "non-classe", valeur: MESURE.nonClasseM2, unite: "m2" },
   ],
-  geometries: [{ geometrie: { id: ZONE.id, revision: String(ZONE.revision) }, repere: { type: "cadastral", crs: "EPSG:6933", unite: "m" } }],
+  geometries: [{ geometrie: { id: ZONE.id, revision: String(ZONE.revision) }, repere: { type: "geographic", crs: "OGC:CRS84" } }],
   couverture: null, qualite: "mesure", limites: [],
 });
 const representation = (vue, mode) => ({

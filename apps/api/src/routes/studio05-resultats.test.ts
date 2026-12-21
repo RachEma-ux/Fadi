@@ -31,11 +31,16 @@ const corps = { requeteId, zone: { id: "z1", revision: 2 }, couche: { id: "c1", 
 const cle = empreinteEntrees(entreesCanoniques({ zone: corps.zone, couche: corps.couche }));
 const mesure = { etat: "mesure", numerateurM2: 66, denominateurM2: 96, nonClasseM2: 30, pourcentage: 68.75 };
 
+// Révision 3, courante, qui retient la zone z1 révision 2 comme zone d'étude.
+const configurationRetenue = (zone = { id: "z1", revision: "2" }, role = "zone-etude") =>
+  ({ schema: "studio05-brouillon/2", contexteSite: { perimetres: [{ role, geometrie: zone }] } });
+const etudeRetenue = { tete: 3, configuration: configurationRetenue() };
+
 type Reponse = { rows: unknown[] };
 function base(regles: [string, unknown[]][] = []) {
   pilote.query.mockImplementation(async (sql: string): Promise<Reponse> => {
     for (const [motif, rows] of regles) if (sql.includes(motif)) return { rows };
-    if (sql.includes("FROM studio05_etudes e") && sql.includes("JOIN studio05_etudes_versions")) return { rows: [{ "?column?": 1 }] };
+    if (sql.includes("FROM studio05_etudes e") && sql.includes("JOIN studio05_etudes_versions")) return { rows: [etudeRetenue] };
     if (sql.includes("INSERT INTO studio05_resultats")) return { rows: [{ id: "x" }] };
     return { rows: [] };
   });
@@ -95,6 +100,28 @@ describe("POST /:id/versions/:revision/resultats", () => {
     await request(app).post("/7/versions/4/resultats").set("x-test-user", "a").send(corps).expect(409);
   });
 
+  it("n'enregistre que dans la révision courante, sur une zone retenue par elle (revue L15, P3-4 et P3-5)", async () => {
+    const essai = async (ligne: unknown, code: string) => {
+      vi.resetAllMocks();
+      base([["FOR SHARE OF e", [ligne]]]);
+      const { body } = await request(app).post("/7/versions/3/resultats").set("x-test-user", "a").send(corps).expect(409);
+      expect(body.error).toBe(code);
+      expect(pilote.calcul).not.toHaveBeenCalled();
+      expect(sqls().some(sql => sql.includes("INSERT INTO"))).toBe(false);
+    };
+    await essai({ tete: 4, configuration: configurationRetenue() }, "revision_conflict");
+    await essai({ tete: 3, configuration: configurationRetenue({ id: "z1", revision: "3" }) }, "zone_outside_study");
+    await essai({ tete: 3, configuration: configurationRetenue({ id: "z9", revision: "2" }) }, "zone_outside_study");
+    await essai({ tete: 3, configuration: configurationRetenue(undefined, "parcelle-juridique") }, "zone_outside_study");
+    await essai({ tete: 3, configuration: { schema: "studio05-brouillon/1" } }, "zone_outside_study");
+    // Le contexte et la comparaison sont aussi des zones retenues.
+    vi.resetAllMocks();
+    pilote.calcul.mockResolvedValue({ statut: 200, valeur: { resultat: mesure } });
+    base([["FOR SHARE OF e", [{ tete: 3, configuration: configurationRetenue(undefined, "comparaison") }]]]);
+    await request(app).post("/7/versions/3/resultats").set("x-test-user", "a").send(corps).expect(201);
+    expect(sqls().find(sql => sql.includes("FOR SHARE OF e"))).toBeDefined();
+  });
+
   it("rend le résultat existant quand les mêmes entrées sont déjà mesurées dans la révision", async () => {
     const ligne = { id: "r", revision: 3, requete_id: "autre", empreinte_entrees: cle, resultat: { format: "y" }, representation: null };
     base([["INSERT INTO studio05_resultats", []], ["r.empreinte_entrees = $3", [ligne]]]);
@@ -107,7 +134,7 @@ describe("POST /:id/versions/:revision/resultats", () => {
     const ligne = { id: "r", revision: 3, requete_id: requeteId, empreinte_entrees: cle, resultat: { format: "c" }, representation: null };
     let essais = 0;
     pilote.query.mockImplementation(async (sql: string) => {
-      if (sql.includes("JOIN studio05_etudes_versions")) return { rows: [{ "?column?": 1 }] };
+      if (sql.includes("JOIN studio05_etudes_versions")) return { rows: [etudeRetenue] };
       if (sql.includes("r.requete_id = $2")) return { rows: essais > 0 ? [ligne] : [] };
       if (sql.includes("INSERT INTO studio05_resultats")) {
         essais++;
@@ -122,7 +149,7 @@ describe("POST /:id/versions/:revision/resultats", () => {
 
     pilote.query.mockReset();
     pilote.query.mockImplementation(async (sql: string) => {
-      if (sql.includes("JOIN studio05_etudes_versions")) return { rows: [{ "?column?": 1 }] };
+      if (sql.includes("JOIN studio05_etudes_versions")) return { rows: [etudeRetenue] };
       if (sql.includes("INSERT INTO studio05_resultats")) throw Object.assign(new Error("autre"), { code: "40001" });
       return { rows: [] };
     });

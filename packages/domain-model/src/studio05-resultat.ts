@@ -9,6 +9,11 @@ import {
  * pour écrire une ligne figée. Le client ne fournit jamais de valeur, seulement les entrées.
  */
 export const METHODE_RATIO_SPATIAL: RevisionEtude = { id: "emprise-couche-sur-perimetre", revision: "1" };
+/**
+ * Projection où la méthode mesure les aires (définition L05). Elle appartient à la méthode, pas à la géométrie :
+ * la zone citée reste dans son repère de stockage, WGS 84 en longitude et latitude (revue L15, P3-6).
+ */
+export const PROJECTION_RATIO_SPATIAL = "EPSG:6933";
 
 const texte = z.string().trim().min(1).max(160);
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
@@ -80,7 +85,7 @@ export function resultatDepuisRatio(demande: ResultatRatioDemande): ResultatEtud
     ],
     geometries: [{
       geometrie: { id: entrees.zone.id, revision: String(entrees.zone.revision) },
-      repere: { type: "cadastral", crs: "EPSG:6933", unite: "m" },
+      repere: { type: "geographic", crs: "OGC:CRS84" },
     }],
     // Une seule couche ne dit pas où la donnée manque : la couverture n'est pas connue.
     couverture: null,

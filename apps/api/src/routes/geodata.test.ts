@@ -186,6 +186,25 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     await auteur.client.post(API + "/ratios-spatiaux").send(autreVersion).expect(404);
   });
 
+  // Révision suivante d'une étude qui retient ces zones (revue L15, P3-4) : écrite comme le ferait l'enregistrement
+  // d'un contexte natif, sans créer de site (le contexte d'étude a sa propre suite, analyse-sites-etudes.test.ts).
+  async function retenirZones(etudeId: string, revision: number, zones: { id: string; revision: number }[]) {
+    const { rows: [version] } = await pool.query<{ configuration: Record<string, unknown> }>(
+      "SELECT configuration FROM studio05_etudes_versions WHERE etude_id = $1 AND revision = $2", [etudeId, revision - 1]);
+    const contexteSite = {
+      format: "fadi.site-context/1", site: { id: "site-l15", revision: "1" }, transformations: [],
+      perimetres: zones.map((zone, i) => ({
+        role: ["zone-etude", "contexte", "comparaison"][i], geometrie: { id: zone.id, revision: String(zone.revision) },
+        repere: { type: "geographic", crs: "OGC:CRS84" }, surfaceDeclaree: null, surfaceMesuree: null,
+      })),
+    };
+    await pool.query(
+      `INSERT INTO studio05_etudes_versions (etude_id, revision, requete_id, configuration, nombre_sources)
+       VALUES ($1, $2, gen_random_uuid(), $3::jsonb, 0)`,
+      [etudeId, revision, JSON.stringify({ ...version!.configuration, schema: "studio05-brouillon/2", contexteSite })]);
+    await pool.query("UPDATE studio05_etudes SET revision = $2 WHERE id = $1", [etudeId, revision]);
+  }
+
   it("ASP-L15b : enregistre la mesure recalculée comme résultat figé d'une révision d'étude", async () => {
     const auteur = await compte("gd-ratio-resultat@example.com");
     const zone = await auteur.client.post(API + "/zones").send({
@@ -204,15 +223,23 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
         couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
       },
     }).expect(201);
-    const route = "/studio05/api/studies/" + etude.body.id + "/versions/1/resultats";
+    const route = "/studio05/api/studies/" + etude.body.id + "/versions/2/resultats";
     const corps = {
       requeteId: "8e4d2c1b-5f7a-4b9c-8d0e-2f3a4b5c6d7e",
       zone: { id: zone.body.id, revision: zone.body.revision },
       couche: { id: v1.coucheId, version: v1.versionId, empreinte: fiche.body.version.empreinte }, vue: "plan",
     };
+    // La révision 1 ne retient aucune zone : la mesure y est refusée, avant tout calcul (revue L15, P3-4).
+    const sansZone = await auteur.client.post(route.replace("/versions/2/", "/versions/1/")).send(corps).expect(409);
+    expect(sansZone.body.error).toBe("zone_outside_study");
+    await retenirZones(etude.body.id, 2, [corps.zone]);
+    // La révision 1 n'est plus la courante (revue L15, P3-5).
+    const passee = await auteur.client.post(route.replace("/versions/2/", "/versions/1/"))
+      .send({ ...corps, requeteId: "3d9c7e5f-0ab1-4c2d-9e3f-7a8b9c0d1e2f" }).expect(409);
+    expect(passee.body.error).toBe("revision_conflict");
     const cree = await auteur.client.post(route).send(corps).expect(201);
     expect(cree.body.resultat).toMatchObject({
-      format: "studio.analysis-result/1", definition: { id: etude.body.id, revision: "1" },
+      format: "studio.analysis-result/1", definition: { id: etude.body.id, revision: "2" },
       sources: [{ id: v1.versionId, revision: fiche.body.version.empreinte }], qualite: "mesure", couverture: null,
     });
     const pourcentage = cree.body.resultat.valeurs.find((v: { grandeur: string }) => v.grandeur === "pourcentage").valeur;
@@ -224,7 +251,7 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     await auteur.client.post(route).send({ ...corps, requeteId: "0a6f4e3d-7b9c-4d1e-8f2a-4b5c6d7e8f90", zone: { ...corps.zone, revision: corps.zone.revision + 1 } }).expect(409);
 
     const lu = await auteur.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(200);
-    expect(lu.body).toEqual({ resultat: cree.body.resultat, representation: cree.body.representation, revisionEtude: 1 });
+    expect(lu.body).toEqual({ resultat: cree.body.resultat, representation: cree.body.representation, revisionEtude: 2 });
     const autre = await compte("gd-ratio-resultat-autre@example.com");
     await autre.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(404);
     await autre.client.post(route).send(corps).expect(404);
@@ -254,9 +281,10 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
         couleurs: { Bâti: "#000000", Végétation: "#111111", Eau: "#222222", Voirie: "#333333" }, recit: [],
       },
     }).expect(201);
-    const routeSeconde = "/studio05/api/studies/" + seconde.body.id + "/versions/1/resultats";
+    const routeSeconde = "/studio05/api/studies/" + seconde.body.id + "/versions/2/resultats";
     // La zone a été renommée plus haut : sa révision courante est la suivante.
     const concurrent = { ...corps, requeteId: "2c8b6d4e-9fa0-4b1c-8d2e-6f7a8b9c0d1e", zone: { id: zone.body.id, revision: zone.body.revision + 1 } };
+    await retenirZones(seconde.body.id, 2, [concurrent.zone]);
     const envois = await Promise.all([auteur.client.post(routeSeconde).send(concurrent), auteur.client.post(routeSeconde).send(concurrent)]);
     expect(envois.map(r => r.status).sort()).toEqual([200, 201]);
     expect(envois[0]!.body.resultat).toEqual(envois[1]!.body.resultat);
@@ -266,6 +294,19 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
 
     await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toThrow(/studio05_resultat_immuable/);
     await expect(pool.query("DELETE FROM studio05_representations")).rejects.toThrow(/studio05_representation_immuable/);
+    // TRUNCATE (revue L15, P3-2) : le rôle applicatif n'a pas ce droit (init.sql le retire sur tout le schéma).
+    // Un déclencheur par instruction ne retiendrait que le propriétaire, qui peut aussi le retirer, et bloquerait
+    // la remise à zéro par TRUNCATE … CASCADE des suites sur base.
+    const { rowCount: roleApplicatif } = await pool.query("SELECT 1 FROM pg_roles WHERE rolname = 'fadi_app'");
+    if (roleApplicatif) {
+      const { rows: [droits] } = await pool.query<{ resultats: boolean; representations: boolean }>(`
+        SELECT has_table_privilege('fadi_app', 'studio05_resultats', 'TRUNCATE') AS resultats,
+               has_table_privilege('fadi_app', 'studio05_representations', 'TRUNCATE') AS representations`);
+      expect(droits).toEqual({ resultats: false, representations: false });
+    }
+    expect(cree.body.resultat.geometries).toEqual([
+      { geometrie: { id: zone.body.id, revision: String(zone.body.revision) }, repere: { type: "geographic", crs: "OGC:CRS84" } },
+    ]);
   });
 
   it("contrôle les usages, la qualification et la disponibilité de l'espace", async () => {

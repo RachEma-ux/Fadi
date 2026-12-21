@@ -82,6 +82,8 @@ describe("ASP-L15d · mesure enregistrée dans le Récit", () => {
     expect(lecteur).toContain("Origine de cette valeur");
     expect(lecteur).toContain("96 m<sup>2</sup>");
     expect(lecteur).toContain("src-1 / c-1 / v-1");
+    // Projection de calcul de la méthode, la zone gardant son repère WGS 84 (revue L15, P3-6).
+    expect(lecteur).toContain("emprise-couche-sur-perimetre / 1 / EPSG:6933");
     expect(lecteur).not.toMatch(/[\u2192\u203a\u00b7\u2026\u00d7\u25a0\u00b0\u00b2]/);
   });
   it("donne un motif neutre à toute lecture refusée ou inattendue", () => {

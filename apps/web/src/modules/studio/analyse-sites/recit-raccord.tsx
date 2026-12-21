@@ -1,7 +1,7 @@
 // Raccord du Récit à l'étude Studio 05 (ASP-L13c, ASP-L15d) : vue courante citable, relecture des situations de zone
 // et des mesures enregistrées. Le diagramme publié est relu par l'entrée publique GeoData (D6) dans RecitEtude.
 import {
-  mesureDuResultat, ResultatEtudeSchema, type CarteRecit, type ResultatEtude, type RevisionEtude,
+  mesureDuResultat, METHODE_RATIO_SPATIAL, PROJECTION_RATIO_SPATIAL, ResultatEtudeSchema, type CarteRecit, type ResultatEtude, type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
 import { libelleDistance } from "@parcours/geodata-model";
@@ -161,7 +161,8 @@ function ValeursMesure({ mesure, resultat, provenance }: {
   provenance: { zone: string; zoneRevision: number; couche: string; version: string; source: string | null };
 }) {
   const m2 = (n: number) => <>{nombre(n)} m<sup>2</sup></>;
-  const repere = resultat.geometries[0]?.repere;
+  // La projection de calcul est celle de la méthode L05 ; la zone citée garde son repère de stockage.
+  const ratio = resultat.methode.id === METHODE_RATIO_SPATIAL.id && resultat.methode.revision === METHODE_RATIO_SPATIAL.revision;
   return <div className="as-recit-valeurs" data-recit-mesure="">
     <dl>
       <dt>{MR.partPerimetre}</dt><dd translate="no">{nombre(mesure.pourcentage)} %</dd>
@@ -173,7 +174,7 @@ function ValeursMesure({ mesure, resultat, provenance }: {
       <summary>{MR.origine}</summary>
       <dl>
         <dt>{MR.definitionRepere}</dt>
-        <dd translate="no">{resultat.methode.id} / {resultat.methode.revision}{repere && "crs" in repere ? " / " + repere.crs : ""}</dd>
+        <dd translate="no">{resultat.methode.id} / {resultat.methode.revision}{ratio ? " / " + PROJECTION_RATIO_SPATIAL : ""}</dd>
         <dt>{MR.perimetreRevision}</dt><dd translate="no">{provenance.zone} / {provenance.zoneRevision}</dd>
         <dt>{MR.sourceCoucheVersion}</dt>
         <dd translate="no">{[provenance.source, provenance.couche, provenance.version].filter(Boolean).join(" / ")}</dd>

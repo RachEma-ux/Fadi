@@ -12,6 +12,13 @@ Le plan est visé par le coordinateur (décisions D1 à D5, migration 0119 attri
 
 - **L15d.** Dans les ratios spatiaux, « Enregistrer la mesure » envoie les seules entrées à L15b par `enregistrerMesureEtude` (recit-raccord) : le panneau ne parle qu’à GeoData. Sans étude enregistrée, le bouton reste inactif avec son aide. Une fois la mesure conservée, « Ajouter au récit » crée une carte `resultat` à titre vide, et « Ajouter la vue au récit » la cite tant que la dernière vue d’Analyser est cette mesure. `relireRecit` relit la carte par L15c dans l’étude enregistrée ; l’éditeur montre la valeur et sa jauge, le lecteur les quatre valeurs enregistrées et leur origine, sans recalcul. La relecture rend aussi la date d’enregistrement et la provenance.
 
+## Suites de revue (P3)
+
+- **P3-2, TRUNCATE.** Pas de déclencheur par instruction : le rôle applicatif n’a pas le droit TRUNCATE (retiré par init.sql, absent des droits par défaut), le propriétaire pourrait retirer le déclencheur, et la remise à zéro des suites sur base passe par TRUNCATE … CASCADE. La suite DB-3 vérifie l’absence du droit sur les deux tables.
+- **P3-4, zone hors étude.** Le serveur n’enregistre une mesure que sur une zone retenue par la révision (zone d’étude, contexte ou comparaison du contexte de site) : sinon 409 `zone_outside_study`.
+- **P3-5, révision passée.** Seule la révision courante reçoit une mesure : sinon 409 `revision_conflict`. L’étude est lue en partage, un enregistrement concurrent fait rejouer la transaction une fois. Un rejeu de la même requête reste rendu à l’identique.
+- **P3-6, repère.** La géométrie citée garde son repère de stockage, WGS 84 (`geographic`, `OGC:CRS84`), comme les périmètres du contexte de site. La projection de calcul EPSG:6933 appartient à la méthode (`PROJECTION_RATIO_SPATIAL`) et reste affichée avec elle.
+
 ## En attente
 
-- L15e : garde de publication L14 (relecture forte) et lecture des résultats enregistrés par le rapport.
+- L15e : annulé, couvert par la publication L14 (relecture forte des cartes résultat).
