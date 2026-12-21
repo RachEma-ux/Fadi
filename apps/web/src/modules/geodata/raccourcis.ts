@@ -9,6 +9,7 @@
 import { LIBELLE_EMPLACEMENTS } from "./panneaux/Emplacements";
 import { LIBELLE_SITE_PRIVE, RACCOURCI_SITE_PRIVE } from "./panneaux/SitePrive";
 import { LIBELLE_CHAMPS, RACCOURCI_CHAMPS } from "./panneaux/Champs";
+import { LIBELLE_EXPORT_DIAGRAMME, RACCOURCI_EXPORT_DIAGRAMME } from "./panneaux/ExportDiagramme";
 
 export type CommandeClavier =
   | "imprimer-fiche" | "mini-carte" | "imprimer" | "recherche" | "libelles" | "synthese" | "regrouper" | "lien"
@@ -23,7 +24,9 @@ export type CommandeClavier =
   /** Colorgram (#692) : palettes des rôles natifs de la carte. */
   | "colorgram"
   /** SU-6c : champs environnementaux et récits analytiques. */
-  | "champs";
+  | "champs"
+  /** GDE-L05 : export de la révision enregistrée du diagramme ouvert (Alt+N, seulement diagramme ouvert). */
+  | "exporter-diagramme";
 
 /**
  * Quand une commande répond : `toujours` (même dans un champ de saisie), `hors-saisie`, `hors-saisie-sauf-recherche`
@@ -69,6 +72,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("site-prive", RACCOURCI_SITE_PRIVE, LIBELLE_SITE_PRIVE),
   r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
   r("champs", RACCOURCI_CHAMPS, LIBELLE_CHAMPS),
+  r("exporter-diagramme", RACCOURCI_EXPORT_DIAGRAMME, LIBELLE_EXPORT_DIAGRAMME),
 ];
 
 const touche = (c: CommandeClavier) => RACCOURCIS.find((x) => x.commande === c)!.touche;
@@ -92,6 +96,8 @@ export interface ContexteClavier {
   readonly niveauChoisi: boolean;
   /** La fiche ouverte a un niveau inférieur (Alt+↓). */
   readonly descentePossible: boolean;
+  /** Le diagramme multicouche est ouvert (Alt+N, GDE-L05). */
+  readonly diagrammeOuvert: boolean;
 }
 
 /** Touche (lettre ou flèche) d'un événement : `key` d'abord, `code` ensuite (dispositions non latines). */
@@ -116,5 +122,6 @@ export function commandeDeTouche(e: { altKey: boolean; key: string; code: string
   if (x.carte && !c.carteDisponible) return null;
   if (x.commande === "remonter") return c.niveauChoisi ? x.commande : null;
   if (x.commande === "descendre") return c.descentePossible ? x.commande : null;
+  if (x.commande === "exporter-diagramme") return c.diagrammeOuvert ? x.commande : null;
   return x.commande;
 }

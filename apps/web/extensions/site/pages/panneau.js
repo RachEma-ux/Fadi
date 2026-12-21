@@ -28,7 +28,9 @@
     { id: "ratios", nom: t("Ratios d'urbanisme", "Planning ratios"), boutons: [premier({ action: "exporter-ratios", nom: t("Exporter le tableau (CSV)", "Export the table (CSV)") }),
       { action: "charger-regles-urbanisme", nom: t("Charger la table de règles", "Load the rules table") },
       { action: "modele-regles-urbanisme", nom: t("Modèle de table", "Table template") }] },
-    { id: "retouches", nom: t("Retouches du terrain", "Terrain edits"), boutons: [premier({ action: "imposer-rupture", nom: t("Imposer la rupture", "Force the breakline") })] },
+    { id: "retouches", nom: t("Retouches du terrain", "Terrain edits"), boutons: [premier({ action: "imposer-rupture", nom: t("Imposer la rupture", "Force the breakline") }),
+      { action: "pinceau-annuler", nom: t("Annuler le pinceau", "Cancel brush stroke") },
+      { action: "pinceau-appliquer", nom: t("Appliquer le pinceau", "Apply brush stroke") }] },
     { id: "terrassement", nom: t("Terrassement", "Earthworks"), boutons: [premier({ action: "poser-plateforme", nom: t("Poser la plateforme", "Lay the platform") }),
       { action: "cote-equilibre", nom: t("Proposer la cote d'équilibre", "Propose the balance level") },
       { action: "calculer-volumes", nom: t("Calculer les volumes", "Compute the volumes") }] },
@@ -111,7 +113,7 @@
   // Le formulaire n'est redessiné qu'au changement d'onglet ou de champs : la saisie en cours n'est jamais écrasée.
   var dessinerFormulaire = function (champs) {
     var f = el("formulaire");
-    var cle = onglet + ":" + champs.map(function (c) { return c.id + (c.choix ? c.choix.length : ""); }).join(",");
+    var cle = onglet + ":" + champs.map(function (c) { return c.id + (c.choix ? JSON.stringify(c.choix) : ""); }).join(",");
     // Champs inchangés : seules les valeurs suivent (une ligne choisie peut changer le calque), sauf le champ en cours de saisie.
     if (formulaireDe === cle) {
       champs.forEach(function (c) {

@@ -109,6 +109,19 @@
   opacity: 0.5;
   cursor: default;
 }
+.analyse-sites .as-retour-economie {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  padding-inline: 0;
+  text-decoration: underline;
+}
+@media print {
+  .analyse-sites .as-retour-economie { display: none; }
+}
 .analyse-sites button[aria-pressed="true"],
 .analyse-sites .as-primary {
   border-color: var(--acc);

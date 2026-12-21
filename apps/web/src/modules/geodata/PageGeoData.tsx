@@ -1015,6 +1015,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       ficheOuverte: volet === "fiche" && !!fiche,
       niveauChoisi: chemin.length > 0,
       descentePossible: volet === "fiche" && !!fiche && !!descentePossible(fiche),
+      diagrammeOuvert: !!document.querySelector("dialog.gd-diagramme[open]"),
     });
     if (!commande || (commande === "colorgram" && !colorgram)) return;
     e.preventDefault();
@@ -1045,6 +1046,12 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
       colorgram: basculerColorgram,
       "site-prive": basculerSitePrive,
       champs: basculerChamps,
+      // GDE-L05 : même effet que le bouton Exporter du diagramme ouvert, inactif tant que la révision n'est pas enregistrée.
+      "exporter-diagramme": () => {
+        const bouton = document.querySelector<HTMLButtonElement>("dialog.gd-diagramme[open] [data-gd-exporter-diagramme]");
+        if (bouton && !bouton.disabled) bouton.click();
+        else setAnnonce("Enregistrez le diagramme avant de l'exporter.");
+      },
     };
     actions[commande]();
   };
@@ -1678,7 +1685,7 @@ export function PageGeoData({ colorgram: colorgramInjecte }: {
         </main>
         {colorgram && colorgramOuvert && !erreurCarte && <ColorgramPanel {...colorgramAffiche!} id={ID_COLORGRAM} onClose={fermerColorgram} />}
         {/* Onglet Source (SU-1) : carte conservée à gauche, registre lu en base à droite. */}
-        {ongletPage === "source" && <SourcePanel
+        {ongletPage === "source" && <SourcePanel zoneEtude={zoneActive}
           contexte={<ContexteTerritorial
             unite={zoneCarte ? { nom: zoneCarte.nom, code: zoneCarte.code, coucheId: uniteSource?.coucheId ?? zoneCarte.coucheId,
               versionId: uniteSource?.versionId ?? ficheUnite?.couche.version.id ?? null,

@@ -6,12 +6,14 @@
  * `planche.operation` (différence structurelle + empreinte d'arrivée, validée par le serveur, R9). Les pas conservés
  * ici sont des modèles complets ; les différences ne servent qu'à la persistance.
  */
-import type { Modele } from "@parcours/sandbox-planche-model";
+import type { Modele, TraceOperation } from "@parcours/sandbox-planche-model";
 
 export interface Pas {
   readonly modele: Modele;
   /** Opération qui a produit ce modèle (`null` pour l'état de départ). */
   readonly operation: string | null;
+  /** Trace de geste éphémère, absente pour les pas qui ne viennent pas d’un outil. */
+  readonly operationRejouable?: TraceOperation;
 }
 
 export interface Historique {
@@ -28,11 +30,12 @@ export function historiqueInitial(modele: Modele): Historique {
 }
 
 /** Enregistre un nouveau modèle ; `remplaceDernier` remplace le dernier pas (s'il existe) au lieu d'en empiler un. */
-export function enregistrer(h: Historique, modele: Modele, operation: string, remplaceDernier = false): Historique {
+export function enregistrer(h: Historique, modele: Modele, operation: string, remplaceDernier = false, operationRejouable?: TraceOperation): Historique {
   if (modele === h.present.modele) return h;
-  if (remplaceDernier && h.passe.length > 0) return { passe: h.passe, present: { modele, operation }, futur: [] };
+  const present: Pas = { modele, operation, ...(operationRejouable !== undefined ? { operationRejouable } : {}) };
+  if (remplaceDernier && h.passe.length > 0) return { passe: h.passe, present, futur: [] };
   const passe = [...h.passe, h.present];
-  return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present: { modele, operation }, futur: [] };
+  return { passe: passe.length > PAS_MAX ? passe.slice(passe.length - PAS_MAX) : passe, present, futur: [] };
 }
 
 export const peutAnnuler = (h: Historique): boolean => h.passe.length > 0;

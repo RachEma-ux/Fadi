@@ -25,7 +25,7 @@ const nomValide = (x: unknown): x is string => typeof x === "string" && x.trim()
  * la même source, proposée, jamais substituée), retirée (motif, si le retrait est visible de l'espace) ou inconnue — une
  * version privée d'un autre espace reçoit la même réponse qu'une version absente.
  */
-export async function etatsDeVersions(espaceId: string, ids: readonly string[]) {
+export async function etatsDeVersions(espaceId: string, ids: readonly string[], ex?: Executeur) {
   const etats = new Map<string, { etat: "publiee"; versionPlusRecente: string | null } | { etat: "retiree"; motifRetrait: string } | { etat: "inconnue" }>();
   if (!ids.length) return etats;
   const lignes = await requete(
@@ -34,7 +34,7 @@ export async function etatsDeVersions(espaceId: string, ids: readonly string[]) 
             (SELECT v2.id FROM geodata_versions v2 WHERE v2.source_id = v.source_id AND v2.id <> v.id AND ${VERSION_CONSULTABLE("v2", "$1")}
               AND v2.publiee_le > coalesce(v.publiee_le, v.preparee_le) ORDER BY v2.publiee_le DESC LIMIT 1) AS plus_recente
        FROM geodata_versions v WHERE v.id = ANY($2)`,
-    [espaceId, [...ids]],
+    [espaceId, [...ids]], ex,
   );
   const parId = new Map(lignes.map((l) => [l["id"] as string, l]));
   for (const id of ids) {

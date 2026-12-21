@@ -1,5 +1,11 @@
 # État — Studio
 
+## Checkpoint 2026-12-20 (heure suisse 23:05) — A15.2 : REVUE-G1-03 régénérée pour `studio_emprises`
+
+PR #850 (voie A), branche `claude/project-thread-jhk8tw-a15`.
+
+- A15.2 renomme le témoin `GET /agents/journal` de `routes/studio-agents.test.ts` ; `REVUE-G1-03.md` est régénérée (`STUDIO_REVUE_G1_ECRIRE=1`, revue-g1 6/6). Aucun changement de produit Studio hors outil d'agent en lecture seule.
+
 ## Checkpoint 2026-12-20 (heure suisse 20:30) — LOD-Q11-R3 : unicité des GlobalId des nouveaux prismes, 38 baies conservées
 
 PR « Q11-R3 sur main b1b12264 », branche `claude/project-thread-jhk8tw-q11r3`, base `main` b1b12264.
@@ -29,6 +35,20 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - `REVUE-G1-03.md` régénéré (nouveaux exports BCF).
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+Le Portfolio se trouve dans la vue d’ensemble du Parcours après les Documents de base. La réception distingue la qualification K4 et K5. L’historique garde le numéro de version demandé et relit les preuves et les droits de chaque source. Une famille sans autorité reste non évaluée avec son motif. Une source retirée ne fournit plus ses conclusions ni son adresse.
+
+L’autorité de production est nulle. L’activation nécessite un registre métier qualifié et la décision de rattachement. La migration Portfolio porte le numéro 0069, attribué à l’intégration. La validation sur base dépend de DB-3 en CI. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881391997)
+
+La recette locale `parcours-portfolio.mjs` passe ses sept scénarios Chromium avec des services synthétiques, en FR à 1 280 et 390 px et en EN à 390 px. Elle contrôle notamment le conflit et le retrait du droit d’édition. Les recettes Studio 05 et Terrain passent sur le même bundle.
+
+## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
+
+La carte 06 ouvre une session économique autonome. Le formulaire réutilise le scénario VAN/TRI de Dot avec la correction des zéros terminaux. Dans la page d’un projet autorisé, le volet S03 relit les sources natives de celui-ci et compare les hypothèses à la demande. Le lien S01 ouvre Studio 05. Le retour garde les saisies du même compte et du même dossier en mémoire et replace le focus sur le volet économique.
+
+Le site reste non évalué en l’absence de limite d’emprise qualifiée. Les rubriques démographiques et de marché attendent leurs façades autorisées. Le raccord de données de S01 attend un contrat de reprise de révision. [Mission et traçabilité](../../../analyses/missions/voie-d-lot-3-mission.md) · [Plan visé](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880254496) · [Maquette visée](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880430991)
 
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 

@@ -182,7 +182,7 @@ await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (25 lignes, Alt+B « Site de projet », Alt+W « Colorgram » et Alt+F « Champs et récits » compris), Échap la ferme", lignesAide === 25 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (26 lignes, Alt+B « Site de projet », Alt+W « Colorgram », Alt+F « Champs et récits » et Alt+N « Exporter le diagramme » compris), Échap la ferme", lignesAide === 26 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 // SU-6c : « Champs et récits » (Alt+F, bouton de la mini-barre) ; la base de recette ne porte aucun champ chargé : le
 // volet le dit, sans rien inventer, et la carte ne reçoit aucune couche de champ.
 await page.keyboard.press("Alt+f");

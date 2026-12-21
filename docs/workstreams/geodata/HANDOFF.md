@@ -1,10 +1,11 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
 
+- SRC-4e (20.12.2026) : contrat surfacique du mode 3D de Source en blocage qualifié, voir `source-v4/SRC-4E-BLOCAGE.md`.
 - Chantier : geodata. Délégation totale (ADR-GEODATA-02).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/299.
 - Code fusionné dans `main` par la PR #301 (`1d92920`) ; aucune branche de réalisation ouverte.
@@ -14,6 +15,20 @@ Mis à jour : 2026-12-06 (UTC).
 GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (`apps/api/src/db/init.sql`), API `apps/api/src/routes/geodata/`, page `apps/web/src/modules/geodata/`, CLI `geodata:import-reference` et `geodata:role`, recette `apps/web/e2e/geodata.mjs` (CI, tranche `complements`). Preuves dans `STATUS.md` et `VERIFICATION.md`.
 
 ## Dernier checkpoint
+
+- **Mission Design Source V4.2, SRC-6b (20 décembre 2026)** : cahier [`source-v4/ESSAIS.md`](source-v4/ESSAIS.md)
+  relu sur `465f026c`, sans base ni banc. Seuls Carte et Tableau sont exerçables ; Diagramme, Série temporelle, Profil
+  et 3D sont désactivés avec un motif fixe que le cahier recopie. Le scénario 10.2 attend `indisponible` pour le point
+  HCP sur une édition publiée après SRC-6c. Garde `scripts/validation/src-6b-essais.test.mjs` dans `test:scripts` :
+  quatre scénarios, rubriques obligatoires, verdicts en liste fermée, « non joué » sans preuve datée, liens existants,
+  motifs et mappage HCP alignés sur le code. Backlog SRC-6b.2 à .5 toujours bloqué (banc autorisé, porte Q). Prochaine
+  action : désigner et autoriser le banc, puis jouer les scénarios.
+
+- **G25 (20 décembre 2026)** : branche locale `claude/project-thread-g25` sur `465f026c`, livrée en patch. Enveloppe de
+  site G25 renommée `geodata.enveloppe-site/1` (`contrats.ts`) ; `geodata.reference-site/2` reste à Studio 05
+  (`reference-etude.ts`, constante `FORMAT_REFERENCE_SITE_ETUDE`) ; `FORMAT_PLAN_ZONE` centralisé. Garde
+  `packages/geodata-model/src/formats-contrats.test.ts`. Prochaine action : aligner K1 (fiche `K1-CLOTURE.md`, branche de
+  regroupement) à l'intégration ; producteur serveur de l'enveloppe hors lot. [Fiche](G25-CONTRAT-SITE.md)
 
 - **Mission Design Source V4.2, SRC-5b (20 décembre 2026)** : raccord du socle PR-S5. Routes `GET/PUT
   /geodata/api/source/retenues` montées (révision attendue, 409 si périmée, 422 pour une nouvelle référence non
@@ -46,6 +61,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
   L8-A/L8-B. `/version` en préproduction retourne HTTP 401. La maquette jointe a l’empreinte validée.
   Le [relevé des dix planches](../../geodata/RECETTE-SOURCE-790.md) indique les écarts constatés et la portée des preuves locales.
 
+- V01 (20 décembre 2026) : matrice de clôture `V01-MATRICE-CLOTURE.tsv` et note `V01-CLOTURE.md` sur `cc22d74c`.
+  5 exigences recettées, 135 blocages qualifiés, parité ArchiMap non évaluée. Prochaine action : rejouer V01 après
+  G11, G14, G18, G21, G22, les recettes Chromium et sur base de la tête intégrée, et l'inventaire ArchiMap légitime.
 - Lots G00+G01 (audit de périmètre, matrice de conformité), G05+G07 (couches filtrées par rangement, saisie de repère
   sans conversion inventée, tampon ponctuel indicatif) et G09 (topographie 2D : version publiée, unité verticale, preuve
   de couverture, contrôle du profil) livrés par Dot (#692, 6 décembre 2026), intégrés sur
@@ -351,6 +369,7 @@ Reprise après les deux échecs navigateur de 57e0954ff. Vérifier le retour de 
 La décision du maître d’ouvrage valide la matrice métier de référence du plan. La chaîne `geodata:import-reference -- --registre-sources` installe la génération validée, la réimportation est idempotente. La projection métier est disponible dans Données → Domaine et famille → Classement des domaines. La consultation des références documentaires conserve les décisions SU-5.
 
 Vérifier les contrôles du SHA courant de la PR et le rapport lié dans STATUS. Après intégration par le circuit Fadi, vérifier /version avec une session autorisée, puis L8-A et L8-B en préproduction avec des jeux réels. Le test navigateur local L8-B utilise deux diagnostics synthétiques.
+
 ## Design Source · Reprise SRC-6ab (7 décembre 2026, UTC)
 
 - Reprendre la branche `codex/src-6ab-qualification-essais` et relire [le backlog](../../../analyses/missions/SRC-6ab-backlog.md) et [l'instruction dans #692](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475881177). La revue croisée Codex A porte sur la tête publiée `34ce8caa`. Son P2 est documenté dans le dossier de qualification et le scénario 10.2.

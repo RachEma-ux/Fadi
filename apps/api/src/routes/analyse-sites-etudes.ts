@@ -10,7 +10,7 @@ import {
   type RevisionEtude,
   type SelectionContexteStudio05,
 } from "@parcours/domain-model";
-import { lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
+import { FORMAT_REFERENCE_SITE_ETUDE, lireDroits, lireReferenceSiteCompatible, verifierUsage, type Usage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 import { resoudreContexteStudio05 } from "../lib/studio05-contexte.js";
@@ -106,7 +106,7 @@ function couplesReferenceSite(configuration: ConfigurationStudio05): RevisionEtu
     const reference = lireReferenceSiteCompatible(brut);
     const lecture = reference.format === "geodata.reference-site/1" ? reference : reference.lecture;
     const couples = lecture.lectures.map(lue => ({ id: lue.versionId, revision: lue.empreinteVersion }));
-    if (reference.format === "geodata.reference-site/2") {
+    if (reference.format === FORMAT_REFERENCE_SITE_ETUDE) {
       couples.push(...reference.perimetres.map(perimetre => RevisionEtudeSchema.parse(perimetre.source)));
     }
     return couples;

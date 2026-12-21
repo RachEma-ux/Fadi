@@ -542,6 +542,19 @@ export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], 
   return { aire, nombre };
 }
 
+/** Quantités géométriques d'un objet sans reprendre celles de ses enfants classés séparément. */
+export function quantitesGeometrieClassee(m: Modele, c: Contexte, W: Matrice4, enfants = false) {
+  const a = vide();
+  if (enfants) mesurerContexte(m, c, W, a, 0);
+  else {
+    for (const id of Object.keys(c.aretes)) ajouterArete(a, c, id, W);
+    for (const f of Object.values(c.faces)) ajouterFace(a, c, f, W);
+    a.volume = a.nombreFaces && facesFermees(c) ? volumeFaces(c, W) : null;
+  }
+  return { longueur: Object.keys(c.aretes).length ? a.aretes : null, surface: a.nombreFaces ? a.faces : null,
+    volume: a.nombreFaces ? a.volume : null };
+}
+
 /** C2 D7 : mêmes mètres du monde que le menu Aire, regroupés en un seul parcours par balise effectivement demandée. */
 export function surfacesMetreesParBalise(m: Modele, balises: ReadonlySet<Id>): ReadonlyMap<Id, number> | null {
   if (balises.size > 48) return null;

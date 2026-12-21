@@ -5,15 +5,16 @@
  * variante n'est lu, créé ou nommé (pas de projet fictif). Pur : ni React ni DOM.
  */
 import { DOMAINES_STUDIO, type DomaineStudio } from "../domaines/definitions";
-import { cheminOutilConsoleStudio, cheminSandboxStudio } from "../routes-studio";
+import { CHEMIN_ANALYSE_ECONOMIQUE_STUDIO, cheminOutilConsoleStudio, cheminSandboxStudio } from "../routes-studio";
+import { MESSAGES_ANALYSES } from "../etudes/messages";
 
 import { adresseAnalyse } from "../analyse-sites/navigation";
 
-export type IdCarteConsole = "analyse-sites" | "sandbox" | DomaineStudio;
+export type IdCarteConsole = "analyse-sites" | "analyse-economique" | "sandbox" | DomaineStudio;
 
 export interface CarteConsole {
   readonly id: IdCarteConsole;
-  /** « 00 » à « 04 ». */
+  /** Numéro affiché dans la Console. */
   readonly numero: string;
   readonly libelleFR: string;
   /** Une ligne sous le nom : la responsabilité du domaine (REF-01 §02), ou ce que contient la Sandbox. */
@@ -32,4 +33,5 @@ export const CARTES_CONSOLE: readonly CarteConsole[] = Object.freeze([
     id: d.id, numero: d.numero, libelleFR: d.libelleFR, descriptionFR: d.responsabiliteFR, chemin: cheminOutilConsoleStudio(d.id),
   })),
   { id: "analyse-sites", numero: "05", libelleFR: "Analyse de sites de projets", descriptionFR: "Cadrer une étude, examiner ses sources et préparer un dossier.", chemin: adresseAnalyse() },
+  { id: "analyse-economique", numero: "06", libelleFR: MESSAGES_ANALYSES.titreEconomique, descriptionFR: MESSAGES_ANALYSES.descriptionEconomique, chemin: CHEMIN_ANALYSE_ECONOMIQUE_STUDIO },
 ]);

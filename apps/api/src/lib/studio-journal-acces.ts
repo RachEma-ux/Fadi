@@ -21,6 +21,7 @@ import { lt } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { studioAccessEvents, studioAccessPurges } from "../db/schema.js";
 import { newId } from "./ids.js";
+import { suivreEcritureDifferee } from "./ecritures-differees.js";
 
 export const STUDIO_ACCES_CONSERVATION_MOIS_DEFAUT = 12;
 export const STUDIO_ACCES_CONSERVATION_MOIS_MAX = 120;
@@ -106,7 +107,7 @@ export function journalAccesStudio(puits?: PuitsJournalAcces, log: (ligne: strin
       const motif = kind === "export" ? "export" : ({ 401: "session", 403: "droit", 404: "non-divulgue", 423: "verrou" } as Record<number, string>)[res.statusCode] ?? null;
       const evenement: EvenementAccesStudio = { actorId: req.user?.id ?? null, projectId: decodeURIComponent(projectId), method: req.method, route, status: res.statusCode, kind, motif };
       try {
-        cible(evenement).catch((err: unknown) => log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: (err as Error).message })));
+        suivreEcritureDifferee(cible(evenement).catch((err: unknown) => log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: (err as Error).message }))));
       } catch (err) { log(JSON.stringify({ level: "error", message: "studio_access_journal", detail: (err as Error).message })); }
     });
     next();

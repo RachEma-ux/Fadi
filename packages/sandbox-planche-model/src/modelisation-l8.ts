@@ -18,6 +18,7 @@
  * Aucune valeur n'est fournie par Fadi : épaisseurs, hauteurs, altitudes, écarts et noms viennent de la saisie.
  */
 import { annotationsDe } from "./annotations.js";
+import { contexteDuChemin } from "./cotes.js";
 import { boiteDefinition } from "./composants-dynamiques.js";
 import {
   type Contexte,
@@ -543,33 +544,64 @@ export function boiteMonde(m: Modele, occurrence: Id): Boite | null {
   const o = m.racine.occurrences[occurrence];
   if (!o) return null;
   const b = boiteDefinition(m, o.definition);
-  if (!b) return null;
+  return b ? transformerBoite(b, o.transformation) : null;
+}
+
+function transformerBoite(b: Boite, M: Matrice4): Boite {
   let min = v3(Infinity, Infinity, Infinity);
   let max = v3(-Infinity, -Infinity, -Infinity);
   for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-    const p = appliquer(o.transformation, v3(x, y, z));
+    const p = appliquer(M, v3(x, y, z));
     min = v3(Math.min(min.x, p.x), Math.min(min.y, p.y), Math.min(min.z, p.z));
     max = v3(Math.max(max.x, p.x), Math.max(max.y, p.y), Math.max(max.z, p.z));
   }
   return { min, max };
 }
 
-/** Objets visibles de la racine entièrement compris dans la boîte (bornes absentes = sans limite sur cet axe). */
-export function objetsDansBoite(m: Modele, boite: { readonly min: Partial<Vec3>; readonly max: Partial<Vec3> }): Id[] {
-  const dedans = (v: number, lo: number | undefined, hi: number | undefined, a: number, b: number): boolean => (lo === undefined || a >= lo - TOL) && (hi === undefined || b <= hi + TOL) && Number.isFinite(v);
-  return Object.values(m.racine.occurrences)
-    .filter((o) => !o.masquee)
-    .filter((o) => {
-      const b = boiteMonde(m, o.id);
-      return !!b && dedans(1, boite.min.x, boite.max.x, b.min.x, b.max.x) && dedans(1, boite.min.y, boite.max.y, b.min.y, b.max.y) && dedans(1, boite.min.z, boite.max.z, b.min.z, b.max.z);
-    })
-    .map((o) => o.id);
+/** F05.6 : la sélection de la Planche peut inclure la géométrie libre ; les appels SDK historiques n’en changent pas. */
+export interface OptionsSelectionSpatiale {
+  readonly chemin?: readonly Id[];
+  readonly geometrieLibre?: boolean;
+}
+type LimitesBoite = { readonly min: Partial<Vec3>; readonly max: Partial<Vec3> };
+const AXES_BOITE = ["x","y","z"] as const;
+function compris(b: Boite, o: LimitesBoite): boolean {
+  return AXES_BOITE.every(k => Number.isFinite(b.min[k]) && Number.isFinite(b.max[k]) &&
+    (o.min[k] === undefined || b.min[k] >= o.min[k]! - TOL) &&
+    (o.max[k] === undefined || b.max[k] <= o.max[k]! + TOL));
+}
+/** Contenu direct du contexte ouvert, en monde ; aucune sélection dans les descendants fermés. */
+export function objetsDansBoite(m: Modele, boite: LimitesBoite, options: OptionsSelectionSpatiale = {}): Id[] {
+  const ctx = contexteDuChemin(m, options.chemin);
+  if (!ctx || AXES_BOITE.some(k => (boite.min[k] !== undefined && !Number.isFinite(boite.min[k])) ||
+      (boite.max[k] !== undefined && !Number.isFinite(boite.max[k])) ||
+      (boite.min[k] !== undefined && boite.max[k] !== undefined && boite.min[k]! > boite.max[k]!))) return [];
+  const { contexte: c, M } = ctx;
+  const monde = (p: Vec3): Vec3 => M ? appliquer(M,p) : p;
+  const visible = (e: { readonly masquee?: boolean; readonly balise?: Id }) => !e.masquee
+    && (!options.geometrieLibre || !e.balise || m.annotations?.balises?.[e.balise]?.visible !== false);
+  const r: Id[] = [];
+  for (const o of Object.values(c.occurrences)) {
+    if (!visible(o)) continue;
+    const b = boiteDefinition(m, o.definition);
+    if (b && compris(transformerBoite(b, M ? composer(M, o.transformation) : o.transformation), boite)) r.push(o.id);
+  }
+  if (!options.geometrieLibre) return r;
+  const dedans = (ids: readonly Id[]) => ids.length > 0 && ids.every(id => {
+    const s = c.sommets[id];
+    if (!s) return false;
+    const p = monde(s.position);
+    return compris({min:p,max:p},boite);
+  });
+  for (const f of Object.values(c.faces)) if (visible(f) && dedans([...f.exterieur,...f.trous.flat()])) r.push(f.id);
+  for (const a of Object.values(c.aretes)) if (visible(a) && dedans([a.a,a.b])) r.push(a.id);
+  return r;
 }
 
-/** Objets compris entre deux altitudes (n° 100). */
-export function objetsEntreAltitudes(m: Modele, zmin: number, zmax: number): Id[] {
+/** Strictement la même sélection spatiale, sans borne X/Y. */
+export function objetsEntreAltitudes(m: Modele, zmin: number, zmax: number, options: OptionsSelectionSpatiale = {}): Id[] {
   if (!Number.isFinite(zmin) || !Number.isFinite(zmax) || zmax < zmin) throw new ErreurL8("altitudes-invalides");
-  return objetsDansBoite(m, { min: { z: zmin }, max: { z: zmax } });
+  return objetsDansBoite(m, { min: { z: zmin }, max: { z: zmax } }, options);
 }
 
 /** Deux altitudes saisies (« 3,00 et 6,00 », « 3 ; 6 », « 3 à 6 ») ; `null` si illisible. */
