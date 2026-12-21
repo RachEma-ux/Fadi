@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
-  CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
+  schemaFeuillePlan, resoudrePlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   lireDroits, validerComposition, verifierUsage, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
+import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
+import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
+import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
 import { newId } from "../../lib/ids.js";
 
 export const diagrammesRouter = Router();
@@ -17,6 +20,7 @@ const traces = z.array(z.strictObject({
 const entree = z.strictObject({
   nom: z.string().trim().min(1).max(120), zoneId: identifiant, revisionZone: revision,
   carte: z.unknown(), mode: z.enum(CADRES_DIAGRAMME), traces,
+  feuille: schemaFeuillePlan.optional(),
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
@@ -29,7 +33,7 @@ function exiger(v: unknown): asserts v { if (!v) throw new Refus(); }
 // Toute source y compris masquée est vérifiée dans la transaction. Pas de droits dans la requête.
 async function preuves(db: Executeur, espace: string, carte: Composition) {
   const { rows } = await db.query(`SELECT c.id,c.version_id,c.proprietes_exposees,c.type_geometrie,
-    v.droits,v.crs_source,v.empreinte,v.attribution,v.licence,
+    v.qualification,v.droits,v.crs_source,v.empreinte,v.attribution,v.licence,
     ARRAY(SELECT i.id FROM geodata_indicateurs i WHERE i.couche_id=c.id) AS indicateurs
     FROM geodata_couches c JOIN geodata_versions v ON c.version_id=v.id
     JOIN geodata_sources s ON s.id=v.source_id
@@ -51,9 +55,34 @@ async function preuves(db: Executeur, espace: string, carte: Composition) {
       spatial: { crsSource: crs, unite: crs === "EPSG:3857" ? "m" : "deg",
         vertical: { etat: "sans objet" }, repereLocal: { etat: "sans objet" } },
     };
-    return { coucheId: k.coucheId, versionId: k.versionId, source, droits,
+    return { coucheId: k.coucheId, versionId: k.versionId, source, droits, qualification:r.qualification,
       licence: r.licence as string, attribution: r.attribution as string };
   });
+}
+
+// Un seul couple version/intervalle par choix. La couverture seule ne prouve pas
+// la présence de courbes et une couverture déclarée distante ne suffit pas.
+async function terrains(db: Executeur, p: Portee, zoneId: string) {
+  if (!terrainActive() || !StockageTerrain.depuisEnvironnement()) return [];
+  const { rows } = await db.query(`SELECT v.id FROM geodata_terrain_versions v
+    WHERE v.etat='publie' AND EXISTS (
+      SELECT 1 FROM geodata_terrain_couvertures t JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
+      WHERE t.terrain_version_id=v.id AND NOT z.geometrie_reparee AND ST_Covers(t.geom,z.geom))
+    ORDER BY v.id FOR SHARE OF v`, [zoneId,p.espaceId]);
+  const jeux = [];
+  for (const s of await sourcesPubliees(db)) {
+    if (!rows.some(r=>r.id===s.id) || !s.altitude || s.distant || s.qualite.etat!=="conforme" ||
+        s.referenceVerticale.statut!=="declaree" || !s.referenceVerticale.libelle.trim() ||
+        !Number.isFinite(s.pas) || s.pas<=0 || !s.attribution.trim() || !s.licence.nom.trim() ||
+        s.droits.tuiles!=="autorise" || s.droits.stockage!=="autorise") continue;
+    const minimum = await equidistanceExigeeVersion(db as import("pg").PoolClient,s.id);
+    const intervals = await db.query(`SELECT DISTINCT c.equidistance FROM geodata_terrain_courbes c
+      JOIN geodata_zones z ON z.id=$1 AND z.espace_id=$2
+      WHERE c.terrain_version_id=$3 AND c.equidistance BETWEEN $4 AND 10000
+      AND ST_Intersects(c.geom,z.geom) ORDER BY 1`,[zoneId,p.espaceId,s.id,minimum]);
+    for (const r of intervals.rows) jeux.push({...metadonnees(s),equidistance:r.equidistance as number});
+  }
+  return jeux;
 }
 
 const colonnes = 'id,revision,nom,etat,zone_id AS "zoneId",cree_le AS "creeLe"';
@@ -61,11 +90,25 @@ async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   const { rows: [r] } = await db.query(`SELECT ${colonnes},definition,traces FROM geodata_diagrammes
     WHERE espace_id=$1 AND auteur_id=$2 AND id=$3 AND ($4::int IS NULL OR revision=$4)
     ORDER BY revision DESC LIMIT 1`, [p.espaceId,p.auteur,id,numero ?? null]);
-  exiger(r && traces.safeParse(r.traces).success);
+  exiger(r && Array.isArray(r.traces) && [2,3].includes(r.traces.length));
+  const vecteurs = traces.safeParse(r.traces.slice(0,2));
+  exiger(vecteurs.success);
+  const page = schemaFeuillePlan.optional().safeParse(r.traces[2]);
+  exiger(page.success);
+  const feuille = page.data;
   const def = lireDefinitionDiagramme(r.definition);
   exiger(def && def.id === id && def.revision === r.revision && def.demande.zone.zoneId === r.zoneId);
   const zone = await zoneCourante(db,p,r.zoneId);
   const couches = await preuves(db,p.espaceId,def.presentation.carte);
+  exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
+  if (feuille) {
+    const t = feuille.terrain;
+    if (t) exiger((await terrains(db,p,r.zoneId)).some(x=>x.versionId===t.versionId && x.equidistance===t.equidistance));
+    const {rows:[z]}=await db.query("SELECT geometrie_reparee FROM geodata_zones WHERE id=$1 AND espace_id=$2",[r.zoneId,p.espaceId]);
+    const visibles=couches.filter((_,i)=>def.presentation.carte.couches[i]?.visible)
+      .map(c=>({qualification:c.qualification,empreinte:c.source.empreinte,crs:c.source.spatial.crsSource}));
+    exiger(resoudrePlan(feuille.gabarit,z?.geometrie_reparee===false,visibles,!!t));
+  }
   const portee = { espaceId:p.espaceId, cloisonId:p.auteur };
   const lu = rouvrirDiagramme(def, {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
@@ -75,7 +118,7 @@ async function charger(db: Executeur, p: Portee, id: string, numero?: number) {
   });
   exiger(lu.etat === "disponible");
   return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
-    carte:def.presentation.carte, traces:r.traces, mode:def.presentation.masque, creeLe:r.creeLe };
+    carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
 }
 
 async function zoneCourante(db: Executeur, p: Portee, zoneId: string) {
@@ -97,7 +140,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   const id = s.precedent?.id ?? newId("gdd");
   const numero = (s.precedent?.revision ?? 0) + 1;
   const definition = lireDefinitionDiagramme({
-    format: FORMAT_DIAGRAMME, id, revision:numero, gabarit:{ id:"libre", version:"1" },
+    format: FORMAT_DIAGRAMME, id, revision:numero, gabarit:{ id:s.feuille?.gabarit??"libre", version:"1" },
     demande:{ format:"geospatial-diagram-reference/1", zone, composition:{ carteId:id,revision:numero },
       methode:{id:"plan-2d",version:"1"} },
     sources:couches.map(c=>c.source), decoupage:{mode:"aucun"}, disponibilite:{etat:"disponible"},
@@ -107,7 +150,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   const ins = await db.query(`INSERT INTO geodata_diagrammes
     (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb) ON CONFLICT DO NOTHING`,
-    [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),JSON.stringify(s.traces)]);
+    [p.espaceId,p.auteur,id,numero,s.zoneId,s.nom,publier?"publie":"brouillon",JSON.stringify(definition),JSON.stringify(s.feuille?[...s.traces,s.feuille]:s.traces)]);
   if (!ins.rowCount) throw new Refus((await charger(db,p,id)).revision);
   return charger(db,p,id,numero);
 }
@@ -133,6 +176,11 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
     FROM geodata_diagrammes WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 ORDER BY cree_le DESC,revision DESC`,
     [p.espaceId,p.auteur,zoneId]);
   return { revisions:rows };
+}));
+diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,p)=>{
+  const zone = await zoneCourante(db,p,identifiant.parse(req.query.zoneId));
+  exiger(zone.revision===revision.parse(Number(req.query.revisionZone)));
+  return { jeux:await terrains(db,p,zone.zoneId) };
 }));
 diagrammesRouter.get("/diagrammes/:id/:numero",(req,res)=>traiter(req,res,(db,p)=>
   charger(db,p,identifiant.parse(req.params.id),revision.parse(Number(req.params.numero)))));
