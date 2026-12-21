@@ -869,6 +869,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/geodata-gde-sans-webgl.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L08 — repères 2D, légende et preuves des valeurs, FR/EN à 1 280 et 390 px (apps/web/e2e/gde-annotations.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/gde-annotations.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData GDE-b — gabarits de plan et mise en page, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-gde-gabarits.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
