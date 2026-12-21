@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
+  schemaAnnotationPlan, schemaPreuveRepere, type AnnotationPlan, type PreuveRepere,
   schemaFeuillePlan, composerPlan, diagrammeZone, motifsPlan, type MotifGabaritPlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
   lireDroits, validerComposition, verifierUsage, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
@@ -27,6 +28,7 @@ const entree = z.strictObject({
   nom: z.string().trim().min(1).max(120), zoneId: identifiant, revisionZone: revision,
   carte: z.unknown(), mode: z.enum(CADRES_DIAGRAMME), traces,
   feuille: schemaFeuillePlan.optional(), definition:z.unknown().optional(),
+  annotations:z.array(schemaAnnotationPlan).max(100).optional(),
   precedent: z.strictObject({ id: identifiant, revision }).optional(),
 });
 type Saisie = z.infer<typeof entree>;
@@ -190,6 +192,66 @@ async function relirePreuve(db:Executeur,p:Portee,d:DefinitionDiagramme,
   }
 }
 
+// Appel seulement après verrouillage de la zone et vérification des couches par preuves().
+// Les statuts ne sont jamais déduits du titre ni d'une unité. Le couple
+// indicateur/code identifie le résultat immuable dans la version publiée.
+async function catalogueReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition) {
+  const {rows:[zone]}=await db.query(`SELECT ST_X(pt) AS x,ST_Y(pt) AS y FROM
+    (SELECT ST_PointOnSurface(geom) AS pt FROM geodata_zones WHERE id=$1 AND espace_id=$2
+      AND NOT geometrie_reparee AND ST_YMax(geom)<85 AND ST_YMin(geom)>-85 AND ST_XMax(geom)-ST_XMin(geom)<180) z`,
+    [zoneId,p.espaceId]);
+  exiger(zone);
+  const options:{coucheId:string;versionId:string;preuve:PreuveRepere}[]=[];
+  const {rows}=await db.query(`SELECT c.id,c.version_id,s.titre,v.qualification,
+      v.espace_id IS NULL AS commune,v.controles->'annotations' AS declarations
+    FROM geodata_couches c JOIN geodata_versions v ON v.id=c.version_id
+    JOIN geodata_sources s ON s.id=v.source_id WHERE c.id=ANY($1::text[]) ORDER BY c.id`,
+    [carte.couches.map(k=>k.coucheId)]);
+  for (const c of rows) {
+    const k=carte.couches.find(x=>x.coucheId===c.id && x.versionId===c.version_id);
+    exiger(k);
+    if(c.qualification!=="qualifiee")continue;
+    const proposer=(valeur:unknown)=>{
+      const lu=schemaPreuveRepere.safeParse(valeur);
+      if(lu.success)options.push({coucheId:k.coucheId,versionId:k.versionId,preuve:lu.data});
+    };
+    proposer({statut:"illustratif",source:c.titre});
+    if(!c.commune||!c.declarations||k.filtre)continue;
+    const candidats=await db.query(`SELECT i.id,i.titre,i.unite,i.methode,i.nature,v.code,v.valeur,
+      ST_X(o.geom) AS x,ST_Y(o.geom) AS y
+      FROM geodata_indicateurs i JOIN geodata_valeurs v ON v.indicateur_id=i.id
+      JOIN geodata_objets o ON o.couche_id=i.couche_id AND o.code=v.code
+      JOIN geodata_zones z ON z.id=$2 AND z.espace_id=$3
+      WHERE i.couche_id=$1 AND v.valeur IS NOT NULL AND v.motif_absence IS NULL
+        AND NOT o.geometrie_reparee AND GeometryType(o.geom)='POINT' AND ST_Covers(z.geom,o.geom)
+        AND i.id=ANY($4::text[])
+      ORDER BY i.id,v.code LIMIT 100`,[k.coucheId,zoneId,p.espaceId,Object.keys(c.declarations)]);
+    for(const r of candidats.rows){
+      const attestation=c.declarations[r.id];
+      if(!attestation || attestation.statut==="illustratif" ||
+        (r.nature==="calcule")!==(attestation.statut==="calcule"))continue;
+      proposer({statut:attestation.statut,versionMethode:attestation.versionMethode,
+        indicateurId:r.id,code:r.code,titre:r.titre,unite:r.unite,valeur:r.valeur,
+        source:c.titre,methode:r.methode,position:[r.x,r.y]});
+    }
+  }
+  return {ancre:[zone.x,zone.y],options};
+}
+
+async function verifierReperes(db:Executeur,p:Portee,zoneId:string,carte:Composition,annotations:AnnotationPlan[]){
+  if(!annotations.length)return;
+  const {options}=await catalogueReperes(db,p,zoneId,carte);
+  const {rows:[r]}=await db.query(`SELECT bool_and(ST_Covers(z.geom,ST_SetSRID(ST_MakePoint(x,y),4326))) AS ok
+    FROM geodata_zones z CROSS JOIN unnest($3::float8[],$4::float8[]) AS a(x,y)
+    WHERE z.id=$1 AND z.espace_id=$2`,[zoneId,p.espaceId,annotations.map(a=>a.position[0]),annotations.map(a=>a.position[1])]);
+  exiger(r?.ok);
+  for (const a of annotations) {
+    const {preuve,versionId}=a.repere;
+    exiger(carte.couches.some(k=>k.coucheId===a.coucheId&&k.versionId===versionId));
+    if(preuve)exiger(options.some(o=>o.coucheId===a.coucheId&&o.versionId===versionId&&canonique(o.preuve)===canonique(preuve)));
+  }
+}
+
 // Pour corriger une feuille, contrôler la portée et les droits du précédent.
 // Son ancien rendu peut être indisponible. Seul le nouveau contenu sera rendu.
 async function precedent(db:Executeur,p:Portee,id:string){
@@ -222,6 +284,9 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
   exiger(def.gabarit.id===(feuille?.gabarit??"libre") && def.gabarit.version==="1");
   await verifierFeuille(db,p,zone,def.presentation.carte,couches,feuille);
   const preuve=await relirePreuve(db,p,def,couches,zone);
+  const annotations=def.presentation.annotations.filter((a):a is AnnotationPlan=>"repere" in a);
+  exiger(annotations.length===def.presentation.annotations.length);
+  await verifierReperes(db,p,r.zoneId,def.presentation.carte,annotations);
   const portee = { espaceId:p.espaceId, cloisonId:p.auteur };
   const lu = rouvrirDiagramme(def, {
     portee, usage:"consultation", verdict:{ portee, usage:"consultation", diagrammeId:id,
@@ -236,7 +301,7 @@ export async function charger(db: Executeur, p: Portee, id: string, numero?: num
   }
   exiger(lu.etat === "disponible");
   return { id, revision:def.revision, etat:r.etat, nom:r.nom, zoneId:r.zoneId, revisionZone:zone.revision,
-    ...(def.resultats.length?{definition:def}:{}),carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
+    ...(def.resultats.length?{definition:def}:{}),...(annotations.length?{annotations}:{}),carte:def.presentation.carte, traces:vecteurs.data, ...(feuille?{feuille}:{}), mode:def.presentation.masque, creeLe:r.creeLe };
 }
 
 // La zone a été modifiée depuis la saisie : l'interface doit relire la zone avant d'enregistrer.
@@ -262,6 +327,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
   const carte = validation.composition;
   const couches = await preuves(db,p.espaceId,carte);
   await verifierFeuille(db,p,zone,carte,couches,s.feuille);
+  await verifierReperes(db,p,s.zoneId,carte,s.annotations??[]);
   const id = s.precedent?.id ?? newId("gdd");
   const numero = (s.precedent?.revision ?? 0) + 1;
   const appliquee=lireDefinitionDiagramme(s.definition);
@@ -277,7 +343,7 @@ async function ajouter(db: Executeur,p: Portee,s: Saisie,publier=false) {
     resultats:[],
     ...(appliquee ? {demande:appliquee.demande,sources:appliquee.sources,
       decoupage:appliquee.decoupage,resultats:appliquee.resultats} : {}),
-    presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:[]},
+    presentation:{carte,legende:[],masque:s.mode,projection:"mercator",espacementM:0,annotations:s.annotations??[]},
   });
   if(appliquee && !definition)throw new PreuveInvalide("preuve_alteree");
   exiger(definition);
@@ -325,6 +391,14 @@ diagrammesRouter.get("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
     FROM geodata_diagrammes WHERE espace_id=$1 AND auteur_id=$2 AND zone_id=$3 ORDER BY cree_le DESC,revision DESC`,
     [p.espaceId,p.auteur,zoneId]);
   return { revisions:rows };
+}));
+diagrammesRouter.post("/diagrammes/reperes",(req,res)=>traiter(req,res,async(db,p)=>{
+  const s=entree.pick({zoneId:true,revisionZone:true,carte:true}).parse(req.body);
+  await zoneAttendue(db,p,s.zoneId,s.revisionZone);
+  const v=validerComposition(s.carte);
+  exiger(v.ok);
+  await preuves(db,p.espaceId,v.composition);
+  return catalogueReperes(db,p,s.zoneId,v.composition);
 }));
 diagrammesRouter.get("/diagrammes/terrains",(req,res)=>traiter(req,res,async(db,p)=>{
   const zone = await zoneAttendue(db,p,identifiant.parse(req.query.zoneId),revision.parse(Number(req.query.revisionZone)));
