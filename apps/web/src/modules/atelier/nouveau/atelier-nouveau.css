@@ -1387,15 +1387,20 @@
 }
 .docs-placer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: end;
 }
+/* À 390 px, la liste prend la largeur de son plus long libellé : elle se resserre et « Placer » passe à la ligne. */
 .docs-placer label {
   display: grid;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.82rem;
 }
 .docs-placer select {
   min-height: 34px;
+  max-width: 100%;
 }
 .docs-erreur {
   color: #a0351f;
