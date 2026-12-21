@@ -1,0 +1,171 @@
+import { useEffect, useRef, useState } from "react";
+import { canonique, deplacerRepere, statutsReperes, type AnnotationPlan, type PreuveRepere } from "@parcours/geodata-model";
+import { appeler } from "../client";
+import { basculerVisibilite } from "../composition-ops";
+import type { DiagrammeLu } from "../etat/diagramme";
+import type { Etat } from "../etat/revisions-diagramme";
+import { IconeTabler } from "./IconeTabler";
+
+type Option = { coucheId:string; versionId:string; preuve:PreuveRepere };
+type Catalogue = { options:Option[]; ancre:[number,number] };
+type Point = [number,number];
+
+export function useAnnotations(lu:DiagrammeLu|undefined,etat:Etat,actif:boolean,verrou:boolean,modifier:(e:Etat)=>void){
+  const [lecture,recevoir]=useState<{lu:DiagrammeLu;catalogue:Catalogue|null}>();
+  const [id,choisir]=useState<string>();
+  const selection=useRef<SVGGElement>(null);
+  const {carte,annotations=[]}=etat;
+  useEffect(()=>{
+    if(!actif||!lu)return;
+    let courant=true;
+    const body=JSON.stringify({carte,zoneId:lu.zone.id,revisionZone:lu.zone.revision});
+    void appeler<Catalogue>("/diagrammes/reperes",{method:"POST",body})
+      .then(catalogue=>{if(courant)recevoir({lu,catalogue});})
+      .catch(()=>{if(courant)recevoir({lu,catalogue:null});});
+    return ()=>{courant=false;};
+  },[lu,actif,carte]);
+  const catalogue=lu && lecture?.lu===lu?lecture.catalogue:undefined;
+  const visibles=carte.couches.flatMap(c=>c.visible?annotations.filter(a=>a.coucheId===c.coucheId):[]);
+  const cible=annotations.find(a=>a.id===id)??visibles[0];
+  const couche=carte.couches.find(k=>k.coucheId===cible?.coucheId)??carte.couches.find(k=>k.visible);
+  const note=couche?.visible?cible:undefined;
+  const options=catalogue?.options.filter(o=>lu?.couches.has(o.coucheId))??[];
+  const remplacer=(liste:AnnotationPlan[])=>{
+    if(verrou)return;
+    const suivant={...etat,annotations:liste} as Etat;
+    if(!liste.length)delete suivant.annotations;
+    modifier(suivant);
+  };
+  const changer=(a:AnnotationPlan)=>remplacer(annotations.map(v=>v.id===a.id?a:v));
+  function ajouter(){
+    if(!couche?.visible||!catalogue)return;
+    const texte=lu?.couches.get(couche.coucheId)?.titre;
+    if(!texte)return;
+    const id=crypto.randomUUID();
+    remplacer([...annotations,{id,coucheId:couche.coucheId,texte:texte.slice(0,240),position:catalogue.ancre,
+      repere:{format:"repere/1",crs:"OGC:CRS84",versionId:couche.versionId,couleur:"#994825",
+        trait:"continu",taille:23,epaisseur:2,angle:30,preuve:null}}]);
+    choisir(id);
+  }
+  function associer(o:Option|undefined){
+    if(!note)return;
+    const preuve=o?.preuve??null;
+    changer({...note,coucheId:o?.coucheId??note.coucheId,
+      ...(preuve && preuve.statut!=="illustratif"?{texte:preuve.titre,position:preuve.position}:{}),
+      repere:{...note.repere,versionId:o?.versionId??note.repere.versionId,preuve}});
+  }
+  return {note,selection,visibles,choisir,catalogue,options,associer,ajouter,changer,
+    plein:annotations.length>=100,lectureSeule:verrou||!actif,visible:couche?.visible,
+    supprimer:()=>{remplacer(annotations.filter(a=>a!==note));choisir(undefined);},
+    basculer:()=>{if(couche&&!verrou)modifier({...etat,carte:basculerVisibilite(carte,couche.coucheId)});},
+  };
+}
+type Outils = ReturnType<typeof useAnnotations>;
+
+function Statut({p}:{p:PreuveRepere|null}){
+  return p?<><span>{statutsReperes[p.statut]}</span>{p.statut!=="illustratif" && <span translate="no"> / {p.valeur} {p.unite}</span>}</>
+    :<><span>Indisponible</span> / <span>Non évaluée</span></>;
+}
+
+export function LegendeAnnotations({outils:o}:{outils:Outils}){
+  return <div className="gd-reperes">{o.visibles.slice().reverse().map(a=>
+    <button type="button" key={a.id} aria-pressed={o.note===a} onClick={()=>o.choisir(a.id)}>
+      <IconeTabler nom="map-pin"/><span><span translate="no">{a.texte}</span><br/><Statut p={a.repere.preuve}/></span>
+    </button>)}</div>;
+}
+
+export function PanneauAnnotations({outils:o}:{outils:Outils}){
+  const a=o.note,r=a?.repere,p=r?.preuve;
+  const style=(v:Partial<AnnotationPlan["repere"]>)=>{if(a) o.changer({...a,repere:{...a.repere,...v}});};
+  const numero=(cle:"epaisseur"|"taille"|"angle",min:number,max:number)=>
+    <input type="number" min={min} max={max} value={r?.[cle]} onChange={e=>{
+      if(e.target.validity.valid&&Number.isInteger(e.target.valueAsNumber))style({[cle]:e.target.valueAsNumber});
+    }}/>;
+  return <div className="gd-annotation">
+    <header><h3><IconeTabler nom="map-pin"/> Annotation</h3>
+    <button type="button" onClick={o.ajouter} disabled={!o.catalogue||!o.visible||o.plein}><IconeTabler nom="plus"/> Ajouter</button></header>
+    {o.catalogue===null?<p role="alert">Indisponible</p>:o.catalogue===undefined?<p>Vérification des sources</p>:null}
+    {a&&r?<div className="gd-repere-champs">
+      <label><IconeTabler nom="typography"/> Texte<input value={a.texte} maxLength={240} onChange={e=>
+        o.changer({...a,texte:e.target.value,repere:{...r,preuve:null}})}/></label>
+      <label><IconeTabler nom="file-check"/> Preuve du statut
+      <select value={p?o.options.findIndex(x=>x.coucheId===a.coucheId&&canonique(x.preuve)===canonique(p)):-1}
+        onChange={e=>o.associer(o.options[Number(e.target.value)])}>
+        <option value="-1">Sans preuve</option>
+        {o.options.map(({preuve:v,coucheId},i)=><option key={i} value={i}>{statutsReperes[v.statut]} / {v.source} / {coucheId}
+          {v.statut!=="illustratif"?" / "+v.titre+" / "+v.code:""}</option>)}
+      </select></label>
+      <div className="gd-justification" aria-live="polite"><strong><Statut p={p??null}/></strong>
+        {p?<p translate="no">{p.source} / {r.versionId}{p.statut!=="illustratif"?" / "+p.methode+" / "+p.versionMethode+" / "+p.indicateurId+" / "+p.code:""}</p>
+          :<p>Preuve absente. Aucun statut attribué.</p>}</div>
+      <h3><IconeTabler nom="palette"/> Style du repère</h3>
+      <div className="gd-repere-style">
+        <label><IconeTabler nom="palette"/> Couleur<input type="color" value={r.couleur} onChange={e=>style({couleur:e.target.value})}/></label>
+        <label><IconeTabler nom="line-dashed"/> Trait<select value={r.trait} onChange={e=>style({trait:e.target.value==="tirets"?"tirets":"continu"})}>
+          <option value="continu">Continu</option><option value="tirets">Tirets</option></select></label>
+        <label><IconeTabler nom="vector"/> Épaisseur (px){numero("epaisseur",1,6)}</label>
+        <label><IconeTabler nom="resize"/> Taille (px){numero("taille",12,32)}</label>
+      </div>
+      <label><IconeTabler nom="rotate-clockwise"/> Orientation graphique (degrés){numero("angle",0,359)}</label>
+      <div className="gd-diagramme-actions">
+        <button type="button" onClick={()=>o.selection.current?.focus()}><IconeTabler nom="arrows-move"/> Déplacer</button>
+        <button type="button" onClick={o.supprimer}><IconeTabler nom="trash"/> Supprimer</button>
+      </div>
+      <p>Glisser le repère ou utiliser les flèches du clavier. Le déplacement graphique ne mesure aucune distance.</p>
+    </div>:<p>Aucun repère visible.</p>}
+  </div>;
+}
+
+export function ReperesSVG({outils:o,lu}:{outils:Outils;lu:DiagrammeLu}){
+  const [glisse,placer]=useState<{id:string;position:Point}>();
+  const contour=useRef<SVGPathElement>(null);
+  const dedans=([x,y]:Point)=>contour.current?.isPointInFill(new DOMPoint(x,y));
+  return <>
+    <path ref={contour} d={lu.plan.chemins.join(" ")} fill="transparent" fillRule="evenodd" pointerEvents="none"/>
+    {o.visibles.map(a=>{
+      const actif=o.note===a;
+      const r=a.repere;
+      const depart=lu.plan.projeter(a.position);
+      const point=glisse?.id===a.id?glisse.position:depart;
+      const [x,y]=point;
+      const bx=Math.min(96,Math.max(26,x-50)),by=y>110?Math.max(52,y-48):Math.min(136,y+20);
+      const deplacer=(pt:Point)=>{
+        if(o.lectureSeule||!dedans(pt)||Math.hypot(pt[0]-depart[0],pt[1]-depart[1])<0.01)return;
+        o.changer(deplacerRepere(a,lu.plan.inverser(...pt)));
+      };
+      return <g key={a.id} data-gd-repere={a.id}>
+        {actif && <g pointerEvents="none">
+          <path d={`M${x} ${y}L${bx+49} ${by+14}`} stroke={r.couleur} strokeWidth={r.epaisseur}
+            vectorEffect="non-scaling-stroke" strokeDasharray={r.trait==="tirets"?"4 3":undefined}/>
+          <foreignObject x={bx} y={by} width="98" height="34">
+            <div className="gd-repere-texte"><strong translate="no">{a.texte}</strong><br/>
+              <Statut p={glisse?.id===a.id?null:r.preuve}/></div>
+          </foreignObject>
+        </g>}
+        <g ref={actif?o.selection:undefined} tabIndex={o.lectureSeule?-1:0} role="button" aria-label={a.texte}
+          style={{touchAction:"none",cursor:o.lectureSeule?"default":"move"}}
+          transform={`translate(${x} ${y})`}
+          onKeyDown={e=>{
+            if(o.lectureSeule)return;
+            const delta:Record<string,Point>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+            const d=delta[e.key];
+            if(d){e.preventDefault();o.choisir(a.id);deplacer([x+d[0],y+d[1]]);}
+            if(e.key==="Enter"||e.key===" "){e.preventDefault();o.choisir(a.id);}
+          }}
+          onPointerDown={e=>{o.choisir(a.id);if(!o.lectureSeule)e.currentTarget.setPointerCapture(e.pointerId);}}
+          onPointerMove={e=>{
+            const el=e.currentTarget,m=el.ownerSVGElement?.getScreenCTM();
+            if(o.lectureSeule||!el.hasPointerCapture(e.pointerId)||!m)return;
+            const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());
+            if(dedans([p.x,p.y]))placer({id:a.id,position:[p.x,p.y]});
+          }}
+          onPointerUp={()=>{if(glisse?.id===a.id)deplacer(glisse.position);placer(undefined);}}
+          onLostPointerCapture={()=>placer(undefined)}>
+          <circle r="10" fill="transparent"/>
+          <path d="M0 -10L8 8L0 4L-8 8Z" transform={`rotate(${r.angle}) scale(${r.taille/32})`}
+            fill={r.couleur} stroke="white" strokeWidth="1"/>
+        </g>
+      </g>;
+    })}
+  </>;
+}

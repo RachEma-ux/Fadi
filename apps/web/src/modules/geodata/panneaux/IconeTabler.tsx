@@ -1,4 +1,5 @@
-/* Tabler Icons 3.34.1 — https://tabler.io/icons
+/* Additional Tabler Icons Copyright (c) 2020-2026 Paweł Kuna, MIT.
+Tabler Icons 3.34.1 — https://tabler.io/icons
 MIT License
 
 Copyright (c) 2020-2024 Paweł Kuna
@@ -22,6 +23,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 const chemins = {
+  "line-dashed": "M5 12h2 M17 12h2 M11 12h2",
+  "file-check": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2 M9 15l2 2l4 -4",
+  "arrow-forward-up": "M15 14l4 -4l-4 -4 M19 10h-11a4 4 0 1 0 0 8h1",
+  "rotate-clockwise": "M4.05 11a8 8 0 1 1 .5 4m-.5 5v-5h5",
+  "typography": "M4 20l3 0 M14 20l7 0 M6.9 15l6.9 0 M10.2 6.3l5.8 13.7 M5 20l6 -16l2 0l7 16",
+  "resize": "M4 11v8a1 1 0 0 0 1 1h8m-9 -14v-1a1 1 0 0 1 1 -1h1m5 0h2m5 0h1a1 1 0 0 1 1 1v1m0 5v2m0 5v1a1 1 0 0 1 -1 1h-1 M4 12h7a1 1 0 0 1 1 1v7",
+  "arrows-move": "M18 9l3 3l-3 3 M15 12h6 M6 9l-3 3l3 3 M3 12h6 M9 18l3 3l3 -3 M12 15v6 M15 6l-3 -3l-3 3 M12 3v6",
+  "trash": "M4 7l16 0 M10 11l0 6 M14 11l0 6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
+  "pencil": "M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M13.5 6.5l4 4",
+  "plus": "M12 5l0 14 M5 12l14 0",
   "loader-2": "M12 3a9 9 0 1 0 9 9",
   "circle-check": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9 12l2 2l4 -4",
   "stack-2": "M12 4l-8 4l8 4l8 -4l-8 -4 M4 12l8 4l8 -4 M4 16l8 4l8 -4",

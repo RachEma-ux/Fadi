@@ -1,5 +1,6 @@
 /** GDE-L01. Le document n'accorde aucun droit. Les attestations courantes
  * viennent du serveur et ne sont jamais lues dans la définition enregistrée. */
+import { schemaAnnotationPlan } from "./annotations-plan.js";
 import { z } from "zod";
 import { canonique, MAX_COUCHES, validerComposition, type Camera } from "./composition.js";
 import { CADRES_DIAGRAMME } from "./cadre-diagramme.js";
@@ -80,7 +81,8 @@ const artefact = version.extend({ empreinte }).readonly();
 const resultat = version.extend({
   empreinte, empreinteEntrees: empreinte, artefacts: z.array(artefact).readonly(),
 }).readonly();
-const annotation = z.strictObject({ id, coucheId: id, texte, position: z.tuple([z.number(), z.number()]) });
+const ancienneAnnotation = z.strictObject({ id, coucheId: id, texte, position: z.tuple([z.number(), z.number()]) });
+const annotation = z.union([ancienneAnnotation, schemaAnnotationPlan]);
 const etape = z.strictObject({ id, instantMs: distance, couches: z.array(id) });
 const presentation = z.strictObject({
   // Ordre, visibilité, filtres, styles et caméra utilisent directement le format GeoData.
@@ -114,7 +116,8 @@ const definition = z.strictObject({
     }
   }
   if (!uniques(d.resultats) || !uniques(p.annotations) || !uniques(p.timeline ?? []) ||
-      !connus(p.legende.map(l => l.coucheId)) || p.annotations.some(a => !versions.has(a.coucheId))) return false;
+      !connus(p.legende.map(l => l.coucheId)) || p.annotations.some(a => !versions.has(a.coucheId) ||
+        ("repere" in a && a.repere.versionId !== versions.get(a.coucheId)))) return false;
   if (p.timeline?.some((e, i, t) => !connus(e.couches) || (i > 0 && e.instantMs <= t[i - 1]!.instantMs))) return false;
   return d.disponibilite.etat === "disponible" || d.resultats.length === 0;
 });

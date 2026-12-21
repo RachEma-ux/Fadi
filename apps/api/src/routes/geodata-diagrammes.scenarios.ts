@@ -23,7 +23,7 @@ const EMPREINTE_SOURCE = "a".repeat(64);
 
 export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, corps?: unknown, autre?: boolean) => Promise<Reponse>,
   jeu: { auteur: string; espace: string; zoneId: string; saisie: Record<string, any>; carte: Composition; versionId: string }) => Promise<void>,
-  avecSuperposition = false) {
+  avecSuperposition = false, avecReperes = false) {
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
@@ -62,6 +62,19 @@ export async function contexte(pool: Pool, verifier: (appel: (chemin?: string, c
         VALUES ($1,$2,$3,$4,1)`, [coucheId, versionId, code, typeGeometrie]);
       await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,$2,ST_GeomFromText($3,4326))", [coucheId, code, wkt]);
       couches.push({ coucheId, versionId, style: { mode: "categories" }, visible: false, opacite: 1, filtre: null });
+    }
+    if (avecReperes) {
+      const coucheId = couches[0].coucheId;
+      const declarations: Record<string, unknown> = {};
+      for (const [statut,valeur] of [["mesure",0],["estime",5],["calcule",12],["absent",null]] as const) {
+        const indicateur=randomUUID();
+        declarations[indicateur]={statut,versionMethode:"v1"};
+        await pool.query(`INSERT INTO geodata_indicateurs(id,couche_id,titre,unite,nature,methode)
+          VALUES($1,$2,$3,'m',$4,'T08 synthétique uniquement')`,[indicateur,coucheId,statut,statut==="calcule"?"calcule":"source"]);
+        await pool.query("INSERT INTO geodata_valeurs(indicateur_id,code,valeur,motif_absence) VALUES($1,'T03',$2,$3)",
+          [indicateur,valeur,valeur===null?"non-evaluee":null]);
+      }
+      await pool.query("UPDATE geodata_versions SET controles=$2,synthetique=true WHERE id=$1",[versionId,{ok:true,annotations:declarations}]);
     }
     await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
     const carte = { ...COMPOSITION_INITIALE, couches };
@@ -325,4 +338,29 @@ export const scenariosDiagrammes: Scenario[] = [
     const filtreRefuse = await fond(`${refusee.couche}:${refusee.version}`, 1, false, [{ coucheId: refusee.couche, propriete: "secrete", operateur: "egal", valeur: "x" }]);
     assert.deepEqual(filtreRefuse.calques, [{ coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" }]);
   }) },
+  { nom: "T08 — preuves, zéro, ancre, refus, relecture et retrait", executer: pool => contexte(pool, async (appel, { zoneId, saisie, carte, versionId }) => {
+    const coucheId=carte.couches[0].coucheId;
+    const demandePreuves={zoneId,revisionZone:1,carte:carte};
+    assert.equal((await appel("/reperes",demandePreuves,true)).status,404);
+    const catalogue=await appel("/reperes",demandePreuves);
+    assert.equal(catalogue.status,200,JSON.stringify(catalogue));
+    assert.deepEqual(catalogue.options.map((o: any)=>o.preuve.statut).sort(),["calcule","estime","illustratif","mesure"]);
+    const annotations=catalogue.options.map(({preuve}: {preuve: any})=>({
+      id:randomUUID(),coucheId,texte:preuve.titre??"T08",position:preuve.position??catalogue.ancre,
+      repere:{format:"repere/1",crs:"OGC:CRS84",versionId,couleur:"#123456",trait:"continu",taille:20,epaisseur:2,angle:0,preuve}
+    }));
+    const mesure=annotations.find((a: any)=>a.repere.preuve.statut==="mesure");
+    assert.equal(mesure.repere.preuve.valeur,0);
+    const note=await appel("",{...saisie,annotations});
+    assert.equal(note.status,200,JSON.stringify(note));
+    assert.deepEqual((await appel("/"+note.id+"/1")).annotations,annotations);
+    assert.deepEqual((await appel("/"+note.id+"/publier",{attendue:1})).annotations,annotations);
+    const faux=structuredClone(mesure);
+    faux.repere.preuve.valeur=7;
+    assert.equal((await appel("",{...saisie,annotations:[faux]})).status,404);
+    faux.repere.preuve=null;faux.position=[45,45];
+    assert.equal((await appel("",{...saisie,annotations:[faux]})).status,404);
+    await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T08' WHERE id=$1", [versionId]);
+    assert.equal((await appel("/"+note.id+"/2")).status,404);
+  }, false, true) },
 ];
