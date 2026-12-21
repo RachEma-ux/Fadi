@@ -23,6 +23,11 @@ export interface SaisieValeur {
   /** Identifiant de version de la source de l'étude (observée). */
   readonly source: string;
   readonly motif: string;
+  /**
+   * Valeur relue dans un état que ce formulaire ne saisit pas (calculée, non applicable, non accessible) : elle est
+   * gardée telle quelle, motif ou méthode compris, tant que l'auteur ne choisit pas de la remplacer (revue D #881).
+   */
+  readonly conserve?: ValeurEconomique;
 }
 
 export interface SaisiePoste {
@@ -77,6 +82,7 @@ type Lecture = { ok: true; valeur: ValeurEconomique } | { ok: false; motif: stri
 
 /** Valeur du document depuis la saisie ; l'auteur d'une hypothèse est fixé par le serveur (compte connecté). */
 export function valeurDeSaisie(s: SaisieValeur, sources: readonly SourceEconomique[], forfait = false): Lecture {
+  if (s.conserve) return { ok: true, valeur: s.conserve };
   if (s.etat === "manquante") {
     return s.motif.trim() ? { ok: true, valeur: { etat: "manquante", motif: s.motif.trim() } } : { ok: false, motif: M.motifManquant };
   }
@@ -99,9 +105,9 @@ export function saisieDeValeur(v: ValeurEconomique): SaisieValeur {
     case "hypothese": return { ...vide, etat: "hypothese", valeur: String(v.valeur), unite: v.unite, justification: v.justification };
     case "observee": return { ...vide, etat: "observee", valeur: String(v.valeur), unite: v.unite, source: v.source.id };
     case "manquante": return { ...vide, etat: "manquante", motif: v.motif };
-    // États non saisis dans ce lot : relus comme manquants avec leur motif, jamais comme une valeur.
-    case "non-applicable": case "non-accessible": return { ...vide, etat: "manquante", motif: v.motif };
-    case "calculee": return { ...vide, etat: "hypothese", valeur: String(v.valeur), unite: v.unite };
+    // États que ce formulaire ne saisit pas : gardés tels quels jusqu'à un remplacement explicite. La saisie
+    // proposée en cas de remplacement part d'un formulaire vide, jamais d'une conversion de l'état.
+    case "non-applicable": case "non-accessible": case "calculee": return { ...vide, etat: "manquante", conserve: v };
   }
 }
 

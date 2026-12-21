@@ -183,6 +183,12 @@ export const MESSAGES_ESTIMATION = {
   hypothese: "Hypothèse",
   observee: "Observée",
   manquante: "Manquante",
+  // Revue D #881 : les six états du contrat sont montrés tels quels, avec leur motif ou leur méthode.
+  calculee: "Valeur calculée",
+  etatNonApplicable: "Non applicable",
+  nonAccessible: "Non accessible",
+  methodeCalcul: "Méthode de calcul",
+  remplacer: "Remplacer cette valeur",
   forfait: "Forfait",
   unitaire: "Quantité × prix unitaire",
   autonome: "Autonome",

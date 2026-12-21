@@ -200,7 +200,7 @@
 .studio-shell .studio-economie-barre [role="tab"][aria-selected="true"] { border-color: #1a6268; font-weight: 600; }
 .studio-shell :is(.studio-economie-barre, .studio-economie-bloc) > button, .studio-shell .studio-economie-table .studio-economie-actions button { display: inline-flex; align-items: center; gap: 6px; }
 .studio-economie-etat { display: inline-block; margin-top: 2px; padding: 1px 7px; border: 1px solid #b5d1ce; border-radius: 10px; background: #eaf4f1; font-size: 11px; }
-.studio-economie-etat[data-etat="manquante"] { border-color: #e6bc87; background: #fff3e5; }
+.studio-economie-etat[data-etat="manquante"], .studio-economie-etat[data-etat="non-applicable"], .studio-economie-etat[data-etat="non-accessible"] { border-color: #e6bc87; background: #fff3e5; }
 .studio-economie-motif { display: block; color: #4f666d; }
 .studio-economie-valeur, .studio-economie-cibles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 10px; border: 1px solid #d5e1e4; border-radius: 8px; }
 .studio-shell .studio-economie-valeur label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }

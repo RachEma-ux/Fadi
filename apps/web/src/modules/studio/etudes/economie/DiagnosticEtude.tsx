@@ -9,19 +9,20 @@ import {
   agregationDeSaisie, agregationVide, indicateurDeSaisie, indicateurVide, METHODES, motifAgregation, NATURES, ROLES, sansElement,
   territoireDeSaisie, territoireVide, type SaisieAgregation, type SaisieIndicateur, type SaisieTerritoire,
 } from "./diagnostic";
-import { ChampValeur, Etiquette } from "./EstimationEtude";
+import { ChampValeur, Etiquette, ETATS_VALEUR, MotifValeur } from "./EstimationEtude";
 import { MESSAGES_DIAGNOSTIC as M } from "./messages";
 
 const NOMBRE = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 
-/** Statut d'une valeur déclarée : observée (avec le titre de sa source), hypothèse justifiée ou manquante. */
+/** Statut d'une valeur déclarée : observée (avec le titre de sa source), hypothèse, ou autre état du contrat avec son motif. */
 export function StatutValeur({ v, sources }: { v: ValeurEconomique; sources: readonly SourceEconomique[] }) {
   if (v.etat === "observee") {
     const titre = sources.find((s) => s.id === v.source.id)?.titre ?? v.source.id;
     return <><span>{M.observee}</span><span translate="no">{` (${titre})`}</span></>;
   }
-  if (v.etat === "hypothese" || v.etat === "calculee") return <>{M.hypothese}</>;
-  return <>{M.manquante}</>;
+  // Revue D #881 : chaque état du contrat garde son nom, avec son motif ou sa méthode.
+  if (v.etat === "hypothese") return <>{M.hypothese}</>;
+  return <>{ETATS_VALEUR[v.etat]}<br /><MotifValeur v={v} /></>;
 }
 
 /** Valeur déclarée hors traduction (nombre et unité), ou « Non évaluée ». */

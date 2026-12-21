@@ -19,18 +19,31 @@ const CATEGORIES: Record<CategoriePoste, string> = {
   investissement: M.investissement, exploitation: M.exploitation, recette: M.recette, ajustement: M.ajustement,
 };
 const ETATS: Record<EtatSaisi, string> = { hypothese: M.hypothese, observee: M.observee, manquante: M.manquante };
+/** Les six états du contrat (revue D #881) : aucun n'est regroupé sous un autre à l'affichage. */
+export const ETATS_VALEUR: Record<ValeurEconomique["etat"], string> = {
+  observee: M.observee, hypothese: M.hypothese, calculee: M.calculee, manquante: M.manquante,
+  "non-applicable": M.etatNonApplicable, "non-accessible": M.nonAccessible,
+};
+const SEP = LANGUE === "fr" ? " : " : ": ";
+
+/** Motif d'une valeur absente ou méthode d'une valeur calculée, données de l'auteur hors traduction. */
+export function MotifValeur({ v }: { v: ValeurEconomique }) {
+  if (v.etat === "calculee") return <small data-studio-valeur-methode><span>{M.methodeCalcul}</span><span translate="no">{SEP}{v.methode}</span></small>;
+  if ("motif" in v) return <small data-studio-valeur-motif><span>{M.motif}</span><span translate="no">{SEP}{v.motif}</span></small>;
+  return null;
+}
 
 export function Etiquette({ texte }: { texte: ReactNode }) {
   return <span className="studio-economie-etiquette" aria-hidden="true">{texte}</span>;
 }
 
 export function Valeur({ v }: { v: ValeurEconomique }) {
-  const etat: EtatSaisi = v.etat === "observee" ? "observee" : v.etat === "hypothese" || v.etat === "calculee" ? "hypothese" : "manquante";
   return (
     <>
       {"valeur" in v && <span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>}
       {"valeur" in v && <br />}
-      <span className="studio-economie-etat" data-etat={etat}>{ETATS[etat]}</span>
+      <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
+      {v.etat === "calculee" && <><br /><MotifValeur v={v} /></>}
     </>
   );
 }
@@ -49,6 +62,23 @@ export function ChampValeur({ titre, valeur, modifier, sources, forfait = false,
   /** Unité fixée par l'appelant (taux d'étape de demande en %) : le champ n'est pas proposé. */
   sansUnite?: boolean;
 }) {
+  if (valeur.conserve) {
+    // État que ce formulaire ne saisit pas : gardé tel quel, avec son motif ou sa méthode, jusqu'au remplacement.
+    const v = valeur.conserve;
+    return (
+      <fieldset className="studio-economie-valeur" data-studio-valeur-conservee={v.etat}>
+        <legend>{titre}</legend>
+        <p className="studio-economie-large">
+          {"valeur" in v && <><span translate="no">{NOMBRE.format(v.valeur)} {v.unite}</span>{" "}</>}
+          <span className="studio-economie-etat" data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</span>
+          <br /><MotifValeur v={v} />
+        </p>
+        <button type="button" onClick={() => { const { conserve: _c, ...vide } = valeur; modifier(vide); }} data-studio-valeur-remplacer>
+          <IconeAnalyse nom="pencil" taille={18} />{M.remplacer}
+        </button>
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="studio-economie-valeur">
       <legend>{titre}</legend>
@@ -250,15 +280,14 @@ function TotalPartiel({ valorises, comptes, liste }: { valorises: number; compte
 function Provenance({ v }: { v: ValeurEconomique }) {
   if (v.etat === "hypothese") return <small><span>{MP.justification}</span><span translate="no">{SEPARATEUR}{v.justification}</span></small>;
   if (v.etat === "observee") return <small><span>{MP.source}</span><span translate="no">{SEPARATEUR}{v.source.titre ?? v.source.id}</span></small>;
-  return null;
+  return <MotifValeur v={v} />;
 }
 
 function ValeurDetail({ v }: { v: ValeurEconomique }) {
-  const etat: EtatSaisi = v.etat === "observee" ? "observee" : v.etat === "hypothese" || v.etat === "calculee" ? "hypothese" : "manquante";
   return (
     <dd>
       {"valeur" in v ? <strong translate="no">{NOMBRE.format(v.valeur)} {v.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
-      <small>{ETATS[etat]}</small>
+      <small data-etat={v.etat}>{ETATS_VALEUR[v.etat]}</small>
       <Provenance v={v} />
     </dd>
   );

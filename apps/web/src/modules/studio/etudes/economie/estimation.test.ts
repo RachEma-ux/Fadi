@@ -139,3 +139,35 @@ describe("ECO-L04c : quantités ressaisies, origine du montant, total partiel", 
     expect(html).toContain("Quantité ressaisie × prix déclaré");
   });
 });
+
+describe("six états du contrat à l'édition (revue D #881)", () => {
+  const forfaitDe = (montant: PosteEconomique extends { valorisation: infer V } ? V extends { mode: "forfait"; montant: infer M } ? M : never : never): PosteEconomique => ({
+    id: "p1", libelle: "Poste", categorie: "investissement", couverture: { relation: "autonome" }, valorisation: { mode: "forfait", montant },
+  });
+  it("un état non saisi ici (calculé, non applicable, non accessible) se réenregistre tel quel quand on modifie un autre champ", () => {
+    for (const montant of [
+      { etat: "calculee" as const, valeur: 12, unite: "XTS", methode: "somme-test" },
+      { etat: "non-applicable" as const, motif: "Hors programme" },
+      { etat: "non-accessible" as const, motif: "Registre fermé" },
+    ]) {
+      const saisie = saisieDePoste(forfaitDe(montant));
+      expect(saisie.montant.conserve).toEqual(montant);
+      const r = posteDeSaisie({ ...saisie, libelle: "Poste renommé" }, []);
+      expect(r.ok && r.poste.valorisation).toEqual({ mode: "forfait", montant });
+    }
+  });
+
+  it("montre l'état exact, son motif ou sa méthode, sans le ranger sous « Hypothèse » ou « Manquante »", () => {
+    const html = renderToStaticMarkup(createElement(EstimationEtude, {
+      pas: null, horizon: null, date: null, devise: "XTS", sources: [], enregistres: [], modifier: vi.fn(),
+      scenarios: [{ id: "A", nom: "A", revision: 1, programme: null, hypotheses: [], postes: [
+        forfaitDe({ etat: "calculee", valeur: 12, unite: "XTS", methode: "somme-test" }),
+        { ...forfaitDe({ etat: "non-accessible", motif: "Registre fermé" }), id: "p2" },
+      ] }],
+    }));
+    expect(html).toContain('data-etat="calculee"');
+    expect(html).toContain('data-etat="non-accessible"');
+    expect(html).toContain("somme-test");
+    expect(html).toContain("Registre fermé");
+  });
+});
