@@ -1,4 +1,3 @@
-import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
 import express, { Router, type ErrorRequestHandler, type Request, type Response } from "express";
 import { supportGrantsRouter, supportReadOnlyGuard } from "./support-grants.js";
 import { and, asc, eq, gt, isNull, ne } from "drizzle-orm";
@@ -42,6 +41,7 @@ import { tempsReelRouter } from "./temps-reel.js";
 import { sessionsDessinRouter } from "./sessions-dessin.js";
 import { sandboxChiffrageBordereauxRouter } from "./sandbox-chiffrage.js";
 import { sandboxChiffrageEstimatifsRouter } from "./sandbox-chiffrage-estimatifs.js";
+import { sandboxAssistantProjetRouter } from "./sandbox-assistant.js";
 import { lockProject } from "../lib/step-rows.js";
 import { PUBLICATIONS_DIFFUSEES_MESSAGE, projectHasIssuedStudioPublications } from "../lib/studio-publications.js";
 import { nettoyageVolumes } from "../lib/volumes-gc-app.js";

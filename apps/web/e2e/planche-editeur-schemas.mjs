@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync,readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const out=process.env.OUT??"atelier-captures/planche-editeur-schemas";
 const fixture=JSON.parse(readFileSync(new URL("./fixtures/planche-ajuster-dynamique.json",import.meta.url),"utf8"));
@@ -73,7 +74,7 @@ try{
   assert.equal(entree.schema.noeuds.find(x=>x.id==="hauteur").valeur,3);
   assert.equal(Object.keys((await modele()).racine.occurrences).length,Object.keys(avant.racine.occurrences).length+1);
   await p.screenshot({path:`${out}/bureau.png`});
-  await p.waitForFunction(async ({id,groupe})=>{
+  await attendreDansLaPage(p,async ({id,groupe})=>{
     const r=await fetch(`/sandbox/planches/${id}`);if(!r.ok)return false;
     const o=await r.json();return Object.values(o.modele?.annotations?.schemasParametriques??{}).some(x=>x.groupe===groupe);
   },{id,groupe:entree.groupe});
@@ -141,7 +142,7 @@ try{
     console.log(`F18.6b ${cle} : Worker Chromium, ${axe} max=${max(points,axe)}, un pas, groupe et trois voisins conservés`);
   }
   const finale=await modele();
-  await p.waitForFunction(async ({parite,cas})=>{
+  await attendreDansLaPage(p,async ({parite,cas})=>{
     const r=await fetch(`/sandbox/planches/${parite}`);if(!r.ok)return false;
     const {modele}=await r.json();
     return cas.every(({cle,parametre,valeur})=>modele?.annotations?.schemasParametriques

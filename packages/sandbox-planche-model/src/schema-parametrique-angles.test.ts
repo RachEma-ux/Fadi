@@ -39,6 +39,13 @@ describe("CG v1.0 · D5 · unité des angles dans les schémas",()=>{
     const somme=[{id:"plus",type:"calcul" as const,operation:"addition" as const,a:"angle",b:"zero"}];
     expect(validerSchema(hauteurBoite("plus",somme))).toEqual({ok:false,raison:"unite",noeud:"s"});
   });
+  it("un quotient de deux angles en degrés est un rapport sans unité, un quotient par un nombre reste en degrés",()=>{
+    const rapport=[p("autre",45),{id:"q",type:"calcul" as const,operation:"division" as const,a:"angle",b:"autre"}];
+    const s={...hauteurBoite("q",rapport),controles:{angle:{min:0,max:180,unite:"degres" as const},autre:{min:1,max:180,unite:"degres" as const}}};
+    expect(validerSchema(s).ok).toBe(true);
+    const moitie=[p("deux",2),{id:"q",type:"calcul" as const,operation:"division" as const,a:"angle",b:"deux"}];
+    expect(validerSchema(hauteurBoite("q",moitie))).toEqual({ok:false,raison:"unite",noeud:"s"});
+  });
   it("accepte la conversion explicite et donne sin(90°) = 1 à TOL près",()=>{
     const conv=[{id:"rad",type:"calcul" as const,operation:"radians" as const,a:"angle"}];
     const c=compilerSchema(hauteurBoite("rad",conv));

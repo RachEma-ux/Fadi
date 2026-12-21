@@ -69,10 +69,13 @@ export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly
   }
   const ordre:NoeudSchema[]=[], etats=new Map<string,1|2>(), types=new Map<string,TypeSchema>();
   // CG v1.0, CG-1.4 et D5 : un angle déclaré en degrés garde cette unité à travers addition, soustraction, produit,
-  // division et série ; sinus et cosinus lisent des radians et n'acceptent un tel angle qu'après le nœud « radians ».
+  // division par un nombre sans unité et série ; un quotient de deux angles en degrés est un rapport sans unité.
+  // sinus et cosinus lisent des radians et n'acceptent un tel angle qu'après le nœud « radians ». Les nœuds de lecture
+  // et les appels natifs ne portent aucune unité : seuls les paramètres déclarés en degrés en introduisent une.
   const degres=new Set<string>();
   const enDegres=(n:NoeudSchema):boolean=>n.type==="parametre"?controles[n.id]?.unite==="degres"
-    :n.type==="calcul"?n.operation!=="sinus"&&n.operation!=="cosinus"&&n.operation!=="radians"&&refsSchema(n).some(r=>degres.has(r))
+    :n.type==="calcul"?n.operation!=="sinus"&&n.operation!=="cosinus"&&n.operation!=="radians"
+      &&!(n.operation==="division"&&degres.has(n.a)&&n.b!==undefined&&degres.has(n.b))&&refsSchema(n).some(r=>degres.has(r))
     :n.type==="serie"?degres.has(n.debut)||degres.has(n.pas):false;
   function trier(n:NoeudSchema):ErreurSchema|null{
     if(etats.get(n.id)===2)return null;

@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { mkdirSync,readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 const base=(process.env.BASE_URL??"http://localhost:3001").replace(/\/$/,"");
 const out=process.env.OUT??"atelier-captures/planche-ajuster-dynamique";
 const f=JSON.parse(readFileSync(new URL("./fixtures/planche-ajuster-dynamique.json",import.meta.url),"utf8"));
@@ -107,7 +108,7 @@ try{
 
   // Les deux révisions ont été acquittées par des PUT distincts. Ne pas recharger un brouillon en cours de sauvegarde.
   await p.locator('[data-planche-brouillon][data-sauvegarde="enregistre"][data-serveur="enregistre"]').waitFor({state:"attached"});
-  await p.waitForFunction(async()=>await window.f18EnvoisPlancheEnVol()===0);
+  await attendreDansLaPage(p,async()=>await window.f18EnvoisPlancheEnVol()===0);
   const lu=await ctx.request.get(urlPlanche);
   assert(lu.ok(),`${lu.status()} ${await lu.text()}`);
   const serveur=await lu.json();

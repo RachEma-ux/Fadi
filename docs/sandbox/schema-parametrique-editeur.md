@@ -29,9 +29,12 @@ géométrie d'exemple, pas une lecture des dimensions du projet.
   sont pas remplacés. L'édition d'un schéma est réservée au contexte racine.
 - Unité des angles (contrats géométriques CG v1.0, décision D5) : `sin` et `cos`
   lisent des radians. Un paramètre déclaré en degrés garde son unité à travers
-  `+`, `-`, `*`, `/` et les séries ; il n'atteint `sin` ou `cos` qu'après le
-  nœud de conversion `rad`, sinon le schéma est refusé (`unite`). Un paramètre
-  sans unité déclarée est lu tel quel, comme avant.
+  `+`, `-`, `*`, `/` par un nombre sans unité et les séries ; le quotient de
+  deux angles en degrés est un rapport sans unité. Un angle en degrés n'atteint
+  `sin` ou `cos` qu'après le nœud de conversion `rad`, sinon le schéma est
+  refusé (`unite`). Un paramètre sans unité déclarée est lu tel quel, comme
+  avant. Les nœuds de lecture et les appels natifs ne portent aucune unité :
+  seuls les paramètres déclarés en degrés en introduisent une.
 - L'export JSON contient le schéma et ses réglages, pas la sélection, le
   modèle, le script de la personne ni un fichier exécutable.
 
