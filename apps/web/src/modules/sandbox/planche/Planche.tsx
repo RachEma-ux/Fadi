@@ -11948,6 +11948,8 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
         else if (i.genre === "panne") texte = t("extensions.avis.panne");
         else if (i.genre === "demarrage") texte = i.erreur.genre === "import" ? t("extensions.avis.demarrage.import") : phrase(t("extensions.avis.demarrage", { detail: i.erreur.texte }));
         else if (i.nom === "operation_refusee") texte = t(readOnly ? "extensions.avis.lecture" : "extensions.avis.refusee", { commande });
+        // (1.15) Schéma paramétrique refusé (CG-7) : le motif nommé est montré tel quel.
+        else if (i.nom === "schema_refuse") texte = t("extensions.avis.schema", { motif: i.detail || i.nom });
         else texte = phrase(t("extensions.avis.erreur", { commande, detail: i.detail || i.nom }));
         poserAvisExtension(nom, `${texte} ${suite}`, "arret");
       });
