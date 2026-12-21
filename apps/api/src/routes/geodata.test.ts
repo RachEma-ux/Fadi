@@ -229,6 +229,18 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     await autre.client.get("/studio05/api/studies/" + etude.body.id + "/resultats/" + cree.body.resultat.resultat.id).expect(404);
     await autre.client.post(route).send(corps).expect(404);
 
+    const relecture = "/studio05/api/studies/" + etude.body.id + "/resultats/relecture";
+    const carte = { resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation };
+    for (const mode of ["legere", "forte"]) {
+      const { body } = await auteur.client.post(relecture).send({ cartes: [carte], mode }).expect(200);
+      expect(body.lectures).toEqual([{ etat: "disponible", resultat: cree.body.resultat, representation: cree.body.representation }]);
+    }
+    expect((await autre.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
+      .toEqual([{ etat: "indisponible", motif: "absent" }]);
+    await auteur.client.put(API + "/zones/" + zone.body.id).send({ revisionAttendue: zone.body.revision, nom: "Renommé" }).expect(200);
+    expect((await auteur.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
+      .toEqual([{ etat: "indisponible", motif: "zone_divergente" }]);
+
     await expect(pool.query("UPDATE studio05_resultats SET zone_revision = zone_revision + 1")).rejects.toThrow(/studio05_resultat_immuable/);
     await expect(pool.query("DELETE FROM studio05_representations")).rejects.toThrow(/studio05_representation_immuable/);
   });

@@ -1,10 +1,10 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { entreesCanoniques } from "@parcours/domain-model";
+import { entreesCanoniques, representationDuResultat, resultatDepuisRatio } from "@parcours/domain-model";
 
 // Pilote SQL simulé : la suite sur base (DB-3) est dans geodata.test.ts (ASP-L15b).
-const pilote = vi.hoisted(() => ({ query: vi.fn(), calcul: vi.fn() }));
+const pilote = vi.hoisted(() => ({ query: vi.fn(), calcul: vi.fn(), couche: vi.fn() }));
 vi.mock("../db/client.js", () => ({
   pool: { query: pilote.query, connect: async () => ({ query: pilote.query, release: () => undefined }) },
 }));
@@ -13,6 +13,7 @@ vi.mock("../middleware/require-auth.js", () => ({
     req.user ? next() : void res.sendStatus(401),
 }));
 vi.mock("./geodata/ratio-spatial.js", () => ({ calculerRatioSpatial: pilote.calcul }));
+vi.mock("./geodata/consultation.js", () => ({ coucheConsultable: pilote.couche }));
 import { empreinteEntrees, studio05ResultatsRouter } from "./studio05-resultats.js";
 
 const app = express();
@@ -130,5 +131,92 @@ describe("GET /:id/resultats/:resultatId", () => {
     await request(app).get("/7/resultats/" + id).set("x-test-user", "b").expect(404);
     await request(app).get("/7/resultats/pas-un-uuid").set("x-test-user", "a").expect(404);
     expect(pilote.query.mock.calls.every(([sql]) => String(sql).includes("e.utilisateur_id = $3"))).toBe(true);
+  });
+});
+
+describe("POST /:id/resultats/relecture", () => {
+  const resultatId = "0b8f6a0e-6d0c-4c1e-9b7a-2f3c1d4e5a6b";
+  const resultat = resultatDepuisRatio({
+    resultatId, etude: { id: "7", revision: "3" }, executionId: requeteId, empreinteEntrees: cle,
+    entrees: { zone: corps.zone, couche: corps.couche }, mesure: { ...mesure, etat: "mesure" }, limites: [],
+  });
+  const representation = representationDuResultat(resultat, "rep-1", "plan");
+  const carte = { resultat: resultat.resultat, representation: representation.representation };
+  const ligne = { id: resultatId, zone_id: "z1", zone_revision: 2, couche_id: "c1", version_id: "v1", empreinte, resultat, representations: [representation] };
+  const droits = { consultation: "autorise", calcul: "autorise" };
+
+  function monde({ lignes = [ligne] as unknown[], zone = 2 as number | null, espace = true } = {}) {
+    pilote.query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes("FROM studio05_resultats r") ? lignes
+        : sql.includes("geodata_espaces") ? (espace ? [{ id: "esp" }] : [])
+        : sql.includes("geodata_zones") ? (zone === null ? [] : [{ revision: zone }]) : [],
+    }));
+  }
+  const relire = (cartes: unknown[], mode?: string) =>
+    request(app).post("/7/resultats/relecture").set("x-test-user", "a").send({ cartes, ...(mode ? { mode } : {}) });
+
+  beforeEach(() => {
+    pilote.couche.mockResolvedValue({ version_id: "v1", empreinte, droits });
+  });
+
+  it("rend la carte disponible en relecture légère, sans recalcul ni écriture", async () => {
+    monde();
+    const { body } = await relire([carte]).expect(200);
+    expect(body.lectures).toEqual([{ etat: "disponible", resultat, representation }]);
+    expect(pilote.calcul).not.toHaveBeenCalled();
+    expect(sqls()[0]).toBe("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    expect(sqls().some(sql => /INSERT|UPDATE|DELETE/.test(sql))).toBe(false);
+  });
+
+  it("qualifie chaque carte avec un motif du récit, dans l'ordre demandé", async () => {
+    monde();
+    const autres = [
+      { ...carte, resultat: { id: "pas-un-uuid", revision: "1" } },
+      { ...carte, resultat: { id: resultatId, revision: "2" } },
+      { ...carte, representation: { id: "rep-1", revision: "2" } },
+    ];
+    expect((await relire(autres).expect(200)).body.lectures).toEqual(autres.map(() => ({ etat: "indisponible", motif: "absent" })));
+    monde({ zone: 3 });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("zone_divergente");
+    monde({ zone: null });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("indisponible");
+    monde({ espace: false });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("indisponible");
+    monde();
+    pilote.couche.mockResolvedValueOnce({ version_id: "v2", empreinte, droits });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("empreinte_divergente");
+    pilote.couche.mockResolvedValueOnce({ version_id: "v1", empreinte, droits: { consultation: "autorise", calcul: "refuse" } });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("indisponible");
+    pilote.couche.mockResolvedValueOnce(null);
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("indisponible");
+    monde({ lignes: [] });
+    expect((await relire([carte]).expect(200)).body.lectures[0].motif).toBe("absent");
+  });
+
+  it("relecture forte : le recalcul doit reproduire les valeurs enregistrées", async () => {
+    monde();
+    pilote.calcul.mockResolvedValueOnce({ statut: 200, valeur: { resultat: mesure } });
+    expect((await relire([carte], "forte").expect(200)).body.lectures[0].etat).toBe("disponible");
+    expect(pilote.calcul).toHaveBeenCalledWith(expect.anything(), "a",
+      { zoneId: "z1", revisionZone: 2, coucheId: "c1", versionId: "v1", empreinte });
+    pilote.calcul.mockResolvedValueOnce({ statut: 200, valeur: { resultat: { ...mesure, pourcentage: 68.76 } } });
+    expect((await relire([carte], "forte").expect(200)).body.lectures[0].motif).toBe("preuve_alteree");
+    pilote.calcul.mockResolvedValueOnce({ statut: 200, valeur: { resultat: { etat: "indisponible", motif: "geometries" } } });
+    expect((await relire([carte], "forte").expect(200)).body.lectures[0].motif).toBe("preuve_alteree");
+    pilote.calcul.mockResolvedValueOnce({ statut: 403, motif: "m" });
+    expect((await relire([carte], "forte").expect(200)).body.lectures[0].motif).toBe("indisponible");
+  });
+
+  it("borne la demande et ne lit que l'étude du compte", async () => {
+    monde();
+    await relire([]).expect(400);
+    await relire(Array.from({ length: 25 }, () => carte)).expect(400);
+    await relire([carte], "autre").expect(400);
+    await request(app).post("/abc/resultats/relecture").set("x-test-user", "a").send({ cartes: [carte] }).expect(404);
+    await request(app).post("/7/resultats/relecture").send({ cartes: [carte] }).expect(401);
+    await relire([carte]).expect(200);
+    const lecture = pilote.query.mock.calls.find(([sql]) => String(sql).includes("FROM studio05_resultats r"));
+    expect(String(lecture![0])).toContain("e.utilisateur_id = $3 AND NOT e.archivee");
+    expect(lecture![1]).toEqual(["7", [resultatId], "a"]);
   });
 });

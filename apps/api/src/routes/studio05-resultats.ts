@@ -2,12 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import {
-  entreesCanoniques, EntreesRatioSchema, representationDuResultat, resultatDepuisRatio,
-  type RepresentationEtude, type ResultatEtude,
+  entreesCanoniques, EntreesRatioSchema, MAX_CARTES_RECIT, mesureDuResultat, representationDuResultat,
+  resultatDepuisRatio, RevisionEtudeSchema, type RepresentationEtude, type ResultatEtude,
 } from "@parcours/domain-model";
+import { lireDroits, verifierUsage } from "@parcours/geodata-model";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
 import { definitionRatioSpatial } from "../lib/geodata/ratio-spatial.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { coucheConsultable } from "./geodata/consultation.js";
 import { calculerRatioSpatial } from "./geodata/ratio-spatial.js";
 
 /**
@@ -147,4 +149,106 @@ studio05ResultatsRouter.get("/:id/resultats/:resultatId", async (req, res) => {
   [id, resultatId, req.user!.id]);
   if (!ligne) return introuvable(res);
   res.json({ resultat: ligne.resultat, representation: ligne.representation, revisionEtude: ligne.revision });
+});
+
+/**
+ * ASP-L15c : relecture des cartes « résultat » d'un récit, sur le patron de POST /diagrammes/relecture.
+ * Légère (ouverture du récit) : propriété, révision de zone, version et droits de la couche.
+ * Forte (publication) : la même chose, puis le recalcul PostGIS doit reproduire les valeurs enregistrées.
+ */
+export const MOTIFS_RELECTURE_RESULTAT = [
+  "absent", "zone_divergente", "empreinte_divergente", "indisponible", "preuve_alteree",
+] as const;
+export type MotifRelectureResultat = typeof MOTIFS_RELECTURE_RESULTAT[number];
+export type LectureResultat =
+  | { etat: "disponible"; resultat: ResultatEtude; representation: RepresentationEtude }
+  | { etat: "indisponible"; motif: MotifRelectureResultat };
+
+const demandeRelecture = z.strictObject({
+  cartes: z.array(z.strictObject({ resultat: RevisionEtudeSchema, representation: RevisionEtudeSchema }))
+    .min(1).max(MAX_CARTES_RECIT),
+  mode: z.enum(["legere", "forte"]).default("legere"),
+});
+
+interface LigneRelue {
+  id: string; zone_id: string; zone_revision: number; couche_id: string; version_id: string; empreinte: string;
+  resultat: ResultatEtude; representations: RepresentationEtude[];
+}
+
+const TOLERANCE_POURCENTAGE = 1e-8;
+const TOLERANCE_M2 = 1e-6;
+
+async function relireUn(
+  ex: Executeur, utilisateur: string, espace: string | null, ligne: LigneRelue | undefined,
+  representationDemandee: { id: string; revision: string }, forte: boolean,
+): Promise<LectureResultat> {
+  const representation = ligne?.representations.find(p =>
+    p.representation.id === representationDemandee.id && p.representation.revision === representationDemandee.revision);
+  if (!ligne || !representation) return { etat: "indisponible", motif: "absent" };
+  if (!espace) return { etat: "indisponible", motif: "indisponible" };
+
+  const [zone] = await requete<{ revision: number }>(
+    "SELECT revision FROM geodata_zones WHERE id = $1 AND espace_id = $2 AND nature = 'zone' AND etat = 'active'",
+    [ligne.zone_id, espace], ex);
+  if (!zone) return { etat: "indisponible", motif: "indisponible" };
+  if (zone.revision !== ligne.zone_revision) return { etat: "indisponible", motif: "zone_divergente" };
+
+  const couche = await coucheConsultable(espace, ligne.couche_id, ex);
+  if (!couche) return { etat: "indisponible", motif: "indisponible" };
+  if (couche["version_id"] !== ligne.version_id || couche["empreinte"] !== ligne.empreinte) {
+    return { etat: "indisponible", motif: "empreinte_divergente" };
+  }
+  const droits = lireDroits(couche["droits"]);
+  if (!verifierUsage(droits, "consultation").ok || !verifierUsage(droits, "calcul").ok) {
+    return { etat: "indisponible", motif: "indisponible" };
+  }
+
+  if (forte) {
+    const enregistree = mesureDuResultat(ligne.resultat);
+    const calcul = await calculerRatioSpatial(ex, utilisateur, {
+      zoneId: ligne.zone_id, revisionZone: ligne.zone_revision, coucheId: ligne.couche_id,
+      versionId: ligne.version_id, empreinte: ligne.empreinte,
+    });
+    if (calcul.statut !== 200) return { etat: "indisponible", motif: "indisponible" };
+    const refaite = calcul.valeur.resultat;
+    if (!enregistree || refaite.etat !== "mesure"
+      || Math.abs(refaite.pourcentage - enregistree.pourcentage) > TOLERANCE_POURCENTAGE
+      || Math.abs(refaite.denominateurM2 - enregistree.denominateurM2) > TOLERANCE_M2
+      || Math.abs(refaite.numerateurM2 - enregistree.numerateurM2) > TOLERANCE_M2) {
+      return { etat: "indisponible", motif: "preuve_alteree" };
+    }
+  }
+  return { etat: "disponible", resultat: ligne.resultat, representation };
+}
+
+studio05ResultatsRouter.post("/:id/resultats/relecture", async (req, res) => {
+  const { id } = req.params;
+  if (!idValide(id)) return introuvable(res);
+  const entree = demandeRelecture.safeParse(req.body);
+  if (!entree.success) return erreur(res, 400, "invalid_input", "Cartes de résultat invalides.");
+  const { cartes, mode } = entree.data;
+  const utilisateur = req.user!.id;
+  const uuid = z.uuid();
+  const identifiants = [...new Set(cartes.map(c => c.resultat.id).filter(x => uuid.safeParse(x).success))];
+
+  const lectures = await transaction(async ex => {
+    const lignes = identifiants.length ? await requete<LigneRelue>(`
+      SELECT r.id, r.zone_id, r.zone_revision, r.couche_id, r.version_id, r.empreinte, r.resultat,
+        COALESCE((SELECT jsonb_agg(p.representation ORDER BY p.enregistre_le, p.id)
+          FROM studio05_representations p WHERE p.resultat_id = r.id), '[]'::jsonb) AS representations
+        FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id
+       WHERE r.etude_id = $1 AND r.id = ANY($2::uuid[]) AND e.utilisateur_id = $3 AND NOT e.archivee`,
+    [id, identifiants, utilisateur], ex) : [];
+    const parId = new Map(lignes.map(l => [l.id, l]));
+    const [espace] = await requete<{ id: string }>(
+      "SELECT id FROM geodata_espaces WHERE proprietaire_id = $1 AND type = 'personnel' AND etat = 'actif'",
+      [utilisateur], ex);
+    const sortie: LectureResultat[] = [];
+    for (const carte of cartes) {
+      const ligne = carte.resultat.revision === "1" ? parId.get(carte.resultat.id) : undefined;
+      sortie.push(await relireUn(ex, utilisateur, espace?.id ?? null, ligne, carte.representation, mode === "forte"));
+    }
+    return sortie;
+  }, "lecture-coherente");
+  res.json({ lectures });
 });
