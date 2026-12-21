@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { COMPOSITION_INITIALE, type Composition } from "@parcours/geodata-model";
-import { initial, transition, type Historique } from "./revisions-diagramme";
+import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition } from "@parcours/geodata-model";
+import { editerDiagramme, initial, transition, type Historique } from "./revisions-diagramme";
 import { valeursDiagramme } from "./diagramme";
 
 describe("T03 historique de présentation",()=>{
@@ -24,5 +24,43 @@ describe("T03 historique de présentation",()=>{
     expect(valeursDiagramme([{valeur:0,motifAbsence:null},{valeur:null,motifAbsence:"indisponible"}]))
       .toEqual([{valeur:0,motifAbsence:null},{valeur:null,motifAbsence:"indisponible"}]);
     expect(()=>valeursDiagramme([{valeur:null,motifAbsence:null}])).toThrow();
+  });
+});
+
+describe("L09-R2 identité analytique",()=>{
+  const carte:Composition={...COMPOSITION_INITIALE,couches:["a","b"].map(coucheId=>({
+    coucheId,versionId:"v1",visible:true,opacite:1,style:{mode:"categories"},filtre:null,
+  }))};
+  const gabarit={id:"superposition",version:"1"} as const;
+  const definition:DefinitionDiagramme={
+    format:FORMAT_DIAGRAMME,id:"temoin",revision:1,gabarit,
+    demande:{format:"geospatial-diagram-reference/1",zone:{zoneId:"z",revision:1,crsSource:"OGC:CRS84"},
+      composition:{carteId:"carte",revision:1},methode:{id:"temoin",version:"1"}},
+    sources:[],decoupage:{mode:"aucun"},disponibilite:{etat:"disponible"},resultats:[],
+    presentation:{carte,legende:[],masque:null,projection:"orthographique",espacementM:0,annotations:[]},
+  };
+  const feuille={gabarit:gabarit.id,version:gabarit.version,orientation:"paysage",legende:"droite",terrain:null} as const;
+  const etat={...initial(carte),definition,feuille};
+  it("conserve la définition exacte pour les changements de présentation",()=>{
+    const suivant=editerDiagramme(etat,{feuille:{...feuille,orientation:"portrait",legende:"dessous"},
+      carte:{...carte,couches:[...carte.couches].reverse().map(k=>({...k,
+        visible:false,opacite:0,style:{mode:"simple",couleur:"#006688"}}))}});
+    expect(suivant.definition).toBe(definition);
+    expect(suivant.preuveInvalidee).toBeUndefined();
+  });
+  it("une version, un filtre ou un retrait de couche invalide la preuve",()=>{
+    for(const couches of [carte.couches.slice(1),carte.couches.map(k=>({...k,versionId:"v2"})),
+      carte.couches.map(k=>({...k,filtre:{propriete:"code",operateur:"egal",valeur:"a"} as const}))]){
+      const suivant=editerDiagramme(etat,{carte:{...carte,couches}});
+      expect(suivant.definition).toBeUndefined();
+      expect(suivant.preuveInvalidee).toBe("sources");
+    }
+  });
+  it("le changement de gabarit est réversible par l’historique",()=>{
+    const autre=editerDiagramme(etat,{feuille:{...feuille,gabarit:"situation"}});
+    expect(autre.definition).toBeUndefined();
+    expect(autre.preuveInvalidee).toBe("gabarit");
+    const h=transition({present:etat,passe:[],futur:[]},autre);
+    expect(transition(h,"annuler").present.definition).toBe(definition);
   });
 });

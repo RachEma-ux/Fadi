@@ -122,6 +122,8 @@ try {
     assert.deepEqual(await lire(autre),vide);
   }
 
+  const autreZone=await zone({type:"Polygon",coordinates:[boite(-4,-4,4,4)]});
+  const autreCarte=await post("cartes",{nom:"T07 retrait",composition:{...composition,couches:composition.couches.slice(1)}},201);
   // Le panneau réel retrouve la référence L02 sans la recevoir du banc.
   await serveur.listen();
   const origine = serveur.resolvedUrls.local[0];
@@ -175,26 +177,120 @@ try {
     await recherche.fill(en?"overlay":"superposition");
     assert.equal(await boutons.count(),1);
     assert((await panneau.locator("aside:visible").innerText()).includes(recu.reference.id));
-    // Suspendre la requête réelle jusqu'au contrôle des deux filtres.
-    let debloquer;
-    const attente = new Promise(resolve=>{debloquer=resolve;});
-    const interceptee = page.waitForRequest("**/geodata/api/catalogue-thematique");
-    await page.route("**/geodata/api/catalogue-thematique",async route=>{
-      await attente;
-      await route.continue();
-    },{times:1});
-    await action.focus();
-    await page.keyboard.press("Enter");
-    try {
-      await interceptee;
+    const dialogue=page.getByRole("dialog");
+    const bouton=(fr,anglais)=>dialogue.getByRole("button",{name:en?anglais:fr,exact:true});
+    const sauver=bouton("Enregistrer le brouillon","Save draft");
+    const url=base+"/geodata/api/diagrammes";
+    const pret=async cible=>{await cible.waitFor();await page.waitForFunction(el=>!el.matches(":disabled"),await cible.elementHandle());};
+    const differer=async (chemin,cible,verifier)=>{
+      await pret(cible);
+      let debloquer,notifier;
+      const attente=new Promise(resolve=>{debloquer=resolve;});
+      const prete=new Promise(resolve=>{notifier=resolve;});
+      await page.route(chemin,async route=>{
+        const response=await route.fetch();
+        notifier(response.status());
+        await attente;
+        await route.fulfill({response});
+      },{times:1});
+      const retour=page.waitForResponse(chemin);
+      await cible.focus();
+      await page.keyboard.press("Enter");
+      try {
+        assert.equal(await Promise.race([prete,retour.then(r=>r.status())]),200);
+        await verifier();
+      } finally { debloquer(); }
+      return (await retour).json();
+    };
+    // Réponses réelles retenues après calcul. Aucune deuxième écriture concurrente.
+    const initial=await differer(url,sauver,async()=>{
+      assert(await action.isDisabled());
+      assert(await sauver.isDisabled());
+    });
+    assert.equal(initial.definition,undefined);
+    await differer(base+"/geodata/api/catalogue-thematique",action,async()=>{
+      assert(await sauver.isDisabled());
       assert(await filtre.isDisabled());
       assert(await recherche.isDisabled());
       assert(await action.isDisabled());
       assert.equal(await boutons.count(),1);
-    } finally { debloquer(); }
+      assert(await bouton("Publier","Publish").isDisabled());
+    });
     await page.locator('.gd-diagramme-grille[data-vue="feuille"]').waitFor();
     await page.locator('.gd-feuille[data-orientation]').waitFor();
-    console.log(lang,width,"DiagrammeEtude, 36 familles, filtres verrouillés et superposition vérifiés");
+    const enregistrer=async attendue=>{
+      const retour=page.waitForResponse(url);
+      await sauver.click();
+      const reponse=await retour;
+      const corps=await reponse.json();
+      assert.equal(reponse.status(),200,JSON.stringify(corps));
+      const envoyee=reponse.request().postDataJSON().definition;
+      if(attendue)assert.deepEqual(envoyee,attendue);
+      assert.deepEqual(corps.definition.resultats,[recu.reference]);
+      assert.equal(corps.feuille.gabarit,"superposition");
+      await pret(sauver);
+      return corps;
+    };
+    const brouillon=await enregistrer();
+    assert.equal(brouillon.id,initial.id);
+    await bouton("Révisions","Revisions").click();
+    await bouton("Rouvrir","Reopen").click();
+    const ouverture=page.waitForResponse(url+"/"+brouillon.id+"/"+brouillon.revision);
+    await dialogue.locator(".gd-choix-revision").first().click();
+    const rouvert=await (await ouverture).json();
+    assert.deepEqual(rouvert.definition,brouillon.definition);
+    await pret(sauver);
+    await bouton("Mise en page","Page layout").click();
+    const appliquer=bouton("Appliquer le gabarit","Apply template");
+    await dialogue.locator(".gd-edition details summary").first().click();
+    await dialogue.locator('.gd-edition details select').first().selectOption("portrait");
+    await appliquer.click();
+    await page.locator('.gd-feuille[data-orientation="portrait"]').waitFor();
+    const portrait=await enregistrer(rouvert.definition);
+    assert.equal(portrait.feuille.orientation,"portrait");
+    await bouton("Calques","Layers").click();
+    const visible=dialogue.locator('[data-gd-reglage="carte"] button[id]').first();
+    await visible.click();
+    await dialogue.locator('[data-gd-reglage="carte"] button[id][aria-pressed="false"]').first().waitFor();
+    assert.equal(await dialogue.locator("[data-gd-preuve]").count(),0);
+    await visible.click();
+    await pret(sauver);
+    const opacite=dialogue.locator('[data-gd-reglage="carte"] input[type=range]').first();
+    await opacite.press("ArrowLeft");
+    const modifie=await enregistrer(portrait.definition);
+    assert(modifie.carte.couches.some(k=>k.opacite<1));
+    const alteree=structuredClone(modifie.definition);
+    alteree.resultats=[];
+    const refus=await page.request.post(url,{headers:{origin:base},data:{
+      nom:modifie.nom,carte:modifie.carte,traces:modifie.traces,mode:modifie.mode,feuille:modifie.feuille,
+      zoneId:z.zoneId,revisionZone:z.revision,definition:alteree,precedent:{id:modifie.id,revision:modifie.revision},
+    }});
+    assert.equal(refus.status(),422);
+    assert.equal((await refus.json()).motif,"preuve_alteree");
+    await bouton("Mise en page","Page layout").click();
+    await dialogue.locator(".gd-gabarit button").first().click();
+    await appliquer.click();
+    const verifierMotif=async (motif,texte)=>{
+      const avis=dialogue.locator('[data-gd-preuve="'+motif+'"]');
+      await avis.waitFor();
+      assert((await avis.innerText()).includes(texte));
+      assert((await avis.innerText()).includes(en?"Evidence not assessed.":"Preuve non évaluée."));
+      assert(await sauver.isDisabled());
+      assert(await bouton("Publier","Publish").isDisabled());
+    };
+    await verifierMotif("gabarit",en?"The template has changed.":"Le gabarit a changé.");
+    await bouton("Catalogue thématique","Thematic catalogue").click();
+    await panneau.getByRole("searchbox").fill(en?"overlay":"superposition");
+    await action.click();
+    await dialogue.locator('[data-gd-preuve]').waitFor({state:"detached"});
+    await pret(sauver);
+    const selection=async (zoneId,carteId)=>page.evaluate(detail=>
+      window.dispatchEvent(new CustomEvent("t07-selection",{detail})),{zoneId,carteId});
+    await selection(z.zoneId,autreCarte.id);
+    await verifierMotif("sources",en?"The sources have changed.":"Les sources ont changé.");
+    await selection(autreZone.zoneId,autreCarte.id);
+    await verifierMotif("zone",en?"The zone has changed.":"La zone a changé.");
+    console.log(lang,width,"DiagrammeEtude, 36 familles, deux ordres différés, réouverture, orientation, visibilité restaurée, opacité, refus 422, trois motifs et relecture vérifiés");
   }
   await monter("en");
   await panneau.getByRole("searchbox").fill("overlay");

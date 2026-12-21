@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motifsPlan, canonique, type Composition, type ModeCadreDiagramme } from "@parcours/geodata-model";
 import { appeler, ErreurGeoData, type ZoneRecue } from "../client";
 
 export type Trace = { type: "sommets" | "contour"; visible: boolean; opacite: number };
-export type Etat = { definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
+export type Etat = { preuveInvalidee?: "sources" | "gabarit" | "zone"; definition?: import("@parcours/geodata-model").DefinitionDiagramme; annotations?: import("@parcours/geodata-model").AnnotationPlan[]; feuille?: import("@parcours/geodata-model").FeuillePlan; carte: Composition; traces: Trace[]; mode: ModeCadreDiagramme };
 type Reference = { id: string; revision: number };
 type Resume = Reference & { nom:string; etat:"brouillon"|"publie"; creeLe:string; revisionZone:number };
 type Lecture = Resume & Etat & {zoneId:string};
@@ -30,6 +30,23 @@ export function initial(carte:Composition):Etat {
     {type:"sommets",visible:true,opacite:1}, {type:"contour",visible:true,opacite:0.75},
   ] };
 }
+// Le style, la visibilité, l’ordre et la mise en page ne changent pas les entrées du calcul.
+export function sourcesDiagramme(carte: Composition) {
+  return canonique(carte.couches.map(({ coucheId, versionId, filtre }) =>
+    canonique({ coucheId, versionId, filtre })).sort());
+}
+
+export function editerDiagramme(etat: Etat, modification: Partial<Etat>): Etat {
+  const suivant = { ...etat, ...modification };
+  if (!etat.definition) return suivant;
+  const motif = sourcesDiagramme(etat.carte) !== sourcesDiagramme(suivant.carte) ? "sources"
+    : suivant.feuille?.gabarit !== etat.definition.gabarit.id ||
+      suivant.feuille.version !== etat.definition.gabarit.version ? "gabarit" : null;
+  if (!motif) return suivant;
+  const { definition: _preuve, ...sansPreuve } = suivant;
+  return { ...sansPreuve, preuveInvalidee: motif };
+}
+
 export type Historique = { passe:Etat[]; present:Etat; futur:Etat[] };
 export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Historique {
   const {passe,present,futur}=h;
@@ -41,14 +58,23 @@ export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Histor
 }
 const extraire=({carte,traces,mode,feuille,annotations,definition}:Etat):Etat=>({carte,traces,mode,...(annotations?.length?{annotations}:{}),...(definition?{definition}:{}),...(feuille?{feuille}:{})});
 const pile=(present:Etat):Historique=>({passe:[],present,futur:[]});
-export function useRevisions(zone:ZoneRecue,composition:Composition) {
-  const [h,setH]=useState(()=>pile(initial(composition)));
+export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat["preuveInvalidee"]) {
+  const [h,setH]=useState(()=>pile({...initial(composition),...(motif?{preuveInvalidee:motif}:{})}));
   const [nom,nommer]=useState(zone.nom);
   const [detache,marquer]=useState(false);
   const [lecture,ouvrir]=useState<Lecture>();
   const [liste,lister]=useState<Resume[]>([]);
   const [conflit,signaler]=useState<number>();
   const [message,informer]=useState("");
+  // La prise est synchrone, y compris entre deux événements précédant le rendu React.
+  const verrou = useRef(false);
+  const [relecture,verrouiller]=useState(false);
+  function reserverCatalogue(){
+    if(verrou.current)return;
+    verrou.current=true;
+    verrouiller(true);
+    return ()=>{verrou.current=false;verrouiller(false);};
+  }
   const [occupe,attendre]=useState(false);
   const [compare,comparer]=useState<Lecture>();
   const [refus,bloquer]=useState(false);
@@ -66,13 +92,20 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     marquer(false);ouvrir(v);nommer(v.nom);setH(pile(extraire(v)));signaler(undefined);comparer(undefined);bloquer(false);invalider(undefined);
   }
   async function executer(action:()=>Promise<void>){
-    if(occupe)return;
+    if(verrou.current)return;
+    verrou.current=true;
     attendre(true);informer("");perimer(undefined);
     try{await action();}
     catch(e){
       const perimee = lireActualisationRequise(e);
       if(perimee){
         perimer(perimee);
+        setH(h=>{
+          const {definition,...reste}=h.present;
+          if(!definition && !reste.preuveInvalidee)return h;
+          // Une réponse du serveur invalide aussi les preuves de l’historique.
+          return pile({...reste,preuveInvalidee:perimee.cause==="zone"?"zone":"sources"});
+        });
       }else if(e instanceof ErreurGeoData && e.statut===409 && e.code==="publie_fige"){
         informer("Publication figée : enregistrez un nouveau brouillon.");
       }else if(e instanceof ErreurGeoData && e.statut===409 && e.code!=="actualisation_requise"){
@@ -90,7 +123,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
       }else if(e instanceof ErreurGeoData && [401,403,404,410].includes(e.statut)){
         bloquer(true);comparer(undefined);informer("Diagramme indisponible.");
       }else informer("Échec de la demande. Les modifications locales sont conservées.");
-    }finally{attendre(false);}
+    }finally{verrou.current=false;attendre(false);}
   }
   const listeCourante=async()=>lister((await appeler<{revisions:Resume[]}>("/diagrammes?zoneId="+encodeURIComponent(zone.id))).revisions);
   const relire=(r:Reference,seulementComparer=false)=>executer(async()=>{
@@ -99,6 +132,7 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     else {installer(v);informer("Révision ouverte");}
   });
   const enregistrer=(copie=false)=>executer(async()=>{
+    if(h.present.preuveInvalidee)return;
     const precedent=lecture&&!copie?{id:lecture.id,revision:lecture.revision}:undefined;
     installer(await appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify({
       ...h.present,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,
@@ -106,30 +140,32 @@ export function useRevisions(zone:ZoneRecue,composition:Composition) {
     informer("Brouillon enregistré");lister([]);
   });
   const publier=()=>executer(async()=>{
-    if(!lecture||modifie||publie||conflit)return;
+    if(!lecture||modifie||publie||conflit||h.present.preuveInvalidee)return;
     installer(await appeler<Lecture>("/diagrammes/"+encodeURIComponent(lecture.id)+"/publier",{
       method:"POST",body:JSON.stringify({attendue:lecture.revision}),
     }));
     informer("Publication figée");lister([]);
   });
   function detacher(actualiser:boolean){
-    if(actualiser && h.present.definition){informer("Actualisation impossible");return;}
     const annotations=h.present.annotations??[];
     if(actualiser&&annotations.some(a=>!composition.couches.some(c=>c.coucheId===a.coucheId))){
       informer("Couche d’annotation indisponible.");
       return;
     }
-    const etat=actualiser?{mode:h.present.mode,traces:h.present.traces,carte:composition,
-      ...(annotations.length?{annotations:annotations.map(a=>{
-        const k=composition.couches.find(c=>c.coucheId===a.coucheId)!;
-        return k.versionId===a.repere.versionId && !k.filtre ? a :
-          {...a,repere:{...a.repere,versionId:k.versionId,preuve:null}};
-      })}:{}),
-    }:h.present;
+    const notes=annotations.length?{annotations:annotations.map(a=>{
+      const k=composition.couches.find(c=>c.coucheId===a.coucheId)!;
+      return k.versionId===a.repere.versionId && !k.filtre ? a :
+        {...a,repere:{...a.repere,versionId:k.versionId,preuve:null}};
+    })}:{};
+    const etat=actualiser
+      ? h.present.definition || h.present.preuveInvalidee
+        ? editerDiagramme(h.present,{carte:composition,...notes})
+        : {mode:h.present.mode,traces:h.present.traces,carte:composition,...notes}
+      : h.present;
     marquer(true);ouvrir(undefined);signaler(undefined);comparer(undefined);setH(pile(etat));bloquer(false);invalider(undefined);
     informer("Nouveau brouillon");
   }
-  return {h,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,
+  return {h,relecture,reserverCatalogue,nom,nommer,lecture,liste,conflit,message,occupe,compare,refus,motifFeuille,requalifier,publie,modifie,actualisation,
     modifier:(a:Etat|"annuler"|"retablir")=>setH(h=>transition(h,a)),
     revisions:()=>executer(listeCourante),relire,enregistrer,publier,detacher};
 }

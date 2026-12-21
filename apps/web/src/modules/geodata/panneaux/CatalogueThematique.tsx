@@ -8,6 +8,7 @@ export interface OptionsCatalogue {
   definition: DefinitionDiagramme | null;
   selection?: SelectionCatalogue;
   lectureSeule?: boolean;
+  reserver?: () => (() => void) | undefined;
   utiliser: (preuve: PreuveCatalogue, exacte: DefinitionDiagramme) => Promise<void>;
 }
 
@@ -37,7 +38,7 @@ function Fiche({ ligne, choisir, occupe }: { ligne: EntreeCatalogue; choisir: ()
   </aside>;
 }
 
-export function CatalogueThematique({ definition, selection, lectureSeule, utiliser }: OptionsCatalogue) {
+export function CatalogueThematique({ definition, selection, lectureSeule, reserver, utiliser }: OptionsCatalogue) {
   const [lecture, recevoir] = useState<CatalogueThematiqueLu>();
   const [erreur, signaler] = useState(false);
   const [occupe, attendre] = useState(false);
@@ -64,6 +65,8 @@ export function CatalogueThematique({ definition, selection, lectureSeule, utili
   const active = lignes.find(f => f.famille === nom) ?? lignes[0];
   const utiliserChoix = async () => {
     if (!active?.disponible || occupe || lectureSeule) return;
+    const liberer = reserver?.();
+    if (reserver && !liberer) return;
     const courant = generation.current;
     attendre(true);
     signaler(false);
@@ -82,6 +85,7 @@ export function CatalogueThematique({ definition, selection, lectureSeule, utili
     } catch {
       if (generation.current === courant) { recevoir(undefined); signaler(true); }
     } finally {
+      liberer?.();
       if (generation.current === courant) attendre(false);
     }
   };
