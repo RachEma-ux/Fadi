@@ -18754,6 +18754,7 @@
 "Révision publiée": "Published revision",
 "Scénarios inclus": "Included scenarios",
 "Ajoutez un scénario dans l’onglet Analyser pour publier un rapport.": "Add a scenario in the Analyse tab to publish a report.",
+"Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.": "Some scenarios have changed since the saved revision. Publishing uses the saved revision: save first to publish your changes.",
 "Aucune comparaison": "No comparison",
 "Conclusion de l’auteur (facultatif)": "Author’s conclusion (optional)",
 "Limites d’usage déclarées": "Declared limits of use",

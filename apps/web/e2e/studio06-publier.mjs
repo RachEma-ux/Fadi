@@ -11,7 +11,8 @@ const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
     session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`, ouvrir: "Ouvrir",
-    cadrer: "Cadrer", publier: "Publier", question: "Question étudiée", projet: "Projet PRJ-01, Résidence de recette", aucunePublication: "Aucune publication pour cette étude.",
+    cadrer: "Cadrer", publier: "Publier", analyser: "Analyser", nomScenario: "Nom du scénario",
+    nonEnregistre: "Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.", question: "Question étudiée", projet: "Projet PRJ-01, Résidence de recette", aucunePublication: "Aucune publication pour cette étude.",
     revision: (n) => `Révision ${n}`, publierRapport: "Publier le rapport", conclusion: "Conclusion de l’auteur (facultatif)",
     comparaison: "A comparée à B", aJour: "À jour", posterieure: "Révision postérieure", modifies: "Scénarios modifiés depuis :",
     publieeLe: "Publiée le 21.12.2026", proposer: "Proposer la transmission", joindre: "Joindre la conclusion de l’auteur",
@@ -24,7 +25,8 @@ const L = {
   },
   en: {
     session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open",
-    cadrer: "Scope", publier: "Publish", question: "Question studied", projet: "Project PRJ-01, Résidence de recette", aucunePublication: "No publication for this study.",
+    cadrer: "Scope", publier: "Publish", analyser: "Analyse", nomScenario: "Scenario name",
+    nonEnregistre: "Some scenarios have changed since the saved revision. Publishing uses the saved revision: save first to publish your changes.", question: "Question studied", projet: "Project PRJ-01, Résidence de recette", aucunePublication: "No publication for this study.",
     revision: (n) => `Revision ${n}`, publierRapport: "Publish the report", conclusion: "Author’s conclusion (optional)",
     comparaison: "A compared with B", aJour: "Up to date", posterieure: "Later revision", modifies: "Scenarios changed since:",
     publieeLe: "Published on 21/12/2026", proposer: "Propose the transmission", joindre: "Attach the author’s conclusion",
@@ -150,9 +152,10 @@ async function intercepter(context, appels, etat) {
       return json({ id: d.id, etat: d.etat, projet: PROJET.id, projetCode: PROJET.code, projetNom: PROJET.nom, etude: d.etude, publicationId: d.publication,
         creeLe: "2026-12-21T09:30:00Z", decideLe: d.decideLe, motif: d.motif,
         etudes: [{ ref: { projet: PROJET.id, etude: d.etude, variante: d.publication, revision: String(d.revision) }, empreinte: EMPREINTE }],
-        conclusions: d.conclusions,
-        // Le serveur réel renvoie aussi la publication figée ; la page n'en affiche rien (références et empreintes seulement).
-        publication: { etudeRevision: d.revision, rapport: { question: "Question", montantTotal: MONTANT } } });
+        // Comme le serveur réel pour un administrateur qui ne lit pas le projet (revue D #881, P1) : conclusions réduites à
+        // leurs références et empreintes, sans texte, et aucun rapport.
+        conclusions: d.conclusions.map(({ id, source, empreinte }) => ({ id, source, empreinte })),
+        publication: null });
     }
     return json({ error: "not_found" }, 404);
   });
@@ -182,7 +185,8 @@ async function ouvrirEtude(page, T, etat, id) {
   await page.getByText(T.enregistree(1), { exact: true }).waitFor();
   const question = etat.etudes.find((e) => e.id === id).etude.question;
   const champ = page.locator("#studio-economie-panneau-cadrer").getByLabel(T.question, { exact: true });
-  for (let i = 0; i < 50 && (await champ.inputValue()) !== question; i++) await page.waitForTimeout(100);
+  // Attente de la valeur observable du champ (revue D #881, P3), sans délai fixe.
+  await page.waitForFunction(({ el, q }) => el.value === q, { el: await champ.elementHandle(), q: question });
   assert.equal(await champ.inputValue(), question);
 }
 
@@ -248,8 +252,16 @@ async function verifier(page, appels, etat, langue) {
   // Étude autonome : elle se publie, mais la transmission est fermée (aucune requête).
   await ouvrirEtude(page, T, etat, "2");
   assert.equal(await page.locator('[data-studio-rattachement="rattachee"]').count(), 0);
+  // Revue D #881 : un scénario renommé sans enregistrer n'est pas proposé sous son nouveau nom ; le formulaire montre la
+  // révision enregistrée, celle que la publication fige, et dit qu'il faut d'abord enregistrer.
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await page.locator("#studio-economie-panneau-analyser [data-studio-scenario-nom]").fill("A renommé");
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
-  await panneau.locator("[data-studio-publier-formulaire]").getByRole("button", { name: T.publierRapport, exact: true }).click();
+  const brouillon = panneau.locator("[data-studio-publier-formulaire]");
+  await brouillon.locator("[data-studio-publier-non-enregistre]").waitFor();
+  assert.equal(await brouillon.locator("[data-studio-publier-non-enregistre]").innerText(), T.nonEnregistre);
+  assert.deepEqual(await brouillon.locator("[data-studio-publier-scenarios] label").allInnerTexts(), ["A"]);
+  await brouillon.getByRole("button", { name: T.publierRapport, exact: true }).click();
   await panneau.locator('[data-studio-publication="12"]').locator('[data-studio-publication-ouvrir="12"]').click();
   await panneau.locator('[data-studio-transmettre][data-etat="autonome"]').waitFor();
   await panneau.getByText(T.autonome, { exact: true }).waitFor();
@@ -275,7 +287,8 @@ async function verifier(page, appels, etat, langue) {
   const detail = admin.locator('[data-admin-t06-detail="1"]');
   await detail.getByText(T.reference(11), { exact: true }).waitFor();
   await detail.getByText(EMPREINTE, { exact: true }).waitFor();
-  await detail.getByText(CONCLUSION, { exact: true }).waitFor();
+  await detail.getByText("c".repeat(64), { exact: true }).waitFor();
+  assert.ok(!(await detail.innerText()).includes(CONCLUSION), "Le texte de la conclusion n'est pas servi à l'administration.");
   assert.ok(!(await detail.innerText()).includes(MONTANT), "Aucun montant affiché côté administration.");
   assert.ok(!(await page.locator("body").innerText()).includes(MONTANT));
   await capturer(page, `l08c-admin-${langue}-${largeur}`);
@@ -318,7 +331,7 @@ for (const [langue, width] of [["fr", 1280], ["en", 390], ["fr", 390]]) {
       await contexte.close();
     }
     assert.deepEqual(incidents, [], "Aucune erreur de navigateur attendue.");
-    console.log(`Studio 06, onglet Publier, transmission et administration vérifiés (${langue}, ${width} px).`);
+    console.log(`Studio 06, onglet Publier, transmission, approbation et présence du retrait (geste éprouvé en DB-3) vérifiés (${langue}, ${width} px).`);
   } finally {
     await navigateur.close();
   }

@@ -116,7 +116,7 @@ export default function PageAnalyseEconomique() {
           sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
-        {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} />}
+        {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} enregistres={etude.enregistres} />}
       </div>
     </section>
   );

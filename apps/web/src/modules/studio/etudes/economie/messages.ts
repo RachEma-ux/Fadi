@@ -587,6 +587,7 @@ export const MESSAGES_PUBLIER = {
   revision: "Révision publiée",
   scenarios: "Scénarios inclus",
   aucunScenario: "Ajoutez un scénario dans l’onglet Analyser pour publier un rapport.",
+  nonEnregistre: "Des scénarios ont changé depuis la révision enregistrée. La publication reprend la révision enregistrée : enregistrez d’abord pour publier vos changements.",
   comparaison: "Comparaison",
   sansComparaison: "Aucune comparaison",
   conclusion: "Conclusion de l’auteur (facultatif)",
