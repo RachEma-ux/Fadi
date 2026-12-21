@@ -52,10 +52,24 @@ export const ResultatEtudeSchema = z.strictObject({
   geometries: z.array(z.strictObject({ geometrie: revision, repere })),
   couverture: z.number().min(0).max(1).nullable(), qualite: texte, limites: z.array(texte),
 });
+/**
+ * GDE-L12b-0 : une révision **publiée** d'un diagramme GeoData, désignée sans copie.
+ * L'empreinte est le SHA-256 de la définition `geospatial-diagram/1` sous forme canonique.
+ * La référence n'autorise rien : GeoData relit la révision, l'empreinte et les droits à chaque ouverture.
+ */
+const identifiantDiagramme = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
+const numero = z.int().positive();
+export const ReferenceDiagrammeEtudeSchema = z.strictObject({
+  format: z.literal("geospatial-diagram/1"), id: identifiantDiagramme, revision: numero,
+  zone: z.strictObject({ id: identifiantDiagramme, revision: numero }), empreinte: hash,
+});
+export type ReferenceDiagrammeEtude = z.infer<typeof ReferenceDiagrammeEtudeSchema>;
+
 export const RepresentationEtudeSchema = z.strictObject({
   format: z.literal("studio.representation/1"), representation: revision, resultats: z.array(revision),
   vue: texte, mode: texte.optional(), camera: z.record(texte, z.json()), style: revision.nullable(),
   legendes: z.array(texte), annotations: z.array(texte), narration: revision.nullable(),
+  diagramme: ReferenceDiagrammeEtudeSchema.optional(),
 });
 export const TransfertPriveSchema = z.strictObject({
   format: z.literal("fadi.private-transfer/1"), requeteId: texte, ressource: revision,
