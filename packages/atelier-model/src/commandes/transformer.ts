@@ -11,10 +11,13 @@ import { genererReseau, grouperReseau, lireParametresReseau, nomReseau } from ".
 import { decomposerBloc } from "./bloc.js";
 import { ajusterForme, estFormeFermee } from "./ajuster-forme.js";
 import { validerParams } from "./validation.js";
+import { reporterFonctionsTrous } from "./tremie.js";
 import { add, decalerPolyligneArcs, dot, pointsArc, pointsEllipse, pointsPolyligne, centreRenflement, longueurAxeMur, decalerArrondi, decalerContour, distance, intersectionSegments, mul, normalise, pointsSpline, projectionSurSegment, sub, transformerPoint2, type Transformation, type Vec } from "../geometrie.js";
 import type { Contour, ModeleAtelier, Occurrence, OccurrenceQuelconque, Reference } from "../modele.js";
 import { niveauxOrdonnes, ouverturesDuMur, referencesVers } from "../modele.js";
 import { estOuverture } from "../ontologie.js";
+import { empreinteDe } from "../documents/empreinte.js";
+import { lireNoyauAscenseur } from "../noyaux-ascenseur.js";
 import { pt, TOLERANCE_REDUCTEUR, type Point2 } from "../unites.js";
 import { ErreurCommande, effetsVides, fusionnerEffets, lire, nouveauProbleme, type ContexteCommande, type Effets, type ResultatCommande } from "./base.js";
 
@@ -66,7 +69,8 @@ export function transformerOccurrence(o: OccurrenceQuelconque, t: Transformation
       // Dalle inclinée (D-140) : la direction de montée suit la rotation ou le miroir.
       const pe = o.params.pente;
       const pente = pe ? { ...pe, direction: { value: t.type === "rotation" ? Math.round((pe.direction.value + rot) * 1e9) / 1e9 : t.type === "miroir" ? Math.round((2 * axeMiroir(t) - pe.direction.value) * 1e9) / 1e9 : pe.direction.value, unit: "deg" as const } } : undefined;
-      return { ...o, params: { ...o.params, ...contourT(o.params, t), ...(pente ? { pente } : {}) } };
+      const c = contourT(o.params, t);
+      return { ...o, params: { ...o.params, ...c, ...(pente ? { pente } : {}), ...reporterFonctionsTrous(o.params, c.trous) } };
     }
     case "solide": {
       // Profil vertical (D-154) : la ligne du plan suit la transformation, le profil et la profondeur sont gardés ; au
@@ -379,7 +383,8 @@ function echelleNonUniforme(o: OccurrenceQuelconque, t: Transformation & { type:
     case "dalle": {
       const pe = o.params.pente;
       const pente = pe ? { ...pe, direction: { value: dir(pe.direction.value), unit: "deg" as const } } : undefined;
-      return { ...o, params: { ...o.params, ...contourT(o.params, t), ...(pente ? { pente } : {}) } };
+      const c = contourT(o.params, t);
+      return { ...o, params: { ...o.params, ...c, ...(pente ? { pente } : {}), ...reporterFonctionsTrous(o.params, c.trous) } };
     }
     case "solide": {
       if (o.params.profilVertical) throw refus("profil vertical (son plan ne resterait pas vertical)");
@@ -496,8 +501,7 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
   const aCopier: OccurrenceQuelconque[] = [];
   for (const o of selection) {
     if (estOuverture(o.classe)) continue;
-    // Noyau d'ascenseur : ses liens (gaine, murs, ouvertures) ne sont pas remappés, il n'est pas copié
-    // (comme au presse-papiers) ; une copie partagerait les références et rendrait les deux noyaux non évalués.
+    // Noyau d'ascenseur : traité après les autres copies (remappage explicite de chaque lien, sinon pas de copie).
     if (o.classe === "noyau:ascenseur") continue;
     aCopier.push(o);
     if (o.classe === "mur") for (const ouv of ouverturesDuMur(etat, o.id)) if (!ids.has(ouv.id)) aCopier.push(ouv);
@@ -516,12 +520,77 @@ export function copier(etat: ModeleAtelier, selection: OccurrenceQuelconque[], t
       copie = { ...c, params: { ...c.params, murHoteId: nouveauxIds.get(c.params.murHoteId) ?? c.params.murHoteId, repere: null } } as OccurrenceQuelconque;
     }
     if (copie.classe === "poteau") copie = { ...copie, params: { ...copie.params, statutConception: null } };
+    if (copie.classe === "dalle" && copie.params.fonctionsTrous) {
+      // LOD-4b : la fonction d'un trou copié suit l'escalier copié avec lui ; sans lui, le trou copié reste non évalué.
+      const { fonctionsTrous, ...reste } = copie.params;
+      const suivies = fonctionsTrous.flatMap((f) => (nouveauxIds.has(f.escalierId) ? [{ ...f, escalierId: nouveauxIds.get(f.escalierId)! }] : []));
+      copie = { ...copie, params: suivies.length ? { ...reste, fonctionsTrous: suivies } : reste };
+    }
     copie = { ...copie, groupeId: null } as OccurrenceQuelconque;
     objets[id] = copie;
     effets.crees.push(id);
     if (o.niveauId) effets.niveauxTouches.push(o.niveauId);
   }
+  // Noyaux d'ascenseur (LOD-6) : une copie au plus par noyau source, seulement d'un noyau évalué, et gardée seulement
+  // si elle est elle-même évaluée sur l'état copié ; sinon aucune copie (jamais de noyau non attestable).
+  const noyauxVus = new Set<string>();
+  for (const o of selection) {
+    if (o.classe !== "noyau:ascenseur" || noyauxVus.has(o.id)) continue;
+    noyauxVus.add(o.id);
+    if (!lireNoyauAscenseur(etat, o as Occurrence<"noyau:ascenseur">).evalue) continue;
+    const copie = copieNoyau(etat, o as Occurrence<"noyau:ascenseur">, objets, nouveauxIds, ctx);
+    if (!copie || !lireNoyauAscenseur({ ...etat, objets: { ...objets, [copie.id]: copie } }, copie).evalue) continue;
+    objets[copie.id] = copie;
+    effets.crees.push(copie.id);
+    if (copie.niveauId) effets.niveauxTouches.push(copie.niveauId);
+  }
   return { etat: { ...etat, objets }, effets };
+}
+
+/**
+ * Après un changement de niveau des copies (niveau cible, réseau sur les niveaux, niveau dupliqué) : un noyau
+ * d'ascenseur créé qui n'est plus évalué sur l'état final est retiré (LOD-6, jamais de noyau non attestable).
+ */
+function sansNoyauxNonAttestables(r: ResultatCommande): ResultatCommande {
+  const retires = r.effets.crees.filter((id) => {
+    const o = r.etat.objets[id];
+    return o?.classe === "noyau:ascenseur" && !lireNoyauAscenseur(r.etat, o as Occurrence<"noyau:ascenseur">).evalue;
+  });
+  if (!retires.length) return r;
+  const objets = { ...r.etat.objets };
+  for (const id of retires) delete objets[id];
+  return { ...r, etat: { ...r.etat, objets }, effets: { ...r.effets, crees: r.effets.crees.filter((id) => !retires.includes(id)) } };
+}
+
+/**
+ * Copie d'un noyau d'ascenseur (LOD-6, remappage lors des copies) : seulement si sa gaine, tous ses murs et toutes les
+ * dalles de ses trémies sont copiés avec lui. Chaque lien est remappé vers sa copie ; chaque trémie vers le trou de même
+ * rang de la dalle copiée, si son contour désignait un seul trou de la dalle source. Sinon le noyau n'est pas copié :
+ * aucune copie ne pointe vers la source.
+ */
+function copieNoyau(etat: ModeleAtelier, o: Occurrence<"noyau:ascenseur">, objets: ModeleAtelier["objets"], nouveauxIds: ReadonlyMap<string, string>, ctx: ContexteCommande): Occurrence<"noyau:ascenseur"> | null {
+  const { gaineId, murIds, tremies } = o.params;
+  const gaine = nouveauxIds.get(gaineId);
+  const murs = murIds.map((id) => nouveauxIds.get(id));
+  const gaineCopiee = gaine ? objets[gaine] : undefined;
+  if (!gaine || gaineCopiee?.classe !== "espace" || murs.some((id) => !id)) return null;
+  const refs: { dalleId: string; empreinteContour: string }[] = [];
+  for (const t of tremies) {
+    const source = etat.objets[t.dalleId];
+    const dalleId = nouveauxIds.get(t.dalleId);
+    const copiee = dalleId ? objets[dalleId] : undefined;
+    if (source?.classe !== "dalle" || copiee?.classe !== "dalle" || !dalleId) return null;
+    const rangs = source.params.trous.flatMap((h, i) => (empreinteDe(h) === t.empreinteContour ? [i] : []));
+    const trou = rangs.length === 1 ? copiee.params.trous[rangs[0]!] : undefined;
+    if (!trou) return null;
+    refs.push({ dalleId, empreinteContour: empreinteDe(trou) });
+  }
+  const { verrouille: _v, ...libre } = o;
+  void _v;
+  return {
+    ...libre, id: ctx.ids.nouveau("noyau-ascenseur"), groupeId: null, niveauId: gaineCopiee.niveauId, calqueId: gaineCopiee.calqueId,
+    params: { ...o.params, gaineId: gaine, murIds: murs as string[], tremies: refs },
+  };
 }
 
 /**
@@ -549,7 +618,7 @@ function etagerCopies(r: ResultatCommande, k: number): ResultatCommande {
     if ((o.classe === "mur" || o.classe === "espace") && o.params.niveauHautId) objets[id] = { ...o, niveauId, params: { ...o.params, niveauHautId: monte(o.params.niveauHautId, `${id} (niveau haut)`) } } as OccurrenceQuelconque;
     else objets[id] = { ...o, niveauId } as OccurrenceQuelconque;
   }
-  return { etat: { ...etat, objets }, effets: { ...r.effets, niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches])] } };
+  return sansNoyauxNonAttestables({ etat: { ...etat, objets }, effets: { ...r.effets, niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches])] } });
 }
 
 /**
@@ -585,7 +654,7 @@ function versNiveau(r: ResultatCommande, ids: readonly string[], niveauCible: st
   }
   const effets = { ...r.effets, modifies: [...r.effets.modifies], niveauxTouches: [...new Set([...r.effets.niveauxTouches, ...touches, niveauCible])] };
   for (const id of changes) if (!effets.crees.includes(id) && !effets.modifies.includes(id)) effets.modifies.push(id);
-  return { ...r, etat: { ...etat, objets }, effets };
+  return sansNoyauxNonAttestables({ ...r, etat: { ...etat, objets }, effets });
 }
 
 export const reducteursTransformer = {
@@ -1585,7 +1654,7 @@ export function dupliquerNiveau(etat: ModeleAtelier, p: Brut, ctx: ContexteComma
     objets[id] = copie;
   }
   const effets = fusionnerEffets(r1.effets, r2.effets);
-  return { etat: { ...r2.etat, objets }, effets: { ...effets, niveauxTouches: [...new Set([...effets.niveauxTouches, nouveau])] } };
+  return sansNoyauxNonAttestables({ etat: { ...r2.etat, objets }, effets: { ...effets, niveauxTouches: [...new Set([...effets.niveauxTouches, nouveau])] } });
 }
 
 

@@ -72,12 +72,72 @@ describe("LOD-6 : noyau d’ascenseur natif, aucun objet source muté", () => {
     const ajoute = enregistrer(etat, params).etat;
     expect(() => enregistrer(ajoute, params, "deuxieme-noyau")).toThrow(/ambigu/);
     expect(copierSelection(ajoute, [noyau(ajoute).id]).objets).toEqual([]);
-    // Copier, répéter ou dupliquer le niveau ne copie pas le noyau : ses liens ne sont pas remappés (P2 Codex #817).
+    // Copier le noyau seul, répéter ou dupliquer le niveau ne le copie pas : ses liens ne suivraient pas (P2 Codex #817).
     const copie = lot(ajoute, "copie-noyau", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: [noyau(ajoute).id] });
     expect(objetsDeClasse(copie.etat, "noyau:ascenseur")).toHaveLength(1);
     const duplique = lot(ajoute, "duplique", { type: "niveau.dupliquer", params: { source: "n0", id: "n0bis", nom: "Copie", elevation: 9 } });
     expect(objetsDeClasse(duplique.etat, "noyau:ascenseur")).toEqual([noyau(ajoute)]);
     expect(lireNoyauAscenseur(duplique.etat, noyau(duplique.etat))).toMatchObject({ evalue: true });
+  });
+
+  it("copie avec sa gaine, ses murs et ses dalles : chaque lien est remappé, sinon pas de copie (LOD-6, remappage)", () => {
+    const { etat, params } = exemple();
+    const ajoute = enregistrer(etat, params).etat;
+    const source = noyau(ajoute);
+    const tout = [source.id, "gaine", "mur", "dalle"];
+    const r = lot(ajoute, "copie-complete", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout });
+    const noyaux = objetsDeClasse(r.etat, "noyau:ascenseur");
+    expect(noyaux).toHaveLength(2);
+    const copie = noyaux.find((n) => n.id !== source.id)!;
+    expect(r.effets.crees).toContain(copie.id);
+    expect(noyau(r.etat)).toEqual(source);
+    const { gaineId, murIds, tremies } = copie.params;
+    expect([gaineId, ...murIds, ...tremies.map((t) => t.dalleId)].some((id) => tout.includes(id))).toBe(false);
+    expect(r.etat.objets[gaineId]?.classe).toBe("espace");
+    expect(copie.niveauId).toBe(r.etat.objets[gaineId]?.niveauId);
+    const dalleCopiee = detailsTrousDalles(r.etat).find((d) => d.dalleId === tremies[0]!.dalleId)!;
+    expect(tremies[0]!.empreinteContour).toBe(dalleCopiee.trous[0]!.empreinteContour);
+    expect(tremies[0]!.empreinteContour).not.toBe(params.tremies[0]!.empreinteContour);
+    expect(copie.params.nom).toBe(source.params.nom);
+    expect(lireNoyauAscenseur(r.etat, copie)).toMatchObject({ evalue: true, gaine: { id: gaineId }, murs: [{ id: murIds[0] }], tremies: [{ dalle: { id: tremies[0]!.dalleId } }] });
+    expect(lireNoyauAscenseur(r.etat, source)).toMatchObject({ evalue: true });
+    expect(verifierModele(JSON.parse(JSON.stringify(r.etat))).ok).toBe(true);
+    expect(lot(r.etat, "annuler-copie", r.inverse).etat).toEqual(ajoute);
+    // Il manque un lien (mur, dalle ou gaine) : aucune copie du noyau, ni vers la source ni partielle.
+    for (const manque of ["gaine", "mur", "dalle"]) {
+      const partielle = lot(ajoute, `sans-${manque}`, { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout.filter((id) => id !== manque) });
+      expect(objetsDeClasse(partielle.etat, "noyau:ascenseur")).toEqual([source]);
+    }
+    // Contour de trémie ambigu dans la dalle source : pas de copie.
+    const ambigu = { ...ajoute, objets: { ...ajoute.objets, dalle: { ...ajoute.objets["dalle"]!, params: { ...(ajoute.objets["dalle"] as Occurrence<"dalle">).params, trous: [trou, trou] } } as Occurrence<"dalle"> } };
+    expect(objetsDeClasse(lot(ambigu, "ambigu", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout }).etat, "noyau:ascenseur")).toHaveLength(1);
+  });
+
+  it("jamais de noyau copié non attestable : niveau cible, sélection répétée, niveau dupliqué (revue de B sur #847)", () => {
+    const { etat, params } = exemple();
+    const ajoute = enregistrer(etat, params).etat;
+    const source = noyau(ajoute);
+    const tout = [source.id, "gaine", "mur", "dalle"];
+    // Copie vers un autre niveau : gaine et dalle sur le même niveau, traversée incohérente, donc pas de copie du noyau.
+    const cible = lot(ajoute, "copie-n1", { type: "transformer.copier", params: { dx: 20, dy: 0, niveauCible: "n1" }, cibles: tout });
+    expect(objetsDeClasse(cible.etat, "noyau:ascenseur")).toEqual([source]);
+    expect(cible.effets.crees).toHaveLength(3);
+    for (const id of cible.effets.crees) expect(cible.etat.objets[id]).toBeDefined();
+    expect(lot(cible.etat, "annuler-n1", cible.inverse).etat).toEqual(ajoute);
+    // Le même noyau sélectionné deux fois : une seule copie, évaluée.
+    const double = lot(ajoute, "copie-double", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: [source.id, ...tout] });
+    const noyaux = objetsDeClasse(double.etat, "noyau:ascenseur");
+    expect(noyaux).toHaveLength(2);
+    for (const n of noyaux) expect(lireNoyauAscenseur(double.etat, n).evalue).toBe(true);
+    // Source non évaluée (mur éloigné de la gaine) : ni la copie ni le niveau dupliqué ne créent de noyau.
+    const deplace = lot(ajoute, "eloigner", { type: "objet.modifier", params: { id: "mur", params: { a: pt(100, 100), b: pt(104, 100) } } }).etat;
+    expect(lireNoyauAscenseur(deplace, source).evalue).toBe(false);
+    expect(objetsDeClasse(lot(deplace, "copie-non-evalue", { type: "transformer.copier", params: { dx: 20, dy: 0 }, cibles: tout }).etat, "noyau:ascenseur")).toHaveLength(1);
+    const duplique = lot(deplace, "dupliquer", { type: "niveau.dupliquer", params: { source: "n0", id: "n9", nom: "Niveau copié", elevation: 20 } });
+    expect(objetsDeClasse(duplique.etat, "noyau:ascenseur")).toEqual([noyau(deplace)]);
+    expect(Object.values(duplique.etat.objets).filter((o) => o.niveauId === "n9").length).toBeGreaterThan(0);
+    // Niveau dupliqué depuis une source évaluée : les dalles traversées ne suivent pas, donc pas de noyau non plus.
+    expect(objetsDeClasse(lot(ajoute, "dupliquer-evalue", { type: "niveau.dupliquer", params: { source: "n0", id: "n9", nom: "Niveau copié", elevation: 20 } }).etat, "noyau:ascenseur")).toEqual([source]);
   });
 
   it("un mur hors de la gaine laisse le noyau non évalué, comme dans l’inspecteur (P2 de Dot sur #817)", () => {
