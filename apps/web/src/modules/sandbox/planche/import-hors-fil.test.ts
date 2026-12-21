@@ -4,7 +4,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BUDGET_IMPORT_S, borneImport, lancerImport, lireDebit } from "./import-hors-fil";
+import { BUDGET_IMPORT_S, borneImport, hoteImport, lancerImport, lireDebit } from "./import-hors-fil";
 import { NATURE_ETALONNER, NATURE_IMPORTER, NATURE_REFERENCE, type ReponseImport } from "./import-traitements";
 
 /** Demande reçue par le travailleur (protocole commun, B8.3). */
@@ -90,6 +90,34 @@ describe("import hors du fil principal (cas 4, étape 7a)", () => {
     w.emettre("error", {});
     expect(await x.issue).toEqual({ genre: "erreur", message: "travailleur en panne" });
     expect(w.recus).toHaveLength(1);
+  });
+  it("l'hôte recrée un Worker neuf après une panne non comptée, jamais celui déjà arrêté (relecture B8.3, P2-1)", async () => {
+    const faux: Faux[] = [];
+    const h = hoteImport({ workerDisponible: () => true, creer: () => { const f = new Faux(); faux.push(f); return f.worker; } })!;
+    const premiere = h.hote.demander(NATURE_ETALONNER, {}, { compterEchec: false }).catch((e: unknown) => e);
+    await tour();
+    faux[0]!.emettre("error", {});
+    expect(await premiere).toMatchObject({ code: "interrompu" });
+    expect(faux[0]!.arrete).toBe(true);
+    const seconde = h.hote.demander(NATURE_ETALONNER, {});
+    await tour();
+    expect(faux).toHaveLength(2);
+    expect(faux[1]!.arrete).toBe(false);
+    expect(faux[1]!.recus).toHaveLength(1);
+    faux[1]!.repondre({ genre: "etalon", trianglesParSeconde: 10 });
+    expect(await seconde).toEqual({ genre: "etalon", trianglesParSeconde: 10 });
+    h.hote.arreter();
+  });
+  it("exécution directe : les progressions « lu » puis « insertion » remontent comme avec un Worker", async () => {
+    memoire.set("fadi.sandbox.planche.import.debit", JSON.stringify({ trianglesParSeconde: 100000, mesure: "essai" }));
+    const etats: { phase: string; fait: number; total: number }[] = [];
+    const x = lancerImport({ format: "obj", donnees: "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 3\nf 2 4 3\n", echelle: 1, nom: "t" },
+      (e) => etats.push({ phase: e.phase, fait: e.fait, total: e.total }), { workerDisponible: () => false });
+    expect(await x.issue).toMatchObject({ genre: "fini", triangles: 2 });
+    expect(etats[0]).toEqual({ phase: "lecture", fait: 0, total: 0 });
+    expect(etats[1]).toEqual({ phase: "insertion", fait: 0, total: 2 }); // « lu »
+    expect(etats.at(-1)).toMatchObject({ phase: "insertion", total: 2 });
+    expect(etats.at(-1)!.fait).toBe(etats.at(-1)!.total);
   });
   it("sans Worker module (détecté au départ) : mêmes traitements, directement, dès la première demande", async () => {
     let creations = 0;

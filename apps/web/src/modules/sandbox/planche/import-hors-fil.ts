@@ -42,7 +42,7 @@ const creerTravailleur = (): Worker => new Worker(new URL("./import-planche.work
  * Hôte d'un import (un seul travailleur, arrêté à l'issue). `motif` garde le dernier refus de validation, pour dire
  * pourquoi une réponse a été écartée. `null` : le Worker existe mais n'a pas pu être construit.
  */
-function hoteImport(env: EnvironnementImport): { readonly hote: HoteWorker; readonly refus: () => string | null } | null {
+export function hoteImport(env: EnvironnementImport): { readonly hote: HoteWorker; readonly refus: () => string | null } | null {
   const sansWorker = !(env.workerDisponible ?? workerModuleDisponible)();
   let travailleur: Worker | undefined;
   if (!sansWorker) {
@@ -50,9 +50,15 @@ function hoteImport(env: EnvironnementImport): { readonly hote: HoteWorker; read
   }
   const w = travailleur;
   let refus: string | null = null;
+  // Le Worker construit au départ sert à la première création ; si l'hôte en recrée un (après une panne non comptée,
+  // ou une annulation qui laisse d'autres demandes), c'est un Worker neuf, jamais celui déjà arrêté (relecture B8.3).
+  let premier = w;
   const hote = new HoteWorker({
-    // Un hôte par import : le Worker déjà construit sert à toutes ses demandes (étalonnage puis import).
-    creer: () => { if (!w) throw new Error("Worker absent"); return w; },
+    creer: () => {
+      if (!w) throw new Error("Worker absent");
+      if (premier) { const x = premier; premier = undefined; return x; }
+      return (env.creer ?? creerTravailleur)();
+    },
     delaiMs: SANS_DELAI_MS,
     echecsMax: 1,
     valider: (nature, valeur) => (refus = motifReponseImport(nature, valeur)),

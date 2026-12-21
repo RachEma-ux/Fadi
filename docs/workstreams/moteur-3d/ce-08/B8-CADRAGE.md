@@ -353,6 +353,11 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
      Planche les relit (allégement, nouvel essai) ;
   3. pas de délai pour un import : la borne est en triangles (débit × budget). La lecture d'une fiche FBX garde son
      délai de 20 s.
+- **Relecture (21.12.2026)**, favorable : un Worker recréé par l'hôte (après une panne non comptée) est toujours neuf,
+  jamais celui déjà arrêté ; un essai vérifie aussi les progressions en exécution directe.
+- **Suivi (existait avant B8.3)** : `dernierImport`, qui sert à affiner le débit après la pose (`noterPose`), est une
+  variable de module. Deux imports simultanés peuvent donc se l'écraser, et le débit gardé viendrait du dernier fini.
+  Le corriger demanderait de rendre la mesure avec l'issue de l'import, et de faire passer `Planche.tsx` à ce contrat.
 - **Hors lot** : la lecture STEP côté serveur (`sandbox-step.worker.ts`) reste en `worker_threads` ; les noyaux OCCT
   suivent OCCT-1/2.
 
