@@ -110,13 +110,32 @@ Numérotation commune aux branches de B8 : §6 = B8.1 (GeoData), §7 = B8.2c à 
 - **Profil** (3 × 6 × 8, 5 passages) : environ la moitié du temps propre se passe dans `boiteOccurrence`
   (`geometrie-libre.ts`), appelée par les contrôles des murs et des baies. Une correction de l'algorithme (boîtes
   mémorisées par occurrence pendant un même calcul) pourrait suffire, sans Worker. C'est à mesurer avant de choisir.
-- **Piège relevé** : un mur sans niveau ne raccorde pas ses portes dès que deux niveaux se superposent, parce que
-  deux locaux sont alors candidats. Le banc rattache donc chaque mur à son niveau, comme le fait l'interface.
+- **Constat (anomalie visible)** : dans la Planche, un mur posé depuis des arêtes (`executerMur`) n'est pas rattaché au
+  niveau de travail. Dès que deux niveaux se superposent, chaque porte de ce mur a deux locaux candidats, un par niveau.
+  La visite la refuse alors (« raccord-indisponible ») : la porte n'est pas franchissable, alors qu'elle est posée au
+  sol du local. Témoin rouge, en attente d'attribution : `it.skip` annoté dans `graphe-visite-caracterisation.test.ts`.
+  Deux corrections sont possibles : choisir le local par l'altitude du pied de la baie, ou rattacher le mur au niveau
+  de travail quand on le pose. Le banc, lui, rattache chaque mur à son niveau.
 - **Caractérisation** : `packages/sandbox-planche-model/src/graphe-visite-caracterisation.test.ts` porte sur deux
   niveaux, 14 locaux, 8 portes et un escalier. L'empreinte sha256 couvre les données et les réponses de `contient`,
   `segmentPraticable`, `trajetLocal` et `obstacle`. Elle a été relevée avant B8.4b et doit rester identique.
-- **Pour B8.4b, à viser sur ces chiffres** : le graphe porte des fonctions (`contient`, `segmentPraticable`,
+- **B8.4b, correction de l'algorithme (visée le 21.12.2026, faite)** : `mesurerLocal` prend une mémoire facultative
+  (`memoireMesuresLocaux`), créée par `construireGrapheVisite` pour un seul calcul. Elle garde les boîtes des
+  occurrences et la scène, au lieu de les recalculer pour chaque local dans `epaisseurDalle`. Sans mémoire, le calcul
+  est inchangé (autres appelants). Rapport [`b84b-banc-visite.json`](b84b-banc-visite.json) :
+
+  | Locaux | p95 avant | p95 après | p95 après, travaux filtrés | Même graphe (empreinte) |
+  |---|---|---|---|---|
+  | 4 | 0.61 ms | **0.83 ms** | 0.48 ms | oui |
+  | 38 | 6.67 ms | **4.64 ms** | 5.36 ms | oui |
+  | 148 | 130.44 ms | **20.77 ms** | 18.81 ms | oui |
+  | 326 | 886.78 ms | **68.06 ms** | 66.17 ms | oui |
+
+  À 148 locaux, le p95 passe sous le seuil (≈ 21 ms) : **pas de Worker**, comme le prévoyait le visa. À 326 locaux,
+  il reste ≈ 68 ms ; si un projet réel atteint cette taille, B8.4c (Worker, données seules, fonctions reconstruites sur
+  le fil principal) se décidera sur sa mesure. La caractérisation est inchangée.
+- **Pour un éventuel B8.4c** : le graphe porte des fonctions (`contient`, `segmentPraticable`,
   `trajetLocal`, `obstacle`) qui ne passent pas par `postMessage`. Le Worker rendrait donc les données (locaux,
   liaisons, indisponibilités, appuis, faces avec leurs bornes), et le fil principal reconstruirait les fonctions sans
-  rien recalculer. Avant ce déplacement, il faut mesurer la correction de `boiteOccurrence`.
+  rien recalculer. 
 

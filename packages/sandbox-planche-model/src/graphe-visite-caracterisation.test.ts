@@ -76,3 +76,28 @@ describe("B8.4a — caractérisation du graphe de visite", () => {
 
 /** Relevée sur main (f6601cbc) avant B8.4. */
 const EMPREINTE = "d039e2ea341f3fc78eebb57f82f17996ed97ffef8ca5d6c1c9f871567fafa8ff";
+
+/**
+ * Témoin ROUGE d'un constat de B8.4a (21.12.2026), consigné dans la fiche B8 §10 et laissé en attente d'attribution :
+ * dans la Planche, un mur posé depuis des arêtes n'est pas rattaché au niveau de travail. Dès que deux niveaux se
+ * superposent, chaque porte de ce mur a deux locaux candidats (un par niveau) et la visite la refuse
+ * (« raccord-indisponible ») : la porte n'est pas franchissable alors qu'elle est posée au sol du local. Ce témoin
+ * passera quand le graphe choisira le local par l'altitude du pied de la baie, ou quand la pose rattachera le mur.
+ */
+describe("constat B8.4a — porte d'un mur sans niveau entre deux niveaux superposés", () => {
+  it.skip("la porte raccorde les deux locaux de son niveau (rouge aujourd'hui : raccord-indisponible)", () => {
+    let m = modeleVide();
+    const niveaux: string[] = [];
+    for (const z of [0, 3]) {
+      const nv = ok(ajouterNiveau(m, { nom: `N${z}`, altitude: z, hauteur: 3 }));
+      m = ok(modifierSolFini(nv.modele, nv.id, 0)).modele;
+      niveaux.push(nv.id);
+    }
+    for (const z of [0, 3]) { m = local(m, `A${z}`, 0, 0, z); m = local(m, `B${z}`, 4.2, 0, z); }
+    const mur = ok(poserMurs(m, [[v3(4.1, 0, 0), v3(4.1, 4, 0)]], { epaisseur: 0.2, hauteur: 3, reference: "axe" }));
+    const g = construireGrapheVisite(ok(poserBaie(mur.modele, mur.ids[0]!, { genre: "porte", distance: 1, largeur: 1, hauteur: 2.1, allege: 0, vantaux: 1, main: "gauche", cote: "gauche" })).modele);
+    expect(g.indisponibilites).toEqual([]);
+    expect(g.liaisons.map((l) => l.genre)).toEqual(["baie"]);
+  });
+});
+

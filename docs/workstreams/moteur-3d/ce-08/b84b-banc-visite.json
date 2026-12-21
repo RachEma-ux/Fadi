@@ -1,0 +1,136 @@
+{
+  "banc": "planche-visite",
+  "commit": "9559beaf",
+  "node": "v22.23.5",
+  "processeurs": 4,
+  "processeur": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "repetitions": 21,
+  "seuilP95Ms": 50,
+  "modeleP118": "absent du dépôt (aucune Planche de P.118) : non mesuré",
+  "mesures": [
+    {
+      "modele": {
+        "niveaux": 1,
+        "rangees": 1,
+        "colonnes": 4,
+        "faces": 4
+      },
+      "graphe": {
+        "locaux": 4,
+        "liaisons": 3,
+        "indisponibilites": 0,
+        "empreinte": "6b5a4f6086962f269f125c9992d5fa2341e78c7bfb6b1b1f608b55b0b486bf00"
+      },
+      "constructionDuModeleMs": 38,
+      "construireGrapheVisite": {
+        "medianeMs": 0.42,
+        "p95Ms": 0.83,
+        "maxMs": 2.36
+      },
+      "construireGrapheVisiteEnTravaux": {
+        "medianeMs": 0.31,
+        "p95Ms": 0.48,
+        "maxMs": 1.11
+      },
+      "niveauxTries": {
+        "medianeMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      },
+      "seuilFranchi": false
+    },
+    {
+      "modele": {
+        "niveaux": 2,
+        "rangees": 3,
+        "colonnes": 6,
+        "faces": 38
+      },
+      "graphe": {
+        "locaux": 38,
+        "liaisons": 31,
+        "indisponibilites": 0,
+        "empreinte": "8ec12736bdb4fdefae49388ad124895fc62a8e68453bad37b4a49f9bb8292140"
+      },
+      "constructionDuModeleMs": 777,
+      "construireGrapheVisite": {
+        "medianeMs": 3.41,
+        "p95Ms": 4.64,
+        "maxMs": 4.9
+      },
+      "construireGrapheVisiteEnTravaux": {
+        "medianeMs": 4.08,
+        "p95Ms": 5.36,
+        "maxMs": 5.56
+      },
+      "niveauxTries": {
+        "medianeMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      },
+      "seuilFranchi": false
+    },
+    {
+      "modele": {
+        "niveaux": 3,
+        "rangees": 6,
+        "colonnes": 8,
+        "faces": 148
+      },
+      "graphe": {
+        "locaux": 148,
+        "liaisons": 128,
+        "indisponibilites": 0,
+        "empreinte": "7b48244d3c047882c6f9bd1f2fc74ca3c6a7dc29e4ec11679e2a7448f9712118"
+      },
+      "constructionDuModeleMs": 18069,
+      "construireGrapheVisite": {
+        "medianeMs": 17.55,
+        "p95Ms": 20.77,
+        "maxMs": 29.05
+      },
+      "construireGrapheVisiteEnTravaux": {
+        "medianeMs": 16.24,
+        "p95Ms": 18.81,
+        "maxMs": 20.71
+      },
+      "niveauxTries": {
+        "medianeMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      },
+      "seuilFranchi": false
+    },
+    {
+      "modele": {
+        "niveaux": 4,
+        "rangees": 8,
+        "colonnes": 10,
+        "faces": 326
+      },
+      "graphe": {
+        "locaux": 326,
+        "liaisons": 291,
+        "indisponibilites": 0,
+        "empreinte": "bbc95c00ed12e95bade7d6498236253294e42fd0ae79375376ad1f33acff0903"
+      },
+      "constructionDuModeleMs": 165315,
+      "construireGrapheVisite": {
+        "medianeMs": 56.49,
+        "p95Ms": 68.06,
+        "maxMs": 69.49
+      },
+      "construireGrapheVisiteEnTravaux": {
+        "medianeMs": 58.52,
+        "p95Ms": 66.17,
+        "maxMs": 69.45
+      },
+      "niveauxTries": {
+        "medianeMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      },
+      "seuilFranchi": true
+    }
+  ]
+}
