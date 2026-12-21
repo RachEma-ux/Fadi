@@ -1,12 +1,19 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { valoriserScenario, type PosteEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
 import { EstimationEtude } from "./EstimationEtude";
 import {
   avecPoste, avertissementsAffiches, changementPoste, echeancierDeSaisie, identifiantLibre, ligneAffichee, origineAffichee, postesLiesMetre, postesNonEvalues, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
 } from "./estimation";
+import dicoEn from "../../../../lib/i18n/en.json";
+import { definirTraducteurInterface } from "../../../../lib/i18n";
+import { Traducteur } from "../../../../lib/i18n/traduire";
+
+// D-163 : l'anglais des gabarits chiffrés vient de en.json, chargé au démarrage de l'interface (`demarrerLangue`).
+beforeAll(() => definirTraducteurInterface(new Traducteur(dicoEn as Record<string, string>)));
+afterAll(() => definirTraducteurInterface(null));
 
 // Valeurs de recette saisies par un utilisateur fictif, devise de test ISO « XTS » : aucun prix réel.
 const source = { id: "v1", revision: "e1", titre: "Source de recette" };

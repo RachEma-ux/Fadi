@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cadreFlux, indicateursFlux } from "./flux";
 import { MESSAGES_FLUX } from "./messages";
+import dicoEn from "../../../../lib/i18n/en.json";
+import { definirTraducteurInterface } from "../../../../lib/i18n";
+import { Traducteur } from "../../../../lib/i18n/traduire";
+
+// D-163 : l'anglais des gabarits chiffrés vient de en.json, chargé au démarrage de l'interface (`demarrerLangue`).
+beforeAll(() => definirTraducteurInterface(new Traducteur(dicoEn as Record<string, string>)));
+afterAll(() => definirTraducteurInterface(null));
 
 describe("flux (relecture ECO-L07)", () => {
   it("accorde l'horizon d'une période au singulier par son propre gabarit", () => {

@@ -25,6 +25,8 @@ const decimales = (s: string) => s.replace(/(\d),(\d)/g, "$1.$2");
 
 export class Traducteur {
   private exact = new Map<string, string>();
+  /** Gabarits du code (clés à `{0}`, `{1}`…) et leur anglais, pour un rendu où les valeurs sont posées après coup. */
+  private gabarits = new Map<string, string>();
   private motifs: Motif[] = [];
   private cache = new Map<string, string | null>();
 
@@ -32,6 +34,7 @@ export class Traducteur {
     for (const [fr, en] of Object.entries(dico)) {
       if (!en) continue;
       if (/\{\d+\}/.test(fr)) {
+        this.gabarits.set(fr.replace(/\s+/g, " ").trim(), en);
         const parts = fr.split(/\{\d+\}/);
         const lettres = parts.join("").replace(/[^A-Za-zÀ-ÿ]/g, "");
         // Un motif sans au moins quelques lettres littérales reconnaîtrait n'importe quoi.
@@ -106,6 +109,16 @@ export class Traducteur {
     if (!/[A-Za-zÀ-ÿ]/.test(c)) return null;
     const r = this.coeur(c, profondeur) ?? this.morceaux(c, niveau, profondeur);
     return r === null ? null : `${m[1] ?? ""}${r}${m[3] ?? ""}`;
+  }
+
+  /**
+   * Anglais d'un gabarit du code (« « {0} » : couverture incohérente ({1}). ») ou d'un libellé exact, **sans valeurs** :
+   * les valeurs (libellés saisis, nombres déjà formatés) y sont posées ensuite telles quelles, jamais relues par le
+   * dictionnaire ni passées au point décimal. `null` si la clé n'est pas au dictionnaire.
+   */
+  gabarit(fr: string): string | null {
+    const cle = fr.replace(/\s+/g, " ").trim();
+    return this.gabarits.get(cle) ?? this.exact.get(cle) ?? null;
   }
 
   /** Texte traduit (espaces de bord conservés) ; un texte inconnu ne change que par ses décimales. */
