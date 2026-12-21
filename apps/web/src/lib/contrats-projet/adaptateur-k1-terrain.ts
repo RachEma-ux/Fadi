@@ -1,7 +1,8 @@
 import {
   pointGeographique, validerGeometrieSite, type EmpriseVue, type OrigineSite, type PointGeographique,
 } from "@parcours/geodata-model";
-import { versDessin, type Emplacement } from "@parcours/sandbox-planche-model";
+import { versDessin } from "@parcours/core-geometry";
+import type { Emplacement } from "@parcours/sandbox-planche-model";
 import { lireContratK1, type ContratK1, type LectureK1, type PorteeK1, type VersionK1 } from "./contrat-geodata-k1";
 
 interface PointDessin {

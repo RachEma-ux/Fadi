@@ -12,6 +12,7 @@
  * Rien n'est inventé : un point sans altitude reste un trou (« non évalué »), jamais interpolé ici ; une source dont la
  * référence verticale n'est pas celle du ±0,00 (système vertical du point de base) est refusée, sans conversion.
  */
+import { depuisDessin, versDessin } from "@parcours/core-geometry";
 import type { Emplacement } from "./emplacement.js";
 import { type Id, type Modele, adoucirAretes, appliquer, contexte, creerGroupeDepuisFaces, definirDonneesOccurrence, effacerEntites, modifierAnnotations, verrouillerOccurrences } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
@@ -39,38 +40,8 @@ export const PLAFOND_POINTS_TERRAIN_SITE = 40_000;
 
 export type ErreurTerrainSite = "emplacement" | "reglage" | "trop-grand" | "zero" | "vertical-absent" | "vertical-different" | "vide";
 
-/** Ellipsoïde WGS 84 (définition du système, pas une donnée du projet). */
-const A = 6_378_137;
-const F = 1 / 298.257223563;
-const E2 = F * (2 - F);
-const RAD = Math.PI / 180;
-
-/** Rayons de courbure (méridien, premier vertical) à la latitude de l'Emplacement. */
-function rayons(lat: number): { readonly m: number; readonly n: number } {
-  const s = Math.sin(lat * RAD);
-  const w = 1 - E2 * s * s;
-  return { m: (A * (1 - E2)) / Math.pow(w, 1.5), n: A / Math.sqrt(w) };
-}
-
-/** Point du dessin (x, y) en WGS 84 [lon, lat] : plan tangent à l'Emplacement, axes tournés du nord vrai. */
-export function depuisDessin(e: Emplacement, x: number, y: number): readonly [number, number] {
-  const s = Math.sin(e.nord * RAD);
-  const c = Math.cos(e.nord * RAD);
-  const dn = x * s + y * c;
-  const de = x * c - y * s;
-  const r = rayons(e.latitude);
-  return [e.longitude + de / (r.n * Math.cos(e.latitude * RAD)) / RAD, e.latitude + dn / r.m / RAD];
-}
-
-/** Coordonnées WGS 84 vers le dessin (inverse exacte de `depuisDessin`). */
-export function versDessin(e: Emplacement, lon: number, lat: number): { readonly x: number; readonly y: number } {
-  const r = rayons(e.latitude);
-  const de = (lon - e.longitude) * RAD * r.n * Math.cos(e.latitude * RAD);
-  const dn = (lat - e.latitude) * RAD * r.m;
-  const s = Math.sin(e.nord * RAD);
-  const c = Math.cos(e.nord * RAD);
-  return { x: de * c + dn * s, y: -de * s + dn * c };
-}
+/** Conversions WGS 84 ↔ dessin : déplacées dans `@parcours/core-geometry` (V03), réexportées à l'identique. */
+export { depuisDessin, versDessin };
 
 /** Nombre d'abscisses d'un côté (celui de `abscisses`), calculé sans rien allouer : la limite se contrôle avant. */
 function nombreAbscisses(longueur: number, pas: number): number {

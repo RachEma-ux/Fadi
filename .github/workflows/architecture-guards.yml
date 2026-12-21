@@ -27,6 +27,9 @@ jobs:
       # témoins sur fixtures (un mauvais import fait échouer) et exceptions périmées refusées.
       - name: Table des frontières Studio — témoins sur fixtures
         run: node --test scripts/check-frontieres.test.mjs
+      # V03 (21.12.2026) : graphe statique de l'Atelier sans modèle Planche, morceau d'entrée sans zod.
+      - name: Contenu des morceaux Atelier et entrée (V03)
+        run: node --test scripts/validation/graphe-statique.test.mjs
       - name: Frontières et cycles sur le dépôt réel
         run: node scripts/check-module-deps.mjs
       - name: Isolation nominale sur le dépôt réel

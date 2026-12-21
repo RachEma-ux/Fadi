@@ -1,4 +1,5 @@
-import { PLAFOND_POINTS_TERRAIN_SITE, versDessin } from "@parcours/sandbox-planche-model";
+import { versDessin } from "@parcours/core-geometry";
+import { PLAFOND_POINTS_TERRAIN_SITE } from "@parcours/sandbox-planche-model";
 import type { Traitements } from "../calcul/protocole-worker";
 import { maillerTerrain, type DemandeTuilageTerrain, type EchantillonTerrain, type ResultatTuilageTerrain } from "../moteur-3d/terrain-multiechelle";
 import type { RepereK1, TerrainK1 } from "./contrat-geodata-k1";
