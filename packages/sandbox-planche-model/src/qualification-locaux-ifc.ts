@@ -2,7 +2,7 @@
 import { guidIfc } from "./echanges-ifc.js";
 import { sha256Hex } from "./empreinte.js";
 import { modeleVide, type Modele } from "./geometrie-libre.js";
-import { type EntiteIfcStep, enumDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
+import { type ArgStep, type EntiteIfcStep, enumDe, lireStep, listeDe, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { type ChoixImportIfc, exporterIfcStructure, importerIfcStructure, lireIfcStructure, type OptionsExportIfcStructure, SCHEMAS_IFC } from "./ifc-structure.js";
 import { coordonneeIfcPlanche } from "./lecture-qualification-ifc.js";
 import { hauteurMesuree, locauxTries, mesurerLocal } from "./locaux.js";
@@ -121,6 +121,21 @@ function lireEspaces(contenu: string) {
     const e = parGuid.get(guid);
     return e?.type === "IFCSPACE" ? e : undefined;
   }
+  function triplet(ref: ArgStep | undefined, type: "IFCCARTESIANPOINT" | "IFCDIRECTION", x: number, y: number, z: number) {
+    const e = entites.get(refDe(ref) ?? -1);
+    if (e?.type !== type || e.args.length !== 1) return false;
+    const valeurs = listeDe(e.args[0]);
+    return valeurs.length === 3 && valeurs[0] === x && valeurs[1] === y && valeurs[2] === z;
+  }
+  // Les deux écrivains placent l'espace à l'origine de l'étage, sans rotation.
+  // Atelier explicite les axes Z et X, Planche utilise les deux axes par défaut.
+  function repereLocalConforme(placement: EntiteIfcStep) {
+    const axes = entites.get(refDe(placement.args[1]) ?? -1);
+    if (placement.args.length !== 2 || axes?.type !== "IFCAXIS2PLACEMENT3D" || axes.args.length !== 3) return false;
+    const [origine, z, x] = axes.args;
+    return triplet(origine, "IFCCARTESIANPOINT", 0, 0, 0) && ((z === null && x === null)
+      || (triplet(z, "IFCDIRECTION", 0, 0, 1) && triplet(x, "IFCDIRECTION", 1, 0, 0)));
+  }
   function etage(e: EntiteIfcStep, guid: string) {
     const parent = parGuid.get(guid);
     if (parent?.type !== "IFCBUILDINGSTOREY" || contenus.has(e.id)
@@ -128,7 +143,8 @@ function lireEspaces(contenu: string) {
     const placement = entites.get(refDe(e.args[5]) ?? -1);
     const haut = entites.get(refDe(parent.args[5]) ?? -1);
     return placement?.type === "IFCLOCALPLACEMENT" && haut?.type === "IFCLOCALPLACEMENT"
-      && refDe(placement.args[0]) === haut.id ? parent : undefined;
+      && placement.id !== haut.id && refDe(placement.args[0]) === haut.id
+      && repereLocalConforme(placement) ? parent : undefined;
   }
   function champ(e: EntiteIfcStep, groupe: string, nom: string, quantite = false) {
     const type = quantite ? "IFCELEMENTQUANTITY" : "IFCPROPERTYSET";

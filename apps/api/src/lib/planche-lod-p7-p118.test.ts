@@ -195,3 +195,55 @@ it("ne crédite pas un inventaire vide ou une mesure étrangère aux quantités 
   expect(ligne?.surfaceMesuree).toBeNull();
   expect(ligne?.motifs).toContain("source-ifc-non-concordante");
 }, 120_000);
+
+it("refuse les placements relatifs incohérents avant capture sans invalider les autres espaces P.118", () => {
+  const source = structuredClone(exemple.source);
+  const { version, choix, fichier } = source;
+  const { entites } = lireStep(source.contenu);
+  const parGuid = new Map([...entites.values()].filter(e => e.type === "IFCSPACE").map(e => [texteDe(e.args[0]), e]));
+  const variantes = new Map([
+    ["EX118-mezz-BAND-0", "$"], // F1 : #381=IFCLOCALPLACEMENT(#41,$);
+    ["mezz-espace-M01", "#900001"], // référence absente
+    ["mezz-espace-M02", "#6"], // point au lieu d'un repère
+    ["mezz-espace-M03", "#40"], // décalage de l'étage appliqué une seconde fois
+    ["mezz-espace-M04", "#900002"], // axes parallèles
+    ["mezz-espace-M05", "#900003"], // axes permutés
+  ]);
+  for (const id of [900001, 900002, 900003]) assert(!entites.has(id));
+  source.contenu = source.contenu.replace("#9=IFCAXIS2PLACEMENT3D(#6,#7,#8);", [
+    "#9=IFCAXIS2PLACEMENT3D(#6,#7,#8);",
+    "#900002=IFCAXIS2PLACEMENT3D(#6,#7,#7);",
+    "#900003=IFCAXIS2PLACEMENT3D(#6,#8,#7);",
+  ].join("\n"));
+  assert(source.contenu.includes("#900003=IFCAXIS2PLACEMENT3D"));
+  for (const [id, repere] of variantes) {
+    const attendu = source.espaces.find(e => e.id === id);
+    assert(attendu);
+    const placement = refDe(parGuid.get(attendu.globalId)?.args[5]);
+    const original = `#${placement}=IFCLOCALPLACEMENT(#41,#9);`;
+    assert(source.contenu.includes(original));
+    source.contenu = source.contenu.replace(original, `#${placement}=IFCLOCALPLACEMENT(#41,${repere});`);
+  }
+  assert(source.contenu.includes("#381=IFCLOCALPLACEMENT(#41,$);"));
+  const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(source.contenu), choix, fichier);
+  const emission = capturerLocauxIfc(modele, {
+    schema: "IFC4", georef: false, reference: null, nom: source.piece, maintenant: new Date(horodatage),
+  }, version, source);
+  const rapport = qualifierLocauxIfc({ modele, version, source, emission });
+  const lignes = rapport.source?.espaces;
+  assert(lignes && lignes.length === 119);
+  for (const attendu of source.espaces) {
+    const ligne = lignes.find(l => l.id === attendu.id);
+    assert(ligne);
+    expect(ligne).toMatchObject({ globalId: attendu.globalId, classe: attendu.classe, etape: "import-planche" });
+    expect(ligne.motifs).toContain("local-non-importe");
+    if (variantes.has(attendu.id)) {
+      expect.soft(ligne, attendu.id).toMatchObject({ surfaceDeclaree: null, surfaceMesuree: null });
+      expect.soft(ligne.motifs, attendu.id).toContain("source-ifc-non-concordante");
+    } else {
+      expect(ligne, attendu.id).toMatchObject(attendu);
+      expect(ligne.motifs).not.toContain("source-ifc-non-concordante");
+    }
+  }
+  expect(rapport.motifs).toContain("source-ifc-non-concordante");
+}, 120_000);
