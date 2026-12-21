@@ -310,7 +310,7 @@ Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de
 
 ## 8. B8.3 — BIM : import de la Planche sur le protocole commun
 
-- **Base** : B8.2e (`claude/project-thread-jhk8tw-b82c`, `361cc98c`), pour la détection du Worker module au départ
+- **Base** : B8.2e (`claude/project-thread-jhk8tw-b82c`, `60864647`), pour la détection du Worker module au départ
   (`lib/calcul/worker-module.ts`, B8.2c-R). Branche `claude/project-thread-83373l-b83`. Sans migration.
 - **Numérotation** : §7 = B8.2c à B8.2e (documents, `-b82c`) ; §8 = B8.3 (import, `-b83`) ; §9 = B8.2a et B8.2b
   (émission C5, `-83373l-b82`), renumérotée pour que les branches ne portent pas deux fois le même numéro.
