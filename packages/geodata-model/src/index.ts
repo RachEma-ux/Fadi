@@ -50,6 +50,7 @@ export * from "./source/selection-croisee.js";
 export * from "./reference-etude.js";
 export * from "./contrat-diagramme-ce01.js";
 export * from "./cadre-diagramme.js";
+export * from "./fond-diagramme-svg.js";
 export * from "./export-zone-svg.js";
 
 export type * from "./analytique-vent.js";
