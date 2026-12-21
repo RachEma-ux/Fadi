@@ -17,12 +17,20 @@ HEADER;
 FILE_SCHEMA(('IFC4'));
 ENDSEC;
 DATA;
-#1=IFCROOF('${toit}',$,$,$,$,$,$,$,.FLAT_ROOF.);
-#2=IFCSLAB('${pan}',$,$,$,$,$,#8,$,.ROOF.);
-#3=IFCRELAGGREGATES('a',$,$,$,#1,(#2));
-#4=IFCBUILDINGSTOREY('${etage}',$,$,$,$,$,$,$,.ELEMENT.,3.);
-#5=IFCRELCONTAINEDINSPATIALSTRUCTURE('b',$,$,$,(#1),#4);
-#6=IFCEXTRUDEDAREASOLID($,$,$,1.);
+#1=IFCROOF('${toit}',$,$,$,$,#18,$,$,.FLAT_ROOF.);
+#2=IFCSLAB('${pan}',$,$,$,$,#18,#8,$,.ROOF.);
+#3=IFCRELAGGREGATES('${guidIfc("lien")}',$,$,$,#1,(#2));
+#4=IFCBUILDINGSTOREY('${etage}',$,$,$,$,#13,$,$,.ELEMENT.,3.);
+#5=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contenance")}',$,$,$,(#1),#4);
+#6=IFCEXTRUDEDAREASOLID(#19,#16,#11,1.);
+#10=IFCCARTESIANPOINT((0.,0.,0.));
+#11=IFCDIRECTION((0.,0.,1.));
+#12=IFCAXIS2PLACEMENT3D(#15,$,$);
+#13=IFCLOCALPLACEMENT($,#12);
+#15=IFCCARTESIANPOINT((0.,0.,3.));
+#16=IFCAXIS2PLACEMENT3D(#10,$,$);
+#18=IFCLOCALPLACEMENT(#13,#16);
+#19=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,2.,3.);
 #7=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#6));
 #8=IFCPRODUCTDEFINITIONSHAPE($,$,(#7));
 ENDSEC;
@@ -198,6 +206,43 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     const r = preuve.relire(m, preuve.contenu);
     expect(r.motifs.map(d => d.motif)).toContain("agregation-non-concordante");
     expect(r.toitures[0]!.pans.map(p => p.surface)).toEqual([null, null]);
+  });
+
+  it.each([21, 30, 20, 31, 14, 41])("écarte la définition répétée #%i après réimport", id => {
+    const ligne = deuxPans.split("\n").find(l => l.startsWith("#" + id + "="))!;
+    const entree = deuxPans.replace(ligne, () => ligne + "\n" + ligne);
+    const lecture = lireIfcStructure(entree);
+    expect(lecture.pertesToitures?.length).toBeGreaterThan(0);
+    const m = importerIfcStructure(modeleVide(), lecture,
+      { niveaux: true, georef: false, trame: false }, "double.ifc").modele;
+    const preuve = capturerToituresIfc(m, options, entree, [attente]);
+    const r = preuve.relire(m, preuve.contenu);
+    expect(r.toitures[0]!.pans.map(p => p.surface)).toEqual([null, null]);
+    expect(r.motifs.map(p => p.motif)).toContain("definition-step-dupliquee");
+  });
+
+  it.each([true, false])("ne choisit aucune des deux relations contradictoires (avant %s)", avant => {
+    const ligne = deuxPans.split("\n").find(l => l.startsWith("#30="))!;
+    const autre = ligne.replace("#30=", "#30 /* commentaire */ =").replace("#20,", "#999,");
+    expect(surfaces(modele, deuxPans.replace(ligne, () => avant ? autre + ligne : ligne + autre))).toEqual([null, null]);
+  });
+
+  it("respecte un refus de lecture même sans doublon STEP", () => {
+    const entree = deuxPans.replace(guidIfc("haut"), () => relation);
+    expect(lireIfcStructure(entree).pertesToitures?.map(p => p.motif)).toContain("agregation-non-attestee");
+    expect(surfaces(modele, entree)).toEqual([null, null]);
+  });
+
+  it("isole les doublons étrangers et ignore les pseudo-définitions", () => {
+    const entree = deuxPans.replace("#40=", "#999=IFCDIRECTION((1.,0.));#999=IFCDIRECTION((0.,1.));/* #30= */#40=")
+      .replace("'Essai'", "'Essai ''#21=;'''");
+    expect(surfaces(modele, entree)).toEqual([8, 8]);
+  });
+
+  it.each(["$", "*", "'texte'", "(#21)"])("refuse dès la capture le membre brut %s", valeur => {
+    const entree = deuxPans.replace("(#22,#21)", () => "(#22,#21," + valeur + ")");
+    expect(() => capturerToituresIfc(modele, options, entree, [attente]))
+      .toThrow("membres-attendus-non-bijectifs");
   });
 
   it("refuse dès la capture les attentes répétées, incomplètes ou étrangères", () => {
