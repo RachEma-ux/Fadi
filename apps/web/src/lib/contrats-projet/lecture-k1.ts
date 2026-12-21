@@ -39,7 +39,7 @@ export async function ouvrirK1(brut: unknown, signal: AbortSignal, relire: Relir
     t.profils.length !== recu.profils.length ||
     t.profils.some((ligne,i) => ligne.length !== recu.profils[i]?.length ||
       ligne.some((p,j) => p.couverte !== (recu.profils[i]![j]!.altitude !== null))))
-    throw new Error("Version numérique non attestée");
+    throw new Error("Réponse K1 incohérente avec le document relu");
   signal.throwIfAborted();
   const revision = portee.empreinteSite;
   const hote = new HoteTuilageK1({ revisionCourante: () => signal.aborted ? "" : revision,

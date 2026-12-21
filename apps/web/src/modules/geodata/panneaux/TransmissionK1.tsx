@@ -49,7 +49,8 @@ export function TransmissionK1({ lecture, capacites }: { lecture: LectureSite; c
       const lien = document.createElement("a");
       lien.href = URL.createObjectURL(new Blob([JSON.stringify(contrat)], { type: "application/json" }));
       lien.download = "site-k1.json";
-      try { lien.click(); } finally { URL.revokeObjectURL(lien.href); }
+      // Le téléchargement lit l'adresse après le clic : la libérer au tour suivant, jamais pendant.
+      try { lien.click(); } finally { const adresse = lien.href; setTimeout(() => URL.revokeObjectURL(adresse), 1000); }
     } catch { setErreur(true); }
     finally { setCharge(false); }
   }

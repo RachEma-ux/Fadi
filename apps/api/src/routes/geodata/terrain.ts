@@ -9,6 +9,7 @@
  * Chaque résultat numérique porte sa source : version, pas, référence verticale, état de qualité, étiquette, attribution.
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
+import rateLimit from "express-rate-limit";
 import { LIMITES_FOND_MONDIAL, PRODUITS_TERRAIN, zoomMinimalTuiles, type ProduitTerrain } from "@parcours/geodata-model";
 import { pool } from "../../db/client.js";
 import { capacites, erreur, espacePersonnel, journal, rolesDe } from "../../lib/geodata/acces.js";
@@ -93,7 +94,17 @@ terrainRouter.get("/terrain/jeux", service(async (req, res) => {
 }));
 
 /** Émission et réouverture suivent la même vérification. Le contexte ne confère aucun accès. */
-terrainRouter.post("/terrain/k1", service(async (req,res) => {
+/** Relecture K1 bornée par compte : chaque appel relit le contrat, les droits et le terrain en base. */
+const relecturesK1 = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `terrain-k1:${req.user?.id ?? ""}`,
+  message: { error: "too_many_requests", message: "Trop de relectures du document K1 : réessayez dans une minute." },
+});
+
+terrainRouter.post("/terrain/k1", relecturesK1, service(async (req,res) => {
   res.setHeader("Cache-Control","private, no-store");
   const compte = req.user!.id;
   const sortie = await resoudreK1(pool,stockageSiConfigure(),req.body,async site => {
