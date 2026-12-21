@@ -97,6 +97,111 @@ function sansParent({ lignes }: ReturnType<typeof emettre>) {
   expect(lignes.some(e => e.type === "IFCRELAGGREGATES" && texteDe(e.args[0]) === lien)).toBe(false);
 }
 
+function repeterDefinition(source: string, numero: number) {
+  const ligne = source.split("\n").find(l => l.startsWith("#" + numero + "="));
+  if (!ligne) throw new Error("Définition STEP #" + numero + " absente du témoin");
+  return source.replace(ligne, () => ligne + "\n" + ligne);
+}
+
+describe.each(SCHEMAS_IFC)("Refus ciblé des doublons STEP en %s", schema => {
+  const motif = "definition-step-dupliquee";
+
+  function verifierRefus(source: string, numero: number, survivants: readonly string[]) {
+    // importer recharge le JSON, sérialise le delta puis l'applique à un modèle vide.
+    const { lecture, resultat, modele } = importer(repeterDefinition(source, numero));
+    const retour = emettre(modele, schema);
+    sansParent(retour);
+    for (const pan of survivants) {
+      for (const etat of [resultat.modele, modele]) {
+        const ifc = occurrence(etat, pan).donnees?.ifc;
+        expect(ifc?.refusToiture).toBe(motif);
+        expect(ifc?.toiture).toBeUndefined();
+      }
+      const dalle = retour.parGuid(pan);
+      expect(dalle.type).toBe("IFCSLAB");
+      expect(enumDe(dalle.args[8])).not.toBe("ROOF");
+      for (const etape of [lecture, resultat, retour.sortie]) {
+        expect(etape.pertesToitures).toContainEqual(expect.objectContaining({ pan, motif }));
+      }
+    }
+    if (numero !== 44) {
+      expect(occurrence(modele, sol).donnees?.ifc?.refusToiture).toBeUndefined();
+      expect(retour.parGuid(sol).type).toBe("IFCSLAB");
+    }
+    expect(retour.sortie.pertesToitures?.some(p => p.pan === sol)).toBe(false);
+  }
+
+  it.each([8, 10, 16, 17, 20, 21, 30, 31, 44])("conserve le refus du groupe après duplication de #%i", numero => {
+    // #21 est le pan A, #44 sa forme et celle du sol. Le pan B reste toujours lisible.
+    verifierRefus(atelier, numero, numero === 21 || numero === 44 ? [panB] : [panA, panB]);
+  });
+
+  it("préserve le diagnostic d’agrégation si deux relations partagent un GlobalId", () => {
+    const { lecture, modele } = importer(atelier.replace(guidIfc("haut"), () => lien));
+    expect(lecture.pertesToitures).toContainEqual({ toit, pan: null, motif: "agregation-non-attestee" });
+    sansParent(emettre(modele, schema));
+  });
+
+  it.each([20, 30])("ne déduit pas le refus du seul type ROOF si #%i est répété", numero => {
+    verifierRefus(atelier.replaceAll(",.ROOF.);", ",$);"), numero, [panA, panB]);
+  });
+
+  it.each(["IFCMATERIAL", "IFCQUANTITYLENGTH", "IFCPROPERTYSINGLEVALUE"])(
+    "ne confond pas le nom de %s avec l'identité du toit", type => {
+      const args = type === "IFCMATERIAL" ? "" : type === "IFCQUANTITYLENGTH" ? ",$,$,1.,$" : ",$,IFCTEXT('C'),$";
+      const source = atelier.replace("#30=", () => `#99=${type}('${toit}'${args});\n#30=`);
+      const { lecture, modele } = importer(source);
+      expect(lecture.pertesToitures ?? []).toEqual([]);
+      expect(emettre(modele, schema).parGuid(toit).type).toBe("IFCROOF");
+    },
+  );
+
+  it.each([23, 98])("la seconde agrégation exclue vers #%i ne libère pas le premier groupe", membre => {
+    const voisin = guidIfc("voisin"), panVoisin = guidIfc("pan-voisin");
+    const source = atelier.replace("(#20),#14", "(#20,#26),#14").replace(aggregation, () => [
+      aggregation,
+      `#26=IFCROOF('${voisin}',$,'A',$,$,#18,$,$,.FLAT_ROOF.);`,
+      `#27=IFCSLAB('${panVoisin}',$,'A',$,$,#18,#44,$,.ROOF.);`,
+      `#33=IFCRELAGGREGATES('${guidIfc("autre-lien")}',$,$,$,#26,(#27));`,
+      `#88=IFCRELAGGREGATES('${guidIfc("autre")}',$,$,$,#20,(#${membre}));`,
+      `#98=IFCSLAB('${guidIfc("panC")}',$,'C',$,$,#18,#44,$,.ROOF.);`,
+    ].join("\n"));
+    for (const texte of [source, repeterDefinition(source, 88)]) {
+      const { lecture, modele } = importer(texte);
+      const retour = emettre(modele, schema);
+      expect(retour.lignes.filter(e => e.type === "IFCROOF").map(e => texteDe(e.args[0])).sort())
+        .toEqual([autonome, voisin].sort());
+      expect(occurrence(modele, panVoisin).donnees?.ifc?.refusToiture).toBeUndefined();
+      if (texte === source) continue;
+      expect(lecture.pertesToitures).toContainEqual({ pan: null, toit, motif });
+      for (const pan of [panA, panB]) {
+        expect(occurrence(modele, pan).donnees?.ifc?.refusToiture).toBe(motif);
+        expect(retour.sortie.pertesToitures).toContainEqual({ pan, toit: null, motif });
+      }
+    }
+  });
+
+  it("refuse le pan restant quand le SET vise le numéro répété d'un membre étranger", () => {
+    const faux = `#88=IFCSLAB('${guidIfc("faux")}',$,'C',$,$,#18,#44,$,.ROOF.);`;
+    const source = atelier.replace("(#22,#21)", "(#22,#88)").replace("#30=", () => faux + "\n#30=");
+    verifierRefus(source, 88, [panB]);
+  });
+
+  it.each([15, 99])("préserve les deux pans si la définition répétée #%i est étrangère au toit", numero => {
+    const source = atelier.replace("#30=", "#99=IFCDIRECTION((1.,0.));\n#30=");
+    const { lecture, resultat, modele } = importer(repeterDefinition(source, numero));
+    const retour = emettre(modele, schema);
+    for (const etape of [lecture, resultat, retour.sortie]) expect(etape.pertesToitures ?? []).toEqual([]);
+    const parent = retour.parGuid(toit);
+    const relation = retour.parGuid(lien);
+    expect(parent.type).toBe("IFCROOF");
+    expect(relation.type).toBe("IFCRELAGGREGATES");
+    expect(refDe(relation.args[4])).toBe(parent.id);
+    expect(new Set(refsDe(relation.args[5]))).toEqual(new Set([retour.parGuid(panA).id, retour.parGuid(panB).id]));
+    for (const id of [panA, panB, sol]) expect(occurrence(modele, id).donnees?.ifc?.refusToiture).toBeUndefined();
+  });
+});
+
 describe.each(SCHEMAS_IFC)("Retour de toiture importée en %s", schema => {
   it("conserve deux pans et leur parent sans corps sur deux cycles, sans compter ce parent comme maillage", () => {
     let contenu = atelier;

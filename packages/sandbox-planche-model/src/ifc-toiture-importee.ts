@@ -1,8 +1,13 @@
 /** Retour IFC des toits décomposés. Le type de dalle et l'agrégation sont deux faits indépendants. */
 import { sha256Hex } from "./empreinte.js";
 import { definirDonneesOccurrence, type Id, type Modele } from "./geometrie-libre.js";
-import { enumDe, listeDe, refDe, refsDe, texteDe, type EntiteIfcStep, type FichierStep } from "./ifc-step.js";
+import {
+  candidatGlobalIdStep as guid, dependDeDefinitionRepetee, enumDe, listeDe, refDe, refsDe, texteDe,
+  type EntiteIfcStep, type FichierStep,
+} from "./ifc-step.js";
 import { texteCanonique } from "./versions-l7.js";
+
+export const DEFINITION_DUPLIQUEE = "definition-step-dupliquee";
 
 export interface PerteToitureIfc {
   readonly pan: string | null;
@@ -38,8 +43,6 @@ const unique = <T>(liste: readonly T[] | undefined) => liste?.length === 1 ? lis
 export function porteIdentiteIfc(type: string) {
   return !type.startsWith("IFCQUANTITY") && (!type.startsWith("IFCPROPERTY") || type.startsWith("IFCPROPERTYSET"));
 }
-
-const guid = (e: EntiteIfcStep) => porteIdentiteIfc(e.type) ? texteDe(e.args[0]) : null;
 
 function ajouter<T>(table: Map<number, T[]>, cle: number, valeur: T) {
   const liste = table.get(cle);
@@ -102,7 +105,7 @@ function hierarchieConcordante(niveau: EntiteIfcStep, parents: Map<number, Entit
 }
 
 /** Résoudre les références avant que la lecture des maillages n'aplatisse la hiérarchie. */
-export function lireToitures(contenu: string, fichier: FichierStep, objets: readonly { globalId: string }[]): ToituresLues {
+export function lireToitures(_contenu: string, fichier: FichierStep, objets: readonly { globalId: string }[]): ToituresLues {
   const { entites } = fichier;
   const toits: EntiteIfcStep[] = [];
   const dalles: EntiteIfcStep[] = [];
@@ -110,7 +113,7 @@ export function lireToitures(contenu: string, fichier: FichierStep, objets: read
     if (e.type === "IFCROOF" && e.args[6] === null) toits.push(e);
     if (e.type === "IFCSLAB") dalles.push(e);
   }
-  if (!toits.length && !dalles.some(e => enumDe(e.args[8]) === "ROOF")) return {};
+  if (!toits.length && !fichier.ambiguites && !dalles.some(e => enumDe(e.args[8]) === "ROOF")) return {};
 
   const parents = new Map<number, EntiteIfcStep[]>();
   const decompositions = new Map<number, EntiteIfcStep[]>();
@@ -128,25 +131,56 @@ export function lireToitures(contenu: string, fichier: FichierStep, objets: read
       for (const enfant of refsDe(e.args[4])) ajouter(contenances, enfant, e);
     }
   }
-  // lireStep indexe les entités par numéro. Une définition écrasée ne peut servir de preuve.
-  let definitions = 0;
-  for (const [jeton] of contenu.matchAll(/'(?:[^']|'')*'|\/\*[\s\S]*?\*\/|#\d+\s*=/g)) {
-    if (jeton.startsWith("#")) definitions++;
-  }
   const atteste = (id: string | null): id is string =>
-    definitions === entites.size && guidValide(id) && occurrences.get(id) === 1;
+    guidValide(id) && occurrences.get(id) === 1 && !fichier.ambiguites?.globalIds.has(id);
+  // Remonter les relations par enfant, sans suivre les autres membres de la
+  // contenance ou les étages frères. Seul le SET du toit doit être complet.
+  const refus = new Set<number>();
+  function chaineAmbigue(refs: number[]) {
+    if (!fichier.ambiguites) return false;
+    const visites = new Set<number>();
+    while (refs.length) {
+      const id = refs.pop()!;
+      if (visites.has(id)) continue;
+      visites.add(id);
+      if (fichier.ambiguites.agregations.has(id) || fichier.ambiguites.contenances.has(id)
+        || dependDeDefinitionRepetee(fichier, { ref: id })) return true;
+      for (const r of parents.get(id) ?? []) {
+        const parent = refDe(r.args[4]);
+        if (parent !== null) refs.push(parent);
+      }
+      for (const r of contenances.get(id) ?? []) {
+        const parent = refDe(r.args[5]);
+        if (parent !== null) refs.push(parent);
+      }
+    }
+    return false;
+  }
   const maillages = new Set(objets.map(o => o.globalId));
   const pertes: PerteToitureIfc[] = [];
   const liens = new Map<number, Agregation>();
   const pansToiture: PanScelle[] = [];
   for (const parent of toits) {
     const toit = guid(parent);
-    const relation = unique(decompositions.get(parent.id));
+    const relations = decompositions.get(parent.id);
+    const relation = unique(relations);
+    const enfants = (relations ?? []).flatMap(r => refsDe(r.args[5]));
+    if (fichier.ambiguites?.parentsAgregations.has(parent.id) || chaineAmbigue([parent.id, ...enfants])) {
+      // L'agrégation reste non attestée pour les consommateurs historiques.
+      // Le second motif en précise la cause et suit les pans survivants.
+      pertes.push({ toit, pan: null, motif: "agregation-non-attestee" },
+        { toit, pan: null, motif: DEFINITION_DUPLIQUEE });
+      for (const id of enfants) refus.add(id);
+      continue;
+    }
     const contenance = unique(contenances.get(parent.id));
     const niveau = entites.get(refDe(contenance?.args[5]) ?? -1);
     const etage = niveau && guid(niveau);
     const idRelation = relation && guid(relation);
-    if (!contenance || !atteste(guid(contenance)) || listeDe(contenance.args[4]).some(a => !entites.has(refDe(a) ?? -1))
+    if (!contenance || !atteste(guid(contenance)) || listeDe(contenance.args[4]).some(a => {
+      const ref = refDe(a);
+      return ref === null || (!entites.has(ref) && !fichier.definitionsRepetees?.has(ref));
+    })
       || !relation || !atteste(toit) || !idRelation || !atteste(idRelation) || parents.has(parent.id)
       || niveau?.type !== "IFCBUILDINGSTOREY" || !etage || !atteste(etage)
       || !hierarchieConcordante(niveau, parents, fichier) || !placementConcordant(fichier, parent, niveau)) {
@@ -179,6 +213,16 @@ export function lireToitures(contenu: string, fichier: FichierStep, objets: read
     const pan = guid(dalle);
     const roof = enumDe(dalle.args[8]) === "ROOF";
     const lien = liens.get(dalle.id) ?? null;
+    // Le lecteur exclut aussi les relations répétées et les toits répétés.
+    // Les pans encore lisibles doivent conserver leur refus sans hériter d'un type.
+    const parentExclu = fichier.ambiguites?.agregations.has(dalle.id) || parents.get(dalle.id)?.some(r => {
+      const parent = refDe(r.args[4]);
+      return parent !== null && fichier.definitionsRepetees?.has(parent);
+    });
+    if (refus.has(dalle.id) || parentExclu || (roof && !lien && chaineAmbigue([dalle.id]))) {
+      pertes.push({ pan, toit: null, motif: DEFINITION_DUPLIQUEE });
+      continue;
+    }
     if (!roof && !lien) continue;
     if (!atteste(pan) || !maillages.has(pan)) {
       pertes.push({ pan, toit: lien?.toit ?? null, motif: "pan-non-atteste" });
@@ -223,14 +267,15 @@ function preuveValide(valeur: unknown): valeur is PanScelle {
 export function poserToitures(modele: Modele, lecture: ToituresLues & {
   readonly objets: readonly { globalId: string; etage: string | null }[];
 }, poses: readonly Id[], pertes: PerteToitureIfc[]) {
-  if (!lecture.pansToiture) return modele;
-  if (!Array.isArray(lecture.pansToiture)) {
+  const refus = new Set(lecture.pertesToitures?.filter(p => p.motif === DEFINITION_DUPLIQUEE).map(p => p.pan));
+  if (!lecture.pansToiture && !refus.size) return modele;
+  if (lecture.pansToiture !== undefined && !Array.isArray(lecture.pansToiture)) {
     pertes.push({ pan: null, toit: null, motif: "lecture-non-concordante" });
     return modele;
   }
   const etages = new Map(lecture.objets.map(o => [o.globalId, o.etage]));
   const parGuid = new Map<string, PanLu>();
-  for (const p of lecture.pansToiture) {
+  for (const p of lecture.pansToiture ?? []) {
     if (!preuveValide(p) || (p.lien && p.lien.etage !== etages.get(p.pan))) {
       pertes.push({ pan: p?.pan ?? null, toit: p?.lien?.toit ?? null, motif: "lecture-non-concordante" });
       continue;
@@ -240,6 +285,12 @@ export function poserToitures(modele: Modele, lecture: ToituresLues & {
   for (const id of poses) {
     const occ = modele.racine.occurrences[id];
     if (occ?.ifc?.classe !== "IfcSlab") continue;
+    if (refus.has(occ.ifc.globalId)) {
+      modele = definirDonneesOccurrence(modele, id, {
+        ...occ.donnees, ifc: { ...occ.donnees?.ifc, refusToiture: DEFINITION_DUPLIQUEE },
+      }).modele;
+      continue;
+    }
     const source = parGuid.get(occ.ifc.globalId);
     if (!source) continue;
     const niveau = occ.niveau ?? null;
@@ -281,6 +332,10 @@ export function preparerToitures(m: Modele, maillages: readonly { id: Id }[]) {
   }
   for (const { id } of maillages) {
     const occ = occurrences[id];
+    if (occ?.ifc?.classe === "IfcSlab" && occ.donnees?.ifc?.refusToiture === DEFINITION_DUPLIQUEE) {
+      pertes.push({ pan: occ.ifc.globalId, toit: null, motif: DEFINITION_DUPLIQUEE });
+      continue;
+    }
     const preuve = occ?.donnees?.ifc?.toiture;
     if (preuve === undefined) continue;
     // Même une copie qui a perdu son lien ne peut pas partager le GlobalId du site.
