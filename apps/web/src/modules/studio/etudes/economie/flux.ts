@@ -16,7 +16,9 @@ const gabarit = (t: string, ...v: string[]) => v.reduce((r, x, i) => r.replace(`
 export function cadreFlux(pas: "mois" | "annee", horizon: number, date: string | null, langue: Langue): string {
   const T = TEXTES_CHIFFRES_STUDIO06[langue];
   const p = pas === "annee" ? T.annee : T.mois;
-  return date === null ? gabarit(T.cadreFluxSansDate, p, String(horizon)) : gabarit(T.cadreFlux, p, String(horizon), date);
+  const texte = date === null ? gabarit(T.cadreFluxSansDate, p, String(horizon)) : gabarit(T.cadreFlux, p, String(horizon), date);
+  // Une seule période : accord au singulier.
+  return horizon === 1 ? texte.replace(langue === "fr" ? "1 périodes" : "1 periods", langue === "fr" ? "1 période" : "1 period") : texte;
 }
 
 /** Motifs des flux incomplets, poste par poste (les postes sans échéancier regroupés). */

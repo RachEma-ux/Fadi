@@ -73,7 +73,7 @@ describe("S02 : analyse économique temporaire", () => {
     expect(html).toContain('data-etat="evalue"');
     expect(html).toContain('data-studio-flux-van="true" translate="no">10 XTS');
     expect(html).toContain('data-studio-flux-tri="true" translate="no">10 %');
-    expect(html).toContain("Pas : année · Horizon : 1 périodes · Période 0 : 20.12.2026 (date de référence)");
+    expect(html).toContain("Pas : année · Horizon : 1 période · Période 0 : 20.12.2026 (date de référence)");
   });
 
   it("ECO-L07 : sans pas, sans taux ou avec un poste manquant, VAN et TRI non évalués avec leur cause", () => {
