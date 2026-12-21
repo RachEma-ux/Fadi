@@ -120,6 +120,20 @@ describe("TER-09 : fond mondial à la demande", () => {
     try { expect((await importerTerrainDistant(c, ficheDistanteTest(), { deposePar: null, transport: origine.transport })).deja).toBe(true); } finally { c.release(); }
   });
 
+  it("grille attestée : une version distante est non éligible et ne déclenche aucune lecture de dalle", async () => {
+    const versionId = await mondial();
+    const a = await compte("lecteur-grille-distante@example.test");
+    const { body } = await a.get(`${API}/jeux?produit=MNT&ouest=8.2&sud=47.0&est=8.4&nord=47.1`).expect(200);
+    const jeu = body.jeux.find((j: { versionId: string }) => j.versionId === versionId);
+    expect(jeu.candidatLectureAttestee).toEqual({ etat: "non-evalue", motif: "source-distante" });
+
+    const avant = origine.etat.requetes;
+    const refuse = await a.post(`${API}/grille-attestee`).send({ versionId, empreinte: "a".repeat(64), produit: "MNT", rangs: [[[8.3, 47.05]]] }).expect(409);
+    expect(refuse.body.error).toBe("derive_absent");
+    expect(refuse.body.recu).toBeUndefined();
+    expect(origine.etat.requetes).toBe(avant);
+  });
+
   it("zone hors Benslimane servie : point, profil, statistiques, tuiles, courbes ; métadonnées et attribution", async () => {
     const id = await mondial();
     const a = await compte("lecteur@example.test");

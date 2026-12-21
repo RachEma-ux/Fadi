@@ -214,12 +214,13 @@ describe("services numériques du terrain (TER-04)", () => {
 
   it("grille attestée : conserve les rangs WGS 84, le zéro lu et les trous, puis refuse la version retirée", async () => {
     const u = await compte("lecteur-grille-terrain@example.test");
-    const versionId = await jeu("test-grille-attestee", { ...A, valeur: (c) => c >= 60 ? -9999 : 0 });
+    // Le trou reste intérieur au raster. Les dernières colonnes valides maintiennent la bordure est.
+    const versionId = await jeu("test-grille-attestee", { ...A, valeur: (c, l) => c >= 60 && c < 77 && l >= 28 && l < 36 ? -9999 : 0 });
     const empreinte = await empreinteDeriveAltitude(versionId);
     const rangs = await Promise.all([
       Promise.all([lonLat(2662505, 1210492), lonLat(2662518, 1210492)]),
       Promise.all([lonLat(2662800, 1210491), lonLat(2662801, 1210491)]),
-      Promise.all([lonLat(2662505, 1210490), lonLat(2662506, 1210490)]),
+      Promise.all([lonLat(2662505, 1210490), lonLat(2662519.75, 1210490)]),
     ]);
     const demande = { versionId, empreinte, produit: "MNT", rangs };
     const envoyer = (c: object = {}) => u.post(`${API}/grille-attestee`).send({ ...demande, ...c });
@@ -230,6 +231,7 @@ describe("services numériques du terrain (TER-04)", () => {
       .toEqual([[0, null], [null, null], [0, 0]]);
     expect(body.rangs[0][1].motif).toBe("sans-donnee-sur-derive");
     expect(body.rangs[1].map((p: { motif: string }) => p.motif)).toEqual(["hors-emprise-declaree", "hors-emprise-declaree"]);
+    expect(body.rangs[2][1].motif).toBeNull();
     expect(body.recu).toMatchObject({ versionId, empreinte, produit: "MNT", droits: { calcul: "autorise" }, referenceVerticale: { statut: "declaree", code: "EPSG:5728" } });
     expect(body.source).toMatchObject({ versionId, attribution: "Fixture de test Fadi" });
     expect((await envoyer({ empreinte: "0".repeat(64) }).expect(409)).body.error).toBe("empreinte_divergente");
