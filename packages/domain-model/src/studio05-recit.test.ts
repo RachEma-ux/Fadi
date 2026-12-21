@@ -94,6 +94,44 @@ describe("ASP-L13a · opérations de l'auteur", () => {
   });
 });
 
+describe("ASP-L13a · référence de résultat canonique (suite de la revue C, P2 trim)", () => {
+  const resultat = (r: string, v: string) => ({ genre: "resultat" as const, resultat: { id: "r", revision: r }, representation: { id: "v", revision: v } });
+  const variantes = [
+    { genre: "resultat", resultat: { id: "r ", revision: "1" }, representation: { id: "v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1 " }, representation: { id: "v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: " v", revision: "2" } },
+    { genre: "resultat", resultat: { id: "r", revision: "1" }, representation: { id: "v", revision: "\t2" } },
+  ] as const;
+
+  it("refuse à l'entrée du récit une référence avec des espaces, sur les quatre champs", () => {
+    for (const reference of variantes) {
+      const saisie = { ...carte("c2"), reference };
+      expect(ajouterCarteRecit([], saisie)).toEqual({ ok: false, motif: "invalide" });
+      expect(rattacherCarteRecit([importee], 0, saisie)).toEqual({ ok: false, motif: "invalide" });
+      expect(() => lireRecit([saisie])).toThrow();
+    }
+    expect(ajouterCarteRecit([], { ...carte("c2"), reference: resultat("", "2") })).toEqual({ ok: false, motif: "invalide" });
+  });
+
+  it("rend la référence identique à toutes les lectures, et une édition du titre ne la change pas", () => {
+    const c = carte("c1", resultat("1", "2"));
+    const configuration: ConfigurationStudio05 = {
+      schema: "studio05-brouillon/1",
+      cadre: { nom: "Étude", question: "", territoire: "", phase: "Conception", scenario: "B" },
+      revision: 1, references: [], poids: [25, 25, 25, 25], contraintes: false, mode: "Environnemental", vue: "Plan 2D",
+      couleurs: { Bâti: "#112233", Végétation: "#445566", Eau: "#778899", Voirie: "#AABBCC" },
+      recit: [c],
+    };
+    expect(() => lireConfigurationStudio05({ ...configuration, recit: [{ ...c, reference: variantes[1] }] })).toThrow();
+    const brut = lireConfigurationStudio05(JSON.parse(JSON.stringify(configuration))).recit;
+    const modifie = ok(modifierCarteRecit(lireRecit(brut), "c1", { titre: "Autre titre", legende: "" }));
+    expect((cartesPresentables(lireRecit(brut))[0] as CarteRecit).reference).toEqual(c.reference);
+    expect(recitCitable({ recit: brut })[0]!.reference).toEqual(c.reference);
+    expect((modifie[0] as CarteRecit).reference).toEqual(c.reference);
+    expect(ajouterCarteRecit(lireRecit(brut), { ...carte("c2"), reference: resultat("1", "2") })).toEqual({ ok: false, motif: "doublon" });
+  });
+});
+
 describe("ASP-L13a · citation et lecture", () => {
   it("recitCitable rend les cartes à référence dans l'ordre de l'auteur, sans les cartes importées", () => {
     const configuration = { recit: [importee, carte("c2", undefined, "Axonométrie"), carte("c1")] };

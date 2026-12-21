@@ -12,7 +12,7 @@
  * Aucune requête, aucun DOM. Le temps du récit (index de carte) est indépendant du temps physique d'un résultat.
  */
 import { z } from "zod";
-import { ReferenceDiagrammeEtudeSchema, RevisionEtudeSchema } from "./studio-etude.js";
+import { ReferenceDiagrammeEtudeSchema } from "./studio-etude.js";
 import { familles, modes, vues } from "./studio05-choix.js";
 
 export const FORMAT_CARTE_RECIT = "studio05-recit/2" as const;
@@ -24,12 +24,20 @@ const identifiant = z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/);
 // Révisions rangées en colonnes `integer` (PostgreSQL) : au-delà de 2 147 483 647, refus à la saisie.
 const numero = z.int().positive().max(2147483647);
 const parmi = (liste: readonly string[]) => z.string().refine(v => liste.includes(v));
+/**
+ * Révision d'étude citée par une carte, sous sa forme canonique : non vide, sans espace autour, jamais retouchée.
+ * `RevisionEtudeSchema` applique `trim` : « 1 » et « 1 » suivi d'une espace y deviendraient la même révision après une
+ * édition, mais deux révisions distinctes pour la lecture brute de la configuration. Le récit refuse donc la forme
+ * non canonique à l'entrée, et toute lecture rend la référence identique jusqu'à la persistance.
+ */
+const canonique = z.string().min(1).refine(v => v.trim() === v, "espaces autour de la référence");
+const revisionCitee = z.strictObject({ id: canonique, revision: canonique });
 
 /** Ce qu'une carte cite. Jamais une vue de travail : seulement un objet enregistré, désigné par sa révision. */
 export const ReferenceCarteRecitSchema = z.discriminatedUnion("genre", [
   z.strictObject({ genre: z.literal("diagramme"), diagramme: ReferenceDiagrammeEtudeSchema }),
   z.strictObject({ genre: z.literal("situation"), zone: z.strictObject({ id: identifiant, revision: numero }) }),
-  z.strictObject({ genre: z.literal("resultat"), resultat: RevisionEtudeSchema, representation: RevisionEtudeSchema }),
+  z.strictObject({ genre: z.literal("resultat"), resultat: revisionCitee, representation: revisionCitee }),
 ]);
 export type ReferenceCarteRecit = z.infer<typeof ReferenceCarteRecitSchema>;
 
@@ -86,15 +94,15 @@ export function recitCitable(configuration: { readonly recit: readonly unknown[]
   return lireRecit(configuration.recit).filter(estCarteCitable);
 }
 
-const canonique = (x: unknown): string => {
-  if (Array.isArray(x)) return `[${x.map(canonique).join(",")}]`;
+const serialise = (x: unknown): string => {
+  if (Array.isArray(x)) return `[${x.map(serialise).join(",")}]`;
   if (x && typeof x === "object") {
-    return `{${Object.keys(x).sort().map(k => `${JSON.stringify(k)}:${canonique((x as Record<string, unknown>)[k])}`).join(",")}}`;
+    return `{${Object.keys(x).sort().map(k => `${JSON.stringify(k)}:${serialise((x as Record<string, unknown>)[k])}`).join(",")}}`;
   }
   return JSON.stringify(x) ?? "null";
 };
 /** Même objet enregistré : même genre et mêmes révisions, quel que soit l'ordre des clés. */
-export const cleReferenceRecit = (r: ReferenceCarteRecit) => canonique(r);
+export const cleReferenceRecit = (r: ReferenceCarteRecit) => serialise(r);
 
 export type MotifRefusRecit = "invalide" | "sans_reference" | "plein" | "doublon" | "identifiant_pris" | "introuvable" | "importee";
 export type OperationRecit = { ok: true; recit: EntreeRecit[] } | { ok: false; motif: MotifRefusRecit };
