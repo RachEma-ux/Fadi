@@ -3,13 +3,14 @@
  * traduction de l'affichage démarre avant le premier rendu (aucun texte français n'apparaît d'abord). Les boîtes
  * de dialogue du navigateur (alert, confirm, prompt) sont traduites de même.
  */
-import { LANGUE } from "./index";
+import { definirTraducteurInterface, LANGUE } from "./index";
 
 export async function demarrerLangue(): Promise<void> {
   document.documentElement.lang = LANGUE;
   if (LANGUE !== "en") return;
   const [{ Traducteur }, { demarrerTraductionDom }, dico] = await Promise.all([import("./traduire"), import("./dom"), import("./en.json")]);
   const t = new Traducteur((dico as { default: Record<string, string> }).default);
+  definirTraducteurInterface(t);
   demarrerTraductionDom(t, document.body);
   const { alert: a, confirm: c, prompt: p } = window;
   window.alert = (m?: unknown) => a.call(window, typeof m === "string" ? t.traduire(m) : m);
