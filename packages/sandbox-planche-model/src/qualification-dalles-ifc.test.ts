@@ -152,3 +152,19 @@ describe("LOD-P3 · qualification pure d'une dalle IFC Planche", () => {
     expect(qualifierDalleIfc(lecteur, demande, preuve)).toMatchObject({ motifs: ["corps-ifc-non-concordant"], aireNetteM2: null });
   });
 });
+
+describe("Seconde lecture #878 · projet IFC répété (L+L, L+L+M)", () => {
+  // Le projet porte l'unité de longueur : une définition répétée, même remise sous un autre numéro avec son
+  // GlobalId, laisse l'unité ambiguë. Aucune surface n'est attribuée et le motif est celui du lecteur.
+  it.each(SCHEMAS_IFC)("%s : refus « definition-step-dupliquee », jamais 16 m²", schema => {
+    const { contenu, demande, preuve } = temoin(schema);
+    const ligne = contenu.split("\n").find(l => /^#\d+=IFCPROJECT\(/.test(l));
+    assert(ligne);
+    const autre = ligne.replace(/^#\d+=/, "#99999=");
+    for (const variante of [ligne + "\n" + ligne, ligne + "\n" + ligne + "\n" + autre]) {
+      const lu = qualifierDalleIfc(creerLecteurQualificationIfc(contenu.replace(ligne, () => variante), lireIfcStructure), demande, preuve);
+      expect(lu).toMatchObject({ aireBruteM2: null, aireVidesM2: null, aireNetteM2: null, epaisseurM: null });
+      expect(lu.motifs).toContain("definition-step-dupliquee");
+    }
+  });
+});

@@ -208,6 +208,16 @@ describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
     verifierRefus(entree.replace(faux, () => faux + "\n" + faux));
   });
 
+  // Seconde lecture #878 : une seconde agrégation du même toit vers un troisième pan, définie deux fois, est
+  // écartée par le lecteur. Le toit qui en est le parent n'est plus prouvé : son groupe seul est refusé.
+  it("refuse le groupe dont une seconde agrégation #88 est définie deux fois", () => {
+    const pan3 = "#99=IFCSLAB('" + guidIfc("troisieme") + "',$,'C',$,$,#18,#44,$,.ROOF.);";
+    const rel = "#88=IFCRELAGGREGATES('" + guidIfc("seconde-relation") + "',$,$,$,#20,(#99));";
+    expect(() => capturerToituresIfc(modele, options, deuxPans.replace("#40=", () => pan3 + "\n" + rel + "\n#40="), [attente]))
+      .toThrow("membres-attendus-non-bijectifs");
+    verifierRefus(deuxPans.replace("#40=", () => pan3 + "\n" + rel + "\n" + rel + "\n#40="));
+  });
+
   // Même hiérarchie que le témoin Atelier, deux étages dans le SET du bâtiment.
   const atelier = deuxPans.replace("#13=IFCLOCALPLACEMENT($,#12);", () => [
     "#9=IFCLOCALPLACEMENT($,#6);",
