@@ -17,7 +17,7 @@ const navigateur = await chromium.launch({ executablePath: process.env.CHROMIUM_
 let ok = 0;
 const verifier = (nom, cond, detail = "") => { assert.ok(cond, `${nom} ${detail}`); ok++; console.log(`ok · ${nom}${detail ? ` (${detail})` : ""}`); };
 
-async function ouvrir({ bloquerWorker = false } = {}) {
+async function ouvrir({ bloquerWorker = false, version = null } = {}) {
   const page = await navigateur.newPage({ viewport: { width: 1440, height: 900 } });
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -28,7 +28,9 @@ async function ouvrir({ bloquerWorker = false } = {}) {
   await page.route("**/projects/**", (r) => {
     const chemin = new URL(r.request().url()).pathname;
     if (chemin.endsWith("/documents")) return r.fulfill({ json: { modelRevision: 12, nativeHash: "recette", computedAt: "2026-12-21T00:00:00Z", documents: [] } });
-    if (chemin.endsWith("/atelier/versions")) return r.fulfill({ json: { revision: 12, versions: [] } });
+    const { modele: _m, ...resume } = version ?? {};
+    if (chemin.endsWith("/atelier/versions")) return r.fulfill({ json: { revision: 12, versions: version ? [resume] : [] } });
+    if (version && chemin.endsWith(`/atelier/versions/${version.id}`)) return r.fulfill({ json: version });
     return r.fulfill({ status: 404, json: {} });
   });
   if (bloquerWorker) await page.route("**/generation.worker.ts**", (r) => r.abort());
@@ -37,12 +39,20 @@ async function ouvrir({ bloquerWorker = false } = {}) {
 }
 /** SVG tel que le navigateur le sérialise après insertion (comparaison du rendu, pas de la mise en forme du texte). */
 const normaliser = (page, svg) => page.evaluate((s) => { const d = document.createElement("div"); d.innerHTML = s; return d.innerHTML; }, svg);
-const affiche = (page) => page.locator(".docs-detail[data-detail='vue'] .docs-svg").evaluate((e) => e.innerHTML);
+const affiche = (page) => page.locator(".docs-detail[data-detail='vue'] .docs-apercu .docs-svg").evaluate((e) => e.innerHTML);
 
 try {
+  // Version comparée (B8.2d) : modèle préparé par l'hôte (P.118 après une commande réelle), servi par l'API interceptée.
+  const version = await (async () => {
+    const { page } = await ouvrir();
+    await page.waitForFunction(() => window.__outils);
+    const v = await page.evaluate(() => window.__outils.version());
+    await page.close();
+    return v;
+  })();
   // ── Worker réel : vues et feuille identiques au rendu direct ──
   {
-    const { page, erreurs, workers } = await ouvrir();
+    const { page, erreurs, workers } = await ouvrir({ version });
     // Relevé de chaque aperçu de vue affiché (empreinte du dessin), pour prouver qu'une vue remplacée n'apparaît jamais.
     await page.evaluate(() => {
       window.__vus = [];
@@ -54,7 +64,7 @@ try {
       }).observe(document.body, { subtree: true, childList: true });
     });
     await page.locator("[data-vue='v-coupe']").click();
-    await page.locator(".docs-detail[data-detail='vue'] .docs-svg svg").waitFor();
+    await page.locator(".docs-detail[data-detail='vue'] .docs-apercu .docs-svg svg").waitFor();
     verifier("vue générée par le Worker des documents", workers.some((u) => u.includes("generation.worker")), workers.join(" "));
     const direct = (id) => page.evaluate((i) => window.__outils.svgVue(i), id);
     verifier("coupe : SVG identique au rendu direct", (await affiche(page)) === (await normaliser(page, await direct("v-coupe"))));
@@ -68,6 +78,11 @@ try {
     const vus = await page.evaluate((k) => window.__vus.slice(k), n);
     verifier("la façade remplacée n'est jamais affichée", !vus.includes(facade), vus.join(","));
     verifier("plan : SVG identique au rendu direct", (await affiche(page)) === (await normaliser(page, await direct("v-plan"))));
+    // B8.2d : comparaison avec une version, vue de la version générée par le même Worker, sur son propre canal.
+    await page.locator("[data-comparer='version']").selectOption(version.id);
+    const resultat = await page.locator("[data-comparaison-resultat]").getAttribute("data-comparaison-resultat", { timeout: 60_000 });
+    verifier("comparaison identique à la comparaison directe", resultat === (await page.evaluate(() => window.__outils.comparaison("v-plan"))), resultat);
+    verifier("aperçu courant toujours affiché pendant et après la comparaison", (await affiche(page)) === (await normaliser(page, await direct("v-plan"))));
     // Feuille : composition par le même Worker, empreinte identique à la composition directe.
     await page.locator("[data-feuille='f-a3']").click();
     const empreinteFeuille = await page.evaluate(() => window.__outils.empreinteFeuille("f-a3"));

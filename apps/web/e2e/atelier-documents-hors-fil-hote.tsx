@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import {
-  appliquerLot, composerFeuille, CONTRAT_COMMANDES, genererVue, importerModeleNatif, paramsDeDefinition, pt, svgVue,
+  appliquerLot, composerFeuille, CONTRAT_COMMANDES, genererVue, importerModeleNatif, m, objetsDeClasse, paramsDeDefinition, pt, svgComparaisonVues, svgVue,
   type Commande, type JeuNatif, type ParamsFeuille,
 } from "@parcours/atelier-model";
 import JEU from "../../api/src/data/examples/p118-native-model.json";
@@ -22,10 +22,21 @@ const COMMANDES: Commande[] = [
 ];
 const etat = appliquerLot(importerModeleNatif(JEU as unknown as JeuNatif).modele, { requestId: "b82c", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "B8.2c", commands: COMMANDES }).etat;
 
+// Version comparée (B8.2d) : le même modèle après une commande réelle (épaisseur d'un mur du RDC).
+const mur = objetsDeClasse(etat, "mur", "rdc")[0]!;
+const modeleVersion = appliquerLot(etat, { requestId: "version", baseRevision: 0, contract: CONTRAT_COMMANDES, label: "version", commands: [{ type: "objet.modifier", params: { id: mur.id, params: { epaisseur: m(0.31) } } }] }).etat;
+const VERSION = { id: "ver-1", nom: "Mur épaissi", revision: 11, description: "", empreinte: "recette", createdAt: "2026-12-21T00:00:00Z", modele: modeleVersion };
+
 const w = window as unknown as { __outils: object };
 w.__outils = {
   svgVue: (id: string) => svgVue(genererVue(etat, paramsDeDefinition(etat.definitions[id]!), id), REVISION),
   empreinteVue: (id: string) => genererVue(etat, paramsDeDefinition(etat.definitions[id]!), id).empreinte,
+  version: () => VERSION,
+  comparaison: (id: string) => {
+    const p = paramsDeDefinition(etat.definitions[id]!);
+    const c = svgComparaisonVues(genererVue(modeleVersion, p, id), genererVue(etat, p, id), REVISION, `version « ${VERSION.nom} » (r${VERSION.revision})`);
+    return `${c.retirees}:${c.ajoutees}`;
+  },
   empreinteFeuille: (id: string) => composerFeuille(etat, etat.definitions[id]!.params as unknown as ParamsFeuille, REVISION, PROJET, id).empreinte,
 };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
