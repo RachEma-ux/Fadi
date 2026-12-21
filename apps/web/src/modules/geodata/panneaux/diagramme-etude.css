@@ -68,3 +68,15 @@
 .gd-feuille>div{min-width:0}
 .gd-credits{font-size:13px;overflow-wrap:anywhere}
 @media(max-width:760px){.gd-feuille[data-position=droite]{display:block}}
+/* GDE-L05 : panneau d'export (formats, portée, verdict serveur). */
+.gd-diagramme .gd-export-diagramme fieldset{border:0;border-bottom:1px solid var(--gd-ligne);margin:0 0 12px;padding:0 0 12px}
+.gd-diagramme .gd-export-diagramme legend{font-weight:700;margin-bottom:6px}
+.gd-diagramme .gd-export-choix{display:flex;gap:8px;flex-wrap:wrap}
+.gd-diagramme .gd-export-choix label{border:1px solid var(--gd-ligne);border-radius:6px;padding:0 12px;min-height:44px}
+.gd-diagramme .gd-export-choix label:has(input:checked){border-color:var(--gd-accent);box-shadow:inset 0 0 0 1px var(--gd-accent)}
+.gd-diagramme .gd-export-diagramme select{min-height:44px;width:100%}
+.gd-diagramme .gd-export-diagramme small{display:block;margin:6px 0}
+.gd-diagramme .gd-export-ok{background:#f0fdf4;color:#166534;padding:12px;border-radius:6px}
+.gd-diagramme .gd-export-verdict ul{margin:6px 0 0;padding-left:18px}
+.gd-diagramme .gd-export-verdict [role=alert]{display:block;border-radius:6px}
+.gd-diagramme kbd{font:12px ui-monospace,monospace;border:1px solid var(--gd-ligne);border-radius:4px;padding:1px 5px}
