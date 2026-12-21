@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validerSitePrive } from "@parcours/geodata-model";
-import { avertissementsConfidentialite, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
+import { avertissementsConfidentialite, cibleSiteOuvert, compteRenduKml, empriseACadrer, empriseCadrageInitial, geometrieDEmplacement, geometrieDeTrace, geometrieDeZone, perimetresDeSaisie, saisiesDe, ZOOM_CADRAGE_SITE } from "./site-prive-ops";
 
 describe("Site de projet — opérations pures (SU-3)", () => {
   it("périmètres : vide = non défini (jamais zéro), virgule décimale, zéro ou texte refusé en nommant l'échelle ; aller-retour de saisie", () => {
@@ -77,5 +77,17 @@ describe("Site de projet — opérations pures (SU-3)", () => {
     const page = readFileSync(new URL("./PageGeoData.tsx", import.meta.url), "utf8");
     // Volet du site : lecture du fichier, choix des polygones, activation et ouverture passent par ce cadrage.
     expect(page).toContain("moteur.current?.allerA({ emprise: e, zoomMax: ZOOM_CADRAGE_SITE });");
+  });
+
+  it("menu Sites : un site ouvert avec une zone se cadre sur son emprise jusqu'au zoom du site, sinon sur sa position", () => {
+    const anneau = [[10, 20], [10.0004, 20], [10.0004, 20.0003], [10, 20.0003], [10, 20]] as [number, number][];
+    expect(cibleSiteOuvert({ zone: { anneau }, parcelle: null, position: null })).toEqual({ emprise: [10, 20, 10.0004, 20.0003], zoomMax: ZOOM_CADRAGE_SITE });
+    const position = { longitude: 10.0002, latitude: 20.0001 };
+    expect(cibleSiteOuvert({ zone: null, parcelle: null, position })).toEqual({ lon: 10.0002, lat: 20.0001, zoom: 17 });
+    // Parcelle cadastrale : la position calculée depuis son contour converti fait foi, comme avant.
+    expect(cibleSiteOuvert({ zone: { anneau }, parcelle: {}, position })).toEqual({ lon: 10.0002, lat: 20.0001, zoom: 17 });
+    expect(cibleSiteOuvert({ zone: null, parcelle: null, position: null })).toBeNull();
+    const bouton = readFileSync(new URL("./panneaux/BoutonSites.tsx", import.meta.url), "utf8");
+    expect(bouton).toContain("const cible = cibleSiteOuvert(s);");
   });
 });

@@ -58,6 +58,28 @@ export const empriseACadrer = (g: GeometrieSite | null): [number, number, number
  */
 export const ZOOM_CADRAGE_SITE = 18;
 
+/** Cible de caméra au retour d'un site ouvert par le menu Sites : emprise ou centre avec zoom. */
+export type CibleSiteOuvert =
+  | { readonly emprise: readonly [number, number, number, number]; readonly zoomMax: number }
+  | { readonly lon: number; readonly lat: number; readonly zoom: number };
+
+/**
+ * Site ouvert par le menu « Sites » : sans parcelle cadastrale, sa zone indicative se cadre comme un site privé (jusqu'à
+ * ZOOM_CADRAGE_SITE) ; sinon sa position calculée, au zoom 17 ; sans l'une ni l'autre, la carte ne bouge pas.
+ */
+export function cibleSiteOuvert(s: {
+  readonly zone: { readonly anneau: readonly (readonly number[])[] } | null;
+  readonly parcelle: unknown;
+  readonly position: { readonly longitude: number; readonly latitude: number } | null;
+}): CibleSiteOuvert | null {
+  const anneau = s.zone?.anneau;
+  if (anneau && anneau.length >= 3 && !s.parcelle) {
+    const lons = anneau.map((q) => q[0]!), lats = anneau.map((q) => q[1]!);
+    return { emprise: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], zoomMax: ZOOM_CADRAGE_SITE };
+  }
+  return s.position ? { lon: s.position.longitude, lat: s.position.latitude, zoom: 17 } : null;
+}
+
 /** Vue de départ de la page : adresse d'une vue (sa caméra fait foi), restauration en cours, ou libre. */
 export type VueInitiale = "attente" | "adresse" | "libre";
 
