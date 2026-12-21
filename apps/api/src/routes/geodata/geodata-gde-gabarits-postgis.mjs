@@ -123,10 +123,10 @@ try {
   } finally { await browser.close(); }
   await pool.query("UPDATE geodata_cartes SET revision=revision+1 WHERE id=$1",[carteId]);
   for(const id of enregistres){
-    assert.equal((await appel("/"+id+"/2")).motif,"preuve_perimee");
+    assert.equal((await appel("/"+id+"/2")).error,"actualisation_requise");
     assert.equal((await appel("/"+id+"/2",undefined,true)).status,404);
   }
-  assert.equal((await appel("",{...superposition,definition})).motif,"preuve_perimee");
+  assert.equal((await appel("",{...superposition,definition})).error,"actualisation_requise");
 
   // Même contrôle de domaine que le plan client, sans persistance résiduelle.
   const pole=randomUUID();
