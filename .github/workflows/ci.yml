@@ -840,6 +840,18 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/geodata-source-modes node apps/web/e2e/geodata-source-modes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData SRC-7 — onglet Source, carte existante et parcours FR/EN (apps/web/e2e/geodata-source.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          SRC7_SHA_4C=bfc6179d32d2e3086953204191355e497897113b OUT=atelier-captures/geodata-source node apps/web/e2e/geodata-source.mjs 2>&1 | tee -a e2e.log
+      # SRC-4d : motifs du mode 3D du bloc Source (toujours indisponible, motivé), panneau réel assemblé par esbuild,
+      # réponses synthétiques isolées, sans base. E2E_DEFAUT reprend automatiquement cet appel.
+      - name: Recette GeoData SRC-4d — motifs du mode 3D du bloc Source, FR 1 280 et EN 390 px (apps/web/e2e/geodata-source-3d.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/geodata-source-3d node apps/web/e2e/geodata-source-3d.mjs 2>&1 | tee -a e2e.log
       - name: Recette GeoData G17 — diagramme multicouche des Études, FR/EN à 1 280 et 390 px (apps/web/e2e/geodata-g17.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |

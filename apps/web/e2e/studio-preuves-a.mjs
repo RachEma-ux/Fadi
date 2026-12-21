@@ -58,6 +58,14 @@ async function atteindre(barre, selecteur) {
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
+  // E-16 TEST-036 (#859-R) : requêtes encore ouvertes (page et service workers), journalisées si l'activation du nouveau
+  // service worker n'arrive pas : Chromium n'active un worker en attente qu'une fois les fetch de l'ancien terminés.
+  const ouvertes = new Map();
+  context.on("request", (r) => ouvertes.set(r, Date.now()));
+  context.on("requestfinished", (r) => ouvertes.delete(r));
+  context.on("requestfailed", (r) => ouvertes.delete(r));
+  const requetesOuvertes = () => [...ouvertes].map(([r, t]) => ({ url: new URL(r.url()).pathname, methode: r.method(), type: r.resourceType(),
+    sw: !!r.serviceWorker(), navigation: r.isNavigationRequest(), depuisMs: Date.now() - t }));
   page.setDefaultTimeout(20000);
   const erreurs = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
@@ -122,8 +130,10 @@ try {
   const maj = await page.evaluate(async (changement) => {
     const reg = await navigator.serviceWorker.getRegistration();
     return { changement, script: navigator.serviceWorker.controller?.scriptURL ?? null, actif: reg?.active?.scriptURL ?? null,
-      installation: reg?.installing?.state ?? reg?.waiting?.state ?? null };
+      installation: reg?.installing?.state ?? reg?.waiting?.state ?? null,
+      etats: { installing: reg?.installing?.state ?? null, waiting: reg?.waiting?.state ?? null, active: reg?.active?.state ?? null } };
   }, vu);
+  if (!vu) console.log(`TEST-036 : activation non observée à l'échéance — requêtes encore ouvertes : ${JSON.stringify(requetesOuvertes())}`);
   const apresMaj = await brouillonLocal(page, cle);
   check("TEST-036 : service worker mis à jour pendant l'attente — nouveau script actif, contrôleur de la page changé",
     maj.changement === true && !!maj.script && maj.script !== scriptAvant && maj.script.includes("maj=test-036"), JSON.stringify({ scriptAvant, ...maj }));
