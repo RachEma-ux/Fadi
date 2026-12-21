@@ -20,7 +20,7 @@ Mis à jour : 2026-12-21 (UTC).
 ## Checkpoint GDE-L13a · démonstrateur P.118 (21.12.2026)
 
 - Rejouer depuis la racine, sur base jetable migrée avec l'API locale : `FADI_RECETTE_JETABLE=oui GEODATA_AMORCAGE=1 BASE_URL=http://localhost:3001 DATABASE_URL=… OUT=/tmp/gde-p118 node apps/web/e2e/gde-p118.mjs`. Rapport dans `OUT`.
-- Prochaine action : au report de L10a et des lots L06 à L11, remplacer chaque emplacement « à compléter » par sa vérification ; baselines de performance avec Dot (L13). [Fiche](GDE-L13a-P118.md)
+- Prochaine action : au report de L10a et des lots L06 à L11, remplacer chaque emplacement « à compléter » par sa vérification ; baselines de performance (L13). [Fiche](GDE-L13a-P118.md)
 
 ## Checkpoint GDE-L05 · exports du diagramme (21.12.2026)
 
