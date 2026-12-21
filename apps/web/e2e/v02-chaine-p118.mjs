@@ -115,16 +115,23 @@ try {
   const NOM = `V02 · Site du P.118 ${Date.now()}`;
   await page.getByLabel("Nom de l’étude").fill(NOM);
   await page.getByRole("button", { name: "Enregistrer le cadrage" }).click();
+  // Le panneau « Études » (PersistanceEtude) est replié à l'ouverture : le déplier avant d'enregistrer.
+  const panneauEtudes = page.locator("details").filter({ has: page.locator("summary", { hasText: /^Études$/ }) });
+  if (!(await panneauEtudes.evaluate((d) => d.open))) await panneauEtudes.locator("summary").click();
+  const enregistrer = page.getByRole("button", { name: "Enregistrer", exact: true });
+  await enregistrer.waitFor();
   const ecriture = page.waitForResponse((r) => new URL(r.url()).pathname === "/studio05/api/studies" && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await enregistrer.click();
   const reponse = await ecriture;
   const cree = await reponse.json().catch(() => null);
   const etudeSite = cree?.id;
   check("Analyse de sites : étude enregistrée (201)", reponse.status() === 201 && typeof etudeSite === "string", `${reponse.status()} ${JSON.stringify(cree).slice(0, 200)}`);
   const relue = await api("get", `/studio05/api/studies/${encodeURIComponent(etudeSite)}`);
   const refRelue = relue.body?.configuration?.referenceSite;
-  const memeReference = JSON.stringify(refRelue) === JSON.stringify(reference);
-  check("Analyse de sites : la référence relue par l'API est celle de GeoData, octet pour octet (même empreinte)", relue.status === 200 && memeReference && refRelue?.empreinte === reference.empreinte, `${relue.status} ${refRelue?.empreinte}`);
+  // La configuration est stockée en jsonb : l'ordre des clés n'est pas conservé. Comparaison à clés triées (même contenu).
+  const canonique = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+  const memeReference = refRelue !== undefined && canonique(refRelue) === canonique(reference);
+  check("Analyse de sites : la référence relue par l'API est celle de GeoData, à l'identique (même contenu, même empreinte)", relue.status === 200 && memeReference && refRelue?.empreinte === reference.empreinte, `${relue.status} ${refRelue?.empreinte}`);
   await page.screenshot({ path: join(OUT, "2-analyse-sites-reference-reprise.png") });
   segment(1, "GeoData → Studio Analyse de sites", memeReference ? "prouve" : "echec", {
     point, format: reference.format, empreinte: reference.empreinte, lectures: reference.lectures.length, exclusions: reference.exclusions.length, etudeAnalyseSites: etudeSite,
