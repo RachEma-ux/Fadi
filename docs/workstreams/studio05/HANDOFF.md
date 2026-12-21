@@ -1,6 +1,6 @@
 # Studio 05 — HANDOFF
 
-Mis à jour : 2026-12-08 (UTC).
+Mis à jour : 2026-12-21 (UTC).
 
 ## Point de reprise
 
@@ -16,7 +16,7 @@ Exécuter le parcours sur une source autorisée après intégration de la persis
 
 ## Tests et preuves
 
-Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs.
+Voir ASP-L00/STATUS.md, ASP-L01/STATUS.md et apps/web/e2e/studio05-analyse-sites.mjs. ASP-L10 : ASP-L10/HANDOFF.md (routeur non monté, panneau et traductions au fragment d'intégration ; P2 du raccord du panneau consigné) et suite DB-3 apps/api/src/routes/geodata-contraintes-site-postgis.test.ts.
 
 ## Risques et blocages
 
