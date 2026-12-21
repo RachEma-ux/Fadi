@@ -902,6 +902,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/gde-timeline.mjs 2>&1 | tee -a e2e.log
+      - name: Recette GeoData GDE-L11 — export GLB du diagramme depuis les surfaces L02, FR 1 280 et EN 390 px (apps/web/e2e/gde-glb.mjs)
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          NODE_OPTIONS=--import=tsx node apps/web/e2e/gde-glb.mjs 2>&1 | tee -a e2e.log
       # GDE-L05 : exports SVG multicouche, PDF et DXF d'une révision enregistrée, sous verdict serveur (simulé ; le
       # verdict réel est couvert par la suite DB-3 geodata-diagrammes-exports.test.ts). Captures FR 1 280 et EN 390.
       - name: Recette GeoData GDE-L05 — exports SVG, PDF et DXF du diagramme, FR 1 280 et EN 390 px (apps/web/e2e/geodata-gde-exports.mjs)
