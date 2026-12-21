@@ -297,7 +297,10 @@
     synchroniserRegulateurs();
     var type = el("champ-type").value;
     var simulation = e.simulation || {};
-    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
+    // Hélicoïdal et courbe sur rayon : le paquet calcule lui-même la simulation, sans demande à l'hôte.
+    var simulationPaquet=onglet==="generer"&&simulation.source==="paquet";
+    if(simulationPaquet){cleSimulationEtude="";resultatSimulationEtude=simulation;}
+    else if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
       var cle=JSON.stringify(lireValeurs());
       if(cle!==cleSimulationEtude){cleSimulationEtude=cle;resultatSimulationEtude=null;
         fadi.action("poser-etude-native",{mode:"simulation",type:type,conception:lireValeurs()}).then(function(s){if(cle===cleSimulationEtude&&cle===JSON.stringify(lireValeurs())&&onglet==="generer"){resultatSimulationEtude=s;if(dernier)dessinerSimulation(dernier);}},function(){if(cle===cleSimulationEtude){resultatSimulationEtude={erreur:"indisponible"};if(dernier)dessinerSimulation(dernier);}});
@@ -348,6 +351,10 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
+    var source = el("source-simulation");
+    source.hidden = !simulationPaquet || !!simulation.erreur;
+    source.querySelector("strong").textContent = t("Calcul du paquet Escaliers, hors ligne", "Stairs package calculation, offline");
+    source.querySelector("span").textContent = t("Mêmes marches que la Planche ; aucune demande à l’hôte.", "Same treads as Planche; no request to the host.");
     if(onglet==="generer"&&Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
       note.textContent=resultatSimulationEtude?t("Étude non calculable : vérifiez les paramètres.","Study cannot be calculated: check parameters.")+" ("+resultatSimulationEtude.erreur+")":t("Calcul natif en cours…","Native calculation…");return;
     }

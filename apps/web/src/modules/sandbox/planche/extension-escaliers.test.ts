@@ -198,6 +198,21 @@ describe("extension « Escaliers » — paquet", () => {
     }
   });
 
+  it("simule hors ligne l’hélicoïdal et la courbe sur rayon ; le divergent reste calculé par l’hôte", async () => {
+    const p = planche(modeleVide());
+    const etude = { ...VALEURS, giron: "0,25", epaisseurMarche: "0,04", materiau: "bois", echappeeCible: "2,1" };
+    for (const type of ["helicoidal", "courbe"]) {
+      const e = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type } });
+      const s = e.simulation as unknown as { source: string; type: string; marches: unknown[]; coupeDeveloppee: boolean };
+      expect(s).toMatchObject({ source: "paquet", type, coupeDeveloppee: true });
+      expect(s.marches).toHaveLength(15);
+    }
+    const refus = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type: "courbe", rotation: "200", foulee: "0,5", rayon: "1,5" } });
+    expect(refus.simulation).toEqual({ erreur: "rotation", source: "paquet" });
+    const divergent = await p.action("etat", { onglet: "generer", valeurs: { ...etude, type: "divergent" } });
+    expect(divergent.simulation).not.toHaveProperty("source");
+  });
+
   it("passe l'import de l'administrateur : forme, une icône et un raccourci par commande (règle d'or)", () => {
     const jugement = jugerImportPaquet(PAQUET);
     expect(jugement.ok, jugement.ok ? undefined : jugement.detail).toBe(true);

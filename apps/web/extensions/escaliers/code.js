@@ -710,7 +710,53 @@ async function etatGenerer(sep, regles) {
     resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });}
     else resultats.push({libelle:x.resultat,valeur:tr("Contrôle réglementaire de l’étude non évalué.","Study regulatory check not assessed.")});
   }
-  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
+  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: TYPES_SIMULATION_PAQUET.indexOf(valeurs.type)>=0 ? simulationEtudeRadiale(valeurs.type, valeurs) : p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
+}
+
+// Simulation hors ligne des études hélicoïdale et courbe sur rayon : même lecture des champs et
+// mêmes contrôles que la simulation de l’hôte (conception v2), marches de la librairie commune.
+// La courbe sur tracé et le divergent restent calculés par l’hôte.
+var TYPES_SIMULATION_PAQUET=["helicoidal","courbe"];
+function nombreSimulation(d,k,defaut,min,max){
+  var s=d[k];var v=s&&s.trim()?Number(s.replace(",",".")):NaN;
+  return Number.isFinite(v)&&v>=min&&v<=max?v:defaut;
+}
+function simulationEtudeRadiale(type,valeursFormulaire){
+  var d={};
+  Object.keys(valeursFormulaire||{}).forEach(function(k){var x=valeursFormulaire[k];if(k.length<=40&&typeof x==="string"&&x.length<=120)d[k]=x;});
+  var n=function(k){return nombreSimulation(d,k,NaN,0,1e4);};
+  var H=n("hauteur"),N=n("nombre"),w=n("largeur");
+  var r=nombreSimulation(d,"rayon",type==="helicoidal"?0.35:1.5,0.01,100);
+  var offset=nombreSimulation(d,"foulee",w/2,0.001,w);
+  var angle=n("rotation");
+  var g=angle>0?(r+offset)*angle*Math.PI/180/(N-1):n("giron");
+  var epaisseur=nombreSimulation(d,"epaisseurMarche",NaN,0.001,1);
+  var garde=d.gardeCote==="gauche"||d.gardeCote==="droite"||d.gardeCote==="deux";
+  var refus=function(erreur){return {erreur:erreur,source:"paquet"};};
+  var dimension=function(v){return Number.isFinite(v)&&v>1e-6&&v<=1e4;};
+  if(![H,g,w,epaisseur].every(dimension))return refus("dimensions");
+  if(!(Number.isSafeInteger(N)&&N>=3&&N<=150))return refus("hauteurs");
+  var h=H/N;
+  if(h<=1e-6||epaisseur>h)return refus("dimensions");
+  if(garde&&!dimension(nombreSimulation(d,"gardeHauteur",NaN,0.001,100)))return refus("garde-corps");
+  var entree={type:type,n:N,H:H,g:g,w:w,epaisseur:epaisseur,rayonInterieur:r,sens:d.sens==="droite"?"droite":"gauche",foulee:offset};
+  if(type==="helicoidal")entree.degagementEntreTours=nombreSimulation(d,"echappeeCible",NaN,0.01,20);
+  var calc=FadiEscaliersCalcul.marchesRadiales(entree);
+  if(!calc.ok)return refus(calc.erreur);
+  var marchesEtude=calc.marches.map(function(m,i){return {contour:m.contour,dessus:m.dessus,role:"marche",volee:"principale",rang:i+1};});
+  var aire=function(m){return Math.abs(m.contour.reduce(function(a,q,i){var b=m.contour[(i+1)%m.contour.length];return a+q[0]*b[1]-q[1]*b[0];},0))/2;};
+  var surfaceM2=marchesEtude.reduce(function(a,m){return a+aire(m);},0);
+  // Coupe développée le long de la foulée, découpée en traits de 150 points comme côté hôte.
+  var profil=[[0,0]],abscisse=0;
+  marchesEtude.forEach(function(m){profil.push([abscisse,m.dessus],[abscisse+g,m.dessus]);abscisse+=g;});
+  profil.push([abscisse,H]);
+  var coupe=[];
+  for(var i=0;i<profil.length-1;i+=149)coupe.push(profil.slice(i,i+150));
+  return {type:type,unite:"m",hauteur:H,nombre:N,giron:g,largeur:w,marches:marchesEtude,surfaceM2:surfaceM2,volumeM3:surfaceM2*epaisseur,
+    coupe:coupe,coupeDeveloppee:true,voleesProfil:1,
+    detail:marchesEtude.length?[marchesEtude[0].contour.concat([marchesEtude[0].contour[0]])]:[],
+    tableau:marchesEtude.map(function(m){return {rang:m.rang,altitude:m.dessus,surface:aire(m)};}),
+    source:"paquet"};
 }
 
 async function etatSolutions(sep, regles) {
