@@ -176,3 +176,40 @@ chiffres.
 - **Décision (coordinateur, 21.12.2026)** : constat seul, sans cache ni clé de calcul.
 - **Suivi** : paginer la liste des publications d'une étude dès qu'une étude réelle atteint quelques centaines de
   dossiers ; ce n'est pas une clé de calcul.
+
+## 12. B8.3b — BIM : bornage de la lecture STEP côté serveur (qualification)
+
+Branche empilée sur la branche « constats » (§10, §11). Visa du coordinateur le 21.12.2026 : la mesure d'abord, un
+correctif seulement après visa sur les chiffres, aucun essai lourd sur un serveur où tourne un job de CI (tout a été
+joué dans un conteneur de développement, 4 cœurs, 15 Gio).
+
+- **Bornes actuelles** : corps de requête au plus 60 Mio (`LIMITE_FICHIER_REFERENCE`) ; une lecture par processus
+  (`lectureStepEnCours`, sinon 429 `step_occupe` avec `Retry-After: 1`) ; un travailleur `worker_threads` neuf par
+  lecture, qui charge OCCT à chaque fois ; délai de 15 s, puis arrêt du travailleur et 413 `step_limite` ; scène rendue
+  au plus 16 Mio ; annulation à la fermeture de la requête (503 `step_indisponible`). Le travailleur n'a pas de
+  `resourceLimits`, qui ne borneraient de toute façon pas la mémoire du WASM.
+- **Banc** [`scripts/bench/sandbox-step-bench.mts`](../../../../scripts/bench/sandbox-step-bench.mts) (prismes à 64
+  côtés écrits par OCCT, aucune donnée de projet), rapport [`b83b-banc-step.json`](b83b-banc-step.json) :
+
+| Pièces | Fichier | Lecture | Pic de mémoire ajouté | Résultat |
+|---:|---:|---:|---:|---|
+| 10 | 2,5 Mio | 2,6 s | +375 Mio | scène de 0,16 Mio |
+| 50 | 12,8 Mio | 3,6 s | +187 Mio | scène de 0,79 Mio |
+| 100 | 25,8 Mio | 6,9 s | +294 Mio | scène de 1,53 Mio |
+| 150 | 38,9 Mio | 9,8 s | +478 Mio | scène de 2,25 Mio |
+| 230 | 60,1 Mio | 15,1 s | +692 Mio | 413 `step_limite` (délai) |
+
+- **Constats** :
+  1. Un fichier à la limite du corps (60 Mio) n'est jamais lu : il atteint le délai de 15 s. Sur cette machine, la
+     limite pratique est vers 50 Mio. Le refus est alors le même code que le dépassement de taille (`step_limite`).
+  2. Le délai fonctionne : le travailleur est arrêté à 15 s et sa mémoire est rendue (relevé une seconde après).
+  3. Le chargement d'OCCT coûte environ 1,5 à 2 s à chaque lecture, puisque chaque lecture a son travailleur neuf.
+  4. Le pic de mémoire reste sous 0,7 Gio par lecture, et une seule lecture a lieu à la fois par processus.
+- **Témoins ajoutés** : `sandbox-step.test.ts` (une unité inconnue donne `step_unite` par le travailleur) ;
+  `sandbox-references.test.ts`, suite DB-3 (une seconde lecture pendant la première reçoit 429 `step_occupe` avec
+  `Retry-After: 1`, puis la suivante passe). Les refus `step_fichier` (en-tête, fichier tronqué) et l'annulation étaient
+  déjà couverts ; les refus du lecteur lui-même le sont dans `packages/geometry-exact/src/step-scene.test.ts`.
+- **Propositions, à viser** : (a) borner le corps STEP à ce qui se lit dans le délai (par exemple 40 Mio), ou porter le
+  délai à la limite actuelle, avec la mesure de la préproduction ; (b) un code distinct pour le délai dépassé, pour que
+  le message dise « trop long à lire » et non « trop volumineux ». Le témoin du délai demanderait un délai réglable (un
+  essai à 15 s réels serait trop lourd pour la CI).

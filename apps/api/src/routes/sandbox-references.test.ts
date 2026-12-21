@@ -170,6 +170,28 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect(ancienRelu.body).toEqual(ancien);
   });
 
+  it("STEP : une seule lecture par processus, la seconde reçoit 429 step_occupe puis la suivante passe (B8.3b)", async () => {
+    const a = await compte("reference-step-occupe@example.com");
+    const moteur = await MoteurExact.charger();
+    // Dix prismes à 64 côtés : une lecture de l'ordre de deux secondes, le temps d'observer l'occupation.
+    const pieces = Array.from({ length: 10 }, (_, i) => ({ nom: `P${i}`, solides: [{ extrusion: {
+      profil: Array.from({ length: 64 }, (_, k) => ({ x: 3 * i + Math.cos((2 * Math.PI * k) / 64), y: Math.sin((2 * Math.PI * k) / 64) })), z0: 0, hauteur: 2,
+    } }] }));
+    const step = Buffer.from(moteur.exporterStepPieces(pieces, { horodatage: "2026-12-21T00:00:00", nomFichier: "temoin-occupe.step" }));
+    const lire = () => a.post("/sandbox/references/lire-step").type("application/octet-stream").send(step);
+    let premiere: Awaited<ReturnType<typeof lire>> | null = null;
+    const enCours = lire().then((r) => { premiere = r; return r; });
+    const occupees: { status: number; body: unknown; retry: string | undefined }[] = [];
+    while (premiere === null && occupees.length === 0) {
+      await new Promise((r) => setTimeout(r, 50));
+      const r = await lire();
+      if (r.status === 429) occupees.push({ status: r.status, body: r.body, retry: r.headers["retry-after"] });
+    }
+    expect(occupees[0]).toEqual({ status: 429, body: { error: "step_occupe" }, retry: "1" });
+    expect((await enCours).status).toBe(200);
+    expect((await lire()).status).toBe(200);
+  }, 60_000);
+
   it("STEP terminé : END-ISO-10303-21 en fin de fichier, blancs et commentaires tolérés après (F15.3)", () => {
     const corps = "ISO-10303-21; HEADER; FILE_SCHEMA(('AP214')); ENDSEC; DATA; ENDSEC; ";
     expect(stepTermine(Buffer.from(corps + "END-ISO-10303-21;\n"))).toBe(true);

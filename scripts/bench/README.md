@@ -64,3 +64,8 @@ Ils restent hors de `npm test` et se lancent depuis `apps/api` :
 # B8.2f (CE-08) : actualité des publications Studio, 10, 100 et 500 dossiers
 B82F_BANC=1 B82F_OBJETS=500 B82F_SORTIE=/tmp/b82f.json npx vitest run --config ../../scripts/bench/vitest-banc-api.config.mts
 ```
+
+```sh
+# B8.3b (CE-08) : lecture STEP côté serveur, fichiers synthétiques de 2,5 à 60 Mio (jamais sur un serveur où tourne la CI)
+npx tsx scripts/bench/sandbox-step-bench.mts --pieces 10,50,100,150,230 --reps 2 --out /tmp/b83b.json
+```

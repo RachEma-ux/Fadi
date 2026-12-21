@@ -1,0 +1,77 @@
+{
+  "lot": "B8.3b",
+  "date": "2026-12-21",
+  "machine": {
+    "coeurs": 4,
+    "memoireGio": 15.7,
+    "node": "v22.23.5"
+  },
+  "repetitions": 2,
+  "resultats": [
+    {
+      "pieces": 10,
+      "cotes": 64,
+      "fichierMio": 2.47,
+      "ecritureMs": 385,
+      "lectureMedianeMs": 2629,
+      "lectureMaxMs": 2629,
+      "picRssMio": 634.64,
+      "hausseRssMio": 375.41,
+      "resteApresRssMio": 177.77,
+      "code": "ok",
+      "sceneMio": 0.16
+    },
+    {
+      "pieces": 50,
+      "cotes": 64,
+      "fichierMio": 12.77,
+      "ecritureMs": 1470,
+      "lectureMedianeMs": 3597,
+      "lectureMaxMs": 3597,
+      "picRssMio": 730.64,
+      "hausseRssMio": 186.61,
+      "resteApresRssMio": 1.99,
+      "code": "ok",
+      "sceneMio": 0.79
+    },
+    {
+      "pieces": 100,
+      "cotes": 64,
+      "fichierMio": 25.84,
+      "ecritureMs": 2858,
+      "lectureMedianeMs": 6858,
+      "lectureMaxMs": 6858,
+      "picRssMio": 1022.16,
+      "hausseRssMio": 294.25,
+      "resteApresRssMio": -66.46,
+      "code": "ok",
+      "sceneMio": 1.53
+    },
+    {
+      "pieces": 150,
+      "cotes": 64,
+      "fichierMio": 38.9,
+      "ecritureMs": 4289,
+      "lectureMedianeMs": 9818,
+      "lectureMaxMs": 9818,
+      "picRssMio": 1112.64,
+      "hausseRssMio": 477.73,
+      "resteApresRssMio": -5.77,
+      "code": "ok",
+      "sceneMio": 2.25
+    },
+    {
+      "pieces": 230,
+      "cotes": 64,
+      "fichierMio": 60.13,
+      "ecritureMs": 7067,
+      "lectureMedianeMs": 15063,
+      "lectureMaxMs": 15063,
+      "picRssMio": 1535.57,
+      "hausseRssMio": 692.1,
+      "resteApresRssMio": 0.03,
+      "code": "step_limite",
+      "sceneMio": null
+    }
+  ]
+}

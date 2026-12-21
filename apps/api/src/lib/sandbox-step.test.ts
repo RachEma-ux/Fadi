@@ -43,4 +43,15 @@ describe("Lecture STEP du Sandbox", () => {
     signal.abort();
     expect(await lireStepSandbox(texte("FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));"), signal.signal)).toEqual({ ok: false, code: "step_indisponible" });
   });
+
+  it("rend le refus d'unité du lecteur par le travailleur, sans scène (B8.3b)", async () => {
+    const moteur = await MoteurExact.charger();
+    const profil = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 2 }, { x: 0, y: 2 }];
+    const step = moteur.exporterStepPieces([{ nom: "Bloc", solides: [{ extrusion: { profil, z0: 0, hauteur: 3 } }] }], {
+      horodatage: "2026-12-21T00:00:00", nomFichier: "temoin-unite.step",
+    });
+    const inconnue = step.replaceAll("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.INCONNUE.,.METRE.)");
+    expect(inconnue).not.toBe(step);
+    expect(await lireStepSandbox(Buffer.from(inconnue), new AbortController().signal)).toEqual({ ok: false, code: "step_unite" });
+  });
 });
