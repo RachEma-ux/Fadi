@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { FORMAT_PUBLICATION, ambiancePubliee } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, ajouterRectangle, ambiancePubliee, modeleVide, v3 } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -105,5 +105,40 @@ describe("Présentations publiées — /sandbox/presentations et /presentation/a
     // Les révoquées et échues restent listées.
     const liste = (await a.client.get("/sandbox/presentations")).body.presentations as { jeton: string }[];
     expect(liste).toHaveLength(51);
+  });
+  it("P.118 bis : supprimer une Planche révoque ses liens de présentation, et seulement les siens", async () => {
+    const a = await compte("pres-e@example.com");
+    const b = await compte("pres-f@example.com");
+    const dessin = JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele));
+    expect((await a.client.put("/sandbox/planches/p1").send({ nom: "Maison", modele: dessin, versionBase: 0, operations: [] })).status).toBe(200);
+    const publier = async (c: typeof a, plancheId?: string) => {
+      const r = await c.client.post("/sandbox/presentations").send({ publication: publication(), echeance: null, ...(plancheId ? { plancheId } : {}) });
+      expect(r.status).toBe(201);
+      return r.body.presentation.jeton as string;
+    };
+    const lien1 = await publier(a, "p1");
+    const lien2 = await publier(a, "p1");
+    const autrePlanche = await publier(a, "p2");
+    const sansPlanche = await publier(a);
+    const autreCompte = await publier(b, "p1");
+    expect((await a.client.post("/sandbox/presentations").send({ publication: publication(), plancheId: "a b" })).body.champs).toEqual(["plancheId"]);
+    // Planche encore sur le serveur : la révocation par la Planche est refusée, rien ne change.
+    const tot = await a.client.post("/sandbox/presentations/planches/p1/revoquer").send({});
+    expect(tot.status).toBe(409);
+    expect(tot.body.error).toBe("planche_presente");
+    expect((await a.client.get(`/presentation/api/${lien1}`)).status).toBe(200);
+    // Suppression de la Planche : ses deux liens tombent, les autres restent.
+    expect((await a.client.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
+    for (const j of [lien1, lien2]) expect((await a.client.get(`/presentation/api/${j}`)).status).toBe(404);
+    for (const j of [autrePlanche, sansPlanche]) expect((await a.client.get(`/presentation/api/${j}`)).status).toBe(200);
+    expect((await b.client.get(`/presentation/api/${autreCompte}`)).status).toBe(200);
+    const liste = (await a.client.get("/sandbox/presentations")).body.presentations as { jeton: string; revoqueLe: string | null }[];
+    expect(liste.filter((p) => p.revoqueLe !== null).map((p) => p.jeton).sort()).toEqual([lien1, lien2].sort());
+    // Planche jamais envoyée au serveur (supprimée de ce navigateur) : ses liens se révoquent par la Planche.
+    const r = await a.client.post("/sandbox/presentations/planches/p2/revoquer").send({});
+    expect(r.body).toEqual({ revoquees: 1 });
+    expect((await a.client.get(`/presentation/api/${autrePlanche}`)).status).toBe(404);
+    expect((await a.client.post("/sandbox/presentations/planches/p2/revoquer").send({})).body).toEqual({ revoquees: 0 });
+    expect((await b.client.get(`/presentation/api/${autreCompte}`)).status).toBe(200);
   });
 });

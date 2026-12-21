@@ -976,7 +976,7 @@ import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { VisiteImmersive, type HoteVisitePlanche } from "./visite-immersive";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
-import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, revoquerPresentationsPlanche, versBase64 } from "./presentations-client";
 import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
@@ -4574,6 +4574,9 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           // Lot 7 : retirée aussi du serveur, à la version connue (une version plus récente ailleurs y reste).
           const versionServeur = await synchro.oublierPlanche(id);
           if (versionServeur > 0) void retirerPlancheServeur(id, versionServeur);
+          // P.118 bis : le serveur révoque les liens de présentation avec la Planche qu'il retire ; une Planche qu'il n'a
+          // jamais reçue fait révoquer les siens ici (refusé, sans effet, si une Planche du même identifiant y est).
+          else void revoquerPresentationsPlanche(id).catch(() => undefined);
           setEtatsServeur((x) => { const { [id]: _retire, ...reste } = x; return reste; });
           await basculerVers(sansPlanche(indexRef.current, id));
           setMessage(t("planche.sb.supprimee", { nom }));
@@ -13792,7 +13795,7 @@ export function Planche({ readOnly: lectureProp = false, compteImagesBlender = n
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));
         }
-        const publiee = await publierPresentation(p, echeancePub || null);
+        const publiee = await publierPresentation(p, echeancePub || null, indexRef.current.courante);
         copierLienPub(publiee.jeton);
         setChoisiePub(publiee.jeton);
         setMessage(t("planche.publication.message.publiee"));

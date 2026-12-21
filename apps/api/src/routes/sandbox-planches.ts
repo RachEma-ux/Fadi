@@ -17,7 +17,8 @@
  *                    409 conflit, avec la version du serveur ; rien n'est écrit ;
  *                  - 50 Planches déjà et celle-ci nouvelle → 409 limite ;
  *                  sinon la version avance de 1 ; rien n'est écrit à moitié ;
- *   DELETE /:id?version=N → 204 ; version différente → 409 conflit ; absente → 404.
+ *   DELETE /:id?version=N → 204 (jetons d'agents et liens de présentation de la Planche révoqués avec elle, P.118 bis) ;
+ *                  version différente → 409 conflit ; absente → 404.
  *
  * F19, jalons sur le compte (suite du lot 1, 30.11.2026) : ce qui suit la Planche en plus de son dessin. Planche absente
  * du compte → 404 (le navigateur renvoie après le premier enregistrement du dessin).
@@ -40,6 +41,7 @@ import { paquetsDuCompte } from "../lib/addon-paquets.js";
 import { choixPaquetsDe } from "./sandbox-preferences.js";
 import { sandboxEditionsFeuillesRouter } from "./sandbox-editions-feuilles.js";
 import { emissionsC5 } from "../lib/planche-c3-c5-emission.js";
+import { REVOQUER_PRESENTATIONS_PLANCHE } from "./sandbox-presentations.js";
 
 /** Taille maximale d'un enregistrement (le corps JSON entier), comme le lien de consultation. */
 export const LIMITE_PLANCHE = "8mb";
@@ -155,6 +157,8 @@ sandboxPlanchesRouter.delete("/:id", async (req, res) => {
     retire = (await client.query<LignePlanche>(`DELETE FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2 AND version = $3 RETURNING ${COLONNES}`, [compte, id, v])).rows[0];
     if (retire) await client.query(
       "UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL", [compte, id]);
+    // P.118 bis : les liens de présentation publiés depuis cette Planche sont révoqués avec elle.
+    if (retire) await client.query(REVOQUER_PRESENTATIONS_PLANCHE, [compte, id]);
     await client.query("COMMIT");
   } catch(e) {
     await client.query("ROLLBACK").catch(() => undefined);

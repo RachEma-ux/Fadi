@@ -8,10 +8,15 @@
  *                            publications du compte, de la plus récente à la plus ancienne (sans le contenu) : toutes
  *                            les actives, et les 200 dernières révoquées ou échues ; `organisations` = organisations
  *                            actives où le compte est membre actif (0 : le lien ne s'ouvre que pour lui) ;
- *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null } → 201 { presentation } — copie figée,
+ *   POST /                 { publication, echeance: "AAAA-MM-JJ" | null, plancheId? } → 201 { presentation } — copie figée,
  *                            relue par `controlerPublication` (jamais crue sur parole), jeton aléatoire ; forme fautive
  *                            → 400 invalid_input (champ nommé) ; plus de 40 Mo → 413 ; 50 actives déjà → 409 limite ;
  *   POST /:jeton/revoquer  → { presentation } — révoque (définitif) ; publication d'un autre compte ou inconnue → 404.
+ *   POST /planches/:planche/revoquer → { revoquees } — (P.118 bis) révoque les publications actives du compte parties
+ *                            de la Planche `planche` (`plancheId` donné à la publication), quand cette Planche n'est pas
+ *                            (ou plus) sur le serveur ; encore présente → 409 planche_presente, rien n'est révoqué.
+ *                            La suppression d'une Planche du serveur (`DELETE /sandbox/planches/:id`) les révoque aussi,
+ *                            dans la même transaction.
  *
  * Lecture, montée sous `/presentation/api` (compte connecté exigé : 401 « connexion » sinon, sans rien dire du lien) :
  *
@@ -24,7 +29,7 @@
  */
 import { randomBytes } from "node:crypto";
 import express, { Router, type Response } from "express";
-import { FORMAT_PUBLICATION, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, IDENTIFIANT_PLANCHE, LIMITE_PUBLICATION, PUBLICATIONS_ACTIVES_MAX, controlerPublication, echeanceValide, taillePublication, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
@@ -80,6 +85,8 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   const invalide = (champ: string, message: string) => void res.status(400).json({ error: "invalid_input", message, champs: [champ] });
   const echeance = b["echeance"] ?? null;
   if (echeance !== null && (typeof echeance !== "string" || !echeanceValide(echeance))) return invalide("echeance", "Échéance : une date AAAA-MM-JJ, ou aucune.");
+  const plancheId = b["plancheId"] ?? null;
+  if (plancheId !== null && (typeof plancheId !== "string" || !IDENTIFIANT_PLANCHE.test(plancheId))) return invalide("plancheId", "Identifiant de Planche invalide.");
   const motif = controlerPublication(b["publication"]);
   if (motif === "taille") return void res.status(413).json({ error: "trop_grand", message: `Publication de plus de ${LIMITE_PUBLICATION / (1024 * 1024)} Mo.` });
   if (motif) return invalide(`publication.${motif}`, "Publication illisible.");
@@ -88,9 +95,9 @@ sandboxPresentationsRouter.post("/", async (req, res) => {
   if ((actives.rows[0]?.n ?? 0) >= PUBLICATIONS_ACTIVES_MAX) return void res.status(409).json({ error: "limite", message: `${PUBLICATIONS_ACTIVES_MAX} publications actives au plus : révoquez-en une.` });
   const jeton = randomBytes(24).toString("base64url");
   const r = await pool.query<LignePresentation>(
-    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLONNES}`,
-    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance],
+    `INSERT INTO sandbox_presentations (jeton, proprietaire_id, nom, scene_complete, scene_allegee, reglages, taille, echeance, planche_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${COLONNES}`,
+    [jeton, req.user!.id, p.nom.trim(), Buffer.from(p.scenes.complete, "base64"), Buffer.from(p.scenes.allegee, "base64"), JSON.stringify({ ambiance: p.ambiance, sons: p.sons, soleil: p.soleil }), taillePublication(p), echeance, plancheId],
   );
   res.status(201).json({ presentation: presentation(r.rows[0]!) });
 });
@@ -102,6 +109,34 @@ sandboxPresentationsRouter.post("/:jeton/revoquer", async (req, res) => {
   );
   if (!r.rows[0]) return void res.status(404).json({ error: "not_found", message: "Présentation introuvable." });
   res.json({ presentation: presentation(r.rows[0]) });
+});
+
+/** Révocation des liens d'une Planche (P.118 bis) : requête partagée avec la suppression de la Planche du serveur. */
+export const REVOQUER_PRESENTATIONS_PLANCHE = "UPDATE sandbox_presentations SET revoque_le = now() WHERE proprietaire_id = $1 AND planche_id = $2 AND revoque_le IS NULL";
+
+sandboxPresentationsRouter.post("/planches/:planche/revoquer", async (req, res) => {
+  const planche = String(req.params["planche"]);
+  if (!IDENTIFIANT_PLANCHE.test(planche)) return void res.status(400).json({ error: "invalid_input", message: "Identifiant de Planche invalide.", champs: ["planche"] });
+  const compte = req.user!.id;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    // Même verrou que l'écriture des Planches : une Planche enregistrée entre-temps ne perd pas ses liens.
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))", [compte]);
+    const presente = (await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [compte, planche])).rowCount === 1;
+    if (presente) {
+      await client.query("ROLLBACK");
+      return void res.status(409).json({ error: "planche_presente", message: "La Planche est encore sur le serveur : ses liens restent actifs." });
+    }
+    const r = await client.query(REVOQUER_PRESENTATIONS_PLANCHE, [compte, planche]);
+    await client.query("COMMIT");
+    res.json({ revoquees: r.rowCount ?? 0 });
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
 });
 
 /** Lecture par le lien : compte connecté, puis propriétaire ou membre d'une organisation du propriétaire. */
