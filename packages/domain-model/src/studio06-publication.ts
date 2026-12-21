@@ -216,7 +216,7 @@ export function publierRapport(
  * Situation d'une publication face à l'étude courante (ECO-A18) : la publication ne change jamais ; une révision
  * postérieure est signalée, avec les scénarios dont les entrées diffèrent (nouvelle proposition, concept §10).
  */
-export function situationPublication(p: PublicationEconomique, etude: EtudeEconomique, revisionCourante: number):
+export function situationPublication(p: Pick<PublicationEconomique, "cles" | "etudeRevision">, etude: EtudeEconomique, revisionCourante: number):
   { etat: "a-jour" } | { etat: "revision-posterieure"; scenariosModifies: string[]; scenariosRetires: string[] } {
   const modifies: string[] = [];
   const retires: string[] = [];

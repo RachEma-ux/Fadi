@@ -18,7 +18,7 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   composerRapport, contenuCanonique, lireEtudeEconomique, publierRapport, situationPublication,
-  type EtudeEconomique, type RapportEconomique,
+  type EtudeEconomique, type PublicationEconomique, type RapportEconomique,
 } from "@parcours/domain-model";
 import { sanitizeAuditMetadata } from "../lib/audit.js";
 import { erreur, introuvable, requete, transaction, type Executeur } from "../lib/geodata/acces.js";
@@ -136,9 +136,19 @@ studio06PublicationsRouter.get("/:id/publications", async (req, res) => {
   const { id } = req.params;
   if (!idValide(id)) return introuvable(res);
   if (!(await etudeDuCompte(id, req.user!.id, "read"))) return introuvable(res);
-  const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string }>(
-    "SELECT id, revision, empreinte, scenarios, publie_le FROM studio06_publications WHERE etude_id = $1 ORDER BY id DESC", [id]);
-  res.json({ publications: publications.map((p) => ({ id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le })) });
+  const publications = await requete<{ id: string; revision: number; empreinte: string; scenarios: string[]; publie_le: string; cles: PublicationEconomique["cles"] }>(
+    "SELECT id, revision, empreinte, scenarios, publie_le, cles FROM studio06_publications WHERE etude_id = $1 ORDER BY id DESC", [id]);
+  // L08c : situation de chaque publication face à la tête (ECO-A18), calculée sur ses clés figées, sans relire le rapport.
+  const [tete] = await requete<{ revision: number; document: unknown }>(`
+    SELECT e.revision, v.document FROM studio06_etudes e
+      JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = e.revision WHERE e.id = $1`, [id]);
+  const etudeTete = tete ? lireEtudeEconomique(tete.document) : null;
+  res.json({ publications: publications.map((p) => ({
+    id: String(p.id), revision: p.revision, empreinte: p.empreinte, scenarios: p.scenarios, publieLe: p.publie_le,
+    situation: tete && etudeTete?.ok
+      ? situationPublication({ cles: p.cles, etudeRevision: p.revision }, etudeTete.etude, tete.revision)
+      : null,
+  })) });
 });
 
 studio06PublicationsRouter.get("/:id/publications/:pid", async (req, res) => {

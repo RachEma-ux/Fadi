@@ -15,6 +15,7 @@ import { postesLiesMetre, sourcesOrphelines } from "./estimation";
 import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP,
   MESSAGES_RATTACHEMENT as MR, TEXTES_RATTACHEMENT_STUDIO06,
 } from "./messages";
+import { lireProjet, type ProjetRattache } from "./publication";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -32,7 +33,8 @@ export function dateEnregistrement(iso: string): string {
 
 interface EntreeListe { id: string; revision: number; question: string | null; enregistre_le: string }
 interface RevisionListe { revision: number; enregistre_le: string }
-export interface EtudeOuverte { id: string; revision: number; revisions: RevisionListe[] }
+/** `projet` : projet de rattachement relu à l'ouverture (L08c) ; `null` pour une étude autonome. */
+export interface EtudeOuverte { id: string; revision: number; revisions: RevisionListe[]; projet: ProjetRattache | null }
 
 type Liste = { etat: "chargement" } | { etat: "erreur" } | { etat: "prete"; etudes: EntreeListe[] };
 type Avis = { ton: "info" | "erreur"; texte: string } | null;
@@ -40,7 +42,7 @@ type Avis = { ton: "info" | "erreur"; texte: string } | null;
 /** ECO-L08d : liste des projets rattachables, lue seulement à la demande (aucun projet lu à l'ouverture de Studio 06). */
 type ChoixProjets = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur" } | { etat: "liste"; projets: ProjetRattachable[] };
 /** Projet enregistré de l'étude ouverte : code et nom relus, première révision rattachée. */
-type ProjetEnregistre = { id: string; code: string | null; nom: string | null; revision: number } | null;
+type ProjetEnregistre = (ProjetRattache & { revision: number }) | null;
 export interface Rattachement {
   choix: ChoixProjets;
   enregistre: ProjetEnregistre;
@@ -50,17 +52,19 @@ export interface Rattachement {
 }
 const TR = TEXTES_RATTACHEMENT_STUDIO06[LANGUE];
 
-/** Lit le projet d'une étude rattachée (code, nom) et la révision où le rattachement a été enregistré. */
-async function lireProjetEnregistre(id: string, etude: EtudeEconomique, tete: number, signal: AbortSignal): Promise<ProjetEnregistre> {
-  if (etude.rattachement.type !== "projet") return null;
-  const projet = etude.rattachement.projectId;
-  const lu = await apiRequest<{ code?: unknown; name?: unknown }>(`/projects/${encodeURIComponent(projet)}`, { cache: "no-store", signal }).catch(() => null);
+/**
+ * Projet d'une étude rattachée, relu par le serveur avec l'étude (code et nom, L08c), et révision où le rattachement a
+ * été enregistré.
+ */
+async function lireProjetEnregistre(o: EtudeOuverte, signal: AbortSignal): Promise<ProjetEnregistre> {
+  if (!o.projet) return null;
+  const { id, revision: tete } = o;
   const revision = await revisionDuRattachement(tete, async (r) => {
     if (r === tete) return true;
     const v = await apiRequest<{ etude?: { rattachement?: { type?: string } } }>(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}/versions/${r}`, { cache: "no-store", signal });
     return v?.etude?.rattachement?.type === "projet";
   });
-  return { id: projet, code: typeof lu?.code === "string" ? lu.code : null, nom: typeof lu?.name === "string" ? lu.name : null, revision };
+  return { ...o.projet, revision };
 }
 
 function ChampFixe({ libelle, valeur }: { libelle: string; valeur: string }) {
@@ -76,7 +80,7 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
       <>
         <div className="studio-economie-champ" data-studio-rattachement="rattachee">
           {libelle}
-          <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", p.code !== null && p.nom !== null ? projetAffiche({ code: p.code, nom: p.nom }) : p.id)}</span>
+          <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", projetAffiche(p))}</span>
         </div>
         <p className="studio-economie-motif studio-economie-large" translate="no" data-studio-rattachement-definitif>{TR.definitif.replace("{0}", String(p.revision))}</p>
       </>
@@ -195,7 +199,7 @@ export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: Sa
 }
 
 function lireOuverte(brut: unknown): { ouverte: EtudeOuverte; etude: EtudeEconomique; sources: SourceVue[] } {
-  const b = brut as { id?: unknown; tete?: unknown; etude?: unknown; revisions?: unknown; sources?: unknown };
+  const b = brut as { id?: unknown; tete?: unknown; etude?: unknown; revisions?: unknown; sources?: unknown; projet?: unknown };
   const lu = lireEtudeEconomique(b?.etude);
   if (!lu.ok || typeof b.id !== "string" || typeof b.tete !== "number" || !Array.isArray(b.revisions)) throw new Error(M.ouvertureImpossible);
   // Les sources lues sont celles du document, complétées par l'état relu par le serveur à l'ouverture.
@@ -204,7 +208,10 @@ function lireOuverte(brut: unknown): { ouverte: EtudeOuverte; etude: EtudeEconom
     id: s.id, revision: s.revision, titre: s.titre ?? null, fournisseur: null, version: null, periode: null, licence: null,
     attribution: null, droits: null, disponible: false, motif: "introuvable", usage: null,
   });
-  return { ouverte: { id: b.id, revision: b.tete, revisions: b.revisions as RevisionListe[] }, etude: lu.etude, sources };
+  // Une étude rattachée sans projet relu ne s'ouvre pas : l'enregistrer la détacherait (refusé par le serveur).
+  const projet = lireProjet(b.projet);
+  if (lu.etude.rattachement.type === "projet" && projet?.id !== lu.etude.rattachement.projectId) throw new Error(M.ouvertureImpossible);
+  return { ouverte: { id: b.id, revision: b.tete, revisions: b.revisions as RevisionListe[], projet: lu.etude.rattachement.type === "projet" ? projet : null }, etude: lu.etude, sources };
 }
 
 /**
@@ -252,7 +259,7 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(await lireProjetEnregistre(o.id, etude, o.revision, c.signal));
+      setProjetEnregistre(await lireProjetEnregistre(o, c.signal));
       if (c.signal.aborted) return;
       setChoix({ etat: "ferme" });
       setRefusProjet(false);
@@ -282,7 +289,8 @@ export function useEtudeEconomique() {
   }, []);
 
   const enregistrer = useCallback(async () => {
-    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic);
+    const doc = documentDeSaisie(saisie, LANGUE, sourcesDuDocument(sources), scenarios, sensibilites, diagnostic,
+      ouverte?.projet ? { type: "projet", projectId: ouverte.projet.id } : { type: "autonome" });
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
     if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
@@ -312,7 +320,7 @@ export function useEtudeEconomique() {
       setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
-      setProjetEnregistre(await lireProjetEnregistre(o.id, etude, o.revision, c.signal));
+      setProjetEnregistre(await lireProjetEnregistre(o, c.signal));
       if (c.signal.aborted) return;
       setChoix({ etat: "ferme" });
       setRefusProjet(false);

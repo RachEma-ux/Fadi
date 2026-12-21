@@ -247,10 +247,14 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   if (!idValide(id)) return introuvable(res);
   const demandee = version === undefined ? null : revisionChemin.safeParse(version);
   if (demandee && !demandee.success) return introuvable(res);
-  const [ligne] = await requete<{ id: string; revision: number; tete: number; document: unknown; enregistre_le: string; projet_id: string | null }>(`
-    SELECT e.id, v.revision, e.revision AS tete, v.document, v.enregistre_le, e.projet_id
+  const [ligne] = await requete<{
+    id: string; revision: number; tete: number; document: unknown; enregistre_le: string; projet_id: string | null;
+    projet_code: string | null; projet_nom: string | null;
+  }>(`
+    SELECT e.id, v.revision, e.revision AS tete, v.document, v.enregistre_le, e.projet_id, p.code AS projet_code, p.name AS projet_nom
       FROM studio06_etudes e
       JOIN studio06_etudes_versions v ON v.etude_id = e.id AND v.revision = COALESCE($3::integer, e.revision)
+      LEFT JOIN projects p ON p.id = e.projet_id
      WHERE e.id = $1 AND e.utilisateur_id = $2 AND NOT e.archivee`,
   [id, utilisateur, demandee?.success ? demandee.data : null]);
   if (!ligne || !(await projetPermis(ligne.projet_id, utilisateur, "read"))) return introuvable(res);
@@ -264,6 +268,8 @@ async function lireRevision(res: Response, utilisateur: string, id: string, vers
   const sources = await transaction((ex) => lireSourcesEtude(ex, utilisateur, lu.etude.sources, "consultation"));
   res.json({
     id: ligne.id, revision: ligne.revision, tete: ligne.tete, enregistreLe: ligne.enregistre_le, etude: lu.etude, revisions, sources,
+    // L08c : projet de rattachement (code et nom) relu sous les droits ci-dessus, pour l'afficher sans lire /projects.
+    projet: ligne.projet_id === null ? null : { id: ligne.projet_id, code: ligne.projet_code, nom: ligne.projet_nom },
   });
 }
 

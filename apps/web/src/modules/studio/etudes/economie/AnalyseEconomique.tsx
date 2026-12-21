@@ -12,7 +12,8 @@ import { sourcesDuDocument } from "./donnees-etude";
 import { sansPlagesOrphelines } from "./comparaison";
 import { ComparaisonEtude } from "./ComparaisonEtude";
 import { EstimationEtude } from "./EstimationEtude";
-import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, ONGLET_CADRER_STUDIO06 } from "./messages";
+import { PublierEtude } from "./PublierEtude";
+import { MESSAGES_CADRE as MC, MESSAGES_COMPARER as MK, MESSAGES_DONNEES as MD, MESSAGES_ECONOMIE as M, MESSAGES_PUBLIER as MP, ONGLET_CADRER_STUDIO06 } from "./messages";
 import "./analyse-economique.css";
 
 /**
@@ -34,7 +35,7 @@ function SourcesEconomiques({ diagnostic }: { diagnostic: DiagnosticTerritorial 
   );
 }
 
-const ONGLETS = ["cadrer", "donnees", "analyser", "comparer"] as const;
+const ONGLETS = ["cadrer", "donnees", "analyser", "comparer", "publier"] as const;
 /** Devise déclarée dans Cadrer, seulement si c'est un code à trois lettres ; sinon aucune. */
 const deviseDeclaree = (d: string | null) => (d !== null && /^[A-Z]{3}$/.test(d) ? d : null);
 type Onglet = (typeof ONGLETS)[number];
@@ -88,7 +89,7 @@ export default function PageAnalyseEconomique() {
         {ONGLETS.map((id) => (
           <button key={id} type="button" role="tab" id={`studio-economie-onglet-${id}`} aria-controls={`studio-economie-panneau-${id}`}
             aria-selected={onglet === id} tabIndex={onglet === id ? 0 : -1} onClick={() => setOnglet(id)} data-studio-economie-onglet={id}>
-            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : id === "analyser" ? MC.analyser : MK.onglet}
+            {id === "cadrer" ? <span translate="no">{ONGLET_CADRER_STUDIO06[LANGUE]}</span> : id === "donnees" ? MD.onglet : id === "analyser" ? MC.analyser : id === "comparer" ? MK.onglet : MP.onglet}
           </button>
         ))}
       </div>
@@ -113,6 +114,9 @@ export default function PageAnalyseEconomique() {
       <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>
         <ComparaisonEtude key={version} scenarios={etude.scenarios}
           sensibilites={etude.sensibilites} modifier={etude.setSensibilites} sources={sourcesDuDocument(etude.sources)} devise={devise} />
+      </div>
+      <div role="tabpanel" id="studio-economie-panneau-publier" aria-labelledby="studio-economie-onglet-publier" hidden={onglet !== "publier"}>
+        {onglet === "publier" && <PublierEtude ouverte={etude.ouverte} scenarios={etude.scenarios} />}
       </div>
     </section>
   );

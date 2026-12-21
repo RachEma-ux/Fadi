@@ -91,10 +91,15 @@ describe("ECO-L01 : onglet Cadrer", () => {
     expect(await revisionDuRattachement(1, async () => true)).toBe(1);
   });
 
+  it("L08c : garde le rattachement transmis de l'étude ouverte", () => {
+    expect(documentDeSaisie(remplie, "fr", [], [], [], null, { type: "projet", projectId: "p1" }))
+      .toMatchObject({ ok: true, etude: { rattachement: { type: "projet", projectId: "p1" } } });
+  });
+
   it("liste les études du compte et les révisions de l'étude ouverte", () => {
     const html = renderToStaticMarkup(createElement(ColonneEtudes, {
       liste: { etat: "prete", etudes: [{ id: "7", revision: 2, question: "Comparer", enregistre_le: "2026-12-20T21:41:00Z" }] },
-      ouverte: { id: "7", revision: 2, revisions: [{ revision: 2, enregistre_le: "2026-12-20T21:41:00Z" }, { revision: 1, enregistre_le: "2026-12-20T21:30:00Z" }] },
+      ouverte: { id: "7", revision: 2, projet: null, revisions: [{ revision: 2, enregistre_le: "2026-12-20T21:41:00Z" }, { revision: 1, enregistre_le: "2026-12-20T21:30:00Z" }] },
       occupe: false, ouvrir: vi.fn(),
     }));
     expect(html).toContain('aria-current="true"');

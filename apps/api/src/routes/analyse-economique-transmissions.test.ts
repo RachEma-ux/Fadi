@@ -290,6 +290,12 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
       titre: "Transmettre une étude de recette", revision: "1", chemin: null, conclusions: ["Conclusion de recette."],
     }]);
     expect(await recevoir(pa, auteur, true)).toEqual(recue);
+    // L08c : la route de production du Portfolio monte l'autorité de Studio 06 et sert la même référence.
+    const servie = await a.get(`/projects/${pa}/portfolio/validations`);
+    expect(servie.status).toBe(200);
+    expect(servie.body).toMatchObject({ etat: "disponible", familles: { k5: { qualifiee: true } } });
+    expect(servie.body.elements).toEqual(recue);
+    expect((await tiers.get(`/projects/${pa}/portfolio/validations`)).status).not.toBe(200);
     expect(JSON.stringify(recue)).not.toMatch(/totaux|montant|XTS/);
     // Un compte sans droit sur le projet, ou un autre dossier, ne reçoit rien.
     expect(await recevoir(pa, tiersId)).toEqual([]);
@@ -298,6 +304,7 @@ describe("Studio 06 · approbation par l'administrateur et réception Portfolio 
     // Retrait par l'administrateur : la référence n'est plus reçue.
     expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
     expect(await recevoir(pa, auteur)).toEqual([]);
+    expect((await a.get(`/projects/${pa}/portfolio/validations`)).body.elements).toEqual([]);
   });
   it("quatre yeux, rapport réservé à l'accès au projet, une proposition vivante, archivage refusé, liste paginée (ECO-L08b-4)", async () => {
     const a = await compte("eco-l08b4-auteur");

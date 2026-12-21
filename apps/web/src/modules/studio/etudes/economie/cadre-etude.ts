@@ -71,6 +71,7 @@ export type DocumentCadre = { ok: true; etude: EtudeEconomique } | { ok: false; 
 export function documentDeSaisie(
   s: SaisieCadre, langue: LangueDate = "fr", sources: readonly SourceEconomique[] = [], scenarios: readonly ScenarioEconomique[] = [],
   sensibilites: readonly Sensibilite[] = [], diagnostic: DiagnosticTerritorial | null = null,
+  rattachement: EtudeEconomique["rattachement"] = { type: "autonome" },
 ): DocumentCadre {
   if (!s.question.trim() || !s.perimetre.trim()) return { ok: false, motif: M.motifCadre };
   if (dateIso(s.dateReference, langue) === undefined) return { ok: false, motif: M.motifDate };
@@ -81,7 +82,9 @@ export function documentDeSaisie(
   }
   const lu = lireEtudeEconomique({
     format: FORMAT_ETUDE_ECONOMIQUE, question: s.question.trim(), responsable: "compte-connecte", perimetre: s.perimetre.trim(),
-    usage: ouNull(s.usage), rattachement: s.projet ? { type: "projet", projectId: s.projet } : { type: "autonome" }, conventions, sources: [...sources], scenarios: [...scenarios],
+    // L08c : une étude rattachée le reste (le serveur refuse tout changement) ; L08d : sinon, le projet choisi dans Cadrer.
+    usage: ouNull(s.usage), rattachement: rattachement.type === "projet" ? rattachement : s.projet ? { type: "projet", projectId: s.projet } : { type: "autonome" },
+    conventions, sources: [...sources], scenarios: [...scenarios],
     ...(sensibilites.length ? { sensibilites: [...sensibilites] } : {}),
     // ECO-L05 : un diagnostic vide n'est pas écrit (les études antérieures n'en ont pas).
     ...(diagnostic && Object.values(diagnostic).some((l) => l.length > 0) ? { diagnostic } : {}),

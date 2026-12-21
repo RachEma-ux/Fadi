@@ -11,7 +11,7 @@ const url = "/studio/analyse-economique";
 const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
-    session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée · révision ${n}`,
+    session: "Session temporaire : rien n’est enregistré", enregistree: (n) => `Étude enregistrée, révision ${n}`,
     cadrer: "Cadrer", analyser: "Analyser", enregistrer: "Enregistrer l’étude", revision: "Enregistrer une révision", nouvelle: "Nouvelle étude",
     question: "Question étudiée", perimetre: "Périmètre de l’étude", devise: "Devise (code à trois lettres)", date: "Date de référence",
     taxes: "Traitement des taxes", montants: "Montants", aucune: "Aucune étude enregistrée pour ce compte.", ouvrir: "Ouvrir",
@@ -39,7 +39,7 @@ const L = {
     sansTaux: "Étape « Choix d’un logement neuf » sans taux : la chaîne s’arrête, la demande reste non évaluée.",
   },
   en: {
-    session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study · revision ${n}`,
+    session: "Temporary session: nothing is saved", enregistree: (n) => `Saved study, revision ${n}`,
     cadrer: "Scope", analyser: "Analyse", enregistrer: "Save study", revision: "Save a revision", nouvelle: "New study",
     question: "Question studied", perimetre: "Study scope", devise: "Currency (three-letter code)", date: "Reference date",
     taxes: "Tax treatment", montants: "Amounts", aucune: "No saved study for this account.", ouvrir: "Open",

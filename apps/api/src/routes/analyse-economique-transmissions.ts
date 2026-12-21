@@ -26,7 +26,7 @@
  * Le contenu K5 (références et empreintes de l'étude et de sa conclusion, aucun montant) est composé par le modèle
  * (`contenuK5Depuis`) : une étude autonome est refusée. Il n'est servi comme contenu K5 que relu par `lireContenuK5`
  * sous une décision approuvée ; une proposition non validée ou retirée est refusée avec le code du contrat. Le
- * raccordement au Portfolio du Parcours (autorité de `transmission-studio-parcours.ts`) n'est pas fait ici.
+ * raccordement au Portfolio du Parcours est fait par `lib/autorite-portfolio-studio06.ts` (ECO-L08b-3, montée par L08c).
  */
 import { Router } from "express";
 import { z } from "zod";
@@ -184,7 +184,13 @@ studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions", async (r
   const lignes = await requete<LigneDecision>(`
     SELECT d.* FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
      WHERE d.publication_id = $1 AND p.etude_id = $2 ORDER BY d.id DESC`, [pid, id]);
-  res.json({ transmissions: lignes.map((d) => ({ id: String(d.id), etat: d.etat, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif })) });
+  // L08c : projet de rattachement de l'étude (code et nom), lu sous le droit de lecture déjà vérifié.
+  const [projet] = await requete<{ id: string; code: string; nom: string }>(`
+    SELECT pr.id, pr.code, pr.name AS nom FROM studio06_etudes e JOIN projects pr ON pr.id = e.projet_id WHERE e.id = $1`, [id]);
+  res.json({
+    projet: projet ?? null,
+    transmissions: lignes.map((d) => ({ id: String(d.id), etat: d.etat, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif })),
+  });
 });
 
 studio06TransmissionsRouter.get("/:id/publications/:pid/transmissions/:did/k5", async (req, res) => {
@@ -215,14 +221,17 @@ studio06DecisionsRouter.get("/", async (req, res) => {
   if (etat !== undefined && etat !== "non-validee" && etat !== "approuvee" && etat !== "retiree") return erreur(res, 400, "invalid_input", "État inconnu.");
   if (avant !== undefined && (typeof avant !== "string" || !idValide(avant))) return erreur(res, 400, "invalid_input", "Curseur invalide.");
   // Page de 200, de la plus récente à la plus ancienne ; `suite` est le curseur de la page suivante (ECO-L08b-4).
-  const page = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string }>(`
-    SELECT d.*, p.etude_id, p.revision, p.empreinte FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
+  // L08c : code et nom du projet (références, jamais le contenu) pour la page d'administration.
+  const page = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string; projet_code: string | null; projet_nom: string | null }>(`
+    SELECT d.*, p.etude_id, p.revision, p.empreinte, pr.code AS projet_code, pr.name AS projet_nom
+      FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
+      LEFT JOIN projects pr ON pr.id = d.projet_id
      WHERE ($1::text IS NULL OR d.etat = $1) AND ($2::bigint IS NULL OR d.id < $2::bigint) ORDER BY d.id DESC LIMIT ${PAGE_DECISIONS + 1}`,
   [etat ?? null, avant ?? null]);
   const lignes = page.slice(0, PAGE_DECISIONS);
   const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
   res.json({ suite, decisions: lignes.map((d) => ({
-    id: String(d.id), etat: d.etat, projet: d.projet_id, etude: String(d.etude_id), publication: String(d.publication_id),
+    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, etude: String(d.etude_id), publication: String(d.publication_id),
     revision: d.revision, empreinte: d.empreinte, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     propre: d.demandeur_id === req.user!.id,
   })) });
@@ -231,9 +240,10 @@ studio06DecisionsRouter.get("/", async (req, res) => {
 studio06DecisionsRouter.get("/:did", async (req, res) => {
   const { did } = req.params;
   if (!idValide(did)) return introuvable(res);
-  const [d] = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string }>(`
-    SELECT d.*, p.etude_id, p.revision, p.empreinte FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
-     WHERE d.id = $1`, [did]);
+  const [d] = await requete<LigneDecision & { etude_id: string; revision: number; empreinte: string; projet_code: string | null; projet_nom: string | null }>(`
+    SELECT d.*, p.etude_id, p.revision, p.empreinte, pr.code AS projet_code, pr.name AS projet_nom
+      FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
+      LEFT JOIN projects pr ON pr.id = d.projet_id WHERE d.id = $1`, [did]);
   if (!d) return introuvable(res);
   const p = await lirePublicationFigee(String(d.etude_id), String(d.publication_id));
   if (!p) return erreur(res, 422, "invalid_stored_publication", "Publication enregistrée invalide.");
@@ -243,7 +253,7 @@ studio06DecisionsRouter.get("/:did", async (req, res) => {
   const archivee = p === "archivee";
   const rapport = !archivee && (await projetPermis(d.projet_id, req.user!.id, "read")) ? p.publication : null;
   res.json({
-    id: String(d.id), etat: d.etat, projet: d.projet_id, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
+    id: String(d.id), etat: d.etat, projet: d.projet_id, projetCode: d.projet_code, projetNom: d.projet_nom, creeLe: d.cree_le, decideLe: d.decide_le, motif: d.motif,
     etude: String(d.etude_id), publicationId: String(d.publication_id), revision: d.revision, empreinte: d.empreinte,
     etudes: d.etudes, conclusions: d.conclusions, etudeArchivee: archivee, propre: d.demandeur_id === req.user!.id,
     publication: rapport,

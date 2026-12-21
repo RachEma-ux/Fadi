@@ -148,10 +148,11 @@
 .studio-economie-message { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #b5d1ce; background: #eaf4f1; }
 .studio-economie-message[data-ton="erreur"] { border-color: #e6bc87; background: #fff3e5; }
 .studio-economie-onglets { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #d5e1e4; overflow-x: auto; }
-/* Quatre onglets (ECO-L06) : un libellé ne se coupe jamais ; à 390 px l'espacement se resserre. */
+/* Cinq onglets (ECO-L06, L08c) : un libellé ne se coupe jamais ; l'espacement se resserre à 640 px puis à 420 px. */
 .studio-shell .studio-economie-onglets button { flex: 0 0 auto; white-space: nowrap; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .studio-shell .studio-economie-onglets button[aria-selected="true"] { border-bottom-color: currentColor; font-weight: 600; }
 @media (max-width: 640px) { .studio-shell .studio-economie-onglets button { padding: 0 10px; } }
+@media (max-width: 420px) { .studio-shell .studio-economie-onglets button { padding: 0 6px; } }
 .studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .studio-economie-bloc { min-width: 0; margin: 0 0 14px; padding: 16px; border: 1px solid #d5e1e4; border-radius: 10px; }
 .studio-economie-bloc > legend, .studio-economie-bloc > h2 { margin: 0 0 10px; padding-inline: 5px; font-size: 1rem; font-weight: 600; }
@@ -220,3 +221,18 @@
 @media (max-width: 640px) {
   .studio-economie-champs.studio-economie-echeance { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 }
+
+/* L08c : onglet Publier (publication du rapport, transmission au Parcours). */
+.studio-economie-grille-publier { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .studio-economie-grille-publier { grid-template-columns: minmax(0, 1fr); } }
+.studio-economie-info { display: flex; align-items: flex-start; gap: 10px; }
+.studio-economie-info > svg { flex: 0 0 auto; margin-top: 2px; }
+.studio-economie-cases, .studio-economie-limites { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.studio-economie-cases legend, .studio-economie-limites legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.studio-economie-cases label, .studio-economie-case { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.studio-economie-cases input, .studio-economie-case input { width: 20px; height: 20px; }
+.studio-shell .studio-economie-limites input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px; border: 1px solid #b9cbd0; border-radius: 7px; font: inherit; background: #fff; }
+.studio-economie-limites button { justify-self: start; }
+.studio-economie-citation { margin: 0 0 8px 30px; }
+.studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef1f2; }

@@ -1,7 +1,6 @@
 /**
  * ECO-L08b-3 (Studio 06) : autorité Portfolio de production pour la famille K5, lue dans `studio06_decisions_k5`.
- * Elle n'est pas encore montée sur la route Portfolio (`creerPortfolioRouter(null)`) : le montage, qui change l'état
- * affiché, viendra avec L08c après la maquette visée.
+ * Elle est montée sur la route Portfolio des projets par L08c (maquette visée).
  *
  * Le Parcours ne reçoit qu'une référence acceptée : une proposition approuvée par l'administrateur de Fadi (décision
  * de Roch du 21.12.2026), relue dans la transaction du dossier. Rien n'est recalculé (A19) : la publication figée est

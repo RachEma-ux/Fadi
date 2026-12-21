@@ -70,8 +70,7 @@ export interface AutoritePortfolio {
 
 /**
  * Aucune autorité de production ne rattache les remises Studio (manifestes `studio.parcours-handoff/1`) aux décisions
- * et destinataires. L'autorité de Studio 06 (`autoritePortfolioStudio06`) existe mais n'est pas encore montée sur la
- * route Portfolio : son montage change l'état affiché et attend la maquette visée (L08c).
+ * et destinataires. L'autorité de production de Studio 06 est `autoritePortfolioStudio06`, montée par L08c.
  */
 export const autoritePortfolioNonQualifiee: AutoritePortfolio | null = null;
 export const cleReferencePortfolio = (r: IdentitePortfolio) => JSON.stringify([r.famille, r.decision]);
