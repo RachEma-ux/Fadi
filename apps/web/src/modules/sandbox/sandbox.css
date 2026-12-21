@@ -1381,7 +1381,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
-.sandbox-planche [data-planche-transformation-objet] :is(input, select, button),
+.sandbox-planche [data-planche-transformation-objet] input,
+.sandbox-planche [data-planche-transformation-objet] select,
+.sandbox-planche [data-planche-transformation-objet] button,
 .sandbox-planche [data-planche-option="pas-objet"] select {
   min-height: 44px;
   min-width: 0;
