@@ -25,7 +25,7 @@ import { TerrainEtContexte } from "./TerrainEtContexte";
 import { ContexteRepris } from "./ContexteRepris";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
-import { MESSAGES_RECIT } from "./messages-recit";
+import { RecitDossier } from "./RecitDossier";
 import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 
 import {
@@ -681,13 +681,7 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   );
                 })}
               </ul>
-              <h3>Récit</h3>
-              {dossier.recit.map((c, i) => (
-                <p key={i}>
-                  {c.titre ? <span translate="no">{c.titre}</span> : "format" in c ? MESSAGES_RECIT.titresDefaut[c.reference.genre] : null}
-                  {" · "}{c.mode} · {c.vue}
-                </p>
-              ))}
+              <RecitDossier recit={dossier.recit} />
               <h3>Limites</h3>
               <p>Aucun calcul qualifié pour cette étude.</p>
             </article>

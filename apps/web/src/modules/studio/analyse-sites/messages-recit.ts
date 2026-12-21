@@ -55,6 +55,10 @@ export const MESSAGES_RECIT = {
   // ASP-L15d : faits relus d'une carte « résultat » (éditeur, puis lecteur avec la date d'enregistrement).
   faitsResultat: "Ratio spatial enregistré, résultat révision {0}, zone révision {1}",
   faitsResultatDate: "Ratio spatial enregistré, résultat révision {0}, zone révision {1}, enregistré le {2}",
+  // Dossier imprimé de Livrer (maquette visée le 21.12.2026) : seules les cartes à référence y figurent.
+  dossierVide: "Aucune carte dans le récit.",
+  dossierImporteeUne: "{0} carte importée, sans référence enregistrée, ne figure pas au dossier.",
+  dossierImporteesPlusieurs: "{0} cartes importées, sans référence enregistrée, ne figurent pas au dossier.",
   refus: {
     invalide: "Cette vue ne peut pas devenir une carte du récit.",
     sans_reference: "La vue courante n’est adossée à aucune révision enregistrée.",

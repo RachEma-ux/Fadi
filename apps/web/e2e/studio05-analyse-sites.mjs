@@ -220,10 +220,11 @@ try {
     .locator(".as-paper")
     .getByRole("heading", { name: "Projet de recette" })
     .waitFor();
-  assert.match(
-    await module.locator(".as-paper").innerText(),
-    /Trajectoires solaires/,
-  );
+  // Dossier imprimé (maquette Livrer visée) : la carte importée, sans référence, n'y figure pas ; une ligne la compte.
+  const dossierPapier = await module.locator(".as-paper").innerText();
+  assert.doesNotMatch(dossierPapier, /Trajectoires solaires/);
+  assert.match(dossierPapier, /Aucune carte dans le récit\./);
+  assert.match(dossierPapier, /1 carte importée, sans référence enregistrée, ne figure pas au dossier\./);
   for (const [width, height, canvasHeight] of [
     [1920, 1080, 600],
     [1440, 1000, 560],
