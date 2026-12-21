@@ -280,6 +280,7 @@ async function executer(c, dossier, enfants, rapport, etape) {
   etape.nom = "identité du service";
   verifier(commande("git", ["rev-parse", "HEAD"]) === c.sha, "Le checkout ne correspond pas au SHA du run.");
   const imageId = inspecterService(c, true);
+  etape.identiteVerifiee = true;
   const marqueur = randomBytes(24).toString("hex");
   psqlService(c, `CREATE SCHEMA b0e_identite;
     CREATE TABLE b0e_identite.service (jeton text NOT NULL);
@@ -386,9 +387,25 @@ async function executer(c, dossier, enfants, rapport, etape) {
  */
 function detruireService(c) {
   docker(["container", "rm", "--force", "--volumes", c.service], { message: "Destruction du service PostgreSQL B0e impossible." });
+  verifier(absenceConfirmee(c), "L'absence du service PostgreSQL B0e après sa destruction n'est pas confirmée.");
+}
+
+/**
+ * Vrai seulement si Docker a répondu et affirme que l'ID n'existe pas (statut 1 et « No such … »). Un délai dépassé,
+ * un statut nul, un démon injoignable ou toute autre erreur signifient « inspection impossible », jamais « absent ».
+ */
+function absenceConfirmee(c) {
   const r = spawnSync("docker", ["--host=unix:///var/run/docker.sock", "container", "inspect", c.service],
     { cwd: RACINE, env: { PATH: envCI.PATH }, timeout: ATTENTE_CI_MS, encoding: "utf8" });
-  verifier(r.status !== 0, "Le service PostgreSQL B0e existe encore après sa destruction.");
+  return r.error === undefined && r.signal === null && r.status === 1 && /\bNo such (container|object)\b/i.test(r.stderr ?? "");
+}
+
+/** Identité du service avant destruction : ID Actions, image, étiquettes du run et réseau, quel que soit son état. */
+function identiteAvantDestruction(c) {
+  const [service] = JSON.parse(docker(["container", "inspect", c.service]));
+  verifier(service?.Id === c.service && service.Config.Image === IMAGE
+    && service.Config.Labels?.["fadi.b0e.run"] === c.run && service.Config.Labels?.["fadi.b0e.attempt"] === c.tentative
+    && service.HostConfig.NetworkMode === c.reseau, "Identité du conteneur B0e non vérifiée : destruction refusée.");
 }
 
 /** Nom et code d'une erreur, jamais son message (il peut contenir une URL de connexion avec son mot de passe). */
@@ -403,7 +420,7 @@ async function main() {
   process.umask(0o077);
   const dossier = await mkdtemp(join(c.temporaire, "fadi-b0e-"));
   const enfants = new Set();
-  const etape = { nom: "préparation" };
+  const etape = { nom: "préparation", identiteVerifiee: false };
   const rapport = { sha: c.sha, node: process.version, processeursDisponibles: availableParallelism(),
     portee: "Banc CI jetable. Préproduction et charge de traitement GDAL non évaluées.", verdict: "incomplet" };
   const interrompre = () => {
@@ -428,15 +445,35 @@ async function main() {
       rapport.nettoyage = "Un processus du banc n’a pas confirmé sa fin.";
       process.exitCode = 1;
     }
-    await rm(dossier, { recursive: true, force: true });
-    // Le verdict n'est rendu qu'après la destruction confirmée de la base : un arrêt du job ne laisse aucune donnée.
     try {
-      detruireService(c);
-      rapport.destruction = "Service PostgreSQL et PGDATA détruits, absence vérifiée.";
-      if (observe) rapport.verdict = "E1 à E5 et reprise du travailleur observés";
+      await rm(dossier, { recursive: true, force: true });
+    } catch (erreur) {
+      rapport.nettoyageDossier = { motif: "Le répertoire temporaire du banc n’a pas pu être retiré.", erreur: natureErreur(erreur) };
+      process.exitCode = 1;
+    }
+    // Le verdict n'est rendu qu'après la destruction confirmée de la base : un arrêt du job ne laisse aucune donnée.
+    // Seul un conteneur dont l'identité a été vérifiée (au départ, puis juste avant) est détruit.
+    let detruit = false;
+    try {
+      if (!etape.identiteVerifiee) {
+        rapport.destruction = absenceConfirmee(c) ? "Service PostgreSQL absent, absence vérifiée."
+          : { motif: "Identité du service jamais vérifiée : destruction non tentée, conteneur laissé au nettoyage du runner." };
+        detruit = typeof rapport.destruction === "string";
+      } else if (absenceConfirmee(c)) {
+        rapport.destruction = "Service PostgreSQL déjà absent, absence vérifiée.";
+        detruit = true;
+      } else {
+        identiteAvantDestruction(c);
+        detruireService(c);
+        rapport.destruction = "Service PostgreSQL et PGDATA détruits, absence vérifiée.";
+        detruit = true;
+      }
     } catch (erreur) {
       rapport.destruction = { motif: "Destruction du service non confirmée.", erreur: natureErreur(erreur) };
-      process.exitCode = 1;
+    }
+    if (!detruit) process.exitCode = 1;
+    if (detruit && observe && rapport.nettoyageDossier === undefined && rapport.nettoyage === undefined) {
+      rapport.verdict = "E1 à E5 et reprise du travailleur observés";
     }
     const json = JSON.stringify(rapport, null, 2);
     console.log(json);
