@@ -50,8 +50,11 @@ export const MESSAGES_RECIT = {
   genres: {
     situation: "Situation de la zone, révision {0}",
     diagramme: "Diagramme GeoData publié, révision {0}, zone révision {1}",
-    resultat: "Résultat enregistré, révision {0}",
+    resultat: "Ratio spatial enregistré, résultat révision {0}",
   },
+  // ASP-L15d : faits relus d'une carte « résultat » (éditeur, puis lecteur avec la date d'enregistrement).
+  faitsResultat: "Ratio spatial enregistré, résultat révision {0}, zone révision {1}",
+  faitsResultatDate: "Ratio spatial enregistré, résultat révision {0}, zone révision {1}, enregistré le {2}",
   refus: {
     invalide: "Cette vue ne peut pas devenir une carte du récit.",
     sans_reference: "La vue courante n’est adossée à aucune révision enregistrée.",
@@ -63,8 +66,11 @@ export const MESSAGES_RECIT = {
   },
 } as const;
 
+/** Motifs d'une référence relue ; ceux d'une mesure enregistrée (ASP-L15d) ont leurs deux variantes neutres. */
+export type MotifRecit = MotifDiagrammeIndisponible | "mesure_divergente" | "mesure_absente";
+
 /** Motifs d'une référence relue indisponible ; ceux du diagramme reprennent les messages visés pour GDE-L12b. */
-export const MOTIFS_RECIT: Record<MotifDiagrammeIndisponible, string> = {
+export const MOTIFS_RECIT: Record<MotifRecit, string> = {
   absent: "Ce diagramme n’est pas accessible avec votre compte.",
   non_publie: "Seule une révision publiée peut figurer dans une étude.",
   empreinte_divergente: "Le diagramme ne correspond plus à la révision retenue.",
@@ -73,6 +79,8 @@ export const MOTIFS_RECIT: Record<MotifDiagrammeIndisponible, string> = {
   actualisation_requise: "La zone a changé depuis l’enregistrement de cette carte. Retirez-la, ou ajoutez la vue actuelle au récit.",
   feuille_indisponible: "La feuille du diagramme n’est plus disponible.",
   indisponible: "Une source de cette carte n’est plus autorisée.",
+  mesure_divergente: "La mesure ne correspond plus à la version retenue.",
+  mesure_absente: "Cette mesure n’est pas accessible avec votre compte.",
 };
 
 /** Remplit un gabarit {0}, {1}. */

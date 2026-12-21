@@ -1,8 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import type { RevisionEtude, SelectionContexteStudio05 } from "@parcours/domain-model";
+import {
+  ajouterCarteRecit, estCarteCitable, type EntreeRecit, type MotifRefusRecit, type RevisionEtude,
+  type SelectionContexteStudio05,
+} from "@parcours/domain-model";
 import { ApiError, apiRequest } from "../../../lib/api";
 import { MESSAGES_PERSISTANCE as P } from "./messages";
 import { MESSAGES_RATIOS as M } from "./messages-ratios";
+import { MESSAGES_RECIT as R, remplir } from "./messages-recit";
+import { IconeRecit } from "./IconeRecit";
+import { saisieCarteRecit } from "./RecitEtude";
+import { vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 import { MESSAGES_TERRAIN as T } from "./messages-terrain";
 import type { CoucheSource, ReferencesEtude } from "./references-etude";
 
@@ -99,6 +106,21 @@ function lireMesure(mesure: Mesure, choix: Choix): Mesure {
   return mesure;
 }
 
+/** Étude enregistrée à laquelle rattacher une mesure (ASP-L15d). */
+export interface EtudeEnregistree { id: string; revision: number }
+
+type EtatEnregistrement = { cle: string } & (
+  { etat: "envoi" } | { etat: "erreur"; message: string } | { etat: "ok"; mesure: MesureRecit }
+);
+
+/**
+ * Conservation de la mesure dans l'étude, fournie par Analyser (recit-raccord) : ce panneau ne parle qu'à GeoData.
+ * Le serveur recalcule la mesure ; aucune valeur affichée ici n'est envoyée.
+ */
+export type EnregistrerMesure = (etude: EtudeEnregistree, entrees: {
+  zone: { id: string; revision: number }; couche: { id: string; version: string; empreinte: string };
+}, signal: AbortSignal) => Promise<MesureRecit>;
+
 function erreurCalcul(erreur: unknown) {
   if (erreur instanceof ApiError) {
     if (erreur.status === 409) return M.perimetreModifie;
@@ -144,10 +166,21 @@ function ResultatRatio({ mesure }: { mesure: Mesure }) {
   );
 }
 
-export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible, liaisons }: {
+export default function RatiosSpatiaux({
+  selectionContexte, contexteIndisponible, liaisons, etude = null, mode = "", vue = "", recit = [], modifierRecit, surMesure, enregistrerMesure,
+}: {
   selectionContexte: SelectionContexteStudio05 | null;
   contexteIndisponible: boolean;
   liaisons: ReferencesEtude;
+  /** Étude enregistrée : sans elle, la mesure ne peut pas être conservée. */
+  etude?: EtudeEnregistree | null;
+  mode?: string;
+  vue?: string;
+  recit?: readonly EntreeRecit[];
+  modifierRecit?(recit: EntreeRecit[]): void;
+  enregistrerMesure?: EnregistrerMesure;
+  /** Dernière mesure enregistrée, ou null quand le calcul affiché change. */
+  surMesure?(mesure: MesureRecit | null): void;
 }) {
   const [selectionZone, choisirZone] = useState("");
   const [selectionSource, choisirSource] = useState("");
@@ -156,6 +189,11 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
   const [essaiCatalogue, relireCatalogue] = useState(0);
   const [calcul, definirCalcul] = useState<EtatCalcul | null>(null);
   const requeteCalcul = useRef<AbortController | null>(null);
+  const [enregistrement, definirEnregistrement] = useState<EtatEnregistrement | null>(null);
+  const [refusRecit, signalerRefus] = useState<MotifRefusRecit>();
+  const requeteEnregistrement = useRef<AbortController | null>(null);
+  const rappelMesure = useRef(surMesure);
+  rappelMesure.current = surMesure;
 
   const zones = contexteIndisponible ? [] : selectionContexte?.zones ?? [];
   const zone = zones.find(item => cleZone(item) === selectionZone)?.zone;
@@ -172,6 +210,11 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
     : null;
   const identiteCalcul = choix ? JSON.stringify(choix) : null;
   const calculCourant = calcul?.cle === identiteCalcul ? calcul : null;
+  const identiteEnregistrement = identiteCalcul && etude ? JSON.stringify([identiteCalcul, etude.id, etude.revision]) : null;
+  const enregistrementCourant = enregistrement?.cle === identiteEnregistrement ? enregistrement : null;
+  const mesureEnregistree = enregistrementCourant?.etat === "ok" ? enregistrementCourant.mesure : null;
+  const dansRecit = !!mesureEnregistree && recit.some(e => estCarteCitable(e) && e.reference.genre === "resultat" &&
+    e.reference.resultat.id === mesureEnregistree.resultat.id);
 
   useEffect(() => {
     if (!versionId || !empreinte) return;
@@ -194,6 +237,45 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
       requeteCalcul.current = null;
     };
   }, [identiteCalcul]);
+
+  // Un autre calcul, ou une autre révision de l'étude : la mesure enregistrée n'est plus la vue courante.
+  useLayoutEffect(() => {
+    definirEnregistrement(null);
+    signalerRefus(undefined);
+    rappelMesure.current?.(null);
+    return () => {
+      requeteEnregistrement.current?.abort();
+      requeteEnregistrement.current = null;
+    };
+  }, [identiteEnregistrement]);
+
+  async function enregistrer() {
+    if (!choix || !etude || !enregistrerMesure || !identiteEnregistrement || requeteEnregistrement.current) return;
+    const controleur = new AbortController();
+    requeteEnregistrement.current = controleur;
+    definirEnregistrement({ cle: identiteEnregistrement, etat: "envoi" });
+    try {
+      const mesure = await enregistrerMesure(etude, {
+        zone: { id: choix.zoneId, revision: choix.revisionZone },
+        couche: { id: choix.coucheId, version: choix.versionId, empreinte: choix.empreinte },
+      }, controleur.signal);
+      if (requeteEnregistrement.current !== controleur || controleur.signal.aborted) return;
+      definirEnregistrement({ cle: identiteEnregistrement, etat: "ok", mesure });
+      rappelMesure.current?.(mesure);
+    } catch (erreur) {
+      if (requeteEnregistrement.current === controleur && !controleur.signal.aborted) {
+        definirEnregistrement({ cle: identiteEnregistrement, etat: "erreur", message: erreurCalcul(erreur) });
+      }
+    } finally {
+      if (requeteEnregistrement.current === controleur) requeteEnregistrement.current = null;
+    }
+  }
+
+  function ajouterAuRecit() {
+    if (!mesureEnregistree || !modifierRecit) return;
+    const op = ajouterCarteRecit(recit, saisieCarteRecit(vueCouranteRecit(null, false, mode, vue, mesureEnregistree)));
+    if (op.ok) { signalerRefus(undefined); modifierRecit(op.recit); } else signalerRefus(op.motif);
+  }
 
   async function calculer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -264,6 +346,28 @@ export default function RatiosSpatiaux({ selectionContexte, contexteIndisponible
       {calculCourant?.etat === "chargement" && <p role="status">{M.calculEnCours}</p>}
       {calculCourant?.etat === "erreur" && <p role="alert">{calculCourant.message}</p>}
       {calculCourant?.etat === "pret" && <ResultatRatio mesure={calculCourant.mesure} />}
+      {calculCourant?.etat === "pret" && calculCourant.mesure.resultat.etat === "mesure" && enregistrerMesure && (
+        <div className="as-ratio-enregistrement">
+          {mesureEnregistree ? <>
+            <p role="status" className="as-ratio-enregistree">
+              <IconeRecit nom="circle-check" /> <strong>{M.enregistree}</strong>{" "}
+              <span>{remplir(M.enregistreeTexte, mesureEnregistree.resultat.revision, etude?.revision ?? "")}</span>
+            </p>
+            {dansRecit ? <p>{M.dansRecit}</p> : modifierRecit && (
+              <button type="button" onClick={ajouterAuRecit}><IconeRecit nom="plus" /> {M.ajouterRecit}</button>
+            )}
+            {refusRecit && !dansRecit && <p role="status">{R.refus[refusRecit]}</p>}
+          </> : <>
+            <button type="button" className="as-primary" disabled={!etude || enregistrementCourant?.etat === "envoi"}
+              aria-describedby="as-ratio-enregistrer-aide" onClick={() => void enregistrer()}>
+              <IconeRecit nom="device-floppy" /> {M.enregistrer}
+            </button>
+            <p id="as-ratio-enregistrer-aide">{etude ? remplir(M.enregistrerAide, etude.revision) : M.nonEnregistree}</p>
+            {enregistrementCourant?.etat === "envoi" && <p role="status">{M.enregistrementEnCours}</p>}
+            {enregistrementCourant?.etat === "erreur" && <p role="alert">{enregistrementCourant.message}</p>}
+          </>}
+        </div>
+      )}
     </article>
   );
 }

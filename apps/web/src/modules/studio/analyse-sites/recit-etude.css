@@ -264,3 +264,50 @@
     transition: none;
   }
 }
+
+/* ASP-L15d : mesure enregistrée, dans Analyser et dans le Récit. Aucune couleur nouvelle. */
+.as-ratio-enregistrement {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 12px;
+}
+.as-ratio-enregistrement button,
+.as-ratio-enregistree {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.as-ratio-enregistree svg {
+  color: var(--acc);
+  flex: none;
+}
+.as-recit-mesure {
+  display: grid;
+  gap: 4px;
+  min-width: 160px;
+}
+.as-recit-mesure strong {
+  font-size: 28px;
+  line-height: 1.1;
+}
+.as-recit-jauge {
+  display: block;
+  height: 6px;
+  border: 1px solid var(--line);
+}
+.as-recit-jauge > span {
+  display: block;
+  height: 100%;
+  background: var(--acc);
+}
+.as-recit-valeurs dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  margin: 0;
+}
+.as-recit-valeurs dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

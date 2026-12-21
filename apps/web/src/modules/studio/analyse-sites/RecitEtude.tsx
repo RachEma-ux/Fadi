@@ -7,9 +7,9 @@ import {
   MAX_LEGENDE_RECIT, MAX_TITRE_RECIT, modifierCarteRecit, rattacherCarteRecit, retirerCarteRecit,
   type CarteRecit, type EntreeRecit, type MotifRefusRecit, type OperationRecit, type ReferenceCarteRecit,
 } from "@parcours/domain-model";
-import { ApercuDiagramme, type EtatApercuDiagramme, type MotifDiagrammeIndisponible } from "../../geodata/public/diagramme";
+import { ApercuDiagramme, type EtatApercuDiagramme } from "../../geodata/public/diagramme";
 import { IconeRecit, type NomIconeRecit } from "./IconeRecit";
-import { MESSAGES_RECIT as M, MOTIFS_RECIT, remplir } from "./messages-recit";
+import { MESSAGES_RECIT as M, MOTIFS_RECIT, remplir, type MotifRecit } from "./messages-recit";
 import { indexApresGlissement, indexApresTouche, PAS_LECTURE_MS, pasAutomatique } from "./recit-lecteur";
 import "./recit-etude.css";
 
@@ -18,10 +18,15 @@ export type VueCouranteRecit =
   | { etat: "disponible"; reference: ReferenceCarteRecit; mode: CarteRecit["mode"]; vue: CarteRecit["vue"]; libelle: string }
   | { etat: "sans_reference" };
 
-/** Relecture d'une situation ou d'un résultat, fournie par l'étude ; le diagramme est relu par GeoData (D6). */
+/**
+ * Relecture d'une situation ou d'un résultat, fournie par l'étude ; le diagramme est relu par GeoData (D6).
+ * Une mesure enregistrée (ASP-L15d) donne aussi son aperçu de lecteur et ses faits relus (zone, date).
+ */
 export type RelectureRecit =
-  | { etat: "disponible"; apercu?: ReactNode }
-  | { etat: "indisponible"; motif: MotifDiagrammeIndisponible };
+  | { etat: "disponible"; apercu?: ReactNode; apercuLecteur?: ReactNode; faits?: { editeur: string; lecteur: string } }
+  | { etat: "indisponible"; motif: MotifRecit };
+/** État d'un aperçu affiché : celui du diagramme public (D6), ou celui d'une référence d'étude relue. */
+type EtatApercu = EtatApercuDiagramme | { etat: "indisponible"; motif: MotifRecit } | { etat: "disponible"; nom: string; faits?: string };
 type ReferenceEtude = Exclude<ReferenceCarteRecit, { genre: "diagramme" }>;
 
 export type RecitEtudeProps = {
@@ -50,6 +55,12 @@ function TitreCarte({ carte }: { carte: CarteRecit }) {
   return carte.titre ? <span translate="no">{carte.titre}</span> : <span data-recit-titre-defaut="">{M.titresDefaut[carte.reference.genre]}</span>;
 }
 
+/** Nouvelle carte à titre vide pour la vue courante ; sans référence, ajouterCarteRecit refuse (sans_reference). */
+export const saisieCarteRecit = (vue: VueCouranteRecit) => vue.etat === "disponible" ? {
+  format: FORMAT_CARTE_RECIT, id: nouvelId(), titre: "", legende: "",
+  mode: vue.mode, vue: vue.vue, reference: vue.reference,
+} : { reference: null };
+
 function Bouton({ icone, children, ...p }: { icone: NomIconeRecit; children: ReactNode } & ComponentProps<"button">) {
   return <button type="button" {...p}><IconeRecit nom={icone} /> {children}</button>;
 }
@@ -64,10 +75,7 @@ export function RecitEtude({ recit, modifier, vueCourante, relire, presenter, le
   const appliquer = (op: OperationRecit) => {
     if (op.ok) { signaler(undefined); modifier(op.recit); } else signaler(op.motif);
   };
-  const saisie = () => vueCourante.etat === "disponible" ? {
-    format: FORMAT_CARTE_RECIT, id: nouvelId(), titre: "", legende: "",
-    mode: vueCourante.mode, vue: vueCourante.vue, reference: vueCourante.reference,
-  } : { reference: null };
+  const saisie = () => saisieCarteRecit(vueCourante);
   // Retour du focus sur le bouton qui a ouvert l'édition.
   useLayoutEffect(() => {
     if (edition || !retour.current) return;
@@ -118,12 +126,13 @@ function CarteEditeur({ entree, rang, dernier, lectureSeule, rattachable, relire
   relire: RecitEtudeProps["relire"]; editer(id: string): void; deplacer(sens: -1 | 1): void; retirer(): void; rattacher(): void;
 }) {
   const citable = estCarteCitable(entree);
+  const [faits, recevoirFaits] = useState<string>();
   return <li data-recit-carte={citable ? entree.id : "importee"} className="as-recit-carte">
     <span className="as-recit-rang" aria-hidden="true">{rang + 1}</span>
-    <div className="as-recit-vignette">{citable ? <Apercu carte={entree} relire={relire} /> : <IconeRecit nom="eye-off" taille={24} />}</div>
+    <div className="as-recit-vignette">{citable ? <Apercu carte={entree} relire={relire} signaler={e => recevoirFaits(e.etat === "disponible" && "faits" in e ? e.faits : undefined)} /> : <IconeRecit nom="eye-off" taille={24} />}</div>
     <div className="as-recit-corps">
       <h4 data-recit-titre>{citable ? <TitreCarte carte={entree} /> : <span translate="no">{entree.titre}</span>}</h4>
-      {citable ? <p className="as-recit-faits">{libelleReference(entree.reference)}</p>
+      {citable ? <p className="as-recit-faits">{faits ?? libelleReference(entree.reference)}</p>
         : <p className="as-recit-avis" role="note"><IconeRecit nom="link" /> <strong>{M.importee}</strong><br />{M.importeeTexte}</p>}
       <p className="as-recit-pastilles"><span>{entree.mode}</span> <span>{entree.vue}</span></p>
       {citable && <>
@@ -143,8 +152,8 @@ function CarteEditeur({ entree, rang, dernier, lectureSeule, rattachable, relire
 }
 
 /** Aperçu d'une carte, relu à chaque montage ; rien n'est affiché d'une référence indisponible. */
-function Apercu({ carte, relire, signaler }: {
-  carte: CarteRecit; relire: RecitEtudeProps["relire"]; signaler?(etat: EtatApercuDiagramme): void;
+function Apercu({ carte, relire, signaler, lecteur = false }: {
+  carte: CarteRecit; relire: RecitEtudeProps["relire"]; signaler?(etat: EtatApercu): void; lecteur?: boolean;
 }) {
   const r = carte.reference;
   const [relu, recevoir] = useState<RelectureRecit>();
@@ -156,13 +165,16 @@ function Apercu({ carte, relire, signaler }: {
     relire(r).catch((): RelectureRecit => ({ etat: "indisponible", motif: "indisponible" })).then(v => {
       if (!actif) return;
       recevoir(v);
-      signaler?.(v.etat === "disponible" ? { etat: "disponible", nom: carte.titre || M.titresDefaut[carte.reference.genre] } : v);
+      signaler?.(v.etat === "disponible"
+        ? { etat: "disponible", nom: carte.titre || M.titresDefaut[carte.reference.genre], faits: v.faits?.[lecteur ? "lecteur" : "editeur"] }
+        : v);
     });
     return () => { actif = false; };
     // Une relecture par montage de la carte, pas à chaque rendu.
   }, [JSON.stringify(r)]);
   if (r.genre === "diagramme") return <ApercuDiagramme reference={r.diagramme} surEtat={signaler} />;
-  return relu?.etat === "disponible" ? <>{relu.apercu ?? null}</> : null;
+  if (relu?.etat !== "disponible") return null;
+  return <>{(lecteur ? relu.apercuLecteur ?? relu.apercu : relu.apercu) ?? null}</>;
 }
 
 function EditionCarte({ carte, rang, fermer, enregistrer }: {
@@ -215,7 +227,7 @@ function LecteurRecit({ cartes, relire, presenter, fermer }: {
   const [affichage, compter] = useState(0);
   const [auto, lancer] = useState(false);
   const [reduit, reduire] = useState(mouvementReduit);
-  const [etat, recevoir] = useState<EtatApercuDiagramme>({ etat: "lecture" });
+  const [etat, recevoir] = useState<EtatApercu>({ etat: "lecture" });
   const depart = useRef<{ x: number; y: number; id: number } | undefined>(undefined);
   const carte = cartes[Math.min(index, cartes.length - 1)]!;
   const montrer = (i: number, parUtilisateur = true) => {
@@ -273,9 +285,10 @@ function LecteurRecit({ cartes, relire, presenter, fermer }: {
       <h3><TitreCarte carte={carte} /></h3>
       {indispo
         ? <p className="as-recit-avis" role="alert"><IconeRecit nom="alert-triangle" /> <strong>{M.indisponibleTitre}</strong><br />{MOTIFS_RECIT[indispo]}</p>
-        : <p className="as-recit-faits" aria-busy={etat.etat === "lecture"}>{libelleReference(carte.reference)}</p>}
+        : <p className="as-recit-faits" aria-busy={etat.etat === "lecture"}>
+          {(etat.etat === "disponible" && "faits" in etat && etat.faits) || libelleReference(carte.reference)}</p>}
       <div className="as-recit-apercu" hidden={!!indispo}>
-        <Apercu key={carte.id + ":" + affichage} carte={carte} relire={relire} signaler={recevoir} />
+        <Apercu key={carte.id + ":" + affichage} carte={carte} relire={relire} signaler={recevoir} lecteur />
       </div>
       <p className="as-recit-pastilles"><span>{carte.mode}</span> <span>{carte.vue}</span></p>
       <p className="as-recit-auteur"><IconeRecit nom="pencil" taille={14} /> {M.texteAuteur}</p>

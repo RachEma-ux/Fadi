@@ -233,7 +233,10 @@ describe("ASP-L05 — mesure native des ratios spatiaux", () => {
     const carte = { resultat: cree.body.resultat.resultat, representation: cree.body.representation.representation };
     for (const mode of ["legere", "forte"]) {
       const { body } = await auteur.client.post(relecture).send({ cartes: [carte], mode }).expect(200);
-      expect(body.lectures).toEqual([{ etat: "disponible", resultat: cree.body.resultat, representation: cree.body.representation }]);
+      expect(body.lectures).toEqual([{
+        etat: "disponible", resultat: cree.body.resultat, representation: cree.body.representation, enregistreLe: expect.any(String),
+        provenance: { zone: corps.zone, couche: corps.couche, sourceId: v1.sourceId },
+      }]);
     }
     expect((await autre.client.post(relecture).send({ cartes: [carte] }).expect(200)).body.lectures)
       .toEqual([{ etat: "indisponible", motif: "absent" }]);

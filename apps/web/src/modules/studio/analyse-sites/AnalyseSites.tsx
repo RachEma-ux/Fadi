@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   selectionDuContexteStudio05,
@@ -25,9 +25,8 @@ import { ContexteRepris } from "./ContexteRepris";
 import { SituationEtude } from "./SituationEtude";
 import { RecitEtude } from "./RecitEtude";
 import { MESSAGES_RECIT } from "./messages-recit";
-import { relireRecit, vueCouranteRecit } from "./recit-raccord";
+import { enregistrerMesureEtude, relireRecit, vueCouranteRecit, type MesureRecit } from "./recit-raccord";
 
-const relireSituationRecit = relireRecit();
 import {
   configurationTravailEtude,
   declarationQualifiee,
@@ -162,6 +161,12 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
   const [versionLiee, setVersionLiee] = useState<VersionLiee | null>(null);
   const etudePalette = useRef<string | undefined>(undefined);
   const idEtude = versionLiee?.id;
+  // ASP-L15d : la dernière mesure enregistrée dans Analyser devient la vue courante du Récit ;
+  // une mesure n'est relue que dans l'étude enregistrée qui la porte.
+  const [derniereMesure, setDerniereMesure] = useState<MesureRecit | null>(null);
+  const relireRecitEtude = useMemo(() => relireRecit(undefined, { etude: idEtude }), [idEtude]);
+  useEffect(() => { if (famille !== 5) setDerniereMesure(null); }, [famille]);
+  useEffect(() => { setDerniereMesure(null); }, [idEtude]);
   const [exportEnCours, definirExportEnCours] = useState(false);
   const [erreurExport, setErreurExport] = useState("");
   const [impression, setImpression] = useState<Awaited<ReturnType<typeof lireRevisionExportable>> | null>(null);
@@ -536,6 +541,13 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
                   selectionContexte={contexte.selection}
                   contexteIndisponible={contexte.indisponible}
                   liaisons={liaisons}
+                  etude={versionLiee ? { id: versionLiee.id, revision: versionLiee.revision } : null}
+                  mode={mode}
+                  vue={vue}
+                  recit={recit}
+                  modifierRecit={setRecit}
+                  surMesure={setDerniereMesure}
+                  enregistrerMesure={enregistrerMesureEtude(mode, vue)}
                 />
               )}
               {famille > 5 && (
@@ -612,8 +624,8 @@ function EtudeAutonome({ onglet, retourAnalyseEconomique }: {
               <RecitEtude
                 recit={recit}
                 modifier={setRecit}
-                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue)}
-                relire={relireSituationRecit}
+                vueCourante={vueCouranteRecit(contexte.selection, contexte.indisponible, mode, vue, derniereMesure)}
+                relire={relireRecitEtude}
                 presenter={presenterRecit}
               />
             )}

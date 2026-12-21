@@ -171,8 +171,14 @@ export const MOTIFS_RELECTURE_RESULTAT = [
   "absent", "zone_divergente", "empreinte_divergente", "indisponible", "preuve_alteree",
 ] as const;
 export type MotifRelectureResultat = typeof MOTIFS_RELECTURE_RESULTAT[number];
+/** Faits de provenance relus avec la carte, pour l'affichage seulement (ASP-L15d). */
+export interface ProvenanceResultat {
+  zone: { id: string; revision: number };
+  couche: { id: string; version: string; empreinte: string };
+  sourceId: string | null;
+}
 export type LectureResultat =
-  | { etat: "disponible"; resultat: ResultatEtude; representation: RepresentationEtude }
+  | { etat: "disponible"; resultat: ResultatEtude; representation: RepresentationEtude; enregistreLe: string; provenance: ProvenanceResultat }
   | { etat: "indisponible"; motif: MotifRelectureResultat };
 
 const demandeRelecture = z.strictObject({
@@ -183,7 +189,7 @@ const demandeRelecture = z.strictObject({
 
 interface LigneRelue {
   id: string; zone_id: string; zone_revision: number; couche_id: string; version_id: string; empreinte: string;
-  resultat: ResultatEtude; representations: RepresentationEtude[];
+  resultat: ResultatEtude; representations: RepresentationEtude[]; enregistre_le: Date | string;
 }
 
 /** Tolérance de la définition L05 : relative au dénominateur, comme qualifierRatio (revue L15, P3-1). */
@@ -231,7 +237,15 @@ async function relireUn(
       return { etat: "indisponible", motif: "preuve_alteree" };
     }
   }
-  return { etat: "disponible", resultat: ligne.resultat, representation };
+  return {
+    etat: "disponible", resultat: ligne.resultat, representation,
+    enregistreLe: new Date(ligne.enregistre_le).toISOString(),
+    provenance: {
+      zone: { id: ligne.zone_id, revision: ligne.zone_revision },
+      couche: { id: ligne.couche_id, version: ligne.version_id, empreinte: ligne.empreinte },
+      sourceId: typeof couche["source_id"] === "string" ? couche["source_id"] : null,
+    },
+  };
 }
 
 studio05ResultatsRouter.post("/:id/resultats/relecture", async (req, res) => {
@@ -246,7 +260,7 @@ studio05ResultatsRouter.post("/:id/resultats/relecture", async (req, res) => {
 
   const lectures = await transaction(async ex => {
     const lignes = identifiants.length ? await requete<LigneRelue>(`
-      SELECT r.id, r.zone_id, r.zone_revision, r.couche_id, r.version_id, r.empreinte, r.resultat,
+      SELECT r.id, r.zone_id, r.zone_revision, r.couche_id, r.version_id, r.empreinte, r.resultat, r.enregistre_le,
         COALESCE((SELECT jsonb_agg(p.representation ORDER BY p.enregistre_le, p.id)
           FROM studio05_representations p WHERE p.resultat_id = r.id), '[]'::jsonb) AS representations
         FROM studio05_resultats r JOIN studio05_etudes e ON e.id = r.etude_id

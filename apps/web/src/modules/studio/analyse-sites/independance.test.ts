@@ -41,6 +41,8 @@ it("lit la version GeoData retenue et garde le ratio de couverture en mémoire",
   expect(ratios).toContain("AbortController");
   expect(ratios).not.toMatch(/\b(?:fetch|localStorage|sessionStorage|indexedDB|useQuery|useInfiniteQuery)\b/);
   expect(ratios).not.toMatch(/\/projects|\/studio05\/api/);
+  // ASP-L15d : la conservation de la mesure passe par Analyser (recit-raccord), qui seul parle à l'étude.
+  expect(lire("./recit-raccord.tsx")).toContain('"/studio05/api/studies/"');
 });
 
 it("lit le contour Situation par le client commun avec le couple exact en mémoire", () => {

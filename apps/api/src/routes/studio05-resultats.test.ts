@@ -170,7 +170,9 @@ describe("POST /:id/resultats/relecture", () => {
   });
   const representation = representationDuResultat(resultat, "rep-1", "plan");
   const carte = { resultat: resultat.resultat, representation: representation.representation };
-  const ligne = { id: resultatId, zone_id: "z1", zone_revision: 2, couche_id: "c1", version_id: "v1", empreinte, resultat, representations: [representation] };
+  const ligne = { id: resultatId, zone_id: "z1", zone_revision: 2, couche_id: "c1", version_id: "v1", empreinte, resultat,
+    representations: [representation], enregistre_le: new Date("2026-12-21T15:00:00Z") };
+  const provenance = { zone: { id: "z1", revision: 2 }, couche: { id: "c1", version: "v1", empreinte }, sourceId: "s1" };
   const droits = { consultation: "autorise", calcul: "autorise" };
 
   function monde({ lignes = [ligne] as unknown[], zone = 2 as number | null, espace = true } = {}) {
@@ -184,13 +186,13 @@ describe("POST /:id/resultats/relecture", () => {
     request(app).post("/7/resultats/relecture").set("x-test-user", "a").send({ cartes, ...(mode ? { mode } : {}) });
 
   beforeEach(() => {
-    pilote.couche.mockResolvedValue({ version_id: "v1", empreinte, droits });
+    pilote.couche.mockResolvedValue({ version_id: "v1", empreinte, droits, source_id: "s1" });
   });
 
   it("rend la carte disponible en relecture légère, sans recalcul ni écriture", async () => {
     monde();
     const { body } = await relire([carte]).expect(200);
-    expect(body.lectures).toEqual([{ etat: "disponible", resultat, representation }]);
+    expect(body.lectures).toEqual([{ etat: "disponible", resultat, representation, enregistreLe: "2026-12-21T15:00:00.000Z", provenance }]);
     expect(pilote.calcul).not.toHaveBeenCalled();
     expect(sqls()[0]).toBe("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     expect(sqls().some(sql => /INSERT|UPDATE|DELETE/.test(sql))).toBe(false);

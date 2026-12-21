@@ -31,4 +31,13 @@ export const MESSAGES_RATIOS = {
   attribution: "Attribution",
   methodeCalcul: "Méthode",
   toleranceReference: "Tolérance de référence",
+  // ASP-L15d (maquette visée le 21.12.2026) : enregistrer la mesure, puis l'ajouter au récit.
+  enregistrer: "Enregistrer la mesure",
+  enregistrerAide: "Le serveur recalcule la mesure et la conserve avec la révision {0} de l’étude.",
+  nonEnregistree: "Enregistrez l’étude pour conserver cette mesure.",
+  enregistrementEnCours: "Enregistrement en cours.",
+  enregistree: "Mesure enregistrée",
+  enregistreeTexte: "Résultat révision {0}, rattaché à la révision {1} de l’étude. Il reste lisible tant que la zone, la version de la couche et vos droits ne changent pas.",
+  ajouterRecit: "Ajouter au récit",
+  dansRecit: "Cette mesure figure dans le récit.",
 } as const;
