@@ -2,6 +2,10 @@
 
 Mis à jour : 2026-12-21 (UTC).
 
+
+## GDE-L04 · gabarits, preuve L02 et témoins DB-3 (21.12.2026)
+
+- **Intégré sur la pile GDE, non fusionné.** Suite DB-3 `geodata-gde-gabarits-postgis` (T07, R3, `preuves()`, topographie et COG avec les témoins L04-R4), jouée en local sur base migrée (4/4) ; tuile d'altitude décodée par `pngjs`. Écart `preuves()` / `VERSION_CONSULTABLE` (consultation, stockage, tuiles, registre des prix) documenté. [Fiche](GDE-L04-GABARITS.md)
 ## État
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
