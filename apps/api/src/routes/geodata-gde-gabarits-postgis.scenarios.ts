@@ -191,6 +191,31 @@ export const scenariosGabarits: Scenario[] = [
     const sansDefinition = await appel("", { ...j.analytique, precedent: { id: brouillon.id, revision: 1 } });
     assert.equal(sansDefinition.status, 422, JSON.stringify(sansDefinition));
     assert.equal(sansDefinition.motif, "preuve_alteree");
+    // L09-R4 : changer de zone un brouillon analytique donne le même refus motivé qu'à la création, sans écriture ;
+    // une zone privée d'un autre espace ou inconnue reste en 404 sans motif.
+    const zoneB = randomUUID(), zonePrivee = randomUUID(), espaceB = randomUUID(), tiers = randomUUID();
+    await pool.query("INSERT INTO users(id,email,password_hash) VALUES ($1,$2,'inactif')", [tiers, `${tiers}@example.invalid`]);
+    await pool.query("INSERT INTO geodata_espaces(id,proprietaire_id) VALUES ($1,$2)", [espaceB, tiers]);
+    for (const [id, proprietaire] of [[zoneB, j.espace], [zonePrivee, espaceB]]) {
+      await pool.query(`INSERT INTO geodata_zones(id,espace_id,nature,nom,provenance,geom)
+        VALUES ($1,$2,'zone','T07 autre zone','dessin',ST_MakeEnvelope(0,0,0.02,0.02,4326))`, [id, proprietaire]);
+    }
+    const precedentB = { id: brouillon.id, revision: 1 };
+    const autreZone = { ...j.analytique, definition: brouillon.definition, zoneId: zoneB, revisionZone: 1 };
+    const refusZone = await appel("", autreZone);
+    assert.deepEqual([refusZone.status, refusZone.error, refusZone.motif], [422, "resultat_indisponible", "preuve_alteree"]);
+    const revisionZone = await appel("", { ...autreZone, precedent: precedentB });
+    assert.deepEqual([revisionZone.status, revisionZone.error, revisionZone.motif], [422, "resultat_indisponible", "preuve_alteree"]);
+    for (const id of [zonePrivee, randomUUID()]) {
+      const prive = await appel("", { ...autreZone, precedent: precedentB, zoneId: id });
+      assert.equal(prive.status, 404, JSON.stringify(prive));
+      assert.equal(prive.error, "indisponible");
+      assert.equal(prive.motif, undefined);
+    }
+    const lignes = await pool.query("SELECT zone_id,revision FROM geodata_diagrammes WHERE id=$1 OR zone_id=$2", [brouillon.id, zoneB]);
+    assert.deepEqual(lignes.rows, [{ zone_id: j.zoneId, revision: 1 }]);
+    const reprise = await appel("", { ...j.analytique, definition: brouillon.definition, precedent: precedentB });
+    assert.equal(reprise.revision, 2, JSON.stringify(reprise));
     // Dérive de la composition d'origine : même réponse que la réouverture, 409 actualisation_requise.
     await pool.query("UPDATE geodata_cartes SET revision=revision+1 WHERE id=$1", [carteId]);
     const derive = await appel(`/${v.id}/2`);

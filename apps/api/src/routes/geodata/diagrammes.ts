@@ -439,7 +439,12 @@ diagrammesRouter.post("/diagrammes",(req,res)=>traiter(req,res,async(db,p)=>{
   const saisie=entree.parse(req.body);
   if (saisie.precedent) {
     const actuel=await precedent(db,p,saisie.precedent.id);
-    exiger(actuel.zoneId===saisie.zoneId);
+    if (actuel.zoneId!==saisie.zoneId) {
+      exiger(actuel.analytique);
+      // Ne signaler la rupture de preuve qu’après contrôle de l’accès à la zone cible.
+      await zoneAttendue(db,p,saisie.zoneId,saisie.revisionZone);
+      throw new PreuveInvalide("preuve_alteree");
+    }
     if (actuel.revision!==saisie.precedent.revision) throw new Refus({ code:"conflit", revisionCourante:actuel.revision });
     if (actuel.etat!=="brouillon") throw new Refus({ code:"publie_fige", revision:actuel.revision });
     if(actuel.analytique && saisie.definition===undefined)throw new PreuveInvalide("preuve_alteree");
