@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { expect, it, vi } from "vitest";
+import { exporterIfc, guidIfc, importerModeleNatif, type JeuNatif, type Point2 } from "@parcours/atelier-model";
+import {
+  SCHEMAS_IFC, exporterIfcStructure, importerIfcStructure, lireIfcStructure, metrePourAgent, modeleVide,
+} from "@parcours/sandbox-planche-model";
+import { z } from "zod";
+
+// Contrat vérifié à l’exécution pour cette recette inter-paquets. Le relevé reste privé à Planche.
+const matrice = z.object({
+  concordant: z.boolean(),
+  toitures: z.array(z.object({
+    toit: z.string(), usage: z.string(), niveauSource: z.string(), corpsParent: z.null(), parentRetour: z.null(),
+    pans: z.array(z.object({
+      globalIdRetour: z.string(), classe: z.string(), type: z.string().nullable(), niveau: z.string(),
+      altitude: z.number(), representationSource: z.string(), representation: z.string(),
+      penteSource: z.null(), penteGeometrique: z.number(), projectionLue: z.number(), surface: z.number().nullable(),
+    })).length(1),
+  })).length(2),
+  motifs: z.array(z.object({ toit: z.string(), motif: z.string() })),
+});
+
+function boucle(points: Point2[]) {
+  assert(points.length >= 3);
+  let double = 0, longueur = 0;
+  points.forEach((p, i) => {
+    const q = points[(i+1)%points.length]!;
+    double += p.x*q.y - p.y*q.x;
+    longueur += Math.hypot(q.x-p.x, q.y-p.y);
+  });
+  return { aire: Math.abs(double)/2, longueur };
+}
+
+it("P.118 via Atelier puis Planche, deux parents et leurs pans dans chaque schéma", async () => {
+  const brut = readFileSync(new URL("../data/examples/p118-native-model.json", import.meta.url), "utf8");
+  const jeu = JSON.parse(brut) as JeuNatif & { nativeId: string; registry: { name: string }; exampleId: string };
+  const atelier = importerModeleNatif(jeu).modele;
+  const projet = { id: jeu.nativeId, nom: jeu.registry.name, code: jeu.exampleId };
+  const horodatage = "2026-12-20T00:00:00Z";
+  const entree = exporterIfc(atelier, { projet, revision: 1, horodatage }).contenu;
+  const lecture = lireIfcStructure(entree);
+  const m = importerIfcStructure(modeleVide(), lecture, { niveaux: true, trame: false, georef: false }, "P118.ifc").modele;
+  const sources: { toit: string; usage: "couverture" | "acrotère"; etage: string; altitude: number;
+    pente: number | null; pans: { globalId: string; projection: number; perimetre: number }[] }[] = [];
+  for (const o of Object.values(atelier.objets)) {
+    if (o.classe !== "toiture") continue;
+    assert(o.niveauId);
+    const contour = boucle(o.params.contour), trous = o.params.trous.map(boucle);
+    const toit = guidIfc(`${projet.id}|${o.id}`);
+    const globalId = guidIfc(`${projet.id}|pan|${o.id}`);
+    expect(lecture.sansForme).toContainEqual({ globalId: toit, classe: "IfcRoof" });
+    const etage = guidIfc(`${projet.id}|niveau|${o.niveauId}`);
+    expect(lecture.objets.find(x => x.globalId === globalId)).toMatchObject({ classe: "IfcSlab", etage });
+    assert(o.id === "EX118-roof" || o.id === "EX118-parapet");
+    const usage = o.id === "EX118-roof" ? "couverture" : "acrotère";
+    expect(trous).toHaveLength(usage === "couverture" ? 0 : 1);
+    sources.push({ toit, usage, etage, altitude: atelier.niveaux[o.niveauId]!.elevation,
+      pente: o.params.pente?.value ?? null, pans: [{ globalId,
+        projection: contour.aire - trous.reduce((s,t) => s+t.aire, 0),
+        perimetre: contour.longueur + trous.reduce((s,t) => s+t.longueur, 0) }] });
+  }
+  expect(sources).toHaveLength(2);
+  const { capturerToituresIfc } = await vi.importActual<{
+    capturerToituresIfc(modele: typeof m, options: Parameters<typeof exporterIfcStructure>[1],
+      entree: string, attentes: typeof sources): { relire(modele: typeof m, fichier: string): unknown };
+  }>("../../../../packages/sandbox-planche-model/src/qualification-toiture-ifc.ts");
+  const avant = JSON.stringify(m), quantites = metrePourAgent(m);
+  for (const schema of SCHEMAS_IFC) {
+    const options = { schema, maintenant: new Date(horodatage), georef: false, reference: null, nom: "P118" };
+    const stock = exporterIfcStructure(m, options);
+    expect(stock.renouveles).toBe(0);
+    const preuve = capturerToituresIfc(m, options, entree, sources);
+    const r = matrice.parse(preuve.relire(m, stock.contenu));
+    expect(r.concordant).toBe(true);
+    for (const s of sources) {
+      const ligne = r.toitures.find(t => t.toit === s.toit)!;
+      expect(ligne).toMatchObject({ usage: s.usage, niveauSource: s.etage, corpsParent: null, parentRetour: null });
+      expect(ligne.pans).toHaveLength(1);
+      const pan = ligne.pans[0]!;
+      expect(pan).toMatchObject({ classe: "IFCSLAB", type: schema === "IFC2X3" ? null : "NOTDEFINED", globalIdRetour: s.pans[0]!.globalId,
+        altitude: s.altitude, representationSource: "SweptSolid", penteSource: null, penteGeometrique: 0,
+        representation: schema === "IFC2X3" ? "SurfaceModel" : "Tessellation" });
+      const motifs = r.motifs.filter(x => x.toit === s.toit).map(x => x.motif);
+      expect(motifs).toEqual(expect.arrayContaining(["parent-perdu", "corps-absent", "pente-absente", "agregation-perdue", "type-roof-perdu"]));
+      if (s.usage === "acrotère") {
+        expect(pan.surface).toBeNull();
+        expect(motifs).toContain("projection-divergente");
+      } else expect(pan.surface).toBeCloseTo(s.pans[0]!.projection!, 3);
+    }
+    expect(exporterIfcStructure(m, options).contenu).toBe(stock.contenu);
+    expect(JSON.stringify(m)).toBe(avant);
+    expect(metrePourAgent(m)).toEqual(quantites);
+  }
+  expect(JSON.parse(brut)).toEqual(jeu);
+}, 240_000);

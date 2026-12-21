@@ -1,0 +1,199 @@
+/** Qualification d'un aller-retour, sans correction de l'IFC ni du modèle. */
+import type { Modele } from "./geometrie-libre.js";
+import { enumDe, lireStep, nombreDe, refDe, refsDe, texteDe, type EntiteIfcStep } from "./ifc-step.js";
+import { exporterIfcStructure, lireIfcStructure, type OptionsExportIfcStructure } from "./ifc-structure.js";
+import { creerLecteurQualificationIfc, PAS_COORDONNEE_IFC, type ObjetIfcQualificationRelu } from "./lecture-qualification-ifc.js";
+
+export interface SourceToiture {
+  readonly toit: string;
+  readonly etage: string;
+  readonly altitude: number | null;
+  readonly usage: "couverture" | "acrotère" | null;
+  readonly pente: number | null;
+  readonly pans: readonly {
+    readonly globalId: string;
+    /** Aire nette projetée (m²) et longueur de toutes les boucles (m), issues de la source. */
+    readonly projection: number | null;
+    readonly perimetre: number | null;
+  }[];
+}
+
+/** Un pan plan orienté vers le haut. Des normales divergentes ne forment pas un pan unique. */
+export function mesurerDessus({ positions, triangles }: Pick<ObjetIfcQualificationRelu, "positions" | "triangles">) {
+  if (triangles.length % 3 || positions.length % 3) return null;
+  let surface = 0, projection = 0;
+  let normale: number[] | undefined;
+  let origine: readonly number[] | undefined;
+  const vus = new Set<string>();
+  for (let i = 0; i < triangles.length; i += 3) {
+    const points = triangles.slice(i, i+3).map(k => positions.slice(3*k, 3*k+3));
+    if (points.some(p => p.length !== 3 || !p.every(Number.isFinite))) return null;
+    const [a,b,c] = points;
+    const [u,v,w] = b!.map((x,j) => x - a![j]!) as [number,number,number];
+    const [r,s,t] = c!.map((x,j) => x - a![j]!) as [number,number,number];
+    const x = v*t-w*s, y = w*r-u*t, z = u*s-v*r;
+    const longueur = Math.hypot(x,y,z);
+    if (!Number.isFinite(longueur) || longueur <= PAS_COORDONNEE_IFC**2) return null;
+    if (z <= 0) continue; // Sous-face et rives verticales.
+    const cle = points.map(p => p.join(",")).sort().join("|");
+    if (vus.has(cle)) return null;
+    vus.add(cle);
+    const n = [x,y,z].map(q => q/longueur);
+    if (normale && n.some((q,j) => Math.abs(q - normale![j]!) > 1e-6)) return null;
+    origine ??= a!;
+    normale ??= n;
+    if (points.some(p => Math.abs(p.reduce((d,q,j) => d + (q-origine![j]!)*normale![j]!, 0))
+      > 2*PAS_COORDONNEE_IFC)) return null;
+    surface += longueur/2;
+    projection += z/2;
+  }
+  if (!normale || !Number.isFinite(surface)) return null;
+  return { surface, projection, pente: Math.atan2(Math.hypot(normale[0]!, normale[1]!), normale[2]!)*180/Math.PI };
+}
+
+function indexer(contenu: string) {
+  let fichier;
+  try { fichier = lireStep(contenu); } catch { return null; }
+  const { entites, schema } = fichier;
+  const produits = new Map<string, EntiteIfcStep[]>();
+  const parents = new Map<number, number[]>(), niveaux = new Map<number, number[]>();
+  for (const e of entites.values()) {
+    const id = texteDe(e.args[0]);
+    if (id) produits.set(id, [...(produits.get(id) ?? []), e]);
+    const agregat = e.type === "IFCRELAGGREGATES";
+    if (!agregat && e.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
+    const table = agregat ? parents : niveaux;
+    const parent = refDe(e.args[agregat ? 4 : 5]);
+    for (const enfant of refsDe(e.args[agregat ? 5 : 4])) {
+      table.set(enfant, [...(table.get(enfant) ?? []), parent ?? -1]);
+    }
+  }
+  function unique(id: string) {
+    const lignes = produits.get(id);
+    return lignes?.length === 1 ? lignes[0] : undefined;
+  }
+  function lien(e: EntiteIfcStep | undefined, table: Map<number, number[]>) {
+    const ids = e && table.get(e.id);
+    return ids?.length === 1 ? entites.get(ids[0]!) : undefined;
+  }
+  function corps(e: EntiteIfcStep | undefined) {
+    const forme = entites.get(refDe(e?.args[6]) ?? -1);
+    const reps = refsDe(forme?.args[2]).map(id => entites.get(id))
+      .filter(r => r?.type === "IFCSHAPEREPRESENTATION" && texteDe(r.args[1]) === "Body");
+    const rep = reps.length === 1 ? reps[0] : undefined;
+    const objets = refsDe(rep?.args[3]);
+    return { type: texteDe(rep?.args[2]), item: objets.length === 1 ? entites.get(objets[0]!)?.type : undefined };
+  }
+  return { schema, unique, corps, parent: (e?: EntiteIfcStep) => lien(e, parents),
+    niveau: (e?: EntiteIfcStep) => lien(e, niveaux), ambigu: (id: string) => (produits.get(id)?.length ?? 0) > 1 };
+}
+
+interface Diagnostic {
+  schema: string;
+  etape: "source" | "retour";
+  toit: string;
+  pan: string | null;
+  champ: string;
+  motif: string;
+}
+
+/**
+ * L'appelant fournit les correspondances de l'entrée publique. L'instantané privé
+ * inclut les paramètres non écrits dans le STEP. L'égalité ne vaut que pour ce
+ * modèle sérialisable, cet écrivain, ces options et cet instant, sans attester
+ * la fidélité de l'import ni l'équivalence entre deux fichiers IFC différents.
+ */
+export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStructure,
+  entree: string, sources: readonly SourceToiture[]) {
+  const fixe = { ...options, maintenant: new Date(options.maintenant.getTime()) };
+  const etat = JSON.stringify(modele);
+  const attentes: readonly SourceToiture[] = structuredClone(sources);
+  const { contenu } = exporterIfcStructure(modele, fixe);
+  const initial = indexer(entree);
+  const { schema } = fixe;
+
+  function relire(m: Modele, fichier: string) {
+    const retour = indexer(fichier);
+    const lecteur = creerLecteurQualificationIfc(fichier, lireIfcStructure);
+    const motifs: Diagnostic[] = [];
+    const memeEtat = JSON.stringify(m) === etat;
+    const memesOctets = fichier === contenu && exporterIfcStructure(m, fixe).contenu === fichier;
+    const concordant = memeEtat && memesOctets && retour?.schema === schema;
+    const toitures = attentes.map(({ toit, etage, altitude, pente, usage, pans }) => {
+      function signaler(etape: Diagnostic["etape"], champ: string, motif: string, pan: string | null = null) {
+        motifs.push({ schema, etape, toit, pan, champ, motif });
+      }
+      if (!memeEtat) signaler("retour", "modele", "etat-divergent");
+      if (!memesOctets) signaler("retour", "fichier", "octets-divergents");
+      if (retour?.schema !== schema) signaler("retour", "schema", "schema-divergent");
+      const parent = initial?.unique(toit), niveau = initial?.niveau(parent);
+      const parentValide = parent?.type === "IFCROOF" && !initial?.ambigu(toit);
+      if (!parentValide) signaler("source", "classe", parent ? "classe-divergente" : "parent-absent");
+      const niveauValide = !initial?.ambigu(etage) && niveau?.type === "IFCBUILDINGSTOREY" && texteDe(niveau.args[0]) === etage
+        && altitude !== null && nombreDe(niveau.args[9]) === altitude;
+      if (!niveauValide) signaler("source", "niveau", "niveau-non-resolu");
+      const corpsParent = initial?.corps(parent).type ?? null;
+      if (!corpsParent) signaler("source", "representation", "corps-absent");
+      if (!usage) signaler("source", "usage", "usage-inconnu");
+      if (!pans.length) signaler("source", "pans", "pans-absents");
+      const retourParent = retour?.unique(toit);
+      if (!retourParent) signaler("retour", "globalId", "parent-perdu");
+      else if (retourParent.type !== "IFCROOF") signaler("retour", "classe", "classe-divergente");
+      const penteSource = pente !== null && Number.isFinite(pente) ? pente : null;
+      const lignes = pans.map(({ globalId, projection, perimetre }) => {
+        const perte = (champ: string, motif: string) => signaler("retour", champ, motif, globalId);
+        const manque = (champ: string, motif: string) => signaler("source", champ, motif, globalId);
+        const pan = initial?.unique(globalId), objet = retour?.unique(globalId);
+        const lie = !!parent && initial?.parent(pan) === parent;
+        if (!lie) manque("parent", "agregation-invalide");
+        const classeValide = pan?.type === "IFCSLAB" && enumDe(pan.args[8]) === "ROOF";
+        if (!classeValide) manque("classe", pan ? "classe-divergente" : "pan-absent");
+        const corps = initial?.corps(pan);
+        const representationValide = (corps?.type === "SweptSolid" && corps.item === "IFCEXTRUDEDAREASOLID")
+          || (corps?.type === "Tessellation" && corps.item === "IFCTRIANGULATEDFACESET");
+        if (!representationValide) manque("representation", "representation-invalide");
+        if (penteSource === null) manque("pente", "pente-absente");
+        if (!retourParent || retour?.parent(objet) !== retourParent) perte("parent", "agregation-perdue");
+        if (!objet) perte("globalId", retour?.ambigu(globalId) ? "identite-ambigue" : "pan-perdu");
+        else if (objet.type !== "IFCSLAB") perte("classe", "classe-divergente");
+        const type = enumDe(objet?.args[8]);
+        const representation = retour?.corps(objet).type ?? null;
+        if (!representation) perte("representation", "corps-absent");
+        else if (representation !== corps?.type) perte("representation", "representation-transformee");
+        if (type !== "ROOF") perte("type", "type-roof-perdu");
+        const candidats = Object.values(m.racine.occurrences).filter(o => o.ifc?.globalId === globalId);
+        const occurrence = candidats.length === 1 ? candidats[0] : undefined;
+        const nv = occurrence?.niveau ? m.annotations?.niveaux?.[occurrence.niveau] : undefined;
+        const lecture = occurrence && lecteur.lire({ occurrenceId: occurrence.id, globalId, classe: "IfcSlab", niveau: nv ?? null });
+        if (!lecture) perte("occurrence", candidats.length ? "identite-ambigue" : "occurrence-absente");
+        else if (!lecture.ok) perte("lecture", lecture.motif);
+        const niveauConserve = !!nv && nv.altitude === altitude
+          && Object.values(m.annotations?.niveaux ?? {}).filter(n => n.altitude === altitude).length === 1;
+        if (!niveauConserve) perte("niveau", nv?.altitude === altitude ? "niveau-ambigu" : "altitude-divergente");
+        const mesure = concordant && parentValide && niveauValide && niveauConserve && lie && classeValide
+          && representationValide && lecture?.ok ? mesurerDessus(lecture.corps) : null;
+        // Borne d'aire au premier ordre : déplacement d'un sommet au pas STEP × périmètre total.
+        const tolerance = perimetre !== null && perimetre > 0 && Number.isFinite(perimetre)
+          ? perimetre * PAS_COORDONNEE_IFC : null;
+        const net = mesure && projection !== null && projection > 0 && tolerance !== null
+          && Math.abs(mesure.projection - projection) <= tolerance;
+        if (!mesure) perte("mesure", "face-non-attribuable");
+        else if (!net) perte("surface", projection === null || tolerance === null ? "reference-absente" : "projection-divergente");
+        if (mesure && pente !== null && Math.abs(mesure.pente - pente) > 1e-6) perte("pente", "pente-divergente");
+        return { globalId, classeSource: pan?.type ?? null, typeSource: enumDe(pan?.args[8]),
+          parentSource: texteDe(initial?.parent(pan)?.args[0]), parentRetour: texteDe(retour?.parent(objet)?.args[0]),
+          etageSource: lie ? texteDe(niveau?.args[0]) : null, etageRetour: texteDe(retour?.niveau(objet)?.args[0]),
+          globalIdRetour: texteDe(objet?.args[0]), classe: objet?.type ?? null, type,
+          niveau: lecture?.ok ? lecture.niveauId : null, altitude: lecture?.ok ? nv?.altitude ?? null : null,
+          representationSource: corps?.type ?? null, representation,
+          penteSource, penteGeometrique: mesure?.pente ?? null, projectionLue: mesure?.projection ?? null,
+          surface: net ? mesure.surface : null };
+      });
+      return { toit, usage, classeSource: parent?.type ?? null, niveauSource: texteDe(niveau?.args[0]), corpsParent,
+        niveauRetour: texteDe(retour?.niveau(retourParent)?.args[0]), corpsRetour: retour?.corps(retourParent).type ?? null,
+        parentRetour: texteDe(retourParent?.args[0]), classeRetour: retourParent?.type ?? null, pans: lignes };
+    });
+    return { schema, concordant, toitures, motifs };
+  }
+  return { contenu, relire };
+}

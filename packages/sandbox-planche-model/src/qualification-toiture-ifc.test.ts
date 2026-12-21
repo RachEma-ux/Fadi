@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { poserToiture } from "./toitures.js";
+import { describe, expect, it } from "vitest";
+import {
+  ajouterRectangle, grouper, identifierOccurrencesIfc, modeleVide, pousserTirer, rattacherOccurrencesNiveau,
+} from "./geometrie-libre.js";
+import { ajouterNiveau } from "./niveaux.js";
+import { v3 } from "./vecteur.js";
+import { guidIfc } from "./echanges-ifc.js";
+import { SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
+import { capturerToituresIfc, mesurerDessus } from "./qualification-toiture-ifc.js";
+
+const pan = guidIfc("pan"), toit = guidIfc("toit"), etage = guidIfc("étage");
+const source = `ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCROOF('${toit}',$,$,$,$,$,$,$,.FLAT_ROOF.);
+#2=IFCSLAB('${pan}',$,$,$,$,$,#8,$,.ROOF.);
+#3=IFCRELAGGREGATES('a',$,$,$,#1,(#2));
+#4=IFCBUILDINGSTOREY('${etage}',$,$,$,$,$,$,$,.ELEMENT.,3.);
+#5=IFCRELCONTAINEDINSPATIALSTRUCTURE('b',$,$,$,(#1),#4);
+#6=IFCEXTRUDEDAREASOLID($,$,$,1.);
+#7=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#6));
+#8=IFCPRODUCTDEFINITIONSHAPE($,$,(#7));
+ENDSEC;
+END-ISO-10303-21;`;
+
+function cas(schema: SchemaIfc = "IFC4", entree = source) {
+  const niveau = ajouterNiveau(modeleVide(), { nom: "N", altitude: 3, hauteur: 3 });
+  assert(niveau.ok);
+  const rect = ajouterRectangle(niveau.modele, v3(0,0,3), v3(2,0,0), v3(0,3,0)).modele;
+  const face = Object.values(rect.racine.faces)[0]!;
+  const bloc = pousserTirer(rect, face.id, face.normale.z > 0 ? 1 : -1).modele;
+  const groupe = grouper(bloc, Object.keys(bloc.racine.faces), { genre: "composant", nom: "Pan" });
+  const id = groupe.occurrence;
+  const lie = identifierOccurrencesIfc(groupe.modele, { [id]: { classe: "IfcSlab", globalId: pan } }).modele;
+  const m = rattacherOccurrencesNiveau(lie, [id], niveau.id).modele;
+  const preuve = capturerToituresIfc(m, { schema, maintenant: new Date(0), georef: false, reference: null, nom: "Test" },
+    entree, [{ toit, etage, altitude: 3, usage: "couverture", pente: null, pans: [{ globalId: pan, projection: 6, perimetre: 10 }] }]);
+  return { m, id, preuve };
+}
+
+describe.each(SCHEMAS_IFC)("Relevé toiture %s", schema => {
+  it("sépare pente déclarée absente et horizontale mesurée, conserve chaque perte", () => {
+    const { m, preuve } = cas(schema);
+    const r = preuve.relire(m, preuve.contenu);
+    expect(r.concordant).toBe(true);
+    expect(r.toitures[0]?.pans[0]).toMatchObject({ penteSource: null, penteGeometrique: 0, surface: 6 });
+    expect(r.motifs.map(x => x.motif)).toEqual(expect.arrayContaining([
+      "pente-absente", "parent-perdu", "agregation-perdue", "type-roof-perdu",
+    ]));
+  });
+  it("refuse un autre modèle même si le GlobalId subsiste", () => {
+    const { m, id, preuve } = cas(schema);
+    const sansNiveau = rattacherOccurrencesNiveau(m, [id], null).modele;
+    expect(preuve.relire(sansNiveau, preuve.contenu).concordant).toBe(false);
+    const deplace = structuredClone(m);
+    const occ = deplace.racine.occurrences[id]!;
+    Object.assign(occ, { transformation: [...occ.transformation.slice(0, 3), 1, ...occ.transformation.slice(4)] });
+    expect(preuve.relire(deplace, preuve.contenu).concordant).toBe(false);
+  });
+});
+
+it.each([
+  ["parent", source.replace(/#1=IFCROOF.*;/, ""), "parent-absent"],
+  ["lien", source.replace(/#3=IFCRELAGGREGATES.*;/, ""), "agregation-invalide"],
+  ["deux parents", source.replace("ENDSEC;\nEND-", "#9=IFCRELAGGREGATES('d',$,$,$,#4,(#2));\nENDSEC;\nEND-"), "agregation-invalide"],
+  ["identité", source.replace(pan, toit), "pan-absent"],
+])("contrôle la source %s", (_, entree, motif) => {
+  const { m, preuve } = cas("IFC4", entree);
+  const r = preuve.relire(m, preuve.contenu);
+  expect(r.motifs.map(x => x.motif)).toContain(motif);
+  expect(r.toitures[0]?.pans[0]?.surface).toBeNull();
+});
+
+it.each([
+  ["schéma", "IFC4", "IFC2X3"], ["classe", "IFCSLAB(", "IFCWALL("], ["unité", ".METRE.", ".FOOT."],
+  ["altitude", ".ELEMENT.,3.", ".ELEMENT.,4."], ["représentation", "'Tessellation'", "'SurfaceModel'"],
+  ["identité", pan, toit],
+])("rejette un retour modifié (%s)", (_, avant, apres) => {
+  const { m, preuve } = cas();
+  const fichier = preuve.contenu.replace(avant, apres);
+  expect(fichier).not.toBe(preuve.contenu);
+  const r = preuve.relire(m, fichier);
+  expect(r.concordant).toBe(false);
+  expect(r.toitures[0]?.pans[0]?.surface).toBeNull();
+  expect(r.motifs.map(x => x.motif)).toContain("octets-divergents");
+});
+
+it("ne confond pas deux pans et rejette les triangles dégénérés", () => {
+  const positions = [0,0,0, 1,0,1, 1,2,1, 0,2,0, 2,0,0, 2,2,0];
+  const a = [0,1,2, 0,2,3], b = [1,4,5, 1,5,2];
+  for (const triangles of [a,b]) {
+    const mesure = mesurerDessus({ positions, triangles });
+    expect(mesure?.pente).toBeCloseTo(45);
+    expect(mesure?.surface).toBeCloseTo(2*Math.SQRT2);
+  }
+  expect(mesurerDessus({ positions, triangles: [...a,...b] })).toBeNull();
+  expect(mesurerDessus({ positions, triangles: [0,0,1] })).toBeNull();
+});
+
+it("une pente modifiée hors STEP invalide aussi la preuve", () => {
+  const r = poserToiture(modeleVide(), [v3(0,0,0), v3(6,0,0), v3(6,4,0), v3(0,4,0)],
+    { type: "monopente", pente: 20, epaisseur: 0.25, decalage: 0 }, null, 1);
+  assert(r.ok);
+  const preuve = capturerToituresIfc(r.modele, { schema: "IFC4", maintenant: new Date(0), georef: false,
+    reference: null, nom: "Essai" }, source, [{ toit, etage, altitude: 3, usage: "couverture", pente: 20,
+    pans: [{ globalId: pan, projection: 24, perimetre: 20 }] }]);
+  const modifie = structuredClone(r.modele);
+  Object.assign(modifie.annotations!.toitures![r.id]!, { pente: 25 });
+  const resultat = preuve.relire(modifie, preuve.contenu);
+  expect(resultat.concordant).toBe(false);
+  expect(resultat.motifs.map(x => x.motif)).toContain("etat-divergent");
+});
+
+it("rejette deux produits de même GlobalId au retour", () => {
+  const { m, preuve } = cas();
+  const ligne = preuve.contenu.split("\n").find(s => s.includes("=IFCSLAB("))!;
+  const double = preuve.contenu.replace(ligne, () => ligne + "\n" + ligne.replace(/^#\d+/, "#99999"));
+  const resultat = preuve.relire(m, double);
+  expect(resultat.motifs.map(x => x.motif)).toContain("identite-ambigue");
+  expect(resultat.toitures[0]?.pans[0]?.surface).toBeNull();
+});
+
+it("retire l'évidement d'un dessus triangulé sans compter la sous-face", () => {
+  const positions = [0,0,1, 4,0,1, 4,4,1, 0,4,1, 1,1,1, 3,1,1, 3,3,1, 1,3,1, 0,0,0, 4,0,0, 4,4,0];
+  const triangles = [0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7, 10,9,8, 0,8,1];
+  expect(mesurerDessus({ positions, triangles })).toEqual({ pente: 0, surface: 12, projection: 12 });
+});
