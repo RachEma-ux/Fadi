@@ -5,6 +5,7 @@ import { dansPorteeJeton } from "@parcours/sandbox-planche-model";
 import { requireAuth } from "../middleware/require-auth.js";
 import { adminEnabled, platformRefusal, requirePlatformRole } from "../lib/platform-access.js";
 import { projectOr404 } from "../lib/owned-project.js";
+import { clientIp } from "../lib/audit.js";
 import { politiqueTransfert } from "../lib/studio-illustration-externe.js";
 import { gestionnairesMcpPlanche, resoudreJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import {
@@ -23,7 +24,7 @@ sandboxAssistantProjetRouter.put("/", async (req, res) => {
   const p = await projectOr404(req, res, "owner"); if (!p) return;
   const r = z.object({ interdit: z.boolean() }).strict().safeParse(req.body);
   if (!r.success) { res.status(400).json({ error: "invalid_input" }); return; }
-  const refus = await fixerPolitiqueProjetAssistant(p.id, req.user!.id, r.data.interdit);
+  const refus = await fixerPolitiqueProjetAssistant(p.id, req.user!.id, r.data.interdit, clientIp(req));
   if (refus) { res.status(refus.status).json(refus.body); return; }
   res.json(r.data);
 });
@@ -65,7 +66,7 @@ export function creerSandboxAssistantRouter(d: Deps) {
       const service = assistantDisponible({ ...r.data.reglages, revision: "" }, d.ports, d.politique());
       if (!service) { res.status(422).json({ error: "assistant_non_configure" }); return; }
     }
-    await d.banc.sauver(r.data.reglages);
+    await d.banc.sauver(r.data.reglages, { compte: req.user!.id, ip: clientIp(req) });
     res.status(204).end();
   });
 
@@ -107,28 +108,41 @@ export function creerSandboxAssistantRouter(d: Deps) {
     const { apercu, accord, ...demande } = r.data, compte = req.user!.id;
     const engagement = await d.banc.prendre(assistantEmpreinte(apercu), compte, session);
     if (!engagement) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
-    const resultat = await d.banc.verifier(compte, demande.projet, demande, async s => {
+    // 1. Décision sous verrou (projet, droits, Planche, réglages, engagement), transaction aussitôt validée. Aucun appel
+    //    externe n'est fait pendant que le verrou du projet et une connexion du pool sont tenus (suivi de #877, P1-1).
+    const decide = await d.banc.verifier(compte, demande.projet, demande, async s => {
       const p = d.politique(), service = assistantDisponible(s.reglages, d.ports, p);
       if (!service || !examinerAssistant(p, service, s.projet, demande, accord) || lierAssistant(demande, service, s.projet, p, apercu) !== engagement)
-        return { sorte: "refus" } as const;
-      try {
-        const brut = await attendreAssistant(signal => service.port.generer(Object.freeze({
-          texte: demande.texte, plafondCentimes: service.reglages.plafondCentimes,
-          devise: service.reglages.devise, retentionMinutes: service.reglages.retentionMinutes,
-        }), signal), 12_000);
-        const sortie = lireSortieAssistant(brut, service, demande.version);
-        return sortie ? { sorte: "resultat", sortie, port: service.port } as const : { sorte: "echec" } as const;
-      } catch {
-        // Aucune URL, clé, sortie ni erreur du port ne fuit dans le journal ou la réponse. Jamais de nouvelle tentative.
-        return { sorte: "echec" } as const;
-      }
+        return null;
+      return { service, projet: s.projet };
     });
-    if (!resultat || resultat.sorte === "refus") { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
-    if (resultat.sorte === "echec") { res.status(424).json({ error: "assistant_service_indisponible" }); return; }
-    const { texte, hypotheses, proposition } = resultat.sortie;
+    if (!decide) { res.status(409).json({ error: "assistant_apercu_perime" }); return; }
+    const { service } = decide;
+    // 2. Appel du port, hors transaction.
+    let sortie: ReturnType<typeof lireSortieAssistant>;
+    try {
+      const brut = await attendreAssistant(signal => service.port.generer(Object.freeze({
+        texte: demande.texte, plafondCentimes: service.reglages.plafondCentimes,
+        devise: service.reglages.devise, retentionMinutes: service.reglages.retentionMinutes,
+      }), signal), 12_000);
+      sortie = lireSortieAssistant(brut, service, demande.version);
+    } catch {
+      // Aucune URL, clé, sortie ni erreur du port ne fuit dans le journal ou la réponse. Jamais de nouvelle tentative.
+      sortie = null;
+    }
+    if (!sortie) { res.status(424).json({ error: "assistant_service_indisponible" }); return; }
+    // 3. Relecture après la génération : même version et incarnation de la Planche, droits encore tenus, projet non
+    //    interdit entre-temps, mêmes réglages et même port. Sinon rien n'est rendu ni proposé (résultat périmé).
+    const apres = await d.banc.preparer(compte, demande.projet, demande);
+    const encore = apres && assistantDisponible(apres.reglages, d.ports, d.politique());
+    if (!apres || !encore || apres.projet.interdit || apres.projet.revision !== decide.projet.revision
+      || encore.port !== service.port || encore.reglages.revision !== service.reglages.revision) {
+      res.status(409).json({ error: "assistant_apercu_perime" }); return;
+    }
+    const { texte, hypotheses, proposition } = sortie;
     // Rien d'externe ici. La file historique relit elle-même l'incarnation consentie et la version.
     const propositionEnAttente = proposition
-      ? await d.proposer(compte, demande.planche, demande.incarnation, resultat.port, proposition).catch(() => false)
+      ? await d.proposer(compte, demande.planche, demande.incarnation, service.port, proposition).catch(() => false)
       : false;
     res.json({ texte, hypotheses, propositionEnAttente, nature: "genere_non_contractuel" });
   });

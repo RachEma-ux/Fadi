@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db, pool } from "../db/client.js";
+import { audit } from "./audit.js";
 import { loadProjectAccess, projectAccessRefusal } from "./owned-project.js";
 import { lockProject } from "./step-rows.js";
 import type { PorteeAssistant, ProjetAssistant, ReglagesAssistant } from "./sandbox-assistant.js";
@@ -23,22 +24,35 @@ export async function lireReglagesAssistant(c: Execution = db, verrou = false): 
     FROM sandbox_assistant_reglages WHERE singleton = true ${verrou ? sql`FOR SHARE` : sql``}`);
   return r.rows[0] ?? null;
 }
-export async function sauverReglagesAssistant(p: Omit<ReglagesAssistant, "revision"> | null) {
-  if (!p) { await pool.query("DELETE FROM sandbox_assistant_reglages WHERE singleton=true"); return; }
-  await pool.query(`INSERT INTO sandbox_assistant_reglages (singleton,revision,service_id,plafond_centimes,devise,retention_minutes)
-   VALUES (true,$1,$2,$3,$4,$5) ON CONFLICT (singleton) DO UPDATE SET revision=EXCLUDED.revision,
-   service_id=EXCLUDED.service_id,plafond_centimes=EXCLUDED.plafond_centimes,devise=EXCLUDED.devise,retention_minutes=EXCLUDED.retention_minutes`,
-   [randomUUID(), p.service, p.plafondCentimes, p.devise, p.retentionMinutes]);
+/** Auteur d'un geste tracé au journal d'audit (suivi de #877, P2-1). */
+export type AuteurAssistant = { readonly compte: string; readonly ip: string | null };
+const sansRevision = (r: ReglagesAssistant | null) => r && { service: r.service, plafondCentimes: r.plafondCentimes, devise: r.devise, retentionMinutes: r.retentionMinutes };
+
+/** Réglages de la plateforme, écrits et tracés (avant, après) dans la même transaction. */
+export async function sauverReglagesAssistant(p: Omit<ReglagesAssistant, "revision"> | null, auteur: AuteurAssistant) {
+  await db.transaction(async tx => {
+    const avant = await lireReglagesAssistant(tx, true);
+    if (!p) await tx.execute(sql`DELETE FROM sandbox_assistant_reglages WHERE singleton=true`);
+    else await tx.execute(sql`INSERT INTO sandbox_assistant_reglages (singleton,revision,service_id,plafond_centimes,devise,retention_minutes)
+     VALUES (true,${randomUUID()}::uuid,${p.service},${p.plafondCentimes},${p.devise},${p.retentionMinutes}) ON CONFLICT (singleton) DO UPDATE SET revision=EXCLUDED.revision,
+     service_id=EXCLUDED.service_id,plafond_centimes=EXCLUDED.plafond_centimes,devise=EXCLUDED.devise,retention_minutes=EXCLUDED.retention_minutes`);
+    const apres = p && { service: p.service, plafondCentimes: p.plafondCentimes, devise: p.devise, retentionMinutes: p.retentionMinutes };
+    await audit(tx, { actorId: auteur.compte, action: "sandbox.assistant.settings_changed", target: { type: "sandbox_assistant_reglages", id: "plateforme" },
+      ip: auteur.ip, metadata: { avant: sansRevision(avant), apres } });
+  });
 }
 export async function lirePolitiqueProjetAssistant(projet: string, c: Execution = db) {
   const r = await c.execute<{ interdit: boolean; revision: string }>(sql`SELECT interdit, revision::text FROM sandbox_assistant_projets WHERE projet_id=${projet}`);
   return r.rows[0] ?? { interdit: false, revision: null };
 }
-export async function fixerPolitiqueProjetAssistant(projet: string, compte: string, interdit: boolean) {
+export async function fixerPolitiqueProjetAssistant(projet: string, compte: string, interdit: boolean, ip: string | null = null) {
   return db.transaction(async tx => {
     await lockProject(tx, projet);
     const refus = projectAccessRefusal(await loadProjectAccess(projet, compte, tx), compte, "owner");
     if (refus) return refus;
+    const avant = (await lirePolitiqueProjetAssistant(projet, tx)).interdit;
+    await audit(tx, { actorId: compte, action: "sandbox.assistant.project_policy_changed", target: { type: "project", id: projet },
+      ip, metadata: { avant: { interdit: avant }, apres: { interdit } } });
     await tx.execute(sql`INSERT INTO sandbox_assistant_projets (projet_id, revision, interdit) VALUES (${projet}, ${randomUUID()}::uuid, ${interdit})
       ON CONFLICT (projet_id) DO UPDATE SET revision=EXCLUDED.revision,interdit=EXCLUDED.interdit`);
     return null;
@@ -53,7 +67,10 @@ export interface BancAssistant {
   readonly retirer: (identite: string, compte: string, session: string) => Promise<void>;
   /** Uniquement si encore valide. La consommation est validée AVANT toute génération et n'est jamais restaurée. */
   readonly prendre: (identite: string, compte: string, session: string) => Promise<string | null>;
-  /** Relire projet, droits, révision et réglages puis garder les protections pendant le démarrage du transfert. */
+  /**
+   * Relire projet, droits, révision et réglages sous verrou et décider. `fn` doit rester bref : aucun appel externe
+   * n'est fait dans cette transaction (suivi de #877, P1-1) ; le port est appelé après la validation.
+   */
   readonly verifier: <T>(compte: string, projet: string, portee: PorteeAssistant, fn: (s: SituationAssistant) => Promise<T>) => Promise<T | null>;
 }
 

@@ -25,7 +25,12 @@ function banc(configure = true, portPresent = true) {
   const projet: ProjetAssistant = { id: demande.projet, nom: "Bâtiment témoin", interdit: false, revision: null, exportable: true };
   const data = { version: demande.version, configuration: configure ? { ...reglages } : null as ReglagesAssistant | null, politique: { ...politique } };
   const apercus = new Map<string, ConsentementAssistant>();
-  const generer = vi.fn(async (_: unknown, _signal: AbortSignal): Promise<unknown> => sortie);
+  // Suivi de #877 (P1-1) : le port ne doit jamais être appelé pendant la transaction verrouillée de `verifier`.
+  const etat = { enTransaction: false, appelsSousVerrou: 0 };
+  const generer = vi.fn(async (_: unknown, _signal: AbortSignal): Promise<unknown> => {
+    if (etat.enTransaction) etat.appelsSousVerrou++;
+    return sortie;
+  });
   const proposer = vi.fn(async (_compte: string, _planche: string, _incarnation: string, _port: unknown, _lot: unknown) => true);
   const preparer: BancAssistant["preparer"] = async (c, id, p) =>
     c === "c1" && id === projet.id && p.planche === demande.planche && p.version === data.version && p.incarnation === demande.incarnation
@@ -48,7 +53,10 @@ function banc(configure = true, portPresent = true) {
       apercus.delete(n); return a.engagement;
     },
     verifier: async (c, id, p, f) => {
-      const s = await preparer(c, id, p); return s ? f(s) : null;
+      etat.enTransaction = true;
+      try {
+        const s = await preparer(c, id, p); return s ? await f(s) : null;
+      } finally { etat.enTransaction = false; }
     },
   };
   const app = express();
@@ -66,7 +74,7 @@ function banc(configure = true, portPresent = true) {
   const api = request(app);
   const revoir = (d: object = demande) => api.post("/apercu").send(d);
   const consentir = (apercu: string, options: object = {}) => api.post("/generer").send({ ...demande, apercu, accord: true, ...options });
-  return { projet, api, data, revoir, consentir, generer, proposer, apercus };
+  return { projet, api, data, revoir, consentir, generer, proposer, apercus, etat };
 }
 
 describe("Assistant intégré : autorité et consentement indivisible", () => {
@@ -168,5 +176,25 @@ describe("Assistant intégré : autorité et consentement indivisible", () => {
     }
     expect(c.generer).toHaveBeenCalledTimes(3);
     expect(c.proposer).not.toHaveBeenCalled();
+  });
+  it("appelle le port hors de la transaction verrouillée, puis relit la Planche avant de rendre ou proposer (suivi de #877)", async () => {
+    const lot = { versionBase: demande.version, portee: { genre: "selection", ids: ["f9"] }, demande: "Déplacer la face",
+      proposition: { contrat: "planche-actions/1", nom: "Déplacement", actions: [{ action: "deplacer", params: { vecteur: [0, 0, 1], elements: ["f9"] } }] } };
+    const ok = banc();
+    ok.generer.mockImplementationOnce(async () => { if (ok.etat.enTransaction) ok.etat.appelsSousVerrou++; return { ...sortie, proposition: lot }; });
+    expect((await ok.consentir((await ok.revoir()).body.apercu)).body.propositionEnAttente).toBe(true);
+    expect(ok.etat.appelsSousVerrou).toBe(0);
+    // Pendant la génération : nouvelle version de la Planche, projet interdit, réglages changés ou droits perdus.
+    for (const change of [(c: ReturnType<typeof banc>) => { c.data.version += 1; }, (c: ReturnType<typeof banc>) => { c.projet.interdit = true; },
+      (c: ReturnType<typeof banc>) => { c.data.configuration = { ...reglages, revision: "autre" }; },
+      (c: ReturnType<typeof banc>) => { c.data.configuration = null; }]) {
+      const c = banc(), a = (await c.revoir()).body.apercu;
+      c.generer.mockImplementationOnce(async () => { change(c); return { ...sortie, proposition: lot }; });
+      const r = await c.consentir(a);
+      expect([r.status, r.body.error]).toEqual([409, "assistant_apercu_perime"]);
+      expect(r.body).not.toHaveProperty("texte");
+      expect(c.generer).toHaveBeenCalledTimes(1);
+      expect(c.proposer).not.toHaveBeenCalled();
+    }
   });
 });

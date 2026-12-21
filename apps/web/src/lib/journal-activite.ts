@@ -192,6 +192,9 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   // Lot OP-AUTOCONTROLE (OP-6).
   "review.approval.recorded": "Approbation enregistrée",
   "admin.user.self_control_changed": "Option « Auto-contrôle » modifiée",
+  // Assistant intégré de la Planche (F23.6, suivi de #877).
+  "sandbox.assistant.settings_changed": "Réglages de l’assistant de la Planche modifiés",
+  "sandbox.assistant.project_policy_changed": "Assistant de la Planche autorisé ou interdit pour un projet",
 };
 
 /** Libellés d'une entrée marquée auto-contrôle (`details.selfControl === true`, OP-6). */

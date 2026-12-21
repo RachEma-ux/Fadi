@@ -155,12 +155,16 @@ export type AuditAction =
   | "studio06.publication.created"
   // Studio 06 ECO-L08b-2 : proposition de transmission K5 (compte), décision de l'administrateur ; cible = l'étude.
   | "studio06.transmission.proposed"
-  | "studio06.transmission.decided";
+  | "studio06.transmission.decided"
+  // Assistant intégré de la Planche (F23.6, suivi de #877) : réglages de la plateforme (cible = réglages) et interdiction
+  // par projet (cible = projet) ; avant et après, jamais de texte de demande.
+  | "sandbox.assistant.settings_changed"
+  | "sandbox.assistant.project_policy_changed";
 
 export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
-  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble" | "fournisseur_carte" | "studio06_etude"; id: string } | undefined;
+  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble" | "fournisseur_carte" | "studio06_etude" | "sandbox_assistant_reglages"; id: string } | undefined;
   metadata?: Record<string, unknown> | undefined;
   ip?: string | null | undefined;
 }
