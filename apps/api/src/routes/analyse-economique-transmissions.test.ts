@@ -1,9 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FORMAT_ETUDE_ECONOMIQUE, type EtudeEconomique } from "@parcours/domain-model";
 import { createApp } from "../app.js";
-import { pool } from "../db/client.js";
+import { db, pool } from "../db/client.js";
+import { autoritePortfolioStudio06 } from "../lib/autorite-portfolio-studio06.js";
+import { validationsPortfolio } from "../lib/portfolio-projet.js";
+import { base32Decode, hotp, stepAt } from "../lib/security/totp.js";
 import { inscrire } from "../test-helpers/inscription.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 
@@ -125,5 +128,101 @@ describe("Studio 06 · rattachement à un projet et transmission K5 (ECO-L08b-2,
     await pool.query("UPDATE studio06_decisions_k5 SET etat = 'retiree', decide_le = now() WHERE id = $1", [t.body.id]);
     expect((await a.get(k5)).status).toBe(409);
     expect((await a.get(base)).body.transmissions).toMatchObject([{ id: t.body.id, etat: "retiree" }]);
+  });
+});
+
+// ECO-L08b-3 : route d'approbation jouée par une session d'administrateur à double authentification simulée (même
+// procédé que les recettes d'administration de app.test.ts), puis autorité Portfolio de Studio 06 appelée directement.
+describe("Studio 06 · approbation par l'administrateur et réception Portfolio (ECO-L08b-3, DB-3)", () => {
+  const saved = { admin: process.env["FADI_ADMIN_ENABLED"], key: process.env["FADI_ENCRYPTION_KEY"] };
+  beforeAll(() => {
+    process.env["FADI_ADMIN_ENABLED"] = "true";
+    process.env["FADI_ENCRYPTION_KEY"] = randomBytes(32).toString("base64");
+  });
+  afterAll(() => {
+    if (saved.admin === undefined) delete process.env["FADI_ADMIN_ENABLED"]; else process.env["FADI_ADMIN_ENABLED"] = saved.admin;
+    if (saved.key === undefined) delete process.env["FADI_ENCRYPTION_KEY"]; else process.env["FADI_ENCRYPTION_KEY"] = saved.key;
+  });
+
+  const PASSWORD = "correct-horse-battery";
+  // Code TOTP d'un pas jamais utilisé, qui reste dans la fenêtre acceptée encore 10 s (voir app.test.ts).
+  const plancher = () => stepAt(Date.now() + 10_000) - 1;
+  function codes(secret: string) {
+    let dernier: number | undefined;
+    return async () => {
+      let s = dernier === undefined ? plancher() : dernier + 1;
+      while (s > stepAt(Date.now()) + 1) await new Promise((r) => setTimeout(r, 1000));
+      if (s < plancher()) s = plancher();
+      dernier = s;
+      return hotp(base32Decode(secret), s);
+    };
+  }
+  async function administrateur(nom: string) {
+    const client = await compte(nom);
+    const id = String((await client.get("/auth/me")).body.id);
+    await pool.query("UPDATE users SET platform_role = 'admin' WHERE id = $1", [id]);
+    // Sans double authentification, la route reste fermée.
+    expect([(await client.get("/studio06/api/decisions")).status, (await client.get("/studio06/api/decisions")).body.error]).toEqual([403, "mfa_required"]);
+    const setup = await client.post("/auth/me/mfa/setup");
+    expect(setup.status).toBe(200);
+    const code = codes(setup.body.secret as string);
+    expect((await client.post("/auth/me/mfa/enable").send({ password: PASSWORD, code: await code() })).status).toBe(200);
+    const session = request.agent(app);
+    expect((await session.post("/auth/login").send({ email: nom + "@example.com", password: PASSWORD })).status).toBe(202);
+    expect((await session.post("/auth/login/mfa").send({ code: await code() })).status).toBe(200);
+    return { id, session };
+  }
+  const recevoir = (dossier: string, utilisateur: string, ecriture = false) => db.transaction(
+    (tx) => validationsPortfolio(tx, autoritePortfolioStudio06, { dossier, projetStudio: dossier, utilisateur }),
+    ecriture ? { isolationLevel: "read committed" } : { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+
+  it("approuve sous double authentification, trace la décision, et le Portfolio reçoit la référence jusqu'au retrait", async () => {
+    const a = await compte("eco-l08b3-auteur");
+    const auteur = String((await a.get("/auth/me")).body.id);
+    const tiers = await compte("eco-l08b3-tiers");
+    const tiersId = String((await tiers.get("/auth/me")).body.id);
+    const pa = await projet(a, "P.811");
+    const cree = await a.post(etudes).send({ creationId: randomUUID(), etude: etude({ type: "projet", projectId: pa }) });
+    const pub = await a.post(`${etudes}/${cree.body.id}/publications`).send(publication(1));
+    expect(pub.status).toBe(201);
+    const base = `${etudes}/${cree.body.id}/publications/${pub.body.id}/transmissions`;
+    const t = await a.post(base).send({ requestId: randomUUID(), conclusion: true });
+    expect(t.status).toBe(201);
+
+    // Avant décision : rien n'est reçu.
+    expect(await recevoir(pa, auteur)).toEqual([]);
+
+    const { id: adminId, session } = await administrateur("eco-l08b3-admin");
+    const decisions = "/studio06/api/decisions";
+    expect((await session.get(`${decisions}?etat=non-validee`)).body.decisions).toMatchObject([
+      { id: t.body.id, etat: "non-validee", projet: pa, publication: String(pub.body.id), empreinte: pub.body.empreinte },
+    ]);
+    expect((await session.get(`${decisions}/${t.body.id}`)).body).toMatchObject({ id: t.body.id, publication: { empreinte: pub.body.empreinte } });
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "perimee", motif: null })).status).toBe(400);
+    const approuve = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: "Recette" });
+    expect(approuve.body).toEqual({ id: t.body.id, etat: "approuvee" });
+    const ligne = (await pool.query("SELECT etat, decide_par FROM studio06_decisions_k5 WHERE id = $1", [t.body.id])).rows[0];
+    expect(ligne).toEqual({ etat: "approuvee", decide_par: adminId });
+    const audit = await pool.query("SELECT actor_id, metadata FROM admin.audit_log WHERE action = 'studio06.transmission.decided' AND target_id = $1", [String(cree.body.id)]);
+    expect(audit.rows).toMatchObject([{ actor_id: adminId, metadata: { decision: t.body.id, avant: "non-validee", apres: "approuvee" } }]);
+    const rejoue = await session.post(`${decisions}/${t.body.id}`).send({ etat: "approuvee", motif: null });
+    expect([rejoue.status, rejoue.body.error]).toEqual([409, "decision_transition"]);
+
+    // Réception par l'autorité appelée directement, en lecture seule comme en écriture (verrou de partage).
+    const recue = await recevoir(pa, auteur);
+    expect(recue).toEqual([{
+      ref: { famille: "k5", decision: t.body.id, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      titre: "Transmettre une étude de recette", revision: "1", chemin: null, conclusions: ["Conclusion de recette."],
+    }]);
+    expect(await recevoir(pa, auteur, true)).toEqual(recue);
+    expect(JSON.stringify(recue)).not.toMatch(/totaux|montant|XTS/);
+    // Un compte sans droit sur le projet, ou un autre dossier, ne reçoit rien.
+    expect(await recevoir(pa, tiersId)).toEqual([]);
+    expect(await recevoir(await projet(tiers, "P.812"), tiersId)).toEqual([]);
+
+    // Retrait par l'administrateur : la référence n'est plus reçue.
+    expect((await session.post(`${decisions}/${t.body.id}`).send({ etat: "retiree", motif: "Recette" })).body.etat).toBe("retiree");
+    expect(await recevoir(pa, auteur)).toEqual([]);
   });
 });

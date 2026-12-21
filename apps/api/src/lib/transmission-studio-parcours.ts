@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import {
-  cleEtudeStudio, cleReferenceModele, lireContratK4, lireHandoffK5, texteContrat,
+  cleEtudeStudio, cleReferenceModele, lireContenuK5, lireContratK4, lireHandoffK5, memePublication, referenceK5Publication, texteContrat,
   type AutoriteHandoffK5, type ContenuK5, type ContexteHandoffK5, type ContratK4,
-  type DecisionHandoffK5, type DecisionK4, type DroitsReferencesContrat, type ElementPortfolio,
-  type FamillePortfolio, type PublicationHandoffK5, type ReferenceK4, type ReferencePortfolio,
+  type DecisionHandoffK5, type DecisionK4, type DecisionK5, type DroitsReferencesContrat, type ElementPortfolio,
+  type FamillePortfolio, type PorteeK5, type PublicationEconomique, type PublicationHandoffK5, type ReferenceK4,
+  type ReferenceK5, type ReferencePortfolio,
 } from "@parcours/domain-model";
 import type { Tx } from "./step-rows.js";
 
@@ -30,16 +31,33 @@ type SourceK5 = {
   readonly publication: PublicationHandoffK5;
   readonly presentation: PresentationPortfolio<EtudeK5>;
 };
-export type SourcePortfolio = SourceK4 | SourceK5;
+/** Publication figée de Studio 06 (ECO-L08b-3) : relue telle qu'enregistrée, avec le contenu K5 proposé. */
+type SourceStudio06 = {
+  readonly famille: "k5";
+  readonly origine: "studio06";
+  readonly publicationId: string;
+  readonly publication: PublicationEconomique;
+  readonly contenu: unknown;
+};
+export type SourcePortfolio = SourceK4 | SourceK5 | SourceStudio06;
 
 export type DecisionPortfolio = { readonly famille: "k4"; readonly decision: DecisionK4 }
-  | { readonly famille: "k5"; readonly decision: DecisionHandoffK5 };
+  | { readonly famille: "k5"; readonly decision: DecisionHandoffK5 }
+  | { readonly famille: "k5"; readonly origine: "studio06"; readonly decision: DecisionK5 };
 
 type DroitsK5 = Pick<AutoriteHandoffK5, "etape" | "droitsHandoff" | "droitsK5"> & {
   readonly famille: "k5";
   readonly contexte: ContexteHandoffK5;
 };
-export type DroitsPortfolio = { readonly famille: "k4"; readonly references: DroitsReferencesContrat<ReferenceK4> | null } | DroitsK5;
+type DroitsStudio06 = {
+  readonly famille: "k5";
+  readonly origine: "studio06";
+  readonly contexte: PorteeK5;
+  /** Compte pour lequel les relectures « destinataire » ont été résolues. */
+  readonly lecteur: string;
+  readonly droitsK5: DroitsReferencesContrat<ReferenceK5> | null;
+};
+export type DroitsPortfolio = { readonly famille: "k4"; readonly references: DroitsReferencesContrat<ReferenceK4> | null } | DroitsK5 | DroitsStudio06;
 
 /** Chaque lecture est résolue par l'autorité dans la transaction du dossier. */
 export interface AutoritePortfolio {
@@ -50,7 +68,11 @@ export interface AutoritePortfolio {
   source(tx: Tx, contexte: ContextePortfolio, id: IdentitePortfolio): Promise<SourcePortfolio | null>;
 }
 
-/** Aucune autorité de production ne rattache encore les publications aux décisions et destinataires. */
+/**
+ * Aucune autorité de production ne rattache les remises Studio (manifestes `studio.parcours-handoff/1`) aux décisions
+ * et destinataires. L'autorité de Studio 06 (`autoritePortfolioStudio06`) existe mais n'est pas encore montée sur la
+ * route Portfolio : son montage change l'état affiché et attend la maquette visée (L08c).
+ */
 export const autoritePortfolioNonQualifiee: AutoritePortfolio | null = null;
 export const cleReferencePortfolio = (r: IdentitePortfolio) => JSON.stringify([r.famille, r.decision]);
 export const empreintePortfolio = (valeur: unknown) => createHash("sha256").update(JSON.stringify(valeur)).digest("hex");
@@ -109,23 +131,58 @@ function qualifierK5(source: SourceK5, decision: DecisionHandoffK5, droits: Droi
   };
 }
 
+/**
+ * Réception d'une publication Studio 06 : le contenu K5 est relu sous la décision approuvée et les deux droits,
+ * puis `memePublication` vérifie qu'il désigne exactement la publication figée. Aucun montant, aucun recalcul (A19).
+ */
+function qualifierStudio06(source: SourceStudio06, decision: DecisionK5, droits: DroitsStudio06): ElementPortfolio | null {
+  const lu = lireContenuK5(source.contenu, droits.contexte, decision, droits.droitsK5);
+  if (!lu.ok) return null;
+  const contenu = lu.contenu;
+  const reference = referenceK5Publication(source.publication, source.publicationId);
+  if (!reference || !memePublication(source.publication, source.publicationId, contenu)) return null;
+  const cle = cleEtudeStudio(reference);
+  if (!contenu.etudes.every((e) => cleEtudeStudio(e.ref) === cle && e.empreinte === source.publication.empreinte)) return null;
+  const titre = source.publication.rapport.question;
+  if (!texteContrat(titre, 500)) return null;
+
+  const conclusions = [...contenu.conclusions].sort((a, b) => ordre(a.id, b.id));
+  const sha256 = empreintePortfolio([
+    source.publication.format, source.publicationId, source.publication.etude, source.publication.etudeRevision,
+    source.publication.empreinte, contenu.dossier, contenu.projetStudio, contenu.decision, titre,
+    lignes(contenu.etudes.map(identiteEtude)),
+    lignes(conclusions.map((c) => [c.id, cleEtudeStudio(c.source), c.texte, c.empreinte])),
+  ]);
+  // Studio 06 n'a pas d'adresse native épinglée sur une publication : aucun lien n'est fabriqué.
+  return {
+    ref: { famille: "k5", decision: contenu.decision, sha256 },
+    titre, revision: reference.revision, chemin: null, conclusions: conclusions.map((c) => c.texte),
+  };
+}
+
 export async function qualifierElementPortfolio(tx: Tx, autorite: AutoritePortfolio, contexte: ContextePortfolio, id: IdentitePortfolio): Promise<ElementPortfolio | null> {
   if (!texteContrat(contexte.dossier) || contexte.dossier !== contexte.projetStudio || !texteContrat(contexte.utilisateur) ||
       !autorite.familles.includes(id.famille)) return null;
 
   const approbation = await autorite.decision(tx, contexte, id);
   if (approbation?.famille !== id.famille) return null;
-  const decision = approbation.famille === "k4" ? approbation.decision : approbation.decision.decision;
+  const decision = approbation.famille === "k4" ? approbation.decision
+    : "origine" in approbation ? approbation.decision : approbation.decision.decision;
   if (decision.id !== id.decision || decision.etat !== "approuvee") return null;
   const droits = await autorite.droits(tx, contexte, id);
   if (droits?.famille !== id.famille) return null;
   if (droits.famille === "k5" && (droits.contexte.dossier !== contexte.dossier || droits.contexte.projetStudio !== contexte.projetStudio ||
-      droits.contexte.destinataireId !== contexte.utilisateur)) return null;
+      ("origine" in droits ? droits.lecteur : droits.contexte.destinataireId) !== contexte.utilisateur)) return null;
   const source = await autorite.source(tx, contexte, id);
   if (source?.famille === "k4" && approbation.famille === "k4" && droits.famille === "k4") {
     return qualifierK4(source, approbation.decision, droits.references, contexte.dossier);
   }
-  if (source?.famille === "k5" && approbation.famille === "k5" && droits.famille === "k5") {
+  if (source?.famille === "k5" && "origine" in source && approbation.famille === "k5" && "origine" in approbation
+      && droits.famille === "k5" && "origine" in droits) {
+    return qualifierStudio06(source, approbation.decision, droits);
+  }
+  if (source?.famille === "k5" && !("origine" in source) && approbation.famille === "k5" && !("origine" in approbation)
+      && droits.famille === "k5" && !("origine" in droits)) {
     return qualifierK5(source, approbation.decision, droits);
   }
   return null;
