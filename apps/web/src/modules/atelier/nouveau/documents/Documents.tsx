@@ -166,10 +166,12 @@ interface Empreintes {
  * partagée par la liste et le détail). Avant : `empreinteVue` / `empreinteFeuille` à chaque rendu (≈ 60 ms pour une
  * façade de P.118).
  */
-function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }, demande: string): Empreintes {
+function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: string; code: string }, tentative: number): Empreintes {
   const [e, setE] = useState<{ etat: ModeleAtelier; valeur: EmpreintesDocuments | null; erreur: string | null } | null>(null);
   useEffect(() => {
     let annule = false;
+    // Relance après un échec : l'échec n'est plus affiché, le calcul est « en cours » jusqu'à sa réponse.
+    setE((p) => (p?.etat === etat && p.erreur !== null ? null : p));
     empreintesDocumentsHorsFil(etat, projet, { projetId: projectId }).then(
       (valeur) => !annule && setE({ etat, valeur, erreur: null }),
       (err: unknown) => {
@@ -180,9 +182,9 @@ function useEmpreintes(projectId: string, etat: ModeleAtelier, projet: { nom: st
     return () => {
       annule = true;
     };
-    // `demande` (document choisi) : après un échec, le choix suivant relance le calcul (un échec n'est pas mémorisé) ;
-    // des empreintes déjà calculées pour ce modèle sont reprises sans nouvelle demande.
-  }, [projectId, etat, projet, demande]);
+    // `tentative` (chaque choix d'un document, même identique) : après un échec, le choix suivant relance le calcul (un
+    // échec n'est pas mémorisé) ; des empreintes déjà calculées pour ce modèle sont reprises sans nouvelle demande.
+  }, [projectId, etat, projet, tentative]);
   const aJour = e?.etat === etat;
   return { courantes: aJour ? e.valeur : null, affichees: e?.erreur ? null : (e?.valeur ?? null), enCours: !aJour, erreur: aJour ? e.erreur : null };
 }
@@ -195,10 +197,14 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
   const vues = useMemo(() => Object.values(etat.definitions).filter(estVue).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const feuilles = useMemo(() => Object.values(etat.definitions).filter(estFeuille).sort((a, b) => (a.id < b.id ? -1 : 1)), [etat.definitions]);
   const projet = useMemo(() => ({ nom: nomProjet, code }), [nomProjet, code]);
-  // Document demandé ; avant le choix par défaut (effet ci-dessous), le même document que ce choix : l'ouverture ne compte
-  // qu'une demande d'empreintes.
-  const demande = choix ? `${choix.type}:${choix.id}` : vues[0] ? `vue:${vues[0].id}` : feuilles[0] ? `feuille:${feuilles[0].id}` : "tableau:synthese";
-  const empreintes = useEmpreintes(projectId, etat, projet, demande);
+  // Chaque choix d'un document par l'utilisateur, même identique, est une tentative (relance après échec) ; le choix par
+  // défaut à l'ouverture n'en est pas une : l'ouverture ne compte qu'une demande d'empreintes.
+  const [tentative, setTentative] = useState(0);
+  const choisir = (c: Choix) => {
+    setChoix(c);
+    setTentative((n) => n + 1);
+  };
+  const empreintes = useEmpreintes(projectId, etat, projet, tentative);
   const niveaux = niveauxOrdonnes(etat);
   const niveau = (niveauId && etat.niveaux[niveauId]) || niveaux[0] || null;
   const base = `/projects/${projectId}/documents/atelier`;
@@ -296,7 +302,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
               const f = fraicheur(catalogue.data?.documents, `atelier-vue-${d.id}-`, empreintes.affichees?.vues[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
-                  <button type="button" className="docs-item" aria-current={choix?.type === "vue" && choix.id === d.id ? "true" : undefined} data-vue={d.id} onClick={() => setChoix({ type: "vue", id: d.id })}>
+                  <button type="button" className="docs-item" aria-current={choix?.type === "vue" && choix.id === d.id ? "true" : undefined} data-vue={d.id} onClick={() => choisir({ type: "vue", id: d.id })}>
                     <span className="docs-item-titre">{p.titre}</span>
                     <span className="docs-item-meta">{LIBELLES_TYPE[p.type]} · 1:{p.echelle}</span>
                     <span className={`docs-fraicheur fr-${f.etat}`} aria-busy={empreintes.enCours || undefined}>{LIBELLE_FRAICHEUR[f.etat]}</span>
@@ -331,7 +337,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
               const f = fraicheur(catalogue.data?.documents, `atelier-feuille-${d.id}-`, empreintes.affichees?.feuilles[d.id] ?? null, revision, !!empreintes.erreur);
               return (
                 <li key={d.id}>
-                  <button type="button" className="docs-item" aria-current={choix?.type === "feuille" && choix.id === d.id ? "true" : undefined} data-feuille={d.id} onClick={() => setChoix({ type: "feuille", id: d.id })}>
+                  <button type="button" className="docs-item" aria-current={choix?.type === "feuille" && choix.id === d.id ? "true" : undefined} data-feuille={d.id} onClick={() => choisir({ type: "feuille", id: d.id })}>
                     <span className="docs-item-titre">{p.numero} · {p.titre}</span>
                     <span className="docs-item-meta">{p.format} {p.orientation}{p.jeu ? ` · jeu ${p.jeu}` : ""} · {p.vues.length} vue(s)</span>
                     <span className={`docs-fraicheur fr-${f.etat}`} aria-busy={empreintes.enCours || undefined}>{LIBELLE_FRAICHEUR[f.etat]}</span>
@@ -346,7 +352,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <ul>
             {(Object.keys(TABLEAUX) as TypeTableau[]).map((t) => (
               <li key={t}>
-                <button type="button" className="docs-item" aria-current={choix?.type === "tableau" && choix.id === t ? "true" : undefined} data-tableau={t} onClick={() => setChoix({ type: "tableau", id: t })}>
+                <button type="button" className="docs-item" aria-current={choix?.type === "tableau" && choix.id === t ? "true" : undefined} data-tableau={t} onClick={() => choisir({ type: "tableau", id: t })}>
                   <span className="docs-item-titre">{TABLEAUX[t]}</span>
                 </button>
               </li>

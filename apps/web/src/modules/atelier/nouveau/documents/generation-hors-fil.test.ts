@@ -294,6 +294,27 @@ describe("B8.2e : empreintes hors du fil principal, vue d'une version sans hacha
     calcul.arreter();
   });
 
+  it("un échec n'est pas retenu : sur le même modèle, l'appel suivant redemande et rend le résultat", async () => {
+    const demandes: unknown[] = [];
+    const calcul = {
+      empreintes: (d: unknown) => {
+        demandes.push(d);
+        return demandes.length === 1 ? Promise.reject(new ErreurHote("interrompu", MESSAGE_GENERATION_INTERROMPUE)) : Promise.resolve(attendues());
+      },
+      vue: () => Promise.reject(new Error("non utilisé")),
+      feuille: () => Promise.reject(new Error("non utilisé")),
+      arreter: () => {},
+    } as unknown as Parameters<typeof empreintesDocumentsHorsFil>[3];
+    const modele = { ...ETAT };
+    const echec = await empreintesDocumentsHorsFil(modele, PROJET, { projetId: PROJET_ID }, calcul).catch((e: unknown) => e);
+    expect(echec instanceof ErreurHote && echec.code).toBe("interrompu");
+    expect(await empreintesDocumentsHorsFil(modele, PROJET, { projetId: PROJET_ID }, calcul)).toEqual(attendues());
+    expect(demandes).toHaveLength(2);
+    // Réussi, il est retenu : un troisième appel ne redemande rien.
+    await empreintesDocumentsHorsFil(modele, PROJET, { projetId: PROJET_ID }, calcul);
+    expect(demandes).toHaveLength(2);
+  });
+
   it("validation des empreintes (EX-063)", () => {
     expect(motifDemandeEmpreintes({ etat: ETAT, projet: PROJET })).toBeNull();
     expect(motifDemandeEmpreintes({ etat: ETAT })).toBe("projet invalide");
