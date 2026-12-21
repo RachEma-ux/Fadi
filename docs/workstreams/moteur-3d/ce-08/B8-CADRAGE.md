@@ -138,3 +138,31 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   | Conversion typée | ≈ 25 ms | une fois par pas |
   | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
   | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |
+
+## 7. B8.2 — Publication : émission C5
+
+- **B8.2a, le banc** (constat) : `scripts/bench/planche-c5-emission-bench.mts`. Il mesure la partie synchrone de la
+  route de partage : empreinte de l'archive, `preparerEmissionC5`, comparaison des octets, et `lireZip` en lecture. Les
+  jalons sont synthétiques (rectangles et feuilles ; sorties PDF, DXF et IFC). Premier constat, sur le conteneur de
+  développement : la régénération prend ≈ 0,3 s pour 0,5 Mio, et 1,19 s pour une archive de 2 Mio (400 rectangles,
+  10 feuilles). La règle B8.2b (plus de 1 s à la limite de 5 Mio) est donc franchie avant la limite. La mesure proche de
+  5 Mio est ajoutée au rapport `b82-banc-c5.json`.
+- **B8.2b, option A** (coordinateur, 21.12.2026), sans migration et avec le même contrat HTTP. La route de partage
+  (`planche-c3-c5-emission.ts`) se déroule en trois temps :
+  1. une première transaction courte contrôle les droits, la taille, l'empreinte et le jalon, puis relâche les verrous ;
+  2. la régénération tourne dans un `worker_threads` Node (`planche-c5-emission.worker.ts`, sur le modèle de la lecture
+     STEP), avec un délai de 60 s et une sortie validée ;
+  3. une seconde transaction reprend les verrous, relit les droits et le jalon (incarnation, jalon, contenu), compare
+     les octets et écrit.
+
+  Un jalon changé donne 409 « jalon ». Un délai ou une panne donne 503 (`emission_delai`, `emission_indisponible`). Dans
+  les deux cas, rien n'est écrit.
+- **Preuves B8.2b** :
+  - `sandbox-planches.test.ts`, caractérisation des codes et des octets, inchangée et verte ;
+  - `sandbox-planches-c5-hors-fil.db3.test.ts` : verrou du projet pris par une autre transaction pendant le calcul,
+    planche recréée pendant le calcul, délai et panne ;
+  - `planche-c5-emission-calcul.test.ts` : le vrai travailleur rend les mêmes octets, avec refus, délai, panne et
+    validation de la sortie.
+- **File durable (option B)** : à reprendre seulement si une mesure montre des calculs de plusieurs dizaines de
+  secondes (décision du coordinateur). Elle demanderait une migration (0109 au 21.12), une réponse 202 et une maquette.
+- **B8.2c** (générateur de documents de l'Atelier sur le protocole commun) : confié à une autre session.

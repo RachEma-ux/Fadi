@@ -55,6 +55,7 @@ export const DB3_PENDING_SUITES = Object.freeze([
   'src/routes/portees-etroites.test.ts',
   'src/routes/reviews.test.ts',
   'src/routes/sandbox-consultations.test.ts',
+  'src/routes/sandbox-planches-c5-hors-fil.db3.test.ts',
   'src/routes/sandbox-presentations.test.ts',
   'src/routes/sandbox-profils-impression.test.ts',
   'src/routes/sandbox-references.test.ts',

@@ -3,12 +3,13 @@ import { raw,Router } from "express";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { IDENTIFIANT_PLANCHE, lireContenuJalon, lireRegistreCompte, lireZip, preparerEmissionC5,
+import { IDENTIFIANT_PLANCHE, lireRegistreCompte, lireZip,
   LIMITE_ARCHIVE_C5, tailleArchiveC5Valide, SORTIES_LOT } from "@parcours/sandbox-planche-model";
 import { lockAccessRows } from "./access-locks.js";
 import { lockProject, type Tx } from "./step-rows.js";
 import * as schemaDb from "../db/schema.js";
 import { pool } from "../db/client.js";
+import { preparerEmissionC5HorsFil } from "./planche-c5-emission-calcul.js";
 import { accessAllows, loadProjectAccess, projectAccessRefusal, type ProjectNeed } from "./owned-project.js";
 
 const hash=z.string().regex(/^[0-9a-f]{64}$/);
@@ -39,12 +40,9 @@ function verifierOctets(p:Piece & {archive:Buffer}){
   const manifeste=lireZip(p.archive)?.find(f=>f.nom==="manifeste.txt");
   if(!manifeste||sha(manifeste.donnees)!==p.manifeste||sha(p.archive)!==p.sha256)throw new Refus(409,"empreinte");
 }
-async function soumettre(c:PoolClient,projet:string,user:string,body:unknown){
-  const entree=z.object({archive:z.instanceof(Buffer),demande:partage}).safeParse(body);
-  if(!entree.success)throw new Refus(400,"demande");
-  const {archive,demande:b}=entree.data;
-  if(!tailleArchiveC5Valide(archive.length))throw new Refus(413,"taille");
-  if(sha(archive)!==b.sha256)throw new Refus(409,"empreinte");
+/** Partage contrôlé dans la première transaction, régénéré ensuite hors de toute transaction (B8.2b). */
+interface PartagePrepare{b:z.infer<typeof partage>;archive:Buffer;jalon:unknown;contenu:string;incarnation:string}
+async function lireJalonPartage(c:PoolClient,user:string,b:z.infer<typeof partage>){
   const ligne=(await c.query<{registre:unknown;contenu:string;incarnation:string}>(
     `SELECT v.registre,j.contenu,p.incarnation FROM sandbox_planches p
      JOIN sandbox_planches_versions v ON v.proprietaire_id=p.proprietaire_id AND v.planche_id=p.id
@@ -53,16 +51,31 @@ async function soumettre(c:PoolClient,projet:string,user:string,body:unknown){
     [user,b.planche,b.jalon,b.empreinte])).rows[0];
   const j=ligne&&lireRegistreCompte(ligne.registre)?.jalons.find(x=>x.id===b.jalon);
   if(!ligne||!j||j.empreinte!==b.empreinte||!b.indice.trim()||j.indice!==b.indice)throw new Refus(409,"jalon");
-  // Ne jamais faire confiance aux seules empreintes annoncées. Reproduire le jeu
-  // du compte avant de conserver les octets reçus. La publication ne le régénère pas.
-  const r=preparerEmissionC5(j,lireContenuJalon(j,ligne.contenu),b);
-  if(!r.ok)throw new Refus(r.motif==="taille"?413:409,r.motif);
-  if(!archive.equals(r.lot.octets)||r.sha256!==b.sha256||r.lot.empreinteManifeste!==b.manifeste)throw new Refus(409,"empreinte");
+  return {ligne,j};
+}
+async function preparerPartage(c:PoolClient,user:string,body:unknown):Promise<PartagePrepare>{
+  const entree=z.object({archive:z.instanceof(Buffer),demande:partage}).safeParse(body);
+  if(!entree.success)throw new Refus(400,"demande");
+  const {archive,demande:b}=entree.data;
+  if(!tailleArchiveC5Valide(archive.length))throw new Refus(413,"taille");
+  if(sha(archive)!==b.sha256)throw new Refus(409,"empreinte");
+  const {ligne,j}=await lireJalonPartage(c,user,b);
+  return {b,archive,jalon:j,contenu:ligne.contenu,incarnation:ligne.incarnation};
+}
+type CalculPartage=Awaited<ReturnType<typeof preparerEmissionC5HorsFil>>;
+async function conserverPartage(c:PoolClient,projet:string,user:string,p:PartagePrepare,r:CalculPartage){
+  const {b,archive}=p;
+  if(!r.ok)throw new Refus(r.motif==="taille"?413:r.motif==="emission_delai"||r.motif==="emission_indisponible"?503:409,r.motif);
+  // Seconde transaction : verrous repris (par l'appelant), jalon relu. Un jalon remplacé ou une planche recréée
+  // entre-temps (autre incarnation) ne reçoit jamais le lot calculé pour l'ancien.
+  const {ligne,j}=await lireJalonPartage(c,user,b);
+  if(ligne.incarnation!==p.incarnation||JSON.stringify(j)!==JSON.stringify(p.jalon)||ligne.contenu!==p.contenu)throw new Refus(409,"jalon");
+  if(!archive.equals(Buffer.from(r.octets))||r.sha256!==b.sha256||r.empreinteManifeste!==b.manifeste)throw new Refus(409,"empreinte");
   const cle=[projet,user,b.planche,ligne.incarnation,j.id,r.sha256];
   const insertion=await c.query<{id:string}>(`INSERT INTO sandbox_emissions
     (projet_id,proprietaire_id,planche_id,incarnation,jalon_id,archive_sha,id,nom,indice,contenu_sha,manifeste_sha,archive,partage_le)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,clock_timestamp()) ON CONFLICT DO NOTHING RETURNING id`,
-    [...cle,randomUUID(),r.lot.archive,j.indice,j.empreinte,b.manifeste,archive]);
+    [...cle,randomUUID(),r.archive,j.indice,j.empreinte,b.manifeste,archive]);
   const id=insertion.rows[0]?.id??(await c.query<{id:string}>(`SELECT id FROM sandbox_emissions WHERE projet_id=$1
     AND proprietaire_id=$2 AND planche_id=$3 AND incarnation=$4 AND jalon_id=$5 AND archive_sha=$6`,cle)).rows[0]?.id;
   if(!id)throw new Refus(409,"conflit");
@@ -86,8 +99,9 @@ async function validite(tx:Tx,projet:string,p:Piece,ecriture:boolean){
   }
   return valides;
 }
-async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"liste"|"partage"|"decision"|"archive",id:string,body:unknown){
-  if(action==="partage"||action==="decision"){
+type Action="liste"|"partage"|"conserver"|"decision"|"archive";
+async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:Action,id:string,body:unknown){
+  if(action==="partage"||action==="conserver"||action==="decision"){
     await lockProject(db,projet);
     await lockAccessRows(db,projet,user);
   }
@@ -107,9 +121,11 @@ async function traiter(c:PoolClient,db:Tx,projet:string,user:string,action:"list
     for(const p of liste.rows)pieces.push({...p,valides:await validite(db,projet,p,false)});
     return {droits,pieces};
   }
-  if(action==="partage"){
+  if(action==="partage"||action==="conserver"){
     if(!droits.deposer)throw new Refus(403,"droits");
-    return soumettre(c,projet,user,body);
+    if(action==="partage")return preparerPartage(c,user,body);
+    const {prepare,calcul}=body as {prepare:PartagePrepare;calcul:CalculPartage};
+    return conserverPartage(c,projet,user,prepare,calcul);
   }
   if(!z.string().uuid().safeParse(id).success)throw new Refus(404,"absent");
   const p=(await c.query<Piece & {archive:Buffer}>(`SELECT ${colonnes},e.archive FROM sandbox_emissions e
@@ -166,7 +182,15 @@ for(const action of ["liste","partage","decision","archive"] as const){
   emissionsC5[methode](chemin,async(req,res,next)=>{
     const c=await pool.connect();
     try{
-      const resultat=await drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,String(req.params["projet"]),req.user!.id,action,String(req.params["piece"]),req.body));
+      const projet=String(req.params["projet"]),user=req.user!.id,piece=String(req.params["piece"]);
+      const transaction=(a:Action,corps:unknown)=>drizzle(c,{schema:schemaDb}).transaction(tx=>traiter(c,tx,projet,user,a,piece,corps));
+      let resultat=await transaction(action,req.body);
+      if(action==="partage"){
+        // B8.2b : la régénération du lot tourne hors de la transaction (verrous relâchés) et hors de la boucle de l'API.
+        const prepare=resultat as PartagePrepare;
+        const calcul=await preparerEmissionC5HorsFil({jalon:prepare.jalon,contenu:prepare.contenu,jeu:prepare.b});
+        resultat=await transaction("conserver",{prepare,calcul});
+      }
       if(Buffer.isBuffer(resultat))res.type("application/zip").attachment("emission.zip").send(resultat);
       else res.json(resultat);
     }catch(e){

@@ -25,7 +25,12 @@ const external = [...Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }
 
 mkdirSync(join(root, "dist"), { recursive: true });
 await build({
-  entryPoints: { server: join(root, "src/server.ts"), "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts") },
+  entryPoints: {
+    server: join(root, "src/server.ts"),
+    "sandbox-step.worker": join(root, "src/lib/sandbox-step.worker.ts"),
+    // B8.2b : régénération du lot C5 hors de la boucle de l'API.
+    "planche-c5-emission.worker": join(root, "src/lib/planche-c5-emission.worker.ts"),
+  },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",
