@@ -6,7 +6,7 @@
  * paramètres de la toiture de l'Atelier (`ParamsToiture` : contour, type plate / monopente / deux pans, épaisseur, pente,
  * décalage de base) et la même convention de géométrie (fiche DA-07) : un côté du contour est l'égout, la pente monte
  * perpendiculairement vers l'intérieur ; deux pans : faîtage parallèle à l'égout, à mi-distance du côté le plus éloigné.
- * Pas de débord (l'Atelier n'en a pas ; décision du 29.11.2026).
+ * F07.8 : quatre pans et débord sur une assise rectangulaire ; ouvertures traversantes et lucarnes sur un pan.
  *
  * Une toiture (`annotations.toitures`, préfixe « t ») part de l'altitude brute de son niveau plus le décalage de base (ou
  * de l'altitude du contour tracé, sans niveau) ; l'épaisseur est mesurée à la verticale, vers le haut. Sa géométrie est un
@@ -15,12 +15,13 @@
  */
 import type { Niveau } from "./annotations.js";
 import { aireSignee, nettoyerContour } from "./dalles.js";
-import { type Id, type Modele, ajouterSegments, contexte, effacerEntites, estSolide, grouperVide, inverserFace, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { reprendreAttributs, signatureGroupe } from "./murs.js";
+import { type Id, type Modele, ajouterSegments, contexte, creerGroupeDepuisFaces, effacerEntites, estSolide, grouperVide, inverserFace, modifierAnnotations, positionsFace, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
+import { ajusterMursSousToiture, detacherMursSousToiture, empreinteMur, mursDuModele, mursLiesToiture, reprendreAttributs, signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
+import { calculToitureRectangulaire } from "./toitures-rectangulaires.js";
 
 /** Types repris de l'Atelier (« bipente » s'y nomme deux pans). */
-export const TYPES_TOITURE = ["plate", "monopente", "deux-pans"] as const;
+export const TYPES_TOITURE = ["plate", "monopente", "deux-pans", "quatre-pans"] as const;
 export type TypeToiture = (typeof TYPES_TOITURE)[number];
 
 export interface Toiture {
@@ -37,6 +38,8 @@ export interface Toiture {
   readonly egout: number;
   readonly occurrence: Id;
   readonly signature: string;
+  readonly debord?: number;
+  readonly lucarnes?: readonly LucarneToiture[];
 }
 
 export interface ParametresToiture {
@@ -44,13 +47,36 @@ export interface ParametresToiture {
   readonly pente: number | null;
   readonly epaisseur: number;
   readonly decalage: number;
+  readonly debord?: number;
+  /** Murs explicitement visés et validés, dans le même niveau. */
+  readonly murs?: readonly Id[];
 }
 
-export type ErreurToiture = "contour" | "convexe" | "pente" | "epaisseur" | "decalage" | "egout" | "construction" | "absente";
+export type ErreurToiture = "contour" | "convexe" | "pente" | "epaisseur" | "decalage" | "egout" | "construction" | "absente" | "rectangle" | "debord" | "lucarne" | "pan"
+  | "mur-absent" | "mur-modifie" | "mur-niveau" | "mur-sous-toiture" | "mur-baie" | "mur-construction";
 export type ResultatToiture = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurToiture };
+
+export const TYPES_LUCARNE = ["jacobine", "rampante", "chien-assis"] as const;
+export type TypeLucarne = (typeof TYPES_LUCARNE)[number];
+export interface SaisieLucarne {
+  readonly type: TypeLucarne;
+  readonly pan: number;
+  readonly centre: P2;
+  readonly largeur: number;
+  readonly profondeur: number;
+  readonly hauteur: number;
+}
+
+export interface LucarneToiture extends SaisieLucarne {
+  readonly occurrence: Id;
+  readonly signature: string;
+}
 
 type P2 = { readonly x: number; readonly y: number };
 const EPS = 1e-9;
+const aireLocale = (p: readonly P2[]): number => p[0]
+  ? aireSignee(p.map(q=>({x:q.x-p[0]!.x,y:q.y-p[0]!.y})))
+  : 0;
 
 /** Point à l'intérieur d'un polygone (tir de rayon). */
 function interieur(p: P2, poly: readonly P2[]): boolean {
@@ -72,6 +98,8 @@ export interface GeometrieToiture {
   readonly contour: readonly P2[];
   /** Hauteur la plus grande (faîtage, ou côté haut d'un monopente). */
   readonly hauteurMax: number;
+  /** Altitude relative à celle de l’assise nue. */
+  readonly hauteurEgout?: number;
 }
 
 function couperDemiPlan(poly: readonly P2[], d: (p: P2) => number, c: number, garderInf: boolean): P2[] {
@@ -132,8 +160,9 @@ export function coteLePlusLong(pts: readonly P2[]): number {
  * Géométrie d'une toiture (convention de l'Atelier, fiche DA-07) : `h(p) = tan(pente) × d(p)`, `d` distance au côté
  * d'égout vers l'intérieur. Toiture plate : un pan, hauteur nulle. `null` si la pente ou le contour ne s'y prêtent pas.
  */
-export function geometrieToiture(contour: readonly P2[], type: TypeToiture, pente: number | null, egout: number): GeometrieToiture | null {
-  if (contour.length < 3 || egout < 0 || egout >= contour.length) return null;
+export function geometrieToiture(contour: readonly P2[], type: TypeToiture, pente: number | null, egout: number, debord = 0): GeometrieToiture | null {
+  if (contour.length < 3 || !Number.isInteger(egout) || egout < 0 || egout >= contour.length || !debordValide(debord)) return null;
+  if (debord > 0 || type === "quatre-pans") return rectangleGeometrique(contour, type, pente, egout, debord);
   if (type === "plate") return { pans: [[...contour]], hauteur: () => 0, faitage: null, contour: [...contour], hauteurMax: 0 };
   if (pente === null || !(pente > 0) || pente >= 89) return null;
   const e0 = contour[egout]!;
@@ -142,7 +171,7 @@ export function geometrieToiture(contour: readonly P2[], type: TypeToiture, pent
   if (L < EPS) return null;
   const u = { x: (e1.x - e0.x) / L, y: (e1.y - e0.y) / L };
   let n = { x: -u.y, y: u.x };
-  if (aireSignee(contour) < 0) n = { x: -n.x, y: -n.y };
+  if (aireLocale(contour) < 0) n = { x: -n.x, y: -n.y };
   const d = (p: P2) => (p.x - e0.x) * n.x + (p.y - e0.y) * n.y;
   const dmax = Math.max(...contour.map(d));
   if (!(dmax > 1e-6)) return null;
@@ -172,23 +201,57 @@ export function geometrieToiture(contour: readonly P2[], type: TypeToiture, pent
   return { pans, hauteur: (p) => tg * (c - Math.abs(d(p) - c)), faitage, contour: sub, hauteurMax: tg * c };
 }
 
+/** Assise locale orientée depuis le côté d'égout ; ne confond pas emprise des murs et couverture. */
+function rectangleGeometrique(c: readonly P2[], type: TypeToiture, pente: number | null, egout: number, d: number): GeometrieToiture | null {
+  if (c.length !== 4 || (type !== "plate" && (pente === null || !(pente > 0 && pente < 89)))) return null;
+  const a = c[egout]!, b = c[(egout + 1) % 4]!, e = c[(egout + 3) % 4]!, f = c[(egout + 2) % 4]!;
+  const L = Math.hypot(b.x-a.x,b.y-a.y), W = Math.hypot(e.x-a.x,e.y-a.y);
+  if (!(L > 1e-6 && W > 1e-6)) return null;
+  const u = {x:(b.x-a.x)/L,y:(b.y-a.y)/L}, v = {x:(e.x-a.x)/W,y:(e.y-a.y)/W};
+  if (Math.abs(u.x*v.x+u.y*v.y)>1e-7 || Math.hypot((f.x-b.x)-(e.x-a.x),(f.y-b.y)-(e.y-a.y))>Math.max(L,W)*1e-7) return null;
+  const m = (x:number,y:number):P2 => ({x:a.x+x*u.x+y*v.x,y:a.y+x*u.y+y*v.y});
+  const contour = [m(-d,-d),m(L+d,-d),m(L+d,W+d),m(-d,W+d)];
+  if (type === "plate") return {pans:[contour],hauteur:()=>0,faitage:null,contour,hauteurMax:0,hauteurEgout:0};
+  const t = Math.tan(pente! * Math.PI / 180);
+  const k = type === "monopente" ? "1" : type === "deux-pans" ? "2" : "4";
+  const r = calculToitureRectangulaire(L,W,k,t,d);
+  const hauteur = (p:P2):number => {
+    const x=(p.x-a.x)*u.x+(p.y-a.y)*u.y, y=(p.x-a.x)*v.x+(p.y-a.y)*v.y;
+    return r.hauteur(x,y);
+  };
+  const faitage: readonly [P2,P2] | null = r.faitiere
+    ? [m(r.faitiere[0][0],r.faitiere[0][1]),m(r.faitiere[1][0],r.faitiere[1][1])] : null;
+  return {pans:r.pans.map(p=>p.map(([x,y])=>m(x,y))),hauteur,faitage,contour,hauteurMax:r.faitage,hauteurEgout:r.egout};
+}
+
 /** Surface rampante (m²) : aire en plan de chaque pan divisée par le cosinus de la pente ; plate : aire en plan. */
-export function surfaceRampante(t: Pick<Toiture, "contour" | "type" | "pente" | "egout">): number | null {
-  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout);
+export function surfaceRampante(t: Pick<Toiture, "contour" | "type" | "pente" | "egout" | "debord" | "lucarnes">): number | null {
+  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
   if (!g) return null;
   const cos = t.type === "plate" || t.pente === null ? 1 : Math.cos((t.pente * Math.PI) / 180);
-  const s = g.pans.reduce((a, p) => a + Math.abs(aireSignee(p)), 0) / cos;
+  const trous = (t.lucarnes ?? []).reduce((a, l) => a + l.largeur * l.profondeur, 0);
+  const s = (g.pans.reduce((a, p) => a + Math.abs(aireLocale(p)), 0) - trous) / cos;
   return Math.round(s * 1e9) / 1e9;
 }
 
 /** Altitude du faîtage (dessus, au point le plus haut) : base + épaisseur + hauteur la plus grande. */
-export function altitudeFaitage(t: Pick<Toiture, "contour" | "type" | "pente" | "egout" | "epaisseur">): number | null {
-  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout);
+export function altitudeFaitage(t: Pick<Toiture, "contour" | "type" | "pente" | "egout" | "epaisseur" | "debord">): number | null {
+  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
   if (!g) return null;
   return (t.contour[0]?.z ?? 0) + t.epaisseur + g.hauteurMax;
 }
 
+/** Altitude du dessous au bord d'égout ; le faîtage est affiché au dessus (convention historique). */
+export function altitudeEgout(t: Pick<Toiture, "contour" | "type" | "pente" | "egout" | "debord">): number | null {
+  const g = geometrieToiture(t.contour, t.type, t.pente, t.egout, t.debord);
+  return g ? (t.contour[0]?.z ?? 0) + (g.hauteurEgout ?? 0) : null;
+}
+
+const debordValide = (d: number): boolean => Number.isFinite(d) && d >= 0 && d <= 5;
+
 function validerParametres(p: ParametresToiture): ErreurToiture | null {
+  if (p.debord !== undefined && !debordValide(p.debord)) return "debord";
+  if (!TYPES_TOITURE.includes(p.type)) return "construction";
   if (!Number.isFinite(p.epaisseur) || p.epaisseur <= 0) return "epaisseur";
   if (!Number.isFinite(p.decalage)) return "decalage";
   if (p.type !== "plate" && (p.pente === null || !Number.isFinite(p.pente) || p.pente <= 0 || p.pente >= 89)) return "pente";
@@ -267,34 +330,199 @@ function construire(m: Modele, g: GeometrieToiture, z0: number, ep: number): { m
   }
 }
 
+function pentePan(g: GeometrieToiture, pan: readonly P2[]): P2 | null {
+  // Déduit le gradient du plan exact (différences en coordonnées locales, pas de dérivée à cheval sur l'arêtier).
+  const a=pan[0]!, b=pan[1]!;
+  for (const c of pan.slice(2)) {
+    const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-a.x,vy=c.y-a.y,d=ux*vy-uy*vx;
+    if (Math.abs(d)<EPS) continue;
+    const u=g.hauteur(b)-g.hauteur(a),v=g.hauteur(c)-g.hauteur(a);
+    const x=(u*vy-uy*v)/d,y=(ux*v-u*vx)/d,n=Math.hypot(x,y);
+    if (n>EPS) return {x:x/n,y:y/n};
+  }
+  return null;
+}
+
+const finie = (n: unknown): n is number => typeof n==="number" && Number.isFinite(n);
+function estSaisieLucarne(v: unknown): v is SaisieLucarne {
+  if (typeof v!=="object" || v===null) return false;
+  const l=v as Partial<SaisieLucarne>;
+  return TYPES_LUCARNE.includes(l.type!) && Number.isInteger(l.pan) && l.pan!>=0 && l.pan!<4 &&
+    finie(l.centre?.x) && finie(l.centre.y) && [l.largeur,l.profondeur,l.hauteur].every(n=>finie(n) && n>=0.1 && n<=20);
+}
+
+interface FormeLucarne {
+  readonly plan: readonly P2[];
+  readonly ouverture: Vec3[];
+  /** Capot et joues, ouvert au pied ; aucune face ajoutée dans la baie du pan principal. */
+  readonly faces: Vec3[][];
+}
+
+function formeLucarne(g: GeometrieToiture, l: SaisieLucarne, z: number): FormeLucarne | null {
+  const pan=g.pans[l.pan];
+  if (!pan) return null;
+  const dir=pentePan(g,pan);
+  if (!dir) return null;
+  const u={x:dir.y,y:-dir.x};
+  const p=(x:number,y:number):P2=>({x:l.centre.x+x*u.x+y*dir.x,y:l.centre.y+x*u.y+y*dir.y});
+  const a=l.largeur/2,b=l.profondeur/2;
+  const plan=[p(-a,-b),p(a,-b),p(a,b),p(-a,b)];
+  // Pan convexe : tests des quatre coins et marge stricte vis-à-vis des rives/faîtage/arêtiers.
+  if (plan.some(q=>!strictementDansPan(q,pan))) return null;
+  const ouverture=plan.map(q=>({...q,z:z+g.hauteur(q)}));
+  const front=ouverture[0]!.z+l.hauteur, baseArriere=ouverture[2]!.z;
+  if (l.type==="chien-assis" && front <= baseArriere+.1) return null;
+  // Le chien-assis est monopente contraire au pan. Rampante : monopente montant, plus doux que le pan.
+  const rear=l.type==="chien-assis" ? (front+baseArriere)/2 : l.type==="rampante" ? front+(baseArriere-ouverture[0]!.z)/2 : baseArriere+l.hauteur;
+  if (rear <= baseArriere+.025) return null;
+  const haut=plan.map((q,i)=>({...q,z:i<2?front:rear}));
+  const faces:Vec3[][]=[];
+  for (const i of l.type==="jacobine"?[1,3]:[0,1,2,3]) {
+    const j=(i+1)%4;
+    faces.push([ouverture[i]!,ouverture[j]!,haut[j]!,haut[i]!]);
+  }
+  if (l.type==="jacobine") {
+    const hausse = Math.min(l.hauteur/2,l.largeur/2);
+    const f={...p(0,-b),z:front+hausse}, r={...p(0,b),z:rear+hausse};
+    faces.push([haut[0]!,f,r,haut[3]!],[f,haut[1]!,haut[2]!,r],
+      [ouverture[0]!,ouverture[1]!,haut[1]!,f,haut[0]!],[ouverture[2]!,ouverture[3]!,haut[3]!,r,haut[2]!]);
+  } else faces.push(haut);
+  return {plan,ouverture,faces};
+}
+
+function strictementDansPan(p:P2, contour:readonly P2[]):boolean {
+  const signe=Math.sign(aireLocale(contour));
+  return contour.every((a,i)=>{
+    const b=contour[(i+1)%contour.length]!, dx=b.x-a.x,dy=b.y-a.y;
+    return signe*(dx*(p.y-a.y)-dy*(p.x-a.x))>.001*Math.hypot(dx,dy);
+  });
+}
+
+function seChevauchent(a: readonly P2[], b: readonly P2[]): boolean {
+  // Théorème de l'axe séparateur : polygones convexes et bord commun refusé.
+  for (const poly of [a,b]) for (let i=0;i<poly.length;i++) {
+    const p=poly[i]!,q=poly[(i+1)%poly.length]!,x=p.y-q.y,y=q.x-p.x;
+    const aa=a.map(r=>(r.x-p.x)*x+(r.y-p.y)*y), bb=b.map(r=>(r.x-p.x)*x+(r.y-p.y)*y);
+    const eps=.001*Math.hypot(x,y);
+    if (Math.max(...aa)+eps<Math.min(...bb) || Math.max(...bb)+eps<Math.min(...aa)) return false;
+  }
+  return true;
+}
+
+type FormesLucarnes = {readonly ok:true;readonly formes: readonly FormeLucarne[]} | {readonly ok:false;readonly erreur:"lucarne"|"pan"};
+function formesLucarnes(g:GeometrieToiture,saisies:readonly SaisieLucarne[],z:number):FormesLucarnes {
+  if (saisies.length>24) return {ok:false,erreur:"lucarne"};
+  const formes:FormeLucarne[]=[];
+  for (const l of saisies) {
+    if (!estSaisieLucarne(l)) return {ok:false,erreur:"lucarne"};
+    const forme=formeLucarne(g,l,z);
+    if (!forme) return {ok:false,erreur:"pan"};
+    if (formes.some(f=>seChevauchent(f.plan,forme.plan))) return {ok:false,erreur:"lucarne"};
+    formes.push(forme);
+  }
+  return {ok:true,formes};
+}
+
+/** Construction explicite : boucle sur dessus/dessous, jouées réelles. Les arêtes entre pans ne sont pas fermées. */
+function construirePerce(m:Modele,g:GeometrieToiture,z0:number,ep:number,l:readonly SaisieLucarne[],formes:readonly FormeLucarne[]) {
+  const haut=(p:P2):Vec3=>({...p,z:z0+g.hauteur(p)+ep});
+  const bas=(p:P2):Vec3=>({...p,z:z0+g.hauteur(p)});
+  const faces:Vec3[][][]=[];
+  const bord=new Map<string,readonly [P2,P2]>();
+  const parPoint=(p:P2)=>[p.x,p.y].map(x=>Math.round(x*1e7)).join("/");
+  const parArete=(a:P2,b:P2)=>[parPoint(a),parPoint(b)].sort().join(":");
+  const joues=(boucle:readonly P2[])=>boucle.forEach((a,i)=>{
+    const b=boucle[(i+1)%boucle.length]!;
+    faces.push([[bas(a),bas(b),haut(b),haut(a)]]);
+  });
+  const trier=(p:readonly P2[],sens:number)=>Math.sign(aireLocale(p))===sens?p:[...p].reverse();
+  g.pans.forEach((p,i)=>{
+    const pan=trier(p,1);
+    const trous=formes.filter((_,k)=>l[k]?.pan===i).map(f=>trier(f.plan,-1));
+    faces.push([pan.map(haut), ...trous.map(t=>t.map(haut))],
+      [[...pan].reverse().map(bas), ...trous.map(t=>[...t].reverse().map(bas))]);
+    trous.forEach(joues);
+    pan.forEach((a,j)=>{
+      const b=pan[(j+1)%pan.length]!, k=parArete(a,b);
+      if (bord.has(k)) bord.delete(k); else bord.set(k,[a,b]);
+    });
+  });
+  for (const [a,b] of bord.values()) faces.push([[bas(a),bas(b),haut(b),haut(a)]]);
+  const r=creerGroupeDepuisFaces(m,faces,{nom:"Toiture"});
+  const v=volume(r.modele,r.occurrence), attendu=(Math.abs(aireLocale(g.contour))-formes.reduce((n,f)=>n+Math.abs(aireLocale(f.plan)),0))*ep;
+  return estSolide(r.modele,r.occurrence) && v!==null && Math.abs(v-attendu)<=1e-6*Math.max(1,attendu)?r:null;
+}
+
+type ProjetToiture = { readonly ok:true;readonly contour:Vec3[];readonly egout:number;readonly altitude:number;readonly g:GeometrieToiture } | {readonly ok:false;readonly erreur:ErreurToiture};
+function preparerToiture(contour:readonly Vec3[],p:ParametresToiture,niveau:Niveau|null,egout?:number):ProjetToiture {
+  const e=validerParametres(p);
+  if (e) return {ok:false,erreur:e};
+  const c=nettoyerContour(contour);
+  if (!c) return {ok:false,erreur:"contour"};
+  if (p.type!=="plate" && !estConvexe(c)) return {ok:false,erreur:"convexe"};
+  const k=egout??coteLePlusLong(c);
+  if (!Number.isInteger(k)||k<0||k>=c.length) return {ok:false,erreur:"egout"};
+  const altitude=(niveau?niveau.altitude:(c[0]?.z??0))+p.decalage;
+  if (!Number.isFinite(altitude)) return {ok:false,erreur:"decalage"};
+  const cz=c.map(q=>({...q,z:altitude}));
+  const g=geometrieToiture(cz,p.type,p.type==="plate"?null:p.pente,k,p.debord);
+  if (!g) return {ok:false,erreur:(p.debord??0)>0||p.type==="quatre-pans"?"rectangle":"pente"};
+  return {ok:true,contour:cz,egout:k,altitude,g};
+}
+
+export function apercuToiture(contour:readonly Vec3[],p:ParametresToiture,niveau:Niveau|null,egout?:number):
+  {readonly ok:true;readonly faces:Vec3[][];readonly altitudeEgout:number;readonly altitudeFaitage:number}|{readonly ok:false;readonly erreur:ErreurToiture} {
+  const r=preparerToiture(contour,p,niveau,egout);
+  if (!r.ok) return r;
+  const {g,altitude}=r;
+  return {ok:true,faces:g.pans.map(pan=>pan.map(q=>({...q,z:altitude+p.epaisseur+g.hauteur(q)}))),
+    altitudeEgout:altitude+(g.hauteurEgout??0),altitudeFaitage:altitude+p.epaisseur+g.hauteurMax};
+}
+
 /**
  * Pose une toiture (un pas d'historique à l'appelant). `egout` : rang du côté d'égout dans le contour (par défaut le côté le
  * plus long). Le contour est ramené à l'altitude de base ; la toiture est rattachée au niveau donné (s'il y en a un).
  */
 export function poserToiture(m: Modele, contour: readonly Vec3[], p: ParametresToiture, niveau: Niveau | null, egout?: number): ResultatToiture {
-  const e = validerParametres(p);
-  if (e) return { ok: false, erreur: e };
-  const c = nettoyerContour(contour);
-  if (!c) return { ok: false, erreur: "contour" };
-  if (p.type !== "plate" && !estConvexe(c)) return { ok: false, erreur: "convexe" };
-  const k = egout ?? coteLePlusLong(c);
-  if (!Number.isInteger(k) || k < 0 || k >= c.length) return { ok: false, erreur: "egout" };
-  const z0 = (niveau ? niveau.altitude : (c[0]?.z ?? 0)) + p.decalage;
-  const cz = c.map((q) => ({ x: q.x, y: q.y, z: z0 }));
-  const pente = p.type === "plate" ? null : p.pente;
-  const g = geometrieToiture(cz, p.type, pente, k);
-  if (!g) return { ok: false, erreur: "pente" };
-  const b = construire(m, g, z0, p.epaisseur);
-  if (!b) return { ok: false, erreur: "construction" };
-  let modele = b.modele;
-  if (niveau) modele = rattacherOccurrencesNiveau(modele, [b.occurrence], niveau.id).modele;
-  const signature = signatureGroupe(modele, b.occurrence) ?? "";
-  let id = "";
-  modele = modifierAnnotations(modele, (a, nouvelId) => {
-    id = nouvelId("t");
-    a.toitures[id] = { id, contour: cz, type: p.type, pente, epaisseur: p.epaisseur, decalage: p.decalage, egout: k, occurrence: b.occurrence, signature };
+  const r=poserToitureAvec(m,contour,p,niveau,egout,[]);
+  return appliquerLiaisonsMurs(r,p.murs??[]);
+}
+
+function poserToitureAvec(m:Modele,contour:readonly Vec3[],p:ParametresToiture,niveau:Niveau|null,egout:number|undefined,saisies:readonly SaisieLucarne[]):ResultatToiture {
+  const r=preparerToiture(contour,p,niveau,egout);
+  if (!r.ok) return r;
+  const {g,altitude}=r;
+  const f=formesLucarnes(g,saisies,altitude+p.epaisseur);
+  if (!f.ok) return f;
+  let b;
+  try {
+    b=(p.debord??0)>0 || p.type==="quatre-pans" || saisies.length
+      ? construirePerce(m,g,altitude,p.epaisseur,saisies,f.formes)
+      : construire(m,g,altitude,p.epaisseur);
+  } catch {
+    return {ok:false,erreur:"construction"};
+  }
+  if (!b) return {ok:false,erreur:"construction"};
+  let modele=b.modele;
+  const lucarnes:LucarneToiture[]=[];
+  for (let i=0;i<f.formes.length;i++) {
+    const forme=f.formes[i]!, l=saisies[i]!;
+    const piece=creerGroupeDepuisFaces(modele,forme.faces.map(p=>[p]),{nom:"Lucarne"});
+    modele=piece.modele;
+    lucarnes.push({type:l.type,pan:l.pan,centre:{...l.centre},largeur:l.largeur,profondeur:l.profondeur,hauteur:l.hauteur,
+      occurrence:piece.occurrence,signature:signatureGroupe(modele,piece.occurrence)??""});
+  }
+  if (niveau) modele=rattacherOccurrencesNiveau(modele,[b.occurrence,...lucarnes.map(l=>l.occurrence)],niveau.id).modele;
+  const signature=signatureGroupe(modele,b.occurrence)??"";
+  let id="";
+  modele=modifierAnnotations(modele,(a,nouvelId)=>{
+    id=nouvelId("t");
+    a.toitures[id]={id,contour:r.contour,type:p.type,pente:p.type==="plate"?null:p.pente,
+      epaisseur:p.epaisseur,decalage:p.decalage,egout:r.egout,occurrence:b.occurrence,signature,
+      ...((p.debord??0)>0?{debord:p.debord!}:{}),...(lucarnes.length?{lucarnes}:{}),
+    };
   }).modele;
-  return { ok: true, modele, id };
+  return {ok:true,modele,id};
 }
 
 /** La géométrie de la toiture est encore celle qui a été posée (sinon, modifiée à la main : jamais reconstruite). */
@@ -308,36 +536,134 @@ export function toitureIntacte(m: Modele, t: Pick<Toiture, "occurrence" | "signa
  * main n'est jamais reconstruite.
  */
 export function modifierToiture(m: Modele, id: Id, changement: Partial<ParametresToiture> & { readonly egout?: number }): ResultatToiture {
-  const t = m.annotations?.toitures?.[id];
-  if (!t) return { ok: false, erreur: "absente" };
-  if (!toitureIntacte(m, t)) return { ok: false, erreur: "construction" };
-  const p: ParametresToiture = {
-    type: changement.type ?? t.type,
-    pente: changement.pente === undefined ? t.pente : changement.pente,
-    epaisseur: changement.epaisseur ?? t.epaisseur,
-    decalage: changement.decalage ?? t.decalage,
+  const t=m.annotations?.toitures?.[id];
+  if (!t) return {ok:false,erreur:"absente"};
+  return remplacerToiture(m,t,changement,t.lucarnes??[]);
+}
+
+function remplacerToiture(m:Modele,t:Toiture,changement:Partial<ParametresToiture>&{readonly egout?:number},saisies:readonly SaisieLucarne[]):ResultatToiture {
+  const id=t.id;
+  if (!toitureEditable(m,t)) return {ok:false,erreur:"construction"};
+  const p:ParametresToiture={
+    type:changement.type??t.type,pente:changement.pente===undefined?t.pente:changement.pente,
+    epaisseur:changement.epaisseur??t.epaisseur,decalage:changement.decalage??t.decalage,debord:changement.debord??t.debord??0,
   };
-  const idNiveau = m.racine.occurrences[t.occurrence]?.niveau ?? null;
-  const niveau = idNiveau ? (m.annotations?.niveaux?.[idNiveau] ?? null) : null;
-  const base = niveau ? niveau.altitude : (t.contour[0]?.z ?? 0) - t.decalage;
-  const contour = t.contour.map((q) => ({ x: q.x, y: q.y, z: base }));
-  const ancienne = m.racine.occurrences[t.occurrence];
-  const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
-  const sans = effacerEntites(m, [t.occurrence]).modele;
-  const r = poserToiture(sans, contour, p, niveau, changement.egout ?? t.egout);
+  const ancienne=m.racine.occurrences[t.occurrence];
+  const idNiveau=ancienne?.niveau;
+  const niveau=idNiveau?(m.annotations?.niveaux?.[idNiveau]??null):null;
+  const base=niveau?niveau.altitude:(t.contour[0]?.z??0)-t.decalage;
+  const contour=t.contour.map(q=>({...q,z:base}));
+  const ancienneDef=ancienne?m.definitions[ancienne.definition]:undefined;
+  const sans=effacerEntites(m,[t.occurrence,...(t.lucarnes??[]).map(l=>l.occurrence)]).modele;
+  const r=poserToitureAvec(sans,contour,p,niveau,changement.egout??t.egout,saisies);
   if (!r.ok) return r;
-  // Même identifiant ; nom, matière, balise et données du groupe sont repris.
-  const nouvelle = r.modele.annotations!.toitures![r.id]!;
-  const repris = reprendreAttributs(r.modele, nouvelle.occurrence, ancienne, ancienneDef);
-  const signature = signatureGroupe(repris, nouvelle.occurrence) ?? "";
-  return {
-    ok: true,
-    id,
-    modele: modifierAnnotations(repris, (a) => {
-      delete a.toitures[r.id];
-      a.toitures[id] = { ...nouvelle, id, signature };
-    }).modele,
+  const nouvelle=r.modele.annotations!.toitures![r.id]!;
+  let repris=reprendreAttributs(r.modele,nouvelle.occurrence,ancienne,ancienneDef);
+  const lucarnes=nouvelle.lucarnes?.map((l,i)=>{
+    const avant=m.racine.occurrences[t.lucarnes?.[i]?.occurrence??""];
+    if (avant) repris=reprendreAttributs(repris,l.occurrence,avant,m.definitions[avant.definition]);
+    return {...l,signature:signatureGroupe(repris,l.occurrence)??""};
+  });
+  const signature=signatureGroupe(repris,nouvelle.occurrence)??"";
+  const remplace=modifierAnnotations(repris,a=>{
+    delete a.toitures[r.id];
+    a.toitures[id]={...nouvelle,id,signature,...(lucarnes?{lucarnes}:{})};
+  }).modele;
+  return appliquerLiaisonsMurs({ok:true,id,modele:remplace},[...new Set([...mursLiesToiture(m,id),...(changement.murs??[])])]);
+}
+
+/** Le sommet d'un mur lié ne peut pas être reconstruit à l'intérieur d'un pan absent. */
+function ouverturesSurMurs(m:Modele,ids:readonly Id[],trous:readonly (readonly P2[])[]):boolean {
+  if (!ids.length || !trous.length) return false;
+  const murs=mursDuModele(m);
+  const recouvre=(a:P2,b:P2,c:P2,d:P2)=>{
+    const sens=(p:P2,q:P2,r:P2)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+    if (Math.max(a.x,b.x)+EPS<Math.min(c.x,d.x)||Math.max(c.x,d.x)+EPS<Math.min(a.x,b.x)||
+        Math.max(a.y,b.y)+EPS<Math.min(c.y,d.y)||Math.max(c.y,d.y)+EPS<Math.min(a.y,b.y)) return false;
+    const u=sens(a,b,c),v=sens(a,b,d),w=sens(c,d,a),x=sens(c,d,b);
+    return !(u>EPS&&v>EPS||u< -EPS&&v< -EPS||w>EPS&&x>EPS||w< -EPS&&x< -EPS);
   };
+  return murs.filter(w=>ids.includes(w.id)).some(w=>{
+    const emp=empreinteMur(w,murs);
+    if (emp.erreur) return true;
+    return trous.some(t=>
+      t.some(p=>emp.anneau ? emp.boucles.filter(c=>interieur(p,c)).length%2===1 : emp.boucles.some(c=>interieur(p,c))) ||
+      emp.boucles.some(c=>c.some((p,i)=>interieur(p,t)||t.some((q,j)=>recouvre(p,c[(i+1)%c.length]!,q,t[(j+1)%t.length]!)))));
+  });
+}
+
+/** Appliqué comme dernier stade d'une opération immuable : un mur refusé ne publie pas le toit non plus. */
+function appliquerLiaisonsMurs(r:ResultatToiture,ids:readonly Id[]):ResultatToiture {
+  if (!r.ok || !ids.length) return r;
+  const t=r.modele.annotations!.toitures![r.id]!;
+  const g=geometrieToiture(t.contour,t.type,t.pente,t.egout,t.debord);
+  if (!g) return {ok:false,erreur:"construction"};
+  const ouvertures=g.pans.flatMap((_,i)=>ouverturesDuPan(t,i));
+  if (ouverturesSurMurs(r.modele,ids,ouvertures)) return {ok:false,erreur:"mur-sous-toiture"};
+  const base=t.contour[0]!.z;
+  const pans=g.pans.map(p=>p.map(q=>({...q,z:base+g.hauteur(q)})));
+  const niveau=r.modele.racine.occurrences[t.occurrence]?.niveau??null;
+  const a=ajusterMursSousToiture(r.modele,r.id,ids,{pans,niveau});
+  return a.ok?{...r,modele:a.modele}:a;
+}
+
+function toitureEditable(m:Modele,t:Toiture):boolean {
+  const libre=(id:Id)=>{
+    const o=m.racine.occurrences[id];
+    return o && !o.verrouille && !(o.balise && m.annotations?.balises?.[o.balise]?.verrouillee);
+  };
+  return !!libre(t.occurrence) && toitureIntacte(m,t) &&
+    (t.lucarnes??[]).every(l=>libre(l.occurrence) && signatureGroupe(m,l.occurrence)===l.signature);
+}
+
+/** Présentation d'une lucarne sans mutation du modèle, même validation que l'implantation. */
+export function apercuLucarne(m:Modele,idToiture:Id,l:SaisieLucarne):
+  {readonly ok:true;readonly ouverture:Vec3[];readonly faces:Vec3[][]}|{readonly ok:false;readonly erreur:ErreurToiture} {
+  const t=m.annotations?.toitures?.[idToiture];
+  if (!t) return {ok:false,erreur:"absente"};
+  if (!toitureEditable(m,t)) return {ok:false,erreur:"construction"};
+  const g=geometrieToiture(t.contour,t.type,t.pente,t.egout,t.debord);
+  if (!g || t.type==="plate") return {ok:false,erreur:"pan"};
+  const r=formesLucarnes(g,[...(t.lucarnes??[]),l],(t.contour[0]?.z??0)+t.epaisseur);
+  if (!r.ok) return r;
+  const p=r.formes.at(-1)!;
+  if (ouverturesSurMurs(m,mursLiesToiture(m,idToiture),[p.plan])) return {ok:false,erreur:"mur-sous-toiture"};
+  return {ok:true,ouverture:p.ouverture,faces:p.faces};
+}
+export function poserLucarne(m:Modele,idToiture:Id,l:SaisieLucarne):ResultatToiture {
+  const a=apercuLucarne(m,idToiture,l);
+  if (!a.ok) return a;
+  const t=m.annotations!.toitures![idToiture]!;
+  return remplacerToiture(m,t,{},[...(t.lucarnes??[]),l]);
+}
+
+/** Emprises des ouvertures réelles sur le pan, en coordonnées monde. */
+export function ouverturesDuPan(t:Toiture,pan:number):readonly (readonly P2[])[] {
+  const g=geometrieToiture(t.contour,t.type,t.pente,t.egout,t.debord);
+  return g?(t.lucarnes??[]).flatMap(l=>{
+    if (l.pan!==pan) return [];
+    const f=formeLucarne(g,l,(t.contour[0]?.z??0)+t.epaisseur);
+    return f?[f.plan]:[];
+  }):[];
+}
+
+/** Identifie la surface réelle du pan natif sous le clic ; jamais au milieu d'une ouverture. */
+export function panToitureAuPoint(m:Modele,p:Vec3):{readonly toiture:Id;readonly pan:number}|null {
+  let meilleur:{toiture:Id;pan:number}|null=null;
+  let distance=.05;
+  for (const t of toituresDuModele(m)) {
+    if (m.racine.occurrences[t.occurrence]?.masquee || !toitureIntacte(m,t)) continue;
+    const g=geometrieToiture(t.contour,t.type,t.pente,t.egout,t.debord);
+    if (!g) continue;
+    const dz=Math.abs(p.z-((t.contour[0]?.z??0)+t.epaisseur+g.hauteur(p)));
+    if (dz>=distance) continue;
+    const i=g.pans.findIndex((c,k)=>interieur(p,c)&&!ouverturesDuPan(t,k).some(o=>interieur(p,o)));
+    if (i>=0) {
+      meilleur={toiture:t.id,pan:i};
+      distance=dz;
+    }
+  }
+  return meilleur;
 }
 
 /** Toitures du modèle dont le groupe existe encore. */
@@ -353,7 +679,9 @@ export function toitureDeOccurrence(m: Modele, occurrence: Id): Toiture | null {
 /** Supprime l'annotation d'une toiture (sa géométrie reste, comme un groupe ordinaire). */
 export function oublierToiture(m: Modele, id: Id): Modele {
   if (!m.annotations?.toitures?.[id]) return m;
-  return modifierAnnotations(m, (a) => {
+  const r=detacherMursSousToiture(m,id);
+  if (!r.ok) return m;
+  return modifierAnnotations(r.modele, (a) => {
     delete a.toitures[id];
   }).modele;
 }
@@ -367,7 +695,7 @@ export function estToiture(id: Id, v: unknown): v is Toiture {
   const contour = d["contour"];
   const type = d["type"];
   const pente = d["pente"];
-  return (
+  if (!(
     d["id"] === id &&
     Array.isArray(contour) &&
     contour.length >= 3 &&
@@ -382,6 +710,16 @@ export function estToiture(id: Id, v: unknown): v is Toiture {
     (d["egout"] as number) >= 0 &&
     (d["egout"] as number) < contour.length &&
     typeof d["occurrence"] === "string" &&
-    typeof d["signature"] === "string"
-  );
+    typeof d["signature"] === "string" &&
+    (d["debord"]===undefined || (fini(d["debord"]) && debordValide(d["debord"]))) &&
+    (d["lucarnes"]===undefined || (Array.isArray(d["lucarnes"]) && d["lucarnes"].length<=24 &&
+      new Set(d["lucarnes"].map((l:LucarneToiture)=>l?.occurrence)).size===d["lucarnes"].length &&
+      d["lucarnes"].every(l=>estSaisieLucarne(l) && typeof (l as LucarneToiture).occurrence==="string" &&
+        (l as LucarneToiture).occurrence!==d["occurrence"] && typeof (l as LucarneToiture).signature==="string")))
+  )) return false;
+  const t=v as Toiture;
+  if (!(t.debord || t.type==="quatre-pans" || t.lucarnes?.length)) return true;
+  if (t.type==="plate" && t.lucarnes?.length) return false;
+  const g=geometrieToiture(t.contour,t.type,t.pente,t.egout,t.debord);
+  return !!g && formesLucarnes(g,t.lucarnes??[],t.contour[0]!.z+t.epaisseur).ok;
 }

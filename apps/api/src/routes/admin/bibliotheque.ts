@@ -21,6 +21,7 @@ import express, { Router } from "express";
 import { BORNES_ARCHIVE, estNomArchive, lireOctetsArchive } from "../../lib/sandbox-fichiers.js";
 import { importerFichierBibliotheque, jugerFichierBibliotheque, lireFichierArchive, listerFichiersBibliotheque } from "../../lib/sandbox-bibliotheque.js";
 import { clientIp } from "../../lib/audit.js";
+import { traiterFichierBois } from "../../lib/sandbox-catalogue-bois.js";
 
 export const adminBibliothequeRouter = Router();
 const corps = express.json({ limit: BORNES_ARCHIVE.corps });
@@ -52,4 +53,18 @@ adminBibliothequeRouter.get("/addons/bibliotheque/fichiers/:id", async (req, res
   const f = await lireFichierArchive(String(req.params["id"]));
   if (!f) return void res.status(404).json({ error: "not_found" });
   res.json(f);
+});
+
+adminBibliothequeRouter.post("/addons/bibliotheque/bois/:genre", corps, async (req, res) => {
+  const { genre } = req.params;
+  const { essai } = req.query as Record<string, unknown>;
+  const b = req.body as Record<string, unknown> | null;
+  if ((genre !== "catalogue" && genre !== "variantes") || (essai !== undefined && essai !== "1")
+    || !b || typeof b !== "object" || Object.keys(b).some(k => !["nom", "contenu"].includes(k)) || !estNomArchive(b.nom)) {
+    return void res.status(400).json({ error:"invalid_input" });
+  }
+  const octets = lireOctetsArchive(b.contenu);
+  if (!octets.ok) return void res.status(octets.statut).json({ error:octets.statut === 413 ? "too_large" : "invalid_input", detail:octets.detail });
+  const r = await traiterFichierBois({ kind:genre, octets:octets.octets, nom:b.nom, compte:req.user!.id, ip:clientIp(req), apercu:essai === "1" });
+  return void res.status(r.ok ? (essai === "1" ? 200 : 201) : (r.motif === "versions" ? 409 : 400)).json(r);
 });

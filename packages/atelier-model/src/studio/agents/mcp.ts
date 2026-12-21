@@ -48,6 +48,15 @@ export const STUDIO_OUTILS_MCP: readonly StudioOutilMcp[] = Object.freeze([
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: "studio_emprises", title: "Emprises des objets", permission: "lire-variante", confirmation: false,
+    description: "Emprise en mètres de chaque objet d’une révision enregistrée (tête par défaut) : plan (x, y) et cotes z quand l’objet en porte. Lecture seule ; une famille sans calcul livré répond « non_evalue » avec son motif.",
+    inputSchema: {
+      type: "object", additionalProperties: false, required: ["studyId", "variantId"],
+      properties: { studyId: ident, variantId: ident, revisionId: ident, objets: { type: "array", minItems: 1, maxItems: 200, items: ident } },
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: "studio_outils", title: "Outils du registre", permission: "lire-registre", confirmation: false,
     description: "Commandes du registre Studio (mêmes identifiants et schémas de paramètres que l’interface humaine).",
     inputSchema: { type: "object", additionalProperties: false, properties: {}, required: [] },
@@ -101,6 +110,11 @@ export function studioArgumentsMcpValides(outil: StudioOutilMcp, args: unknown):
     if (typeof v !== "string" || v.length < 1 || v.length > 128 || !new RegExp(p.pattern ?? ".").test(v)) return `${k} : identifiant attendu`;
   }
   if ("commands" in s.properties && !Array.isArray(a["commands"])) return "commands : liste attendue";
+  if ("objets" in s.properties && "objets" in a) {
+    const o = a["objets"];
+    const motif = ident.pattern;
+    if (!Array.isArray(o) || o.length < 1 || o.length > 200 || !o.every((x) => typeof x === "string" && x.length >= 1 && x.length <= 128 && new RegExp(motif).test(x))) return "objets : liste de 1 à 200 identifiants attendue";
+  }
   return null;
 }
 
@@ -131,7 +145,7 @@ export async function studioTraiterMessageMcp(message: unknown, g: StudioGestion
       const version = (STUDIO_MCP_VERSIONS_PROTOCOLE as readonly unknown[]).includes(demandee) ? demandee : STUDIO_MCP_VERSIONS_PROTOCOLE[0];
       return reponse(id, {
         protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: STUDIO_MCP_SERVEUR,
-        instructions: "Studio : lisez avec studio_lire_variante, proposez avec studio_proposer_commandes. Aucune proposition n’est écrite avant la confirmation de la personne dans Studio.",
+        instructions: "Studio : lisez avec studio_lire_variante, situez les objets avec studio_emprises, proposez avec studio_proposer_commandes. Aucune proposition n’est écrite avant la confirmation de la personne dans Studio.",
       });
     }
     case "ping": return reponse(id, {});

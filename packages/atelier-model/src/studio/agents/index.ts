@@ -8,4 +8,5 @@ export * from "./illustration-locale.js";
 export * from "./provenance-illustration.js";
 export * from "./extensions.js";
 export * from "./mcp.js";
+export * from "./emprises.js";
 export * from "./capacites.js";

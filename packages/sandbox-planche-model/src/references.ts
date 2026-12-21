@@ -266,12 +266,48 @@ export function sommetsDuDessin(m: Modele): [number, number, number][] {
 const coordonneesSource = Symbol("coordonnées source de la référence");
 type PositionsReference = Float32Array & { readonly [coordonneesSource]?: Float64Array };
 
+/** Le clonage structuré d'un tableau typé ne conserve pas ses propriétés Symbol.
+ * Un message sans indication de précision n'est jamais supposé exact. */
+export type PrecisionReference =
+  | { readonly precision: "exacte"; readonly source: null }
+  | { readonly precision: "double"; readonly source: Float64Array };
+
+export function precisionReference(positions: PositionsReference): PrecisionReference {
+  const source = positions[coordonneesSource];
+  return source ? { precision: "double", source } : { precision: "exacte", source: null };
+}
+
+function sourceConcordante(positions: ArrayLike<number>, source: Float64Array): boolean {
+  return source.length === positions.length &&
+    source.every((v,i) => Number.isFinite(v) && Math.fround(v) === positions[i]);
+}
+
+function associerSource(positions: Float32Array, source: Float64Array): void {
+  Object.defineProperty(positions, coordonneesSource, { value: source });
+}
+
+/** Vérifier le message avant de rendre les coordonnées accessibles au visa. */
+export function recevoirPositionsReference(message: PrecisionReference & {
+  readonly positions: Float32Array; readonly triangles: number;
+}): PositionsReference | null {
+  const { positions, triangles, precision, source } = message;
+  if (!(positions instanceof Float32Array) || !(positions.buffer instanceof ArrayBuffer) ||
+      !Number.isSafeInteger(triangles) || triangles <= 0 || positions.length !== triangles * 9 ||
+      !positions.every(Number.isFinite)) return null;
+  if (precision === "exacte") return source === null ? positions : null;
+  if (precision !== "double" || !(source instanceof Float64Array) ||
+      !(source.buffer instanceof ArrayBuffer) || source.buffer === positions.buffer ||
+      !sourceConcordante(positions, source)) return null;
+  associerSource(positions, source);
+  return positions;
+}
+
 /** Triangles de la référence en coordonnées du projet (9 nombres par triangle), d'après ceux du fichier. */
 export function trianglesAuProjet(r: Pick<Reference, "echelle" | "placement">, positions: ArrayLike<number>): Float64Array {
   const source = positions instanceof Float32Array ? (positions as PositionsReference)[coordonneesSource] : undefined;
   const sortie = new Float64Array(positions.length - (positions.length % 3));
   // Si un appelant a modifié le tampon, ne jamais réutiliser sa source périmée.
-  const coords = source && source.every((v,i)=>Math.fround(v)===positions[i]) ? source : positions;
+  const coords = source && sourceConcordante(positions, source) ? source : positions;
   for (let i = 0; i + 2 < positions.length; i += 3) {
     const [x, y, z] = versProjet(r, coords[i]!, coords[i + 1]!, coords[i + 2]!);
     sortie[i] = x;
@@ -472,25 +508,32 @@ export function positionsReference(maillages: readonly { readonly positions: rea
       if (idx.some((i) => !Number.isInteger(i) || i < 0 || i >= s)) continue;
       // L’arrondi en Float32 peut aussi créer une aire sur une face alignée.
       if (!triangleAvecAire(m.positions,idx[0]!*3,idx[1]!*3,idx[2]!*3)) continue;
+      const debut = k;
+      let arrondi = false;
       for (const i of idx) {
         for (let d=0;d<3;d++) {
           const valeur=m.positions[i*3+d]!;
           sortie[k]=valeur;
-          // Pas de copie double si tous les sommets sont représentables.
-          if (!source && sortie[k]!==valeur) {
-            source=new Float64Array(sortie.length);
-            source.set(sortie.subarray(0,k));
-          }
-          if (source) source[k]=valeur;
+          if (sortie[k]!==valeur) arrondi=true;
           k++;
         }
       }
-      if (!triangleAvecAire(sortie,k-9)) k-=9;
+      if (!triangleAvecAire(sortie,debut)) {
+        k=debut;
+        continue;
+      }
+      // Seules les faces conservées peuvent nécessiter un second tampon.
+      if (!source && arrondi) {
+        source=new Float64Array(sortie.length);
+        source.set(sortie.subarray(0,debut));
+      }
+      if (source) {
+        let index=debut;
+        for (const i of idx) for (let d=0;d<3;d++) source[index++]=m.positions[i*3+d]!;
+      }
     }
   }
   const positions = k === sortie.length ? sortie : sortie.slice(0,k);
-  if (source && k) Object.defineProperty(positions,coordonneesSource,{
-    value: k === source.length ? source : source.slice(0,k),
-  });
+  if (source && k) associerSource(positions, k === source.length ? source : source.slice(0,k));
   return { positions, triangles: k / 9 };
 }
