@@ -15,7 +15,7 @@ import {
 import { METHODE_GDE, spatialGDE } from "../lib/geodata/decoupage-gde.js";
 import { decoupageGdeRouter } from "./geodata/decoupage-gde.js";
 import { diagrammesRouter } from "./geodata/diagrammes.js";
-import { fondDiagrammeRouter } from "./geodata/fond-diagramme.js";
+import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 type Reponse = { status: number } & Record<string, any>;
@@ -260,9 +260,10 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(zonePerimee.revisionZone, 2);
     assert.deepEqual(await appel(cheminZone, undefined, true), prive);
   }, true) },
-  { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
+  { nom: "GDE-L04b : fond du repli SVG, mêmes contrôles que les tuiles, objets de la fenêtre, refus par calque non révélés", executer: pool => contexte(pool, async (appel, { zoneId, carte, versionId }) => {
     const coucheId = carte.couches[0].coucheId as string;
-    const fond = (couches: string, revision = 1, autre = false) => appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${encodeURIComponent(couches)}`, undefined, autre);
+    const fond = (couches: string, revision = 1, autre = false, filtres?: unknown) =>
+      appel(`/fond?zone=${zoneId}&revision=${revision}&couches=${encodeURIComponent(couches)}${filtres === undefined ? "" : `&filtres=${encodeURIComponent(JSON.stringify(filtres))}`}`, undefined, autre);
     const lu = await fond(`${coucheId}:${versionId}`);
     assert.equal(lu.status, 200, JSON.stringify(lu));
     assert.deepEqual(lu.zone, { id: zoneId, revision: 1 });
@@ -271,24 +272,57 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.deepEqual(lu.calques[0].objets, [{ code: "T03", geometrie: { type: "Point", coordinates: [0, 0] } }]);
     // Fenêtre du plan : le carré entier autour de la zone (0..0,01°), plus large que la zone.
     assert.ok(lu.vue[0] < 0 && lu.vue[2] > 0.01 && lu.vue[1] < 0 && lu.vue[3] > 0.01, JSON.stringify(lu.vue));
-    // Demandes invalides, version non attendue, zone d'une autre révision ou d'un autre espace : 400 et 404.
+    // Demandes invalides ; zone d'une autre révision ou d'un autre espace : 400 et 404 (la zone n'est pas révélée).
     assert.equal((await appel(`/fond?zone=${zoneId}&revision=1`)).status, 400);
     assert.equal((await fond(`${coucheId}:${versionId},${coucheId}:${versionId}`)).status, 400);
-    assert.equal((await fond(`${coucheId}:version-inconnue`)).status, 404);
     assert.equal((await fond(`${coucheId}:${versionId}`, 2)).status, 404);
     assert.equal((await fond(`${coucheId}:${versionId}`, 1, true)).status, 404);
-    // Droit « tuiles » refusé (figé à la publication) : 403 motivé, comme les tuiles.
-    const source = randomUUID(), version = randomUUID(), couche = randomUUID();
-    await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,'L04b','L04b','L04b','L04b')`, [source]);
-    await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
-      VALUES ($1,$2,'L04b',repeat('b',64),'L04b','L04b',$3,'CRS84','preparation','qualifiee')`, [version, source, { ...DROITS_IMPORT_PERSONNEL, tuiles: "refuse" }]);
-    await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,'L04b','point',1)`, [couche, version]);
-    await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'L04b',ST_Point(0.005,0.005,4326))", [couche]);
-    await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [version]);
-    // Jeu synthétique laissé dans la base jetable, comme celui du contexte (version publiée immuable).
-    const refus = await fond(`${coucheId}:${versionId},${couche}:${version}`);
-    assert.equal(refus.status, 403);
-    assert.equal(refus.error, "usage_refuse");
-    assert.equal(refus.coucheId, couche);
+    // Filtres : un au plus par calque demandé, forme de la composition, propriété de la route des codes.
+    assert.equal((await fond(`${coucheId}:${versionId}`, 1, false, [{ coucheId: "autre", propriete: "code", operateur: "egal", valeur: "T03" }])).status, 400);
+    assert.equal((await fond(`${coucheId}:${versionId}`, 1, false, [{ coucheId, propriete: "code", operateur: "egal", valeur: "T03", plus: 1 }])).status, 400);
+    assert.equal((await fond(`${coucheId}:${versionId}`, 1, false, [{ coucheId, propriete: "secrete", operateur: "egal", valeur: "x" }])).status, 400);
+    const ecarte = await fond(`${coucheId}:${versionId}`, 1, false, [{ coucheId, propriete: "code", operateur: "egal", valeur: "autre" }]);
+    assert.deepEqual(ecarte.calques, [{ coucheId, versionId, etat: "dessine", objets: [] }]);
+
+    // P2-1 : le filtre est appliqué avant la borne. 5 001 objets dans la fenêtre : « volume » sans filtre,
+    // dessiné avec le filtre qui n'en retient qu'un.
+    const nouvelle = async (cle: string, droits: Record<string, unknown>) => {
+      const s0 = randomUUID(), v0 = randomUUID(), c0 = randomUUID();
+      await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,$2,$2,$2)`, [s0, cle]);
+      await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
+        VALUES ($1,$2,$3,repeat('b',64),$3,$3,$4,'CRS84','preparation','qualifiee')`, [v0, s0, cle, droits]);
+      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,'point',1)`, [c0, v0, cle]);
+      return { version: v0, couche: c0, publier: () => pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [v0]) };
+    };
+    const grand = await nouvelle("L04b-volume", DROITS_IMPORT_PERSONNEL);
+    await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom)
+      SELECT $1, 'G' || lpad(i::text, 5, '0'), ST_Point(0.005 + i * 1e-7, 0.005, 4326) FROM generate_series(1, ${OBJETS_MAX_FOND + 1}) AS i`, [grand.couche]);
+    await grand.publier();
+    const sansFiltre = await fond(`${grand.couche}:${grand.version}`);
+    assert.deepEqual(sansFiltre.calques, [{ coucheId: grand.couche, versionId: grand.version, etat: "volume" }]);
+    const filtre = await fond(`${grand.couche}:${grand.version}`, 1, false, [{ coucheId: grand.couche, propriete: "code", operateur: "egal", valeur: "g00042" }]);
+    assert.equal(filtre.status, 200, JSON.stringify(filtre));
+    assert.equal(filtre.calques[0].etat, "dessine");
+    assert.deepEqual(filtre.calques[0].objets.map((o: { code: string }) => o.code), ["G00042"]);
+
+    // P2-2 : un calque refusé (droit « tuiles » refusé, version non attendue, couche inconnue) est déclaré « refuse »
+    // à sa place, sans motif ni trace de son existence, et les autres calques restent servis.
+    const refusee = await nouvelle("L04b-refus", { ...DROITS_IMPORT_PERSONNEL, tuiles: "refuse" });
+    await pool.query("INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'L04b',ST_Point(0.005,0.005,4326))", [refusee.couche]);
+    await refusee.publier();
+    // Jeux synthétiques laissés dans la base jetable, comme celui du contexte (version publiée immuable).
+    const inconnue = randomUUID();
+    const melange = await fond(`${coucheId}:${versionId},${refusee.couche}:${refusee.version},${coucheId.slice(0, 8)}-x:${inconnue},${grand.couche}:autre-version`);
+    assert.equal(melange.status, 200, JSON.stringify(melange));
+    assert.deepEqual(melange.calques, [
+      { coucheId, versionId, etat: "dessine", objets: [{ code: "T03", geometrie: { type: "Point", coordinates: [0, 0] } }] },
+      { coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" },
+      { coucheId: `${coucheId.slice(0, 8)}-x`, versionId: inconnue, etat: "refuse" },
+      { coucheId: grand.couche, versionId: "autre-version", etat: "refuse" },
+    ]);
+    assert.equal(JSON.stringify(melange).includes("tuiles"), false);
+    // Un filtre sur un calque refusé n'est pas examiné : même réponse, quelle que soit sa propriété.
+    const filtreRefuse = await fond(`${refusee.couche}:${refusee.version}`, 1, false, [{ coucheId: refusee.couche, propriete: "secrete", operateur: "egal", valeur: "x" }]);
+    assert.deepEqual(filtreRefuse.calques, [{ coucheId: refusee.couche, versionId: refusee.version, etat: "refuse" }]);
   }) },
 ];
