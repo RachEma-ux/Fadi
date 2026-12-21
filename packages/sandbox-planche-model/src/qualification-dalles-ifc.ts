@@ -44,10 +44,16 @@ interface TrouDalleIfc {
   readonly motifs: readonly AnomalieTrouDalleIfc[];
 }
 
+/**
+ * Contrat de retour. `globalId` n'est rendu que pour une identité relue dans l'IFC. `niveauId` reprend le niveau
+ * DEMANDÉ : il n'atteste pas le rattachement, que seul `motifs` vide établit. Dès qu'un motif est présent, les
+ * métrages valent `null` (non évalués) et l'interface doit afficher le motif, jamais une valeur par défaut.
+ */
 export interface QualificationDalleIfc {
   readonly source: ReferenceDalleSource;
   readonly occurrenceId: Id;
   readonly globalId: string | null;
+  /** Niveau de la demande, repris tel quel même sur refus ; non attesté si `motifs` n'est pas vide. */
   readonly niveauId: Id | null;
   readonly fonction: null;
   readonly epaisseurM: number | null;
