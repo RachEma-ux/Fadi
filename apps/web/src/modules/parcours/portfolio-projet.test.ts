@@ -1,0 +1,53 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { ElementPortfolio, LectureVersionPortfolio } from "@parcours/domain-model";
+import { ContenuVersionPortfolio } from "./PortfolioProjet";
+import { MESSAGES_PORTFOLIO as M } from "./messages";
+
+const modele: ElementPortfolio = {
+  ref: { famille: "k4", decision: "modele-recette", sha256: "a".repeat(64) },
+  titre: "Modèle synthétique",
+  revision: 17,
+  chemin: "/projets/recette?module=documents",
+};
+const version = { version: 1, parent: null, creeLe: "2026-12-01T00:00:00.000Z" };
+const qualifiee = { qualifiee: true, sourceIndisponible: false };
+
+function rendu(lecture: LectureVersionPortfolio) {
+  return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ContenuVersionPortfolio, { lecture })));
+}
+
+describe("Portfolio du projet — familles historiques", () => {
+  it("distingue une autorité absente d’une famille vide et ne présume pas d’un refus de droits", () => {
+    const html = rendu({
+      version,
+      elements: [modele],
+      familles: { k4: { qualifiee: false, sourceIndisponible: true }, k5: qualifiee },
+    });
+    expect(html).toContain('data-portfolio-version-lue="1"');
+    expect(html).toContain(M.nonEvalue);
+    expect(html).toContain(M.motifK4);
+    expect(html).toContain(M.sourceIndisponible);
+    expect(html).toContain(M.motifHistorique);
+    expect(html).toContain(M.vide);
+    expect(html).not.toContain(M.motifExpurge);
+    expect(html).not.toContain(modele.titre);
+    expect(html).not.toContain(modele.chemin!);
+  });
+
+  it("présente la référence autorisée d’une famille partiellement expurgée, sans l’annoncer vide", () => {
+    const html = rendu({
+      version,
+      elements: [modele],
+      familles: { k4: { qualifiee: true, sourceIndisponible: true }, k5: { qualifiee: false, sourceIndisponible: false } },
+    });
+    expect(html).toContain(M.sourceIndisponible);
+    expect(html).toContain(M.motifExpurge);
+    expect(html).not.toContain(M.vide);
+    expect(html).toContain(modele.titre);
+    expect(html).toContain(`href="${modele.chemin}"`);
+    expect(html).toContain(M.voirSource);
+  });
+});

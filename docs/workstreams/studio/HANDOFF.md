@@ -36,6 +36,18 @@ PR [#829](https://github.com/RachEma-ux/Fadi/pull/829), branche `claude/project-
 - Contrôles locaux : typecheck, vitest atelier-model (échanges BCF), `studio-pub.preuves-pub.test.ts`, revue-g1, web observations et i18n. Non joués localement : tests API sur base DB-3 et e2e complet (la CI fait foi).
 - Aucun statut du registre changé ; compteurs inchangés.
 
+## Checkpoint 2026-12-20 — K5 et réception privée S04/P01
+
+La fiche de lot fixe la forme unique `studio.parcours-handoff/1`, les relectures des droits auteur et destinataire et le choix explicite d’une étape existante. Le service Portfolio ne garde que les références et empreintes versionnées. La vérification d’accès à l’écriture est répétée sous les verrous natifs de projet et de participation. La lecture conserve la version demandée au retrait d’une source. [Fiche du lot](../../../analyses/missions/voie-d-lot-4-mission.md) · [Visa du plan](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7881142470)
+
+La migration Portfolio porte le numéro 0069 (`apps/api/src/db/migrations/0069_portfolio_projet.sql`, attribué à l’intégration) ; le test de schéma et la recette API sur la cible DB-3 suivent. L’autorité de production reste nulle. La recette `apps/web/e2e/parcours-portfolio.mjs` couvre le volet avec des services synthétiques. Les recettes `parcours-portfolio.mjs` et `studio-s02-s03.mjs` sont inscrites dans la tranche CI « parcours » ; la preuve en base suit les créneaux d’intégration.
+
+## Checkpoint 2026-12-20 — Reprise Dot S02, S03 et lien S01
+
+Le calcul de `codex/voie-d-lot-3` part de la base autorisée `f7c35c04`. Les fragments d’interface partent du calcul intégré sous `2d04f199`. Le calculateur et le comparateur ont leurs témoins purs. La recette `apps/web/e2e/studio-s02-s03.mjs` a passé Chromium en FR à 1 280 px et en EN à 390 px avec des services de recette isolés. Rejouer la bascule FR/EN sur un build stable en attendant le chargement observable des écrans. Le stock D1 a documenté une intermittence de chargement des chunks après bascule de langue. [Diagnostic Dot](https://github.com/RachEma-ux/Fadi/commit/ec267b90)
+
+La conservation durable des scénarios et la transmission d’un résultat S01 versionné demandent leurs mandats propres. La [fiche de lot](../../../analyses/missions/voie-d-lot-3-mission.md) conserve la correspondance des fichiers Dot, en particulier les intentions S01 reprises par Studio 05. Les fichiers partagés sont des fragments distincts. [Visa](https://github.com/RachEma-ux/Fadi/issues/825#issuecomment-7880430991)
+
 ## Checkpoint 2026-12-20 (heure suisse 00:40) — Studio 05 : données, persistance, terrain et contexte (ASP-02 à ASP-04, L04a-L04b)
 
 PR [#816](https://github.com/RachEma-ux/Fadi/pull/816), branche `claude/project-thread-1sgn9b-studio05-l02`, base `main` df56a1d161069320d51f6e90efa7c9fe13ffbdeb.
