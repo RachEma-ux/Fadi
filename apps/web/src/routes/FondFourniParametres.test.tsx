@@ -47,7 +47,7 @@ describe("Fournisseurs de fonds de carte : groupe « Fournis par Fadi »", () =>
     expect(groupe).toContain('<span translate="no">Satellite, Rues, Topo</span>, <span>clé fournie par la plateforme</span>, <span translate="no">MapTiler, contributeurs OpenStreetMap</span>');
     expect(groupe).toContain('<span translate="no">Orthophoto</span>, <span>relais par Fadi, sans clé au navigateur</span>, ');
     expect(html.indexOf("Fournis par Fadi")).toBeLessThan(html.indexOf("Vos fournisseurs (dans ce navigateur)"));
-    expect(html).toContain("Aucune case, aucun champ de clé : l’admin les gère dans la page Cartes de l’administration.");
+    expect(html).toContain("Aucune case, aucun champ de clé : l’admin les gère dans la page Fournisseurs de cartes de l’administration.");
     expect(html).toContain('<strong><span translate="no">MapTiler</span> (clé personnelle)</strong>');
     expect(html).toMatch(/data-maptiler-repli="true"><span translate="no">[^<]+<\/span>, <span>sert seulement en repli du fond fourni<\/span>/);
     expect(html).not.toContain("·");

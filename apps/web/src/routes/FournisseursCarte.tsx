@@ -80,7 +80,7 @@ export function FournisseursCarte({ maptilerFourni = false, fournisInitiaux = []
               </li>
             ))}
           </ul>
-          <p className="h7-muted">Aucune case, aucun champ de clé : l’admin les gère dans la page Cartes de l’administration.</p>
+          <p className="h7-muted">Aucune case, aucun champ de clé : l’admin les gère dans la page Fournisseurs de cartes de l’administration.</p>
           <h3 className="settings-fournisseurs-groupe">Vos fournisseurs (dans ce navigateur)</h3>
         </>
       ) : (

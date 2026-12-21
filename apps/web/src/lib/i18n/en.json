@@ -18673,7 +18673,7 @@
 "Fourni par Fadi": "Provided by Fadi",
 "relais par Fadi, sans clé au navigateur": "relayed by Fadi, no key in the browser",
 "clé fournie par la plateforme": "key provided by the platform",
-"Aucune case, aucun champ de clé : l’admin les gère dans la page Cartes de l’administration.": "No checkbox, no key field: the admin manages them on the administration Maps page.",
+"Aucune case, aucun champ de clé : l’admin les gère dans la page Fournisseurs de cartes de l’administration.": "No checkbox, no key field: the admin manages them on the administration Map providers page.",
 "Vos fournisseurs (dans ce navigateur)": "Your providers (in this browser)",
 "(clé personnelle)": "(personal key)",
 "sert seulement en repli du fond fourni": "used only as a fallback for the provided basemap"
