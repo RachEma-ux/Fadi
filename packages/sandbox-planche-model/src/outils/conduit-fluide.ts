@@ -117,7 +117,7 @@ export const machineConduit:MachineOutil<EtatConduit>={
     if (!e.depart) return {etat:{...e,depart:port,erreur:port?null:"Choisissez un port de départ."}};
     if (e.arrivee) return {etat:e};
     if (port) return {etat:{...e,arrivee:port,erreur:null}};
-    let te:Cible|null=null;
+    let te:Cible|null=null, segments=0, projetables=0;
     for (const c of f.conduits) {
       if (c.reseau!==e.reseau || (c.balise && ctx.modele.annotations?.balises?.[c.balise]?.visible===false)) continue;
       const pts=traceConduit(f,c).chemin;
@@ -125,13 +125,17 @@ export const machineConduit:MachineOutil<EtatConduit>={
         // À chaque extrémité, comparer au rayon à la même cote, y compris en vue oblique.
         const a=pts[i]!, b=pts[i+1]!;
         const u=projection(ev.rayon,a.z??sol??0), v=projection(ev.rayon,b.z??sol??0);
+        segments++;
         if (!u || !v) continue;
+        projetables++;
         const x=(b.x-v.x)-(a.x-u.x), y=(b.y-v.y)-(a.y-u.y);
         const t=((u.x-a.x)*x+(u.y-a.y)*y)/(x*x+y*y);
         const d=Math.hypot(a.x-u.x+t*x,a.y-u.y+t*y);
         if (t>0 && t<1 && d<=seuil) { seuil=d;te={cible:c.id,segment:i,fraction:t}; }
       }
     }
+    // Des conduits du réseau existent mais aucun segment n'est projetable sous cette vue : ni té ni coin ajouté en silence.
+    if (!te && segments>0 && projetables===0) return {etat:{...e,erreur:"Conduits du réseau hors de vue : orientez la vue vers le plan pour piquer ou placer un coin."}};
     return {etat:te?{...e,arrivee:te,erreur:null}:{...e,coins:[...e.coins,q],erreur:null}};
   },
   vue(e,ctx) {
