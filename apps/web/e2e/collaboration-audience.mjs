@@ -24,6 +24,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { inviterEtAccepter } from "./lib-invitations.mjs";
 import { inscrire } from "./lib-inscription.mjs";
+import { attendreDansLaPage } from "./lib-attente.mjs";
 
 const AXE_SCRIPT = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
@@ -187,10 +188,10 @@ await pReader.waitForTimeout(600); // écriture regroupée du cache persistant (
 check("E7 avant retrait : la copie locale du lecteur contient le fil ouvert", (await copieLocale(pReader)).includes("Question ouverte de recette"));
 check("E7 : le propriétaire retire le lecteur", (await owner("DELETE", `/projects/${pid}/members/${ids.reader}`)).status === 204);
 await pReader.reload();
-await pReader.waitForFunction(async (texte) => {
+await attendreDansLaPage(pReader, async (texte) => {
   const v = await new Promise((ok) => { const o = indexedDB.open("fadi-local"); o.onsuccess = () => { const r = o.result.transaction("keyValue").objectStore("keyValue").getAll(); r.onsuccess = () => ok(JSON.stringify(r.result)); }; o.onerror = () => ok(""); });
   return !v.includes(texte);
-}, "Question ouverte de recette", { timeout: 15000, polling: 500 }).catch(() => undefined);
+}, "Question ouverte de recette", { timeout: 15000, intervalle: 500 }).catch(() => undefined);
 check("E7 après retrait : la copie locale du projet est oubliée (aucun fil, aucune note)", !(await copieLocale(pReader)).includes("Question ouverte de recette") && !(await copieLocale(pReader)).includes(NOTE));
 check("interface : aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
