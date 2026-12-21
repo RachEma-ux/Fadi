@@ -38,6 +38,7 @@ const LEGENDE_MAX = 12;
 export const MOTIFS_EXPORT = {
   matriciel: "Calque matriciel : il ne s'exporte pas en vectoriel. Masquez-le pour exporter le reste, ce qui crée une nouvelle révision.",
   volume: `Trop d'objets dans le cadre pour un export vectoriel (plus de ${OBJETS_MAX_EXPORT}).`,
+  feuille: "Cette mise en page ne peut pas être exportée. L’export ne reproduit pas l’orientation, la légende et les courbes du terrain.",
   dessin: "Le dessin de ce diagramme ne peut pas être exporté (zone ou volume hors des bornes de l'export).",
 } as const;
 
@@ -80,6 +81,9 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
   const { rows } = await db.query(`SELECT c.id, c.titre, c.version_id, v.droits, v.attribution, v.licence
     FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id WHERE c.id = ANY($1::text[])`, [cibles.map((k) => k.coucheId)]);
   const refus: RefusCalque[] = [];
+  // Le plan libre ne sait pas reproduire une feuille L04, même pour un seul calque.
+  // Ce contrôle commun à la demande et à la remise couvre aussi les reçus délivrés avant R4.
+  if (lu.feuille) refus.push({ coucheId: null, titre: lu.nom, motif: MOTIFS_EXPORT.feuille });
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId && x.version_id === k.versionId);
     if (!r) { refus.push({ coucheId: k.coucheId, titre: k.coucheId, motif: "Couche indisponible." }); continue; }
@@ -99,16 +103,23 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
   const calques: CalqueExport[] = [];
   for (const k of cibles) {
     const r = rows.find((x) => x.id === k.coucheId)!;
-    const params: unknown[] = [k.coucheId, ouest, sud, est, nord, OBJETS_MAX_EXPORT + 1];
-    let filtre = "";
-    if (k.filtre) {
-      const prop = k.filtre.propriete;
-      const expr = prop === "nom" ? "coalesce(o.nom, '')" : prop === "code" ? "o.code" : `coalesce(o.proprietes ->> $${params.push(prop)}, '')`;
-      params.push(k.filtre.valeur);
-      filtre = k.filtre.operateur === "egal" ? `AND lower(${expr}) = lower($${params.length})` : `AND lower(${expr}) LIKE '%' || lower($${params.length}) || '%'`;
-    }
-    const { rows: objets } = await db.query(`SELECT o.code, ST_AsGeoJSON(ST_ClipByBox2D(o.geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 7) AS g
-      FROM geodata_objets o WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326) ${filtre} ORDER BY o.code LIMIT $6`, params);
+    // La propriété, l'opérateur et la valeur restent des paramètres, y compris pour une clé JSON.
+    const { rows: objets } = await db.query(`SELECT code,
+        ST_AsGeoJSON(ST_ClipByBox2D(geom, ST_MakeEnvelope($2, $3, $4, $5, 4326)), 7) AS g
+      FROM (
+        SELECT o.code, o.geom, CASE $7::text
+          WHEN 'nom' THEN coalesce(o.nom, '')
+          WHEN 'code' THEN o.code
+          ELSE coalesce(o.proprietes ->> $7::text, '')
+        END AS attribut
+        FROM geodata_objets o WHERE o.couche_id = $1 AND o.geom && ST_MakeEnvelope($2, $3, $4, $5, 4326)
+      ) AS candidats
+      WHERE $7::text IS NULL
+         OR ($8::text = 'egal' AND lower(attribut) = lower($9::text))
+         OR ($8::text = 'contient' AND lower(attribut) LIKE '%' || lower($9::text) || '%')
+      ORDER BY code LIMIT $6`,
+    [k.coucheId, ouest, sud, est, nord, OBJETS_MAX_EXPORT + 1,
+      k.filtre?.propriete ?? null, k.filtre?.operateur ?? null, k.filtre?.valeur ?? null]);
     if (objets.length > OBJETS_MAX_EXPORT) return { etat: "refuse", refus: [{ coucheId: k.coucheId, titre: r.titre, motif: MOTIFS_EXPORT.volume }], attributions };
     const style = k.style;
     let couleur: (code: string) => string = () => COULEUR_ABSENTE;

@@ -10,7 +10,7 @@ import express from "express";
 import type { Pool } from "pg";
 import { COMPOSITION_INITIALE, DROITS_IMPORT_PERSONNEL, MENTION_FOND } from "@parcours/geodata-model";
 import { diagrammesRouter } from "./geodata/diagrammes.js";
-import { exportsDiagrammeRouter } from "./geodata/exports-diagramme.js";
+import { exportsDiagrammeRouter, MOTIFS_EXPORT } from "./geodata/exports-diagramme.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
 type Reponse = { status: number; type?: string; octets: Uint8Array; disposition?: string | null } & Record<string, any>;
@@ -42,13 +42,15 @@ async function exporter(pool: Pool) {
       await pool.query(`INSERT INTO geodata_sources(id,cle,titre,producteur,theme,couverture) VALUES ($1,$1,$2,'T04','T04','T04')`, [source, titre]);
       await pool.query(`INSERT INTO geodata_versions(id,source_id,libelle,empreinte,licence,attribution,droits,crs_source,etat,qualification)
         VALUES ($1,$2,'T04',repeat('a',64),'Licence T04','Témoin T04 & Co',$3,'CRS84','preparation','qualifiee')`, [versionId, source, droits]);
-      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets) VALUES ($1,$2,$3,$4,1)`, [coucheId, versionId, titre, type]);
-      await pool.query(`INSERT INTO geodata_objets(couche_id,code,geom) VALUES ($1,'o1',${geom})`, [coucheId]);
+      await pool.query(`INSERT INTO geodata_couches(id,version_id,titre,type_geometrie,nombre_objets,proprietes_exposees)
+        VALUES ($1,$2,$3,$4,1,$5::jsonb)`, [coucheId, versionId, titre, type, JSON.stringify(["nom", "code", "genre"])]);
+      await pool.query(`INSERT INTO geodata_objets(couche_id,code,nom,proprietes,geom)
+        VALUES ($1,'o1',$2,$3::jsonb,ST_GeomFromText($4,4326))`, [coucheId, titre, JSON.stringify({ genre: "Témoin d'essai" }), geom]);
       await pool.query("UPDATE geodata_versions SET etat='publiee',publiee_le=now() WHERE id=$1", [versionId]);
       return { coucheId, versionId };
     };
-    const points = await couche("Points T04 (synthétique)", "point", "ST_Point(0.005,0.005,4326)");
-    const routes = await couche("Lignes T04 (synthétique)", "ligne", "ST_MakeLine(ST_Point(0,0.002,4326),ST_Point(0.02,0.002,4326))");
+    const points = await couche("Points T04 (synthétique)", "point", "POINT(0.005 0.005)");
+    const routes = await couche("Lignes T04 (synthétique)", "ligne", "LINESTRING(0 0.002,0.02 0.002)");
     const calque = (c: { coucheId: string; versionId: string }, style: Record<string, unknown>) => ({ ...c, style, visible: true, opacite: 1, filtre: null });
     const carte = { ...COMPOSITION_INITIALE, couches: [calque(points, { mode: "categories" }), calque(routes, { mode: "simple", couleur: "#2563eb" })] };
     const saisie = { zoneId, revisionZone: 1, nom: "Témoin T04", mode: "rectangle", carte, traces: ["contour", "sommets"].map((type) => ({ type, visible: true, opacite: 1 })) };
@@ -98,7 +100,7 @@ async function exporter(pool: Pool) {
 
     // Version publiée dès le départ avec export refusé (droits figés à la publication) : refus motivé à la demande,
     // aucun fichier ; le calque autorisé seul s'exporte. Second diagramme, même zone.
-    const interdite = await couche("Interdite T04 (synthétique)", "point", "ST_Point(0.006,0.006,4326)", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
+    const interdite = await couche("Interdite T04 (synthétique)", "point", "POINT(0.006 0.006)", { ...DROITS_IMPORT_PERSONNEL, export: "refuse" });
     const d2 = await appel("/diagrammes", { ...saisie, nom: "Témoin T04 refus", carte: { ...carte, couches: [calque(points, { mode: "categories" }), calque(interdite, { mode: "simple", couleur: "#b91c1c" })] } });
     assert.equal(d2.status, 200, JSON.stringify(d2));
     const chemin2 = `/diagrammes/${d2.id}/1/exports`;
@@ -109,6 +111,49 @@ async function exporter(pool: Pool) {
     assert.match(refuse.refus[0].motif, /refusé par les conditions de la source/);
     assert.equal(refuse.fichier, null);
     assert.equal((await appel(chemin2, { format: "svg", calque: points.coucheId })).etat, "autorise");
+
+    // Les trois chemins du filtre d'export sont paramétrés. Vérifier le contenu des groupes, pas seulement leur présence.
+    const autrePoint = await couche("Autre point T04 (synthétique)", "point", "POINT(0.006 0.006)");
+    const simple = { mode: "simple", couleur: "#2563eb" };
+    for (const correspond of [true, false]) {
+      const couches = [
+        { ...calque(points, simple), filtre: { propriete: "code", operateur: "egal", valeur: correspond ? "O1" : "O" } },
+        { ...calque(routes, simple), filtre: { propriete: "nom", operateur: "contient", valeur: correspond ? "IGNES" : "absent" } },
+        { ...calque(autrePoint, simple), filtre: { propriete: "genre", operateur: "egal", valeur: correspond ? "témoin D'ESSAI" : "essai" } },
+      ];
+      const filtre = await appel("/diagrammes", { ...saisie, carte: { ...carte, couches } });
+      assert.equal(filtre.status, 200, JSON.stringify(filtre));
+      const resultat = await appel(`/diagrammes/${filtre.id}/1/exports`, { format: "svg" });
+      assert.equal(resultat.etat, "autorise", JSON.stringify(resultat));
+      const dessin = texte((await appel(resultat.fichier.replace("/geodata/api", ""))).octets);
+      const groupesFiltres = [...dessin.matchAll(/<g [^>]*data-couche="([^"]+)"[^>]*>(.*?)<\/g>/gs)];
+      assert.deepEqual(groupesFiltres.map(g => g[1]), couches.map(c => c.coucheId));
+      for (const g of groupesFiltres) assert.equal(/<circle |<path /.test(g[2]!), correspond, g[1]);
+    }
+
+    // Une feuille enregistrée n'est pas le plan libre : le refus couvre aussi le calque seul.
+    const feuille = { gabarit: "situation", version: "1", orientation: "portrait", legende: "dessous", terrain: null };
+    const page = await appel("/diagrammes", { ...saisie, feuille });
+    assert.equal(page.status, 200, JSON.stringify(page));
+    assert.deepEqual(page.feuille, feuille);
+    for (const format of ["svg", "pdf", "dxf"]) {
+      for (const calque of [null, points.coucheId]) {
+        const refusPage = await appel(`/diagrammes/${page.id}/1/exports`, { format, calque });
+        assert.equal(refusPage.status, 201, JSON.stringify(refusPage));
+        assert.equal(refusPage.etat, "refuse");
+        assert.deepEqual(refusPage.refus, [{ coucheId: null, titre: saisie.nom, motif: MOTIFS_EXPORT.feuille }]);
+        assert.equal(refusPage.fichier, null);
+        assert.equal(refusPage.nomFichier, null);
+        assert.equal((await appel(`/diagrammes/exports/${refusPage.id}/fichier`)).status, 404);
+      }
+    }
+    const pages = await pool.query("SELECT etat, empreinte, refus FROM geodata_exports_diagramme WHERE diagramme_id = $1", [page.id]);
+    assert.equal(pages.rowCount, 6);
+    for (const ligne of pages.rows) {
+      assert.equal(ligne.etat, "refuse");
+      assert.equal(ligne.empreinte, null);
+      assert.equal(ligne.refus[0].motif, MOTIFS_EXPORT.feuille);
+    }
 
     // Vrai retrait d'une source du premier diagramme (seul changement admis par geodata_version_immuable) : la remise d'un
     // export déjà autorisé répond 409 « relancer » ; une nouvelle demande, 409 indisponible avec actualisation volontaire.
@@ -137,5 +182,5 @@ async function exporter(pool: Pool) {
 }
 
 export const scenariosExports: Scenario[] = [
-  { nom: "formats, calque seul, remise identique, export expiré effacé, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
+  { nom: "formats, calque seul, filtres, refus des feuilles, remise identique, export expiré effacé, refus motivé, retrait (409 relancer, 409 indisponible), révision périmée", executer: exporter },
 ];

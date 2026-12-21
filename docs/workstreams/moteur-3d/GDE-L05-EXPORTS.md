@@ -1,8 +1,12 @@
 # GDE-L05 · Exports SVG multicouche, PDF et DXF sous verdict serveur
 
-Base : `-jhk8tw-gde-l01` `4b94e4c7` (L01, L02, L03 et fragments L06). Plan et maquette approuvés par le coordinateur (#847).
-L04 (gabarits) n'est pas sur la base : L05 exporte le diagramme G17 + L03 tel qu'il est enregistré. Les gabarits L04
-passeront ensuite par le même plan composé pur.
+La base initiale de L05 était `4b94e4c7`. La reprise R4 part de `b0d49d53`, qui comprend déjà les gabarits L04.
+
+**Portée de l’export.** Les trois formats prennent en charge les révisions libres, sans feuille de plan.
+Pour une révision avec feuille (Situation, Topographie ou Superposition), le serveur refuse l’export du diagramme
+et celui d’un calque seul. Le plan vectoriel libre ne reproduit ni l’orientation de la feuille, ni la position de
+sa légende, ni les courbes du terrain. Le refus motivé est enregistré sans empreinte de fichier. Un reçu autorisé
+avant cette correction est contrôlé à la remise et donne un 409 `relancer` si la révision comporte une feuille.
 
 ## Ce qui est livré
 
@@ -28,10 +32,14 @@ passeront ensuite par le même plan composé pur.
   révision enregistrée et non modifiée (sinon « Enregistrez le diagramme avant de l'exporter. »). Le panneau
   `ExportDiagramme.tsx` prend la place de la colonne Couches : format (`file-type-svg`, `file-type-pdf`, `file-vector`),
   portée (`stack-front` tout le diagramme, `square-rounded` un calque seul), verdict serveur, téléchargement.
+  Un retrait (409), une expiration (410 ou échéance atteinte) ou un reçu introuvable après purge (404)
+  retire l’autorisation et désactive le téléchargement. Le bouton « Vérifier à nouveau » (`arrow-back-up`)
+  redemande un verdict pour les mêmes choix. Une réponse tardive ne peut pas modifier un autre verdict.
 - **Raccourci** : commande `exporter-diagramme` dans la table unique `raccourcis.ts`, Alt+N, active seulement lorsque le
   diagramme est ouvert, hors saisie ; listée dans l'aide « ? ». Y reste en réserve. Aucune porte : GeoData n'a pas de menu
   par familles.
-- **Anglais** : 34 entrées dans `apps/web/src/lib/i18n/en.json` (interface et messages du serveur).
+- **Anglais** : l’interface et les messages du serveur sont traduits dans `apps/web/src/lib/i18n/en.json`,
+  y compris « Check again » et le motif du refus des feuilles.
 
 ## Décisions
 
@@ -49,22 +57,25 @@ passeront ensuite par le même plan composé pur.
 
 ## Contrôles
 
-- Modèle : `export-diagramme.test.ts` (10 tests : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
+- Modèle : `export-diagramme.test.ts` (11 tests : SVG relu par un analyseur XML strict, ordre des groupes, calque seul,
   aucune image, PDF xref et flux, DXF par paires, égalité de projection avec `diagrammeZone`, emprise de vue).
 - Web : `raccourcis.test.ts` (Alt+N seulement diagramme ouvert, 23 lettres Alt uniques), tests GeoData et i18n.
 - **T04** `apps/api/src/routes/geodata-diagrammes-exports.scenarios.ts` (suite DB-3 `geodata-diagrammes-exports.test.ts`, CI) :
   format inconnu, calque non visible, révision d'autrui, SVG autorisé et relu, remise identique, autre compte 404, calque
   seul, PDF, DXF, version publiée avec export refusé (refus motivé à la demande, calque autorisé seul exporté), vrai retrait
   d'une source (409 `relancer` à la remise, 409 indisponible à la demande), zone révisée (409 indisponible).
+  R4 vérifie aussi le contenu des groupes SVG après filtrage par nom, code et propriété JSON, puis le refus
+  d’une feuille Situation pour les deux portées et les trois formats, y compris en cas de remise directe.
 - **T07** `apps/web/e2e/geodata-gde-exports.mjs` (CI, shard `complements`) : hôte Études, serveur simulé qui rend les
   fichiers du vrai module pur ; aide « ? », Alt+N, verdict autorisé, SVG relu par DOMParser, PDF, DXF, calque seul, droit
-  retiré à la remise, refus par calque, révision périmée, brouillon modifié ; captures FR 1 280 et EN 390 (`OUT`).
+  retiré à la remise, reçu expiré ou purgé, échéance locale simulée, nouveau verdict sans réutilisation du reçu,
+  refus par calque et par feuille, révision périmée, brouillon modifié. Captures FR 1 280 et EN 390 (`OUT`).
 
 Rejouer depuis `apps/web` : `CHROMIUM_PATH=/usr/bin/chromium OUT=/tmp/gde-l05 node e2e/geodata-gde-exports.mjs`.
 
-**Non joués par l'auteur** : T04 (aucun PostgreSQL sur le poste) et T07 (Chromium ne démarre pas sur le poste). Le module
-pur de la recette et la transformation de l'hôte ont été vérifiés hors navigateur. Les deux restent à attester par
-l'intégration.
+**Reprise R4 du 21 décembre.** T07 vérifié sur Chromium en français à 1 280 px et en anglais à 390 px.
+Les nouvelles assertions de T04 restent à exécuter sur la base attestée en CI. Les doubles SQL du banc local
+vérifient les paramètres et les verdicts, sans exécuter les requêtes PostGIS.
 
 ## GDE-L05-R3 · correctifs de la relecture (21.12.2026)
 
@@ -102,3 +113,11 @@ Base : `-gde-l05-r2` `33835da9`. Sans migration.
     Aucune base n'est lue.
   - T04 complété : l'export expiré répond 410, il est effacé à la demande suivante, puis répond 404. **Non joué par
     l'auteur** (aucun PostgreSQL sur le poste).
+
+## GDE-L05-R4 du 21 décembre 2026
+
+Sur la base `b0d49d53`, la requête des objets utilise neuf paramètres fixes. Les trois derniers sont la propriété,
+l’opérateur et la valeur du filtre. Sans filtre, ils valent tous les trois NULL. Le filtre précède le tri et la limite.
+Les deux opérateurs conservent la comparaison sans distinction de casse pour le code, le nom et les propriétés JSON.
+La garde BD-2.5 ne relève plus d’interpolation dans `exports-diagramme.ts`. Les trois occurrences de `diagrammes.ts`
+sur cette base relèvent de L04-R3. Les deux tests de la garde passent en vérification croisée avec ce fichier de G2.
