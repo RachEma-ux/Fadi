@@ -189,7 +189,7 @@ function FormulaireFournisseur({ edition, online, onAnnuler, onEnregistre }: { e
               <button type="button" className="link-button admin-fournisseurs-retirer-style" aria-label={`Retirer le style ${st.libelle || i + 1}`} disabled={s.styles.length <= 1} onClick={() => set({ styles: s.styles.filter((_, j) => j !== i) })}><IconeFournisseurs nom="supprimer" taille={18} /></button>
             </div>
           ))}
-          <button type="button" className="button-secondary" disabled={s.styles.length >= 10} onClick={() => set({ styles: [...s.styles, { id: "", libelle: "", modele: "" }] })}><IconeFournisseurs nom="ajouter" />Ajouter un style</button>
+          <button type="button" className="button-secondary" disabled={s.styles.length >= 10} onClick={() => set({ styles: [...s.styles, { id: "", libelle: "", modele: "" }] })}><IconeFournisseurs nom="ajouter-style" />Ajouter un style</button>
         </fieldset>
         <label>Attribution<input name="attribution" value={s.attribution} required maxLength={200} onChange={(e) => set({ attribution: e.target.value })} /><small className="h7-muted">Obligatoire : affichée sur chaque carte, telle que l’exigent les conditions du fournisseur.</small></label>
         <fieldset>
@@ -250,8 +250,8 @@ function PanneauCle({ fiche, online, onChange }: { fiche: FicheFournisseur; onli
         {fiche.type === "maptiler" && <p className="h7-muted">Pour MapTiler, posez une clé restreinte à l’adresse de Fadi, créée dans votre compte MapTiler, jamais la clé principale.</p>}
         {etat && <p role={etat.ok ? "status" : "alert"} className={etat.ok ? "h7-muted" : "form-error"}>{etat.texte}</p>}
         <div className="admin-trash-actions">
-          <button type="submit" className="button-primary" data-fournisseur-cle-enregistrer disabled={!online || envoi || !valeur || sansChiffrement}><IconeFournisseurs nom="cle" />Enregistrer la clé</button>
-          {cle?.present && <button type="button" className="danger-button" data-fournisseur-cle-retirer disabled={!online || envoi} onClick={() => { if (window.confirm(`Retirer la clé de « ${fiche.nom} » ? Ses fonds disparaissent de GeoData.`)) void agir(() => fournisseursCarteApi.retirerCle(fiche.id), "Clé retirée."); }}><IconeFournisseurs nom="supprimer" />Retirer la clé</button>}
+          <button type="submit" className="button-primary" data-fournisseur-cle-enregistrer disabled={!online || envoi || !valeur || sansChiffrement}><IconeFournisseurs nom="enregistrer-cle" />Enregistrer la clé</button>
+          {cle?.present && <button type="button" className="danger-button" data-fournisseur-cle-retirer disabled={!online || envoi} onClick={() => { if (window.confirm(`Retirer la clé de « ${fiche.nom} » ? Ses fonds disparaissent de GeoData.`)) void agir(() => fournisseursCarteApi.retirerCle(fiche.id), "Clé retirée."); }}><IconeFournisseurs nom="retirer-cle" />Retirer la clé</button>}
         </div>
         <p className="h7-muted">Chaque pose et chaque retrait sont inscrits au journal d’activité.</p>
       </form>
