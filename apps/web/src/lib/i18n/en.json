@@ -18039,5 +18039,6 @@
 "Non évalué (raster, aucun pixel) : {0}": "Not assessed (raster, no pixels): {0}",
 "Non évalué (trop d'objets) : {0}": "Not assessed (too many features): {0}",
 "Relief non évalué": "Terrain not assessed",
-"Plan de la zone {0}": "Zone plan {0}"
+"Plan de la zone {0}": "Zone plan {0}",
+"Non évalué (lecture refusée) : {0}": "Not assessed (read access denied): {0}"
 }
