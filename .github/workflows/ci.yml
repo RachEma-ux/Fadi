@@ -2286,6 +2286,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f05-remplacement-composants node apps/web/e2e/planche-f05-remplacement-composants.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F05.2 Navigateur — parcours par chemins, filtres, menu de ligne Remonter / Isoler / Renommer, rangement F05.3 (apps/web/e2e/planche-navigateur-f05.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-navigateur-f05 node apps/web/e2e/planche-navigateur-f05.mjs 2>&1 | tee -a e2e.log
       - name: Recette F14 scènes par lots, série Dot 1-3 (apps/web/e2e/planche-f14-scenes-lots.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

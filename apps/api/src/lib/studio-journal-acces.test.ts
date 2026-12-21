@@ -17,6 +17,7 @@ import {
   conservationJournalAccesStudio, genreEvenementAcces, journalAccesStudio, limiteConservation, purgerJournalAccesStudio, routeGenerique,
   STUDIO_ACCES_CONSERVATION_MOIS_DEFAUT, type EvenementAccesStudio,
 } from "./studio-journal-acces.js";
+import { ecrituresDiffereesAuRepos } from "./ecritures-differees.js";
 
 const dialecte = new PgDialect();
 
@@ -107,6 +108,26 @@ describe("TR-EX-046 — journal d'accès Studio : minimisation, conservation 12 
       { actorId: "u1", projectId: "p1", method: "POST", route: "/studies/:studyId/variants", status: 403, kind: "refus", motif: "droit" },
     ]);
     expect(JSON.stringify(recus)).not.toMatch(/203\.0\.113|example\.com|geometrie|ifc/);
+  });
+
+  it("TR-EX-046 [+] l'écriture différée du journal est suivie : ecrituresDiffereesAuRepos attend sa fin (pas de TRUNCATE de test pendant une insertion en vol)", async () => {
+    let liberer!: () => void;
+    const ecrit: EvenementAccesStudio[] = [];
+    const app = express();
+    const studio = express.Router({ mergeParams: true });
+    studio.use(journalAccesStudio(async (e) => { await new Promise<void>((r) => { liberer = r; }); ecrit.push(e); }));
+    studio.post("/studies/:studyId/variants", (_req, res) => { res.status(403).json({ error: "forbidden" }); });
+    app.use("/projects/:projectId/studio", studio);
+    expect((await request(app).post("/projects/p1/studio/studies/s1/variants")).status).toBe(403);
+    await vi.waitFor(() => expect(liberer).toBeTypeOf("function"));
+    let auRepos = false;
+    const attente = ecrituresDiffereesAuRepos().then(() => { auRepos = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(auRepos).toBe(false);
+    expect(ecrit).toHaveLength(0);
+    liberer();
+    await attente;
+    expect(ecrit).toHaveLength(1);
   });
 
   it("TR-EX-046 [−] sans puits activé (routeur monté seul), rien n'est écrit ; une écriture qui échoue est signalée sans casser la réponse", async () => {

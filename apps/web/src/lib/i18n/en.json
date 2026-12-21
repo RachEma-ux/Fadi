@@ -11348,6 +11348,7 @@
 "Visiter les locaux et passages renseignés de la Planche.": "Explore the rooms and passages defined in Planche.",
 "Mode de visite": "Tour mode",
 "Libre": "Free roam",
+"Non verrouillé": "Unlocked",
 "Guidée": "Guided",
 "Entrer": "Enter",
 "Démarrer": "Start tour",
@@ -18423,5 +18424,15 @@
 "Non évalué (trop d'objets) : {0}": "Not assessed (too many features): {0}",
 "Relief non évalué": "Terrain not assessed",
 "Plan de la zone {0}": "Zone plan {0}",
-"Non évalué (lecture refusée) : {0}": "Not assessed (read access denied): {0}"
+"Non évalué (lecture refusée) : {0}": "Not assessed (read access denied): {0}",
+"Visibilité": "Visibility",
+"Résultats : {nombre}": "Results: {nombre}",
+"Sélection hors filtres": "Selection excluded by filters",
+"Révéler la sélection": "Reveal selection",
+"Balise inconnue": "Unknown tag",
+"Actions pour {nom}": "Actions for {nom}",
+"Remonter d’un niveau": "Move up one level",
+"Cet objet est déjà à la racine.": "This object is already at the root.",
+"Cette ligne appartient à un contexte partagé.": "This row belongs to a shared context.",
+"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object."
 }

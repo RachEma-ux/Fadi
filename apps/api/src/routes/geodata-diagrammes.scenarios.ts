@@ -18,6 +18,61 @@ import { diagrammesRouter } from "./geodata/diagrammes.js";
 import { fondDiagrammeRouter, OBJETS_MAX_FOND } from "./geodata/fond-diagramme.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
+
+/**
+ * DB-3 masque toute erreur SQL en QUERY_FAILED : le refus précis (déclencheur d'immuabilité, CHECK nommé) est vérifié
+ * en base, dans un bloc DO qui échoue si l'écriture passe ou si le refus n'est pas celui attendu. L'identifiant du
+ * diagramme passe par un réglage de session posé sur la même connexion, jamais par interpolation.
+ */
+async function temoinEnBase(pool: Pool, id: string, bloc: string) {
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT set_config('fadi.temoin_diagramme', $1, false)", [id]);
+    await client.query(bloc);
+  } finally {
+    client.release();
+  }
+}
+const IMMUABLE_MISE_A_JOUR = `DO $$ BEGIN
+  BEGIN
+    UPDATE geodata_diagrammes SET nom = 'X' WHERE id = current_setting('fadi.temoin_diagramme');
+    RAISE EXCEPTION 'Mise à jour d''un diagramme publié acceptée';
+  EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE '%immuable%' THEN RAISE; END IF;
+  END;
+END $$;`;
+const IMMUABLE_SUPPRESSION = `DO $$ BEGIN
+  BEGIN
+    DELETE FROM geodata_diagrammes WHERE id = current_setting('fadi.temoin_diagramme');
+    RAISE EXCEPTION 'Suppression d''un diagramme publié acceptée';
+  EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE '%immuable%' THEN RAISE; END IF;
+  END;
+END $$;`;
+const TROISIEME_TRACE = `DO $$ DECLARE contrainte text; BEGIN
+  BEGIN
+    INSERT INTO geodata_diagrammes (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
+    SELECT espace_id, auteur_id, 't03-brut', 1, zone_id, 'T03', 'brouillon',
+           jsonb_set(jsonb_set(definition, '{id}', '"t03-brut"'), '{revision}', '1'),
+           traces || jsonb_build_array(traces->0), NULL
+      FROM geodata_diagrammes WHERE id = current_setting('fadi.temoin_diagramme') AND revision = 1;
+    RAISE EXCEPTION 'Troisième trace acceptée';
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS contrainte = CONSTRAINT_NAME;
+    IF contrainte IS DISTINCT FROM 'geodata_diagrammes_check' THEN RAISE; END IF;
+  END;
+END $$;`;
+const FEUILLE_NON_OBJET = `DO $$ DECLARE contrainte text; BEGIN
+  BEGIN
+    INSERT INTO geodata_diagrammes (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
+    SELECT espace_id, auteur_id, 't03-brut', 1, zone_id, 'T03', 'brouillon',
+           jsonb_set(jsonb_set(definition, '{id}', '"t03-brut"'), '{revision}', '1'),
+           traces, jsonb_build_array(feuille)
+      FROM geodata_diagrammes WHERE id = current_setting('fadi.temoin_diagramme') AND revision = 1;
+    RAISE EXCEPTION 'Feuille non objet acceptée';
+  EXCEPTION WHEN check_violation THEN
+    GET STACKED DIAGNOSTICS contrainte = CONSTRAINT_NAME;
+    IF contrainte IS DISTINCT FROM 'geodata_diagrammes_feuille_check' THEN RAISE; END IF;
+  END;
+END $$;`;
 type Reponse = { status: number } & Record<string, any>;
 const EMPREINTE_SOURCE = "a".repeat(64);
 
@@ -144,8 +199,8 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.notEqual(copie.id, id);
     assert.equal(copie.revision, 1);
     assert.equal((await appel(`/${id}/3`)).etat, "publie");
-    await assert.rejects(pool.query("UPDATE geodata_diagrammes SET nom='X' WHERE id=$1", [id]), /immuable/);
-    await assert.rejects(pool.query("DELETE FROM geodata_diagrammes WHERE id=$1", [id]), /immuable/);
+    await temoinEnBase(pool, id, IMMUABLE_MISE_A_JOUR);
+    await temoinEnBase(pool, id, IMMUABLE_SUPPRESSION);
     await pool.query("UPDATE geodata_zones SET revision=revision+1 WHERE id=$1", [zoneId]);
     const derive = await appel(`/${id}/3`);
     assert.equal(derive.status, 409);
@@ -184,13 +239,9 @@ export const scenariosDiagrammes: Scenario[] = [
     assert.equal(nue.feuille, null);
     assert.deepEqual((await appel(`/${page.id}/publier`, { attendue: 1 })).feuille, feuille);
     // La base refuse seule une troisième trace et une feuille qui n'est pas un objet.
-    const def = (await pool.query("SELECT definition,zone_id,espace_id,auteur_id FROM geodata_diagrammes WHERE id=$1 AND revision=1", [page.id])).rows[0];
-    const inserer = (traces: unknown, f: unknown) => pool.query(`INSERT INTO geodata_diagrammes
-      (espace_id,auteur_id,id,revision,zone_id,nom,etat,definition,traces,feuille)
-      VALUES ($1,$2,'t03-brut',1,$3,'T03','brouillon',jsonb_set(jsonb_set($4::jsonb,'{id}','"t03-brut"'),'{revision}','1'),$5::jsonb,$6::jsonb)`,
-      [def.espace_id, def.auteur_id, def.zone_id, def.definition, JSON.stringify(traces), f === null ? null : JSON.stringify(f)]);
-    await assert.rejects(inserer([...saisie.traces, feuille], null), /check/i);
-    await assert.rejects(inserer(saisie.traces, [feuille]), /check/i);
+    await temoinEnBase(pool, page.id, TROISIEME_TRACE);
+    await temoinEnBase(pool, page.id, FEUILLE_NON_OBJET);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM geodata_diagrammes WHERE id='t03-brut'")).rows[0].n, 0);
     await pool.query("UPDATE geodata_versions SET etat='retiree',motif_retrait='T03' WHERE id=$1", [versionId]);
     assert.equal((await appel(`/${page.id}/2`)).status, 404);
   }) },

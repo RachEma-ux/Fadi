@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-12-06 (UTC).
+Mis à jour : 2026-12-20 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -8,6 +8,21 @@ Mis à jour : 2026-12-06 (UTC).
 **Vérifié et fusionné dans `main`** : GeoData V1 (ADR-GEODATA-02, Issue #299), PR #301 fusionnée le 25 octobre 2026 (`1d92920`), CI entièrement verte sur `1d7798e`. **Non accepté** en production : la mise en production reste la Release du maître d'ouvrage.
 
 ## Faits vérifiés
+
+- **V01, validation de la parité ArchiMap (20 décembre 2026)** — **Implémenté (contrôle documentaire)** sur
+  `main@cc22d74c` : [matrice de clôture](V01-MATRICE-CLOTURE.tsv) des 140 exigences G01 et [note](V01-CLOTURE.md).
+  5 lignes recettées par un test vert (A02, A11, C02, T02, T05), 135 en blocage qualifié sur une liste fermée de
+  motifs ; aucun taux de parité ; parité ArchiMap **non évaluée** (INT-10). Garde `v01-matrice.test.mjs` raccordée à
+  `test:scripts`. **Vérifié localement** : typecheck, Vitest geodata-model 482/482, web GeoData 318/318.
+  **Non vérifié localement** : 14 fichiers API sur base (refusés hors cible), recettes Chromium. **V01 reste ouvert.**
+
+- **Design Source V4.2, SRC-4e (20 décembre 2026)** — **Blocage qualifié, documentation seule** : [fiche](source-v4/SRC-4E-BLOCAGE.md) du contrat surfacique du mode 3D de Source. Aucun changement de produit.
+- **Design Source V4.2, SRC-6b (20 décembre 2026)** — **Documenté** : cahier d'essais relu sur `main` à `465f026c`
+  (base courante, préconditions et attendu par scénario, mappage du point HCP corrigé après SRC-6c : `.` livré en
+  `indisponible` au niveau communal, `NOT VALID` sans réécriture des éditions déjà publiées).
+  **Vérifié localement** : huit SHA-256 du dossier SRC-6a et comptages du CSV HCP rejoués et concordants ; garde
+  `scripts/validation/src-6b-essais.test.mjs` (5 tests) et `npm run test:scripts` verts. **Non joué** : les quatre
+  scénarios, faute de banc autorisé et de porte Q. [Cahier](source-v4/ESSAIS.md)
 
 - **G25, contrat GeoData → Studio (20 décembre 2026)** — **Corrigé** : `geodata.reference-site/2` désignait deux
   contrats. La référence d'étude Studio 05 (persistée) le garde ; l'enveloppe G25, ni produite ni stockée, passe à
@@ -560,6 +575,7 @@ Le passage Source → Cartes restaure la caméra du moteur et la composition dan
 ### Assemblage des lots Source de la PR #790 — 9 décembre 2026
 
 Neuf branches de lot partent de `d532fe7d6`. L0 documente les contrats et les écrans. L1 et L7 conservent le contexte de navigation et le focus pendant la lecture d’une fiche ou du guide. L2 traite la sélection territoriale et les commandes accessibles du globe. L3 importe la matrice validée par le maître d’ouvrage, propose ses 15 domaines et conserve les 267 identifiants natifs et les 333 rattachements. L4 lit les familles et les versions consultables depuis le catalogue. L5 distingue les références documentaires des jeux qualifiés et L6 isole les plans soumis aux préférences de l’espace. L8 complète le contrôle navigateur des deux motifs fournisseur avec données de test. Les conditions et preuves de recette figurent dans le [rapport Source](../../geodata/RECETTE-SOURCE-790.md).
+
 ## Design Source · Point SRC-6ab (7 décembre 2026, UTC)
 
 - **SRC-6a · Vérifications documentaires locales.** Le dossier atteste huit empreintes et deux grilles livrées à 0,01°. La revue croisée relève 1 741 marqueurs HCP d'indisponibilité dans le CSV. Le mappage livré les range avec le vide sous `non-publiee`. La correction éventuelle de ce mappage relève d'un lot distinct sur décision du coordinateur. [Dossier de qualification](../../geodata/sources/references/src-6a-qualification.json) · [Revue croisée](https://github.com/RachEma-ux/Fadi/issues/692#issuecomment-7475695481)

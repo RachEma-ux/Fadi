@@ -27,7 +27,7 @@
 .gd-diagramme-legende i{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px}
 .gd-diagramme-legende .contour{border:2px solid var(--gd-accent);background:color-mix(in srgb,var(--gd-accent) 25%,white)}
 .gd-diagramme-legende .sommets{border:2px solid var(--gd-alerte);background:color-mix(in srgb,var(--gd-cat-rural) 30%,white);border-radius:50%}
-.gd-diagramme [data-gd-modes-apercu] button[aria-pressed=true]{background:var(--gd-accent);color:#fff;border-color:var(--gd-accent)}
+.gd-diagramme [data-gd-modes-apercu] button[aria-pressed=true]{background:var(--gd-accent);color:var(--surface);border-color:var(--gd-accent)}
 .gd-diagramme-canevas{
   display:block;width:100%;height:clamp(220px,44dvh,520px);min-width:0;box-sizing:border-box;
   background:var(--gd-fond);border:1px solid var(--gd-ligne);border-radius:8px;
@@ -85,7 +85,7 @@
 .gd-diagramme .gd-export-choix label:has(input:checked){border-color:var(--gd-accent);box-shadow:inset 0 0 0 1px var(--gd-accent)}
 .gd-diagramme .gd-export-diagramme select{min-height:44px;width:100%}
 .gd-diagramme .gd-export-diagramme small{display:block;margin:6px 0}
-.gd-diagramme .gd-export-ok{background:#f0fdf4;color:#166534;padding:12px;border-radius:6px}
+.gd-diagramme .gd-export-ok{background:color-mix(in srgb,var(--gd-succes) 8%,var(--surface));color:var(--gd-succes);padding:12px;border-radius:6px}
 .gd-diagramme .gd-export-verdict ul{margin:6px 0 0;padding-left:18px}
 .gd-diagramme .gd-export-verdict [role=alert]{display:block;border-radius:6px}
 .gd-diagramme kbd{font:12px ui-monospace,monospace;border:1px solid var(--gd-ligne);border-radius:4px;padding:1px 5px}
