@@ -12,6 +12,7 @@ Mis à jour : 2026-12-20 (UTC).
 ## Checkpoint CE-08, Voie B · B8.0 cadrage (20.12.2026)
 
 - Branche `claude/project-thread-83373l-b8` sur `main@09e62dce` : [fiche de cadrage B8.0](ce-08/B8-CADRAGE.md) (inventaire des Workers, candidats SIG, BIM, visites, publication et économie, ordre proposé, critères de sortie) et essai d'inventaire `apps/web/src/lib/calcul/b8-candidats.test.ts`. Docs et essai seulement, sans code produit ni migration.
+- B8.2f (actualité des publications Studio), sur `claude/project-thread-83373l-b82f` au-dessus de B8.0 : banc sur base simulée, liste p95 ≈ 40 ms à 500 dossiers (57 ms à 500 objets), lecture exacte ≤ 36 ms ; constat seul proposé ([fiche §11](ce-08/B8-CADRAGE.md)).
 - Prochaine action : relecture, puis PR au signal du fil de relance. B8.1 (SIG, GeoData) après l'autorisation du coordinateur et la méthode de mesure B7c (Codex B). Aucun gain revendiqué.
 
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)

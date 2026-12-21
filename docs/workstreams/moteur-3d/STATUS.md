@@ -9,6 +9,7 @@ Mis à jour : 2026-12-20 (UTC).
 ## CE-08, B8.0 cadrage (20.12.2026)
 
 - **Proposé, non fusionné** : [fiche B8.0](ce-08/B8-CADRAGE.md). Preuve : `npx vitest run src/lib/calcul/b8-candidats.test.ts` (apps/web), 2/2 ; l'essai échoue si un Worker est retiré de la fiche (contrôlé). B8 reste subordonné à B7b et B7c.
+- **B8.2f mesure, non fusionné** (branche `claude/project-thread-83373l-b82f`, sur B8.0) : banc `scripts/bench/studio-publications-actualite.banc.ts`, rapport `ce-08/b82f-banc-publications.json` ; seuil de 50 ms dépassé seulement pour la liste de 500 dossiers à 500 objets ([fiche §11](ce-08/B8-CADRAGE.md)).
 
 ## G17, diagramme multicouche des Études (20.12.2026)
 
