@@ -226,8 +226,8 @@ studio06DecisionsRouter.get("/", async (req, res) => {
     SELECT d.*, p.etude_id, p.revision, p.empreinte, pr.code AS projet_code, pr.name AS projet_nom
       FROM studio06_decisions_k5 d JOIN studio06_publications p ON p.id = d.publication_id
       LEFT JOIN projects pr ON pr.id = d.projet_id
-     WHERE ($1::text IS NULL OR d.etat = $1) AND ($2::bigint IS NULL OR d.id < $2::bigint) ORDER BY d.id DESC LIMIT ${PAGE_DECISIONS + 1}`,
-  [etat ?? null, avant ?? null]);
+     WHERE ($1::text IS NULL OR d.etat = $1) AND ($2::bigint IS NULL OR d.id < $2::bigint) ORDER BY d.id DESC LIMIT $3`,
+  [etat ?? null, avant ?? null, PAGE_DECISIONS + 1]);
   const lignes = page.slice(0, PAGE_DECISIONS);
   const suite = page.length > PAGE_DECISIONS ? String(lignes[lignes.length - 1]!.id) : null;
   res.json({ suite, decisions: lignes.map((d) => ({

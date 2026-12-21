@@ -195,7 +195,7 @@ async function verifier(page, appels, etat, langue) {
 
   // Étude rattachée : le projet relu s'affiche dans Cadrer, hors traduction.
   await ouvrirEtude(page, T, etat, "1");
-  assert.equal(await page.locator('[data-studio-cadre-rattachement="projet"]').innerText(), T.projet);
+  assert.equal(await page.locator('[data-studio-rattachement="rattachee"] .studio-economie-fixe').innerText(), T.projet);
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
   const panneau = page.locator("#studio-economie-panneau-publier");
   const formulaire = panneau.locator("[data-studio-publier-formulaire]");
@@ -245,7 +245,7 @@ async function verifier(page, appels, etat, langue) {
 
   // Étude autonome : elle se publie, mais la transmission est fermée (aucune requête).
   await ouvrirEtude(page, T, etat, "2");
-  assert.equal(await page.locator('[data-studio-cadre-rattachement="projet"]').count(), 0);
+  assert.equal(await page.locator('[data-studio-rattachement="rattachee"]').count(), 0);
   await page.getByRole("tab", { name: T.publier, exact: true }).click();
   await panneau.locator("[data-studio-publier-formulaire]").getByRole("button", { name: T.publierRapport, exact: true }).click();
   await panneau.locator('[data-studio-publication="12"]').locator('[data-studio-publication-ouvrir="12"]').click();

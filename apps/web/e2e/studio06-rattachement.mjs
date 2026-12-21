@@ -13,7 +13,7 @@ const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
     question: "Question étudiée", perimetre: "Périmètre de l’étude", enregistrer: "Enregistrer l’étude", revision: "Enregistrer une révision",
-    enregistree: (n) => `Étude enregistrée · révision ${n}`, ouvrir: "Ouvrir", cadrer: "Cadrer",
+    enregistree: (n) => `Étude enregistrée, révision ${n}`, ouvrir: "Ouvrir", cadrer: "Cadrer",
     rattacher: "Rattacher à un projet", rester: "Rester autonome", projet: "Projet de rattachement", autonome: "Étude autonome, sans projet",
     avis: (p) => `À l’enregistrement, l’étude sera rattachée au projet ${p}. Ce rattachement ne pourra plus changer.`,
     refus: "Le projet choisi n’est pas modifiable par ce compte : l’étude n’est pas rattachée. Choisissez un autre projet ou restez autonome.",
@@ -21,7 +21,7 @@ const L = {
   },
   en: {
     question: "Question studied", perimetre: "Study scope", enregistrer: "Save study", revision: "Save a revision",
-    enregistree: (n) => `Saved study · revision ${n}`, ouvrir: "Open", cadrer: "Scope",
+    enregistree: (n) => `Saved study, revision ${n}`, ouvrir: "Open", cadrer: "Scope",
     rattacher: "Attach to a project", rester: "Stay standalone", projet: "Project to attach to", autonome: "Standalone study, no project",
     avis: (p) => `On saving, the study will be attached to project ${p}. This attachment can no longer change.`,
     refus: "The chosen project cannot be edited by this account: the study is not attached. Choose another project or stay standalone.",
@@ -42,6 +42,11 @@ const PROJETS = [
   { id: "r02", code: "R-02", name: "Immeuble de recette", role: "editeur" },
   { id: "r03", code: "R-03", name: "Projet lu seulement", role: "lecteur" },
 ];
+
+const projetDe = (etude) => {
+  const p = etude.rattachement.type === "projet" ? PROJETS.find((q) => q.id === etude.rattachement.projectId) : null;
+  return p ? { id: p.id, code: p.code, nom: p.name } : null;
+};
 
 async function intercepter(context, appels, etat) {
   await context.route("**/*", async (route) => {
@@ -82,7 +87,9 @@ async function intercepter(context, appels, etat) {
     if (v && methode === "GET") return json({ id: "1", revision: Number(v[1]), etude: etat.versions[Number(v[1]) - 1] });
     if (pathname === "/studio06/api/etudes/1" && methode === "GET") {
       return json({ id: "1", revision: etat.versions.length, tete: etat.versions.length, enregistreLe: "2026-12-21T14:00:00Z", etude: etat.versions.at(-1),
-        revisions: etat.versions.map((_, i) => ({ revision: i + 1, enregistre_le: "2026-12-21T14:00:00Z" })).reverse(), sources: [] });
+        revisions: etat.versions.map((_, i) => ({ revision: i + 1, enregistre_le: "2026-12-21T14:00:00Z" })).reverse(), sources: [],
+        // Projet de rattachement relu par le serveur avec l'étude (code et nom), comme la route réelle (L08c).
+        projet: projetDe(etat.versions.at(-1)) });
     }
     if (pathname === "/studio06/api/etudes/1" && methode === "PUT") {
       const corps = requete.postDataJSON();

@@ -11,7 +11,7 @@ const url = "/studio/analyse-economique";
 const captures = process.env.STUDIO06_CAPTURES;
 const L = {
   fr: {
-    enregistree: (n) => `Étude enregistrée · révision ${n}`, cadrer: "Cadrer", donnees: "Données", analyser: "Analyser", comparer: "Comparer",
+    enregistree: (n) => `Étude enregistrée, révision ${n}`, cadrer: "Cadrer", donnees: "Données", analyser: "Analyser", comparer: "Comparer",
     revision: "Enregistrer une révision", ouvrir: "Ouvrir", retirer: "Retirer",
     conflit: "Une révision plus récente existe. Rouvrez l’étude avant de l’enregistrer.",
     indisponible: "Source devenue indisponible : version retirée. Retirez-la pour enregistrer une révision.",
@@ -20,7 +20,7 @@ const L = {
     partiel: "Total partiel : 2 poste(s) valorisé(s) sur 3. Non évalué : « Aléas » (Montant manquant : chiffrage attendu).",
   },
   en: {
-    enregistree: (n) => `Saved study · revision ${n}`, cadrer: "Scope", donnees: "Data", analyser: "Analyse", comparer: "Compare",
+    enregistree: (n) => `Saved study, revision ${n}`, cadrer: "Scope", donnees: "Data", analyser: "Analyse", comparer: "Compare",
     revision: "Save a revision", ouvrir: "Open", retirer: "Remove",
     conflit: "A newer revision exists. Reopen the study before saving it.",
     indisponible: "Source no longer available: version withdrawn. Remove it to save a revision.",

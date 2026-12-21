@@ -148,11 +148,11 @@
 .studio-economie-message { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #b5d1ce; background: #eaf4f1; }
 .studio-economie-message[data-ton="erreur"] { border-color: #e6bc87; background: #fff3e5; }
 .studio-economie-onglets { display: flex; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid #d5e1e4; overflow-x: auto; }
-/* Cinq onglets (ECO-L06, L08c) : un libellé ne se coupe jamais ; l'espacement se resserre à 640 px puis à 420 px. */
+/* Cinq onglets (ECO-L06, L08c) : un libellé ne se coupe jamais ; l'espacement se resserre à 640 px, puis à 480 px l'espacement et le corps (14 px) pour tenir à 390 px. */
 .studio-shell .studio-economie-onglets button { flex: 0 0 auto; white-space: nowrap; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
 .studio-shell .studio-economie-onglets button[aria-selected="true"] { border-bottom-color: currentColor; font-weight: 600; }
 @media (max-width: 640px) { .studio-shell .studio-economie-onglets button { padding: 0 10px; } }
-@media (max-width: 420px) { .studio-shell .studio-economie-onglets button { padding: 0 6px; } }
+@media (max-width: 480px) { .studio-shell .studio-economie-onglets { gap: 2px; } .studio-shell .studio-economie-onglets button { padding: 0 4px; font-size: 14px; } }
 .studio-economie-grille { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .studio-economie-bloc { min-width: 0; margin: 0 0 14px; padding: 16px; border: 1px solid #d5e1e4; border-radius: 10px; }
 .studio-economie-bloc > legend, .studio-economie-bloc > h2 { margin: 0 0 10px; padding-inline: 5px; font-size: 1rem; font-weight: 600; }
@@ -235,4 +235,4 @@
 .studio-economie-limites button { justify-self: start; }
 .studio-economie-citation { margin: 0 0 8px 30px; }
 .studio-economie-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef1f2; }
+.studio-economie-pastille[data-etat="neutre"] { border-color: #b9cbd0; background: #eef3f3; }

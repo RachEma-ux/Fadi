@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   controlerDiagnostic, controlerSensibilites, diagnosticVide, lireEtudeEconomique, type DiagnosticTerritorial, type EtudeEconomique, type ScenarioEconomique,
   type Sensibilite,
@@ -42,7 +42,7 @@ type Avis = { ton: "info" | "erreur"; texte: string } | null;
 /** ECO-L08d : liste des projets rattachables, lue seulement à la demande (aucun projet lu à l'ouverture de Studio 06). */
 type ChoixProjets = { etat: "ferme" } | { etat: "chargement" } | { etat: "erreur" } | { etat: "liste"; projets: ProjetRattachable[] };
 /** Projet enregistré de l'étude ouverte : code et nom relus, première révision rattachée. */
-type ProjetEnregistre = (ProjetRattache & { revision: number }) | null;
+type ProjetEnregistre = (ProjetRattache & { revision: number | null }) | null;
 export interface Rattachement {
   choix: ChoixProjets;
   enregistre: ProjetEnregistre;
@@ -59,11 +59,13 @@ const TR = TEXTES_RATTACHEMENT_STUDIO06[LANGUE];
 async function lireProjetEnregistre(o: EtudeOuverte, signal: AbortSignal): Promise<ProjetEnregistre> {
   if (!o.projet) return null;
   const { id, revision: tete } = o;
+  // Une révision illisible laisse la révision du rattachement inconnue : l'étude s'ouvre quand même, sans la ligne.
   const revision = await revisionDuRattachement(tete, async (r) => {
     if (r === tete) return true;
     const v = await apiRequest<{ etude?: { rattachement?: { type?: string } } }>(`${API_ETUDES_ECONOMIQUES}/${encodeURIComponent(id)}/versions/${r}`, { cache: "no-store", signal });
     return v?.etude?.rattachement?.type === "projet";
-  });
+  }).catch(() => null);
+  if (signal.aborted) return null;
   return { ...o.projet, revision };
 }
 
@@ -82,7 +84,9 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
           {libelle}
           <span className="studio-economie-fixe" translate="no">{TR.projet.replace("{0}", projetAffiche(p))}</span>
         </div>
-        <p className="studio-economie-motif studio-economie-large" translate="no" data-studio-rattachement-definitif>{TR.definitif.replace("{0}", String(p.revision))}</p>
+        {p.revision !== null && (
+          <p className="studio-economie-motif studio-economie-large" translate="no" data-studio-rattachement-definitif>{TR.definitif.replace("{0}", String(p.revision))}</p>
+        )}
       </>
     );
   }
@@ -127,13 +131,16 @@ function ChampRattachement({ saisie, modifier, r }: { saisie: SaisieCadre; modif
 export function FormulaireCadre({ saisie, modifier, rattachement }: { saisie: SaisieCadre; modifier: (s: SaisieCadre) => void; rattachement: Rattachement }) {
   const champ = <K extends keyof SaisieCadre>(cle: K) => (valeur: SaisieCadre[K]) => modifier({ ...saisie, [cle]: valeur });
   const manquantes = conventionsNonDeclarees(saisie, LANGUE);
+  // Le nom accessible de la question vient du seul libellé : une zone de texte montée déjà remplie
+  // porterait sinon son contenu dans le texte du label qui l'enveloppe.
+  const idQuestion = useId();
   return (
     <>
       <fieldset className="studio-economie-bloc" data-studio-cadre-etude>
         <legend>{M.etude}</legend>
         <div className="studio-economie-champs">
-          <label className="studio-economie-large"><span>{M.question}</span>
-            <textarea value={saisie.question} maxLength={2000} onChange={(e) => champ("question")(e.target.value)} data-studio-cadre-question />
+          <label className="studio-economie-large"><span id={idQuestion}>{M.question}</span>
+            <textarea aria-labelledby={idQuestion} value={saisie.question} maxLength={2000} onChange={(e) => champ("question")(e.target.value)} data-studio-cadre-question />
           </label>
           <ChampFixe libelle={M.responsable} valeur={M.vous} />
           <ChampRattachement saisie={saisie} modifier={modifier} r={rattachement} />
