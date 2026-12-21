@@ -23,7 +23,7 @@ import {
 import { erreur, espacePersonnel, journal, transaction, type Executeur } from "../../lib/geodata/acces.js";
 import { newId } from "../../lib/ids.js";
 import { categoriesDeCouche } from "./consultation.js";
-import { charger, Refus, transactionDiagramme, type Portee } from "./diagrammes.js";
+import { charger, FeuilleIndisponible, Refus, transactionDiagramme, type Portee } from "./diagrammes.js";
 
 export const exportsDiagrammeRouter = Router();
 
@@ -71,7 +71,7 @@ async function lire(db: Executeur, p: Portee, id: string, numero: number, calque
   try {
     lu = await charger(db, p, id, numero);
   } catch (e) {
-    if (e instanceof Refus) return { etat: "indisponible" };
+    if (e instanceof Refus || e instanceof FeuilleIndisponible) return { etat: "indisponible" };
     throw e;
   }
   const carte = lu.carte as Composition;

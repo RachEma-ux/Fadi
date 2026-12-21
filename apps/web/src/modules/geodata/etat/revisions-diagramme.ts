@@ -47,6 +47,11 @@ export function editerDiagramme(etat: Etat, modification: Partial<Etat>): Etat {
   return { ...sansPreuve, preuveInvalidee: motif };
 }
 
+// La preuve reste liée au gabarit et à sa version, pas à l’orientation de la feuille.
+export function gabaritCompatible(requis: NonNullable<Etat["definition"]>["gabarit"]|undefined,
+  id:string|undefined, version:string|undefined) {
+  return !requis || (requis.id===id && requis.version===version);
+}
 export type Historique = { passe:Etat[]; present:Etat; futur:Etat[] };
 export function transition(h:Historique,action:Etat|"annuler"|"retablir"):Historique {
   const {passe,present,futur}=h;
@@ -133,6 +138,11 @@ export function useRevisions(zone:ZoneRecue,composition:Composition,motif?:Etat[
   });
   const enregistrer=(copie=false)=>executer(async()=>{
     if(h.present.preuveInvalidee)return;
+    const {definition,feuille}=h.present;
+    if(!gabaritCompatible(definition?.gabarit,feuille?.gabarit,feuille?.version)){
+      informer("Diagramme indisponible.");
+      return;
+    }
     const precedent=lecture&&!copie?{id:lecture.id,revision:lecture.revision}:undefined;
     installer(await appeler<Lecture>("/diagrammes",{method:"POST",body:JSON.stringify({
       ...h.present,nom,zoneId:zone.id,revisionZone:zone.revision,precedent,

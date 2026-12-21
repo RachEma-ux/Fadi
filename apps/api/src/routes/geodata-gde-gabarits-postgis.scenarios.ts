@@ -25,8 +25,9 @@ import { controlerQualite, deciderRevue, traiterVersion } from "../lib/geodata/t
 import { publierVersion, sourcePubliee } from "../lib/geodata/terrain/services.js";
 import { empreinteFichier, StockageTerrain } from "../lib/geodata/terrain/stockage.js";
 import { etatsDeVersions } from "./geodata/cartes.js";
-import { controlerCog } from "./geodata/cog-diagramme.js";
+import { CalculCogRequis, controlerCog, preparerCog } from "./geodata/cog-diagramme.js";
 import { diagrammesRouter, transactionDiagramme } from "./geodata/diagrammes.js";
+import { exportsDiagrammeRouter } from "./geodata/exports-diagramme.js";
 import { terrainRouter } from "./geodata/terrain.js";
 
 type Scenario = { nom: string; executer: (pool: Pool) => Promise<void> };
@@ -43,7 +44,7 @@ async function contexte(pool: Pool, verifier: (appel: Appel, jeu: Jeu) => Promis
   const a = randomUUID(), b = randomUUID(), zoneId = randomUUID(), espace = randomUUID();
   const serveur = express().use(express.json()).use((req, _res, next) => {
     (req as unknown as { user: { id: string } }).user = { id: req.get("X-Temoin") === "b" ? b : a }; next();
-  }).use(diagrammesRouter).use(terrainRouter).listen(0, "127.0.0.1");
+  }).use(exportsDiagrammeRouter).use(diagrammesRouter).use(terrainRouter).listen(0, "127.0.0.1");
   await once(serveur, "listening");
   const port = (serveur.address() as AddressInfo).port;
   const appel: Appel = async (chemin = "", corps, autre = false) => {
@@ -385,7 +386,20 @@ export const scenariosGabarits: Scenario[] = [
       assert.deepEqual(calculs, [[terrain, 1], [terrain, 1], [terrain, 1]]);
       // COG absent : feuille indisponible ; une correction vers une feuille sans terrain reste possible.
       await writeFile(cog, original);
+      // Ancien reçu encore valide au moment de la perte du fichier (GDE-L04-R5).
+      const recu = randomUUID();
+      await db.query(`INSERT INTO geodata_exports_diagramme
+        (id,espace_id,demandeur_id,diagramme_id,diagramme_revision,format,etat,empreinte,cree_le,expire_le)
+        VALUES ($1,$2,$3,$4,2,'svg','autorise',repeat('a',64),now(),now()+interval '1 hour')`,
+        [recu, j.espace, j.a, brouillon.id]);
       await rename(cog, cog + ".absent");
+      const remise = await appel(`/exports/${recu}/fichier`);
+      assert.equal(remise.status, 409, JSON.stringify(remise));
+      assert.equal(remise.error, "relancer");
+      const exportPerdu = await appel(`${ref}/2/exports`, { format: "svg" });
+      assert.equal(exportPerdu.status, 409, JSON.stringify(exportPerdu));
+      assert.equal(exportPerdu.error, "indisponible");
+      assert.equal((await appel(`/exports/${recu}/fichier`, undefined, true)).status, 404);
       assert.ok(!(await appel(chemin)).jeux.some((e: { versionId: string }) => e.versionId === terrain));
       assert.equal((await appel(`${ref}/2`)).status, 422);
       const aCorriger = { ...demande, precedent: { id: double.id, revision: 1 } };
@@ -421,6 +435,27 @@ export const scenariosGabarits: Scenario[] = [
       assert.equal(await verifier(empreinte), true);
       assert.equal(await verifier(null), "empreinte");
       assert.equal(await verifier("0".repeat(64)), "empreinte");
+      // Même fichier immobile, référence corrigée après un échec à froid (GDE-L04-R5).
+      await utimes(cog, new Date(), new Date());
+      assert.equal(await verifier("0".repeat(64)), "empreinte");
+      assert.equal(await verifier(empreinte), true);
+      // Résultat évincé entre la préparation et la reprise, sans retenir de client SQL.
+      const copie = await readFile(cog);
+      const preparerCopie = async (i: number) => {
+        const cle = `derives/r5-${i}.tif`;
+        await writeFile(stockage.chemin(cle), copie);
+        try { await controlerCog(stockage, { ...refCog, cle_stockage: cle }, false); }
+        catch (e) {
+          if (!(e instanceof CalculCogRequis)) throw e;
+          await preparerCog(e.controle);
+          return e.controle;
+        }
+        assert.fail("Le témoin doit être froid");
+      };
+      const reprise = await preparerCopie(0);
+      for (let i = 1; i <= 128; i++) await preparerCopie(i);
+      await assert.rejects(controlerCog(stockage, reprise, false), CalculCogRequis);
+      assert.equal(await controlerCog(stockage, reprise, false, reprise), true);
       const complet = await fromFile(cog);
       try {
         const raster = await complet.getImage();

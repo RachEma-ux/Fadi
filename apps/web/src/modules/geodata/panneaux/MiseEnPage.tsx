@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { gabaritsPlan, composerPlan, motifsPlan, PALETTE_ALTITUDE, type Composition, type FeuillePlan } from "@parcours/geodata-model";
 import { appeler, type SourceTerrainRecue } from "../client";
 import type { DiagrammeLu } from "../etat/diagramme";
-import { lireActualisationRequise, type ActualisationRequise } from "../etat/revisions-diagramme";
+import { gabaritCompatible, lireActualisationRequise, type ActualisationRequise, type Etat } from "../etat/revisions-diagramme";
 import { degrade } from "../terrain-ops";
 import { IconeTabler } from "./IconeTabler";
 
@@ -67,7 +67,8 @@ export function AvisActualisationDiagramme({ actualisation, dansEditeur }: {
   </p>;
 }
 
-export function MiseEnPage({ plan, feuille, appliquer }: {
+export function MiseEnPage({ plan, feuille, requis, appliquer }: {
+  requis?: NonNullable<Etat["definition"]>["gabarit"];
   plan: ReturnType<typeof usePlan>; feuille: FeuillePlan | undefined; appliquer(f:FeuillePlan):void;
 }) {
   const [choix, choisir] = useState<Choix["id"]|undefined>(feuille?.gabarit);
@@ -79,19 +80,19 @@ export function MiseEnPage({ plan, feuille, appliquer }: {
   const selection = gabaritsPlan.find(g=>g.id===choix);
   const relief = selection?.relief ? jeu : undefined;
   const choixActuel = selection && plan.resoudre(selection.id,!!relief,selection.version);
-  const pret = choixActuel?.ok && choixActuel.definition;
+  const pret = choixActuel?.ok && gabaritCompatible(requis,selection?.id,selection?.version) && choixActuel.definition;
   return <>
     <AvisActualisationDiagramme actualisation={plan.actualisation} />
     {gabaritsPlan.map(g=>{
       const verdict = plan.resoudre(g.id,g.relief && !!plan.jeux?.length,g.version);
       const admis=verdict.ok;
       return <div key={g.id} className="gd-gabarit">
-        <button type="button" disabled={!admis} aria-pressed={choix===g.id} onClick={()=>choisir(g.id)}>
+        <button type="button" disabled={!admis || !gabaritCompatible(requis,g.id,g.version)} aria-pressed={choix===g.id} onClick={()=>choisir(g.id)}>
           <IconeTabler nom={g.icone}/><span>{g.titre}</span></button>
         {!admis && (g.relief && !plan.jeux ? <p>Vérification des sources</p> :
           <p><strong>Indisponible</strong> <span>{verdict.motif==="couches"?g.motif:motifsPlan[verdict.motif]}</span></p>)}
         {admis && g.relief && <label><IconeTabler nom="map-2"/> Terrain
-          <select value={jeu?cle(jeu):""} onChange={e=>selectionner(e.target.value)}>
+          <select disabled={!gabaritCompatible(requis,g.id,g.version)} value={jeu?cle(jeu):""} onChange={e=>selectionner(e.target.value)}>
             <option value="" disabled>Choisir une version</option>
             {plan.jeux?.map(j=><option translate="no" key={cle(j)} value={cle(j)}>{j.produit} / {j.niveau} / {j.etiquette && j.etiquette+" / "}{j.titre} / {j.versionId} / {j.equidistance} m</option>)}
           </select></label>}

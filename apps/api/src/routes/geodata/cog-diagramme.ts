@@ -12,6 +12,8 @@ export interface ReferenceCog {
 type Etat = { chemin: string; signature: string };
 export type ControleCog = ReferenceCog & Etat;
 type Resultat = { empreinte: string; lisible: boolean };
+// La reprise garde son propre résultat même après éviction du cache partagé.
+const reprises = new WeakMap<ControleCog, Resultat>();
 const cache = new Map<string, Resultat>();
 const enCours = new Map<string, Promise<Resultat>>();
 const calcul = channel("geodata.diagramme.calcul-cog");
@@ -53,14 +55,18 @@ export class CalculCogRequis extends Error {
 }
 
 export async function preparerCog(c: ControleCog) {
-  let attente = enCours.get(c.signature);
+  // Une empreinte inattendue interrompt le calcul avant le décodage TIFF.
+  // Ne jamais partager ce verdict avec une référence corrigée.
+  const cle = c.signature + ":" + c.empreinte;
+  let attente = enCours.get(cle);
   if (!attente) {
-    attente = calculer(c).finally(() => enCours.delete(c.signature));
-    enCours.set(c.signature, attente);
+    attente = calculer(c).finally(() => enCours.delete(cle));
+    enCours.set(cle, attente);
   }
   const resultat = await attente;
-  if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  cache.set(c.signature, resultat);
+  reprises.set(c, resultat);
+  if (!cache.has(cle) && cache.size >= 128) cache.delete(cache.keys().next().value!);
+  cache.set(cle, resultat);
 }
 
 export async function controlerCog(stockage: StockageTerrain, ref: ReferenceCog,
@@ -71,7 +77,7 @@ export async function controlerCog(stockage: StockageTerrain, ref: ReferenceCog,
   const fichier = await etat(stockage, ref.cle_stockage, ref.taille);
   if (!fichier) return false;
   if (precedent && fichier.signature !== precedent.signature) return "empreinte";
-  const connu = cache.get(fichier.signature);
+  const connu = precedent ? reprises.get(precedent) : cache.get(fichier.signature + ":" + ref.empreinte);
   if (connu) return verdict(connu, ref.empreinte);
   // La liste propose des candidats. Seule la validation du choix exige le SHA complet.
   if (liste) return true;

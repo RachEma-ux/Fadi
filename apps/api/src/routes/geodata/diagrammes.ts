@@ -40,7 +40,7 @@ export type Motif =
   | { code: "conflit"; revisionCourante: number }
   | { code: "actualisation_requise"; cause: "zone" | "couche" | "composition"; revisionZone: number }
   | { code: "publie_fige"; revision: number };
-class FeuilleIndisponible extends Error {
+export class FeuilleIndisponible extends Error {
   constructor(readonly motif:MotifGabaritPlan){ super(motifsPlan[motif]); }
 }
 export class Refus extends Error {

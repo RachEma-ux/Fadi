@@ -281,7 +281,7 @@ function Editeur({ zone, composition, lectureAxonometrie, fermer, motif, memoris
           {(vue==="revisions"||r.conflit)&&<RevisionsDiagramme r={r} composition={composition}/>}
           {vue==="feuille"&&!r.conflit&&<fieldset className="gd-edition" disabled={r.publie||r.occupe}>
             <legend>Gabarits</legend>
-            <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille}
+            <MiseEnPage key={JSON.stringify([r.lecture?.id,r.lecture?.revision,etat.feuille])} plan={plan} feuille={etat.feuille} requis={etat.definition?.gabarit}
               appliquer={feuille=>{r.modifier(editerDiagramme(etat,{feuille}));relire(t=>t+1);}}/>
           </fieldset>}
           {enExport&&r.lecture&&lu&&<ExportDiagramme key={r.lecture.id+":"+r.lecture.revision}

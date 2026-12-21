@@ -1,11 +1,19 @@
 import { describe, it, expect } from "vitest";
 import { COMPOSITION_INITIALE, FORMAT_DIAGRAMME, type DefinitionDiagramme, type Composition } from "@parcours/geodata-model";
-import { editerDiagramme, initial, transition, type Historique } from "./revisions-diagramme";
+import { editerDiagramme, gabaritCompatible, initial, transition, type Historique } from "./revisions-diagramme";
 import { valeursDiagramme } from "./diagramme";
 
 describe("T03 historique de présentation",()=>{
   const premier=initial(COMPOSITION_INITIALE);
   const debut:Historique={present:premier,passe:[],futur:[]};
+  it("préserve le gabarit et la version de la preuve avant envoi",()=>{
+    const requis={id:"superposition",version:"1"};
+    expect(gabaritCompatible(undefined,"situation","1")).toBe(true);
+    expect(gabaritCompatible(requis,"superposition","1")).toBe(true);
+    expect(gabaritCompatible(requis,"situation","1")).toBe(false);
+    expect(gabaritCompatible(requis,"superposition","2")).toBe(false);
+    expect(gabaritCompatible(requis,undefined,undefined)).toBe(false);
+  });
   it("annule puis rétablit ensemble cadre, ordre, visibilité sans modifier l’original",()=>{
     const suivant=transition(debut,{...premier,mode:"cercle",traces:premier.traces.slice().reverse().map(t=>({...t,visible:false}))});
     const retour=transition(suivant,"annuler");

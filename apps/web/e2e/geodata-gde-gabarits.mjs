@@ -37,7 +37,7 @@ await serveur.listen();
 const origine = serveur.resolvedUrls.local[0];
 const navigateur = await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
 try {
-  for (const [lang,width,existant] of [["fr",1280,true],["en",390,true],["fr",1280],["en",390],["fr",390],["en",1280]]) {
+  for (const [lang,width,existant,analytique] of [["fr",1280,true,true],["en",390,true,true],["fr",1280,true],["en",390,true],["fr",1280],["en",390],["fr",390],["en",1280]]) {
     const page = await navigateur.newPage({viewport:{width,height:width===390 ? 664 : 900}});
     const erreurs = [];
     page.on("pageerror",e => erreurs.push(e.message));
@@ -45,6 +45,9 @@ try {
     const revision={id:"t07-plan",revision:1,revisionZone:zone.revision,nom:zone.nom,etat:"brouillon",creeLe:new Date().toISOString()};
     const peintes=new Set();
     let saisie, correction, premier;
+    // Doublure de lecture ciblée. La preuve réelle est couverte dans T07 PostGIS.
+    const preuve={gabarit:{id:"superposition",version:"1"},resultats:[{empreinte:"a".repeat(64)}]};
+    const envois=[];
     let refus=false, terrain=false, altitudeLue=false, courbesLues=false;
     page.setDefaultTimeout(30000);
     await page.route(origine+"g17",r=>r.fulfill({contentType:"text/html",body:
@@ -63,6 +66,10 @@ try {
       if (chemin==="diagrammes" && r.request().method()==="GET") return r.fulfill({json:{revisions:[revision]}});
       if(chemin==="diagrammes" && r.request().method()==="POST") {
         const v=r.request().postDataJSON();
+        if(analytique){
+          envois.push(v);
+          return r.fulfill({json:{...v,id:"t07",revision:envois.length,etat:"brouillon",definition:preuve}});
+        }
         if(existant && !premier){
           premier=v;
           return r.fulfill({json:{...v,id:"t07",revision:1,etat:"brouillon"}});
@@ -210,6 +217,39 @@ try {
     await ouvrir();
     await bouton("Superposition","Overlay").click();
     await appliquer();
+    if(analytique){
+      const sauver=bouton("Enregistrer le brouillon","Save draft");
+      const enregistrer=async()=>{
+        await Promise.all([page.waitForResponse(r=>r.url().endsWith("/diagrammes")&&r.request().method()==="POST"),sauver.click()]);
+        await d.getByText(fr?"Brouillon enregistré":"Draft saved",{exact:true}).waitFor();
+        await dessin.locator("canvas").waitFor();
+      };
+      terrain=true;
+      await enregistrer();
+      await ouvrir();
+      await d.locator(".gd-gabarit select option").last().waitFor({state:"attached"});
+      assert.ok(await bouton("Situation","Location").isDisabled());
+      assert.ok(await bouton("Topographie et courbes","Topography and contours").isDisabled());
+      assert.ok(await bouton("Superposition","Overlay").isEnabled());
+      await d.locator("aside summary").click();
+      await d.locator("aside details select").first().selectOption("paysage");
+      await appliquer();
+      await d.locator('.gd-feuille[data-orientation="paysage"]').waitFor();
+      await bouton("Calques","Layers").click();
+      await bouton("Annuler","Undo").click();
+      await d.locator('.gd-feuille[data-orientation="portrait"]').waitFor();
+      assert.equal(envois.length,1);
+      await enregistrer();
+      assert.equal(envois.length,2);
+      assert.deepEqual(envois[1].feuille,envois[0].feuille);
+      assert.equal(envois[1].feuille.gabarit,"superposition");
+      assert.deepEqual(envois[1].definition,preuve);
+      assert.deepEqual(envois[1].precedent,{id:"t07",revision:1});
+      assert.deepEqual(erreurs,[]);
+      console.log("R5",lang,width,"preuve conservée après Annuler et réenregistrement");
+      await page.close();
+      continue;
+    }
     assert.notDeepEqual(await couleur("beta"),situation);
     assert.deepEqual([...peintes].sort(),["alpha","beta"]);
     await bouton("Calques","Layers").click();
