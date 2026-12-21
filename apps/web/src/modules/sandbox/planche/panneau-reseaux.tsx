@@ -12,7 +12,7 @@ import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type Lign
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
-export type OngletReseaux = "circuits" | "appareils" | "nomenclature";
+export type OngletReseaux = "circuits" | "appareils" | "fluides" | "nomenclature";
 export interface SaisieCircuit {
   readonly nom: string;
   readonly tableau: string;
@@ -112,6 +112,9 @@ export interface LigneCable {
 }
 
 export interface PropsPanneauReseaux {
+  readonly fluides?: ReactNode;
+  readonly controleFluides?: ReactNode;
+  readonly nomenclatureFluides?: ReactNode;
   readonly lignes: readonly LigneCircuit[];
   readonly appareils: readonly AppareilElectrique[];
   readonly onglet: OngletReseaux;
@@ -167,7 +170,7 @@ function ChampValide(p: { readonly valeur: string; readonly champ: string; reado
 }
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
-const ONGLETS: readonly OngletReseaux[] = ["circuits", "appareils", "nomenclature"];
+const ONGLETS: readonly OngletReseaux[] = ["circuits", "appareils", "fluides", "nomenclature"];
 
 export function PanneauReseaux(p: PropsPanneauReseaux) {
   const [edition, setEdition] = useState<{ readonly id: string; readonly v: SaisieCircuit } | null>(null);
@@ -314,7 +317,8 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
-      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
+      {p.onglet === "fluides" && <>{p.fluides}{p.controleFluides}</>}
+      {p.onglet === "nomenclature" && <><Nomenclature {...p} />{p.nomenclatureFluides}</>}
     </div>
   );
 }

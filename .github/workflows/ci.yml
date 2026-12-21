@@ -1248,6 +1248,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-operations node apps/web/e2e/planche-volume-operations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des conduits de fluides (F21.5.2, apps/web/e2e/planche-reseaux-fluides.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reseaux-fluides node apps/web/e2e/planche-reseaux-fluides.mjs 2>&1 | tee -a e2e.log
       - name: Recette du recalcul des volumes hors fil (F04, lot 4) — vrai Worker Manifold, même résultat et même fermeture que le fil principal, abandon sans écriture (apps/web/e2e/planche-volume-worker.mjs)
         if: ${{ matrix.shard == 'atelier' }}
         run: |

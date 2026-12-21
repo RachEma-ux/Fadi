@@ -1,0 +1,126 @@
+// Planche réelle, équipement de bibliothèque synthétique et aucune donnée distante.
+import {mkdirSync} from "node:fs";
+import assert from "node:assert/strict";
+import {fileURLToPath} from "node:url";
+import {createServer} from "node:http";
+import {build} from "esbuild";
+import {chromium} from "playwright";
+const {outputFiles}=await build({
+  stdin:{resolveDir:fileURLToPath(new URL("../src/",import.meta.url)),loader:"tsx",contents:`
+    import {createRoot} from "react-dom/client";
+    import Planche from "./modules/sandbox/SandboxPlanche";
+    import "./style.css";
+    createRoot(document.getElementById("root")).render(<Planche/>);
+  `},bundle:true,minify:true,write:false,outdir:"out",jsx:"automatic",format:"esm",external:["node:module"],
+  define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"},
+  plugins:[{name:"url",setup(b){b.onLoad({filter:/\.(wasm|js|svg|png)$/},args=>args.suffix==="?url"?{contents:JSON.stringify(args.path.split("/").pop()),loader:"json"}:undefined);}}],
+  loader:{".svg":"dataurl",".woff2":"dataurl",".png":"dataurl",".wasm":"binary"},
+});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:["--enable-unsafe-swiftshader"]});
+const server=createServer((req,res)=>{
+  const asset=outputFiles.find(f=>f.path.endsWith(req.url));
+  if(!asset){res.writeHead(404).end();return;}
+  res.setHeader("Content-Type",req.url.endsWith(".css")?"text/css":"application/javascript");
+  res.end(asset.contents);
+});
+await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+try {
+  for (const [width,langue] of [[1280,"fr"],[390,"en"]]) {
+    const page=await browser.newPage({viewport:{width,height:900}});
+    const erreurs=[];
+    page.setDefaultTimeout(60000);
+    page.on("pageerror",e=>{erreurs.push(e.message);console.error(e.message);});
+    await page.addInitScript(l=>localStorage.setItem("fadi.langue",l),langue);
+    await page.route("**/*",route=>{
+      const url=new URL(route.request().url());
+      if(url.pathname==="/")return route.fulfill({contentType:"text/html",body:'<style>body{margin:0}#root{height:100vh}</style><link rel="stylesheet" href="/stdin.css"><div id="root"></div><script type="module" src="/stdin.js"></script>'});
+      if(url.pathname==="/stdin.css"||url.pathname==="/stdin.js")return route.continue();
+      if(url.pathname==="/sandbox/bibliotheque")return route.fulfill({json:{elements:[{
+        id:"essai",nom:"Essai",version:1,source:"Témoin F21.5.2",genre:"equipement",
+        parametres:{largeur:4,hauteur:1,profondeur:3,ports:[{id:"a",x:0,y:0,z:0},{id:"b",x:4,y:0,z:0},{id:"c",x:2,y:3,z:0}]}
+      }]}});
+      return route.fulfill({status:404,json:{}});
+    });
+    await page.goto("http://127.0.0.1:"+server.address().port+"/", {waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>!!window.fadiPlanche);
+    const vue=page.locator("[data-planche-vue]");
+    const porte=async touche=>{
+      await vue.focus();
+      for (const k of ["Control+Shift+Space","Shift+B",touche]) await page.keyboard.press(k);
+    };
+    await porte("Shift+Digit2");
+    await page.locator("[data-fluides]").waitFor();
+
+    assert.equal(await page.evaluate(()=>window.fadiPlanche.outil()),"conduit-fluide");
+    await porte("l");
+    const bouton=page.locator("[data-planche-bibliotheque-poser=essai]");
+    await bouton.click({timeout:10000});
+    const box=await page.locator("[data-planche-vue] canvas").boundingBox();
+    const x=box.x+box.width*(width===390 ? .17 : .27), y=box.y+box.height*.52;
+    await page.mouse.move(x,y);
+    await page.mouse.click(x,y);
+    const etat=()=>page.evaluate(()=>window.fadiPlanche.modele().annotations?.fluides);
+    assert.equal((await etat()).equipements.length,1);
+    const panel=page.locator("[data-fluides]");
+    const creer=panel.getByRole("button",{name:langue==="fr"?"Créer un réseau":"Create network"});
+    await creer.click({timeout:5000});
+    for(const [name,value] of [["nom","R"],["nature","Essai"],["couleur","#123456"]])
+      await panel.locator("input[name="+name+"]").fill(value);
+    await panel.locator("select[name=ecoulement]").selectOption("oui");
+    await creer.click();
+    const f=await etat();
+    assert.equal(f.reseaux[0].nom,"R");
+    const [a,b,c]=f.equipements[0].ports;
+    const pas=()=>page.evaluate(()=>window.fadiPlanche.pas());
+    const avant=await pas();
+    const fermer=()=>page.locator("[data-planche-panneau=reseaux-electriques] .canevas-fermer").click();
+    const viser=async p=>{
+      const q=await page.evaluate(p=>window.fadiPlanche.versEcran({...p,z:p.z??0}),p);
+      assert(q && q.x>0 && q.x<box.width && q.y>0 && q.y<box.height,JSON.stringify(q));
+      await page.mouse.move(box.x+q.x,box.y+q.y,{steps:3});
+      await page.mouse.click(box.x+q.x,box.y+q.y);
+    };
+    const valider=panel.getByRole("button",{name:langue==="fr"?"Valider le tracé":"Confirm route"});
+    const saisir=async (nom,v)=>panel.locator("input[name="+nom+"]").fill(v);
+    await fermer();
+    await viser(a);
+    await viser(b);
+    await valider.waitFor({timeout:5000});
+    await saisir("section","42");
+    assert.match(await panel.innerText(),/Pente absente|Missing slope/);
+    await saisir("pente","0");
+    assert.equal(await pas(),avant);
+    assert.equal(await panel.locator("article svg[role=img]").count(),1);
+    assert(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth));
+    assert.equal(await panel.locator("button:not(:has(svg))").count(),0);
+    if(process.env.OUT){
+      mkdirSync(process.env.OUT,{recursive:true});
+      await page.screenshot({path:process.env.OUT+"/conduit-"+width+".png"});
+    }
+    await valider.click();
+    assert.equal(await pas(),avant+1);
+    const droit=await etat();
+    assert.equal(droit.conduits[0].pente,0);
+    assert.equal(droit.conduits[0].section.diametre,42);
+    assert(await panel.getByRole("button",{name:langue==="fr"?"Supprimer":"Delete"}).isDisabled());
+    await page.waitForFunction(()=>window.fadiPlanche.reseaux().conduits>0);
+    await fermer();
+    await viser(c);
+    await viser({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+    await valider.waitFor({timeout:5000});
+    await saisir("pente","1");
+    await valider.click();
+    const te=await etat();
+    assert.equal(await pas(),avant+2);
+    assert.equal(te.conduits.length,3);
+    assert.equal(te.conduits[2].depart.port,"c");
+    assert.equal(te.conduits[2].arrivee.piquage,te.piquages[0].id);
+    assert.equal(te.conduits[2].pente,1);
+    await vue.focus();
+    await page.keyboard.press("Control+z");
+    assert.deepEqual(await etat(),droit);
+    console.log(width,langue,"tracé, té, sens et annulation OK");
+    assert.deepEqual(erreurs,[]);
+    await page.close();
+  }
+} finally { server.close();await browser.close(); }

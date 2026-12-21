@@ -1,0 +1,91 @@
+import { useState } from "react";
+import { bilanFluides, entreeOutil, ID_CONDUIT, type apercuConduit, type EtatConduit, type Fluides, type ReseauFluide } from "@parcours/sandbox-planche-model";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { t, LANGUE_INTERFACE } from "../messages";
+import "./panneau-fluides.css";
+
+interface Props {
+  f: Fluides;
+  e: EtatConduit | null;
+  ap: ReturnType<typeof apercuConduit>;
+  lecture: boolean;
+  configurer: (option:string, valeur:string) => void;
+  activer: () => void;
+  creer: (r: Omit<ReseauFluide,"id">) => string | null;
+  supprimer: (id:string) => void;
+}
+const format = (v:number) => v.toLocaleString(LANGUE_INTERFACE,{maximumFractionDigits:4})+" m";
+export function PanneauFluides({f,e,ap,lecture,configurer,activer,creer,supprimer}:Props) {
+  const [creation,ouvrir]=useState(false);
+  const [erreur,signaler]=useState(false);
+  const r=f.reseaux.find(x=>x.id===e?.reseau);
+  const conduits=f.conduits.filter(c=>c.reseau===r?.id);
+  const bilan=bilanFluides(f,null);
+  const lignes=bilan.lignes.filter(l=>l.reseau===r?.id);
+  const total=lignes.some(l=>l.longueur===null)?null:lignes.reduce((n,l)=>n+(l.longueur??0),0);
+  const vue=typeof ap==="string"?null:ap;
+  const debut=vue?.chemin[0]?.z, fin=vue?.chemin.at(-1)?.z;
+  const section=vue?.valeur.section;
+  // Le profil relatif dépend uniquement de la pente saisie. Les cotes restent inconnues sans ancrage.
+  const pente=vue?.valeur.pente;
+  const dy=pente==null?null:Math.max(-26,Math.min(26,110*pente/100));
+  const bout=(b:EtatConduit["arrivee"])=>!b?"":("port" in b?b.equipement+" / "+b.port:t("planche.fluides.te")+" "+b.cible);
+  return <section className="fadi-fluides" data-fluides="5b" onKeyDown={ev=>{
+    ev.stopPropagation();
+    if(ev.key==="Escape"){ouvrir(false);if(e)configurer("annuler","");}
+  }}>
+    {!e && <button type="button" disabled={lecture} onClick={activer}><Pictogramme picto={entreeOutil(ID_CONDUIT).pictogramme}/>{t("planche.fluides.titre")}</button>}
+    {e?.element && <p>{e.element.nom} — {t("planche.fluides.poser")}</p>}
+    {e && !e.element && <>
+      <select aria-label={t("planche.fluides.choix")} disabled={lecture} value={r?.id??""} onChange={ev=>configurer("reseau",ev.target.value)}>
+        <option value="">{t("planche.fluides.choix")}</option>
+        {f.reseaux.map(x=><option key={x.id} value={x.id}>{x.nom}</option>)}
+      </select>
+      {r && <article>
+        <strong><i style={{backgroundColor:r.couleur}}/> {r.nom}</strong> {r.nature}
+        <p>{t("planche.fluides.ecoulement")} {t(r.ecoulement?"planche.fluides.oui":"planche.fluides.non")}</p>
+        <p>{t("planche.fluides.conduits")} {conduits.length} / {t("planche.fluides.longueur")} {total===null?t("planche.fluides.sansPente"):format(total)}</p>
+      </article>}
+      {!creation?<div>
+        <button type="button" disabled={lecture} onClick={()=>{ouvrir(true);signaler(false);}}><IconeSandbox nom="couleurAjouter"/>{t("planche.fluides.creer")}</button>
+        {r && <button type="button" disabled={lecture||!!conduits.length} onClick={()=>supprimer(r.id)}><IconeSandbox nom="menuSupprimer"/>{t("planche.fluides.supprimer")}</button>}
+      </div>:<form onSubmit={ev=>{
+        ev.preventDefault();
+        if (lecture) return;
+        const data=new FormData(ev.currentTarget);
+        const lire=(k:string)=>String(data.get(k)??"").trim();
+        const nom=lire("nom"),nature=lire("nature"),couleur=lire("couleur"),sens=lire("ecoulement");
+        const id=nom&&nature&&/^#[0-9a-f]{6}$/i.test(couleur)&&sens&&creer({nom,nature,couleur,ecoulement:sens==="oui"});
+        if(!id){signaler(true);return;}
+        ouvrir(false);configurer("reseau",id);
+      }}>
+        {(["nom","nature","couleur"] as const).map(n=><label key={n}>{t(`planche.fluides.${n}`)}<input name={n} required/></label>)}
+        <label>{t("planche.fluides.ecoulement")}<select required name="ecoulement"><option value="">{t("planche.fluides.choisir")}</option><option value="oui">{t("planche.fluides.oui")}</option><option value="non">{t("planche.fluides.non")}</option></select></label>
+        {erreur&&<p role="alert">{t("planche.fluides.invalide")}</p>}
+        <button disabled={lecture}><IconeSandbox nom="coche"/>{t("planche.fluides.creer")}</button>
+        <button type="button" onClick={()=>ouvrir(false)}><IconeSandbox nom="fermer"/>{t("planche.fluides.annuler")}</button>
+      </form>}
+      {conduits.length>0 && <small>{t("planche.fluides.utilise")}</small>}
+      <p>{t(f.equipements.length?"planche.fluides.active":"planche.fluides.sansPort")}</p>
+      <div><label>{t("planche.fluides.depart")}<output>{bout(e.depart)}</output></label><label>{t("planche.fluides.arrivee")}<output>{bout(e.arrivee)}</output></label></div>
+      <div><label>{t("planche.fluides.forme")}<select disabled={lecture} value={e.forme} onChange={ev=>configurer("forme",ev.target.value)}><option value="tuyau">{t("planche.fluides.tuyau")}</option><option value="gaine">{t("planche.fluides.gaine")}</option></select></label>
+      <label>{t(e.forme==="tuyau"?"planche.fluides.diametre":"planche.fluides.section")}<input name="section" disabled={lecture} value={e.section} onChange={ev=>configurer("section",ev.target.value)}/></label></div>
+      <div>{(["altitude","pente"] as const).map(k=><label key={k}>{t(`planche.fluides.${k}`)}<input disabled={lecture} name={k} value={e[k]} onChange={ev=>configurer(k,ev.target.value)}/></label>)}</div>
+      {(e.erreur||typeof ap==="string")&&<p role="alert">{e.erreur??(typeof ap==="string"?ap:null)}</p>}
+      {vue&&<article>
+        <strong>{t("planche.fluides.coupe")}</strong>
+        {section&&Object.values(section).includes(null)&&<p>{t("planche.fluides.sansSection")}</p>}
+        {debut==null&&<p>{t("planche.fluides.sansAltitude")}</p>}
+        {dy!==null&&<>
+          <svg viewBox="0 0 240 72" role="img" aria-label={t("planche.fluides.coupe")}>
+            <path stroke="currentColor" strokeWidth="3" d={`M10 ${36+dy} L230 ${36-dy}`}/>
+          </svg><div><span>{debut==null?null:format(debut)}</span><span>{e.pente} %</span><span>{fin==null?null:format(fin)}</span></div>
+        </>}
+        <p>{t("planche.fluides.longueur")} {vue.longueur===null?t("planche.fluides.sansPente"):format(vue.longueur)}</p>
+        <p>{t("planche.fluides.coudes")} {vue.coudes} / {t("planche.fluides.tes")} {e.arrivee&&"cible" in e.arrivee?1:0}</p>
+      </article>}
+      <div><button type="button" onClick={()=>configurer("annuler","")}><IconeSandbox nom="fermer"/>{t("planche.fluides.annuler")}</button>
+      <button className="button-primary" type="button" disabled={lecture||!vue||creation} onClick={()=>configurer("valider","")}><IconeSandbox nom="coche"/>{t("planche.fluides.valider")}</button></div>
+    </>}
+  </section>;
+}
