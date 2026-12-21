@@ -17,8 +17,11 @@ passeront ensuite par le même plan composé pur.
     que la réouverture) ; révision périmée = 409 `indisponible` avec actualisation volontaire ; calque non visible = 400.
     Par calque visible : calque matriciel refusé, droit `export` exigé (`verifierUsage`). Un seul refus bloque tout
     l'export, avec un motif par calque. Plus de 5 000 objets dans le cadre : refus motivé.
-  - `GET /geodata/api/diagrammes/exports/:exportId/fichier` : demandeur seul (404 sinon), 410 après l'échéance, droits relus
-    (403 `droit_retire`), empreinte différente = 409 `relancer`. Chaque issue est journalisée.
+  - `GET /geodata/api/diagrammes/exports/:exportId/fichier` : demandeur seul (404 sinon), 410 après l'échéance ; révision
+    relue et fichier régénéré. Révision devenue indisponible (source retirée, zone révisée), verdict différent ou empreinte
+    différente = 409 `relancer` (avec les motifs si le verdict recalculé est un refus). Chaque issue est journalisée.
+  - Correction d'intégration (21.12.2026) : le 403 `droit_retire` initial est supprimé. Les droits d'une version publiée
+    sont figés par `geodata_version_immuable` (seul le retrait est admis) : aucun cas réel ne pouvait l'atteindre.
   - Extractions minimales : `charger`, `Refus`, `Portee` exportés de `diagrammes.ts` ; `categoriesDeCouche` extrait de
     `consultation.ts` (la route `/couches/:id/categories` l'appelle).
 - **Interface** : bouton **Exporter** (`file-export`, Alt+N) dans la barre d'actions du diagramme, actif seulement sur une
@@ -51,7 +54,8 @@ passeront ensuite par le même plan composé pur.
 - Web : `raccourcis.test.ts` (Alt+N seulement diagramme ouvert, 23 lettres Alt uniques), tests GeoData et i18n.
 - **T04** `apps/api/src/routes/geodata/geodata-gde-exports-postgis.mjs` (base jetable, garde `FADI_RECETTE_JETABLE`) :
   format inconnu, calque non visible, révision d'autrui, SVG autorisé et relu, remise identique, autre compte 404, calque
-  seul, PDF, DXF, droit retiré (403 à la remise, refus motivé à la demande), zone révisée (409 indisponible).
+  seul, PDF, DXF, version publiée avec export refusé (refus motivé à la demande, calque autorisé seul exporté), vrai retrait
+  d'une source (409 `relancer` à la remise, 409 indisponible à la demande), zone révisée (409 indisponible).
 - **T07** `apps/web/e2e/geodata-gde-exports.mjs` (CI, shard `complements`) : hôte Études, serveur simulé qui rend les
   fichiers du vrai module pur ; aide « ? », Alt+N, verdict autorisé, SVG relu par DOMParser, PDF, DXF, calque seul, droit
   retiré à la remise, refus par calque, révision périmée, brouillon modifié ; captures FR 1 280 et EN 390 (`OUT`).
