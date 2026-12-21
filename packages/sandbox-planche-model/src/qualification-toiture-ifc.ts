@@ -57,6 +57,7 @@ function indexer(contenu: string) {
   try { fichier = lireStep(contenu); } catch { return null; }
   const { entites, schema } = fichier;
   const relations = new Map<number, EntiteIfcStep[]>();
+  const membres = new Map<number, number[]>();
   const produits = new Map<string, EntiteIfcStep[]>();
   const parents = new Map<number, number[]>(), niveaux = new Map<number, number[]>();
   for (const e of entites.values()) {
@@ -66,7 +67,9 @@ function indexer(contenu: string) {
     if (!agregat && e.type !== "IFCRELCONTAINEDINSPATIALSTRUCTURE") continue;
     const table = agregat ? parents : niveaux;
     const parent = refDe(e.args[agregat ? 4 : 5]);
-    for (const enfant of refsDe(e.args[agregat ? 5 : 4])) {
+    const enfants = refsDe(e.args[agregat ? 5 : 4]);
+    if (agregat && parent !== null) membres.set(parent, [...(membres.get(parent) ?? []), ...enfants]);
+    for (const enfant of enfants) {
       if (agregat) relations.set(enfant, [...(relations.get(enfant) ?? []), e]);
       table.set(enfant, [...(table.get(enfant) ?? []), parent ?? -1]);
     }
@@ -96,7 +99,12 @@ function indexer(contenu: string) {
     const id = texteDe(ligne?.args[0]);
     return id && unique(id) === ligne ? id : null;
   }
-  return { schema, unique, corps, relation, parent: (e?: EntiteIfcStep) => lien(e, parents),
+  function pansDuToit(toit: string) {
+    const parent = unique(toit);
+    if (parent?.type !== "IFCROOF") return undefined;
+    return membres.get(parent.id)?.map(id => texteDe(entites.get(id)?.args[0]));
+  }
+  return { schema, unique, corps, relation, pansDuToit, parent: (e?: EntiteIfcStep) => lien(e, parents),
     niveau: (e?: EntiteIfcStep) => lien(e, niveaux), ambigu: (id: string) => (produits.get(id)?.length ?? 0) > 1 };
 }
 
@@ -120,8 +128,22 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
   const fixe = { ...options, maintenant: new Date(options.maintenant.getTime()) };
   const etat = JSON.stringify(modele);
   const attentes: readonly SourceToiture[] = structuredClone(sources);
-  const { contenu } = exporterIfcStructure(modele, fixe);
   const initial = indexer(entree);
+  // Comparer les ensembles sans dépendre de l'ordre du SET. Les identités
+  // attendues ne peuvent pas être créditées deux fois, même entre deux toits.
+  const toitsVus = new Set<string>(), pansVus = new Set<string>();
+  for (const { toit, pans } of attentes) {
+    const membres = initial?.pansDuToit(toit);
+    const attendus = new Set(pans.map(p => p.globalId));
+    if (toitsVus.has(toit) || attendus.size !== pans.length || pans.some(p => pansVus.has(p.globalId))
+      || (membres && (membres.length !== pans.length || new Set(membres).size !== membres.length
+        || membres.some(id => !id || !attendus.has(id))))) {
+      throw new RangeError("membres-attendus-non-bijectifs");
+    }
+    toitsVus.add(toit);
+    for (const id of attendus) pansVus.add(id);
+  }
+  const { contenu, pertesToitures = [] } = exporterIfcStructure(modele, fixe);
   const { schema } = fixe;
 
   function relire(m: Modele, fichier: string) {
@@ -154,6 +176,8 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
       if (!retourParent) signaler("retour", "globalId", "parent-perdu");
       else if (retourParent.type !== "IFCROOF") signaler("retour", "classe", "classe-divergente");
       const penteSource = pente !== null && Number.isFinite(pente) ? pente : null;
+      const refusEcrivain = pertesToitures.filter(p => p.toit === toit || pans.some(a => a.globalId === p.pan));
+      for (const perte of refusEcrivain) signaler("retour", "agregation", perte.motif, perte.pan);
       const lignes = pans.map(({ globalId, projection, perimetre }) => {
         const perte = (champ: string, motif: string) => signaler("retour", champ, motif, globalId);
         const manque = (champ: string, motif: string) => signaler("source", champ, motif, globalId);
@@ -183,6 +207,9 @@ export function capturerToituresIfc(modele: Modele, options: OptionsExportIfcStr
         // La contenance appartient au toit. Le maillage et le type restent ceux du pan.
         function lirePan() {
           if (!occurrence) return undefined;
+          // Une relation rejetée invalide le groupe entier, y compris un pan
+          // réémis isolément. Le repli direct est réservé à l'ancien export.
+          if (refusEcrivain.length) return { ok: false as const, motif: "agregation-refusee" };
           const demande = { occurrenceId: occurrence.id, niveau: nv ?? null };
           if (!retourParent && !relationRetour && type !== "ROOF") {
             // Ancien export sans parent : garder le diagnostic des pertes et la mesure directe.

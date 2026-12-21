@@ -7,7 +7,8 @@ import {
 import { ajouterNiveau } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 import { guidIfc } from "./echanges-ifc.js";
-import { SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
+import { exporterIfcStructure, importerIfcStructure, lireIfcStructure, SCHEMAS_IFC, type SchemaIfc } from "./ifc-structure.js";
+import { lireModelePlanche } from "./delta.js";
 import { capturerToituresIfc, mesurerDessus } from "./qualification-toiture-ifc.js";
 
 const pan = guidIfc("pan"), toit = guidIfc("toit"), etage = guidIfc("étage");
@@ -128,4 +129,84 @@ it("retire l'évidement d'un dessus triangulé sans compter la sous-face", () =>
   const positions = [0,0,1, 4,0,1, 4,4,1, 0,4,1, 1,1,1, 3,1,1, 3,3,1, 1,3,1, 0,0,0, 4,0,0, 4,4,0];
   const triangles = [0,1,5, 0,5,4, 1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7, 10,9,8, 0,8,1];
   expect(mesurerDessus({ positions, triangles })).toEqual({ pente: 0, surface: 12, projection: 12 });
+});
+
+// Deux pans de 2 × 4 m, dans l'ordre inverse des attentes dans le SET.
+const second = guidIfc("second"), relation = guidIfc("relation");
+const deuxPans = `ISO-10303-21;
+HEADER;
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);
+#2=IFCUNITASSIGNMENT((#1));
+#3=IFCCARTESIANPOINT((0.,0.,0.));
+#4=IFCDIRECTION((0.,0.,1.));
+#5=IFCDIRECTION((1.,0.,0.));
+#6=IFCAXIS2PLACEMENT3D(#3,#4,#5);
+#7=IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-6,#6,$);
+#8=IFCPROJECT('${guidIfc("projet")}',$,'Essai',$,$,$,$,(#7),#2);
+#11=IFCCARTESIANPOINT((0.,0.,3.));
+#12=IFCAXIS2PLACEMENT3D(#11,$,$);
+#13=IFCLOCALPLACEMENT($,#12);
+#14=IFCBUILDINGSTOREY('${etage}',$,'Etage',$,$,#13,$,$,.ELEMENT.,3.);
+#18=IFCLOCALPLACEMENT(#13,#6);
+#20=IFCROOF('${toit}',$,'A',$,$,#18,$,$,.FLAT_ROOF.);
+#21=IFCSLAB('${pan}',$,'A',$,$,#18,#44,$,.ROOF.);
+#22=IFCSLAB('${second}',$,'A',$,$,#18,#49,$,.ROOF.);
+#30=IFCRELAGGREGATES('${relation}',$,$,$,#20,(#22,#21));
+#31=IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("haut")}',$,$,$,(#20),#14);
+#40=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,2.,4.);
+#41=IFCEXTRUDEDAREASOLID(#40,#6,#4,0.2);
+#43=IFCSHAPEREPRESENTATION(#7,'Body','SweptSolid',(#41));
+#44=IFCPRODUCTDEFINITIONSHAPE($,$,(#43));
+#45=IFCCARTESIANPOINT((2.,0.,0.));
+#46=IFCAXIS2PLACEMENT3D(#45,$,$);
+#47=IFCEXTRUDEDAREASOLID(#40,#46,#4,0.2);
+#48=IFCSHAPEREPRESENTATION(#7,'Body','SweptSolid',(#47));
+#49=IFCPRODUCTDEFINITIONSHAPE($,$,(#48));
+ENDSEC;
+END-ISO-10303-21;`;
+
+describe.each(SCHEMAS_IFC)("Raccord P5 · %s", schema => {
+  const options = { schema, maintenant: new Date(0), georef: false, reference: null, nom: "Deux pans" };
+  const { modele } = importerIfcStructure(modeleVide(), lireIfcStructure(deuxPans),
+    { niveaux: true, georef: false, trame: false }, "toit.ifc");
+  const attente = { toit, etage, altitude: 3, usage: "couverture" as const, pente: null,
+    pans: [pan, second].map(globalId => ({ globalId, projection: 8, perimetre: 12 })) };
+
+  function surfaces(m: typeof modele, entree = deuxPans) {
+    const preuve = capturerToituresIfc(m, options, entree, [attente]);
+    return preuve.relire(m, preuve.contenu).toitures[0]!.pans.map(p => p.surface);
+  }
+
+  it("conserve les deux mesures seulement avec la relation source", () => {
+    expect(surfaces(modele)).toEqual([8, 8]);
+    expect(surfaces(modele, deuxPans.replace(relation, () => guidIfc("autre")))).toEqual([null, null]);
+  });
+
+  it.each(["altérée", "retirée"])("ne crédite aucun pan après refus de la preuve %s", cas => {
+    const copie = JSON.parse(JSON.stringify(modele));
+    const id = Object.values(modele.racine.occurrences).find(o => o.ifc?.globalId === pan)!.id;
+    const a = copie.racine.occurrences[id];
+    if (cas === "altérée") a.donnees.ifc.toiture.empreinte += "!";
+    else delete a.donnees;
+    const m = lireModelePlanche(copie);
+    assert(m);
+    expect(exporterIfcStructure(m, options).pertesToitures?.map(p => p.motif)).toContain("agregation-non-concordante");
+    const preuve = capturerToituresIfc(m, options, deuxPans, [attente]);
+    const r = preuve.relire(m, preuve.contenu);
+    expect(r.motifs.map(d => d.motif)).toContain("agregation-non-concordante");
+    expect(r.toitures[0]!.pans.map(p => p.surface)).toEqual([null, null]);
+  });
+
+  it("refuse dès la capture les attentes répétées, incomplètes ou étrangères", () => {
+    expect(() => capturerToituresIfc(modele, options, deuxPans, [attente, attente]))
+      .toThrow("membres-attendus-non-bijectifs");
+    for (const ids of [[second, second], [pan], [pan, guidIfc("intrus")]]) {
+      const pans = ids.map(globalId => ({ globalId, projection: 8, perimetre: 12 }));
+      expect(() => capturerToituresIfc(modele, options, deuxPans, [{ ...attente, pans }]))
+        .toThrow("membres-attendus-non-bijectifs");
+    }
+  });
 });
