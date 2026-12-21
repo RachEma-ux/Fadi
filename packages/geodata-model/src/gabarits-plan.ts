@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { crsDiagramme } from "./crs-diagramme.js";
 
 export const schemaFeuillePlan = z.strictObject({
   gabarit: z.enum(["situation", "topographie", "superposition"]),
@@ -24,8 +25,6 @@ export const gabaritsPlan = [
 ] as const;
 
 type PreuvePlan = { qualification: unknown; empreinte: unknown; crs: unknown };
-const reperes = new Set<unknown>(["OGC:CRS84", "CRS84", "EPSG:4326", "EPSG:3857",
-  "WGS 84 (CRS84)", "WGS 84 (CRS84, RFC 7946)"]);
 
 /** Après contrôle des droits et des références exactes. Aucune couche visible ignorée. */
 export function resoudrePlan(id: FeuillePlan["gabarit"], zoneValide: boolean,
@@ -33,7 +32,8 @@ export function resoudrePlan(id: FeuillePlan["gabarit"], zoneValide: boolean,
   const definition = gabaritsPlan.find(g => g.id === id);
   if (!definition || !zoneValide || definition.relief !== terrainQualifie ||
       visibles.length < definition.contexte || !visibles.every(v =>
-        v.qualification === "qualifiee" && reperes.has(v.crs) &&
+        // Chaîne brute de l'import (« EPSG:4326 (GeoTIFF) ») ou code du contrat : même lecture côté API et interface.
+        v.qualification === "qualifiee" && crsDiagramme(v.crs) !== null &&
         typeof v.empreinte === "string" && /^[0-9a-f]{64}$/i.test(v.empreinte))) return null;
   return definition;
 }

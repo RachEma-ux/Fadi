@@ -3,10 +3,9 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import {
   schemaFeuillePlan, resoudrePlan, CADRES_DIAGRAMME, FORMAT_DIAGRAMME, lireDefinitionDiagramme, rouvrirDiagramme,
-  lireDroits, validerComposition, verifierUsage, type Composition, type SourceDiagramme,
+  lireDroits, validerComposition, verifierUsage, crsDiagramme, type Composition, type SourceDiagramme,
 } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, transaction, VERSION_CONSULTABLE, type Executeur } from "../../lib/geodata/acces.js";
-import { crsDiagramme } from "../../lib/geodata/crs-diagramme.js";
 import { metadonnees, sourcesPubliees, terrainActive } from "../../lib/geodata/terrain/services.js";
 import { StockageTerrain } from "../../lib/geodata/terrain/stockage.js";
 import { equidistanceExigeeVersion } from "../../lib/geodata/terrain/traitement.js";
