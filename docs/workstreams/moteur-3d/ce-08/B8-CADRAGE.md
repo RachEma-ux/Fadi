@@ -37,7 +37,7 @@ classé. « Protocole commun » signifie que le Worker se branche par `brancher(
 | `apps/web/src/modules/sandbox/planche/lire-laz.worker.ts` | Sandbox | non | nuages LAZ |
 | `apps/web/src/modules/studio/exact/noyau-exact.worker.ts` | Studio (BIM) | non | OCCT (B4, OCCT-1/2) |
 | `apps/web/src/modules/atelier/nouveau/exact/exact.worker.ts` | Atelier (BIM) | non | OCCT (B4, OCCT-1/2) |
-| `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | non | génération de documents |
+| `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | Atelier (publication) | oui | génération de documents, B8.2c |
 
 Constat au relevé : les modules GeoData, Parcours, Documents, Analyses et Collaboration n'avaient aucun Worker. B8.1
 a ajouté le premier Worker de GeoData.
@@ -59,7 +59,7 @@ qu'il est lent.
 | Visites | Graphe de visite (`construireGrapheVisite`) recalculé avec le modèle | fil principal, `apps/web/src/modules/sandbox/planche/visite-immersive.tsx` | Worker seulement si la mesure le justifie ; clé = révision du modèle | mesure sur P.118 |
 | Publication | Émission C5 (lecture du ZIP, préparation de l'émission) dans la requête | requête HTTP, `apps/api/src/lib/planche-c3-c5-emission.ts` | file sous bail (modèle B5-b) si la mesure dépasse le délai d'une requête ; migration **0107** seulement dans ce cas | mesure à la limite d'archive |
 | Publication | Actualité d'une publication Studio calculée à chaque lecture | requête HTTP, `apps/api/src/lib/studio-publications.ts` | clé de calcul (manifeste + têtes) seulement si la mesure le justifie | mesure |
-| Publication | Génération de documents Atelier | Worker propre, `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | protocole commun | — |
+| Publication | Génération de documents Atelier | Worker sur l'hôte commun (B8.2c), `apps/web/src/modules/atelier/nouveau/documents/generation.worker.ts` | protocole commun (fait) | — |
 | Économie | Studio 06 (lots ECO) | branche de la voie D, hors main | à cadrer après fusion des lots ECO | fusion ECO-L03 à L09 |
 
 ## 4. Ordre proposé
@@ -138,3 +138,68 @@ Visé par le coordinateur le 20.12.2026, sur le périmètre exact du plan. Pas d
   | Conversion typée | ≈ 25 ms | une fois par pas |
   | Copie typée et transfert | ≈ 13 ms | à chaque demande, contre ≈ 450 ms pour `structuredClone(pas)` |
   | Coloriage `imageGrilleTypee` | du même ordre qu'`imageGrille` | dans le Worker |
+
+## 7. B8.2c — Publication : génération des documents de l'Atelier sur le protocole commun
+
+Visé par le coordinateur le 21.12.2026, sur la base B8.1-c (`e33154be`). Pas de migration, `Planche.tsx` non touché.
+
+- **Fait.**
+  - `documents/generation-traitements.ts` :
+    - natures `atelier.documents.vue` et `atelier.documents.feuille`, appelant `genererVue` et `composerFeuille`
+      inchangés ;
+    - validation de la demande et de la réponse (EX-063, niveau 2 : forme des primitives, de l'empreinte, des
+      avertissements, des vues et tableaux placés) ;
+    - aucun transfert : la réponse n'a pas de tampon, et le modèle est copié parce que l'interface continue de le lire.
+  - `generation.worker.ts` : `brancher(self, TRAITEMENTS_GENERATION)`.
+  - `generation-client.ts` :
+    - un hôte commun pour la page, créé à la première demande ;
+    - délai `DELAI_GENERATION_MS` de 30 s : une borne de sûreté reprise de la composition de feuille de Studio, pas
+      une mesure ;
+    - une panne vaut « interrompu », puis « indisponible » après trois échecs ;
+    - un canal pour l'aperçu de vue et un pour la composition de feuille ; la taille d'une vue à placer n'a pas de canal
+      et n'écarte rien ;
+    - une `CleCalcul` par demande : définition et empreinte de ses entrées, révision pour une feuille, empreinte des
+      traits externes, portée `atelier.projet:<id>`. La même clé que le dernier résultat du canal ne recalcule pas.
+  - `Documents.tsx` :
+    - une demande écartée n'est jamais affichée ;
+    - une panne est dite dans l'aperçu (`docs-erreur`, `role="alert"`) ;
+    - la clé d'aperçu porte l'empreinte des traits externes (avant : leur seule présence, des traits relus ne
+      régénéraient pas l'aperçu).
+- **Changement de comportement voulu.** Avec Worker, il n'y a plus de repli silencieux sur le fil principal (règle de
+  B3-b et B8.1, point (a) du visa). Sans Worker, les mêmes traitements s'exécutent directement.
+- **Hors lot.** La comparaison avec une version (`ComparaisonVue`) génère encore la vue de la version sur le fil
+  principal.
+- **Preuves.**
+  - `generation-caracterisation.test.ts` : empreintes SHA-256 du résultat et du SVG de trois vues et d'une feuille du
+    P.118 natif, figées et vertes sur la base avant le lot.
+  - `generation-hors-fil.test.ts` : le vrai module du Worker tourne dans un faux Worker. Il vérifie :
+    - mêmes vues et même feuille que le code pur ;
+    - même clé sans recalcul ;
+    - une génération remplacée n'est jamais rendue ;
+    - une panne vaut « interrompu », trois fois, puis « indisponible », sans repli ;
+    - une réponse forgée est refusée ;
+    - une demande mal formée vaut une erreur de calcul, le Worker restant sain.
+  - `frontiere-calcul.test.ts` : le module Atelier n'importe ni Studio, ni Sandbox, ni GeoData ; la génération passe par
+    `lib/calcul`.
+  - `b8-candidats` : la ligne passe à « oui ».
+  - Recette autonome `apps/web/e2e/atelier-documents-hors-fil.mjs`. Volet réel, Worker réel dans Chromium, P.118 natif.
+    Elle vérifie :
+    - le SVG est identique au rendu direct ;
+    - la façade remplacée n'est jamais affichée ;
+    - la feuille a la même empreinte ;
+    - un Worker bloqué donne « interrompu », puis « indisponible », sans aperçu calculé sur le fil principal.
+
+    Elle tourne en CI (tranche `complements`) et dans `E2E_DEFAUT`. **Elle n'a pas été jouée par l'auteur**, faute de
+    Chromium sur le poste : c'est à attester par l'intégration.
+- **Constat du banc**, sans gain revendiqué avant la méthode B7c :
+  - script `scripts/bench/atelier-documents-bench.mts`, rapport [`b82c-banc-documents.json`](b82c-banc-documents.json) ;
+  - Node 22, 4 processeurs du conteneur de développement, médiane de 7 passages, P.118 natif.
+
+  | Calcul | Durée médiane (fil principal avant B8.2c) |
+  |---|---|
+  | `genererVue` plan du RDC (3 187 primitives) | ≈ 218 ms |
+  | `genererVue` façade sud | ≈ 995 ms |
+  | `genererVue` coupe | ≈ 912 ms |
+  | `composerFeuille` A3 (plan et façade) | ≈ 1 316 ms |
+  | `structuredClone` du modèle (≈ 2,5 Mo en JSON), copie vers le Worker à chaque demande | ≈ 32 ms |
+  | `structuredClone` d'une vue rendue (retour) | ≈ 1 à 6 ms |

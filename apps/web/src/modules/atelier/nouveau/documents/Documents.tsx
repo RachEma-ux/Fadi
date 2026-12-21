@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   csvTableau,
   ECHELLES,
+  empreinteDe,
   empreinteFeuille,
   empreinteVue,
   FORMATS,
@@ -43,7 +44,7 @@ import {
   zoneUtile,
 } from "@parcours/atelier-model";
 import { api, type DocumentDescriptor } from "../../../../lib/api";
-import { composerFeuilleHorsFil, genererVueHorsFil } from "./generation-client";
+import { CANAL_FEUILLE, CANAL_VUE, composerFeuilleHorsFil, genererVueHorsFil, messageGeneration } from "./generation-client";
 
 export interface PropsDocuments {
   projectId: string;
@@ -118,7 +119,12 @@ function useGeneration<T>(cle: string, calcul: () => Promise<T>): { valeur: T | 
     let annule = false;
     calcul().then(
       (valeur) => !annule && setEtat({ cle, valeur, erreur: null }),
-      (err: unknown) => !annule && setEtat({ cle, valeur: null, erreur: err instanceof Error ? err.message : String(err) }),
+      (err: unknown) => {
+        // Compute B8.2c : une génération écartée (remplacée par une plus récente) n'est jamais affichée ; une panne est
+        // dite dans l'aperçu, sans rejeu sur le fil principal.
+        const message = messageGeneration(err);
+        if (!annule && message !== null) setEtat({ cle, valeur: null, erreur: message });
+      },
     );
     return () => {
       annule = true;
@@ -300,7 +306,7 @@ export function Documents({ projectId, code, nomProjet, etat, revision, readOnly
           <VueDetail key={choix.id} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} feuilles={feuilles} externes={externes} />
         )}
         {choix?.type === "feuille" && etat.definitions[choix.id] && (
-          <FeuilleDetail key={choix.id} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
+          <FeuilleDetail key={choix.id} projectId={projectId} def={etat.definitions[choix.id]!} etat={etat} revision={revision} readOnly={readOnly} projet={projet} catalogue={catalogue.data?.documents} base={base} onProduit={produit} onCommandes={executer} vues={vues} externes={externes} />
         )}
         {choix?.type === "tableau" && <TableauDetail type={choix.id} etat={etat} base={base} onProduit={produit} />}
       </div>
@@ -362,7 +368,9 @@ function ComparaisonVue({ projectId, p, defId, vue, revision }: { projectId: str
 function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, onProduit, onCommandes, feuilles, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; feuilles: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = paramsDeDefinition(def);
   const empreinte = empreinteVue(etat, p);
-  const { valeur: vue, enCours } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${externes ? "x" : "-"}`, () => genererVueHorsFil(etat, p, def.id, externes ? { externes } : {}));
+  // La clé porte l'empreinte des traits externes : des traits relus régénèrent l'aperçu (avant B8.2c : seule leur présence).
+  const cleExternes = externes ? empreinteDe(externes) : "-";
+  const { valeur: vue, enCours, erreur: erreurGeneration } = useGeneration<VueGeneree>(`${def.id}:${empreinte}:${cleExternes}`, () => genererVueHorsFil(etat, p, def.id, empreinte, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_VUE }));
   const svg = useMemo(() => (vue ? svgVue(vue, revision) : ""), [vue, revision]);
   const f = fraicheur(catalogue, `atelier-vue-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({
@@ -434,6 +442,7 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
       </header>
       <div className="docs-apercu" aria-busy={enCours} aria-label={`Aperçu : ${p.titre}`}>
         {enCours && <p role="status" className="docs-generation">Génération de la vue…</p>}
+        {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur>{erreurGeneration}</p>}
         {!enCours && vue && <div className="docs-svg" dangerouslySetInnerHTML={{ __html: svg }} />}
       </div>
       <ComparaisonVue projectId={projectId} p={p} defId={def.id} vue={vue} revision={revision} />
@@ -524,10 +533,11 @@ function VueDetail({ projectId, def, etat, revision, readOnly, catalogue, base, 
 
 // --- Feuille -------------------------------------------------------------------------------------------------------
 
-function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
+function FeuilleDetail({ projectId, def, etat, revision, readOnly, projet, catalogue, base, onProduit, onCommandes, vues, externes }: { projectId: string; def: Definition; etat: ModeleAtelier; revision: number; readOnly: boolean; projet: { nom: string; code: string }; catalogue: DocumentDescriptor[] | undefined; base: string; onProduit: () => void; onCommandes: (c: Commande[], label: string, apres?: Choix) => Promise<void>; vues: Definition[]; externes?: readonly TraitsExternes[] }) {
   const p = def.params as unknown as ParamsFeuille;
   const empreinte = empreinteFeuille(etat, p, projet);
-  const { valeur: feuille, enCours } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${externes ? "x" : "-"}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, externes ? { externes } : {}));
+  const cleExternes = externes ? empreinteDe(externes) : "-";
+  const { valeur: feuille, enCours, erreur: erreurGeneration } = useGeneration<FeuilleComposee>(`${def.id}:${empreinte}:${revision}:${cleExternes}`, () => composerFeuilleHorsFil(etat, p, revision, projet, def.id, empreinte, externes ? { externes } : {}, { projetId: projectId, canal: CANAL_FEUILLE }));
   const svg = useMemo(() => (feuille ? svgFeuille(feuille) : ""), [feuille]);
   const f = fraicheur(catalogue, `atelier-feuille-${def.id}-`, empreinte, revision);
   const [form, setForm] = useState(() => ({ titre: p.titre, numero: p.numero, format: p.format, orientation: p.orientation, jeu: p.jeu ?? "", indice: p.indice ?? "", auteur: p.auteur ?? "", date: p.date ?? "" }));
@@ -541,7 +551,15 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
     setLocal(null);
     const d = etat.definitions[aPlacer];
     if (!d) return;
-    const taille = tailleDessinMm(await genererVueHorsFil(etat, paramsDeDefinition(d), d.id));
+    const pd = paramsDeDefinition(d);
+    // Sans canal : la taille d'une vue à placer n'écarte jamais l'aperçu affiché. Une panne est dite, rien n'est placé.
+    let vuePlacee: VueGeneree;
+    try {
+      vuePlacee = await genererVueHorsFil(etat, pd, d.id, empreinteVue(etat, pd), {}, { projetId: projectId });
+    } catch (e) {
+      return setLocal(messageGeneration(e));
+    }
+    const taille = tailleDessinMm(vuePlacee);
     const occupees = (feuille?.vues ?? []).map((v) => ({ x0: v.cadre.x0 - 4, y0: v.cadre.y0 - 12, x1: v.cadre.x1 + 4, y1: v.cadre.y1 + 4 }));
     const pos = positionLibre(p, occupees, taille);
     if (!pos) return setLocal(`« ${d.nom} » ne tient pas sur cette feuille à son échelle : changez d'échelle ou de format.`);
@@ -577,6 +595,7 @@ function FeuilleDetail({ def, etat, revision, readOnly, projet, catalogue, base,
       </header>
       <div className="docs-apercu docs-apercu-feuille" aria-busy={enCours} aria-label={`Aperçu de la feuille ${p.numero}`}>
         {enCours && <p role="status" className="docs-generation">Composition de la feuille…</p>}
+        {!enCours && erreurGeneration && <p className="docs-erreur" role="alert" data-generation-erreur>{erreurGeneration}</p>}
         {!enCours && feuille && (
           <FeuilleInteractive
             feuille={feuille}
