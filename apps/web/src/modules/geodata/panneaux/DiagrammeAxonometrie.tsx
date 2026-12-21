@@ -18,6 +18,11 @@ import { IconeTabler } from "./IconeTabler";
 type Scene = Extract<VueAxonometrie, { etat: "disponible" }>;
 type MotifRendu = "webgl2" | "contexte-perdu" | "rendu";
 
+// Le passage couleur tolère l'arrondi de deux triangulations coplanaires.
+// Cette marge est en unités du tampon de profondeur, sans terme de pente
+// ni multiplication par le rang. Le tampon conserve la profondeur la plus proche.
+const MARGE_PROFONDEUR = 24;
+
 type Props = {
   vue: Scene;
   selection: string | null;
@@ -64,6 +69,11 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
   const boite = new THREE.Box3();
   const centre = new THREE.Vector3();
   const direction = new THREE.Vector3(1, -1, 1).normalize();
+  const calquesOpaques = vue.calques.filter(calque => calque.objets.some(objet => objet.opacite === 1)).length;
+  const materiauProfondeur = calquesOpaques > 1
+    ? new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide })
+    : undefined;
+  const passesProfondeur: THREE.Mesh[] = [];
   let moteur: ReturnType<typeof creerMoteurWebGl2> | undefined;
   let orbite: OrbitControls | undefined;
   let observation: ResizeObserver | undefined;
@@ -116,6 +126,9 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
     canvas.removeEventListener("pointercancel", annulerClic);
     orbite?.dispose();
     lecteur.scene.remove(monde);
+    // Les deux passes partagent la géométrie. La passe couleur en reste propriétaire.
+    for (const passe of passesProfondeur) passe.removeFromParent();
+    materiauProfondeur?.dispose();
     libererObjet(monde);
     lecteur.liberer();
   }
@@ -141,16 +154,20 @@ function monterScene(canvas: HTMLCanvasElement, vue: Scene, selectionner: Props[
       for (const objet of maillages) objets.set(objet.objetId, { objet, calque: groupe });
       for (const lot of regrouperEnLots(maillages, objet => objet.couleur + ":" + objet.opacite)) {
         const { couleur, opacite } = lot.maillages[0]!;
+        const opaque = opacite === 1;
+        const geometrie = geometrieDuLot(lot);
+        if (opaque && materiauProfondeur) {
+          const passe = new THREE.Mesh(geometrie, materiauProfondeur);
+          passe.renderOrder = -1;
+          passesProfondeur.push(passe);
+          groupe.add(passe);
+        }
         const materiau = new THREE.MeshBasicMaterial({
-          color: couleur, opacity: opacite, transparent: opacite < 1, depthWrite: opacite === 1, side: THREE.DoubleSide,
-          // Par rang, limiter le biais de pente à 1/16 de pixel. Sur le témoin
-          // Chromium, 1 pixel masque les 5 mm entre A et B, tandis que les
-          // unités seules ne stabilisent pas les faces coplanaires de tailles
-          // différentes. Ce réglage de rendu ne modifie pas le rayon.
-          polygonOffset: true, polygonOffsetFactor: -calque.rang / 16, polygonOffsetUnits: -calque.rang,
+          color: couleur, opacity: opacite, transparent: !opaque, depthWrite: opaque && !materiauProfondeur,
+          side: THREE.DoubleSide, polygonOffset: !!materiauProfondeur, polygonOffsetUnits: -MARGE_PROFONDEUR,
         });
-        const mesh = new THREE.Mesh(geometrieDuLot(lot), materiau);
-        mesh.renderOrder = calque.rang;
+        const mesh = new THREE.Mesh(geometrie, materiau);
+        mesh.renderOrder = calque.rangVisible;
         tables.set(mesh, tablePicking(vue.referenceVerdict,
           lot.maillages.map(objet => ({ id: objet.objetId, triangles: objet.indices.length / 3 }))));
         groupe.add(mesh);

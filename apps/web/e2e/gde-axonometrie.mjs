@@ -41,9 +41,10 @@ try {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
 
-  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const [cas, forme] of [
+  for (const [langue, largeur] of [["fr", 1280], ["en", 390]]) for (const [cas, forme, masques = false] of [
     ["AB", "identique"], ["BA", "identique"], ["AB", "petit"], ["BA", "petit"],
-    ["AB", "derriere"], ["BA", "derriere"], ["sans-webgl2", "identique"],
+    ["AB", "derriere"], ["BA", "derriere"], ["AB", "derriere", true], ["BA", "derriere", true],
+    ["sans-webgl2", "identique"],
   ]) {
     const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 }, hasTouch: largeur === 390 });
     try {
@@ -54,8 +55,11 @@ try {
       await page.addInitScript(sansWebGl2 => {
         const ouvrir = HTMLCanvasElement.prototype.getContext;
         const dessiner = WebGL2RenderingContext.prototype.drawElements;
+        const vider = WebGL2RenderingContext.prototype.clear;
         const supprimerTampon = WebGL2RenderingContext.prototype.deleteBuffer;
-        window.temoinAxonometrie = { contextes: 0, dessins: 0, tamponsLiberes: 0 };
+        const estAxonometrie = gl => gl.canvas.classList.contains("gd-diagramme-canevas");
+        const dessinsCouleur = new WeakMap();
+        window.temoinAxonometrie = { contextes: 0, dessins: 0, imagesCouleur: 0, tamponsLiberes: 0 };
         HTMLCanvasElement.prototype.getContext = function (type, ...options) {
           if (type === "webgl2" && this.classList.contains("gd-diagramme-canevas")) {
             window.temoinAxonometrie.contextes++;
@@ -63,16 +67,25 @@ try {
           }
           return ouvrir.call(this, type, ...options);
         };
+        WebGL2RenderingContext.prototype.clear = function (masque) {
+          if (estAxonometrie(this) && (masque & this.COLOR_BUFFER_BIT)) dessinsCouleur.set(this, 0);
+          return vider.call(this, masque);
+        };
         WebGL2RenderingContext.prototype.drawElements = function (...args) {
           dessiner.apply(this, args);
-          if (!this.canvas.classList.contains("gd-diagramme-canevas")) return;
+          if (!estAxonometrie(this)) return;
           const temoin = window.temoinAxonometrie;
-          if (++temoin.dessins === 2) {
-            const pixel = new Uint8Array(4);
-            this.readPixels(this.drawingBufferWidth >> 1, this.drawingBufferHeight >> 1,
-              1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel);
-            temoin.centre = Array.from(pixel);
-          }
+          temoin.dessins++;
+          if (!this.getParameter(this.COLOR_WRITEMASK)[0]) return;
+          const dansImage = (dessinsCouleur.get(this) ?? 0) + 1;
+          dessinsCouleur.set(this, dansImage);
+          // Les deux faces colorées ont été dessinées, avant la surbrillance.
+          if (dansImage !== 2) return;
+          const pixels = new Uint8Array(9 * 9 * 4);
+          this.readPixels((this.drawingBufferWidth >> 1) - 4, (this.drawingBufferHeight >> 1) - 4,
+            9, 9, this.RGBA, this.UNSIGNED_BYTE, pixels);
+          temoin.centre = Array.from(pixels);
+          temoin.imagesCouleur++;
         };
         WebGL2RenderingContext.prototype.deleteBuffer = function (tampon) {
           if (tampon && this.canvas.classList.contains("gd-diagramme-canevas")) window.temoinAxonometrie.tamponsLiberes++;
@@ -91,7 +104,7 @@ try {
         return r.fulfill({ status: 404, json: {} });
       });
 
-      await page.goto(origine + "gde-axonometrie?ordre=" + cas + "&forme=" + forme);
+      await page.goto(origine + "gde-axonometrie?ordre=" + cas + "&forme=" + forme + (masques ? "&masques=oui" : ""));
       await page.locator("[data-gd-synthetique]").waitFor();
       await page.locator("[data-gd-diagramme]").click();
       const dialogue = page.getByRole("dialog");
@@ -113,11 +126,20 @@ try {
         const canvas = dialogue.locator("canvas.gd-diagramme-canevas");
         await canvas.waitFor();
         await page.waitForFunction(() => window.temoinAxonometrie.centre);
-        const [rouge, , bleu] = await page.evaluate(() => window.temoinAxonometrie.centre);
         // Le même témoin contrôle la visibilité effective et la sélection.
         // À 5 mm d'écart, A doit rester devant, même si B est dessiné après.
         const aDevant = cas === "BA" || forme === "derriere";
-        assert(aDevant ? bleu > rouge : rouge > bleu, `pixel central ${langue} ${cas} ${forme} R=${rouge} B=${bleu}`);
+        const verifierPixels = async (etape) => {
+          const pixels = await page.evaluate(() => window.temoinAxonometrie.centre);
+          const indices = forme === "derriere" ? Array.from({ length: 81 }, (_, i) => i) : [40];
+          for (const i of indices) {
+            const [rouge, , bleu] = pixels.slice(i * 4, i * 4 + 4);
+            assert(aDevant ? bleu > rouge : rouge > bleu,
+              `pixel ${i} ${langue} ${cas} ${forme} masques=${masques} ${etape} R=${rouge} B=${bleu}`);
+          }
+        };
+        await verifierPixels("cadrage initial");
+        if (masques) assert.equal(await dialogue.locator('button[id*="triangle-synthetique-masque-"][aria-pressed=false]').count(), 3);
         assert.equal(demandes.some(module3D), true);
         const taille = await canvas.boundingBox();
         assert(taille && taille.width > 0 && taille.height > 0);
@@ -136,6 +158,20 @@ try {
         }
         await selection.waitFor();
         assert((await selection.textContent()).includes(attendu), "sélection " + cas + " " + forme);
+        if (forme === "derriere" || forme === "petit") {
+          const zoomArriere = dialogue.getByRole("button", { name: fr ? "Zoom arrière" : "Zoom out", exact: true });
+          for (let i = 0; i < 6; i++) {
+            const image = await page.evaluate(() => window.temoinAxonometrie.imagesCouleur);
+            await zoomArriere.click();
+            await page.waitForFunction(n => window.temoinAxonometrie.imagesCouleur > n, image);
+            await verifierPixels(`recul ${i + 1}`);
+          }
+          const toucherOuCliquer = largeur === 390 ? "tap" : "click";
+          await canvas[toucherOuCliquer]({ position: { x: 2, y: 2 } });
+          await selection.waitFor({ state: "detached" });
+          await canvas[toucherOuCliquer]({ position: { x: taille.width / 2, y: taille.height / 2 } });
+          await selection.filter({ hasText: attendu }).waitFor();
+        }
         const initial = await page.evaluate(() => window.temoinAxonometrie.dessins);
         await dialogue.getByRole("button", { name: fr ? "Pivoter à gauche" : "Turn left", exact: true }).click();
         await dialogue.getByRole("button", { name: fr ? "Zoom avant" : "Zoom in", exact: true }).click();
@@ -165,7 +201,7 @@ try {
       }
       assert(await dialogue.evaluate(e => e.scrollWidth <= e.clientWidth));
       assert.deepEqual(incidents, []);
-      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} ${forme} OK`);
+      console.log(`GDE-L06 ${langue} ${largeur}px ${cas} ${forme} masques=${masques} OK`);
     } finally {
       await page.close();
     }

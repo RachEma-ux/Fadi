@@ -56,7 +56,10 @@ export interface ObjetAxonometrie {
 
 export interface CalqueAxonometrie {
   readonly coucheId: string;
+  /** Ordre déclaré de la composition, utilisé pour l’espacement de présentation. */
   readonly rang: number;
+  /** Priorité locale aux calques visibles, utilisée par le rendu et la sélection. */
+  readonly rangVisible: number;
   readonly elevation: Elevation;
   readonly objets: readonly ObjetAxonometrie[];
 }
@@ -190,7 +193,7 @@ export function preparerAxonometrie(valeur: unknown, contexte: ContexteDiagramme
       if (!maillageObjet) return refuser("geometrie-indisponible");
       objets.push(maillageObjet);
     }
-    calques.push({ coucheId: source.coucheId, rang, elevation: couche.elevation, objets });
+    calques.push({ coucheId: source.coucheId, rang, rangVisible: calques.length, elevation: couche.elevation, objets });
   }
   if (!repere || !calques.some(c => c.objets.length)) return refuser("geometrie-indisponible");
   return { etat: "disponible", calques, repere, referenceVerdict };

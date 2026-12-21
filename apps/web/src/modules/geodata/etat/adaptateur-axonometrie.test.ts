@@ -130,7 +130,7 @@ describe("GDE-L06 · préparation de l’axonométrie", () => {
         .map(c => c.coucheId === "premiere" ? { ...c, visible: false } : c),
     };
     expect(preparerAxonometrie(definition, contexte, geometries))
-      .toMatchObject({ etat: "disponible", calques: [{ coucheId: "seconde", rang: 1 }] });
+      .toMatchObject({ etat: "disponible", calques: [{ coucheId: "seconde", rang: 1, rangVisible: 0 }] });
     const couches = contexte.couches.map(c => c.coucheId === "premiere" ? { ...c, droits: null } : c);
     expect(preparerAxonometrie(definition, { ...contexte, couches }, geometries))
       .toMatchObject({ etat: "indisponible", actualisationVolontaire: false });
@@ -145,8 +145,8 @@ describe("GDE-L06 · préparation de l’axonométrie", () => {
     expect(preparerAxonometrie(definition, contexte, geometries, { ...carte, couches })).toMatchObject({
       etat: "disponible",
       calques: [
-        { coucheId: "seconde", rang: 0, objets: [{ couleur: "#123456", opacite: 0.5 }] },
-        { coucheId: "premiere", rang: 1, objets: [{ couleur: "#123456", opacite: 0.5 }] },
+        { coucheId: "seconde", rang: 0, rangVisible: 0, objets: [{ couleur: "#123456", opacite: 0.5 }] },
+        { coucheId: "premiere", rang: 1, rangVisible: 1, objets: [{ couleur: "#123456", opacite: 0.5 }] },
       ],
     });
     const filtre = { propriete: "attribut", operateur: "egal" as const, valeur: "temoin" };

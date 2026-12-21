@@ -19,15 +19,20 @@ if (document.documentElement.lang === "en") demarrerTraductionDom(new Traducteur
 const { zones: [zone] } = await api.zones();
 if (!zone) throw new Error("Zone synthétique absente.");
 const parametres = new URLSearchParams(location.search);
-const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] : ["A", "B"];
-const ids = ordre.map(n => "triangle-synthetique-" + n);
+const ordre = parametres.get("ordre") === "BA" ? ["B", "A"] as const : ["A", "B"] as const;
+const intercalaires = parametres.get("masques") === "oui"
+  ? [1, 2, 3].map(n => "triangle-synthetique-masque-" + n) : [];
+const ids = ["triangle-synthetique-" + ordre[0], ...intercalaires, "triangle-synthetique-" + ordre[1]];
 const coucheId = ids[0]!;
 const couche = await api.couche(coucheId);
 const versionId = couche.version.id;
 const couleur = "#1a6b70";
 const composition = {
   ...COMPOSITION_INITIALE, camera: { lon: 0, lat: 0, zoom: 13, cap: 0 },
-  couches: ids.map(coucheId => ({ coucheId, versionId, filtre: null, visible: true, opacite: 1, style: { mode: "simple", couleur: coucheId.endsWith("B") ? "#703b1a" : couleur } as const })),
+  couches: ids.map(coucheId => ({
+    coucheId, versionId, filtre: null, visible: !intercalaires.includes(coucheId), opacite: 1,
+    style: { mode: "simple", couleur: coucheId.endsWith("B") ? "#703b1a" : couleur } as const,
+  })),
 };
 const sha256 = async (texte: string) => {
   const octets = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texte)));
