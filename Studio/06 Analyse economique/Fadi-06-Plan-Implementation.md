@@ -74,3 +74,7 @@ les soldes). Le composant reste celui des outils d'analyse de projet (S03), dép
 [ECO-L07-correspondance-bloc-session.md](ECO-L07-correspondance-bloc-session.md). Recette `studio-s02-s03.mjs` migrée
 sur le même cas chiffré (-100 en période 0, 110 en période 1, taux 0 : VAN 10, TRI 10 %). Corpus de référence VAN / TRI
 à solution fermée : `apps/web/src/modules/studio/etudes/scenario-economique.test.ts`.
+
+## Suite possible hors lot (visa ECO-L05, 21.12.2026)
+
+- Lecture automatique G23 : lire dans GeoData les indicateurs d’une source retenue (territoire, période, définition) pour préremplir le diagnostic territorial de ECO-L05. Hors ECO-L05, qui ne connaît que les valeurs déclarées dans l’étude ; à engager comme lot distinct.
