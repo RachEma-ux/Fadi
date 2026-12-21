@@ -26,6 +26,8 @@ const L = {
     ajouterScenario: "Ajouter un scénario", nomScenario: "Nom du scénario", scenarioA: "A", ajouterPoste: "Ajouter un poste",
     libelle: "Libellé", categorie: "Catégorie", mode: "Mode de valorisation", forfait: "Forfait", quantite: "Quantité", prix: "Prix unitaire",
     montant: "Montant", etat: "État", valeur: "Valeur", unite: "Unité", justification: "Justification", motif: "Motif", appliquer: "Appliquer au poste",
+    origineRessaisie: "Quantité ressaisie × prix déclaré", partiel: "Total partiel : 1 poste(s) valorisé(s) sur 2. Non évalué : « Honoraires » (Montant manquant : devis non reçu).",
+    revisionScenario: (n) => `Révision du scénario : ${n}`, refusMetre: "Ce document lie un poste à un métré de la Planche : ce raccordement n’est pas encore ouvert. Ressaisissez la quantité pour enregistrer une révision.",
     nonEvalueeF: "Non évaluée", motifManquant: "Montant manquant : devis non reçu", motifJustif: "Quantité : justifiez l’hypothèse.",
     comparer: "Comparer", unSeul: "Il faut au moins deux scénarios pour comparer. Ajoutez-en un dans l’onglet Analyser.",
     plusUn: "+1 poste valorisé", origineQ: "Quantité : de 1 200 à 1 080 m2", deuxCotes: "Montant manquant des deux côtés",
@@ -52,6 +54,8 @@ const L = {
     ajouterScenario: "Add a scenario", nomScenario: "Scenario name", scenarioA: "A", ajouterPoste: "Add an item",
     libelle: "Label", categorie: "Category", mode: "Valuation mode", forfait: "Lump sum", quantite: "Quantity", prix: "Unit price",
     montant: "Amount", etat: "Status", valeur: "Value", unite: "Unit", justification: "Justification", motif: "Reason", appliquer: "Apply to item",
+    origineRessaisie: "Re-entered quantity × declared price", partiel: "Partial total: 1 valued item(s) out of 2. Not evaluated: “Honoraires” (Amount missing: devis non reçu).",
+    revisionScenario: (n) => `Scenario revision: ${n}`, refusMetre: "This document links an item to a Planche take-off: this connection is not open yet. Re-enter the quantity to save a revision.",
     nonEvalueeF: "Not evaluated", motifManquant: "Amount missing: devis non reçu", motifJustif: "Quantity: justify the assumption.",
     comparer: "Compare", unSeul: "At least two scenarios are needed to compare. Add one in the Analyse tab.",
     plusUn: "+1 valued item", origineQ: "Quantity: from 1,200 to 1,080 m2", deuxCotes: "Amount missing on both sides",
@@ -269,7 +273,12 @@ async function verifier(page, appels, etat, langue) {
   const manquant = analyser.locator('[data-studio-poste="p2"] [data-studio-poste-montant]');
   await manquant.waitFor();
   assert.match(await manquant.innerText(), new RegExp(T.nonEvalueeF));
-  assert.match(await manquant.innerText(), new RegExp(T.motifManquant));
+  // ECO-L04c : le motif passe dans l'origine du montant ; total partiel nommé ; quantité ressaisie annoncée.
+  const espaces = (t) => t.replace(/\s+/g, " ").trim();
+  assert.equal(espaces(await analyser.locator('[data-studio-poste="p2"] [data-studio-poste-origine]').innerText()).endsWith(T.motifManquant), true);
+  assert.equal(espaces(await analyser.locator('[data-studio-poste="p1"] [data-studio-poste-origine-detail]').innerText()), T.origineRessaisie);
+  assert.equal(espaces(await analyser.locator("[data-studio-total-partiel]").innerText()), T.partiel);
+  await analyser.locator("[data-studio-aide-quantite]").waitFor();
   assert.equal((await analyser.locator("[data-studio-couverture] strong").innerText()).trim(), "1 / 2");
   assert.match(await analyser.locator('[data-studio-total="investissement"] strong').innerText(), /2.400.000 XTS/);
   await capturer(page, `eco-l03-estimation-${langue}-${page.viewportSize().width}`);
@@ -279,6 +288,14 @@ async function verifier(page, appels, etat, langue) {
   assert.equal(ecrit.length, 1);
   assert.deepEqual(ecrit[0].postes.map((p) => [p.id, p.valorisation.mode]), [["p1", "unitaire"], ["p2", "forfait"]]);
   assert.deepEqual(ecrit[0].postes[1].valorisation.montant, { etat: "manquante", motif: "devis non reçu" });
+  // ECO-L04c : origine du montant de « Travaux, ratio global », révision du scénario enregistrée.
+  await analyser.locator('[data-studio-poste-origine-detail="p1"]').click();
+  const detail = analyser.locator('[data-studio-origine="p1"]');
+  assert.match(espaces(await detail.locator("[data-studio-origine-montant] strong").innerText()), /^2.400.000 XTS$/);
+  assert.equal(espaces(await detail.locator("[data-studio-origine-revision]").innerText()), T.revisionScenario(ecrit[0].revision));
+  await capturer(page, `eco-l04-postes-origine-${langue}-${page.viewportSize().width}`);
+  await analyser.locator('[data-studio-poste-origine-detail="p1"]').click();
+  await detail.waitFor({ state: "detached" });
 
   // ECO-L06, onglet Comparer : un seul scénario, comparaison indisponible avec son motif.
   await page.getByRole("tab", { name: T.comparer, exact: true }).click();
@@ -455,6 +472,22 @@ async function verifier(page, appels, etat, langue) {
   await analyser.locator("[data-studio-flux]").waitFor();
   assert.equal(await page.locator("[data-studio-scenario-economique]").count(), 0);
   assert.deepEqual(appels.filter((a) => /^\/projects(?:\/|$)/.test(a.pathname)), [], "Aucun projet n'est lu.");
+
+  // ECO-L04b/c : un document qui lie un poste à un métré de la Planche est annoncé et n'est pas réenregistré.
+  const e1 = etat.etudes[0], derniere = e1.versions.at(-1).etude;
+  const lie = { ...derniere, scenarios: derniere.scenarios.map((s, i) => (i > 0 ? s : { ...s, postes: s.postes.map((p, j) => (j > 0 ? p
+    : { ...p, metre: { origine: "planche.f11", modele: { origine: "planche", id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" } })) })) };
+  e1.versions.push({ etude: lie, le: "2026-12-21T14:00:00Z" });
+  const versions = e1.versions.length;
+  await page.getByRole("tab", { name: T.cadrer, exact: true }).click();
+  await page.getByRole("button", { name: T.ouvrir, exact: true }).click();
+  await page.getByRole("tab", { name: T.analyser, exact: true }).click();
+  await analyser.getByRole("tab", { name: "A", exact: true }).click();
+  await analyser.locator("[data-studio-metre-refus]").filter({ hasText: T.refusMetre }).waitFor();
+  await capturer(page, `eco-l04-postes-refus-${langue}-${page.viewportSize().width}`);
+  await page.getByRole("button", { name: T.revision, exact: true }).click();
+  await page.getByRole("alert").filter({ hasText: T.refusMetre }).nth(1).waitFor();
+  assert.equal(e1.versions.length, versions, "Aucune révision écrite avec un métré non raccordé.");
 }
 
 for (const [langue, width] of [["fr", 1280], ["en", 390]]) {

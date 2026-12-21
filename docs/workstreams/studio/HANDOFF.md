@@ -1,5 +1,9 @@
 # Reprise — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04
+
+Branche `claude/project-thread-3as8t1`. ECO-L04 livré (L04a modèle, L04b refus API, L04c interface ; quantités ressaisies, raccordement K2 réservé au maître d'ouvrage). ECO-L08a (modèle de publication) appliqué ; ECO-L08b (persistance, migration 0113) livré par une session serveur ; reste ECO-L08c (interface, maquette d'abord) puis ECO-L09. Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).
+
 ## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05
 
 Branche `claude/project-thread-3as8t1`. ECO-L05 livré (diagnostic territorial et demande potentielle, sans migration). Reste : ECO-L04 et ECO-L08 après fusion de la voie D (contrats K2 et K5), puis ECO-L09 (recette transversale). Voir le [plan 06](../../../Studio/06%20Analyse%20economique/Fadi-06-Plan-Implementation.md).

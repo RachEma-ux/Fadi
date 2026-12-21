@@ -107,7 +107,7 @@ export default function PageAnalyseEconomique() {
           sources={sourcesDuDocument(etude.sources)} />
         <EstimationEtude key={version} pas={conventions.pas} horizon={validHorizon(conventions.horizon)}
           date={conventions.dateReference === null ? null : dateAffichee(conventions.dateReference, LANGUE)} scenarios={etude.scenarios} modifier={etude.setScenarios} sources={sourcesDuDocument(etude.sources)}
-          devise={devise} />
+          devise={devise} enregistres={etude.enregistres} />
         <SourcesEconomiques diagnostic={etude.diagnostic} />
       </div>
       <div role="tabpanel" id="studio-economie-panneau-comparer" aria-labelledby="studio-economie-onglet-comparer" hidden={onglet !== "comparer"}>

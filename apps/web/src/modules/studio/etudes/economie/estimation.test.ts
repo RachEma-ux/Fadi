@@ -1,11 +1,11 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { PosteEconomique, ScenarioEconomique } from "@parcours/domain-model";
+import { valoriserScenario, type PosteEconomique, type ScenarioEconomique } from "@parcours/domain-model";
 import { documentDeSaisie, nouvelleSaisieCadre } from "./cadre-etude";
 import { EstimationEtude } from "./EstimationEtude";
 import {
-  avecPoste, echeancierDeSaisie, identifiantLibre, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
+  avecPoste, changementPoste, echeancierDeSaisie, identifiantLibre, ligneAffichee, origineAffichee, postesLiesMetre, postesNonEvalues, totalParts, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste, sourcesOrphelines,
 } from "./estimation";
 
 // Valeurs de recette saisies par un utilisateur fictif, devise de test ISO « XTS » : aucun prix réel.
@@ -98,5 +98,44 @@ describe("ECO-L03 : scénarios et estimation initiale", () => {
     const r = posteDeSaisie(saisie, []);
     expect(r).toMatchObject({ ok: true, poste: { sens: "entree", echeancier: [{ periode: 0, part: 0.3 }, { periode: 2, part: 0.7 }] } });
     if (r.ok) expect(saisieDePoste(r.poste)).toMatchObject({ sens: "entree", echeancier: [{ periode: "0", part: "30" }, { periode: "2", part: "70" }] });
+  });
+});
+
+describe("ECO-L04c : quantités ressaisies, origine du montant, total partiel", () => {
+  const document = (s: ScenarioEconomique) => {
+    const d = documentDeSaisie({ ...nouvelleSaisieCadre(), question: "Q", perimetre: "P", devise: "XTS" }, "fr", [source], [s]);
+    if (!d.ok) throw new Error(d.motif);
+    return d.etude;
+  };
+
+  it("nomme l'origine de chaque montant et les postes non évalués avec leur motif", () => {
+    const s = scenarioRecette();
+    const v = valoriserScenario(document(s), s.id)!;
+    const lignes = new Map(v.lignes.map((l) => [l.poste, l]));
+    const origine = (id: string) => origineAffichee(s.postes.find((p) => p.id === id)!, ligneAffichee(lignes.get(id)!, s.postes.find((p) => p.id === id)!.couverture.relation));
+    expect(origine("p1")).toBe("Quantité ressaisie × prix déclaré");
+    expect(origine("p2")).toBe("Montant manquant : devis non reçu");
+    expect(origine("p4")).toBe("");
+    expect(postesNonEvalues(v, new Map(s.postes.map((p) => [p.id, p.libelle])))).toEqual([{ poste: "p2", libelle: "Honoraires", motif: "Montant manquant : devis non reçu" }]);
+  });
+
+  it("dit ce qui a changé dans un poste depuis la révision enregistrée", () => {
+    const p1 = scenarioRecette().postes[0]!;
+    if (p1.valorisation.mode !== "unitaire") throw new Error("unitaire attendu");
+    const prix = { ...p1, valorisation: { ...p1.valorisation, prixUnitaire: { ...p1.valorisation.prixUnitaire, valeur: 2100 } as typeof p1.valorisation.prixUnitaire } };
+    const quantite = { ...prix, valorisation: { ...prix.valorisation, quantite: { ...p1.valorisation.quantite, valeur: 1300 } as typeof p1.valorisation.quantite } };
+    expect([changementPoste(p1, p1), changementPoste(p1, prix), changementPoste(prix, quantite), changementPoste(p1, quantite), changementPoste(undefined, p1)])
+      .toEqual([null, "prix", "quantite", "deux", null]);
+  });
+
+  it("refuse avant l'envoi un poste lié à un métré de la Planche, et l'annonce dans l'onglet", () => {
+    const s = scenarioRecette();
+    const lie = { ...s, postes: s.postes.map((p, i) => (i === 0 ? { ...p, metre: { origine: "planche.f11" as const, modele: { origine: "planche" as const, id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" as const } } : p)) };
+    expect(postesLiesMetre([s])).toEqual([]);
+    expect(postesLiesMetre([lie]).map((p) => p.id)).toEqual(["p1"]);
+    const html = renderToStaticMarkup(createElement(EstimationEtude, { scenarios: [lie], modifier: vi.fn(), sources: [source], devise: "XTS" }));
+    expect(html).toContain("data-studio-metre-refus");
+    expect(html).toContain("data-studio-total-partiel");
+    expect(html).toContain("Quantité ressaisie × prix déclaré");
   });
 });

@@ -317,6 +317,11 @@ export const TEXTES_CHIFFRES_STUDIO06 = {
     annee: "année",
     mois: "mois",
     totalParts: "Total des parts : {0} %",
+    totalPartiel: "Total partiel : {0} poste(s) valorisé(s) sur {1}.",
+    revisionScenario: "Révision du scénario : {0}",
+    prixModifie: "(prix modifié, quantité inchangée)",
+    quantiteModifiee: "(quantité modifiée, prix inchangé)",
+    deuxModifies: "(quantité et prix modifiés)",
   },
   en: {
     quantite: "Quantity: from {0} to {1}",
@@ -334,6 +339,11 @@ export const TEXTES_CHIFFRES_STUDIO06 = {
     annee: "year",
     mois: "month",
     totalParts: "Total of shares: {0}%",
+    totalPartiel: "Partial total: {0} valued item(s) out of {1}.",
+    revisionScenario: "Scenario revision: {0}",
+    prixModifie: "(price changed, quantity unchanged)",
+    quantiteModifiee: "(quantity changed, price unchanged)",
+    deuxModifies: "(quantity and price changed)",
   },
 } as const;
 
@@ -497,4 +507,26 @@ export const MESSAGES_DIAGNOSTIC = {
   rubriqueDeclaree: "Déclarée",
   rubriqueDemandeNonEvaluee: "Aucune demande potentielle évaluée.",
   rubriqueSansIndicateur: "Aucun indicateur déclaré dans le diagnostic territorial.",
+} as const;
+
+/** ECO-L04 (b, c) : quantités ressaisies, origine du montant, total partiel ; métrés de la Planche non raccordés. */
+export const MESSAGES_POSTES = {
+  aideQuantite: "Quantité ressaisie : indiquez sa provenance (plan, métré, relevé) dans la justification. Les métrés de la Planche ne sont pas encore raccordés.",
+  colOrigine: "Origine du montant",
+  ressaisieDeclare: "Quantité ressaisie × prix déclaré",
+  ressaisieObserve: "Quantité ressaisie × prix observé",
+  observeeDeclare: "Quantité observée × prix déclaré",
+  observeeObserve: "Quantité observée × prix observé",
+  forfaitDeclare: "Forfait déclaré",
+  forfaitObserve: "Forfait observé",
+  nonEvalueListe: "Non évalué :",
+  detail: "Origine du montant",
+  quantite: "Quantité",
+  prix: "Prix unitaire",
+  forfait: "Forfait",
+  justification: "Justification",
+  source: "Source",
+  calculUnitaire: "Quantité × prix unitaire, valorisé dans la devise de l’étude",
+  calculForfait: "Forfait, valorisé dans la devise de l’étude",
+  refusMetre: "Ce document lie un poste à un métré de la Planche : ce raccordement n’est pas encore ouvert. Ressaisissez la quantité pour enregistrer une révision.",
 } as const;

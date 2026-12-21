@@ -82,6 +82,11 @@ function lireDocument(brut: unknown, utilisateur: string): Lecture {
   if (contientProgramme(lu.etude)) {
     return { ok: false, statut: 422, code: "source_not_connected", message: "Aucun programme n’est encore lisible par l’analyse économique." };
   }
+  // ECO-L04b : le raccordement des métrés de la Planche (K2) est réservé au maître d'ouvrage ; les quantités se
+  // ressaisissent. Un poste lié à un métré, quelle qu'en soit l'origine (planche ou atelier), est refusé.
+  if (lu.etude.scenarios.some((s) => s.postes.some((p) => p.metre !== undefined))) {
+    return { ok: false, statut: 422, code: "metre_origin_not_connected", message: "Le raccordement des métrés de la Planche n’est pas encore ouvert." };
+  }
   if (valeurHorsSources(lu.etude)) {
     return { ok: false, statut: 422, code: "source_not_in_study", message: "Une valeur renvoie à une source qui n’est pas une source de l’étude." };
   }

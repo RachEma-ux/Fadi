@@ -18723,5 +18723,18 @@
 "Remonter d’un niveau": "Move up one level",
 "Cet objet est déjà à la racine.": "This object is already at the root.",
 "Cette ligne appartient à un contexte partagé.": "This row belongs to a shared context.",
-"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object."
+"Ce chemin ne désigne plus un objet.": "This path no longer identifies an object.",
+  "Quantité ressaisie : indiquez sa provenance (plan, métré, relevé) dans la justification. Les métrés de la Planche ne sont pas encore raccordés.": "Re-entered quantity: state its provenance (drawing, take-off, survey) in the justification. Planche take-offs are not connected yet.",
+  "Origine du montant": "Origin of the amount",
+  "Quantité ressaisie × prix déclaré": "Re-entered quantity × declared price",
+  "Quantité ressaisie × prix observé": "Re-entered quantity × observed price",
+  "Quantité observée × prix déclaré": "Observed quantity × declared price",
+  "Quantité observée × prix observé": "Observed quantity × observed price",
+  "Forfait déclaré": "Declared lump sum",
+  "Forfait observé": "Observed lump sum",
+  "Non évalué :": "Not evaluated:",
+  "Quantité × prix unitaire, valorisé dans la devise de l’étude": "Quantity × unit price, valued in the study currency",
+  "Forfait, valorisé dans la devise de l’étude": "Lump sum, valued in the study currency",
+  "Ce document lie un poste à un métré de la Planche : ce raccordement n’est pas encore ouvert. Ressaisissez la quantité pour enregistrer une révision.": "This document links an item to a Planche take-off: this connection is not open yet. Re-enter the quantity to save a revision.",
+  "Le raccordement des métrés de la Planche n’est pas encore ouvert.": "The connection of Planche take-offs is not open yet."
 }

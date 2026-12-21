@@ -1,5 +1,13 @@
 # État — Studio
 
+## Checkpoint 2026-12-21 (heure suisse 14:40) — Studio 06 ECO-L04 : quantités ressaisies, origine du montant
+
+Branche `claude/project-thread-3as8t1` (pile : …ECO-L05, report de main eb110e2d, ECO-L04a 0c0efd16, ECO-L08a 3934d3eb, ce lot). Maquette réduite L04c visée dans ses quatre états ; refus 422 validé. Raccordement K2 réservé au maître d'ouvrage : quantités ressaisies.
+
+- API (L04b) : poste lié à un métré refusé en 422 `metre_origin_not_connected` (origine planche ou atelier), cas DB-3 ajoutés.
+- Web (L04c) : aide « Quantité ressaisie », colonne « Origine du montant », total partiel avec postes non évalués et motifs, détail de l'origine (révision du scénario, changement depuis l'enregistrement), refus annoncé et contrôlé avant l'envoi ; traductions.
+- Contrôles locaux : voir le compte rendu de livraison du fil (typecheck, vitest, recette `studio06-cadrer.mjs` FR 1 280 / EN 390 ; DB-3 en CI).
+
 ## Checkpoint 2026-12-21 (heure suisse 01:50) — Studio 06 ECO-L05 : diagnostic territorial et demande
 
 Branche `claude/project-thread-3as8t1` (pile : …ECO-L07, correctifs de relecture f1de66f7, ce lot). Plan visé (points 1 à 4 ; lecture automatique G23 inscrite au plan 06 comme suite possible) et maquette visée dans ses quatre états.

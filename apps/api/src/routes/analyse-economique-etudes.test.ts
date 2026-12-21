@@ -137,6 +137,12 @@ describe("Studio 06 · études économiques autonomes (DB-3)", () => {
       // ECO-L06 : une plage sur une valeur manquante n'est pas évaluable, elle est refusée avec son motif.
       [etude("x", { scenarios: scenario([poste("a", { relation: "autonome" })]) as EtudeEconomique["scenarios"],
         sensibilites: [{ scenario: "A", poste: "a", valeur: "montant", unite: "XTS", basse: 1, haute: 2, justification: "Recette", auteur: "x" }] }), 422, "sensitivity_refused"],
+
+      // ECO-L04b : métrés de la Planche non raccordés (décision réservée) ; la quantité se ressaisit.
+      [etude("x", { scenarios: scenario([{ ...poste("m", { relation: "autonome" }), valorisation: { mode: "unitaire", quantite: { etat: "manquante", motif: "Attendu" }, prixUnitaire: { etat: "manquante", motif: "Attendu" } },
+        metre: { origine: "planche.f11", modele: { origine: "planche", id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" } }]) as EtudeEconomique["scenarios"] }), 422, "metre_origin_not_connected"],
+      [etude("x", { scenarios: scenario([{ ...poste("m", { relation: "autonome" }), valorisation: { mode: "unitaire", quantite: { etat: "manquante", motif: "Attendu" }, prixUnitaire: { etat: "manquante", motif: "Attendu" } },
+        metre: { origine: "planche.f11", modele: { origine: "atelier", id: "m1", revision: 1 }, ligne: "l1", grandeur: "faces" } }]) as EtudeEconomique["scenarios"] }), 422, "metre_origin_not_connected"],
     ];
     for (const [document, statut, code] of cas) {
       const r = await a.post(etudes).send({ creationId: randomUUID(), etude: document });

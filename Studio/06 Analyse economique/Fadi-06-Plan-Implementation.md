@@ -89,6 +89,18 @@ du diagnostic contrôlées comme celles des postes, auteurs forcés, renvois inc
 (`diagnostic:<code>`). Les rubriques Démographie et Demande des onglets Données et Analyser suivent l'état réel du
 diagnostic. Un élément cité ailleurs ne se retire pas avant ce qui y renvoie ; une demande suit son scénario.
 
+## Note de passage ECO-L04 (21.12.2026)
+
+ECO-L04a (modèle des métrés repris, `studio06-metres.ts`) livré par une session serveur, appliqué sur la pile. Décision
+du maître d'ouvrage (21.12) : le raccordement K2 des métrés de la Planche lui est réservé ; pour avancer, les quantités
+se **ressaisissent**. Aucune route `planches/:id/metre`, aucun producteur K2. ECO-L04b : l'API refuse tout poste lié à
+un métré, quelle que soit l'origine du modèle (planche ou atelier), en 422 `metre_origin_not_connected` ; le modèle
+L04a et le champ `metre` restent prêts, inutilisés par l'interface. ECO-L04c (maquette réduite visée, quatre états) :
+ligne d'aide « Quantité ressaisie », colonne « Origine du montant » (ECO-A16), total partiel nommant les postes non
+évalués et leur motif, détail de l'origine d'un montant avec la révision du scénario et ce qui a changé depuis la
+révision enregistrée (ECO-A07), refus annoncé dans l'onglet et contrôlé avant l'envoi. La résolution du raccordement
+K2 est inscrite à la liste de suivi du maître d'ouvrage.
+
 ## Suite possible hors lot (visa ECO-L05, 21.12.2026)
 
 - Lecture automatique G23 : lire dans GeoData les indicateurs d’une source retenue (territoire, période, définition) pour préremplir le diagnostic territorial de ECO-L05. Hors ECO-L05, qui ne connaît que les valeurs déclarées dans l’étude ; à engager comme lot distinct.

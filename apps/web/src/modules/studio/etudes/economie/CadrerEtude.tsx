@@ -10,8 +10,8 @@ import {
   conventionsNonDeclarees, documentDeSaisie, nouvelleSaisieCadre, saisieDeDocument, type SaisieCadre,
 } from "./cadre-etude";
 import { appliquerRefus, lireSourcesVues, sourcesDuDocument, type SourceVue } from "./donnees-etude";
-import { sourcesOrphelines } from "./estimation";
-import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME } from "./messages";
+import { postesLiesMetre, sourcesOrphelines } from "./estimation";
+import { MESSAGES_CADRE as M, MESSAGES_COMPARER as MK, MESSAGES_DIAGNOSTIC as MG, MESSAGES_DONNEES as MD, MESSAGES_ESTIMATION as ME, MESSAGES_POSTES as MP } from "./messages";
 
 export const API_ETUDES_ECONOMIQUES = "/studio06/api/etudes";
 const gabarit = (motif: string, valeur: string | number) => motif.replace("{0}", String(valeur));
@@ -133,6 +133,8 @@ export function useEtudeEconomique() {
   const [saisie, setSaisie] = useState<SaisieCadre>(nouvelleSaisieCadre);
   const [sources, setSources] = useState<SourceVue[]>([]);
   const [scenarios, setScenarios] = useState<ScenarioEconomique[]>([]);
+  /** ECO-L04c : scénarios tels qu'enregistrés, pour dire ce qui a changé depuis la révision lue. */
+  const [enregistres, setEnregistres] = useState<ScenarioEconomique[]>([]);
   const [sensibilites, setSensibilites] = useState<Sensibilite[]>([]);
   const [diagnostic, setDiagnostic] = useState<DiagnosticTerritorial>(diagnosticVide);
   const [ouverte, setOuverte] = useState<EtudeOuverte | null>(null);
@@ -162,6 +164,7 @@ export function useEtudeEconomique() {
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
       setScenarios(etude.scenarios);
+      setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
       setOuverte(o);
@@ -178,6 +181,7 @@ export function useEtudeEconomique() {
     setSaisie(nouvelleSaisieCadre());
     setSources([]);
     setScenarios([]);
+    setEnregistres([]);
     setSensibilites([]);
     setDiagnostic(diagnosticVide());
     setOuverte(null);
@@ -190,6 +194,7 @@ export function useEtudeEconomique() {
     if (!doc.ok) { setAvis({ ton: "erreur", texte: doc.motif }); return; }
     if (sourcesOrphelines(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: ME.sourceRetiree }); return; }
     if (controlerSensibilites(doc.etude).length > 0) { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
+    if (postesLiesMetre(doc.etude.scenarios).length > 0) { setAvis({ ton: "erreur", texte: MP.refusMetre }); return; }
     if (doc.etude.diagnostic && controlerDiagnostic(doc.etude.diagnostic, doc.etude.scenarios.map((x) => x.id), doc.etude.sources.map((x) => x.id)).length > 0) {
       setAvis({ ton: "erreur", texte: MG.diagnosticIncoherent });
       return;
@@ -212,6 +217,7 @@ export function useEtudeEconomique() {
       setSaisie(saisieDeDocument(etude, LANGUE));
       setSources(lues);
       setScenarios(etude.scenarios);
+      setEnregistres(etude.scenarios);
       setSensibilites(etude.sensibilites ?? []);
       setDiagnostic(etude.diagnostic ?? diagnosticVide());
       setAvis({ ton: "info", texte: M.enregistre });
@@ -224,13 +230,14 @@ export function useEtudeEconomique() {
         return;
       }
       if (e instanceof ApiError && e.status === 422 && e.code === "sensitivity_refused") { setAvis({ ton: "erreur", texte: MK.plageRefusee }); return; }
+      if (e instanceof ApiError && e.status === 422 && e.code === "metre_origin_not_connected") { setAvis({ ton: "erreur", texte: MP.refusMetre }); return; }
       setAvis({ ton: "erreur", texte: e instanceof ApiError && e.status === 409 ? M.conflit : e instanceof ApiError && e.serverMessage ? e.serverMessage : M.echec });
     } finally {
       if (!c.signal.aborted) setOccupe(false);
     }
   }, [saisie, sources, scenarios, sensibilites, diagnostic, ouverte, charger]);
 
-  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
+  return { saisie, setSaisie, sources, setSources, scenarios, setScenarios, enregistres, sensibilites, setSensibilites, diagnostic, setDiagnostic, ouverte, liste, avis, occupe, ouvrir, nouvelle, enregistrer };
 }
 
 export function ColonneEtudes({ liste, ouverte, occupe, ouvrir }: {

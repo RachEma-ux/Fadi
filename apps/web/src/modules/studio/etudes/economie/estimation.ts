@@ -11,7 +11,7 @@ import {
   type LignePoste, type ScenarioEconomique, type SourceEconomique, type ValeurEconomique, type ValorisationScenario,
 } from "@parcours/domain-model";
 import { nombreHypothese } from "../scenario-economique";
-import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF } from "./messages";
+import { MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP } from "./messages";
 
 export type EtatSaisi = "hypothese" | "observee" | "manquante";
 
@@ -250,3 +250,36 @@ export function avertissementsAffiches(v: ValorisationScenario, libelles: Readon
     return M.avertissementProbleme.replace("{0}", nom).replace("{1}", a.detail);
   });
 }
+
+/**
+ * ECO-L04c : origine du montant d'un poste (ECO-A16), telle qu'affichée dans le tableau des postes. Un poste non
+ * valorisé reprend le motif de son montant ; un poste hors total n'a pas d'origine à afficher.
+ */
+export function origineAffichee(p: PosteEconomique, a: LigneAffichee | null): string {
+  if (!a || a.etat === "hors-total") return "";
+  if (a.etat === "non-evalue") return a.motif;
+  const v = p.valorisation;
+  if (v.mode === "forfait") return v.montant.etat === "observee" ? MP.forfaitObserve : MP.forfaitDeclare;
+  const qObs = v.quantite.etat === "observee", pObs = v.prixUnitaire.etat === "observee";
+  return qObs ? (pObs ? MP.observeeObserve : MP.observeeDeclare) : (pObs ? MP.ressaisieObserve : MP.ressaisieDeclare);
+}
+
+/** Postes comptés et non valorisés, avec leur motif : le total les annonce au lieu de les taire. */
+export function postesNonEvalues(v: ValorisationScenario, libelles: ReadonlyMap<string, string>): { poste: string; libelle: string; motif: string }[] {
+  return v.lignes.flatMap((l) => {
+    if (l.etat !== "non-valorise") return [];
+    const a = ligneAffichee(l, "autonome");
+    return a.etat === "non-evalue" ? [{ poste: l.poste, libelle: libelles.get(l.poste) ?? l.poste, motif: a.motif }] : [];
+  });
+}
+
+/** Changement d'un poste depuis la révision enregistrée (ECO-A07) : prix, quantité, les deux, ou rien. */
+export function changementPoste(avant: PosteEconomique | undefined, apres: PosteEconomique): "prix" | "quantite" | "deux" | null {
+  if (!avant || avant.valorisation.mode !== "unitaire" || apres.valorisation.mode !== "unitaire") return null;
+  const q = JSON.stringify(avant.valorisation.quantite) !== JSON.stringify(apres.valorisation.quantite);
+  const pr = JSON.stringify(avant.valorisation.prixUnitaire) !== JSON.stringify(apres.valorisation.prixUnitaire);
+  return q && pr ? "deux" : q ? "quantite" : pr ? "prix" : null;
+}
+
+/** Un poste lié à un métré de la Planche : raccordement non ouvert (décision réservée), l'étude ne s'enregistre pas. */
+export const postesLiesMetre = (scenarios: readonly ScenarioEconomique[]) => scenarios.flatMap((s) => s.postes.filter((p) => p.metre !== undefined));

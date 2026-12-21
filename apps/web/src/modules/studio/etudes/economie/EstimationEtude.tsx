@@ -6,11 +6,11 @@ import {
 import { LANGUE, LOCALE } from "../../../../lib/i18n";
 import { IconeAnalyse } from "../IconeAnalyse";
 import {
-  avecPoste, avertissementsAffiches, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, posteDeSaisie, saisieDePoste, sansPoste,
-  type EtatSaisi, type SaisiePoste, type SaisieValeur,
+  avecPoste, avertissementsAffiches, changementPoste, identifiantLibre, totalParts, ligneAffichee, nouveauPoste, nouveauScenario, origineAffichee,
+  posteDeSaisie, postesLiesMetre, postesNonEvalues, saisieDePoste, sansPoste, type EtatSaisi, type SaisiePoste, type SaisieValeur,
 } from "./estimation";
 import { FluxEtude } from "./FluxEtude";
-import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
+import { LIBELLE_MONTANT_STUDIO06, LIBELLES_FLUX_STUDIO06, MESSAGES_ESTIMATION as M, MESSAGES_FLUX as MF, MESSAGES_POSTES as MP, TEXTES_CHIFFRES_STUDIO06 } from "./messages";
 
 const MONTANT = <span translate="no">{LIBELLE_MONTANT_STUDIO06[LANGUE]}</span>;
 
@@ -229,12 +229,79 @@ function FormulairePoste({ initiale, nouveau, autres, sources, appliquer, annule
   );
 }
 
+const CHIFFRES = TEXTES_CHIFFRES_STUDIO06[LANGUE];
+const SEPARATEUR = LANGUE === "fr" ? " : " : ": ";
+const cite = (t: string) => (LANGUE === "fr" ? `« ${t} »` : `\u201c${t}\u201d`);
+
+/** Total partiel (ECO-L04c) : postes comptés, valorisés, et ceux qui ne le sont pas, nommés avec leur motif. */
+function TotalPartiel({ valorises, comptes, liste }: { valorises: number; comptes: number; liste: { libelle: string; motif: string }[] }) {
+  return (
+    <>
+      <span translate="no">{CHIFFRES.totalPartiel.replace("{0}", String(valorises)).replace("{1}", String(comptes))}</span>{" "}
+      <span>{MP.nonEvalueListe}</span>
+      {liste.map((p, i) => (
+        <span key={i}>{" "}<span translate="no">{cite(p.libelle)} (</span><span>{p.motif}</span><span translate="no">){i < liste.length - 1 ? "," : "."}</span></span>
+      ))}
+    </>
+  );
+}
+
+/** Justification d'une hypothèse ou source d'une observation, affichée sous la valeur. */
+function Provenance({ v }: { v: ValeurEconomique }) {
+  if (v.etat === "hypothese") return <small><span>{MP.justification}</span><span translate="no">{SEPARATEUR}{v.justification}</span></small>;
+  if (v.etat === "observee") return <small><span>{MP.source}</span><span translate="no">{SEPARATEUR}{v.source.titre ?? v.source.id}</span></small>;
+  return null;
+}
+
+function ValeurDetail({ v }: { v: ValeurEconomique }) {
+  const etat: EtatSaisi = v.etat === "observee" ? "observee" : v.etat === "hypothese" || v.etat === "calculee" ? "hypothese" : "manquante";
+  return (
+    <dd>
+      {"valeur" in v ? <strong translate="no">{NOMBRE.format(v.valeur)} {v.unite}</strong> : <strong>{M.nonEvaluee}</strong>}
+      <small>{ETATS[etat]}</small>
+      <Provenance v={v} />
+    </dd>
+  );
+}
+
+/** Détail de l'origine du montant d'un poste valorisé (ECO-A16), avec la révision du scénario (ECO-A07). */
+function OrigineMontant({ p, montant, devise, revision, avant }: {
+  p: PosteEconomique; montant: number; devise: string | null; revision: number; avant: PosteEconomique | undefined;
+}) {
+  const val = p.valorisation;
+  const changement = changementPoste(avant, p);
+  const note = changement === "prix" ? CHIFFRES.prixModifie : changement === "quantite" ? CHIFFRES.quantiteModifiee : changement === "deux" ? CHIFFRES.deuxModifies : null;
+  return (
+    <section className="studio-economie-bloc" data-studio-origine={p.id}>
+      <h2><span>{MP.detail}</span><span translate="no">{SEPARATEUR}{cite(p.libelle)}</span></h2>
+      <dl className="studio-economie-resultat">
+        {val.mode === "unitaire" ? (
+          <>
+            <div data-studio-origine-quantite><dt>{MP.quantite}</dt><ValeurDetail v={val.quantite} /></div>
+            <div data-studio-origine-prix><dt>{MP.prix}</dt><ValeurDetail v={val.prixUnitaire} /></div>
+          </>
+        ) : <div data-studio-origine-forfait><dt>{MP.forfait}</dt><ValeurDetail v={val.montant} /></div>}
+        <div data-studio-origine-montant>
+          <dt>{MONTANT}</dt>
+          <dd>
+            <strong translate="no">{NOMBRE.format(montant)} {devise}</strong>
+            <small>{val.mode === "unitaire" ? MP.calculUnitaire : MP.calculForfait}</small>
+            <small translate="no" data-studio-origine-revision>{CHIFFRES.revisionScenario.replace("{0}", String(revision))}{note ? ` ${note}` : ""}</small>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 /**
  * Onglet Analyser, ECO-L03 : scénarios et estimation initiale, enregistrés avec l'étude. La valorisation est
  * celle du contrat ; sans devise déclarée dans Cadrer, aucun montant n'est évalué.
  */
-export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null }: {
+export function EstimationEtude({ scenarios, modifier, sources, devise, pas = null, horizon = null, date = null, enregistres = [] }: {
   scenarios: readonly ScenarioEconomique[];
+  /** ECO-L04c : scénarios de la révision enregistrée, pour nommer ce qui a changé dans un poste. */
+  enregistres?: readonly ScenarioEconomique[];
   modifier: (f: (courants: ScenarioEconomique[]) => ScenarioEconomique[]) => void;
   sources: readonly SourceEconomique[];
   devise: string | null;
@@ -245,6 +312,7 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
 }) {
   const [actif, setActif] = useState<string | null>(null);
   const [edition, setEdition] = useState<{ saisie: SaisiePoste; nouveau: boolean } | null>(null);
+  const [origine, setOrigine] = useState<string | null>(null);
   const scenario = scenarios.find((s) => s.id === actif) ?? scenarios[0] ?? null;
   const changer = (f: (s: ScenarioEconomique) => ScenarioEconomique) => {
     if (!scenario) return;
@@ -286,6 +354,15 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
   const libelles = new Map(scenario.postes.map((p) => [p.id, p.libelle]));
   const lignes = new Map(v.lignes.map((l) => [l.poste, l]));
   const avertissements = avertissementsAffiches(v, libelles);
+  const nonEvalues = devise === null ? [] : postesNonEvalues(v, libelles);
+  const partielDe = (c: CategoriePoste) => {
+    const ls = v.lignes.filter((l) => l.categorie === c && (l.etat === "valorise" || l.etat === "non-valorise"));
+    const liste = nonEvalues.filter((n) => ls.some((l) => l.poste === n.poste));
+    return liste.length === 0 ? null : { valorises: ls.filter((l) => l.etat === "valorise").length, comptes: ls.length, liste };
+  };
+  const lieMetre = postesLiesMetre([scenario]).length > 0;
+  const posteOrigine = scenario.postes.find((p) => p.id === origine);
+  const ligneOrigine = posteOrigine ? lignes.get(posteOrigine.id) : undefined;
   return (
     <>
       <section className="studio-economie-bloc" data-studio-estimation data-etat="scenarios">
@@ -312,13 +389,15 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
           </div>
         </div>
         <p>{M.programme}</p>
+        {lieMetre && <p className="studio-economie-message" data-ton="erreur" role="alert" data-studio-metre-refus>{MP.refusMetre}</p>}
+        <p className="studio-economie-motif" data-studio-aide-quantite>{MP.aideQuantite}</p>
         {scenario.postes.length === 0 ? <p>{M.aucunPosteScenario}</p> : (
           <div className="studio-economie-defile" tabIndex={0} role="region" aria-label={M.titre}>
             <table className="studio-economie-table">
               <thead>
                 <tr>
                   <th scope="col">{M.colPoste}</th><th scope="col">{M.colCategorie}</th><th scope="col">{M.colQuantite}</th>
-                  <th scope="col">{M.colPrix}</th><th scope="col">{MONTANT}</th><th scope="col">{M.colCouverture}</th><td />
+                  <th scope="col">{M.colPrix}</th><th scope="col">{MONTANT}</th><th scope="col">{MP.colOrigine}</th><th scope="col">{M.colCouverture}</th><td />
                 </tr>
               </thead>
               <tbody>
@@ -335,8 +414,15 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
                       <td data-studio-poste-montant>
                         <Etiquette texte={MONTANT} />
                         {a?.etat === "valorise" ? <strong translate="no">{NOMBRE.format(a.montant)} {devise}</strong>
-                          : a?.etat === "non-evalue" ? <><strong>{M.nonEvaluee}</strong><small className="studio-economie-motif">{a.motif}</small></>
+                          : a?.etat === "non-evalue" ? <strong>{M.nonEvaluee}</strong>
                           : <span className="studio-economie-motif">{a?.etat === "hors-total" ? a.texte : ""}</span>}
+                      </td>
+                      <td data-studio-poste-origine>
+                        <Etiquette texte={MP.colOrigine} />
+                        {a?.etat === "valorise" ? (
+                          <button type="button" className="studio-economie-lien" aria-expanded={origine === p.id}
+                            onClick={() => setOrigine(origine === p.id ? null : p.id)} data-studio-poste-origine-detail={p.id}>{origineAffichee(p, a)}</button>
+                        ) : <span className="studio-economie-motif">{origineAffichee(p, a)}</span>}
                       </td>
                       <td><Etiquette texte={M.colCouverture} />{couvertureAffichee(p, libelles)}</td>
                       <td>
@@ -360,6 +446,10 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
           <IconeAnalyse nom="plus" taille={18} />{M.ajouterPoste}
         </button>
       </section>
+      {posteOrigine && ligneOrigine?.etat === "valorise" && (
+        <OrigineMontant p={posteOrigine} montant={ligneOrigine.montant} devise={devise} revision={scenario.revision}
+          avant={enregistres.find((s) => s.id === scenario.id)?.postes.find((q) => q.id === posteOrigine.id)} />
+      )}
       {edition && (
         <FormulairePoste key={`${scenario.id}-${edition.saisie.id}`} initiale={edition.saisie} nouveau={edition.nouveau} sources={sources}
           autres={scenario.postes.filter((p) => p.id !== edition.saisie.id)}
@@ -368,13 +458,18 @@ export function EstimationEtude({ scenarios, modifier, sources, devise, pas = nu
       <section className="studio-economie-bloc" data-studio-estimation-resultat>
         <h2>{M.resultat.replace("{0}", scenario.nom)}</h2>
         {devise === null && <p className="studio-economie-message" data-ton="erreur" role="alert">{M.deviseAbsente}</p>}
+        {nonEvalues.length > 0 && (
+          <p className="studio-economie-message" data-ton="erreur" role="status" data-studio-total-partiel>
+            <TotalPartiel valorises={v.couverture.valorises} comptes={v.couverture.comptes} liste={nonEvalues} />
+          </p>
+        )}
         <dl className="studio-economie-resultat">
           {CATEGORIES_POSTE.filter((c) => c !== "ajustement" || scenario.postes.some((p) => p.categorie === c)).map((c) => (
             <div key={c} data-studio-total={c}>
               <dt>{CATEGORIES[c]}</dt>
               <dd>
                 {v.totaux[c] === null || devise === null ? <strong>{M.nonEvaluee}</strong> : <strong translate="no">{NOMBRE.format(v.totaux[c])} {devise}</strong>}
-                <small>{devise === null ? M.motifDeviseNonDeclaree : v.totaux[c] === null ? M.aucunPoste : null}</small>
+                <small>{devise === null ? M.motifDeviseNonDeclaree : v.totaux[c] === null ? M.aucunPoste : (() => { const t = partielDe(c); return t ? <TotalPartiel {...t} /> : null; })()}</small>
               </dd>
             </div>
           ))}
