@@ -18528,5 +18528,6 @@
 "Confirmer l’étude : escalier à double volée divergente": "Confirm study: bifurcating stair",
 "Famille de matière non évaluée : choisissez-la avant la pose.": "Material family not evaluated: choose it before placing.",
 "Exposition non évaluée : choisissez-la avant la pose.": "Exposure not evaluated: choose it before placing.",
+"Sens de montée non évalué : choisissez-le avant la pose.": "Direction of ascent not evaluated: choose it before placing.",
 "Orientation de pose non évaluée : saisissez-la (0° compris) avant la pose.": "Placement angle not evaluated: enter it (0° included) before placing."
 }

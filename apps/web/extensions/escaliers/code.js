@@ -29,7 +29,7 @@ var valeurs = {
   tremie: "", epaisseur: "",
   vh: "", vg: "", vl: "", ve: "",
   matiere:"",materiau:"",revetement:"",construction:"",usage:"",fonction:"",exposition:"",depart:"",arrivee:"",afficherDalles:"non",
-  modeHauteur:"fixe",hauteurCible:"",sens:"gauche",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
+  modeHauteur:"fixe",hauteurCible:"",sens:"",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
   epaisseurMarche:"",longueurDisponible:"",largeurDisponible:"",ouverture:"",echappeeCible:"",gardeCote:"",gardeHauteur:"",
   implantationX:"",implantationY:"",implantationAngle:"",inverserTrajet:"non",
 };
@@ -368,7 +368,8 @@ function lireParametres() {
     p.n=Math.round(p.H/cible);
   }
   p.etude=TYPES_ETUDE.indexOf(p.type)>=0;
-  p.sens=valeurs.sens==="droite"?"droite":"gauche";
+  // Sens jamais complété : non déclaré, il reste vide et la pose native est refusée côté hôte.
+  p.sens=valeurs.sens==="droite"||valeurs.sens==="gauche"?valeurs.sens:"";
   p.rangPalier=lireNombre(valeurs.rangPalier);
   p.profondeurPalier=lireNombre(valeurs.profondeurPalier);
   p.videCentral=lireNombre(valeurs.videCentral);
@@ -663,7 +664,7 @@ async function champsGenerer(regles) {
     {id:"arrivee",libelle:tr("Niveau d’arrivée","Arrival level"),valeur:valeurs.arrivee,choix:niveaux},
     choixDesign("modeHauteur","Méthode de calcul","Rise calculation",[["fixe","Nombre fixe","Fixed count"],["cible","Hauteur cible","Target rise"]]),
     champDesign("hauteurCible","Hauteur cible (m)","Target rise (m)"),
-    choixDesign("sens","Sens de montée","Direction",[["gauche","Gauche / antihoraire","Left / anticlockwise"],["droite","Droite / horaire","Right / clockwise"]]),
+    choixDesign("sens","Sens de montée","Direction",[["","Non renseigné","Not specified"],["gauche","Gauche / antihoraire","Left / anticlockwise"],["droite","Droite / horaire","Right / clockwise"]]),
     champDesign("rangPalier","Contremarches jusqu’au palier","Risers to landing"),
     champDesign("profondeurPalier","Profondeur de palier (m)","Landing depth (m)"),
     champDesign("videCentral","Vide central (m)","Flight gap (m)"),

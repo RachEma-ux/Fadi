@@ -50,12 +50,14 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
   if (avant) {
     const p = avant.parametres;
     const n=(id:string, libelle:string, valeur:number,min:number,max:number,unite="m")=>({id,libelle,valeur,min,max,unite,genre:"nombre" as const});
+    const fouleeAffichee=("fouleeM" in p?p.fouleeM:undefined)??p.largeurM/2;
     const champsEdition=[
       n("largeur","Largeur",p.largeurM,.001,100),
       n("nombre","Contremarches",p.contremarches,3,150,""),
       n("epaisseurMarche","Épaisseur de marche",p.epaisseurM,.001,10),
       ...(p.type==="courbe"?[]:[n("giron","Giron",p.gironM,.001,100)]),
-      ...((p.type==="helicoidal"||p.type==="courbe")?[n("foulee","Distance de foulée",p.fouleeM??p.largeurM/2,.001,100)]:[]),
+      // Sans foulée déclarée, la mi-largeur affichée n'est qu'une convention de calcul : jamais persistée telle quelle.
+      ...((p.type==="helicoidal"||p.type==="courbe")?[n("foulee","Distance de foulée",fouleeAffichee,.001,100)]:[]),
       ...(p.type==="helicoidal"?[
         n("rayon","Rayon intérieur",p.rayonInterieurM,.001,100),
         n("echappeeCible","Dégagement entre tours",p.degagementEntreToursM,.001,100),
@@ -71,12 +73,16 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
     if(!courant())return contexte();
     champs.clear();
     if("sens" in p)champs.set("sens",p.sens);
-    for(const c of champsEdition)if(typeof v[c.id]==="number")champs.set(c.id,String(v[c.id]));
+    for(const c of champsEdition)if(typeof v[c.id]==="number"
+      &&!(c.id==="foulee"&&("fouleeM" in p?p.fouleeM:undefined)===undefined&&v[c.id]===fouleeAffichee))champs.set(c.id,String(v[c.id]));
   }
   const depart=avant?.pose.depart??champ("depart"), arrivee=avant?.pose.arrivee??champ("arrivee");
   const hauteurM=hauteurAFranchir(m,depart,arrivee);
   if(hauteurM===null||hauteurM<=0)return refus("Choisissez les deux niveaux finis, dans l’ordre.");
-  const sens=champ("sens")==="droite"?"droite" as const:"gauche" as const;
+  // Le sens de montée n'est jamais complété : absent ou inconnu, il reste « non évalué » et la pose est refusée.
+  const sensSaisi=champ("sens");
+  if(sensSaisi!=="gauche"&&sensSaisi!=="droite")return refus("Sens de montée non évalué : choisissez-le avant la pose.");
+  const sens=sensSaisi;
   const largeurM=nombre("largeur",avant?.parametres.largeurM), contremarches=nombre("nombre",avant?.parametres.contremarches);
   // Matière, exposition et orientation ne sont jamais complétées par défaut : laissées vides à la pose, elles restent
   // « non évaluées » et la pose est refusée (un zéro explicite d'orientation est une saisie).
@@ -116,10 +122,11 @@ async function poserOuModifierFormeNativeFr(o: ContextePose & { selection: () =>
     parametres={...commun,type,sens,fouleeM,trajetM,gironM:trajet.gironM};
   }else if(type==="helicoidal"){
     const rayonInterieurM=nombre("rayon",a?.type==="helicoidal"?a.rayonInterieurM:NaN);
-    const fouleeM=nombre("foulee",a?.type==="helicoidal"?a.fouleeM:NaN);
+    const fouleeM=nombre("foulee",a?.type==="helicoidal"?a.fouleeM??NaN:NaN);
     const rotation=nombre("rotation");
-    const gironM=Number.isFinite(rotation)?(rayonInterieurM+fouleeM)*rotation*Math.PI/180/(contremarches-1):commun.gironM;
-    parametres={...commun,type,sens,rayonInterieurM,fouleeM,gironM,degagementEntreToursM:nombre("echappeeCible",a?.type==="helicoidal"?a.degagementEntreToursM:NaN)};
+    // Foulée facultative : absente, elle n'est pas écrite et le calcul garde sa convention de mi-largeur.
+    const gironM=Number.isFinite(rotation)?(rayonInterieurM+(Number.isFinite(fouleeM)?fouleeM:largeurM/2))*rotation*Math.PI/180/(contremarches-1):commun.gironM;
+    parametres={...commun,type,sens,rayonInterieurM,...(Number.isFinite(fouleeM)?{fouleeM}:{}),gironM,degagementEntreToursM:nombre("echappeeCible",a?.type==="helicoidal"?a.degagementEntreToursM:NaN)};
   }else{
     const avantPalier=a?.type==="palier"||a?.type==="l"||a?.type==="u"||a?.type==="balance"?a:undefined;
     parametres={...commun,type,sens,

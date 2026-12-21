@@ -1,4 +1,4 @@
-import { concevoirEscalierV2, calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type RiveGardeEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
+import { concevoirEscalierV2, calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, lireNombreSaisi, type ParametresTypologieEscalierV2, type RiveGardeEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
@@ -234,8 +234,14 @@ async function poserEtudeEscalierDepuisCarteFr(o: ContextePose): Promise<Reponse
   const niveauxChoix = niveaux.map(n => ({ valeur: n.id, libelle: n.nom.slice(0,60) }));
   const nombre = (id: string, libelle: string, valeur: number, min: number, max: number, unite = "m") =>
     ({ genre: "nombre" as const, id, libelle, valeur, min, max, unite });
-  const choix = (id: string, libelle: string, options: readonly (readonly [string, string])[]) =>
-    ({ genre: "choix" as const, id, libelle, valeur: options.some(([k])=>k===design[id])?design[id]!:options[0]![0], choix: options.map(([valeur, libelle]) => ({ valeur, libelle })) });
+  // Rien n’est prérempli par le code : une valeur non déclarée dans la carte reste vide (« non évaluée ») et le
+  // dialogue refuse de rendre un nombre vide ; un choix non déclaré reste « Non renseigné » et la création est refusée.
+  const declare = (id: string, min: number, max: number) => nombreConception(design, id, NaN, min, max);
+  const choix = (id: string, libelle: string, options: readonly (readonly [string, string])[], declaree: string|undefined = design[id]) =>
+    ({ genre: "choix" as const, id, libelle, valeur: options.some(([k])=>k===declaree)?declaree!:"",
+      choix: [{ valeur: "", libelle: "Non renseigné" }, ...options.map(([valeur, libelle]) => ({ valeur, libelle }))] });
+  const facultatif = (id: string, libelle: string, valeur: number) =>
+    ({ genre: "texte" as const, id, libelle, valeur: Number.isFinite(valeur) ? String(valeur) : "" });
   // Choix facultatif : un seul tronçon, sans défaut de rive ni droit générique côté Worker.
   const rives: { readonly id: string; readonly libelle: string; readonly rive: RiveGardeEscalierV2 }[] = [
     { id:"principale-g", libelle:"Volée principale, côté gauche", rive:{ volee:"principale", cote:"gauche" } },
@@ -251,35 +257,42 @@ async function poserEtudeEscalierDepuisCarteFr(o: ContextePose): Promise<Reponse
   const sim=simulationEtude(type,design);
   // Ne jamais remplacer silencieusement une rotation refusée par un giron de secours.
   if ("erreur" in sim && sim.erreur === "rotation") return refus("Étude non posée : corrigez la rotation dans le Calculateur-Designer, puis recalculez. Rien n’a été créé.");
-  const gSim="giron" in sim&&typeof sim.giron==="number"?sim.giron:type==="helicoidal"?0.32:0.30;
+  // Le giron issu de la rotation n'est repris que si le rayon est déclaré (la simulation complète un rayon absent).
+  const rotationDeclaree = declare("rotation", 0, 1e4) > 0, rayonDeclare = Number.isFinite(declare("rayon", 0.01, 100));
+  const gSim = "giron" in sim && typeof sim.giron === "number" && (type === "divergent" || !rotationDeclaree || rayonDeclare)
+    ? sim.giron : declare("giron", 0.01, 10);
+  const nContremarches = declare("nombre", 3, 150);
+  const expositionDeclaree = design.exposition === "interieur" ? "interieur"
+    : design.exposition === "exterieur-abrite" || design.exposition === "exterieur-expose" ? "exterieur" : undefined;
   const v = await o.dialoguer({ titre: TITRES_ETUDE[type], champs: [
-    { genre:"choix", id:"depart", libelle:"Niveau fini de départ", valeur:niveauxChoix.some(x=>x.valeur===design.depart)?design.depart!:niveauxChoix[0]!.valeur, choix:niveauxChoix },
-    { genre:"choix", id:"arrivee", libelle:"Niveau fini d’arrivée", valeur:niveauxChoix.some(x=>x.valeur===design.arrivee)?design.arrivee!:niveauxChoix[1]!.valeur, choix:niveauxChoix },
-    nombre("piedX", "X du départ", 0, -1e6, 1e6),
-    nombre("piedY", "Y du départ", 0, -1e6, 1e6),
-    nombre("orientation", "Orientation", 0, -360, 360, "°"),
-    nombre("contremarches", "Contremarches", Math.round(nombreConception(design,"nombre",type==="helicoidal"?24:16,3,150)), 3, 150, ""),
+    choix("depart", "Niveau fini de départ", niveauxChoix.map(x => [x.valeur, x.libelle] as const)),
+    choix("arrivee", "Niveau fini d’arrivée", niveauxChoix.map(x => [x.valeur, x.libelle] as const)),
+    nombre("piedX", "X du départ", declare("implantationX", -1e6, 1e6), -1e6, 1e6),
+    nombre("piedY", "Y du départ", declare("implantationY", -1e6, 1e6), -1e6, 1e6),
+    nombre("orientation", "Orientation", declare("implantationAngle", -360, 360), -360, 360, "°"),
+    nombre("contremarches", "Contremarches", Math.round(nContremarches), 3, 150, ""),
     nombre("giron", "Giron sur l’axe médian", gSim, 0.01, 10),
-    nombre("largeur", "Largeur", nombreConception(design,"largeur",1,0.01,100), 0.01, 100),
-    nombre("epaisseur", "Épaisseur de marche (géométrie d’étude)", nombreConception(design,"epaisseurMarche",0.10,0.001,1), 0.001, 1),
+    nombre("largeur", "Largeur", declare("largeur", 0.01, 100), 0.01, 100),
+    nombre("epaisseur", "Épaisseur de marche (géométrie d’étude)", declare("epaisseurMarche", 0.001, 1), 0.001, 1),
     choix("materiau", "Matériau déclaré", [
       ["bois","Bois"],["beton","Béton"],["acier","Acier"],["pierre","Pierre"],["verre","Verre"],["mixte","Mixte"],["autre","Autre"],
     ]),
-    choix("contexte", "Contexte déclaré", [["interieur","Intérieur"],["exterieur","Extérieur"]]),
+    choix("contexte", "Contexte déclaré", [["interieur","Intérieur"],["exterieur","Extérieur"]], expositionDeclaree),
     ...(type === "divergent" ? [
-      nombre("palierRang","Contremarches jusqu’au palier",Math.round(nombreConception(design,"rangPalier",Math.max(2,Math.floor(nombreConception(design,"nombre",16,3,150)/2)),2,148)),2,148,""),
-      nombre("palierProfondeur","Profondeur du palier",nombreConception(design,"profondeurPalier",nombreConception(design,"largeur",1.2,0.01,100),0.01,100),0.01,100),
+      nombre("palierRang","Contremarches jusqu’au palier",Math.round(declare("rangPalier",2,148)),2,148,""),
+      nombre("palierProfondeur","Profondeur du palier",declare("profondeurPalier",0.01,100),0.01,100),
     ] : [
-      nombre("rayon","Rayon intérieur", nombreConception(design,"rayon",type==="helicoidal"?0.35:1.5,0.01,100), 0.01, 100),
-      ...(design.foulee?[nombre("foulee","Distance de foulée",nombreConception(design,"foulee",0.5,0.001,100),0.001,100)]:[]),
+      nombre("rayon","Rayon intérieur", declare("rayon", 0.01, 100), 0.01, 100),
+      ...(design.foulee?[nombre("foulee","Distance de foulée",declare("foulee",0.001,100),0.001,100)]:[]),
       choix("sens","Sens de montée", [["gauche","Gauche"],["droite","Droite"]]),
-      ...(type === "helicoidal" ? [nombre("degagement","Dégagement demandé entre tours", nombreConception(design,"echappeeCible",2,0.01,20),0.01,20)] : []),
+      ...(type === "helicoidal" ? [nombre("degagement","Dégagement demandé entre tours", declare("echappeeCible",0.01,20),0.01,20)] : []),
     ]),
-    choix("gardeRive", "Main courante et poteaux d’étude, sans remplissage",
-      [["aucune","Aucun tronçon"], ...rives.map(r => [r.id,r.libelle] as const)]),
-    nombre("gardeHauteur", "Si tronçon choisi : hauteur", 1, 0.01, 10),
-    nombre("gardeRetrait", "Si tronçon choisi : retrait du bord", 0.10, 0.001, 5),
-    nombre("gardeSection", "Si tronçon choisi : section carrée", 0.04, 0.001, 1),
+    { genre: "choix" as const, id: "gardeRive", libelle: "Main courante et poteaux d’étude, sans remplissage", valeur: "aucune",
+      choix: [{ valeur: "aucune", libelle: "Aucun tronçon" }, ...rives.map(r => ({ valeur: r.id, libelle: r.libelle }))] },
+    // Facultatifs tant qu'aucun tronçon n'est choisi : laissés vides, ils refusent la création d'un tronçon.
+    facultatif("gardeHauteur", "Si tronçon choisi : hauteur", declare("gardeHauteur", 0.01, 10)),
+    facultatif("gardeRetrait", "Si tronçon choisi : retrait du bord", NaN),
+    facultatif("gardeSection", "Si tronçon choisi : section carrée", NaN),
     { genre:"case", id:"confirme", libelle:"Créer une étude sans support ni garde-corps validés, sans trémie ni IFC", valeur:false },
   ] });
   if (v === null) return { ok: true, resultat: { annule: true } };
@@ -292,6 +305,9 @@ async function poserEtudeEscalierDepuisCarteFr(o: ContextePose): Promise<Reponse
   const hauteurM = hauteurAFranchir(departAction.modele, depart, arrivee);
   if (hauteurM === null || !(hauteurM > 0)) return refus("Vérifiez l’ordre des niveaux finis.");
   const materiau = v.materiau, environnement = v.contexte, sens = v.sens;
+  if (materiau === "") return refus("Famille de matière non évaluée : choisissez-la avant la pose.");
+  if (environnement === "") return refus("Exposition non évaluée : choisissez-la avant la pose.");
+  if (type !== "divergent" && sens === "") return refus("Sens de montée non évalué : choisissez-le avant la pose.");
   if (materiau !== "bois" && materiau !== "beton" && materiau !== "acier" && materiau !== "pierre" && materiau !== "verre" && materiau !== "mixte" && materiau !== "autre")
     return refus("Matériau déclaré invalide.");
   if (environnement !== "interieur" && environnement !== "exterieur") return refus("Contexte déclaré invalide.");
@@ -306,11 +322,12 @@ async function poserEtudeEscalierDepuisCarteFr(o: ContextePose): Promise<Reponse
     : type === "helicoidal" ? { ...commun, ...radial, type, degagementEntreToursM:lireNombre(v.degagement) } : { ...commun, ...radial, type };
   const rive = rives.find(r => r.id === v.gardeRive)?.rive;
   if (v.gardeRive !== undefined && v.gardeRive !== "aucune" && !rive) return refus("Rive de tronçon invalide.");
+  const lireTexte = (x: unknown) => typeof x === "string" ? lireNombreSaisi(x) ?? NaN : lireNombre(x);
   const confirmation = creerConfirmationEscalierDroitHote(o);
   const p = confirmation.preparerEtudeV2({ parametres, ...(design.matiere&&Object.hasOwn(departAction.modele.annotations?.materiaux??{},design.matiere)?{matiere:design.matiere}:{}), pose: { depart, arrivee, xM:lireNombre(v.piedX), yM:lireNombre(v.piedY),
     angleRad:lireNombre(v.orientation) * Math.PI / 180 },
     ...(rive ? { gardeEtude: { rive, parametres: {
-      hauteurM: lireNombre(v.gardeHauteur), retraitM: lireNombre(v.gardeRetrait), sectionM: lireNombre(v.gardeSection),
+      hauteurM: lireTexte(v.gardeHauteur), retraitM: lireTexte(v.gardeRetrait), sectionM: lireTexte(v.gardeSection),
     } } } : {}),
   });
   if(!p)return rive ? refus("Étude non posée : vérifiez les dimensions et l’appui du tronçon. Rien n’a été créé.") : refus("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.");

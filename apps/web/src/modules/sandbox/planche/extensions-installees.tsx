@@ -110,7 +110,8 @@ export interface SaisieOuverte {
 /** File des fenêtres de saisie sans celle de clé `cle` ; rend la même file si elle n'y est pas. */
 export const retirerSaisie = (file: readonly SaisieOuverte[], cle: number): readonly SaisieOuverte[] => (file.some((x) => x.cle === cle) ? file.filter((x) => x.cle !== cle) : file);
 
-const nombreAffiche = (n: number): string => String(n).replace(".", LANGUE_INTERFACE === "en" ? "." : ",");
+// Un nombre non évalué (NaN, réservé aux dialogues de l’hôte) s’affiche vide : la validation refuse de le rendre.
+const nombreAffiche = (n: number): string => Number.isFinite(n) ? String(n).replace(".", LANGUE_INTERFACE === "en" ? "." : ",") : "";
 
 export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
   const { demande } = saisie;
