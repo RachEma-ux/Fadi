@@ -61,11 +61,19 @@ test("chaque lien relatif du cahier désigne un fichier du dépôt", () => {
 
 test("motifs des modes désactivés recopiés du code livré", () => {
   const code = readFileSync(resolve(RACINE, "apps/web/src/modules/geodata/panneaux/source/modes-presentation.ts"), "utf8");
-  for (const mode of ["diagramme", "serie", "profil", '"3d"']) {
+  for (const mode of ["diagramme", "serie", "profil"]) {
     const m = code.match(new RegExp(`${mode}: \\{ disponible: false, motif: "([^"]+)" \\}`));
     assert.ok(m, `mode ${mode} : motif fixe introuvable ; s'il est devenu disponible, relire le cahier`);
     assert.ok(texte.includes(`« ${m[1]} »`), `motif du mode ${mode} absent ou différent : ${m[1]}`);
   }
+  // SRC-4d : le mode 3D est raccordé (adaptateur-3d.ts) ; ses motifs viennent du catalogue motifsModeTroisD.
+  assert.match(code, /"3d": modeTroisDSource\(/, "mode 3D : raccord SRC-4d introuvable, relire le cahier");
+  const messages = readFileSync(resolve(RACINE, "apps/web/src/modules/geodata/panneaux/source/messages.ts"), "utf8");
+  const bloc = messages.match(/export const motifsModeTroisD = \{([\s\S]*?)\} as const;/);
+  assert.ok(bloc, "catalogue motifsModeTroisD introuvable");
+  const motifs3d = [...bloc[1].matchAll(/: "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(motifs3d.length >= 4, "motifs 3D trop peu nombreux");
+  for (const motif of motifs3d) assert.ok(texte.includes(`« ${motif} »`), `motif 3D absent ou différent : ${motif}`);
 });
 
 test("mappage HCP du scénario 10.2 aligné sur la fiche communale", () => {
