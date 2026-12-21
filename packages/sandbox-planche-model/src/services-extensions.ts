@@ -30,6 +30,7 @@ import { tableauLocaux } from "./locaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
 import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./maillage.js";
+import { lireTerrainFiniPinceau, releverTerrainFiniPinceau } from "./terrain-fini-extensions.js";
 import type { AdaptateurBooleens, PointPlan, PolygonePlan } from "./outils/machine.js";
 
 /** Ce que la Planche prête à une extension. Les lectures rendent l'état courant à chaque appel. */
@@ -595,6 +596,32 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     if (travail !== op.base && !acces.appliquer(travail, op.nom, crees, contexteCourant())) return refus("operation_refusee", "la Planche a refusé l'opération");
     if (op.selection) acces.selectionner(op.selection.filter((id) => op.travail.existe(id)), contexteCourant());
     return rendu({ crees });
+  };
+
+  // Jeton monotone, lié à cette instance du service, au modèle immuable et à l'identité du terrain.
+  let versionPinceau = 0;
+  let basePinceau: { modele: Modele; id: Id; version: number } | null = null;
+  const terrainPinceau = (donnees: unknown, relever: boolean): ReponseService => {
+    if (fiche.id !== "site") return refus("permission_refusee", "Site et terrain uniquement");
+    if (operation) return refus("operation_deja_ouverte", operation.nom);
+    if (!estObjet(donnees) || typeof donnees["id"] !== "string" || !donnees["id"] || donnees["id"].length > 64) return refus("argument_invalide", "id du terrain fini attendu");
+    const id = donnees["id"];
+    const m = acces.modele();
+    if (relever && (!basePinceau || basePinceau.modele !== m || basePinceau.id !== id || basePinceau.version !== donnees["version"])) return rendu({ motif: "perime" });
+    const t = lireTerrainFiniPinceau(m, id, acces.dans());
+    if ("motif" in t) return rendu(t);
+    if (!relever) {
+      const version = ++versionPinceau;
+      basePinceau = { modele: m, id, version };
+      return rendu({ ...t, version });
+    }
+    basePinceau = null;
+    const resultat = releverTerrainFiniPinceau(m, t, donnees["altitudes"]);
+    if ("motif" in resultat) return rendu(resultat);
+    const op = ouvrir(donnees["langue"] === "en" ? "Raise terrain with the brush" : "Retoucher le terrain au pinceau", false);
+    op.travail.appliquer(resultat.retour);
+    const valide = valider();
+    return valide.ok ? rendu({ modifies: resultat.retour.extra.deplaces }) : valide;
   };
 
   const lire = (donnees: unknown): ReponseService => {
@@ -1277,6 +1304,10 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           return unionPlans(donnees);
         case "site.lire":
           return lireSite();
+        case "site.terrain-fini-lire":
+          return terrainPinceau(donnees, false);
+        case "site.terrain-fini-relever":
+          return terrainPinceau(donnees, true);
         case "geometrie.rayon":
           return lancerRayons(donnees);
         case "objets.lire":

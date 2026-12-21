@@ -8,7 +8,7 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.9.0";
+var VERSION = "1.10.0";
 var PANNEAU = "site";
 var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser", "giration"];
 var MAX_POINTS = 1000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1", vehicule: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", pinceauCible: "", pinceauRayon: "", pinceauDelta: "", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1", vehicule: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -3679,9 +3679,19 @@ async function etatRetouches(sep) {
   var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
   e.formulaire.push({ id: "retouche", libelle: x.champs.retouche, valeur: valeurs.retouche, choix: [{ valeur: "sommet", libelle: y.modeSommet }, { valeur: "arete", libelle: y.modeArete }] });
   var t = await terrains();
+  var yp = textePinceau(), cible = ciblePinceau(t);
+  e.formulaire.push(
+    { id: "pinceauCible", libelle: yp.cible, valeur: cible ? cible.objet.id : "", choix: [{ valeur: "", libelle: yp.choix }].concat(t.finis.map(function (v) { return { valeur: v.objet.id, libelle: v.objet.nom }; })) },
+    { id: "pinceauRayon", libelle: yp.rayon, valeur: valeurs.pinceauRayon },
+    { id: "pinceauDelta", libelle: yp.delta, valeur: valeurs.pinceauDelta }
+  );
+  var a = pinceau.apercu;
+  var resultatPinceau = { libelle: yp.titre, valeur: pinceau.motif || (!a ? yp.consigne : yp.synthese(a.touches.size, (a.delta > 0 ? "+" : "") + fixe(a.delta, 2, sep) + " m")) };
+  e.inactifs["pinceau-appliquer"] = !pinceau.actif || !a ? yp.consigne : null;
+  e.inactifs["pinceau-annuler"] = !a && !pinceau.geste ? yp.aucun : null;
   var motif = t.dans ? y.groupeOuvert : !t.finis.length ? (t.naturels.length ? y.sansFini : x.sansTerrain) : null;
   e.inactifs["imposer-rupture"] = motif || (!(await lignesChoisies()).length ? y.sansLignes : null);
-  if (motif) { e.vide = motif; return e; }
+  if (motif) { e.vide = motif; e.resultats.push(resultatPinceau); return e; }
   var f = t.finis[0];
   var M = maillageDe(trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), f.objet.id));
   var zs = M.V.map(function (v) { return v[2]; });
@@ -3689,8 +3699,303 @@ async function etatRetouches(sep) {
   e.resultats.push({ libelle: y.res.sommets, valeur: String(M.V.length) });
   e.resultats.push({ libelle: y.res.triangles, valeur: String(M.T.length) });
   if (zs.length) e.resultats.push({ libelle: y.res.altitudes, valeur: fixe(Math.min.apply(null, zs), 2, sep) + " – " + fixe(Math.max.apply(null, zs), 2, sep) + " m" });
+  e.resultats.push(resultatPinceau);
   return e;
 }
+
+// ——— F09.5 : pinceau du terrain fini (Maj+T, J). Le geste n'écrit jamais ; seul Appliquer appelle l'hôte.
+var pinceau = { actif: false, generation: 0, terrain: null, geste: null, apercu: null, motif: null };
+var P_EPS = 1e-8, P_LIMITE = 1024;
+var messagesPinceau = {
+  fr: {
+    titre: "Pinceau du terrain fini", rayon: "Rayon au sol (m)", delta: "Variation signée (m)", cible: "Terrain fini",
+    consigne: "Maj+T, J : cliquez ou glissez sur le terrain fini, puis appliquez.", choix: "Choisissez le terrain fini à retoucher.",
+    hors: "Le geste doit rester sur le terrain fini, sans traverser de trou.", aucun: "Aucun sommet touché.",
+    rayonInvalide: "Saisissez un rayon positif et une variation non nulle, en mètres.", perime: "Le dessin ou la cible a changé : recommencez le geste.",
+    verrouille: "Ce terrain fini est verrouillé.", invisible: "Affichez le terrain fini avant de le retoucher.",
+    indisponible: "Le terrain partage sa définition avec un autre objet.", geometrie: "Ce terrain ne peut pas être retouché sans modifier sa structure.",
+    trop: "Terrain ou geste trop détaillé pour le pinceau.", connectivite: "La retouche modifierait la connectivité du terrain : rien n’a changé.",
+    positions: "La retouche ne contient aucun déplacement valable.", fini: "Pinceau appliqué ; les analyses antérieures sont à recalculer.",
+    soutien: "Survol : cercle et sommets. Glisser puis relâcher : aperçu. Échap : annuler.",
+    synthese: function (n, v) { return n + (n === 1 ? " sommet · " : " sommets · ") + v; },
+  },
+  en: {
+    titre: "Finished terrain brush", rayon: "Radius on ground (m)", delta: "Signed change (m)", cible: "Finished terrain",
+    consigne: "Shift+T, J: click or drag over the finished terrain, then apply.", choix: "Choose the finished terrain to edit.",
+    hors: "The stroke must stay on the finished terrain without crossing a hole.", aucun: "No vertices affected.",
+    rayonInvalide: "Enter a positive radius and a non-zero change, in metres.", perime: "The drawing or target changed: start the stroke again.",
+    verrouille: "This finished terrain is locked.", invisible: "Show the finished terrain before editing it.",
+    indisponible: "The terrain shares its definition with another object.", geometrie: "This terrain cannot be edited without changing its structure.",
+    trop: "The terrain or stroke is too detailed for the brush.", connectivite: "The edit would change terrain connectivity: nothing was changed.",
+    positions: "The edit contains no valid displacement.", fini: "Terrain brush applied; recompute earlier analyses.",
+    soutien: "Hover: circle and vertices. Drag and release: preview. Escape: cancel.",
+    synthese: function (n, v) { return n + (n === 1 ? " vertex · " : " vertices · ") + v; },
+  },
+};
+var textePinceau = function () { return messagesPinceau[langue] || messagesPinceau.fr; };
+function motifPinceau(motif) {
+  var y = textePinceau(), r = tx().retouches;
+  return motif === "contexte" ? r.groupeOuvert : motif === "absent" ? r.sansFini : y[motif] || y.perime;
+}
+function reglerPinceau() {
+  var rayon = lireNombre(valeurs.pinceauRayon), delta = lireNombre(valeurs.pinceauDelta);
+  return isFinite(rayon) && rayon > 0 && rayon <= 1e6 && isFinite(delta) && delta !== 0 && Math.abs(delta) <= 1e6
+    ? { rayon: rayon, delta: delta } : null;
+}
+/** Grille bornée, locale au geste : une recherche ne parcourt pas toutes les faces du relevé. */
+function indexPinceau(items) {
+  if (!items.length) return function () { return []; };
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  items.forEach(function (i) { x0 = Math.min(i.minX, x0); y0 = Math.min(i.minY, y0); x1 = Math.max(i.maxX, x1); y1 = Math.max(i.maxY, y1); });
+  var n = Math.min(64, Math.ceil(Math.sqrt(items.length))), dx = Math.max(P_EPS, (x1 - x0) / n), dy = Math.max(P_EPS, (y1 - y0) / n);
+  var cellule = function (v, a, d) { return Math.min(n - 1, Math.max(0, Math.floor((v - a) / d))); };
+  var grille = new Map(), larges = [];
+  items.forEach(function (item) {
+    var ix = cellule(item.minX - P_EPS, x0, dx), jx = cellule(item.maxX + P_EPS, x0, dx);
+    var iy = cellule(item.minY - P_EPS, y0, dy), jy = cellule(item.maxY + P_EPS, y0, dy);
+    if ((jx - ix + 1) * (jy - iy + 1) > 128) { larges.push(item); return; }
+    for (var x = ix; x <= jx; x++) for (var y = iy; y <= jy; y++) {
+      var k = x * n + y;
+      if (!grille.has(k)) grille.set(k, []);
+      grille.get(k).push(item);
+    }
+  });
+  return function (minX, minY, maxX, maxY) {
+    if (maxX < x0 - P_EPS || maxY < y0 - P_EPS || minX > x1 + P_EPS || minY > y1 + P_EPS) return [];
+    var ix = cellule(minX, x0, dx), jx = cellule(maxX, x0, dx), iy = cellule(minY, y0, dy), jy = cellule(maxY, y0, dy);
+    if (ix === jx && iy === jy) {
+      var liste = grille.get(ix * n + iy) || [];
+      return larges.length ? liste.concat(larges) : liste;
+    }
+    var resultats = new Set(larges);
+    for (var x = ix; x <= jx; x++) for (var y = iy; y <= jy; y++) {
+      var v = grille.get(x * n + y);
+      if (v) v.forEach(function (item) { resultats.add(item); });
+    }
+    return Array.from(resultats);
+  };
+}
+/** Calcul XY dans le repère du dessin, avec les vrais contours extérieurs et intérieurs (aucun éventail fictif). */
+function surfacePinceau(lu) {
+  var points = new Map(lu.sommets.map(function (s) { return [s.id, s.point]; }));
+  var bord = new Map();
+  var faces = lu.faces.map(function (anneaux) {
+    anneaux.forEach(function (a) {
+      for (var i = 0; i < a.length; i++) {
+        var u = a[i], v = a[(i + 1) % a.length], cle = u < v ? u + "\0" + v : v + "\0" + u;
+        var r = bord.get(cle);
+        if (r) r.n++;
+        else bord.set(cle, { n: 1, a: points.get(u), b: points.get(v) });
+      }
+    });
+    var lignes = anneaux.map(function (a) { return a.map(function (id) { return points.get(id); }); });
+    var ext = lignes[0], o = ext[0], relatif = ext.map(function (q) { return [q[0] - o[0], q[1] - o[1], q[2] - o[2]]; });
+    var n = normaleDe(relatif);
+    return {
+      anneaux: lignes, o: o, n: n,
+      minX: Math.min.apply(null, ext.map(function (q) { return q[0]; })), maxX: Math.max.apply(null, ext.map(function (q) { return q[0]; })),
+      minY: Math.min.apply(null, ext.map(function (q) { return q[1]; })), maxY: Math.max.apply(null, ext.map(function (q) { return q[1]; })),
+    };
+  });
+  if (faces.some(function (f) { return Math.abs(f.n[2]) < P_EPS; }) || Array.from(bord.values()).some(function (e) { return e.n > 2; })) return null;
+  var bords = Array.from(bord.values()).filter(function (e) { return e.n === 1; }).map(function (e) {
+    return { a: e.a, b: e.b, minX: Math.min(e.a[0], e.b[0]), maxX: Math.max(e.a[0], e.b[0]), minY: Math.min(e.a[1], e.b[1]), maxY: Math.max(e.a[1], e.b[1]) };
+  });
+  return { id: lu.id, version: lu.version, sommets: lu.sommets, faces: indexPinceau(faces), bords: indexPinceau(bords) };
+}
+function pointSurSegmentPinceau(q, a, b) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+  if (l < P_EPS) return Math.hypot(q[0] - a[0], q[1] - a[1]) <= P_EPS;
+  var t = ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l;
+  return t >= -P_EPS && t <= l + P_EPS && Math.abs(orient(a, b, q)) <= P_EPS * l;
+}
+function contientAnneauPinceau(q, a) {
+  if (a.some(function (x, i) { return pointSurSegmentPinceau(q, x, a[(i + 1) % a.length]); })) return 0;
+  return dansPolygone(q, a) ? 1 : -1;
+}
+function cotePinceau(s, q) {
+  var choix = null;
+  var candidates = s.faces(q[0], q[1], q[0], q[1]);
+  for (var i = 0; i < candidates.length; i++) {
+    var f = candidates[i];
+    if (q[0] < f.minX - P_EPS || q[0] > f.maxX + P_EPS || q[1] < f.minY - P_EPS || q[1] > f.maxY + P_EPS) continue;
+    if (contientAnneauPinceau(q, f.anneaux[0]) < 0 || f.anneaux.slice(1).some(function (a) { return contientAnneauPinceau(q, a) > 0; })) continue;
+    var z = f.o[2] - (f.n[0] * (q[0] - f.o[0]) + f.n[1] * (q[1] - f.o[1])) / f.n[2];
+    // Superposition de deux surfaces distinctes : aucun choix d'altitude arbitraire.
+    if (!isFinite(z) || (choix !== null && Math.abs(choix - z) > P_EPS)) return null;
+    choix = z;
+  }
+  return choix;
+}
+function pointEntrePinceau(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+/** Coupe le segment aux vrais bords, puis examine chaque intervalle : un trou même plus étroit qu'un pas est refusé. */
+function segmentDansPinceau(s, a, b) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  if (l2 <= P_EPS * P_EPS) return cotePinceau(s, a) !== null;
+  if (cotePinceau(s, a) === null || cotePinceau(s, b) === null) return false;
+  var ts = [0, 1], minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]), minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]);
+  s.bords(minX, minY, maxX, maxY).forEach(function (e) {
+    if (e.maxX < minX - P_EPS || e.minX > maxX + P_EPS || e.maxY < minY - P_EPS || e.minY > maxY + P_EPS) return;
+    var x = e.a[0] - a[0], y = e.a[1] - a[1], ex = e.b[0] - e.a[0], ey = e.b[1] - e.a[1];
+    var det = dx * ey - dy * ex;
+    if (Math.abs(det) > P_EPS) {
+      var t = (x * ey - y * ex) / det, u = (x * dy - y * dx) / det;
+      if (t > 0 && t < 1 && u >= -P_EPS && u <= 1 + P_EPS) ts.push(t);
+    } else if (Math.abs(x * dy - y * dx) <= P_EPS * Math.sqrt(l2)) {
+      var t0 = (x * dx + y * dy) / l2, t1 = t0 + (ex * dx + ey * dy) / l2;
+      if (t0 > 0 && t0 < 1) ts.push(t0);
+      if (t1 > 0 && t1 < 1) ts.push(t1);
+    }
+  });
+  ts.sort(function (x, y) { return x - y; });
+  for (var i = 1; i < ts.length; i++) if ((ts[i] - ts[i - 1]) * Math.sqrt(l2) > P_EPS && cotePinceau(s, pointEntrePinceau(a, b, (ts[i] + ts[i - 1]) / 2)) === null) return false;
+  return true;
+}
+/** Le maximum d'influence d'un segment dépend de la trajectoire, pas de la densité des événements. */
+function influencePinceau(s, a, b, r, touches) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  var minX = Math.min(a[0], b[0]) - r, maxX = Math.max(a[0], b[0]) + r, minY = Math.min(a[1], b[1]) - r, maxY = Math.max(a[1], b[1]) + r;
+  s.sommets.forEach(function (v) {
+    var q = v.point;
+    if (q[0] < minX || q[0] > maxX || q[1] < minY || q[1] > maxY) return;
+    var t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
+    var p = pointEntrePinceau(a, b, t);
+    var u = Math.hypot(q[0] - p[0], q[1] - p[1]) / r;
+    if (u >= 1) return;
+    var poids = Math.pow(1 - u * u, 2);
+    if (poids <= (touches.get(v.id) || 0) || !segmentDansPinceau(s, p, q)) return;
+    touches.set(v.id, poids);
+  });
+}
+function pointPinceau(d) {
+  var q = d && (d.nature === "libre" ? d.vise || d.point : d.point || d.vise);
+  return Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) ? q : null;
+}
+function presentationPinceau(q) {
+  var s = pinceau.terrain, y = textePinceau(), r = reglerPinceau();
+  var dessin = { contours: [], points: [] }, z = q && s ? cotePinceau(s, q) : null;
+  var a = pinceau.apercu || pinceau.geste, touches = pinceau.apercu ? a.touches : new Map();
+  if (r && s && q && z !== null) {
+    var cercle = [];
+    for (var i = 0; i < 32; i++) {
+      var theta = i * 2 * Math.PI / 32;
+      cercle.push([q[0] + r.rayon * Math.cos(theta), q[1] + r.rayon * Math.sin(theta), z]);
+    }
+    if (cercle.every(function (p) { return p.every(function (c) { return Math.abs(c) <= 1e6; }); })) dessin.contours.push(cercle);
+    if (!pinceau.apercu && (!a || !a.motif)) influencePinceau(s, q, q, r.rayon, touches);
+  }
+  if (s && touches.size) dessin.points = s.sommets.filter(function (v) { return touches.has(v.id); }).slice(0, 200).map(function (v) { return v.point; });
+  var etat = pinceau.motif || (!r ? y.rayonInvalide : a && a.motif ? a.motif : q && z === null ? y.hors : y.soutien);
+  if (pinceau.apercu) etat = y.synthese(touches.size, y.consigne);
+  return { apercu: dessin, etat: etat, curseur: "cible" };
+}
+function reinitialiserPinceau() {
+  pinceau.generation++;
+  pinceau.terrain = null;
+  pinceau.geste = null;
+  pinceau.apercu = null;
+  pinceau.motif = null;
+}
+function ciblePinceau(t) {
+  if (valeurs.pinceauCible) return t.finis.find(function (f) { return f.objet.id === valeurs.pinceauCible; });
+  return t.finis.length === 1 ? t.finis[0] : null;
+}
+async function chargerPinceau() {
+  reinitialiserPinceau();
+  var g = pinceau.generation, y = textePinceau(), t = await terrains(), cible = ciblePinceau(t);
+  if (g !== pinceau.generation || !pinceau.actif) return;
+  if (t.dans) { pinceau.motif = motifPinceau("contexte"); return; }
+  if (!t.finis.length) { pinceau.motif = motifPinceau("absent"); return; }
+  if (!cible) { pinceau.motif = y.choix; return; }
+  var lu = await planche.demander("site.terrain-fini-lire", { id: cible.objet.id });
+  if (g !== pinceau.generation || !pinceau.actif) return;
+  if (lu.motif) { pinceau.motif = motifPinceau(lu.motif); return; }
+  pinceau.terrain = surfacePinceau(lu);
+  if (!pinceau.terrain) pinceau.motif = y.geometrie;
+}
+async function activerPinceau(d) {
+  retenirLangue(d);
+  pinceau.actif = true;
+  if (onglet !== "retouches") { onglet = "retouches"; page = 0; choisie = null; }
+  await chargerPinceau();
+  await planche.panneau.ouvrir(PANNEAU);
+  await rafraichir();
+  return presentationPinceau(null);
+}
+function commencerPinceau(d) {
+  var q = pointPinceau(d), s = pinceau.terrain, r = reglerPinceau();
+  pinceau.apercu = null;
+  pinceau.geste = null;
+  if (!q || !r || !s || cotePinceau(s, q) === null) return presentationPinceau(q);
+  pinceau.geste = { chemin: [q], rayon: r.rayon, delta: r.delta, motif: null, touches: new Map() };
+  return presentationPinceau(q);
+}
+function etendrePinceau(q) {
+  var g = pinceau.geste, s = pinceau.terrain, y = textePinceau();
+  if (!g || g.motif || !s) return;
+  var n = g.chemin.length, dernier = g.chemin[n - 1];
+  if (!q || !segmentDansPinceau(s, dernier, q)) { g.motif = y.hors; return; }
+  if (Math.hypot(q[0] - dernier[0], q[1] - dernier[1]) <= P_EPS) return;
+  // Éliminer les subdivisions collinéaires : la visibilité radiale près d'un trou est calculée sur les mêmes segments.
+  if (n > 1 && pointSurSegmentPinceau(dernier, g.chemin[n - 2], q)) g.chemin[n - 1] = q;
+  else if (n >= P_LIMITE || n * s.sommets.length > 1_000_000) g.motif = y.trop;
+  else g.chemin.push(q);
+}
+async function terminerPinceau(d) {
+  var q = pointPinceau(d);
+  etendrePinceau(q);
+  var g = pinceau.geste, s = pinceau.terrain;
+  pinceau.geste = null;
+  if (g && s && !g.motif) {
+    if (g.chemin.length === 1) influencePinceau(s, g.chemin[0], g.chemin[0], g.rayon, g.touches);
+    else for (var i = 1; i < g.chemin.length; i++) influencePinceau(s, g.chemin[i - 1], g.chemin[i], g.rayon, g.touches);
+  }
+  if (g && g.motif) await alerte(g.motif);
+  else if (g && g.touches.size) pinceau.apercu = g;
+  else if (g) await alerte(textePinceau().aucun);
+  await rafraichir();
+  return presentationPinceau(q);
+}
+async function annulerPinceau() {
+  pinceau.geste = null;
+  pinceau.apercu = null;
+  await rafraichir();
+  return presentationPinceau(null);
+}
+async function appliquerPinceau() {
+  var a = pinceau.apercu, s = pinceau.terrain, y = textePinceau();
+  if (!a || !s || !a.touches.size) return alerte(y.aucun);
+  pinceau.apercu = null; // Un seul appel, y compris en cas de double-clic sur Appliquer.
+  var altitudes = s.sommets.filter(function (v) { return a.touches.has(v.id); }).map(function (v) { return [v.id, v.point[2] + a.delta * a.touches.get(v.id)]; });
+  var lu = await planche.demander("site.terrain-fini-relever", { id: s.id, version: s.version, altitudes: altitudes, langue: langue });
+  if (lu.motif) {
+    await chargerPinceau();
+    if (lu.motif === "perime") pinceau.motif = y.perime;
+    return alerte(motifPinceau(lu.motif));
+  }
+  // L'extension à l'origine de l'écriture ne reçoit pas son propre événement modèle.
+  terrassement.plateforme = null;
+  terrassement.volumes = null;
+  await chargerPinceau();
+  return info(y.fini);
+}
+planche.outil.sur("pinceau-terrain", "activation", activerPinceau);
+planche.outil.sur("pinceau-terrain", "reprise", activerPinceau);
+planche.outil.sur("pinceau-terrain", "appui", commencerPinceau);
+planche.outil.sur("pinceau-terrain", "deplacement", function (d) {
+  retenirLangue(d);
+  var q = pointPinceau(d);
+  if (d && d.appuye) etendrePinceau(q);
+  return presentationPinceau(q);
+});
+planche.outil.sur("pinceau-terrain", "relachement", terminerPinceau);
+planche.outil.sur("pinceau-terrain", "annulation", annulerPinceau);
+planche.outil.sur("pinceau-terrain", "pause", annulerPinceau);
+planche.outil.sur("pinceau-terrain", "desactivation", async function () {
+  pinceau.actif = false;
+  reinitialiserPinceau();
+  await rafraichir();
+});
 
 // ——————————————————————————————— Terrasser (famille F09, lot 6, mission M1)
 //
@@ -4767,7 +5072,9 @@ var retenirValeurs = function (d) {
 var action = function (nom, fn) {
   planche.panneau.sur(PANNEAU, nom, async function (d) {
     retenirLangue(d);
+    var avantPinceau = [valeurs.pinceauCible, valeurs.pinceauRayon, valeurs.pinceauDelta];
     retenirValeurs(d);
+    if (pinceau.actif && (valeurs.pinceauCible !== avantPinceau[0] || valeurs.pinceauRayon !== avantPinceau[1] || valeurs.pinceauDelta !== avantPinceau[2])) await chargerPinceau();
     if (d && ONGLETS.indexOf(d.onglet) >= 0 && d.onglet !== onglet) {
       onglet = d.onglet;
       page = 0;
@@ -4821,6 +5128,8 @@ action("rogner-perimetre", rognerPerimetre);
 action("poser-arbres", poserArbres);
 action("exporter-ratios", exporterRatios);
 action("imposer-rupture", imposerRupture);
+action("pinceau-appliquer", appliquerPinceau);
+action("pinceau-annuler", annulerPinceau);
 action("poser-plateforme", poserLaPlateforme);
 action("calculer-volumes", function () { return calculerVolumes(false); });
 action("cote-equilibre", proposerEquilibre);
@@ -4916,6 +5225,9 @@ planche.sur("modele.change", function (d) {
   };
   if (perime(terrassement.plateforme)) terrassement.plateforme = null;
   if (perime(terrassement.volumes)) terrassement.volumes = null;
+  if (d && pinceau.actif && pinceau.terrain && (d.tronque || touches.indexOf(pinceau.terrain.id) >= 0)) {
+    return chargerPinceau().then(rafraichir);
+  }
   return rafraichir();
 });
 planche.sur("selection.change", rafraichir);

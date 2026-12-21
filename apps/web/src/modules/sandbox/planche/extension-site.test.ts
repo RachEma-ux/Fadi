@@ -196,7 +196,18 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(40);
+    expect(new Set(actions).size).toBe(42);
+    const historiques = [
+      "ajouter-exclusion", "basculer-dispersion", "calculer-volumes", "charger-dxf", "charger-regles-urbanisme",
+      "charger-releve", "charger-vehicules", "colorer-terrain", "cote-equilibre", "courbes-terrain",
+      "declarer-hauteurs", "declarer-parcelle", "disperser", "draper-trace", "exporter-ratios",
+      "extruder", "grille-coordonnees", "imposer-rupture", "modele-regles-urbanisme", "modele-vehicules",
+      "nouveau-tirage", "poser-arbres", "poser-courbes", "poser-plateforme", "poser-selection",
+      "prendre-composants", "prendre-obstacles", "prendre-trace", "prendre-zone", "profil-voirie",
+      "retirer-analyse", "retirer-parcelle", "reunir-parcelles", "rogner-perimetre", "saisir-coefficients",
+      "terrain-fini", "tracer-giration", "tracer-terrain", "vider-exclusions", "vider-obstacles",
+    ];
+    expect([...new Set(actions)].sort()).toEqual([...historiques, "pinceau-annuler", "pinceau-appliquer"].sort());
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1222,6 +1233,83 @@ describe("extension « Site et terrain » — retouches du terrain (famille F09,
     expect(e.vide).toBe(motif);
     expect((await outil(p, "activation")).etat).toBe("Aucun terrain fini à retoucher.");
     expect(p.etat.pas.length).toBe(n);
+  });
+
+  const gestePinceau = async (p: P, ev: string, point?: readonly number[], appuye = false) => {
+    const r = await p.h.appeler("demande", `outil.pinceau-terrain.${ev}`, { langue: "fr", ...(point ? { point } : {}), appuye });
+    expect(r.genre, JSON.stringify(r)).toBe("fini");
+    return (r as { resultat: Apercu & { apercu: { contours: unknown[] } } }).resultat;
+  };
+  const regler = (p: P, rayon = "3", delta = "+0,30") => p.action("etat", { onglet: "retouches", valeurs: { pinceauRayon: rayon, pinceauDelta: delta } });
+
+  it("pinceau : survol libre, puis un aperçu unique, même trajet avec ou sans points intermédiaires", async () => {
+    const traces = [];
+    for (const etapes of [[], [[9, 10, 0], [10, 10, 0], [11, 10, 0]]]) {
+      const p = await tracer();
+      const fini = occ(p, "Terrain fini")[0]!.id;
+      const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+      await regler(p);
+      await gestePinceau(p, "activation");
+      const avant = p.etat.modele, n = p.etat.pas.length, survol = await gestePinceau(p, "deplacement", [10, 10, 0]);
+      expect(survol.apercu.contours).toHaveLength(1);
+      expect(survol.apercu.points).toHaveLength(1);
+      await gestePinceau(p, "appui", [8, 10, 0]);
+      for (const point of etapes) await gestePinceau(p, "deplacement", point, true);
+      await gestePinceau(p, "relachement", [12, 10, 0]);
+      expect(p.etat.modele).toBe(avant);
+      const e = (await p.action("pinceau-appliquer")) as EtatR;
+      expect(e.inactifs["pinceau-appliquer"]).toBeTruthy();
+      expect(p.etat.pas.slice(n)).toEqual(["Retoucher le terrain au pinceau"]);
+      expect(occ(p, "Terrain fini")[0]!.id).toBe(fini);
+      expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 13.3]);
+      expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+      traces.push(monde(p.etat.modele, fini));
+    }
+    expect(traces[0]).toEqual(traces[1]);
+  });
+
+  it("pinceau : clic, témoins à influence pondérée ; Échap, réglage vide et trajectoire hors emprise n'écrivent rien", async () => {
+    const p = await tracer();
+    const avant = p.etat.modele;
+    await regler(p, "", "-0,5");
+    expect((await gestePinceau(p, "activation")).etat).toMatch(/rayon positif/);
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "relachement", [10, 10, 0]);
+    expect(p.etat.modele).toBe(avant);
+    await regler(p, "5", "-0,5");
+    await gestePinceau(p, "appui", [12.5, 10, 0]);
+    await gestePinceau(p, "relachement", [12.5, 10, 0]);
+    await gestePinceau(p, "annulation");
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+    await gestePinceau(p, "appui", [10, 10, 0]);
+    await gestePinceau(p, "deplacement", [40, 10, 0], true);
+    await gestePinceau(p, "relachement", [11, 10, 0]);
+    expect(p.derniereAlerte()).toMatch(/sans traverser/);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
+    await gestePinceau(p, "appui", [12.5, 10, 0]);
+    await gestePinceau(p, "relachement", [12.5, 10, 0]);
+    await p.action("pinceau-appliquer");
+    expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 12.71875]);
+    expect(sommets(p, "Terrain fini").get("20,10")).toEqual([20, 10, 12]);
+  });
+
+  it("pinceau : même avec des extrémités valides, le geste ne traverse pas un trou entre deux événements", async () => {
+    const p = await tracer(false);
+    const s = occ(p, "Terrain naturel")[0]!.id;
+    const a = [v3(0, 0, 10), v3(20, 0, 10), v3(20, 20, 10), v3(0, 20, 10)];
+    const b = [v3(9.9, 9, 10), v3(9.9, 11, 10), v3(10.1, 11, 10), v3(10.1, 9, 10)];
+    const fini = creerGroupeDepuisFaces(p.etat.modele, [[a, b]], { nom: "Terrain avec trou" });
+    p.etat.modele = definirDonneesOccurrence(fini.modele, fini.occurrence, { site: { "terrain-fini": { source: s } } }).modele;
+    await regler(p, "4", "+1");
+    await gestePinceau(p, "activation");
+    const avant = p.etat.modele;
+    await gestePinceau(p, "appui", [8, 10, 0]);
+    await gestePinceau(p, "relachement", [12, 10, 0]);
+    expect(p.derniereAlerte()).toMatch(/sans traverser/);
+    await p.action("pinceau-appliquer");
+    expect(p.etat.modele).toBe(avant);
   });
 
   it("cote d'un sommet au pointage : aperçu de la cote, saisie, groupe refait en un pas ; terrain naturel intact", async () => {
